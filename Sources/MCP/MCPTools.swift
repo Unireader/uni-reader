@@ -46,6 +46,7 @@ enum MCPTools {
         c.register(listExerciseAttemptsTool())
         c.register(renderExerciseAnswerTool())
         c.register(gradeExerciseAttemptsTool())
+        c.register(clearExerciseRecordsTool())   // 2026-11-28：清除做题记录（`EXERCISE-PLAN.md §31`），可成批
         c.register(openExercisesTool())      // 2026-11-12：打开 / 看原题（`EXERCISE-PLAN.md §27`）
         c.register(renderExerciseTool())
     }

@@ -116,6 +116,26 @@ extension MCPFacade {
                     "exercises": slice.map { exerciseDTO(w, $0, stats: stats[$0.id]) },
                     "passages": Self.passagesDTO(Array(slice))]
         }
+        let (ws, scope, title, list) = try matchExercises(documentId: documentId, workspacePath: workspacePath,
+                                                          allDocuments: allDocuments, pages: pages, filter: filter,
+                                                          chapter: chapter, tag: tag, group: group)
+        let stats = ws.exerciseAttemptStats()
+        let total = list.count
+        let slice = list.dropFirst(offset).prefix(limit)
+        var o: MCPObject = ["workspace": ws.name, "total": total, "offset": offset,
+                            "exercises": slice.map { exerciseDTO(ws, $0, stats: stats[$0.id]) },
+                            "passages": Self.passagesDTO(Array(slice))]
+        if case .document(let id) = scope { o["document_id"] = id; o["title"] = title }
+        if let group { o["group"] = group.trimmingCharacters(in: .whitespacesAndNewlines); o["title"] = title }
+        o["groups"] = ws.exerciseGroupNames
+        return o
+    }
+
+    /// 按 `list_exercises` 那套条件挑题（`clear_exercise_records` 也用）：`group` > `allDocuments` > `documentId`，
+    /// 再按 `filter` / `chapter` / `tag` / `pages` 收窄。
+    func matchExercises(documentId: String?, workspacePath: String?, allDocuments: Bool, pages: String?,
+                        filter: String, chapter: [String]?, tag: String?, group: String?)
+        throws -> (ws: WorkspaceManager, scope: ExerciseScope, title: String, list: [Exercise]) {
         let ws: WorkspaceManager
         var scope: ExerciseScope
         var title = ""
@@ -154,16 +174,7 @@ extension MCPFacade {
             let want = Set(try PageNo.parse(pages, pageCount: max(count, 1), limit: max(count, 1)))
             list = list.filter { $0.page.map(want.contains) ?? false }
         }
-        let stats = ws.exerciseAttemptStats()
-        let total = list.count
-        let slice = list.dropFirst(offset).prefix(limit)
-        var o: MCPObject = ["workspace": ws.name, "total": total, "offset": offset,
-                            "exercises": slice.map { exerciseDTO(ws, $0, stats: stats[$0.id]) },
-                            "passages": Self.passagesDTO(Array(slice))]
-        if case .document(let id) = scope { o["document_id"] = id; o["title"] = title }
-        if let group { o["group"] = group.trimmingCharacters(in: .whitespacesAndNewlines); o["title"] = title }
-        o["groups"] = ws.exerciseGroupNames
-        return o
+        return (ws, scope, title, list)
     }
 
     func exerciseDTO(_ ws: WorkspaceManager, _ e: Exercise, stats: ExerciseAttemptStats?,
@@ -537,6 +548,45 @@ extension MCPFacade {
         }
         return ["count": found.count, "ids": found.map(\.id)]
     }
+
+    /// 清除做题记录（`EXERCISE-PLAN.md §31`，MCP `clear_exercise_records`）：只清在 App 里做的作答，书上的作答留着，
+    /// 错题本按剩下的重算；先整份进回收站。`exerciseIds` 给了就只看这几道（找不到任何一道 → 什么都不做），
+    /// 否则按 `list_exercises` 那套条件挑。`dryRun` = 只数不清。
+    func clearExerciseRecords(exerciseIds: [String]?, documentId: String?, workspacePath: String?, allDocuments: Bool,
+                              pages: String?, filter: String, chapter: [String]?, tag: String?, group: String?,
+                              dryRun: Bool) throws -> MCPObject {
+        let ws: WorkspaceManager
+        let picked: [Exercise]
+        if let ids = exerciseIds, !ids.isEmpty {
+            let r = try resolveExercises(ids, workspacePath: workspacePath)
+            ws = r.0
+            picked = r.1
+        } else {
+            guard group != nil || allDocuments || documentId?.isEmpty == false else {
+                throw MCPInvalidParams("say which exercises: exercise_ids, document_id, group, or all_documents true")
+            }
+            let m = try matchExercises(documentId: documentId, workspacePath: workspacePath, allDocuments: allDocuments,
+                                       pages: pages, filter: filter, chapter: chapter, tag: tag, group: group)
+            ws = m.ws
+            picked = m.list
+        }
+        let todo = ws.exercisesWithAttempts(ids: picked.map(\.id))
+        let set = Set(todo)
+        let ordered = picked.map(\.id).filter(set.contains)   // 按练习顺序报
+        var o: MCPObject = ["workspace": ws.name, "matched": picked.count, "count": ordered.count,
+                            "skipped": picked.count - ordered.count, "dry_run": dryRun,
+                            "ids": Array(ordered.prefix(Self.maxReportedIds))]
+        if ordered.count > Self.maxReportedIds { o["ids_truncated"] = true }
+        guard !dryRun, !ordered.isEmpty else { return o }
+        guard ws.clearExerciseAttempts(ids: ordered) != nil else {
+            throw MCPToolError(ws.lastError ?? "could not move the practice records to Recently Deleted; nothing was cleared")
+        }
+        ExerciseDeck.forgetAnswers(ids: ordered, workspace: ws)
+        return o
+    }
+
+    /// `clear_exercise_records` 结果里最多列几个 id（数照实给）。
+    static let maxReportedIds = 200
 
     // MARK: - 作答与批改（`EXERCISE-PLAN.md §11.4`）
 

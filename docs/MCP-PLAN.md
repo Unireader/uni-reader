@@ -897,6 +897,7 @@ Inspector 有条目；③ 「在这句话上加个笔记：……」→ 图钉�
   有 `answer` 就必须给 `answer_source`（`book` / `agent`），后者在练习时明说「未经核对」。
 - `update_exercises`：整批先全部校验，**一道不合格就一道都不改**；改了 `answer` 必须重给 `answer_source`（沿用旧值会把 Agent 解的冒充成书上的）。
 - `delete_exercises`：`.delete` 级，先归档进回收站（新条目种类 `Trash.Kind.exercises`）再删；有一个 id 不对就一道都不删。
+- `clear_exercise_records`（2026-11-28 补）：`.delete` 级，清除做题记录，按 id 或按 `list_exercises` 的条件成批清，带 `dry_run`；细则 `EXERCISE-PLAN.md §31.1`。
 - id：完整或 ≥8 位前缀；没给 `workspace` 时在所有开着的工作区里找。
 - `list_exercises` 已加进 `spike/mcp-schema-audit.py` 的 `READ_CALLS`（单篇 + 整个工作区两种）。
 - `MCPServer.instructions` 与 Agent 面板的上下文串（`AgentChat.exercises`）各补一句「识别习题用哪几个工具」。

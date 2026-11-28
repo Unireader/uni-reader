@@ -230,7 +230,9 @@ final class MCPServer: ObservableObject {
     go in user_answer / user_blanks; fill in answers later from an answer key with list_exercises + update_exercises. \
     To grade the user's fill-in or subjective answers, read them with list_exercise_attempts (render_exercise_answer \
     for handwriting), compare with the reference answer, and save right / wrong plus feedback with \
-    grade_exercise_attempts. Each exercise can also carry the user's own note (note in list_exercises; it is not a \
+    grade_exercise_attempts. When the user asks to clear (清除 / 重置) their practice records — one question, a book, a \
+    chapter, the mistakes, a tag — use clear_exercise_records (dry_run first for a large batch; answers imported from \
+    the page stay, and the cleared records go to Recently Deleted). Each exercise can also carry the user's own note (note in list_exercises; it is not a \
     text note on the PDF): change it with update_exercises note only when the user asks. To star (收藏) or unstar \
     questions when the user asks, find them with list_exercises and pass update_exercises starred true / false. \
     To see a question as printed (figures, parts on the next page) use render_exercise; to take the user to a question \

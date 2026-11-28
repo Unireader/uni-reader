@@ -596,6 +596,58 @@ extension MCPTools {
         }
     }
 
+    /// 清除做题记录（`EXERCISE-PLAN.md §31.1`）：同界面右键「清除做题记录…」，可按 id 或按 `list_exercises` 的条件成批清。
+    static func clearExerciseRecordsTool() -> MCPTool {
+        MCPTool(
+            name: "clear_exercise_records",
+            title: "Clear practice records",
+            description: "Clear the user's practice records (their answers given in UniReader) for some exercises, so the questions count as not done again — only when the user asks (清除 / 清空 / 重置做题记录). Answers imported from the document (user_answer from import_exercises) stay; the mistakes list is updated to match the answers left. The questions themselves, their stars, notes and tags are not touched. Choose the questions either by exercise_ids, or in bulk the same way as list_exercises: document_id (one book), group (questions not tied to a PDF), all_documents (whole workspace), narrowed by filter, chapter, tag and pages. Questions with no practice record are skipped. Everything cleared goes to Recently Deleted as one item the user can put back. Use dry_run first to see how many questions would be cleared and tell the user before clearing a large batch.",
+            inputSchema: MCPSchema.object(writeTargetProperties.merging([
+                "exercise_ids": MCPSchema.array(of: MCPSchema.string("exercise id (full, or its first 8 characters)"), "Only these exercises (at most \(maxDeleteIds)); document_id, all_documents, group, pages, filter, chapter and tag are then ignored. If any id is not found, nothing is cleared."),
+                "all_documents": MCPSchema.boolean("Every question in the workspace (questions not tied to a PDF included)", default: false),
+                "group": MCPSchema.string("Only the questions not tied to a PDF in this group (a name from list_exercises groups); \"\" = the ones in no group; chapter is a path inside the group"),
+                "pages": MCPSchema.pageSpec,
+                "filter": MCPSchema.enumeration(["all", "mistakes", "starred"], "Only the user's mistakes or starred ones", default: "all"),
+                "chapter": MCPSchema.array(of: MCPSchema.string("level"), "Only this chapter and its sub-sections (path, top level first); [] = only questions with no chapter"),
+                "tag": MCPSchema.string("Only questions carrying this tag (case-insensitive)"),
+                "dry_run": MCPSchema.boolean("Only count what would be cleared; change nothing", default: false),
+            ]) { a, _ in a }),
+            outputSchema: MCPSchema.object([
+                "workspace": MCPSchema.string("workspace name"),
+                "matched": MCPSchema.integer("questions chosen"),
+                "count": MCPSchema.integer("questions whose practice records were cleared (or would be, with dry_run)"),
+                "skipped": MCPSchema.integer("chosen questions with no practice record"),
+                "dry_run": MCPSchema.boolean("nothing was changed"),
+                "ids": MCPSchema.array(of: MCPSchema.string("full exercise id"), "the cleared questions, in practice order (at most \(MCPFacade.maxReportedIds))"),
+                "ids_truncated": MCPSchema.boolean("ids lists only the first ones"),
+            ]),
+            tier: .delete
+        ) { _, args in
+            let docId = try args.string("document_id"), wsPath = try args.string("workspace")
+            let all = try args.bool("all_documents", default: false)
+            let pages = try args.pages("pages")
+            let filter = try args.string("filter") ?? "all"
+            guard ["all", "mistakes", "starred"].contains(filter) else { throw MCPInvalidParams("filter must be all, mistakes or starred") }
+            let chapter = try chapterArg(args.raw["chapter"], at: "arguments")
+            let tag = try args.string("tag")
+            let ids = try stringsArg(args.raw["exercise_ids"], "exercise_ids", at: "arguments")
+            if let ids, ids.count > maxDeleteIds { throw MCPInvalidParams("at most \(maxDeleteIds) exercise_ids per call") }
+            let group = try args.string("group")
+            let dry = try args.bool("dry_run", default: false)
+            let r = try await MainActor.run {
+                try MCPFacade.shared.clearExerciseRecords(exerciseIds: ids, documentId: docId, workspacePath: wsPath,
+                                                          allDocuments: all, pages: pages, filter: filter, chapter: chapter,
+                                                          tag: tag, group: group, dryRun: dry)
+            }
+            let n = r["count"] as? Int ?? 0, skipped = r["skipped"] as? Int ?? 0
+            let text = dry
+                ? "Would clear the practice records of \(n) question(s); \(skipped) chosen question(s) have none. Nothing changed."
+                : n == 0 ? "None of the \(r["matched"] ?? 0) chosen question(s) has a practice record; nothing cleared."
+                : "Cleared the practice records of \(n) question(s) (\(skipped) had none); they are in Recently Deleted."
+            return MCPToolResult(text: text, structured: r)
+        }
+    }
+
     // MARK: - 作答与批改（`EXERCISE-PLAN.md §11.4`）
 
     static let maxGrades = 50

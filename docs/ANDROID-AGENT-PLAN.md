@@ -129,6 +129,7 @@
 | `list_exercises` | 一本书（或 `all_documents`）的题，按练习顺序；`exercise_ids` / `filter`（mistakes / starred）/ 分页。只回文字，所以每道题把题干、选项、参考答案、章节、错题 / 收藏、练习统计都写出来（Mac 的文字只给一行、细节在结构化结果里） |
 | `list_exercise_attempts` | 作答，最新的在前：题干、参考答案（同 Mac `referenceAnswerText`）、用户的作答（填空逐空 + 每空对不对得上）、判定（谁判的）、评语；`ungraded_only` = 还没判的填空 / 主观题。SQL 照 Mac `exerciseAttemptPage` |
 | `grade_exercise_attempts` | 批改填空 / 主观题：`judged_by = 'agent'` + 评语，判错进错题本；选择题不能批；整批先校验，有一条不对就一条都不写（同 Mac） |
+| `clear_exercise_records` | 清除做题记录（2026-11-28）：按 `exercise_ids` 或 `document` / `group` / `all_documents` + `filter` / `chapter` / `tag` 成批清，`dry_run` 只数；走 `Trash.clearExerciseAttempts`（先归档）；比 Mac 少 `pages`（`EXERCISE-PLAN.md §31.1`） |
 | `open_exercises` | 在公用习题标签里开一组（全部 / 错题本 / 收藏，可限一本书），`exercise_id` = 停在那道题（`ExerciseController.focus`） |
 
 - 批改后宿主 `AgentHost.exercisesChanged` → 开着的练习页就地刷新，练习页本来就显示「Agent 评语」。

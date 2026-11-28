@@ -1345,6 +1345,27 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
   3. 安卓模式1 列表长按多选 →「清除做题记录」；练习页 ⋯「清除这一组的做题记录…」；同步到 Mac 后两边一致。
 
 
+### 31.1 Agent 清除做题记录（MCP `clear_exercise_records`，2026-11-28，Mac + 安卓 Agent）
+
+用户要求「agent mcp 加上，支持批量清理」。规则与界面那一步完全相同（只清 App 里的作答、书上的留着、错题本重算、先整份进回收站），
+走同一个 `WorkspaceManager.clearExerciseAttempts`，清完同样 `ExerciseDeck.forgetAnswers`。
+
+- **选题两种方式**：`exercise_ids`（至多 200，任何一个找不到 = 什么都不清）；或照 `list_exercises` 的条件成批选——
+  `document_id` / `group` / `all_documents` 定范围，`filter`（mistakes / starred）、`chapter`、`tag`、`pages` 收窄。
+  挑题逻辑从 `listExercises` 抽成 `MCPFacade.matchExercises`，两边共用。
+- **防误清**：不给 id 时必须显式给 `document_id`、`group` 或 `all_documents: true`（不像 `list_exercises` 那样落到当前文档）；
+  `dry_run` 只数不清；工具等级 `.delete`。
+- 结果：`matched`（选中几道）/ `count`（清了几道）/ `skipped`（选中但没做过）/ `ids`（至多 200 个，多了标 `ids_truncated`）。
+- 代码：`MCPTools+Exercises.swift` `clearExerciseRecordsTool`、`MCPFacade+Exercises.swift` `clearExerciseRecords`；
+  MCP 说明（`MCPServer.swift`）与 Agent 面板说明（`AgentChat.swift`）各补一句。
+- **安卓 Agent**（`android/…/local/agent/AgentTools.kt` `ClearExerciseRecords`）：同名同规则，参数照安卓 `list_exercises` 用 `document`（id 或书名），
+  另有 `group` / `chapter` / `tag`，**没有 `pages`**；清完经 `AgentHost.exerciseRecordsCleared` → `ExerciseController.recordsCleared`（去掉这一轮的作答再刷新）。
+  编译通过，平板不在、没装没测。
+- 待用户实测：
+  1. 让 Agent「把某本书的错题做题记录清掉」→ 它先 `dry_run` 报数，确认后清；侧栏已做数变小、错题本按书上的作答重算；
+  2. 回收站里出现「做题记录 · …」，恢复后作答回来；开着的练习页里那几道的作答同时消失。
+  3. 安卓 Agent 面板里同样让它清一本书 / 一个标签的做题记录，练习页与抽屉的数跟着变。
+
 ## 32. 英语阅读理解 / 完形填空 + 题目上的高亮（2026-11-16，schema v27，Mac + 安卓模式1）
 
 用户原话：「做一下几种特殊题型的支持：1. 英语阅读理解 2. 英语的完形填空……除此之外支持我手动给题目做一些标记，以及给选项做一些标记
