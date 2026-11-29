@@ -137,7 +137,7 @@
   另：Inspector 页签列表是异步订阅下一拍建的，刚建好的 Inspector 里 `show(tab:)` 会被 `guard tabList.contains` 挡掉——空着时当场建。
 - **Agent 对话按工作区记**：`AgentPanelModel` 对外仍收窗口 id，进来经 `groupKey` 换成 `WorkspaceManager.agentChatKey`；
   每扇窗口建好就 `registerReader`（**先于建界面**）；上下文 / `@` 候选 / 工作区取这个工作区眼下最前面的标签（`frontReader`）；
-  最后一个标签关掉才结束对话。各窗口的 Inspector 各建一份对话视图（模型共用）——输入框里没发出去的草稿不跨标签。
+  最后一个标签关掉才结束对话。各窗口的 Inspector 各建一份对话视图（模型共用）；输入框草稿与滚动位置 2026-11-29 起跨标签对齐，见 §9.6。
 - **「返回」跨标签**：历史挪到 `WorkspaceManager.tabNav`（`TabNavGroup`：历史 + 回放中标记 + 最前面的标签），`TabsModel.navHistory` /
   `isNavigatingHistory` 转发过去；切标签（窗口成 key）时 `cameToFront` 从上一个标签记「离开的那一处」；关掉的标签不记；
   回放时那个标签还开着（同组任一扇）就 `focusWindow` 切过去，否则按内容重开。
@@ -161,3 +161,127 @@
 
 - 去掉草稿纸 0.16 秒淡入（用户要求）；建窗口改成先挂工具栏、再放界面（采样：`setToolbar:` 引发整窗重排）。
 - 试过「每个工作区预建一扇备用窗口」让新标签秒开，用户实测否决并要求撤回：慢的不是开窗口（打开练习库就很快），是画板本身。
+
+### 9.6 Agent 输入框草稿与滚动位置跨标签对齐（2026-11-29，待实测）
+
+用户报：多个标签里的 Agent 对话，输入框和滚动条各管各的。原因是每个标签的 Inspector 各有一份 `AgentChatNSView`，
+草稿在各自的 `NSTextView` 里、滚动位置在各自的滚动视图里（§9.2 当时注明过「草稿不跨标签」）。
+
+- 共用的状态放在 `AgentChat`（对话本来就按工作区共用）：`composerDraft` / `composerMentions` + `composerRevision`，
+  `scrollSpot`（贴底，或视口最上面那条的条目 id + 离视口顶的距离）+ `scrollRevision`。🔴 **不进 `@Published`**：
+  每敲一个字 / 每滚一下都发 `objectWillChange` 会让每个视图整段刷新。
+- 写：输入框每次改字（`textDidChange`，含 `@` 选文件、发送清空、别处放进来的话）记一次；对话记录**用户**滚动
+  （`noteScrolled`，`adjustingScroll` 时不算）且窗口是 key 时记一次。
+- 读：视图所在窗口成为 key（切到这个标签）时对齐——草稿当场装（组字中不动）；滚动位置下一拍再对（系统切标签先 `makeKey` 再摆出窗口），
+  钉的那条还没建视图就先往前补到它。各视图记着自己对齐到哪一次 revision，没变就什么都不做。
+- 别的标签改了草稿、而眼前这扇窗口是 key（例：习题「让 Agent 批改」放进来的话被后台标签的视图先取走）：经 `composerChanged` 当场跟上。
+- 代码：`Sources/Agent/AgentChat.swift`（共用状态）、`Sources/Window/AI/AgentChatNSView.swift`（`adoptShared` / `adoptScroll` / `publishScroll`，
+  输入框 `adoptDraft` / `publishDraft`）。
+
+## 10. 整体设计收口（2026-11-29 用户：「整体来优化下设计吧…希望能够达到苹果的设计标准」）
+
+第 1~5 批是在「一扇窗口装多个标签」的旧结构上改出来的，有几处是补丁式写法。本节把它们收成系统标签本来的模型。
+
+### 10.1 现状里的补丁式写法
+
+| # | 现象 | 问题 |
+|---|---|---|
+| 1 | 切标签靠重写 `makeKey` / `order` 判断（`ReaderNSWindow.willShow`），来源靠工作区上的 `chromeSource`（上一个成为 key 的标签） | 依赖实测出来的调用次序；关掉最前面的标签时来源已销毁，只好另存 `closedChrome` + 同组窗口名单 |
+| 2 | 「这个工作区的窗口」散在 19 处各自 `readerWindows.filter { $0.workspace === ws }`；「眼下用哪扇」各处各猜（key 的 → 最近 key 的 → 第一扇） | 规则不一致；`AgentPanelModel` 自己又记一份 `readers` / `lastKeyReader` |
+| 3 | 后台标签照样干活：侧栏有 `prepareToShow` 攒着，阅读窗格（订阅 `AppModel` / 偏好变化）、Agent 对话视图（每个流式碎片）没有 | 开 N 个标签就做 N 份 |
+| 4 | 工作区级的广播（平板书库 / 文档 / 画板列表）挂在每扇窗口的订阅里 | 工作区一变，平板收到 N 遍 |
+| 5 | 菜单命令 = 通知广播给所有窗口，各自判断「我是不是 key」（`isMenuCommand`） | 已经出过「⌘W 连锁关掉整组」；菜单项不会按当前窗口自动变灰；⌘⇧W 与 ⌘W 做同一件事 |
+| 6 | `TabsModel.tabs` 恒为一个元素的数组，`activate(id)` / `activeID` / `DocTabModel.isActive` 都是多标签时期的形状 | `isActive` 恒为 true，「后台标签不许抢平板跟随」这条保护已经失效 |
+| 7 | `AgentPanelModel` 对外收窗口 id、进来再换成工作区（`groupKey`，没登记就退回按窗口记） | 次序依赖（先登记再建界面） |
+| 8 | 后建界面时 `contentViewController` 把窗口压小，再 `setFrame` 摆回去 | 治标 |
+
+### 10.2 实测依据（`spike/native-tabs-probe.swift`，2026-11-29）
+
+- `NSWindowTabGroup.selectedWindow` 头文件写明 KVO compliant。切标签（`selectNextTab` 同用户点标签 / 改 `selectedWindow` / `makeKeyAndOrderFront`）
+  三种入口都在**同一轮事件里、窗口画出来之前**发出「已变：旧 → 新」。
+- **关掉选中的标签**：「已变：被关的 → 相邻的」在 `windowWillClose` **之前**，被关的那扇界面还完整——不需要另存快照。
+- 「移到新窗口」「合并所有窗口」：窗口换组时旧组的 `windows` KVO 必发；新组按需建（`tabGroup` 惰性创建）。
+- 没选中的标签 `isVisible` 仍是 true（头文件：order out 会被移出组，所以系统不 order out 它）；
+  `occlusionState` 能区分，但通知在显示之后才到——判断「是不是前台标签」用 `tabGroup.selectedWindow === window`（同步、准确）。
+
+### 10.3 目标结构
+
+- **`WorkspaceWindows`（`workspace.readers`）**：一个工作区的全部阅读窗口（= 标签）。唯一的「眼下最前面的那扇」（`front`，窗口成为 key 时记），
+  按标签组顺序的列表（取代 `AppDelegate.tabPeers`）、「返回」历史（取代 `TabNavGroup`）、
+  「挑一扇来显示」（`front ?? 第一扇`，`showDocument` / MCP / 链接 / 习题 / 日程共用）；工作区级的平板广播只在这里订阅一次。
+- **`ReaderTabGroups`**：观察每个系统标签组的 `selectedWindow`，「旧 → 新」时让新的那扇 `tabWillShow(after: 旧)`：
+  建界面（后台标签懒建）→ 各部件把攒下的补上（侧栏 / 阅读窗格 / Agent 对话）→ 照旧的那扇摆侧栏 / Inspector / Agent 滚动位置。
+  `ReaderNSWindow` 只留 `order` 一处兜底（窗口上屏前界面还没建就建，不做别的）。
+- **前台标签才干活**：`ReaderWindowController.isFrontTab`；侧栏、阅读窗格、Agent 对话视图不是前台标签时只记一笔，`tabWillShow` 时补。
+- **Agent**：对话表按工作区记（直接收 `WorkspaceManager`）；上下文取 `workspace.readers.front`；输入框草稿是对话的内容，
+  放 `AgentChat`、各视图实时跟（后台标签切过来时跟）；滚动位置是视图状态，跟侧栏 / Inspector 一样切标签时从上一个标签抄（§9.6 的 `scrollSpot` 撤回）。
+- **`TabsModel` 只装一个标签**：`let tab`；`activate(id)` 换成 `bringToFront()`；`DocTabModel.isActive` = 它那扇是工作区的 `front`。
+- **菜单走响应者链**（Apple 的标准做法）：菜单项 `target = nil`，动作方法挂在 `ReaderWindowController`（再转给窗格 / 侧栏），
+  `validateMenuItem` 决定可用与勾选；没有阅读窗口在前面时这些项自动变灰。
+  ⌘W =「关闭标签页」（`performClose`），⌘⇧W =「关闭窗口」= 关掉这一组的全部标签（同 Safari / Finder）。
+  标签相关的「显示上一个 / 下一个标签页」「将标签页移到新窗口」「合并所有窗口」「显示所有标签页」用系统的公开动作自己放进菜单
+  （系统自动补菜单项这件事离屏测不稳，见 §10.5）。
+- 后建界面：装 `contentViewController` 之前先把它的视图摆成窗口内容区的尺寸，窗口不会被压小，不用事后摆回。
+
+### 10.4 分批
+
+1. `WorkspaceWindows` + 各处改用它；平板广播收到一处。
+2. `ReaderTabGroups` + `tabWillShow`；去掉 `makeKey` 重写、`chromeSource` / `closedChrome`；前台标签才干活；Agent 滚动位置随切标签抄；后建界面不压小窗口。
+3. `TabsModel` 收成一个标签；`isActive` 改为跟 `front`。
+4. `AgentPanelModel` 按工作区。
+5. 菜单改响应者链；⌘⇧W 关整组。
+6. 文档（本节实现记录、`STRUCTURE.md`、`PITFALLS.md`、`TODO.md`）。
+
+### 10.5 实现记录（2026-11-29，第 1~5 批一次做完，编译通过，待用户实测）
+
+- **`WorkspaceWindows`**（`Sources/Window/WorkspaceWindows.swift`，`workspace.readers`）：窗口建好就 `register`（先于建界面）、结清时 `unregister`（返回「最后一扇也关了」→ Agent 对话结束）。
+  `front` 在 `windowDidBecomeKey` 里经 `cameToFront` 更新，顺带记「返回」历史的离开一处、改 `DocTabModel.isActive`；
+  `preferred`（`front`，关了就屏幕上最靠前的那扇）取代各处「key 的 → 第一扇」；`AppDelegate.frontmostReader` 是不分工作区的同一条规则（MCP / 链接 / 搜索索引窗）。
+  `$documents` / `$boards` 只在这里订阅一次，分给各扇（`workspaceDocumentsChanged` / `workspaceBoardsChanged`），平板广播一遍。
+  `TabNavGroup` 删除，历史并进来；`AppDelegate.tabPeers` 删除，改 `readers.peers(of:)`。
+- **`ReaderTabGroups`**（`Sources/Window/ReaderTabGroups.swift`）：观察每个标签组的 `selectedWindow` 与 `windows`；「旧 → 新」时 `新.tabWillShow(after: 旧)`。
+  `tabWillShow`：`realizeChrome` → 侧栏 `prepareToShow` → 阅读窗格 `prepareToShow` → Inspector `prepareToShow`（Agent `catchUp`）→ `adoptChrome(旧的快照)`。
+  快照新增 `agentScroll`（眼前那段对话滚到哪：贴底，或视口最上面那条的条目 id + 偏移），§9.6 放在 `AgentChat` 上的 `scrollSpot` 撤回（滚动位置是各扇的视图状态）。
+  `ReaderNSWindow` 只留 `order` 兜底建界面；`makeKey` 重写、`chromeSource`、`closedChrome`、关标签时另存快照全部删除。
+  `NSWindow.isSelectedTab` 是判断「前台标签」的唯一写法（侧栏、阅读窗格、Agent 对话视图都用它）。
+- **前台标签才干活**：侧栏照旧；阅读窗格只推迟全 App 一份的三种触发（`AppModel` 任意变化 / 偏好变化 / 滚动条样式），标签自己的会话变化照常刷；
+  Agent 对话视图 `isOnScreen`（没藏且是前台标签）才刷，切过来 `catchUp`。
+- **`TabsModel`**：`let tab`；`activate(id)` → `bringToFront()`（装载 + 平板跟随）；全部 `for t in tabs` 改成对 `tab` 一个；`tabs.active` 全项目改 `tabs.tab`。
+  `DocTabModel.prepareForReactivation`（同一扇窗口里来回切标签用的）与 `OpenTrace.isFreshWithoutView` 没有调用方了，删除。
+  顺带修的：侧栏删笔记 / 删画板 / 画板改名原来只照顾本窗口的标签，现在是整个工作区（`readers.tabs`）。
+- **`AgentPanelModel`**：`chats(in:)` / `chat(in:)` / `selectChat(_:in:)` / `addChat(in:)` / `closeChat(_:in:)` 都收 `WorkspaceManager`；
+  `readers` 登记表、`groupKey`、`frontReader`、`lastKeyReader`、`noteKeyReader`、`readerClosed`、`toggle` 删除；
+  框选截图 / 侧栏引用 / 习题这些「从某扇窗口发起」的入口仍收窗口 id（结果要亮在那一扇），进来直接找那扇的 controller。
+- **菜单**：`MainMenu.send` = `target: nil`；动作挂在 `ReaderWindowController`（`openPDFFile:` `showQuickOpen:` `createMarkdownNote:` … `toggleAgentPanel:`），
+  `validateMenuItem` 管扫描页对齐 / 增强 / 画板模式 / 跳页 / 书签 / 缩放 / 改名 / Agent / 参考窗的可用与勾选。
+  侧栏 / Inspector 是窗口控制器上的 `toggleSidebarPane:` / `toggleInspectorPane:`，标题按开合换成「显示 / 隐藏侧边栏」「显示 / 隐藏检查器」
+  （🔴 不能用分栏控制器的 `toggleSidebar:`：焦点在窗口本身时——阅读区不接焦点、收起网页时 `makeFirstResponder(nil)`——分栏控制器不在响应者链上，菜单项会变灰）；
+  「文件」放系统 `performClose:`（⌘W）和自己的「关闭窗口」`closeTabGroup:`（⇧⌘W，先关别的、最后关自己，关的过程中选中不换，后台标签不会被逐个装出来）；
+  「窗口」加显示上一个 / 下一个标签页、移到新窗口、合并所有窗口；
+  「显示」加显示标签页栏、显示所有标签页（⇧⌘\）、自定工具栏改系统 `runToolbarCustomizationPalette:`。
+  夜间 / 书写锁定 / 框选截图是全 App 一份的状态，`MenuActions` 直接改并打勾。
+  顺带修的：「框选截图到 AI」（⌥S）菜单项自 AppKit 迁移起就没人接（通知的接收方随 SwiftUI 视图删了），现在直接切指针工具；
+  设置窗「管理备份…」原来同工作区开几个标签就弹几张表，现在只弹在 `preferred` 那扇（`AppDelegate.showWorkspaceBackups`）。
+  删掉的：`Notification.isMenuCommand` / `menuKeyWindowKey` / `MenuActions.postNotification`，以及 37 个只给菜单用的通知名；
+  侧栏、阅读窗格、阅读区、设置窗、笔记小窗、参考窗、搜索索引窗里认领菜单通知的订阅全部删除。批注气泡的 `[[…]]` 通知改成带上所在窗口当收件人。
+  剪贴板 / 撤销仍是「先响应者链、没人接再给阅读区」（阅读区的那几条通知按 `isActiveWindow` 认领），没动。
+- 独立审查后补的：`tabWillShow` 里也记 `front`（App 不在前台时切标签窗口不发 `didBecomeKey`，原来 `front` / `isActive` 会停在旧标签；这一路不记返回历史）；
+  `windowDidBecomeKey` 兜底 `realizeChrome`，`ReaderNSWindow.order` 不再看 `isVisible`；后开窗口的平板广播合并到下一拍一次（冷启动恢复 N 个标签只广播一遍）。
+- 探针：`spike/native-tabs-probe.swift`（切 / 关 / 移 / 合并时的事件次序，结论可靠）、`spike/native-tabs-menu-probe.swift`（系统自动补的菜单项：
+  只有一次补出了「关闭窗口 ⇧⌘W（`performCloseTabbedWindowGroup:`）/ 关闭其他标签页 ⌥⌘W / 显示所有标签页」，之后带不带自己的标签项都不补——
+  离屏模拟「菜单弹出」不可靠，**系统到底补不补、会不会和自己放的重复，要在真菜单里看**）。
+
+#### 10.5.1 实测清单
+
+2026-11-29 用户初步实测：「感觉不错，卡顿好像也减少一些了」。下面逐条还没一一确认。
+
+1. 切标签（点标签 / ⌃Tab / 窗口菜单）：侧栏开合、宽度、展开与滚动，Inspector 开合、宽度、当前页都不跳；Agent 页滚动位置跟着上一个标签。
+2. 关掉最前面的标签：系统接着显示的相邻标签照被关的那个摆（原来靠另存快照，现在靠系统事件次序）。
+3. 冷启动恢复多个标签：第一次点后台标签时界面当场建出来，窗口尺寸不变、不闪。
+4. Agent：开着 Agent 页、开几个标签让它回答，切过去内容是齐的；输入框打一半切标签字还在；两扇同工作区的独立窗口并排时草稿两边实时一致。
+5. 菜单：没有阅读窗口在前（设置窗是 key）时阅读相关的项变灰；⌘W 关一个标签，⇧⌘W 关掉这一组全部标签（不会一个个闪过去）；
+   「显示 › 显示 / 隐藏侧边栏」「显示 / 隐藏检查器」标题随状态变，点过阅读区之后 ⌘ 快捷键照样能开合；⌃Tab / ⌃⇧Tab 切标签；⇧⌘\ 显示所有标签页；
+   「窗口 › 将标签页移到新窗口 / 合并所有窗口」。**逐个菜单看一遍有没有重复的项**（系统可能再补一份，见上）。
+6. 设置 › 备份 ›「管理…」：同工作区开几个标签也只弹一张表。
+7. ⌥S（框选截图到 AI）能开关框选工具，菜单上有勾。
+8. 平板跟随：切标签时平板跟到新标签；后台标签装载（如 MCP 往后台标签里跳页）不抢平板跟随。

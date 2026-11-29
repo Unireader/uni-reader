@@ -79,7 +79,7 @@ enum DeepLinkRouter {
 
         // 3：文档（没给就停在该工作区当前标签上）
         var c = c0
-        var tab = c0.tabs.active
+        var tab = c0.tabs.tab
         if let docId = try resolveDocument(link, in: ws) {
             (c, tab) = try delegate.showDocument(docId, in: ws, activate: true)
         }
@@ -99,10 +99,7 @@ enum DeepLinkRouter {
 
     /// 找到（或开出）目标工作区的一扇窗。
     private static func controllerForWorkspace(_ link: DeepLink, delegate: AppDelegate) throws -> ReaderWindowController {
-        let windows = delegate.readerWindowControllers
-        func window(of ws: WorkspaceManager) -> ReaderWindowController? {
-            windows.first { $0.window?.isKeyWindow == true && $0.workspace === ws } ?? windows.first { $0.workspace === ws }
-        }
+        func window(of ws: WorkspaceManager) -> ReaderWindowController? { ws.readers.preferred }
         func window(at folder: URL) -> ReaderWindowController? {
             WorkspaceRegistry.shared.openManager(at: folder).flatMap(window(of:))
         }
@@ -127,12 +124,8 @@ enum DeepLinkRouter {
         if let hash = link.contentHash,
            let ws = WorkspaceRegistry.shared.openManagers.first(where: { (try? $0.store?.variant(hash: hash)) != nil }),
            let c = window(of: ws) { return c }
-        // 还是没有 → key 窗口（没 key 就最靠前那扇）
-        if let key = windows.first(where: { $0.window?.isKeyWindow == true }) { return key }
-        let order = NSApp.orderedWindows
-        if let front = windows.min(by: { a, b in
-            (a.window.flatMap { order.firstIndex(of: $0) } ?? .max) < (b.window.flatMap { order.firstIndex(of: $0) } ?? .max)
-        }) { return front }
+        // 还是没有 → 最靠前的那扇
+        if let front = delegate.frontmostReader { return front }
         throw RouteError.nothingOpen
     }
 

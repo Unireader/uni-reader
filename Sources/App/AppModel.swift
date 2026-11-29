@@ -235,12 +235,6 @@ final class AppModel: ObservableObject {
     private weak var overlaySession: DocSession?
 
     init() {
-        // 书写锁定：设备级全局状态，菜单/快捷键直接翻这个开关（不像 nightMode/canvasMode 按文档记，
-        // 不需要 key 窗口认领）；AppModel 是 app 生命周期单例，观察者不用存 token 卸载。
-        NotificationCenter.default.addObserver(forName: .toggleWritingLock, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.writingLocked.toggle() }
-        }
-
         // 平板翻页 → 应用到平板当前会话，并重推页图。
         server.$requestedPageIndex
             .compactMap { $0 }

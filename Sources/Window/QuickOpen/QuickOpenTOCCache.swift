@@ -19,10 +19,8 @@ final class QuickOpenTOCCache {
     func entries(in ws: WorkspaceManager, onUpdate: @escaping () -> Void) -> [String: [TOCEntry]] {
         var out: [String: [TOCEntry]] = [:]
         var openTOC: [String: [TOCEntry]] = [:]
-        for c in AppDelegate.shared?.readerWindowControllers ?? [] where c.workspace === ws {
-            for t in c.tabs.tabs {
-                if let id = t.docID, openTOC[id] == nil, !t.session.toc.isEmpty { openTOC[id] = t.session.toc }
-            }
+        for t in ws.readers.tabs {
+            if let id = t.docID, openTOC[id] == nil, !t.session.toc.isEmpty { openTOC[id] = t.session.toc }
         }
         var missing: [Key] = []
         for d in ws.documents {

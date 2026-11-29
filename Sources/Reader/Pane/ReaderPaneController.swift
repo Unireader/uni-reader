@@ -71,7 +71,7 @@ final class ReaderPaneController: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var tab: DocTabModel { tabs.active }
+    private var tab: DocTabModel { tabs.tab }
     private var session: DocSession { tab.session }
 
     override func loadView() {
@@ -99,7 +99,7 @@ final class ReaderPaneController: NSViewController {
         findBanner.next.target = self
         findBanner.next.action = #selector(nextMatch)
         findBanner.list.target = self
-        findBanner.list.action = #selector(toggleSearchResults)
+        findBanner.list.action = #selector(toggleSearchResultsList)
         installObservers()
         refresh()
     }
@@ -110,12 +110,6 @@ final class ReaderPaneController: NSViewController {
         tabs.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.queueRefresh() }
-            .store(in: &bag)
-        tabs.$activeID
-            .removeDuplicates()
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.session.clearSearch() }   // 换标签 = 换一本书，上一本的命中不带过来
             .store(in: &bag)
         chrome.$isKeyWindow
             .receive(on: DispatchQueue.main)
@@ -128,7 +122,7 @@ final class ReaderPaneController: NSViewController {
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.tabs.tabs.forEach { $0.closeMarkdownIfGone() }
+                self?.tab.closeMarkdownIfGone()
                 self?.queueRefresh()
             }
             .store(in: &bag)
@@ -137,22 +131,23 @@ final class ReaderPaneController: NSViewController {
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.tabs.tabs.forEach { $0.closeWebDocIfGone() }
+                self?.tab.closeWebDocIfGone()
                 self?.queueRefresh()
             }
             .store(in: &bag)
-        // 平板跟随的是哪个标签（`padSession` 是计算属性，跟着 AppModel 的变化走；刷新本来就合并到下一拍）
+        // 平板跟随的是哪个标签（`padSession` 是计算属性，跟着 AppModel 的变化走；刷新本来就合并到下一拍）。
+        // 这三条是全 App 一份的变化，每个标签的窗格都收到：后台标签只记一笔，切过来再刷（`prepareToShow`）
         app.objectWillChange
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.queueRefresh() }
+            .sink { [weak self] _ in self?.queueRefreshIfFront() }
             .store(in: &bag)
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.queueRefresh() }
+            MainActor.assumeIsolated { self?.queueRefreshIfFront() }
         })
         observers.append(nc.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil,
                                         queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.queueRefresh() }
+            MainActor.assumeIsolated { self?.queueRefreshIfFront() }
         })
         // 服务器工作区的书在下载：占位页跟着显示百分比（只在当前标签就是那本时刷新）；下完了开着它的标签重新载入
         ServerSyncCoordinator.shared.$downloads
@@ -169,37 +164,10 @@ final class ReaderPaneController: NSViewController {
             MainActor.assumeIsolated {
                 guard let self, let id = n.userInfo?["documentId"] as? String else { return }
                 if self.serverDownloadError?.docId == id { self.serverDownloadError = nil }
-                for t in self.tabs.tabs where t.docID == id && t.missingDoc != nil { t.reload() }
+                if self.tab.docID == id, self.tab.missingDoc != nil { self.tab.reload() }
             }
         })
-        let commands: [(Notification.Name, (ReaderPaneController) -> Void)] = [
-            (.toggleNightMode, { _ in
-                let d = UserDefaults.standard
-                d.set(!d.bool(forKey: "nightMode"), forKey: "nightMode")
-            }),
-            (.toggleCanvasMode, { $0.tab.toggleCanvasMode() }),
-            // 2026-11-13 起是窗口级、跨标签的历史（`TabsModel+Navigation`）；PDF 里的跳转也记在里面。
-            // 「跳转历史」浮窗自己的前进后退仍只在这本书里走。
-            (.jumpBackRequested, { $0.navigate(back: true) }),
-            (.jumpForwardRequested, { $0.navigate(back: false) }),
-            (.toggleJumpHistory, { $0.jumpPanel.toggle() }),
-            (.toggleSearchResults, { $0.toggleSearchResults() }),
-            (.addBookmarkRequested, { c in if c.session.documentId != nil { c.session.beginBookmarkAtCurrent() } }),
-            (.gotoPageRequested, { $0.promptGotoPage() }),
-            (.toggleScanAlign, { $0.tab.toggleScanAlign() }),
-            (.toggleScanEnhance, { c in
-                guard c.session.pdf != nil else { return }
-                ScanEnhance.toggle(c.session.contentHash)   // 写 UserDefaults，各阅读区自己听到后换图
-            }),
-        ]
-        for (name, action) in commands {
-            observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, self.chrome.isKeyWindow else { return }
-                    action(self)
-                }
-            })
-        }
+        // 菜单命令（书签 / 跳页 / 返回 / 画板模式 / 扫描页…）走响应者链，由 `ReaderWindowController` 直接调本对象（`NATIVE-TABS-PLAN.md §10.3`）
         // 自动夜间：跟系统外观走
         observers.append(DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
@@ -260,6 +228,22 @@ final class ReaderPaneController: NSViewController {
     }
 
     /// 会话每次变化都会来（滚动时当前页也在变）：合并到下一拍只刷一次，且刷新本身只改真的变了的东西。
+    /// 后台标签收到全 App 一份的变化时攒着（`NATIVE-TABS-PLAN.md §10.3`）。
+    private var refreshDeferred = false
+
+    /// 全 App 一份的变化（`AppModel` / 偏好 / 滚动条样式）：本窗口不是它那组里正显示着的标签就先不刷，切过来时补。
+    private func queueRefreshIfFront() {
+        guard view.window?.isSelectedTab != false else { refreshDeferred = true; return }
+        queueRefresh()
+    }
+
+    /// 切到这个标签、窗口画出来之前（`ReaderWindowController.tabWillShow`）：攒下的刷新补一次。
+    func prepareToShow() {
+        guard refreshDeferred else { return }
+        refreshDeferred = false
+        refresh()
+    }
+
     private func queueRefresh() {
         guard !refreshQueued else { return }
         refreshQueued = true
@@ -398,7 +382,7 @@ final class ReaderPaneController: NSViewController {
         webViewTab = nil
         // 藏起来的网页别还拿着键盘焦点（按键会进看不见的页面）
         if let win = view.window, let r = win.firstResponder as? NSView, r.isDescendant(of: v) { win.makeFirstResponder(nil) }
-        if let owner, tabs.tabs.contains(where: { $0.id == owner && $0.webDocID == v.webId }) {
+        if let owner, tab.id == owner, tab.webDocID == v.webId {
             parkedWebViews[owner]?.removeFromSuperview()
             v.isHidden = true
             v.isParked = true
@@ -411,7 +395,7 @@ final class ReaderPaneController: NSViewController {
     /// 标签关了、或那个标签换成了别的内容：留着的网页视图拆掉（每份 `WKWebView` 有自己的网页进程，别攒着）。
     private func pruneParkedWebViews() {
         guard !parkedWebViews.isEmpty else { return }
-        for (id, v) in parkedWebViews where !tabs.tabs.contains(where: { $0.id == id && $0.webDocID == v.webId }) {
+        for (id, v) in parkedWebViews where !(tab.id == id && tab.webDocID == v.webId) {
             v.removeFromSuperview()
             parkedWebViews[id] = nil
         }
@@ -583,12 +567,15 @@ final class ReaderPaneController: NSViewController {
         if let mdView { mdView.nextSearchMatch() } else { session.nextMatch() }
     }
 
+    /// 让工具栏的搜索框进入编辑态（窗口那边接，同 ⌘F）。
+    var onBeginSearch: () -> Void = {}
+
     /// 查找条那枚按钮 / 编辑菜单「搜索结果列表」。打开时还没在搜，就顺手把焦点给工具栏搜索框。
-    @objc private func toggleSearchResults() {
+    @objc func toggleSearchResultsList() {
         searchCard.toggle()
         if searchCard.isOpen, mdView == nil,
            searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            NotificationCenter.default.post(name: .readerFind, object: nil)
+            onBeginSearch()
         }
     }
 
@@ -684,7 +671,7 @@ final class ReaderPaneController: NSViewController {
     /// 弹一张系统提示框问页码，回车 / 「跳转」即跳（`session.jump`，与点目录、点缩略图同一条路，
     /// 所以进得了跳转历史、⌘[ 回得来）。没开 PDF（空标签 / Markdown 笔记）时什么都不做——
     /// 菜单项那边也会灰掉（`MainMenu.validateMenuItem`）。
-    private func promptGotoPage() {
+    func promptGotoPage() {
         guard !gotoPageShowing, let pdf = session.pdf, pdf.pageCount > 0, let win = view.window else { return }
         let total = pdf.pageCount
         let current = min(max(0, session.currentPageIndex), total - 1)

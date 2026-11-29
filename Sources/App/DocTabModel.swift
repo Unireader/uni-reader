@@ -482,43 +482,6 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 强制重新加载当前文档（重定位之后用；`select` 会因 id 没变而早退）。
     func reload() { load(docID) }
 
-    /// **切到这个标签之前**，把当前活着的阅读位置重新摆成「待恢复」值。
-    ///
-    /// 🔴 不做这一步，切回来会跳回**装载那一刻**的位置，而不是离开时停的地方。
-    /// 因为切标签时阅读区会整体重建（`PageStreamView` 上的 `.id(docKey)`），而它的首帧
-    /// （`ReaderSurface.setup`）只认两样东西：`restoreZoom`/`restoreHFrac`，以及**来源不是
-    /// "mac" 的**那个锚点——本机滚动发出来的锚点 origin 恰恰就是 "mac"（那条判断存在的理由是
-    /// 别让视图重建时把自己刚发的锚点又吃回去）。所以这里把活值翻译成一条 `restore` 锚点，
-    /// 走的正是「开文档恢复进度」那条早就验熟了的路。
-    ///
-    /// 没装文档的空标签直接跳过（没有位置可言）。
-    func prepareForReactivation() {
-        guard session.pdf != nil else { return }
-        // 切标签也开一本账（没有装载段，只有视图侧的里程碑）：「切回来要等多久才齐」正是用户报的那种慢。
-        // `activate` 同一轮里先 `realize()` 开的「打开」账（视图还没上过一笔）沿用，别作废。
-        if !(session.openTrace?.isFreshWithoutView ?? false) {
-            session.openTrace?.finish("中断：再次切换")
-            let trace = OpenTrace(title: tabTitle, reason: "切标签")
-            session.openTrace = trace
-            OpenStats.bind(trace, docKey: session.displayKey)
-        }
-        // 有快照就叫阅读区**在重建的首次求值里**用它种状态（一帧都不空；细节见 `ReaderSurface.init`）。
-        // 下面那条 restore 锚点是兜底：窗口尺寸变过导致快照作废时，靠它把位置恢复回来（慢一拍但不丢）。
-        session.readerSeedPending = (session.readerSnapshot != nil)
-        ZoomProbe.mark("切到标签「\(tabTitle)」：待种=\(session.readerSeedPending)"
-            + " 布局缓存=\(session.cachedLayout != nil)")
-        session.restoreZoom = session.readZoom
-        session.restoreHFrac = CGFloat(session.readHFrac)
-        let a = session.scrollAnchor
-        ProgressLog.log("切回标签 用锚点=\(a.map { "\($0.origin)#\($0.seq) \(ProgressLog.pos($0.page, $0.frac))" } ?? "无(用currentPageIndex p\(session.currentPageIndex + 1))") "
-            + String(format: "zoom=%.3f hfrac=%.3f ", Double(session.readZoom), session.readHFrac)
-            + "快照=\(session.readerSnapshot != nil) \(ProgressLog.doc(docID, session.title))")
-        session.openTrace.phase("恢复锚点") {   // 含 `onAnchorChanged` → 平板 viewport 广播 + 进度节流存
-            session.emitAnchor(page: a?.page ?? session.currentPageIndex,
-                               frac: a?.frac ?? 0, origin: "restore")
-        }
-    }
-
     /// 开一篇 Markdown 笔记（v15）。
     ///
     /// 先把 PDF 那边收干净（`select(nil)`：结清落库 / 存进度 / 退出工作区打开集 / 放掉 PDF），

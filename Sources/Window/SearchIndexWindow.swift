@@ -55,15 +55,6 @@ final class SearchIndexWindowController: NSWindowController, NSWindowDelegate, N
         win.delegate = self
         win.setFrameAutosaveName("SearchIndexWindow")
         build(in: win)
-        // ⌘W / ⇧⌘W 是 App 级广播（`MainMenu`），各窗口自己认领：key 窗口是这扇就关它（同设置窗）
-        for name in [Notification.Name.closeTabRequested, .closeWindowRequested] {
-            NotificationCenter.default.publisher(for: name)
-                .sink { [weak self] note in
-                    guard let self, note.isMenuCommand(for: self.window) else { return }   // 按发出那一刻的 key 窗口认，别连锁关窗
-                    self.window?.performClose(nil)
-                }
-                .store(in: &bag)
-        }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
@@ -114,7 +105,7 @@ final class SearchIndexWindowController: NSWindowController, NSWindowDelegate, N
     @objc private func reloadAction() { reload() }
 
     func reload() {
-        let key = AppDelegate.shared?.readerWindowControllers.first { $0.window?.isKeyWindow == true }?.workspace
+        let key = AppDelegate.shared?.frontmostReader?.workspace
         guard let ws = key ?? WorkspaceRegistry.shared.openManagers.first,
               let id = SearchSources.indexID(ws), let index = try? SearchIndex.shared(workspaceID: id) else {
             index = nil; groups = []; outline.reloadData()

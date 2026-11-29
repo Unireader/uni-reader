@@ -156,9 +156,22 @@
 ## App / 窗口生命周期
 
 - 退出收缩逻辑用 `AppDelegate.applicationShouldTerminate` 置 `isTerminating` 守卫（窗口在 ⌘Q 时也会走关闭路径）。
-- 🔴 **新开的窗口 ⌘W 关不掉**（2026-11-14 用户报「查看索引内容」窗口）：⌘W / ⇧⌘W 不是系统的 `performClose:`，而是 `MainMenu`
-  广播 `.closeTabRequested` / `.closeWindowRequested`，**每种窗口自己订阅、是 key 窗口才关自己**（设置窗、参考窗、笔记窗、
-  `SearchIndexWindowController` 同一段写法）。新加任何窗口都要抄这段订阅，否则 ⌘W 没反应。
+- ~~新开的窗口 ⌘W 关不掉~~（2026-11-14）：2026-11-29 起 ⌘W 就是系统的 `performClose:`（菜单走响应者链，`NATIVE-TABS-PLAN.md §10`），
+  新窗口不用再订阅什么；窗口只要带 `.closable` 就能关。
+- 🔴 **菜单项别再发通知让各窗口认领**（2026-11-29 收口）：一个标签 = 一扇窗口后，广播 + 「我是不是 key」会被 N 扇窗口各收一遍，
+  还出过「⌘W 连锁关掉整组」（第一扇关掉、系统把 key 交给相邻标签、它也认领了）。窗口里的命令写成 `ReaderWindowController` 上的 `@objc` 动作，
+  菜单项 `target = nil`（`MainMenu.send`），可用 / 勾选写进它的 `validateMenuItem`。
+- **别指望系统自动补标签菜单项**：「文件」里有 `performClose:` 时系统有时会补「关闭窗口 ⇧⌘W（`performCloseTabbedWindowGroup:`，没公开）」
+  「关闭其他标签页」，但离屏实测时补时不补（`spike/native-tabs-menu-probe.swift`）。要的项用公开动作自己放（`selectNextTab:` 等；
+  关整组是自己的 `ReaderWindowController.closeTabGroup:`），改了菜单要在真菜单里看一眼有没有重复。
+- 🔴 **侧栏 / Inspector 的菜单动作别交给 `NSSplitViewController`**（`toggleSidebar:` / `toggleInspector:`）：分栏控制器只有焦点在它子视图里时
+  才在响应者链上；焦点在窗口本身（阅读区不接焦点、收起网页时 `makeFirstResponder(nil)`）时菜单项变灰、快捷键没反应。挂在窗口控制器上。
+- 🔴 **判断「是不是前台标签」别用 `isVisible`**：没选中的标签窗口系统并不 order out（order out 会把它移出组），`isVisible` 一直是 true；
+  用 `NSWindow.isSelectedTab`（= `tabGroup.selectedWindow === self`）。`occlusionState` 也能区分，但通知在窗口画出来之后才到，切标签时会闪一下旧内容。
+- 🔴 **切标签要做的事挂在 `ReaderTabGroups` → `tabWillShow`，别重写 `makeKey` / 看 key 窗口变化**：`selectedWindow` 的 KVO「旧 → 新」
+  在同一轮事件里、窗口画出来之前到；关掉选中的标签时它在被关那扇的 `windowWillClose` **之前**到，被关的界面还在，可以照它摆
+  （`spike/native-tabs-probe.swift`）。原先按「上一个成为 key 的标签」找来源，关标签时只好另存快照。
+- 后建界面（后台标签第一次显示）装 `contentViewController` 前，先把它的视图摆成窗口内容区的尺寸，否则窗口被按内容压到最小尺寸。
 - 「文件已变化」弹窗点完还一直弹（2026-10-11 用户报）：SwiftUI 版的 `.alert(isPresented:)` 关掉时 Binding 自动把
   `hashMismatch` 置空，AppKit 重写改成 `syncAlerts` 里手弹 `NSAlert` 后**没人清**它 → 每次同步看见它还在就再弹。
   模型上「待确认」类状态（`hashMismatch` / `scanAlignConfirm` …）在处理函数**第一行**清掉，早于任何会触发同步的改动。

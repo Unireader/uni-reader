@@ -21,6 +21,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     var onOpenRecent: (URL) -> Void = { _ in }
     var onDropFiles: ([URL]) -> Void = { _ in }
     var onOpenPDF: () -> Void = {}
+    /// 右键「新建画板…」：本窗口弹选模式的表。
+    var onNewBoard: () -> Void = {}
+    /// 右键「导入网页文件夹…」/「从文件夹重新导入…」（参数 = 要替换的那份网页 id）。
+    var onImportWebFolder: (String?) -> Void = { _ in }
     var onOpenInNewWindow: (String) -> Void = { _ in }
     /// 笔记右键「打开为小窗」（`NoteWindowController`）。
     var onOpenNoteWindow: (NoteRef) -> Void = { _ in }
@@ -140,16 +144,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 MainActor.assumeIsolated { if let self { f(self, n) } }
             })
         }
-        // 菜单（工具栏里的工作区菜单）发来的：只认本窗口（key 窗口）
-        on(.revealInSidebar) { c, _ in if c.isKeyWindow { DispatchQueue.main.async { c.revealActiveRow() } } }
-        on(.workspaceRenameRequested) { c, _ in if c.isKeyWindow { c.renameWorkspace() } }
-        on(.workspaceMakeMirrorRequested) { c, _ in if c.isKeyWindow { c.presentMakeMirror() } }
-        on(.workspaceDropMirrorRequested) { c, _ in if c.isKeyWindow { c.confirmDropMirror() } }
-        on(.workspaceSyncToSourceRequested) { c, _ in if c.isKeyWindow { c.presentSync(.fromMirror, switchTo: nil) } }
-        // 这两条除了菜单（key 窗口认领）还从**设置窗**发过来——那会儿 key 窗口是设置窗，
-        // 所以带一个工作区路径当收件人；认领到就把自己这扇窗提到前面再弹。
-        on(.workspaceTrashRequested) { c, n in c.claimSheet(n) { c.presentTrash() } }
-        on(.workspaceBackupsRequested) { c, n in c.claimSheet(n) { c.presentBackups() } }
+        // 菜单命令（工作区改名 / 离线副本 / 回收站 / 备份 / 在侧栏中显示）由本窗口的 `ReaderWindowController` 直接调
+        //（菜单走响应者链，`NATIVE-TABS-PLAN.md §10.3`）；设置窗里的「管理备份…」经 `AppDelegate.showWorkspaceBackups`
         on(NSApplication.willResignActiveNotification) { c, _ in c.refreshNotice() }   // 切走 = 天然的收尾时机
         on(.volumeDidMount) { c, _ in
             c.refreshNotice()
@@ -205,7 +201,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         }
     }
 
-    /// 侧栏的展开状态与滚动位置（切标签时照上一个标签摆，`ReaderWindowController.adoptChromeFromFrontTab`）。
+    /// 侧栏的展开状态与滚动位置（切标签时照上一个标签摆，`ReaderWindowController.adoptChrome`）。
     struct ViewState {
         var expandedFolders: Set<String>
         var collapsedGroups: Set<String>
@@ -276,18 +272,13 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     //
     // 一个标签 = 一扇窗口，每扇都有一份侧栏：工作区一有变化（开个画板记「最近打开」、Agent 改习题…），原来是 N 份侧栏
     // 一起整棵重建，开着几个标签就卡几倍（2026-11-28 用户报「好卡」，采样：一次 875 个样本耗在后台标签的侧栏重建上）。
-    // 现在只有最前面的标签当场重建，其余记一笔，切过去、窗口露面之前补一次（`ReaderWindowController` 的 `willShow`）。
+    // 现在只有最前面的标签当场重建，其余记一笔，切过去、窗口露面之前补一次（`ReaderWindowController.tabWillShow`）。
 
     /// 有变化没来得及重建（窗口不在最前面时攒下的）。
     private var reloadDeferred = false
 
-    /// 这扇窗口是不是它那组里正显示着的标签（key 的、或组里选中的）。
-    private var isFrontTab: Bool {
-        guard let w = view.window else { return false }
-        if w.isKeyWindow { return true }
-        if let g = w.tabGroup { return g.selectedWindow === w }
-        return w.isVisible
-    }
+    /// 这扇窗口是不是它那组里正显示着的标签（`NSWindow.isSelectedTab`）。
+    private var isFrontTab: Bool { view.window?.isSelectedTab ?? false }
 
     /// 切到这个标签、露面之前：攒下的变化补一次重建；选中摆回本标签显示的那一项（在这扇窗口里点开、却开到了别的标签时留下的）。
     func prepareToShow() {
@@ -295,7 +286,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             reloadDeferred = false
             reload()
         }
-        syncSelectionFromTabs(force: true)   // 此刻还没成为 key、组里也还没选中它：强制摆正
+        syncSelectionFromTabs(force: true)   // 不管此刻算不算前台标签，都按本标签摆正
     }
 
     /// 侧栏上书的顺序（`WorkspaceManager.documentsInSidebarOrder`）：拖动排序 / 右键上移下移也按这份算，
@@ -379,7 +370,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         }
         restoreExpansion(roots)                                      // 子目录按上次的状态，默认收起
         restoringExpansion = false
-        let reselect = keep.isEmpty ? Set([tabs.active.rowID].compactMap { $0 }) : keep
+        let reselect = keep.isEmpty ? Set([tabs.tab.rowID].compactMap { $0 }) : keep
         select(ids: reselect)
         syncingSelection = false
         restoreScroll(to: scrolledTo)
@@ -436,7 +427,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private func syncSelectionFromTabs(force: Bool = false) {
         guard !syncingSelection else { return }
         guard force || isFrontTab else { return }
-        let want = Set([tabs.active.rowID].compactMap { $0 })
+        let want = Set([tabs.tab.rowID].compactMap { $0 })
         guard selectedRowIDs() != want else { return }
         syncingSelection = true
         select(ids: want)
@@ -445,7 +436,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     /// 在侧栏里定位当前标签：展开它所在的分组 / 目录（顺带更新记忆）、选中、滚到可见。
     func revealActiveRow() {
-        guard let want = tabs.active.rowID else { return }
+        guard let want = tabs.tab.rowID else { return }
         func path(to nodes: [SidebarNode], _ trail: [SidebarNode]) -> [SidebarNode]? {
             for n in nodes {
                 if n.rowID == want { return trail + [n] }
@@ -754,8 +745,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         // 多选期间不动当前打开的文档；恰选一篇才联动
         let ids = selectedRowIDs()
         guard ids.count == 1, let id = ids.first else { return }
-        guard id != tabs.active.rowID else {
-            if independent { tabs.active.shareKey = nil }   // ⌘ 单击正开着的那个共用标签：转成独立的，不再被换掉
+        guard id != tabs.tab.rowID else {
+            if independent { tabs.tab.shareKey = nil }   // ⌘ 单击正开着的那个共用标签：转成独立的，不再被换掉
             return
         }
         syncingSelection = true
@@ -1009,13 +1000,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         case .noteSection(let source, _):
             buildNoteSectionMenu(menu, source: source)
         case .boardSection:
-            menu.addItem(ClosureMenuItem(L("New Board…")) { NotificationCenter.default.post(name: .newBoardRequested, object: nil) })
+            menu.addItem(ClosureMenuItem(L("New Board…")) { [weak self] in self?.onNewBoard() })
         case .board(let b):
             buildBoardMenu(menu, board: b)
         case .webSection:
-            menu.addItem(ClosureMenuItem(L("Import Web Page Folder…")) {
-                NotificationCenter.default.post(name: .importWebFolderRequested, object: nil)
-            })
+            menu.addItem(ClosureMenuItem(L("Import Web Page Folder…")) { [weak self] in self?.onImportWebFolder(nil) })
         case .web(let w):
             buildWebMenu(menu, web: w)
         case .exercise(let scope, _, _, _):
@@ -1162,9 +1151,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, name != old else { return }
             self.workspace.renameExerciseGroup(old, to: name)
-            for c in AppDelegate.shared?.readerWindowControllers ?? [] where c.workspace === self.workspace {
-                c.tabs.exerciseGroupRenamed(from: old, to: name)
-            }
+            for c in self.workspace.readers.all { c.tabs.exerciseGroupRenamed(from: old, to: name) }
         }
     }
 
@@ -1178,9 +1165,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             guard let self, resp == .alertFirstButtonReturn else { return }
             self.workspace.clearExerciseChapters(documentId: documentId)
             // 各窗口里开着这本书某一章的习题标签退回整本书（不然留着一个空章节）
-            for c in AppDelegate.shared?.readerWindowControllers ?? [] where c.workspace === self.workspace {
-                c.tabs.exerciseChaptersRemoved(documentId: documentId)
-            }
+            for c in self.workspace.readers.all { c.tabs.exerciseChaptersRemoved(documentId: documentId) }
         }
         if let win = view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
     }
@@ -1239,7 +1224,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             a.addButton(withTitle: L("Cancel"))
             guard a.runModal() == .alertFirstButtonReturn else { return }
             self.workspace.deleteNote(note.ref)
-            for t in self.tabs.tabs { t.closeMarkdownIfGone() }
+            for t in self.workspace.readers.tabs { t.closeMarkdownIfGone() }
         }
         trash.isEnabled = !readOnly
         m.addItem(trash)
@@ -1247,7 +1232,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     /// 画板笔记的右键菜单：新建 / 改名 / 删除（进回收站，可从「文件 › 最近删除」恢复）。
     private func buildBoardMenu(_ m: NSMenu, board b: BoardNote) {
-        m.addItem(ClosureMenuItem(L("New Board…")) { NotificationCenter.default.post(name: .newBoardRequested, object: nil) })
+        m.addItem(ClosureMenuItem(L("New Board…")) { [weak self] in self?.onNewBoard() })
         m.addItem(.separator())
         m.addItem(ClosureMenuItem(L("Rename…")) { [weak self] in
             self?.textPrompt(title: L("Rename Board"), placeholder: L("Board name"), initial: b.title) { name in
@@ -1266,7 +1251,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let finish: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
                 guard let self, resp == .alertFirstButtonReturn else { return }
                 // 开着它的标签先把没落库的结清，再归档 → 删除（顺序见 `trashBoard`）
-                for t in self.tabs.tabs where t.boardID == b.id { t.flushPersist() }
+                for t in self.workspace.readers.tabs where t.boardID == b.id { t.flushPersist() }
                 self.workspace.trashBoard(id: b.id)
             }
             if let win = self.view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
@@ -1301,13 +1286,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             entry.submenu = sub
             m.addItem(entry)
         }
-        m.addItem(ClosureMenuItem(L("Re-import from Folder…")) {
-            NotificationCenter.default.post(name: .importWebFolderRequested, object: w.id)
-        })
+        m.addItem(ClosureMenuItem(L("Re-import from Folder…")) { [weak self] in self?.onImportWebFolder(w.id) })
         m.addItem(.separator())
-        m.addItem(ClosureMenuItem(L("Import Web Page Folder…")) {
-            NotificationCenter.default.post(name: .importWebFolderRequested, object: nil)
-        })
+        m.addItem(ClosureMenuItem(L("Import Web Page Folder…")) { [weak self] in self?.onImportWebFolder(nil) })
         m.addItem(.separator())
         m.addItem(ClosureMenuItem(L("Delete…")) { [weak self] in
             guard let self else { return }
@@ -1329,7 +1310,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private func renameBoard(_ id: UUID, to name: String) {
         let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
         var touched = false
-        for tab in tabs.tabs where tab.session.board?.id == id {
+        for tab in workspace.readers.tabs where tab.session.board?.id == id {
             if let i = tab.session.scratchPads.firstIndex(where: { $0.id == id }), tab.session.scratchPads[i].title != t {
                 tab.session.scratchPads[i].title = t
                 tab.session.scratchPads[i].updatedAt = .now
@@ -1387,7 +1368,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             a.addButton(withTitle: L("Cancel"))
             guard a.runModal() == .alertFirstButtonReturn else { return }
             self.workspace.removeReferencedNotesFolder(id: source.id)
-            for t in self.tabs.tabs { t.closeMarkdownIfGone() }
+            for t in self.workspace.readers.tabs { t.closeMarkdownIfGone() }
         })
     }
 
@@ -1717,7 +1698,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         }
     }
 
-    private func renameWorkspace() {
+    func renameWorkspace() {
         textPrompt(title: L("Rename Workspace"), placeholder: L("Name"), initial: workspace.name) { [weak self] name in
             self?.workspace.rename(name)
         }
@@ -1751,12 +1732,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         a.beginSheetModal(for: win) { [weak self] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
             self.workspace.mergeDocuments(sourceId: source.id, intoTargetId: target.id)
-            if self.tabs.active.docID == source.id { _ = self.tabs.open(target.id) }
+            if self.tabs.tab.docID == source.id { _ = self.tabs.open(target.id) }
         }
     }
 
     /// 删的是 GB 级数据、还可能带着没同步回来的笔迹 —— 必须确认一次，且把后果说清楚。
-    private func confirmDropMirror() {
+    func confirmDropMirror() {
         guard let win = view.window else { return }
         let a = NSAlert()
         a.messageText = L("Delete the offline copy?")
@@ -1792,7 +1773,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 
     // 离线副本的两张面板：以 sheet 弹出，关掉时重算提示
-    private func presentMakeMirror() {
+    func presentMakeMirror() {
         let vc = MakeMirrorController(workspace: workspace)
         vc.onDismiss = { [weak self] in self?.refreshNotice() }
         presentAsSheet(vc)
@@ -1803,28 +1784,17 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// 认领一条「弹面板」的通知：`object` 带工作区路径 = 点名给某个工作区（设置窗发的，
     /// 认领到要把自己这扇窗提到前面，否则 sheet 弹在设置窗背后没人看得见）；
     /// `object` 为空 = 菜单发的，key 窗口认领。
-    private func claimSheet(_ n: Notification, _ present: () -> Void) {
-        if let folder = n.object as? URL {
-            guard workspace.folder?.standardizedFileURL == folder.standardizedFileURL else { return }
-            view.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-        } else if !isKeyWindow {
-            return
-        }
-        present()
-    }
-
-    private func presentTrash() {
+    func presentTrash() {
         let vc = TrashSheetController(workspace: workspace)
         presentAsSheet(vc)
     }
 
-    private func presentBackups() {
+    func presentBackups() {
         let vc = BackupsSheetController(workspace: workspace)
         presentAsSheet(vc)
     }
 
-    private func presentSync(_ side: MirrorSyncController.Side, switchTo: URL?) {
+    func presentSync(_ side: MirrorSyncController.Side, switchTo: URL?) {
         let vc = MirrorSyncController(workspace: workspace, side: side,
                                       onSynced: switchTo.map { src in { [weak self] _ in self?.switchBack(to: src) } })
         vc.onDismiss = { [weak self] in self?.refreshNotice() }

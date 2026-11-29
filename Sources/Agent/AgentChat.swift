@@ -1,4 +1,5 @@
 import ACPModel
+import Combine
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -370,6 +371,28 @@ final class AgentChat: ObservableObject {
     /// 等输入框插到光标处的 `@` 引用（侧栏「在 Agent 中引用」，`ACP-AGENT-PLAN.md §11`）。输入框视图刷新时取走、清掉。
     @Published var mentionRequest: [AgentMention] = []
     func requestMentions(_ ms: [AgentMention]) { mentionRequest += ms }
+
+    // MARK: 输入框草稿（几个标签共用，`NATIVE-TABS-PLAN.md §9.6 / §10.3`）
+    //
+    // 对话按工作区共用，每个标签（= 一扇窗口）的 Inspector 各有一份对话视图。没发出去的字是对话的内容，
+    // 记在这里：眼前的视图实时跟，后台标签的视图切过来时跟。（滚动位置是各扇自己的视图状态，随切标签抄，不在这里。）
+    // 🔴 **不进 `@Published`**：每敲一个字都发 `objectWillChange`，每个视图都要整段刷新一遍。
+
+    /// 输入框里没发出去的字，与其中已经选进来的 `@` 文件。
+    private(set) var composerDraft = ""
+    private(set) var composerMentions: [AgentMention] = []
+    /// 草稿每改一次 +1；视图记着自己对齐到哪一次，不一样才重新装。
+    private(set) var composerRevision = 0
+    /// 草稿改了，参数是改它的那个视图（它自己不用再装）。
+    let composerChanged = PassthroughSubject<ObjectIdentifier, Never>()
+
+    func setComposer(_ text: String, mentions: [AgentMention], from owner: AnyObject) {
+        guard text != composerDraft || mentions != composerMentions else { return }
+        composerDraft = text
+        composerMentions = mentions
+        composerRevision += 1
+        composerChanged.send(ObjectIdentifier(owner))
+    }
 
     func removeAttachment(_ id: UUID) { attachments.removeAll { $0.id == id } }
 

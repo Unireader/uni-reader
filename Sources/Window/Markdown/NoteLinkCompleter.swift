@@ -198,11 +198,9 @@ final class NoteLinkCompleter: ObservableObject {
             }
         }
         // 开着的书正在看的页（key 窗口的活动标签排最前）
-        for c in AppDelegate.shared?.readerWindowControllers ?? [] where c.workspace === ws {
-            for t in c.tabs.tabs {
-                guard let id = t.docID, let d = ws.document(id: id), matches(d.title) else { continue }
-                add(d, page: t.session.currentPageIndex, detail: L("The page you are reading"))
-            }
+        for t in ws.readers.tabs {
+            guard let id = t.docID, let d = ws.document(id: id), matches(d.title) else { continue }
+            add(d, page: t.session.currentPageIndex, detail: L("The page you are reading"))
         }
         return out
     }

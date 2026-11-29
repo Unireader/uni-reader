@@ -81,8 +81,8 @@ final class InspectorViewController: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var session: DocSession { tabs.active.session }
-    private var documentId: String? { tabs.active.docID }
+    private var session: DocSession { tabs.tab.session }
+    private var documentId: String? { tabs.tab.docID }
 
     // MARK: 视图
 
@@ -136,7 +136,7 @@ final class InspectorViewController: NSViewController {
         tocPage.addSubview(noteToc)
         noteToc.isHidden = true
         noteToc.onSelect = { [weak self] ordinal in
-            guard let self, let ref = self.tabs.active.noteRef else { return }
+            guard let self, let ref = self.tabs.tab.noteRef else { return }
             MarkdownDocView.editors(showing: ref, in: self.workspace).first?.revealHeading(ordinal: ordinal)
         }
         toc.onSelect = { [weak self] e in
@@ -286,7 +286,7 @@ final class InspectorViewController: NSViewController {
 
     /// 切到某一页（Agent 开关 / 框选截图投给 Agent 从外面调）。
     func show(tab t: InspectorTab) {
-        // 页签列表是异步订阅在下一拍建的：刚建好的 Inspector（后台标签第一次显示、`adoptChromeFromFrontTab` 来调）此刻还空着，当场建
+        // 页签列表是异步订阅在下一拍建的：刚建好的 Inspector（后台标签第一次显示、`ReaderWindowController.adoptChrome` 来调）此刻还空着，当场建
         if tabList.isEmpty { rebuildTabControl() }
         guard tabList.contains(t) else { return }
         tabControl.selectedSegment = tabList.firstIndex(of: t) ?? 0
@@ -409,7 +409,7 @@ final class InspectorViewController: NSViewController {
         case .thumbnails:
             thumbs.update(pdf: s.pdf, docKey: s.displayKey, align: s.scanAlign, currentPage: s.currentPageIndex)
         case .contents:
-            if let ref = tabs.active.noteRef {
+            if let ref = tabs.tab.noteRef {
                 // Markdown 笔记：目录 = 正文里的 `#` 标题（编辑区的实时正文，没开着就读文件）
                 toc.isHidden = true; tocAddBookmark.isHidden = true; tocMenu.isHidden = true; noteToc.isHidden = false
                 noteToc.update(text: MarkdownDocView.editors(showing: ref, in: workspace).first?.currentText
@@ -571,7 +571,7 @@ final class InspectorViewController: NSViewController {
 
     /// 正在看什么：一篇笔记（链出用编辑器里的实时正文），或某本书的某一页（链出用这一页批注的实时正文）。
     private func linksSignature() -> String? {
-        if let ref = tabs.active.noteRef {
+        if let ref = tabs.tab.noteRef {
             let text = MarkdownDocView.editors(showing: ref, in: workspace).first?.currentText ?? ""
             return "md|\(ref.key)|\(text.hashValue)"
         }
@@ -627,7 +627,7 @@ final class InspectorViewController: NSViewController {
             views.append(sectionTitle("\(title) · \(links.count)"))
             for l in links { h.combine(l); views.append(linkCard(l, outgoing: outgoing, showPage: showPage)) }
         }
-        if let ref = tabs.active.noteRef {
+        if let ref = tabs.tab.noteRef {
             h.combine(ref)
             views.append(label(String(format: L("Links of “%@”"), ref.title), .headline))
             let text = MarkdownDocView.editors(showing: ref, in: workspace).first?.currentText ?? workspace.noteBody(ref) ?? ""
@@ -728,14 +728,25 @@ final class InspectorViewController: NSViewController {
         }
         let cwd = folder.deletingLastPathComponent()
         // 换了工作目录 → 模型里换成新的一批对话（旧的结束），外壳也重建
-        AgentPanelModel.shared.chats(for: tabs.windowID, cwd: cwd)
+        AgentPanelModel.shared.chats(in: workspace, cwd: cwd)
         if agentView?.cwd != cwd {
-            let v = AgentChatsView(windowID: tabs.windowID, cwd: cwd, workspaceName: workspace.name)
+            let v = AgentChatsView(workspace: workspace, cwd: cwd, workspaceName: workspace.name)
             agentView = v
             setAgentContent(v)
         } else if agentView?.workspaceName != workspace.name {
             agentView?.workspaceName = workspace.name
         }
+    }
+
+    /// 切到这个标签、窗口画出来之前（`ReaderWindowController.tabWillShow`）：Agent 对话把不在前面时攒下的补上。
+    func prepareToShow() { agentView?.catchUp() }
+
+    /// Agent 页开着时，对话记录滚到哪（切标签时抄给下一个标签，见 `ReaderWindowController.ChromeSnapshot`）。
+    var agentScrollSpot: AgentChatsView.ScrollSpot? { tab == .agent ? agentView?.scrollSpot : nil }
+
+    func adoptAgentScroll(_ spot: AgentChatsView.ScrollSpot) {
+        guard tab == .agent else { return }
+        agentView?.adoptScroll(spot)
     }
 
     private func setAgentContent(_ v: NSView) {

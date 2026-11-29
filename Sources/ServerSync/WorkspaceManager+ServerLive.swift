@@ -5,7 +5,7 @@ extension WorkspaceManager {
 
     /// 这个工作区开着的所有标签页（跨窗口）。
     var openTabs: [DocTabModel] {
-        (AppDelegate.shared?.readerWindowControllers ?? []).filter { $0.workspace === self }.flatMap { $0.tabs.tabs }
+        readers.tabs
     }
 
     /// 同步拉到了别的设备的行，已经 `applyPulled` 写进库之后调：列表按受影响的表刷新，开着的文档把自己那几类重新装载。

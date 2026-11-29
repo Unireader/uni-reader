@@ -76,23 +76,6 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refresh() }
             .store(in: &bag)
-        // ⌘W / ⇧⌘W 是 App 级菜单命令（阅读窗只在自己是 key 时认领）；这扇窗是 key 时就关它自己。
-        for name in [Notification.Name.closeTabRequested, .closeWindowRequested] {
-            NotificationCenter.default.publisher(for: name)
-                .sink { [weak self] note in
-                    guard let self, note.isMenuCommand(for: self.window) else { return }   // 按发出那一刻的 key 窗口认，别连锁关窗
-                    self.window?.performClose(nil)
-                }
-                .store(in: &bag)
-        }
-        // 参考窗开关的快捷键：这扇窗是 key 时阅读窗认领不到（key 只有一扇），由这里关掉——
-        // 只改 model，窗口本身由 `ReaderWindowController` 那条订阅收（同红色关闭钮的路）。
-        NotificationCenter.default.publisher(for: .toggleRefWindow)
-            .sink { [weak self] _ in
-                guard let self, self.window?.isKeyWindow == true, self.model.isOpen else { return }
-                self.model.close()
-            }
-            .store(in: &bag)
         // 层级跟着 App 前后台走（见类注释）。
         let nc = NotificationCenter.default
         nc.publisher(for: NSApplication.didBecomeActiveNotification)
@@ -103,6 +86,10 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
             .store(in: &bag)
         refresh()
     }
+
+    /// 菜单「参考窗」（响应者链）：这扇窗是 key 时由它关自己——只改 model，窗口本身由 `ReaderWindowController`
+    /// 那条订阅收（同红色关闭钮的路）。⌘W 是系统的 `performClose:`，不用另接。
+    @objc func toggleReferenceWindow(_ sender: Any?) { if model.isOpen { model.close() } }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 

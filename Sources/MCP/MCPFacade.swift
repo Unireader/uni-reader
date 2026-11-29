@@ -14,14 +14,7 @@ final class MCPFacade {
     var controllers: [ReaderWindowController] { AppDelegate.shared?.readerWindowControllers ?? [] }
 
     /// key 窗口；没有 key 的（App 不在前台）取最靠前那扇；一扇都没有 → nil。
-    var keyController: ReaderWindowController? {
-        let all = controllers
-        if let k = all.first(where: { $0.window?.isKeyWindow == true }) { return k }
-        let order = NSApp.orderedWindows
-        return all.min { a, b in
-            (a.window.flatMap { order.firstIndex(of: $0) } ?? .max) < (b.window.flatMap { order.firstIndex(of: $0) } ?? .max)
-        }
-    }
+    var keyController: ReaderWindowController? { AppDelegate.shared?.frontmostReader }
 
     func controller(windowId: String) throws -> ReaderWindowController {
         guard let c = controllers.first(where: { $0.windowId.uuidString == windowId }) else {
@@ -30,9 +23,7 @@ final class MCPFacade {
         return c
     }
 
-    func controllers(for ws: WorkspaceManager) -> [ReaderWindowController] {
-        controllers.filter { $0.workspace === ws }
-    }
+    func controllers(for ws: WorkspaceManager) -> [ReaderWindowController] { ws.readers.all }
 
     /// 目标工作区：给了路径就要它（必须已开着，方案 §7.4 红线）；没给 = key 窗口的那个。
     func manager(workspacePath: String?) throws -> WorkspaceManager {
@@ -103,14 +94,14 @@ final class MCPFacade {
         }
         if let windowId {
             let c = try controller(windowId: windowId)
-            guard let ref = c.tabs.active.noteRef else {
+            guard let ref = c.tabs.tab.noteRef else {
                 throw MCPToolError("the active tab of window \(windowId) is not a Markdown note; pass note_ref (see list_markdown_notes)")
             }
             return (c.workspace, ref)
         }
         if let e = MarkdownDocView.keyEditor { return (e.workspace, e.ref) }
         guard let c = keyController else { throw MCPToolError("no reader window is open") }
-        guard let ref = c.tabs.active.noteRef else {
+        guard let ref = c.tabs.tab.noteRef else {
             throw MCPToolError("no Markdown note is active; pass note_ref (see list_markdown_notes / get_state)")
         }
         return (c.workspace, ref)
@@ -165,7 +156,7 @@ final class MCPFacade {
     /// 笔记清单（给 `note_ref` 用）。`folder` 按源内相对路径前缀筛，`query` 按标题 / 路径子串筛。
     func markdownNotes(workspacePath: String?, source: String?, folder: String?, query: String?, limit: Int) throws -> MCPObject {
         let ws = try manager(workspacePath: workspacePath)
-        let open = Set(controllers(for: ws).compactMap { $0.tabs.active.noteRef })
+        let open = Set(controllers(for: ws).compactMap { $0.tabs.tab.noteRef })
         var notes = ws.allNotes
         if let source, !source.isEmpty {
             notes = notes.filter { n in n.ref.sourceID == source || ws.noteSource(id: n.ref.sourceID)?.name == source }
@@ -367,7 +358,7 @@ final class MCPFacade {
         ["window_id": c.windowId.uuidString,
          "is_key": isKey,
          "workspace": workspaceDTO(c.workspace),
-         "tabs": c.tabs.tabs.map { tabDTO(c, $0) }]
+         "tabs": [tabDTO(c, c.tabs.tab)]]
     }
 
     /// 文档的文件下落（**只探测、不写库**——`openTarget` 会刷 lastOpened，这里不用它，同 `refDocIndex` 的理由）。
@@ -392,7 +383,7 @@ final class MCPFacade {
 
     /// 哪些标签正显示这篇（跨所有窗口）。
     func sessionsShowing(_ documentId: String) -> [DocTabModel] {
-        controllers.flatMap { $0.tabs.tabs }.filter { $0.docID == documentId }
+        controllers.map(\.tabs.tab).filter { $0.docID == documentId }
     }
 
     /// 回到 App 里这个位置的 `unireader://` 链接（`DeepLink`）：Agent 写进 Obsidian / 清单里，点了就回来。
@@ -589,7 +580,7 @@ final class MCPFacade {
             }
         } else {
             guard let key = keyController else { throw MCPToolError("no reader window is open; pass document_id or path") }
-            guard let d = key.tabs.active.docID else {
+            guard let d = key.tabs.tab.docID else {
                 throw MCPToolError("the key window has no document open; pass document_id or path")
             }
             ws = key.workspace
@@ -627,7 +618,7 @@ final class MCPFacade {
             guard let k = keyController else { throw MCPToolError("no reader window is open") }
             c = k
         }
-        let tab = c.tabs.active
+        let tab = c.tabs.tab
         let s = tab.session
         var o: MCPObject = ["window_id": c.windowId.uuidString,
                             "session_id": tab.id.uuidString,
@@ -702,11 +693,10 @@ final class MCPFacade {
     private func targetTab(sessionId: String?, documentId: String?, windowId: String?) throws -> (ReaderWindowController, DocTabModel) {
         if let sessionId {
             guard let uuid = UUID(uuidString: sessionId),
-                  let c = controllers.first(where: { $0.tabs.owns(uuid) }),
-                  let t = c.tabs.tabs.first(where: { $0.id == uuid }) else {
+                  let c = controllers.first(where: { $0.tabs.owns(uuid) }) else {
                 throw MCPToolError("session '\(sessionId)' not found; call get_state")
             }
-            return (c, t)
+            return (c, c.tabs.tab)
         }
         if let documentId {
             let showing = sessionsShowing(documentId)
@@ -724,7 +714,7 @@ final class MCPFacade {
             guard let k = keyController else { throw MCPToolError("no reader window is open") }
             c = k
         }
-        return (c, c.tabs.active)
+        return (c, c.tabs.tab)
     }
 
     func goto(page: Int, frac: Double, sessionId: String?, documentId: String?, windowId: String?, activate: Bool) throws -> MCPObject {
@@ -734,7 +724,7 @@ final class MCPFacade {
         }
         let idx = try PageNo.index(page, pageCount: pdf.pageCount)
         let f = min(max(frac, 0), 1)
-        if !tab.isActive { c.tabs.activate(tab.id) }
+        tab.realize()   // 后台标签冷启动恢复时只记了要开哪篇，这里先装出来
         tab.session.jump(page: idx, frac: f, kind: .list, label: "Agent", origin: "mcp")
         if activate {
             NSApp.activate(ignoringOtherApps: true)
@@ -754,7 +744,7 @@ final class MCPFacade {
         if let documentId, !documentId.isEmpty { id = documentId }
         else {
             guard let key = keyController else { throw MCPToolError("no reader window is open; pass document_id") }
-            guard let d = key.tabs.active.docID else { throw MCPToolError("the key window has no document open; pass document_id") }
+            guard let d = key.tabs.tab.docID else { throw MCPToolError("the key window has no document open; pass document_id") }
             id = d
         }
         let ws: WorkspaceManager
@@ -876,7 +866,7 @@ final class MCPFacade {
         if let documentId, !documentId.isEmpty { id = documentId }
         else {
             guard let key = keyController else { throw MCPToolError("no reader window is open; pass document_id") }
-            guard let d = key.tabs.active.docID else { throw MCPToolError("the key window has no document open; pass document_id") }
+            guard let d = key.tabs.tab.docID else { throw MCPToolError("the key window has no document open; pass document_id") }
             id = d
         }
         let ws: WorkspaceManager
@@ -970,7 +960,7 @@ final class MCPFacade {
     /// 按工作区筛——离线镜像里文档 id 相同。最后再按 id 直接删一遍库行（幂等），兜住没有标签拿着的那些。
     func deleteAnnotations(_ t: WriteTarget, ids raw: [String]) throws -> MCPObject {
         guard let store = t.ws.store else { throw MCPToolError("the workspace is not open") }
-        let tabs = controllers.flatMap { $0.tabs.tabs }.filter { $0.docID == t.id && $0.workspace === t.ws }
+        let tabs = t.ws.readers.tabs.filter { $0.docID == t.id }
         tabs.forEach { $0.flushPersist() }
 
         struct Item { let id: UUID; let kind: String; let page: Int; let label: String; let image: String? }

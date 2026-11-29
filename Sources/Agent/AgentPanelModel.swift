@@ -19,38 +19,19 @@ final class AgentPanelModel: ObservableObject {
     private var connections: [String: AgentConnection] = [:]
     /// 工作区（`WorkspaceManager.agentChatKey`）→ Inspector 里并行的几段对话（至少一段，先后 = 标签先后）。
     ///
-    /// 🔴 **按工作区记，不按窗口**（`NATIVE-TABS-PLAN.md §3`，2026-11-28）：一个标签 = 一扇阅读窗口之后，按窗口记就是
-    /// 每开一个标签一个空的 Agent 面板。对外接口仍收窗口 id（`session.windowID` / `tabs.windowID`，调用方不用改），
-    /// 进来先经 `groupKey` 换成所属工作区；上下文（当前文档 / 页）取这个工作区眼下在最前面的那个标签（`frontReader`）。
+    /// 🔴 **按工作区记，不按窗口**（`NATIVE-TABS-PLAN.md §3 / §10.3`）：一个标签 = 一扇阅读窗口，按窗口记就是每开一个标签一个空的 Agent 面板。
+    /// 上下文（当前文档 / 页）取这个工作区眼下在用的那个标签（`WorkspaceWindows.preferred`）。
     private var chats: [UUID: [AgentChat]] = [:]
     /// 工作区 → 眼前显示的那段对话的 id。
     private var activeChatID: [UUID: UUID] = [:]
-    /// 一扇窗口里最多并行几段（每段是 Agent 里的一个会话，进程按「工作目录 + 启动配置」共用）。
+    /// 一个工作区最多并行几段（每段是 Agent 里的一个会话，进程按「工作目录 + 启动配置」共用）。
     static let maxParallel = 6
     /// 对话列表 / 选中的那段变了（Inspector 的标签条据此重画）。
     @Published private(set) var chatListRevision = 0
-    /// 阅读窗口登记表（`windowID` → controller），取上下文与亮出 Agent 页用。
-    private var readers: [UUID: WeakReader] = [:]
-    private weak var lastKeyReader: ReaderWindowController?
 
-    private struct WeakReader { weak var controller: ReaderWindowController? }
-
-    /// 阅读窗口建好就登记（对话按工作区分组要靠它把窗口 id 换成工作区）。
-    func registerReader(_ c: ReaderWindowController) {
-        readers[c.tabs.windowID] = WeakReader(controller: c)
-    }
-
-    /// 窗口 id → 它所属工作区的对话键；没登记的窗口退回自己（不会发生，兜底）。
-    private func groupKey(_ window: UUID) -> UUID {
-        readers[window]?.controller?.workspace.agentChatKey ?? window
-    }
-
-    /// 这个工作区眼下在最前面的标签：key 的那扇 → 最近成为 key 的那扇 → 随便一扇还开着的。
-    private func frontReader(in key: UUID) -> ReaderWindowController? {
-        let live = readers.values.compactMap(\.controller).filter { $0.workspace.agentChatKey == key }
-        if let k = live.first(where: { $0.window?.isKeyWindow == true }) { return k }
-        if let last = lastKeyReader, last.workspace.agentChatKey == key { return last }
-        return live.first
+    /// 发起这个动作的阅读窗口（框选截图、侧栏右键、习题按钮都带着自己窗口的 id：结果要亮在那一扇里）。
+    private func reader(_ window: UUID) -> ReaderWindowController? {
+        AppDelegate.shared?.readerWindowControllers.first { $0.tabs.windowID == window }
     }
 
     private init() {
@@ -90,13 +71,12 @@ final class AgentPanelModel: ObservableObject {
         UserDefaults.standard.set(on, forKey: Self.preloadKey)
     }
 
-    /// 替这扇阅读窗口预先建好 Agent 对话（总开关与预加载都开着、窗口已开工作区时）。Inspector 的 Agent 页之后拿到的
-    /// 是同一份（`chat(for:cwd:)` 按窗口 + 工作目录复用），视图进窗口时的 `start()` 见已有会话 / 正在连就什么都不做。
+    /// 替这扇阅读窗口所在的工作区预先建好 Agent 对话（总开关与预加载都开着、窗口已开工作区时）。Inspector 的 Agent 页之后拿到的
+    /// 是同一份（`chat(in:cwd:)` 按工作区 + 工作目录复用），视图进窗口时的 `start()` 见已有会话 / 正在连就什么都不做。
     func preloadChat(for c: ReaderWindowController) {
         guard enabled, preloadAtLaunch, let ctx = Self.context(of: c) else { return }
-        readers[c.tabs.windowID] = WeakReader(controller: c)   // 对话的上下文 / `@` 候选按窗口登记表取
         agentLog("后台预加载 Agent · cwd=\(ctx.cwd.path)")
-        chat(for: c.tabs.windowID, cwd: ctx.cwd).start()
+        chat(in: c.workspace, cwd: ctx.cwd).start()
     }
 
     func setFollow(_ on: Bool) {
@@ -104,37 +84,21 @@ final class AgentPanelModel: ObservableObject {
         UserDefaults.standard.set(on, forKey: AgentFollow.key)
     }
 
-    /// 菜单 / 快捷键：当前 key 阅读窗口的 Inspector 切到 Agent 页（已经在显示就收起）。
-    func toggle() {
-        guard enabled else { return }
-        lastKeyReader?.toggleAgentTab()
-    }
-
     // MARK: - 阅读窗口
 
-    /// 阅读窗口成了 key（`ReaderWindowController.windowDidBecomeKey`）。
-    func noteKeyReader(_ c: ReaderWindowController) {
-        readers[c.tabs.windowID] = WeakReader(controller: c)
-        lastKeyReader = c
-    }
-
-    /// 阅读窗口（= 一个标签）关了：这个工作区的最后一个标签也关了，对话才一并结束。
-    func readerClosed(_ windowID: UUID) {
-        let key = groupKey(windowID)
-        readers.removeValue(forKey: windowID)
-        if readers.values.contains(where: { $0.controller?.workspace.agentChatKey == key }) { return }
+    /// 这个工作区的最后一个标签也关了（`ReaderWindowController.shutdown`）：对话一并结束。
+    func workspaceClosed(_ ws: WorkspaceManager) {
+        let key = ws.agentChatKey
         activeChatID.removeValue(forKey: key)
         for chat in chats.removeValue(forKey: key) ?? [] { chat.teardown() }
         releaseIdleConnections()
     }
 
-    func context(for window: UUID) -> AgentReaderContext? {
-        readers[window]?.controller.flatMap(Self.context(of:))
-    }
+    func context(for window: UUID) -> AgentReaderContext? { reader(window).flatMap(Self.context(of:)) }
 
     static func context(of c: ReaderWindowController) -> AgentReaderContext? {
         guard let folder = c.workspace.folder else { return nil }
-        let tab = c.tabs.active
+        let tab = c.tabs.tab
         let s = tab.session
         let markdown: AgentReaderContext.MarkdownNote? = tab.noteRef.map { ref in
             let source = c.workspace.noteSource(id: ref.sourceID)
@@ -186,34 +150,34 @@ final class AgentPanelModel: ObservableObject {
 
     // MARK: - 对话
 
-    /// 某扇阅读窗口在某工作目录下**眼前**的那段对话（没有就建第一段）。窗口换了工作区（工作目录变了）→ 全部换成新的，旧的结束。
+    /// 这个工作区在某工作目录下**眼前**的那段对话（没有就建第一段）。工作目录变了 → 全部换成新的，旧的结束。
     /// 框选截图、`@` 引用、习题「让 Agent 批改」这些投递都落在它上面。
-    func chat(for window: UUID, cwd: URL) -> AgentChat {
-        chats(for: window, cwd: cwd)  // 保证至少有一段
-        let key = groupKey(window)
+    func chat(in ws: WorkspaceManager, cwd: URL) -> AgentChat {
+        chats(in: ws, cwd: cwd)  // 保证至少有一段
+        let key = ws.agentChatKey
         if let id = activeChatID[key], let c = chats[key]?.first(where: { $0.id == id }) { return c }
         let c = chats[key]![0]
         activeChatID[key] = c.id
         return c
     }
 
-    /// 这扇窗口的全部并行对话（Inspector 标签条用）。
+    /// 这个工作区的全部并行对话（Inspector 标签条用）。
     @discardableResult
-    func chats(for window: UUID, cwd: URL) -> [AgentChat] {
-        let key = groupKey(window)
+    func chats(in ws: WorkspaceManager, cwd: URL) -> [AgentChat] {
+        let key = ws.agentChatKey
         if let list = chats[key], let first = list.first, first.cwd == cwd { return list }
         for c in chats[key] ?? [] { c.teardown() }
-        let c = makeChat(group: key, cwd: cwd, launch: nil)
+        let c = makeChat(for: ws, cwd: cwd, launch: nil)
         chats[key] = [c]
         activeChatID[key] = c.id
         chatListRevision += 1
         return [c]
     }
 
-    func activeChatID(for window: UUID) -> UUID? { activeChatID[groupKey(window)] }
+    func activeChatID(in ws: WorkspaceManager) -> UUID? { activeChatID[ws.agentChatKey] }
 
-    func selectChat(_ id: UUID, in window: UUID) {
-        let key = groupKey(window)
+    func selectChat(_ id: UUID, in ws: WorkspaceManager) {
+        let key = ws.agentChatKey
         guard chats[key]?.contains(where: { $0.id == id }) == true, activeChatID[key] != id else { return }
         activeChatID[key] = id
         chatListRevision += 1
@@ -221,11 +185,11 @@ final class AgentPanelModel: ObservableObject {
 
     /// 再开一段并行对话（用哪个 Agent 由 `launch` 定），切过去并开始连接。满了返回 nil。
     @discardableResult
-    func addChat(in window: UUID, cwd: URL, launch: AgentConfig.Launch) -> AgentChat? {
-        let list = chats(for: window, cwd: cwd)
+    func addChat(in ws: WorkspaceManager, cwd: URL, launch: AgentConfig.Launch) -> AgentChat? {
+        let list = chats(in: ws, cwd: cwd)
         guard list.count < Self.maxParallel else { return nil }
-        let key = groupKey(window)
-        let c = makeChat(group: key, cwd: cwd, launch: launch)
+        let key = ws.agentChatKey
+        let c = makeChat(for: ws, cwd: cwd, launch: launch)
         chats[key, default: []].append(c)
         activeChatID[key] = c.id
         chatListRevision += 1
@@ -234,8 +198,8 @@ final class AgentPanelModel: ObservableObject {
     }
 
     /// 关掉一段并行对话（正在回答的取消）。最后一段不关；关的是眼前这段时切到相邻的一段。
-    func closeChat(_ id: UUID, in window: UUID) {
-        let key = groupKey(window)
+    func closeChat(_ id: UUID, in ws: WorkspaceManager) {
+        let key = ws.agentChatKey
         guard var list = chats[key], list.count > 1, let i = list.firstIndex(where: { $0.id == id }) else { return }
         let gone = list.remove(at: i)
         chats[key] = list
@@ -244,17 +208,12 @@ final class AgentPanelModel: ObservableObject {
         chatListRevision += 1
     }
 
-    /// 一段对话：上下文 / `@` 候选 / 工作区都取这个工作区眼下在最前面的标签（对话跨标签共用，建它的那扇可能早关了）。
-    private func makeChat(group key: UUID, cwd: URL, launch: AgentConfig.Launch?) -> AgentChat {
+    /// 一段对话：上下文 / `@` 候选取这个工作区眼下在用的标签（对话跨标签共用，建它的那扇可能早关了）。
+    private func makeChat(for ws: WorkspaceManager, cwd: URL, launch: AgentConfig.Launch?) -> AgentChat {
         let c = AgentChat(cwd: cwd, launch: launch)
-        c.contextProvider = { [weak self] in self?.frontReader(in: key).flatMap(Self.context(of:)) }
-        c.mentionProvider = { [weak self] in
-            self?.frontReader(in: key).map { Self.mentions(in: $0.workspace) } ?? []
-        }
-        c.workspaceProvider = { [weak self] in
-            guard let ws = self?.frontReader(in: key)?.workspace, ws.store != nil else { return nil }
-            return ws
-        }
+        c.contextProvider = { [weak ws] in ws?.readers.preferred.flatMap(Self.context(of:)) }
+        c.mentionProvider = { [weak ws] in ws.map { Self.mentions(in: $0) } ?? [] }
+        c.workspaceProvider = { [weak ws] in ws?.store != nil ? ws : nil }
         return c
     }
 
@@ -281,7 +240,7 @@ final class AgentPanelModel: ObservableObject {
 
     /// 这扇窗的 Agent 页在跟谁说话（设置里换了 Agent、还没点「新对话」时仍是旧的那个）。
     func agentName(for window: UUID) -> String {
-        let key = groupKey(window)
+        guard let key = reader(window)?.workspace.agentChatKey else { return AgentConfig.displayName }
         return activeChatID[key].flatMap { id in chats[key]?.first { $0.id == id } }?.agentName ?? AgentConfig.displayName
     }
 
@@ -289,12 +248,12 @@ final class AgentPanelModel: ObservableObject {
     /// 等用户写一句话一起发。返回 false = 发不了（没开工作区，或 Agent 已声明不收图片）。
     @discardableResult
     func attach(_ image: AgentImage, from window: UUID) -> Bool {
-        guard enabled, let ctx = context(for: window) else { return false }
-        // 与 Inspector 视图拿的是同一份（`chat(for:cwd:)` 按窗口 + 工作目录复用）；视图还没出来也先建好，图片不丢
-        let chat = chat(for: window, cwd: ctx.cwd)
+        guard enabled, let c = reader(window), let ctx = Self.context(of: c) else { return false }
+        // 与 Inspector 视图拿的是同一份（`chat(in:cwd:)` 按工作区 + 工作目录复用）；视图还没出来也先建好，图片不丢
+        let chat = chat(in: c.workspace, cwd: ctx.cwd)
         guard chat.acceptsImages != false else { return false }
         chat.addAttachment(image)
-        readers[window]?.controller?.showAgentTab()
+        c.showAgentTab()
         return true
     }
 
@@ -302,9 +261,9 @@ final class AgentPanelModel: ObservableObject {
     /// 发送时照 `@` 选的一样附上；面板亮出来、光标留在输入框。返回 false = 发不了（Agent 关着 / 没开工作区）。
     @discardableResult
     func reference(_ mentions: [AgentMention], from window: UUID) -> Bool {
-        guard enabled, !mentions.isEmpty, let ctx = context(for: window) else { return false }
-        chat(for: window, cwd: ctx.cwd).requestMentions(mentions)
-        readers[window]?.controller?.showAgentTab()
+        guard enabled, !mentions.isEmpty, let c = reader(window), let ctx = Self.context(of: c) else { return false }
+        chat(in: c.workspace, cwd: ctx.cwd).requestMentions(mentions)
+        c.showAgentTab()
         return true
     }
 
@@ -313,12 +272,12 @@ final class AgentPanelModel: ObservableObject {
     /// 返回 false = 发不了（Agent 关着 / 没开工作区）。
     @discardableResult
     func prepare(text: String, note: String?, images: [AgentImage], from window: UUID) -> Bool {
-        guard enabled, let ctx = context(for: window) else { return false }
-        let chat = chat(for: window, cwd: ctx.cwd)
+        guard enabled, let c = reader(window), let ctx = Self.context(of: c) else { return false }
+        let chat = chat(in: c.workspace, cwd: ctx.cwd)
         if chat.acceptsImages != false { for img in images { chat.addAttachment(img) } }
         if let note { chat.addContextNote(note) }
         chat.requestDraft(text)
-        readers[window]?.controller?.showAgentTab()
+        c.showAgentTab()
         return true
     }
 

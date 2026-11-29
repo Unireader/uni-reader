@@ -3,7 +3,7 @@ import Combine
 
 /// Inspector「Agent」页的外壳：顶上一条标签（一段并行对话一格 + 新建 / 关闭），下面是眼前这段对话的 `AgentChatNSView`。
 ///
-/// 并行 = 同一扇窗口里同时开几段对话，各自连一个 Agent（可以是不同的 Agent），后台的那几段照常收流式回复、
+/// 并行 = 同一个工作区同时开几段对话，各自连一个 Agent（可以是不同的 Agent），后台的那几段照常收流式回复、
 /// 等批准——对话本身住在 `AgentPanelModel`，这里只是换着看。
 ///
 /// 🔴 **看过的对话视图留着、藏起来，切回去不重建**（2026-11-10 用户：「多 tab 切换会重新绘制布局导致有一些卡顿」）：
@@ -15,7 +15,8 @@ import Combine
 /// 标签的右键菜单里（2026-11-14 用户要「关闭按钮放在 tab 上」，选了右键菜单这条）；顶上的「✕」照旧关眼前这段。
 @MainActor
 final class AgentChatsView: NSView {
-    private let windowID: UUID
+    /// 对话按工作区记（`AgentPanelModel`）：同工作区的每个标签各有一份本视图，看的是同一批对话。
+    private let workspace: WorkspaceManager
     let cwd: URL
     var workspaceName: String { didSet { for v in chatViews.values { v.workspaceName = workspaceName } } }
     /// 眼前这段对话的视图。
@@ -35,8 +36,8 @@ final class AgentChatsView: NSView {
 
     private static let stripHeight: CGFloat = 34
 
-    init(windowID: UUID, cwd: URL, workspaceName: String) {
-        self.windowID = windowID
+    init(workspace: WorkspaceManager, cwd: URL, workspaceName: String) {
+        self.workspace = workspace
         self.cwd = cwd
         self.workspaceName = workspaceName
         super.init(frame: .zero)
@@ -72,14 +73,34 @@ final class AgentChatsView: NSView {
         b.action = action
     }
 
-    private var chats: [AgentChat] { AgentPanelModel.shared.chats(for: windowID, cwd: cwd) }
+    private var chats: [AgentChat] { AgentPanelModel.shared.chats(in: workspace, cwd: cwd) }
+
+    // MARK: - 几个标签之间（`NATIVE-TABS-PLAN.md §10.3`）
+
+    /// 切到这个标签、窗口画出来之前：眼前这段对话把不在前面时攒下的刷新补上、草稿跟上。
+    func catchUp() { chatView?.catchUp() }
+
+    /// 眼前这段对话滚到哪（切标签时随侧栏 / Inspector 一起从上一个标签抄过来）。
+    struct ScrollSpot {
+        var chatID: UUID
+        var position: AgentChatNSView.ScrollPosition
+    }
+
+    var scrollSpot: ScrollSpot? {
+        chatView.map { ScrollSpot(chatID: $0.chat.id, position: $0.scrollPosition) }
+    }
+
+    func adoptScroll(_ spot: ScrollSpot) {
+        guard let v = chatView, v.chat.id == spot.chatID else { return }
+        v.applyScrollPosition(spot.position)
+    }
 
     // MARK: - 刷新
 
     /// 对话列表或选中的变了：换眼前的视图，重画标签条，重新订阅各段对话的状态。
     private func listChanged() {
         let list = chats
-        let active = AgentPanelModel.shared.chat(for: windowID, cwd: cwd)
+        let active = AgentPanelModel.shared.chat(in: workspace, cwd: cwd)
         // 关掉的对话：视图跟着扔
         let alive = Set(list.map(\.id))
         for (id, v) in chatViews where !alive.contains(id) {
@@ -154,7 +175,7 @@ final class AgentChatsView: NSView {
     private func refreshStrip() {
         let list = chats
         let t = tabs()
-        let activeID = AgentPanelModel.shared.activeChatID(for: windowID)
+        let activeID = AgentPanelModel.shared.activeChatID(in: workspace)
         let key = t.map { "\($0.label)|\($0.symbol ?? "")" }.joined(separator: "\u{1}") + "#\(activeID?.uuidString ?? "")"
         guard key != stripKey else { return }
         let countChanged = segments.segmentCount != t.count
@@ -178,12 +199,12 @@ final class AgentChatsView: NSView {
         let list = chats
         let i = segments.selectedSegment
         guard list.indices.contains(i) else { return }
-        AgentPanelModel.shared.selectChat(list[i].id, in: windowID)
+        AgentPanelModel.shared.selectChat(list[i].id, in: workspace)
     }
 
     @objc private func closePressed() {
-        guard let id = AgentPanelModel.shared.activeChatID(for: windowID) else { return }
-        AgentPanelModel.shared.closeChat(id, in: windowID)
+        guard let id = AgentPanelModel.shared.activeChatID(in: workspace) else { return }
+        AgentPanelModel.shared.closeChat(id, in: workspace)
     }
 
     /// 某一格标签的右键菜单：重命名… / 关闭（只剩一段时关不了，同「✕」）。
@@ -195,7 +216,7 @@ final class AgentChatsView: NSView {
         m.addItem(ClosureMenuItem(L("Rename Chat…")) { [weak self] in self?.promptRename(chat) })
         let close = ClosureMenuItem(L("Close Chat")) { [weak self] in
             guard let self else { return }
-            AgentPanelModel.shared.closeChat(chat.id, in: self.windowID)
+            AgentPanelModel.shared.closeChat(chat.id, in: self.workspace)
         }
         if list.count < 2 {
             close.isEnabled = false
@@ -248,7 +269,7 @@ final class AgentChatsView: NSView {
 
     @objc private func menuPicked(_ sender: NSMenuItem) {
         guard let box = sender.representedObject as? LaunchBox else { return }
-        if AgentPanelModel.shared.addChat(in: windowID, cwd: cwd, launch: box.launch) == nil { NSSound.beep() }
+        if AgentPanelModel.shared.addChat(in: workspace, cwd: cwd, launch: box.launch) == nil { NSSound.beep() }
     }
 
     /// 可选的 Agent：三个预设；设置里自填的命令不在预设里时也列出来。显示名取命令名（Kimi / Qwen / Claude-agent-acp）。

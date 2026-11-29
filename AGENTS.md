@@ -96,7 +96,8 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - `docs/SIDEBAR-DRAG-PLAN.md` — 侧栏拖拽排序（系统 `NSOutlineView` 拖放、同一组里换位置；书库 / 笔记 / 画板 / 练习库；顺序存哪）
 - **`docs/NATIVE-TABS-PLAN.md`** — 标签改为**系统窗口标签**（2026-11-28，取代 `MAC-TABS-PLAN.md` 的自建底部标签栏）：一个标签 = 一扇阅读窗口、
   `TabsModel` 只装一个；打开走 `TabsModel.place`、开在组里别的窗口后对 `controller(owning:)` 操作；后台标签懒建界面；切标签时侧栏 / Inspector 照上一个摆；
-  Agent 对话按工作区、「返回」历史同组共用；§9 是实现记录
+  Agent 对话按工作区、「返回」历史同组共用；§9 是实现记录；
+  **§10 整体收口**（2026-11-29）：一个工作区的全部标签 = `workspace.readers`、切标签只走 `ReaderTabGroups` → `tabWillShow`、菜单走响应者链，改窗口 / 菜单代码前先读
 - `docs/QUICK-OPEN-PLAN.md` — ⌘P 快速打开（当前窗口上方的玻璃面板，搜 PDF / 笔记 / 画板 / 习题各组，回车 = 侧栏单击那一行；§6 多段模糊 + 拼音 + 单道题 + 目录项，匹配在 `QuickOpenMatch.swift`、测试 `spike/quick-open-match-test.swift`）
 - `docs/REMOTE-ACCESS-PLAN.md` — 远程连接（Tailscale / 公网 IPv6）现状分析：服务按局域网设计，公网下的安全与可靠性问题清单；先 Tailscale 实测，代码未动
 - **`docs/SERVER-MODE-PLAN.md`** — 连接服务器（独立 Swift 服务器程序，2026-10-29 定方案；服务器 S0 + S1 已落地，Mac 客户端 S2 第一轮、安卓 S3 第一轮已落地，Linux 版已在用户 NAS 上跑通）：工作区「从服务器打开 / 上传到服务器」，

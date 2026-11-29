@@ -73,7 +73,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         set { readerPaneStore = newValue }
     }
 
-    private var session: DocSession { tabs.active.session }
+    private var session: DocSession { tabs.tab.session }
 
     // MARK: - 建窗
 
@@ -117,8 +117,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
         win.delegate = self
         if let f = initialFrame { win.setFrame(f, display: false) }   // 空窗口改尺寸很便宜：先摆好，界面只按它排一次
-        // 先登记再建界面：建界面时 Inspector 可能就要取 Agent 对话，对话按工作区分组靠这份登记（`AgentPanelModel.groupKey`）
-        AgentPanelModel.shared.registerReader(self)
+        // 先登记再建界面：建界面时就可能要查同工作区的其余标签（`WorkspaceWindows`）
+        workspace.readers.register(self, app: app)
         if !lazyChrome { realizeChrome() }
 
         WorkspaceRegistry.shared.noteRootWindow(windowId)
@@ -134,19 +134,13 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         // 我们刚恢复的位置（AppKit 文档原话：设了 frame 记忆就该把它关掉）。多开时的错位由
         // `AppDelegate.openReaderWindow` 自己做。
         shouldCascadeWindows = false
-        // 开成标签组里的新标签：建界面时装 `contentViewController` 会把窗口按内容压小，这里摆回宿主的外框
-        //（不摆回的话这个压小的尺寸随后被存进窗口记忆，下次开窗就是小的——用户 2026-11-28 报「不会恢复上次的尺寸」）
-        if let f = initialFrame { if win.frame != f { win.setFrame(f, display: false) } } else { restoreFrame(win) }
+        // 开成标签组里的新标签：外框一开始就是宿主的（建界面不会再把它压小，见 `realizeChrome`）；独立的窗口照存档摆
+        if initialFrame == nil { restoreFrame(win) }
         frameRestored = true
-        // 切到这个标签时（系统先 `makeKey` 再 `order`，离屏实测 2026-11-28）：后台标签先把界面建出来，
-        // 再照刚才在最前面的那个标签摆好侧栏 / Inspector（切标签时这些不跳）
-        win.willShow = { [weak self] in
-            guard let self else { return }
-            self.realizeChrome()
-            // 不在最前面时侧栏攒下的变化先补上、选中摆正（`SidebarViewController.prepareToShow`），再照上一个标签摆
-            (self.sidebarItem.viewController as? SidebarViewController)?.prepareToShow()
-            self.adoptChromeFromFrontTab()
-        }
+        // 切标签由 `ReaderTabGroups` 观察系统标签组、叫 `tabWillShow`；这里只兜一种情况：
+        // 后台标签没被选中就直接上屏（把没选中的标签拖出去成了新窗口），上屏前界面还没建就先建
+        win.beforeOrderIn = { [weak self] in self?.realizeChrome() }
+        ReaderTabGroups.shared.track(win)
         logFrame("init 末")
     }
 
@@ -171,6 +165,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         var inspectorWidth: CGFloat
         var inspectorTab: InspectorTab
         var sidebarState: SidebarViewController.ViewState?
+        /// Agent 对话记录滚到哪（对话按工作区共用，滚动位置是各扇自己的视图状态，同侧栏滚动位置一样随切标签抄）。
+        var agentScroll: AgentChatsView.ScrollSpot?
     }
 
     /// 这扇窗口眼下的窗口状态（界面还没建就没有）。
@@ -181,32 +177,31 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                               inspectorCollapsed: inspectorItem.isCollapsed,
                               inspectorWidth: inspectorItem.viewController.view.frame.width,
                               inspectorTab: inspectorVC.currentTab,
-                              sidebarState: (sidebarItem.viewController as? SidebarViewController)?.viewState)
+                              sidebarState: (sidebarItem.viewController as? SidebarViewController)?.viewState,
+                              agentScroll: inspectorVC.agentScrollSpot)
     }
 
-    /// 切到这个标签时：照刚才在最前面的那个标签摆好侧栏 / Inspector（一个标签 = 一扇窗口，各扇各有一份；
-    /// 同 Xcode / Safari，切标签时侧栏、Inspector 不跳——用户 2026-11-28「切换窗口 tab 的时候其他元素能保持不动嘛」）。
-    /// 只在切过来的这一下抄，平时各扇互不打扰。
-    ///
-    /// 🔴 来源不能按 `isVisible` 找：标签显示过一次之后切走，它的窗口 `isVisible` 仍是 true（离屏实测），会抄到早切走的旧标签；
-    /// 也不能只在「还没露面」时抄（同理，切回显示过的标签时根本不会进来）。来源用 `TabNavGroup.chromeSource`
-    /// ——上一个成为 key 的标签（`cameToFront` 记；此刻本窗口的 `windowDidBecomeKey` 还没来，它还是上一个），且须在同一个标签组里。
-    private func adoptChromeFromFrontTab() {
-        guard chromeRealized, let win = window else { return }
-        let nav = workspace.tabNav
-        let snap: ChromeSnapshot
-        if let srcTabs = nav.chromeSource, srcTabs !== tabs,
-           let other = AppDelegate.shared?.readerWindowControllers.first(where: { $0.tabs === srcTabs }),
-           let src = other.window, win.tabGroup?.windows.contains(src) == true,
-           let s = other.chromeSnapshot() {
-            snap = s
-        } else if let closed = nav.closedChrome, closed.siblings.contains(ObjectIdentifier(win)) {
-            // 刚关掉的那个标签留下的（关标签后系统选中相邻的这个，那时关掉的窗口已经结清、找不到了）
-            snap = closed.snapshot
-            nav.closedChrome = nil
-        } else {
-            return
-        }
+    /// 这扇窗口是不是它那组里正显示着的标签。不是的时候侧栏 / 阅读窗格 / Agent 对话只记一笔、不重建，`tabWillShow` 时补。
+    var isFrontTab: Bool { window?.isSelectedTab ?? false }
+
+    /// 切到这个标签（`ReaderTabGroups`：系统标签组的选中刚换成本窗口，窗口还没画出来）：
+    /// 后台标签先把界面建出来 → 各部件把不在前面时攒下的补上 → 照刚才那个标签摆好侧栏 / Inspector / Agent 滚动位置。
+    /// `previous` = 刚才选中的那扇（关掉选中的标签时就是正在关的那扇，此刻它的界面还在）；新窗口第一次上屏时为 nil。
+    func tabWillShow(after previous: ReaderWindowController?) {
+        realizeChrome()
+        // 成为眼下在用的标签：App 不在前台时切标签（链接 / MCP 打开）窗口不发 didBecomeKey（`spike/native-tabs-probe.swift`），
+        // 只靠 `windowDidBecomeKey` 的话 `front` / `isActive` 会停在旧标签上
+        workspace.readers.cameToFront(self, recordHistory: false)
+        (sidebarItem.viewController as? SidebarViewController)?.prepareToShow()
+        readerPane?.prepareToShow()
+        inspectorVC.prepareToShow()
+        if let previous, previous !== self, let snap = previous.chromeSnapshot() { adoptChrome(snap) }
+    }
+
+    /// 照另一个标签摆侧栏 / Inspector（一个标签 = 一扇窗口，各扇各有一份；同 Safari / Xcode，
+    /// 切标签时侧栏、Inspector 不跳——用户 2026-11-28「切换窗口 tab 的时候其他元素能保持不动嘛」）。只在切过来的这一下抄，平时各扇互不打扰。
+    private func adoptChrome(_ snap: ChromeSnapshot) {
+        guard chromeRealized else { return }
         if sidebarItem.isCollapsed != snap.sidebarCollapsed { sidebarItem.isCollapsed = snap.sidebarCollapsed }
         if inspectorItem.isCollapsed != snap.inspectorCollapsed { inspectorItem.isCollapsed = snap.inspectorCollapsed }
         let split = splitVC.splitView
@@ -222,6 +217,10 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         if let state = snap.sidebarState, let mine = sidebarItem.viewController as? SidebarViewController {
             mine.adopt(state)
         }
+        if let spot = snap.agentScroll {
+            split.layoutSubtreeIfNeeded()   // Inspector 宽度刚换过：先按新宽度排好，滚动位置才对得上
+            inspectorVC.adoptAgentScroll(spot)
+        }
     }
 
     /// 建窗口的界面：三段分栏、工具栏，以及只对看得见的窗口才有意义的订阅（工具栏状态、Agent 预加载——
@@ -230,9 +229,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     private func realizeChrome() {
         guard !chromeRealized, let win = window else { return }
         chromeRealized = true
-        // 后建的：装 `contentViewController` 会把窗口按内容压小，建完照标签组里看得见的那扇（没有就照自己）摆回去
-        let keepFrame: NSRect? = frameRestored
-            ? (win.tabGroup?.windows.first { $0 !== win && $0.isVisible }?.frame ?? win.frame) : nil
         // 🔴 **先挂工具栏、再放界面**（2026-11-28 采样）：反过来的话，挂工具栏时窗口要让出工具栏的高度，
         // 刚放进去的整个界面被完整重排一遍（`setToolbar:` → `_layoutViewTree`，新开一个标签的耗时里占了一大半）。
         // 空窗口挂工具栏几乎不花钱；工具栏里跟着分栏线走的两个占位项照样对得上（离屏实测两种次序位置一致）。
@@ -240,11 +236,13 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         win.toolbar = makeToolbar()
         adoptNewToolbarItems()
         buildPanes()
+        // 装 `contentViewController` 时窗口会按它视图的尺寸改大小：先把视图摆成窗口内容区的尺寸，窗口就不动
+        //（不然一扇按存档 / 宿主摆好的窗口会被压到最小尺寸，原先只好事后再 `setFrame` 摆回去）
+        splitVC.view.frame = NSRect(origin: .zero, size: win.contentRect(forFrameRect: win.frame).size)
         win.contentViewController = splitVC
         observeToolbarStates()
         observeAgentPreload()
-        if let keepFrame, win.frame != keepFrame { win.setFrame(keepFrame, display: false) }
-        if frameRestored { wsLog("后台标签建界面：\(tabs.active.tabTitle)") }
+        if frameRestored { wsLog("后台标签建界面：\(tabs.tab.tabTitle)") }
     }
 
     /// 两侧栏的最小宽度（pt）。用户 2026-09-03 定：原来的 200/240 太窄，信息页里
@@ -325,6 +323,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         sidebar.onOpenRecent = { [weak self] in self?.openRecentWorkspace($0) }
         sidebar.onDropFiles = { [weak self] in self?.ingest(urls: $0) }
         sidebar.onOpenPDF = { [weak self] in self?.openPDF() }
+        sidebar.onNewBoard = { [weak self] in self?.presentNewBoard() }
+        sidebar.onImportWebFolder = { [weak self] replacing in self?.importWebFolder(replacing: replacing) }
         sidebar.onOpenNoteWindow = { [weak self] ref in self?.openNoteWindow(ref) }
         sidebar.onOpenInNewWindow = { [weak self] docId in
             self?.openInNativeTab(docId: docId)   // 一律新开一个系统标签（原来是另开一扇窗口）
@@ -335,6 +335,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                                            app: app, workspace: workspace)
         content.onRelocate = { [weak self] doc in self?.relocate(doc) }
         content.onIngest = { [weak self] urls in self?.ingest(urls: urls) }
+        content.onBeginSearch = { [weak self] in self?.searchItem?.beginSearchInteraction() }
         readerPane = content
 
         // Inspector：AppKit（第 4 步，替代 SwiftUI `InspectorView`）
@@ -451,7 +452,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     private func refreshTitle() {
         let s = session
-        let tab = tabs.active
+        let tab = tabs.tab
         // 各种标签的名字都只在工具栏上显示一处（2026-11-28 用户：「不同 tab 打开后的统一…全部统一到 toolbar」）：
         //  · 笔记：标题 = 笔记名，副标题 = 路径（标签里原来那条标题区去掉了）；
         //  · 网页：标题 = 那一页的 HTML 标题（没有就用网页名），副标题 = 网页名（与标题相同就不重复）；
@@ -480,30 +481,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         refreshToolbarStates()   // 会话的任何变化都过这里，画板模式的按下态跟着刷
     }
 
-    // MARK: - 菜单命令（本窗口是 key 才认领）
-
-    /// 认领条件从 `ContentView` 的 `isKeyWindow` @State 换成直接问窗口——同一个语义，
-    /// 但不再依赖视图的异步回填（冷启动时那份 @State 全是假，正是老 bug 的根因之一）。
-
-    private func on(_ name: Notification.Name, _ action: @escaping (ReaderWindowController) -> Void) {
-        NotificationCenter.default.publisher(for: name)
-            .sink { [weak self] note in
-                guard let self, note.isMenuCommand(for: self.window) else { return }
-                action(self)
-            }
-            .store(in: &bag)
-    }
-
-    /// 同上，但把通知本体也交给回调（带 `userInfo` 的那几条）。
-    private func on(_ name: Notification.Name, _ action: @escaping (ReaderWindowController, Notification) -> Void) {
-        NotificationCenter.default.publisher(for: name)
-            .sink { [weak self] note in
-                guard let self, note.isMenuCommand(for: self.window) else { return }
-                action(self, note)
-            }
-            .store(in: &bag)
-    }
-
     /// 设置 › Agent ›「启动时在后台加载」：这扇窗一有工作区（启动时打开 / 换工作区）、或开关刚打开，
     /// 就替它把 Agent 对话建好（`AgentPanelModel.preloadChat`）。`receive(on:)` 推到下一拍再读：
     /// `@Published` 在 willSet 发出，当场读 `workspace.folder` 还是旧值。
@@ -519,38 +496,14 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     }
 
     private func observeMenuCommands() {
-        on(.openPDFRequested) { $0.openPDF() }
-        on(.quickOpenRequested) { QuickOpenController.shared.toggle(for: $0) }   // ⌘P（`QUICK-OPEN-PLAN.md`）
-        // ⌘N / ⌘T 与系统标签栏「+」同一个动作（用户 2026-11-28：「这两个作用应该是一样的」），见 `newTab`
-        on(.newWindowRequested) { $0.newTab() }
-        on(.newTabRequested) { $0.newTab() }
-        on(.newMarkdownNoteRequested) { $0.newMarkdownNote() }
-        on(.newNoteFolderRequested) { $0.newNoteFolder() }
-        on(.renameNoteRequested) { c in
-            guard let ref = c.tabs.active.noteRef,
-                  let sidebar = c.sidebarItem.viewController as? SidebarViewController else { NSSound.beep(); return }
-            sidebar.promptRenameNote(ref)
-        }
-        on(.newBoardRequested) { $0.presentNewBoard() }
-        on(.importMarkdownRequested) { $0.importMarkdownFolder() }
-        on(.importWebFolderRequested) { c, n in c.importWebFolder(replacing: n.object as? String) }
-        on(.openMarkdownNote) { c, note in
-            // 批注气泡里点的 `[[…]]`：笔记在本窗口开；书 / 书页 / 批注走 `DeepLinkRouter.open`（`KNOWLEDGE-LINKS-PLAN.md`）
-            guard let key = note.userInfo?["id"] as? String, let t = c.workspace.linkTarget(key) else { return }
-            if case .note(let ref) = t { c.tabs.openMarkdown(ref) } else { DeepLinkRouter.open(t, in: c.workspace) }
-        }
-        on(.referenceMarkdownRequested) { $0.referenceMarkdownFolder() }
-        on(.closeTabRequested) { $0.closeTabOrWindow() }
-        on(.closeWindowRequested) { $0.window?.performClose(nil) }
-        // 标签 = 系统窗口标签：切上一个 / 下一个交给系统标签组（`NATIVE-TABS-PLAN.md §5`）
-        on(.nextTabRequested) { $0.window?.selectNextTab(nil) }
-        on(.prevTabRequested) { $0.window?.selectPreviousTab(nil) }
-        on(.revealInSidebar) { $0.sidebarItem.isCollapsed = false }   // 侧栏收着就先展开；定位由侧栏自己做
-        on(.toggleSidebar) { $0.sidebarItem.animator().isCollapsed.toggle() }
-        on(.toggleInspector) { $0.toggleInspector() }
-        on(.toggleRefWindow) { $0.toggleReference() }
-        // ⌘F：让工具栏的搜索框进入编辑态（迁移前是 `.searchable` 的 isPresented）
-        on(.readerFind) { $0.searchItem?.beginSearchInteraction() }
+        // 批注气泡里点的 `[[…]]`（收件人是气泡所在的窗口）：笔记在本窗口开；书 / 书页 / 批注走 `DeepLinkRouter.open`
+        //（`KNOWLEDGE-LINKS-PLAN.md`）
+        NotificationCenter.default.publisher(for: .openMarkdownNote, object: window)
+            .sink { [weak self] note in
+                guard let self, let key = note.userInfo?["id"] as? String, let t = self.workspace.linkTarget(key) else { return }
+                if case .note(let ref) = t { self.tabs.openMarkdown(ref) } else { DeepLinkRouter.open(t, in: self.workspace) }
+            }
+            .store(in: &bag)
 
         // 平板请求打开工作区里尚未打开的文档 → 在它跟随的那扇窗口里开新标签
         app.$padOpenDocRequest
@@ -577,34 +530,81 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 if let tab { self.app.padFollowBoardTab(tab.session) }
             }
             .store(in: &bag)
-
-        // 画板笔记增删改名 → 标签标题 / 被删的标签 / 平板的画板列表跟着变
-        workspace.$boards
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                guard let self else { return }
-                self.tabs.syncWorkspaceSnapshot()
-                self.tabs.pruneMissingBoards()
-                self.app.broadcastBoards()
-                self.app.broadcastDocs()   // 标签名可能刚改
-            }
-            .store(in: &bag)
-
-        // 文档被删除/改名 → 标签与平板书库跟着变
-        workspace.$documents
-            .receive(on: RunLoop.main)
-            .sink { [weak self] docs in
-                guard let self else { return }
-                self.tabs.pruneMissing(docs)
-                self.tabs.pruneMissingExerciseScopes()   // 某篇的习题标签：那篇没了就跟着退
-                self.tabs.syncWorkspaceSnapshot()
-                self.app.broadcastLibrary()
-                // `docs` 每项带工作区名（客户端按它分组），而那个名字就是刚 sync 进去的快照
-                self.app.broadcastDocs()
-            }
-            .store(in: &bag)
     }
+
+    // MARK: - 工作区一级的变化（`WorkspaceWindows` 订阅一次、分给各扇）
+
+    /// 画板笔记增删改名：标签标题跟着变，被删的标签退回空态。
+    func workspaceBoardsChanged() {
+        tabs.syncWorkspaceSnapshot()
+        tabs.pruneMissingBoards()
+    }
+
+    /// 文档被删除 / 改名：标签跟着变（某篇的习题标签：那篇没了就跟着退）。
+    func workspaceDocumentsChanged(_ docs: [LibDocument]) {
+        tabs.pruneMissing(docs)
+        tabs.pruneMissingExerciseScopes()
+        tabs.syncWorkspaceSnapshot()
+    }
+
+    // MARK: - 菜单动作（响应者链，`NATIVE-TABS-PLAN.md §10.3`）
+    //
+    // 菜单项 `target = nil`：系统发给 key 窗口那条响应者链，本窗口是 key 才到这里，不用自己判断。
+    // 可用与勾选见 `validateMenuItem`。侧栏 / Inspector 的开合用分栏控制器的系统动作（`toggleSidebar:` / `toggleInspector:`），
+    // 关闭用 `performClose:`，切标签用 `selectNextTab:` 这些，都不在这里。
+
+    private var sidebarVC: SidebarViewController? { sidebarItem.viewController as? SidebarViewController }
+
+    @objc func openPDFFile(_ sender: Any?) { openPDF() }
+    @objc func toggleSidebarPane(_ sender: Any?) { sidebarItem.animator().isCollapsed.toggle() }
+    @objc func toggleInspectorPane(_ sender: Any?) { toggleInspector() }
+    /// ⇧⌘W：关掉这一组的全部标签。先关别的、最后关自己：关的过程中组里选中的一直是自己，
+    /// 不会一个个切过去（切过去就要把后台标签的界面和内容装出来，马上又关掉）。
+    @objc func closeTabGroup(_ sender: Any?) {
+        guard let win = window else { return }
+        for w in (win.tabGroup?.windows ?? []).reversed() where w !== win { w.performClose(nil) }
+        win.performClose(nil)
+    }
+    @objc func showQuickOpen(_ sender: Any?) { QuickOpenController.shared.toggle(for: self) }   // ⌘P（`QUICK-OPEN-PLAN.md`）
+    @objc func createMarkdownNote(_ sender: Any?) { newMarkdownNote() }
+    @objc func createNoteFolder(_ sender: Any?) { newNoteFolder() }
+    @objc func renameCurrentNote(_ sender: Any?) {
+        guard let ref = tabs.tab.noteRef else { NSSound.beep(); return }
+        sidebarVC?.promptRenameNote(ref)
+    }
+    @objc func createBoard(_ sender: Any?) { presentNewBoard() }
+    @objc func importNotesFolder(_ sender: Any?) { importMarkdownFolder() }
+    @objc func referenceNotesFolder(_ sender: Any?) { referenceMarkdownFolder() }
+    @objc func importWebPageFolder(_ sender: Any?) { importWebFolder(replacing: nil) }
+    @objc func showRecentlyDeleted(_ sender: Any?) { sidebarVC?.presentTrash() }
+    @objc func showWorkspaceBackups(_ sender: Any?) { sidebarVC?.presentBackups() }
+    /// ⌘F：让工具栏的搜索框进入编辑态。
+    @objc func beginReaderSearch(_ sender: Any?) { searchItem?.beginSearchInteraction() }
+    @objc func toggleSearchResultsList(_ sender: Any?) { readerPane?.toggleSearchResultsList() }
+    /// 侧栏收着就先展开，再定位到本标签显示的那一行。
+    @objc func revealInSidebar(_ sender: Any?) {
+        sidebarItem.isCollapsed = false
+        DispatchQueue.main.async { [weak self] in self?.sidebarVC?.revealActiveRow() }   // 展开后下一拍再滚过去
+    }
+    @objc func toggleReferenceWindow(_ sender: Any?) { toggleReference() }
+    @objc func zoomInReader(_ sender: Any?) { readerPane?.readerView?.commandZoom(factor: 1.25) }
+    @objc func zoomOutReader(_ sender: Any?) { readerPane?.readerView?.commandZoom(factor: 1 / 1.25) }
+    @objc func zoomReaderToFitWidth(_ sender: Any?) { readerPane?.readerView?.commandZoomFit() }
+    @objc func addBookmarkHere(_ sender: Any?) { if session.documentId != nil { session.beginBookmarkAtCurrent() } }
+    /// 返回 / 前进（2026-11-13 起跨标签的历史，`TabsModel+Navigation`）：网页标签里先走网页自己的历史。
+    @objc func navigateBack(_ sender: Any?) { readerPane?.navigate(back: true) }
+    @objc func navigateForward(_ sender: Any?) { readerPane?.navigate(back: false) }
+    @objc func toggleJumpHistoryPanel(_ sender: Any?) { jumpPanel.toggle() }
+    @objc func goToPage(_ sender: Any?) { readerPane?.promptGotoPage() }
+    @objc func toggleCanvasMode(_ sender: Any?) { tabs.tab.toggleCanvasMode() }
+    @objc func toggleScanAlign(_ sender: Any?) { tabs.tab.toggleScanAlign() }
+    /// 扫描页增强：写偏好，各阅读区自己听到后换图。
+    @objc func toggleScanEnhance(_ sender: Any?) {
+        guard session.pdf != nil else { return }
+        ScanEnhance.toggle(session.contentHash)
+    }
+    /// Agent 面板（`ACP-AGENT-PLAN.md`）：本窗口 Inspector 的「Agent」页开 ⇄ 收。
+    @objc func toggleAgentPanel(_ sender: Any?) { toggleAgentTab() }
 
     /// 新建画板笔记：先弹一张选模式的表（无限画布 / 分页 + 页面大小 / 背景 / 页数，`BOARD-NOTE-PLAN.md §9.4`）。
     func presentNewBoard() {
@@ -677,26 +677,19 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         if !inspectorItem.isCollapsed && inspectorVC.currentTab == .agent { setInspector(open: false) } else { showAgentTab() }
     }
 
-    /// ⌘W：关当前标签 = 关这扇窗口（一个标签 = 一扇窗口，`NATIVE-TABS-PLAN.md`）。
-    /// 🔴 迁移后这条不再需要 keyDown 监视器去抢——菜单项是我们自己的，AppKit 那个「文件 › 关闭」
-    /// 压根不存在了（2026-08-29 那笔账就此了结）。
-    func closeTabOrWindow() {
-        window?.performClose(nil)
-    }
-
     // MARK: - 窗口生命周期
 
     func windowDidBecomeKey(_ notification: Notification) {
         chrome.isKeyWindow = true
-        // 切到这个标签（= 这扇窗口成为 key）：冷启动恢复时只记下要开哪篇的标签，到这时才真装（`activate` 里 `realize`），
-        // 平板跟随也随之拉过来；「返回」历史记下离开的上一个标签（`cameToFront`）。
-        tabs.cameToFront()
-        tabs.activate(tabs.active.id)
+        // 这扇成了眼下在用的标签：「返回」历史记下离开的上一个标签；冷启动恢复时只记了要开哪篇的，到这时才真装，
+        // 平板跟随也随之拉过来（`bringToFront`）
+        realizeChrome()   // 兜底：正常是切标签时 `tabWillShow` 已经建过（重复调用是空操作）
+        workspace.readers.cameToFront(self)
+        tabs.bringToFront()
         AIPanelDock.shared.setHost(window)
         if AIPanelModel.shared.mode == .inline {
             AIPanelModel.shared.setActiveHost(.inline(session.windowID))
         }
-        AgentPanelModel.shared.noteKeyReader(self)
     }
 
     func windowDidResignKey(_ notification: Notification) { chrome.isKeyWindow = false }
@@ -720,11 +713,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     func shutdown() {
         guard !didShutdown else { return }
         didShutdown = true
-        // 关的是眼下在最前面的标签：留一份窗口状态给同组接着显示的那个（`adoptChromeFromFrontTab`）
-        if workspace.tabNav.chromeSource === tabs, let snap = chromeSnapshot(), let win = window {
-            let siblings = Set((win.tabGroup?.windows ?? []).filter { $0 !== win }.map(ObjectIdentifier.init))
-            workspace.tabNav.closedChrome = (snap, siblings)
-        }
         logFrame("结清（关窗/退出）")
         saveFrame()          // ⌘Q 不发 `windowWillClose`，最后这一下尺寸靠这里落下来
         refWindow.close()
@@ -732,7 +720,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         dismissNoteWindows() // 先存再关（退出时 `willTerminate` 也会补存，这里不依赖它）
         AIPanelModel.shared.releaseHost(.inline(session.windowID))
         AIPanelModel.shared.forgetInline(session.windowID)
-        AgentPanelModel.shared.readerClosed(tabs.windowID)
+        // 这个工作区的最后一个标签也关了：Agent 对话才一并结束
+        if workspace.readers.unregister(self) { AgentPanelModel.shared.workspaceClosed(workspace) }
         tabs.closeWindow()
         WorkspaceRegistry.shared.closeRootWindow(windowId)
         AppDelegate.shared?.forget(self)
@@ -768,7 +757,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 否则在本组新开一个空标签，在它上面弹（取消了就留一个空标签，同 Safari）。选中的项落进这个空标签（`TabsModel.place`）。
     /// 原来弹的是只列 PDF 的选文档弹窗，用户 2026-11-28 换成快速打开（模糊搜索、笔记 / 画板 / 习题都能挑）。
     func newTab() {
-        if tabs.active.isEmptyTab {
+        if tabs.tab.isEmptyTab {
             QuickOpenController.shared.show(for: self)
             return
         }
@@ -910,14 +899,14 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     func ingest(urls: [URL]) {
         let pdfs = urls.filter { $0.pathExtension.lowercased() == "pdf" }
         guard !pdfs.isEmpty else { return }
-        tabs.active.isHashing = true
+        tabs.tab.isHashing = true
         Task { [weak self] in
             guard let self else { return }
             var lastId: String?
             for url in pdfs {
                 if let r = await self.workspace.importPDF(at: url) { lastId = r.document.id }   // 与 MCP import_pdf 同一条路
             }
-            self.tabs.active.isHashing = false
+            self.tabs.tab.isHashing = false
             if let lastId { _ = self.tabs.open(lastId) }
         }
     }
@@ -955,7 +944,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         panel.canChooseDirectories = false
         panel.message = String(format: L("Choose the file for “%@”."), doc.title)
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        tabs.active.relocate(doc, url: url)
+        tabs.tab.relocate(doc, url: url)
     }
 
     private func present(_ message: String) {
@@ -1116,7 +1105,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         case ToolID.tablet:
             return popoverButton(id, L("Tablet"), "wifi", #selector(showTablet(_:)))
         case ToolID.agent:
-            return toggleButton(id, L("Agent Panel"), "sparkles", #selector(toggleAgentPanel))
+            return toggleButton(id, L("Agent Panel"), "sparkles", #selector(toggleAgentPanel(_:)))
         case ToolID.consult:
             return toggleButton(id, L("AI Panel"), "bubble.left.and.text.bubble.right", #selector(toggleConsultPanel))
         case ToolID.inspector:
@@ -1248,7 +1237,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 let on = session.pdf != nil
                 if btn.isEnabled != on { btn.isEnabled = on }
             case ToolID.contents:
-                let on = session.pdf != nil || tabs.active.noteRef != nil
+                let on = session.pdf != nil || tabs.tab.noteRef != nil
                 if btn.isEnabled != on { btn.isEnabled = on }
             case ToolID.reference: setState(btn, refWindow.isOpen)
             case ToolID.jumpHistory: setState(btn, jumpPanel.isOpen)
@@ -1311,19 +1300,20 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     /// 整组共用一个 action，按 `selectedIndex` 分派（`.momentary` 下它就是刚点的那一格）。
     @objc private func zoomSegment(_ sender: NSToolbarItemGroup) {
-        let names: [Notification.Name] = [.readerZoomOut, .readerZoomActual, .readerZoomIn]
-        guard names.indices.contains(sender.selectedIndex) else { return }
-        NotificationCenter.default.post(name: names[sender.selectedIndex], object: nil)
+        guard let r = readerPane?.readerView else { return }
+        switch sender.selectedIndex {
+        case 0: r.commandZoom(factor: 1 / 1.25)
+        case 1: r.commandZoomActual()
+        case 2: r.commandZoom(factor: 1.25)
+        default: break
+        }
     }
     /// 工具栏「返回」：网页标签里先走网页自己的历史（网页顶上那条的后退 / 前进 2026-11-28 去掉了，统一用这里），走到头再走窗口的历史。
     @objc private func jumpBack() { readerPane?.navigate(back: true) }
     @objc private func toggleJumpHistory() { jumpPanel.toggle() }
-    @objc private func toggleCanvas() { tabs.active.toggleCanvasMode() }
+    @objc private func toggleCanvas() { tabs.tab.toggleCanvasMode() }
     @objc private func inspectorToggled() { toggleInspector() }
 
-    /// Agent 开关：本窗口 Inspector 的「Agent」页开 ⇄ 收（与菜单 / 快捷键同一套语义，
-    /// 只是作用对象明确是按钮所在的这扇窗，菜单那条走「当前 key 窗口」）。
-    @objc private func toggleAgentPanel() { toggleAgentTab() }
 
     /// 咨询 AI 开关（网页 AI 停用期间按钮藏着，见 `AIPanelModel.available`）。
 
@@ -1345,7 +1335,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     @objc private func toggleReference() {
         if refWindow.isOpen { refWindow.close() }
-        else { refWindow.open(preferring: tabs.active.docID, workspace: workspace) }
+        else { refWindow.open(preferring: tabs.tab.docID, workspace: workspace) }
     }
 
     /// 参考窗独立窗口的开合（见 `observeToolbarStates` 里那条订阅）。
@@ -1354,7 +1344,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         if refWindowController == nil {
             refWindowController = RefWindowController(
                 model: refWindow, workspace: workspace, app: app,
-                currentDocID: { [weak self] in self?.tabs.active.docID },
+                currentDocID: { [weak self] in self?.tabs.tab.docID },
                 onGotoMain: { [weak self] page in self?.session.jump(page: page, frac: 0, kind: .list) })
         }
         refWindowController?.show(attachedTo: window)
@@ -1392,7 +1382,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     static func noteMoved(from old: NoteRef, to new: NoteRef, in workspace: WorkspaceManager) {
         guard old != new else { return }
         MarkdownDocView.noteMoved(from: old, to: new, in: workspace)
-        for c in AppDelegate.shared?.readerWindowControllers ?? [] where c.workspace === workspace {
+        for c in workspace.readers.all {
             c.tabs.noteMoved(from: old, to: new)
             for w in c.noteWindows where w.ref == old { w.noteMoved(to: new) }
         }
@@ -1632,15 +1622,11 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     @objc private func menuShowWorkspaces() { WorkspacesWindowController.show() }
     @objc private func menuOpenWorkspace() { chooseWorkspace() }
     @objc private func menuNewWorkspace() { createNewWorkspace() }
-    @objc private func menuRenameWorkspace() {
-        NotificationCenter.default.post(name: .workspaceRenameRequested, object: nil)
-    }
-    @objc private func menuSyncToSource() {
-        NotificationCenter.default.post(name: .workspaceSyncToSourceRequested, object: nil)
-    }
+    // 工具栏里的工作区菜单是本窗口的：直接交给本窗口的侧栏（原先发广播、各窗口问「我是不是 key」）
+    @objc private func menuRenameWorkspace() { sidebarVC?.renameWorkspace() }
+    @objc private func menuSyncToSource() { sidebarVC?.presentSync(.fromMirror, switchTo: nil) }
     @objc private func menuToggleOfflineCopy() {
-        NotificationCenter.default.post(name: keptOffline ? .workspaceDropMirrorRequested
-                                                          : .workspaceMakeMirrorRequested, object: nil)
+        if keptOffline { sidebarVC?.confirmDropMirror() } else { sidebarVC?.presentMakeMirror() }
     }
     @objc private func menuOpenRecent(_ sender: NSMenuItem) {
         guard let path = sender.representedObject as? String else { return }
@@ -1650,7 +1636,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     // MARK: 弹出面板
 
     @objc private func showContents(_ sender: NSButton) {
-        if tabs.active.noteRef != nil {
+        if tabs.tab.noteRef != nil {
             let vc = NoteTOCPanelController(tabs: tabs, workspace: workspace)
             vc.onPicked = { [weak self] in self?.popover?.performClose(nil) }
             present(vc, from: sender)
@@ -1705,7 +1691,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         let s = session
         switch item.itemIdentifier {
         case ToolID.contents:
-            return s.pdf != nil || tabs.active.noteRef != nil   // 笔记标签：目录 = `#` 标题
+            return s.pdf != nil || tabs.tab.noteRef != nil   // 笔记标签：目录 = `#` 标题
         case ToolID.zoom, ToolID.ocr:
             return s.pdf != nil
         case ToolID.jumpBack:
@@ -1722,7 +1708,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                f.stringValue != query {
                 f.stringValue = query
             }
-            return s.pdf != nil || tabs.active.noteRef != nil
+            return s.pdf != nil || tabs.tab.noteRef != nil
         default:
             return true
         }
@@ -1737,20 +1723,53 @@ extension ReaderWindowController: NSMenuDelegate {
     }
 }
 
-/// 阅读窗口：多一个「要切到这扇了」的钩子（`NATIVE-TABS-PLAN.md §3 / §4`）：后台标签在显示前一刻把界面建出来，
-/// 并照刚才在最前面的那个标签摆好侧栏 / Inspector。系统切标签的次序是先 `makeKey` 再 `order`（离屏实测 2026-11-28）。
-/// `makeKey` 每次都调（切回显示过的标签时窗口一直算「可见」，只看可见与否会漏掉）；`order` 只在还没露面时调（兜底建界面）。
-/// 钩子自己判断是不是真换了标签，重复调用只是空操作。
+/// 阅读窗口：上屏前一刻的钩子（`NATIVE-TABS-PLAN.md §10`）。切标签不靠它（那是 `ReaderTabGroups` 观察系统标签组），
+/// 只兜「后台标签没被选中就直接上屏」：界面还没建就先建。`order(_:relativeTo:)` 是所有上屏方式的必经之处。
 final class ReaderNSWindow: NSWindow {
-    var willShow: (() -> Void)?
-
-    override func makeKey() {
-        willShow?()
-        super.makeKey()
-    }
+    var beforeOrderIn: (() -> Void)?
 
     override func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
-        if place != .out, !isVisible { willShow?() }
+        // 不看 `isVisible`：没选中的标签窗口一直算可见（`NSWindow.isSelectedTab`）。钩子自己幂等
+        if place != .out { beforeOrderIn?() }
         super.order(place, relativeTo: otherWin)
+    }
+}
+
+// MARK: - 菜单项的可用与勾选（响应者链上的菜单项由 key 窗口这一扇判断，`NATIVE-TABS-PLAN.md §10.3`）
+
+extension ReaderWindowController: NSMenuItemValidation {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let s = session
+        switch menuItem.action {
+        case #selector(toggleSidebarPane(_:)):
+            menuItem.title = chromeRealized && !sidebarItem.isCollapsed ? L("Hide Sidebar") : L("Show Sidebar")
+            return true
+        case #selector(toggleInspectorPane(_:)):
+            menuItem.title = chromeRealized && !inspectorItem.isCollapsed ? L("Hide Inspector") : L("Show Inspector")
+            return true
+        case #selector(toggleScanAlign(_:)):
+            menuItem.state = s.scanAlign != nil ? .on : .off   // 勾 = 当前文档开着对齐；没开文档时灰掉
+            return s.pdf != nil
+        case #selector(toggleScanEnhance(_:)):
+            menuItem.state = ScanEnhance.isOn(s.contentHash) ? .on : .off
+            return s.pdf != nil && !s.contentHash.isEmpty
+        case #selector(toggleCanvasMode(_:)):
+            menuItem.state = s.canvasMode ? .on : .off
+            return s.pdf != nil   // 画板模式只对 PDF 有意义
+        case #selector(goToPage(_:)), #selector(addBookmarkHere(_:)):
+            return s.pdf != nil   // 空标签 / Markdown 笔记没有「第几页」可言
+        case #selector(zoomInReader(_:)), #selector(zoomOutReader(_:)), #selector(zoomReaderToFitWidth(_:)):
+            return readerPane?.readerView != nil
+        case #selector(renameCurrentNote(_:)):
+            return tabs.tab.noteRef != nil
+        case #selector(toggleAgentPanel(_:)):
+            menuItem.state = chromeRealized && !inspectorItem.isCollapsed && inspectorVC.currentTab == .agent ? .on : .off
+            return AgentPanelModel.shared.enabled
+        case #selector(toggleReferenceWindow(_:)):
+            menuItem.state = refWindow.isOpen ? .on : .off
+            return true
+        default:
+            return true
+        }
     }
 }

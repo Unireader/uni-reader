@@ -157,6 +157,59 @@ final class AgentChatNSView: NSView {
         if refreshSkipped { refresh() }
     }
 
+    // MARK: 几个标签之间（`NATIVE-TABS-PLAN.md §10.3`）
+
+    /// 看得见：没藏（并行对话里不在眼前的那几段、Inspector 切到了别的页都算藏），且窗口是它那组里正显示着的标签。
+    /// 对话按工作区共用，每个标签各有一份视图；后台标签的那份不跟着流式回复刷新，切过来时（`catchUp`）补一次。
+    var isOnScreen: Bool { !isHiddenOrHasHiddenAncestor && (window?.isSelectedTab ?? true) }
+
+    /// 切到这个标签、窗口画出来之前（`ReaderWindowController.tabWillShow` → Inspector → `AgentChatsView`）：
+    /// 不在前面时攒下的刷新补上，输入框换成别的标签里改过的草稿。
+    func catchUp() {
+        if refreshSkipped { refresh() }
+        composer.adoptDraft()
+    }
+
+    /// 对话记录滚到哪（切标签时从上一个标签抄过来，见 `ReaderWindowController.ChromeSnapshot`）。
+    struct ScrollPosition: Equatable {
+        /// 贴着底（回答往下长时跟着走）。
+        var stickBottom: Bool
+        /// 没贴底时：视口里最上面露出来的那条，与它的顶离视口顶的距离。
+        var anchorItem: UUID?
+        var offset: CGFloat
+    }
+
+    var scrollPosition: ScrollPosition {
+        if stickBottom { return ScrollPosition(stickBottom: true, anchorItem: nil, offset: 0) }
+        guard let a = anchor ?? topVisibleItem(),
+              let id = itemViews.first(where: { $0.value.view === a.view })?.key else {
+            return ScrollPosition(stickBottom: true, anchorItem: nil, offset: 0)
+        }
+        return ScrollPosition(stickBottom: false, anchorItem: id, offset: a.offset)
+    }
+
+    /// 照另一个标签的滚动位置摆：贴底就回底；否则把那条（还没建视图就往前补到它）钉回原来离视口顶的距离。
+    func applyScrollPosition(_ p: ScrollPosition) {
+        guard window != nil, !isHiddenOrHasHiddenAncestor, chat.phase != .loading, p != scrollPosition else { return }
+        layoutSubtreeIfNeeded()
+        if p.stickBottom {
+            stickBottom = true
+            anchor = nil
+            scrollToBottom()
+            return
+        }
+        guard let id = p.anchorItem, let idx = chat.items.firstIndex(where: { $0.id == id }) else { return }
+        while shownFrom > idx {
+            let before = shownFrom
+            loadEarlier()
+            if shownFrom == before { break }
+        }
+        guard let v = itemViews[id]?.view, v.superview === transcript else { return }
+        stickBottom = false
+        anchor = (v, p.offset)
+        syncScroll()
+    }
+
     private func buildEmpty() {
         let icon = NSImageView(image: NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 30, weight: .regular)
@@ -279,9 +332,10 @@ final class AgentChatNSView: NSView {
     private var refreshSkipped = false
 
     private func refresh() {
-        // 🔴 藏着就不刷（并行对话里不在眼前的那几段、Inspector 切到了别的页）：后台的对话照常收流式回复，
-        // 每个碎片都刷一遍就是白建视图、白求解约束（整个窗口共用一个约束引擎）。记一笔，露出来时补一次（`viewDidUnhide`）。
-        guard !isHiddenOrHasHiddenAncestor else { refreshSkipped = true; return }
+        // 🔴 看不见就不刷（并行对话里不在眼前的那几段、Inspector 切到了别的页、后台标签）：后台的对话照常收流式回复，
+        // 每个碎片都刷一遍就是白建视图、白求解约束（整个窗口共用一个约束引擎），开 N 个标签就是 N 份。
+        // 记一笔，露出来时补一次（`viewDidUnhide` / 切标签时的 `catchUp`）。
+        guard isOnScreen else { refreshSkipped = true; return }
         refreshSkipped = false
         let ask = String(format: L("Ask %@"), chat.agentName)
         if emptyTitle.stringValue != ask { emptyTitle.stringValue = ask }
@@ -1182,6 +1236,9 @@ final class AgentComposerView: NSView, NSTextViewDelegate {
     private var mentionCandidates: [AgentMention]?
     private var dismissedMentionAt: Int?
     private var pickedMentions: [AgentMention] = []
+    /// 对齐到了 `chat.composerRevision` 的哪一次（几个标签共用一份草稿，`AgentChat.setComposer`）。
+    private var seenRevision = -1
+    private var syncBag = Set<AnyCancellable>()
 
     init(chat: AgentChat) {
         self.chat = chat
@@ -1233,12 +1290,41 @@ final class AgentComposerView: NSView, NSTextViewDelegate {
         usageView.isHidden = true
         for v in [stripScroll, textScroll, placeholder, attach, modeMenu, configMenu, usageView, send] as [NSView] { addSubview(v) }
         registerForDraggedTypes([.fileURL])
+        // 新开的标签：接着别的标签里没发出去的字
+        adoptDraft()
+        // 别的标签改了草稿：看得见的输入框当场跟上（同一工作区并排开着的两扇窗口都看得见）；
+        // 后台标签的等切过来时再装（`AgentChatNSView.catchUp`）
+        chat.composerChanged
+            .sink { [weak self] who in
+                guard let self, who != ObjectIdentifier(self),
+                      !self.isHiddenOrHasHiddenAncestor, self.window?.isSelectedTab == true else { return }
+                self.adoptDraft()
+            }
+            .store(in: &syncBag)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
     override var isFlipped: Bool { true }
 
     func focus() { window?.makeFirstResponder(textView) }
+
+    /// 把共用草稿装进输入框（别的标签改过才装）。组字中不动，免得把输入法正在上屏的字冲掉。
+    func adoptDraft() {
+        guard seenRevision != chat.composerRevision, !textView.hasMarkedText() else { return }
+        seenRevision = chat.composerRevision
+        guard textView.string != chat.composerDraft || pickedMentions != chat.composerMentions else { return }
+        closeMention()
+        textView.string = chat.composerDraft
+        textView.setSelectedRange(NSRange(location: (chat.composerDraft as NSString).length, length: 0))
+        pickedMentions = chat.composerMentions
+        textChanged()
+    }
+
+    /// 输入框里的字改了：记进共用草稿，别的标签切过来时照它装。
+    private func publishDraft() {
+        chat.setComposer(textView.string, mentions: pickedMentions, from: self)
+        seenRevision = chat.composerRevision
+    }
 
     /// 待发图片缩略图的边长（正方形，2026-09-24 从 56 收小；悬停预览、单击看原图）。
     static let thumbHeight: CGFloat = 44
@@ -1468,6 +1554,13 @@ final class AgentComposerView: NSView, NSTextViewDelegate {
     // MARK: 输入
 
     func textDidChange(_ notification: Notification) {
+        textChanged()
+        updateMention()
+        publishDraft()
+    }
+
+    /// 字变了之后的摆位：占位字、发送键、随内容长高。
+    private func textChanged() {
         placeholder.isHidden = !textView.string.isEmpty
         send.isEnabled = chat.phase == .running || canSend
         // 随内容长高：约三行起步，最多 200，超出框内滚
@@ -1478,7 +1571,6 @@ final class AgentComposerView: NSView, NSTextViewDelegate {
             textHeight = h
             superview?.needsLayout = true
         }
-        updateMention()
     }
 
     func textViewDidChangeSelection(_ notification: Notification) { updateMention() }
@@ -1571,6 +1663,7 @@ final class AgentComposerView: NSView, NSTextViewDelegate {
         }
         textView.insertText(m.token + " ", replacementRange: r)
         pickedMentions.append(m)
+        publishDraft()   // `insertText` 那一下已经记过字，选进来的文件这时才加上
     }
 
     /// 别处送来的引用（侧栏右键）：在光标处插 `@名字 `（几样之间空一格），记下它们，发送时照 `@` 选的一样附上。

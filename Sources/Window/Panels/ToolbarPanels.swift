@@ -110,16 +110,16 @@ final class TOCPanelController: NSViewController {
         title.font = .preferredFont(forTextStyle: .headline)
         title.frame = NSRect(x: 12, y: 10, width: 296, height: 20)
         toc.autoresizingMask = [.width, .height]
-        let s = tabs.active.session
+        let s = tabs.tab.session
         toc.update(entries: s.toc, bookmarks: s.bookmarks, currentPage: s.currentPageIndex)
         toc.onSelect = { [weak self] e in
             guard let self, let page = e.pageIndex else { return }   // 坏书签：跳不过去
-            self.tabs.active.session.jump(page: page, frac: e.frac, kind: .toc, label: e.label)
+            self.tabs.tab.session.jump(page: page, frac: e.frac, kind: .toc, label: e.label)
             self.onPicked()
         }
         toc.onSelectBookmark = { [weak self] b in
             guard let self else { return }
-            self.tabs.active.session.jump(page: b.page, frac: b.frac, kind: .toc, label: b.title)
+            self.tabs.tab.session.jump(page: b.page, frac: b.frac, kind: .toc, label: b.title)
             self.onPicked()
         }
         root.addSubview(title)
@@ -150,7 +150,7 @@ final class NoteTOCPanelController: NSViewController {
         title.font = .preferredFont(forTextStyle: .headline)
         title.frame = NSRect(x: 12, y: 10, width: 296, height: 20)
         outline.autoresizingMask = [.width, .height]
-        if let ref = tabs.active.noteRef {
+        if let ref = tabs.tab.noteRef {
             outline.update(text: MarkdownDocView.editors(showing: ref, in: workspace).first?.currentText
                            ?? workspace.noteBody(ref) ?? "")
             outline.onSelect = { [weak self] ordinal in
@@ -199,7 +199,7 @@ final class OCRPanelController: StackPanelController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var session: DocSession { tabs.active.session }
+    private var session: DocSession { tabs.tab.session }
 
     override func viewDidLoad() {
         super.viewDidLoad()

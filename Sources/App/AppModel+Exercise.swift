@@ -348,8 +348,7 @@ extension AppDelegate {
         let c: ReaderWindowController
         if let window, window.workspace === ws { c = window }
         else {
-            let mine = readerWindowControllers.filter { $0.workspace === ws }
-            if let k = mine.first(where: { $0.window?.isKeyWindow == true }) ?? mine.first { c = k }
+            if let k = ws.readers.preferred { c = k }
             else { c = try makeReaderWindow(workspacePath: ws.folder?.path, docId: nil, activate: activate) }
         }
         let tab = c.tabs.openExercises(scope)

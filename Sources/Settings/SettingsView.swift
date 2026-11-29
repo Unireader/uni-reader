@@ -288,10 +288,8 @@ struct SettingsView: View {
         let items = ws.folder.map { BackupService.items(in: $0) } ?? []
         let bytes = items.reduce(Int64(0)) { $0 + $1.bytes }
         LabeledContent {
-            // 面板要弹在**那个工作区的阅读窗**上（设置窗此刻才是 key 窗口，所以带上工作区路径认领）。
-            Button(L("Manage…")) {
-                NotificationCenter.default.post(name: .workspaceBackupsRequested, object: ws.folder)
-            }
+            // 面板要弹在**那个工作区的阅读窗**上（设置窗此刻才是 key 窗口）：眼下在用的那个标签，先切到前面
+            Button(L("Manage…")) { AppDelegate.shared?.showWorkspaceBackups(for: ws) }
         } label: {
             Text(ws.name)
             Text(items.isEmpty

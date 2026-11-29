@@ -81,7 +81,7 @@ extension MCPFacade {
 
     /// 设置页那一行：key 窗口的工作区（没有就第一个开着的）的索引状态。
     static func searchIndexStatus() async -> String {
-        let key = AppDelegate.shared?.readerWindowControllers.first { $0.window?.isKeyWindow == true }?.workspace
+        let key = AppDelegate.shared?.frontmostReader?.workspace
         guard let ws = key ?? WorkspaceRegistry.shared.openManagers.first,
               let id = SearchSources.indexID(ws), let index = try? SearchIndex.shared(workspaceID: id) else {
             return L("No workspace is open")

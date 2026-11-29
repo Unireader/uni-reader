@@ -208,8 +208,8 @@ final class DocSession: ObservableObject, Identifiable {
     }
     var readerSnapshot: ReaderSnapshot?
 
-    /// 「**下一次阅读区重建要用快照种子**」——由 `DocTabModel.prepareForReactivation` 在切到这个
-    /// 标签之前置上，`ReaderSurface.setup` 用掉即清。
+    /// 「**下一次阅读区重建要用快照种子**」——原先由同一扇窗口里切标签时置上（`DocTabModel.prepareForReactivation`，
+    /// 2026-11-29 随「一个标签 = 一扇窗口」删除），现在没有地方置位，恒为 false；留待阅读区整理时一并删（`docs/TODO.md`）。
     /// 没有这个门的话，`ReaderSurface` 的 init（写字时每落一个点都会重建一次 struct）每次都要去
     /// 页图缓存里查一轮，纯浪费。**故意不在 init 里清**：SwiftUI 允许在一次布局里多次创建 struct，
     /// 清早了真正被装载的那一次就拿不到种子了。
@@ -235,7 +235,7 @@ final class DocSession: ObservableObject, Identifiable {
     /// 没有保证），自己的 wanted 还挂着就会把自己当成「别的窗口还在看」而跳过——2026-09-10 实测：
     /// 关掉全部工作区，缓存里 18 张页图一张没清；监视器不放，视图拷贝连着页图也永远活着。
     var renderClients: [String: () -> Void] = [:]
-    /// 本次打开/切标签的耗时账本（`DocTabModel.select` / `prepareForReactivation` 开账，
+    /// 本次打开的耗时账本（`DocTabModel.select` 开账，
     /// 阅读区与笔迹层往里记，齐了自动结账进 `OpenStats`）。非 @Published：纯记账，不驱动界面。
     var openTrace: OpenTrace?
     /// 画板模式（v12，逐文档记）：页面两侧的空白也是可书写区，横向按笔迹软边界生长。

@@ -116,21 +116,8 @@ extension ReaderView {
                 self?.enhanceDefaultsChanged()
             }
         })
-        // 菜单 / 工具栏的缩放命令：只有活跃窗口认领
-        let zoomCommands: [(Notification.Name, (ReaderView) -> Void)] = [
-            (.readerZoomIn, { $0.commandZoom(factor: 1.25) }),
-            (.readerZoomOut, { $0.commandZoom(factor: 1 / 1.25) }),
-            (.readerZoomFit, { $0.commandZoomFit() }),
-            (.readerZoomActual, { $0.commandZoomActual() }),
-        ]
-        for (name, action) in zoomCommands {
-            observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, self.isActiveWindow else { return }
-                    action(self)
-                }
-            })
-        }
+        // 菜单 / 工具栏的缩放命令由 `ReaderWindowController` 直接调 `commandZoom` / `commandZoomFit` / `commandZoomActual`
+        //（菜单走响应者链，`NATIVE-TABS-PLAN.md §10.3`），这里不再订阅广播
 
         // 会话：@Published 在写入**之前**发，读会话的回调一律挪到下一拍（`DispatchQueue.main` 各种 runloop 模式都走）
         session.$foreignAnchor

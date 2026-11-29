@@ -57,15 +57,6 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolba
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.noteTreeChanged() }
             .store(in: &bag)
-        // ⌘W 是 App 级菜单命令（阅读窗只在自己是 key 时认领）；这扇是 key 时关它自己
-        for name in [Notification.Name.closeTabRequested, .closeWindowRequested] {
-            NotificationCenter.default.publisher(for: name)
-                .sink { [weak self] note in
-                    guard let self, note.isMenuCommand(for: self.window) else { return }   // 按发出那一刻的 key 窗口认，别连锁关窗
-                    self.window?.performClose(nil)
-                }
-                .store(in: &bag)
-        }
         syncTitle()
     }
 

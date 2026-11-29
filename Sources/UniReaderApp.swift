@@ -487,6 +487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // `select = false`（冷启动恢复一组标签）：只加进组里、不切过去，标签栏上有它，第一次被选中时才上屏。
             if let host, let w = c.window {
                 host.addTabbedWindow(w, ordered: ordered)   // .above = 右边，.below = 左边
+                ReaderTabGroups.shared.track(w)               // 进了宿主的组：观察那个组的选中变化
             } else if let prev = readerWindows.last?.window, let w = c.window {
                 w.setFrameTopLeftPoint(NSPoint(x: prev.frame.minX + 26, y: prev.frame.maxY - 26))
             }
@@ -507,7 +508,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 让书库里的某篇文档显示出来（MCP `open_document` 与 `unireader://` 链接**共用这一条**，
     /// 别各写一份——两边的「找标签 / 挑窗口」规则一旦分叉，Agent 开的和链接开的就会落在不同窗口）：
     ///  · 某个标签已经在显示它（任一窗口）→ 切过去，不重开；
-    ///  · 该工作区有窗口 → 在 key 的那扇（没有就第一扇）里开标签（`TabsModel.open` 的语义）；
+    ///  · 该工作区有窗口 → 在眼下在用的那扇（`WorkspaceWindows.preferred`）里开标签（`TabsModel.open` 的语义）；
     ///  · 该工作区没有窗口 → 新开一扇只装这篇的窗口。
     /// 返回窗口与标签；`activate` 只管新开窗口那一路要不要抢前台，已有窗口由调用方自己决定。
     func showDocument(_ documentId: String, in ws: WorkspaceManager, activate: Bool) throws -> (ReaderWindowController, DocTabModel) {
@@ -515,17 +516,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             c.tabs.focusWindow()
             return (c, tab)
         }
-        let mine = readerWindows.filter { $0.workspace === ws }
-        if let c = mine.first(where: { $0.window?.isKeyWindow == true }) ?? mine.first {
+        if let c = ws.readers.preferred {
             let t = c.tabs.open(documentId)
             return (controller(owning: t) ?? c, t)   // 可能开在了组里新开的那扇窗口
         }
         let c = try makeReaderWindow(workspacePath: ws.folder?.path, docId: documentId, activate: activate)
-        return (c, c.tabs.active)
+        return (c, c.tabs.tab)
     }
 
     /// 让一篇 Markdown 笔记显示出来（MCP `open_markdown` / `create_markdown` 与 `unireader://…&md=` 链接共用，规则同 `showDocument`）：
-    /// 这个工作区里已有标签在显示它 → 切过去；有窗口 → key 的那扇（没有就第一扇）开标签；没窗口 → 新开一扇再开。
+    /// 这个工作区里已有标签在显示它 → 切过去；有窗口 → 眼下在用的那扇开标签；没窗口 → 新开一扇再开。
     @discardableResult
     func showMarkdown(_ ref: NoteRef, in ws: WorkspaceManager, activate: Bool) throws -> (ReaderWindowController, DocTabModel) {
         try showInWorkspace(ws, activate: activate, showing: { $0.noteRef == ref }) { $0.openMarkdown(ref) }
@@ -543,36 +543,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showInWorkspace(_ ws: WorkspaceManager, activate: Bool, showing: (DocTabModel) -> Bool,
                                  open: (TabsModel) -> DocTabModel) throws -> (ReaderWindowController, DocTabModel) {
-        let mine = readerWindows.filter { $0.workspace === ws }
-        let key = mine.first { $0.window?.isKeyWindow == true }
-        for c in [key].compactMap({ $0 }) + mine.filter({ $0 !== key }) {
-            if let t = c.tabs.tabs.first(where: showing) {
-                c.tabs.focusWindow()
-                return (c, t)
-            }
+        if let c = ws.readers.all.first(where: { showing($0.tabs.tab) }) {
+            c.tabs.focusWindow()
+            return (c, c.tabs.tab)
         }
-        let c = try key ?? mine.first ?? makeReaderWindow(workspacePath: ws.folder?.path, docId: nil, activate: activate)
+        let c = try ws.readers.preferred ?? makeReaderWindow(workspacePath: ws.folder?.path, docId: nil, activate: activate)
         let t = open(c.tabs)
         return (controller(owning: t) ?? c, t)   // 可能开在了组里新开的那扇窗口
     }
 
     /// 装着这个标签的那扇窗口。
     func controller(owning tab: DocTabModel) -> ReaderWindowController? {
-        readerWindows.first { c in c.tabs.tabs.contains { $0 === tab } }
+        tab.workspace.readers.controller(owning: tab)
     }
+
+    /// 设置窗「管理备份…」：备份面板弹在这个工作区眼下在用的那个标签上（先切到前面）。
+    func showWorkspaceBackups(for ws: WorkspaceManager) {
+        guard let c = ws.readers.preferred else { return }
+        c.tabs.focusWindow()
+        NSApp.activate(ignoringOtherApps: true)
+        c.showWorkspaceBackups(nil)
+    }
+
+    /// 不分工作区，眼下最靠前的阅读窗口（key 的；App 不在前台时取屏幕上最靠前的那扇）。
+    /// MCP、链接、搜索索引窗这类「没说哪个工作区」的入口用它。
+    var frontmostReader: ReaderWindowController? { WorkspaceWindows.frontmost(readerWindows) }
 
     // MARK: - 原生窗口标签（`NATIVE-TABS-PLAN.md §2`）
-
-    /// 与 `tabs` 同一工作区的全部阅读窗口的标签集合（含它自己）：它所在的系统标签组按左右顺序排在前，
-    /// 其余（同一工作区被拖成了另一组 / 独立窗口）按开窗先后接在后面。
-    func tabPeers(of tabs: TabsModel) -> [TabsModel] {
-        let mine = readerWindows.filter { $0.workspace === tabs.workspace }.map(\.tabs)
-        guard let order = tabs.nsWindow?.tabGroup?.windows else { return mine.isEmpty ? [tabs] : mine }
-        var result: [TabsModel] = []
-        for w in order { if let t = mine.first(where: { $0.nsWindow === w }) { result.append(t) } }
-        for t in mine where !result.contains(where: { $0 === t }) { result.append(t) }
-        return result.contains(where: { $0 === tabs }) ? result : [tabs] + result
-    }
 
     /// 在 `host` 那扇窗口的标签组里紧挨着它新开一个空标签（一扇同工作区的阅读窗口）。
     /// 新窗口不恢复打开集（`claimRestore` 早被第一扇领走），开出来就是空的，由调用方往里装。
@@ -583,13 +580,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                      select: select, ordered: ordered)
     }
 
-    /// 哪扇窗的哪个标签正显示这篇（跨所有窗口；key 窗口优先）。
+    /// 哪扇窗的标签正显示这篇（跨所有窗口；最靠前的那扇优先）。
     func tabShowing(_ documentId: String) -> (ReaderWindowController, DocTabModel)? {
-        let key = readerWindows.first { $0.window?.isKeyWindow == true }
-        for c in [key].compactMap({ $0 }) + readerWindows.filter({ $0 !== key }) {
-            if let t = c.tabs.tabs.first(where: { $0.docID == documentId }) { return (c, t) }
-        }
-        return nil
+        let front = frontmostReader
+        let c = [front].compactMap { $0 }.first { $0.tabs.tab.docID == documentId }
+            ?? readerWindows.first { $0.tabs.tab.docID == documentId }
+        return c.map { ($0, $0.tabs.tab) }
     }
 
     /// 双击 `.unrd` / Dock 菜单 / 侧栏入口共用的路由：校验 → 已有窗口就激活 → 否则开新窗口。
@@ -608,7 +604,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func forget(_ controller: ReaderWindowController) {
         readerWindows.removeAll { $0 === controller }
         // 关掉一个标签（= 一扇窗口）：同工作区还开着的窗口替它重存一次打开集（退出过程中 `persist` 自己不写）
-        readerWindows.first { $0.workspace === controller.workspace }?.tabs.persist()
+        controller.workspace.readers.all.first?.tabs.persist()
         // 关掉的是这个工作区的最后一扇窗（不是退出）→ 下次打开它不再恢复文档（只做窗口恢复，用户 2026-10-29 定）
         if !Self.isTerminating, let folder = controller.workspace.folder,
            !WorkspaceRegistry.shared.wasEvacuated(folder),
@@ -697,7 +693,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 回到前台：开着的 PDF 在别的程序里被改过内容没有（`DocTabModel.recheckFileOnActivate`）。
     func applicationDidBecomeActive(_ notification: Notification) {
-        for c in readerWindowControllers { for t in c.tabs.tabs { t.recheckFileOnActivate() } }
+        for c in readerWindows { c.tabs.tab.recheckFileOnActivate() }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -715,7 +711,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 退出耗时打点（`NATIVE-TABS-PLAN.md`：一个标签一扇窗口后用户报退出变慢，先量清楚慢在哪一步）
         wsLog("退出：\(windows.count) 扇阅读窗口")
         wsTime("退出·全部窗口结清") {
-            for c in windows { wsTime("退出·结清 \(c.tabs.active.tabTitle)") { c.shutdown() } }
+            for c in windows { wsTime("退出·结清 \(c.tabs.tab.tabTitle)") { c.shutdown() } }
         }
         // Agent 子进程（`kimi acp` 等）连进程组同步杀掉，别留孤儿进程
         wsTime("退出·Agent 收尾") { AgentPanelModel.shared.teardownAll() }
@@ -792,22 +788,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 extension Notification.Name {
     /// 咨询 AI / Agent 的独立窗口显示、隐藏或关闭了（阅读窗口工具栏两枚开关据此刷按下态）。
     static let auxPanelVisibilityChanged = Notification.Name("com.xvan.UniReader.auxPanelVisibilityChanged")
-    static let openPDFRequested = Notification.Name("com.xvan.UniReader.openPDFRequested")
-    /// ⌘P 快速打开（`QUICK-OPEN-PLAN.md`）：key 阅读窗认领、弹出面板；面板自己是 key 时由它收起。
-    static let quickOpenRequested = Notification.Name("com.xvan.UniReader.quickOpenRequested")
-    /// 新建一篇 Markdown 笔记（v15，`MARKDOWN-NOTES-PLAN.md`）。
-    static let newMarkdownNoteRequested = Notification.Name("com.xvan.UniReader.newMarkdownNoteRequested")
-    /// 在内建 `Notes/` 根目录新建一个文件夹（问名字；子目录里建走侧栏右键）。
-    static let newNoteFolderRequested = Notification.Name("com.xvan.UniReader.newNoteFolderRequested")
-    static let renameNoteRequested = Notification.Name("com.xvan.UniReader.renameNoteRequested")
-    /// 新建一篇画板笔记（v16，`BOARD-NOTE-PLAN.md`）。
-    static let newBoardRequested = Notification.Name("com.xvan.UniReader.newBoardRequested")
-    /// 导入一个静态 HTML 课件文件夹为网页（`WEB-DOC-PLAN.md`）。`object` 可以是要重新导入的那份网页的 id（String）。
-    static let importWebFolderRequested = Notification.Name("com.xvan.UniReader.importWebFolderRequested")
-    /// 把一个现有笔记目录（Obsidian vault 或它的子目录）**复制**进工作区。
-    static let importMarkdownRequested = Notification.Name("com.xvan.UniReader.importMarkdownRequested")
-    /// **引用**一个外部笔记目录（不复制，直接在那儿编辑）。
-    static let referenceMarkdownRequested = Notification.Name("com.xvan.UniReader.referenceMarkdownRequested")
     /// 打开某篇 Markdown 笔记（`userInfo["id"]`）。气泡里点 `[[…]]` 走这条。
     static let openMarkdownNote = Notification.Name("com.xvan.UniReader.openMarkdownNote")
     static let openWorkspaceRequested = Notification.Name("com.xvan.UniReader.openWorkspaceRequested")
@@ -819,47 +799,6 @@ extension Notification.Name {
     /// 某个卷**已经**卸载（点弹出之后 / 硬拔）。`object` = 卷的 URL。这时候才可以重算。
     static let volumeDidUnmount = Notification.Name("com.xvan.UniReader.volumeDidUnmount")
     static let appDidFinishLaunching = Notification.Name("com.xvan.UniReader.appDidFinishLaunching")
-    static let newWindowRequested = Notification.Name("com.xvan.UniReader.newWindowRequested")
-    static let newTabRequested = Notification.Name("com.xvan.UniReader.newTabRequested")
-    static let closeTabRequested = Notification.Name("com.xvan.UniReader.closeTabRequested")
-    static let closeWindowRequested = Notification.Name("com.xvan.UniReader.closeWindowRequested")
-    static let nextTabRequested = Notification.Name("com.xvan.UniReader.nextTabRequested")
-    static let prevTabRequested = Notification.Name("com.xvan.UniReader.prevTabRequested")
+    /// ⌘F 给内置网页 AI 面板的输入框（`ConsultPanelNSView`；网页 AI 停用期间没有人发，`AIPanelModel.available`）。
     static let readerFind = Notification.Name("com.xvan.UniReader.readerFind")
-    /// 搜索结果浮窗开关（⌥⌘F，key 窗口的阅读窗格认领）
-    static let toggleSearchResults = Notification.Name("com.xvan.UniReader.toggleSearchResults")
-    static let toggleNightMode = Notification.Name("com.xvan.UniReader.toggleNightMode")
-    /// 在侧栏里定位当前标签（展开所在分组 / 目录、选中并滚到可见）。
-    static let revealInSidebar = Notification.Name("com.xvan.UniReader.revealInSidebar")
-    static let toggleCanvasMode = Notification.Name("com.xvan.UniReader.toggleCanvasMode")
-    /// 书写锁定（设备级全局，直接改 `AppModel.writingLocked`，观察者装在 `AppModel.init` 里——
-    /// 不像 nightMode/canvasMode 是按文档记的，不需要 key 窗口认领）。
-    static let toggleWritingLock = Notification.Name("com.xvan.UniReader.toggleWritingLock")
-    /// 扫描页对齐开关（`SCAN-ALIGN-PLAN.md`），key 窗口的活动标签认领。
-    static let toggleScanAlign = Notification.Name("com.xvan.UniReader.toggleScanAlign")
-    /// 扫描页增强开关（`ScanEnhance`，按文档记在本机），key 窗口的活动标签认领。
-    static let toggleScanEnhance = Notification.Name("com.xvan.UniReader.toggleScanEnhance")
-    static let toggleSidebar = Notification.Name("com.xvan.UniReader.toggleSidebar")
-    static let toggleInspector = Notification.Name("com.xvan.UniReader.toggleInspector")
-    static let toggleSnipTool = Notification.Name("com.xvan.UniReader.toggleSnipTool")
-    /// 工作区菜单里那几项**要弹 SwiftUI sheet/alert** 的动作。菜单本身在 AppKit 工具栏里
-    /// （`ReaderWindowController`），而 sheet 的开关是 `SidebarView` 自己的 `@State`——
-    /// 用通知把这一下转过去，比把那堆状态外露给窗口层干净。
-    static let workspaceRenameRequested = Notification.Name("com.xvan.UniReader.workspaceRename")
-    static let workspaceMakeMirrorRequested = Notification.Name("com.xvan.UniReader.workspaceMakeMirror")
-    static let workspaceDropMirrorRequested = Notification.Name("com.xvan.UniReader.workspaceDropMirror")
-    static let workspaceSyncToSourceRequested = Notification.Name("com.xvan.UniReader.workspaceSyncToSource")
-    /// 回收站 / 备份两张面板（`BACKUP-PLAN.md`）。同上：菜单发通知，key 窗口的侧栏认领并弹 sheet。
-    static let workspaceTrashRequested = Notification.Name("com.xvan.UniReader.workspaceTrash")
-    static let workspaceBackupsRequested = Notification.Name("com.xvan.UniReader.workspaceBackups")
-    /// 跳转历史：后退 / 前进 / 开关浮窗（由 key 窗口的 `ContentView` 响应）
-    static let jumpBackRequested = Notification.Name("com.xvan.UniReader.jumpBackRequested")
-    static let jumpForwardRequested = Notification.Name("com.xvan.UniReader.jumpForwardRequested")
-    static let toggleJumpHistory = Notification.Name("com.xvan.UniReader.toggleJumpHistory")
-    /// 书签：在当前阅读位置加一枚（⌘D，由 key 窗口的 `ReaderPane` 响应）
-    static let addBookmarkRequested = Notification.Name("com.xvan.UniReader.addBookmarkRequested")
-    /// 跳转到指定页（⌃G，由 key 窗口的 `ReaderPane` 弹输入框）
-    static let gotoPageRequested = Notification.Name("com.xvan.UniReader.gotoPageRequested")
-    /// 参考窗开关（视图菜单；key 窗口认领——阅读窗开合自己那份，独立形态的参考窗是 key 时关自己）
-    static let toggleRefWindow = Notification.Name("com.xvan.UniReader.toggleRefWindow")
 }

@@ -35,7 +35,7 @@ extension MCPFacade {
 
     func updateAnnotations(_ t: WriteTarget, updates: [AnnotationUpdate]) throws -> MCPObject {
         guard !updates.isEmpty else { throw MCPInvalidParams("updates must not be empty") }
-        let tabs = controllers.flatMap { $0.tabs.tabs }.filter { $0.docID == t.id && $0.workspace === t.ws }
+        let tabs = t.ws.readers.tabs.filter { $0.docID == t.id }
         tabs.forEach { $0.flushPersist() }
 
         // 以库为准（刚 flush 过，开着时与标签里的一致）

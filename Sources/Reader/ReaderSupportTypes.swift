@@ -5,10 +5,6 @@ import WebKit
 // `NoteEditorSheet` / `AIWebArea` 里搬出来，内容未改）。
 
 extension Notification.Name {
-    static let readerZoomIn = Notification.Name("com.xvan.UniReader.readerZoomIn")
-    static let readerZoomOut = Notification.Name("com.xvan.UniReader.readerZoomOut")
-    static let readerZoomFit = Notification.Name("com.xvan.UniReader.readerZoomFit")
-    static let readerZoomActual = Notification.Name("com.xvan.UniReader.readerZoomActual")
     static let readerCopy = Notification.Name("com.xvan.UniReader.readerCopy")
     static let readerSelectAll = Notification.Name("com.xvan.UniReader.readerSelectAll")
     // 编辑（Edit 菜单里没人接时路由给阅读区 / 草稿纸；对象都是**框选选中集**）

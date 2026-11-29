@@ -43,11 +43,15 @@
   `MarkdownLink`（**只扫描不改写**：保护区、`[[…]]` 目标名、图片引用、frontmatter 别名）+
   `MarkdownImport`（路径与文件工具 + 整目录复制）。执行层 `WorkspaceManager+Markdown`
   （源管理 / 扫描与库对账 / 读写 / 导入）。测试 `spike/markdown-link-test.swift`（66 项）
-- **标签 = 系统窗口标签**（`NATIVE-TABS-PLAN.md`，2026-11-28）：一个标签 = 一扇 `ReaderWindowController`（同工作区同一个 `tabbingIdentifier`），
-  `TabsModel` 恒为一个 `DocTabModel`；所有打开路径走 `TabsModel.place`（组里已开着 → `focusWindow`；当前空着 → 就地装；否则 `spawn` 在本组新开一扇），
-  同组查找靠 `AppDelegate.tabPeers`，开在别的窗口后调用方用 `AppDelegate.controller(owning:)` 拿装着它的那扇。
-  打开集按标签组顺序存（`TabsModel.persist`）；冷启动只建上次停的那个，其余 `lazyChrome` 只建壳（`ReaderNSWindow.willShow` → `realizeChrome`）；
-  切标签时照上一个标签摆侧栏 / Inspector（`adoptChromeFromFrontTab`）；Agent 对话按工作区记（`AgentPanelModel.groupKey`）。
+- **标签 = 系统窗口标签**（`NATIVE-TABS-PLAN.md`，2026-11-28；§10 整体收口 2026-11-29）：一个标签 = 一扇 `ReaderWindowController`（同工作区同一个 `tabbingIdentifier`），
+  `TabsModel.tab` 只有一个 `DocTabModel`；所有打开路径走 `TabsModel.place`（组里已开着 → `focusWindow`；当前空着 → 就地装；否则 `spawn` 在本组新开一扇）。
+  🔴 **一个工作区的全部标签 = `workspace.readers`（`Window/WorkspaceWindows`）**：同组顺序 `peers`、眼下在用的 `front` / 要显示东西时挑的 `preferred`、
+  返回历史、工作区一级变化的分发都在这里，别再写 `readerWindows.filter { $0.workspace === ws }` 或「key 的 → 第一扇」；不分工作区时用 `AppDelegate.frontmostReader`。
+  开在别的窗口后调用方用 `AppDelegate.controller(owning:)` 拿装着它的那扇。
+  🔴 **切标签只有一条路**：`Window/ReaderTabGroups` 观察系统标签组的 `selectedWindow` → `ReaderWindowController.tabWillShow(after:)`
+  （后台标签懒建界面 → 各部件补上攒下的 → 照上一个标签摆侧栏 / Inspector / Agent 滚动位置）；「是不是前台标签」一律 `NSWindow.isSelectedTab`。
+  打开集按标签组顺序存（`TabsModel.persist`）；冷启动只建上次停的那个，其余 `lazyChrome` 只建壳。Agent 对话按工作区记（`AgentPanelModel.chats(in:)`）。
+  🔴 **菜单走响应者链**（`MainMenu.send`，`target = nil`）：窗口里的命令写成 `ReaderWindowController` 上的 `@objc` 动作 + `validateMenuItem`，别再发通知让各窗口认领。
 - Markdown 笔记的界面：标签页里开一篇 = `DocTabModel.noteRef`（🔴 **与 `docID` 互斥**，开笔记前先
   `select(nil)`——所有按 PDF 记账的地方看到的就是一个空标签，一行都不用改）；混合标签组由
   `TabsModel` 另存 PDF / Markdown 的类型与身份，跨启动恢复时仍保持原顺序和活动标签；
@@ -91,8 +95,8 @@
 - 扫描页增强（2026-09-23 加，**只在出图时处理、不改 PDF**）：`App/ScanEnhance`（参数 + Core Image 滤镜链：降噪 → 估纸色 → 原图÷纸色 → 软色阶 → 轻锐化 / 去色，可选 2 倍超采样）+ `PageBitmap.renderEnhanced/renderTileEnhanced`（贴片外扩 `marginPt` 再裁回，防接缝）。开关**按内容哈希记在本机 UserDefaults**（「视图 › 增强扫描页」，不进库、不同步），参数在设置 ›「阅读」。缓存键在页号后插 `#e<参数签名>`（`PageRenderEngine.baseKey/tileKey` 的 `enhance`），**不动 `displayKey`**。🔴 本版**只作用于阅读区**（`ReaderView`）；参考窗 / 缩略图 / 草稿纸 / 平板 / MCP / OCR 仍是原图。参数一变屏幕上的旧图记进 `staleImages/staleTiles`，只替换不清空。🔴 **软色阶不能改回硬切**（`(x-lo)/(hi-lo)` 那种）：用户实测嫌颗粒感，根因就是字边灰度被切成非黑即白。样张 + 贴片一致性检查 `spike/scan-enhance-look.swift`；取舍与 AI 调研见 `SCAN-ENHANCE-PLAN.md`
 
 各条对应的界面/滚动类「关键坑」全文在 `docs/agents/PITFALLS.md`。
-- 工具栏「返回」/ ⌘[ ⌘]（2026-11-13）：**跨标签**的历史（2026-11-28 起一个标签 = 一扇窗口，历史挂在 `WorkspaceManager.tabNav`、同工作区的标签共用，
-  切标签 = 窗口成 key 时 `cameToFront` 记「离开的那一处」，见 `NATIVE-TABS-PLAN.md §9.2`），`App/NavHistory`（纯逻辑：后退 / 前进两个栈，spike `nav-history-test.swift`）+
+- 工具栏「返回」/ ⌘[ ⌘]（2026-11-13）：**跨标签**的历史（2026-11-28 起一个标签 = 一扇窗口，历史挂在 `WorkspaceWindows.history`、同工作区的标签共用，
+  切标签 = 窗口成 key 时 `WorkspaceWindows.cameToFront` 记「离开的那一处」，见 `NATIVE-TABS-PLAN.md §9.2 / §10.5`），`App/NavHistory`（纯逻辑：后退 / 前进两个栈，spike `nav-history-test.swift`）+
   `App/TabsModel+Navigation`（`NavPlace` = 哪个标签里的什么内容 + PDF 的页内位置；切标签 / 在当前标签换内容 / PDF 里的跳转都记「离开的那一处」，
   同一轮里紧跟着切标签的跳页算同一步；回去时标签还开着就切过去，关了就按内容重新打开）。PDF「跳转历史」浮窗自己的前进后退仍只在这本书里。
 

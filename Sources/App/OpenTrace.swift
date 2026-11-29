@@ -74,10 +74,6 @@ final class OpenTrace {
 
     private var elapsedMs: Double { (CFAbsoluteTimeGetCurrent() - t0) * 1000 }
 
-    /// 「刚开的账、视图还没上过任何一笔」——`TabsModel.activate` 在同一轮里先 `realize()`（开账）
-    /// 再 `prepareForReactivation()`，后者据此沿用这本账，而不是把它当成上一次没齐的旧账作废。
-    var isFreshWithoutView: Bool { !finished && elapsedMs < 2000 && visible == nil && markedOnce.isEmpty }
-
     /// 同步分段计时（装载那一串）。
     @discardableResult
     func phase<T>(_ name: String, detail: @autoclosure () -> String = "", _ body: () throws -> T) rethrows -> T {

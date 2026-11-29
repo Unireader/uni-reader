@@ -12,7 +12,7 @@ extension MCPFacade {
         else { candidates = ([keyController?.workspace].compactMap { $0 } + WorkspaceRegistry.shared.openManagers) }
         guard let raw, !raw.isEmpty else {
             // 没给 = key 窗口正开着的那块
-            guard let c = keyController, let id = c.tabs.active.boardID, let b = c.workspace.board(id: id) else {
+            guard let c = keyController, let id = c.tabs.tab.boardID, let b = c.workspace.board(id: id) else {
                 throw MCPToolError("no board is active in the key window; pass board_id (see list_boards)")
             }
             return (c.workspace, b)
@@ -29,7 +29,7 @@ extension MCPFacade {
     func boardsList(workspacePath: String?) throws -> MCPObject {
         let ws = try manager(workspacePath: workspacePath)
         let counts = (try? ws.store?.boardItemCounts()) ?? [:]
-        let open = Set(controllers(for: ws).flatMap { $0.tabs.tabs.compactMap(\.boardID) })
+        let open = Set(ws.readers.tabs.compactMap(\.boardID))
         let rows: [MCPObject] = ws.boards.map { b in
             let pages = ws.boardPages(id: b.id)
             return ["board_id": b.id.uuidString, "title": b.displayName, "group": b.groupName,
@@ -45,7 +45,7 @@ extension MCPFacade {
     func boardRenderInput(_ raw: String?, page: Int?, workspacePath: String?) throws
         -> (input: MCPBoardRender.Input, board: BoardNote, pageCount: Int, page: Int?) {
         let (ws, b) = try boardTarget(raw, workspacePath: workspacePath)
-        for c in controllers(for: ws) { for t in c.tabs.tabs where t.boardID == b.id { t.flushPersist() } }
+        for t in ws.readers.tabs where t.boardID == b.id { t.flushPersist() }
         let pages = ws.boardPages(id: b.id)
         let (strokes, images) = ws.boardContents(id: b.id, pages: pages)
         let imgs = images.map { ($0.rect, ws.imageInfo(sha256: $0.image)?.url) }

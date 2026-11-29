@@ -2,18 +2,11 @@ import AppKit
 import Combine
 import Foundation
 
-/// **一扇窗口的标签页集合**（方案见 `MAC-TABS-PLAN.md`）。
+/// **一扇阅读窗口里的那个标签**，以及打开 / 持久化 / 返回历史这些标签一级的规矩。
 ///
-/// 核心原则：**一个标签 = 从前的一个窗口**。全项目的跨模块记账（`AppModel.sessions`、平板 `docs`、
-/// 工作区「打开集」`WorkspaceManager.windowDocs`、`WorkspaceRegistry.windowPaths`）本来就按
-/// `DocSession.id` 走，所以标签化之后它们**一行不用改**，平板协议**一个字节不改**——
-/// 只是条目从「每窗一个」变成「每标签一个」。
-///
-/// 🔴 **不变式：`tabs` 永远至少有一个**。这样 `active` 是非可选的，`ContentView` 只需把从前的
-/// 2026-11-28 起一个标签 = 一扇窗口（系统窗口标签，`NATIVE-TABS-PLAN.md`），本对象恒为一个标签、`tabs` 只剩一个元素。
-/// 以下是自建底部标签栏时期的说明：`tab` 换成 `tabs.active`，其余部分几乎不动。「关掉最后一个标签」不存在——标签栏在只有一个标签时
-/// 根本不显示（用户 2026-08-29 定），唯一的入口 ⌘W 在只剩一个时关的是窗口（同 Safari）。
-/// 「空窗口」表现为「一个没装文档的标签」，即从前的空态。
+/// 一个标签 = 一扇窗口（系统窗口标签，`NATIVE-TABS-PLAN.md`）：本对象只装一个 `DocTabModel`（`tab`）。
+/// 同工作区的其余标签在 `WorkspaceManager.readers`（`WorkspaceWindows`）里，「已开着就切过去」「新开一个」都经它找。
+/// 「空窗口」表现为「一个没装文档的标签」。（名字沿用自建底部标签栏时期，那时一扇窗口装几个标签，`MAC-TABS-PLAN.md`。）
 ///
 /// 🔴 **工作区仍是窗口级**：切工作区 = 换窗口（`RootView` 的既有纪律），标签不跨工作区
 /// ——那要同时挂多份库连接，与「同一个库只许一个连接」的红线顶着来（同安卓端 §13 的拍板）。
@@ -23,30 +16,25 @@ final class TabsModel: ObservableObject {
     /// （理由见 `DocSession.windowID`）。
     let windowID = UUID()
 
-    @Published private(set) var tabs: [DocTabModel] = []
-    @Published private(set) var activeID = UUID()
-
-    /// 当前显示的标签。靠上面的不变式，这里永远取得到。
-    var active: DocTabModel { tabs.first { $0.id == activeID } ?? tabs[0] }
+    /// 这扇窗口的标签。
+    let tab: DocTabModel
 
     private let app: AppModel
     let workspace: WorkspaceManager
-    /// 工具栏「返回」/ ⌘[ ⌘] 的跨标签历史（`TabsModel+Navigation.swift`，2026-11-13）。
-    /// 一个标签 = 一扇窗口之后，历史放在工作区上、同组标签共用（`WorkspaceManager.tabNav`）。
+    /// 工具栏「返回」/ ⌘[ ⌘] 的跨标签历史（`TabsModel+Navigation.swift`，2026-11-13）：同工作区的标签共用（`WorkspaceWindows.history`）。
     var navHistory: NavHistory<NavPlace> {
-        get { workspace.tabNav.history }
-        set { workspace.tabNav.history = newValue }
+        get { workspace.readers.history }
+        set { workspace.readers.history = newValue }
     }
-    /// 正在按历史回到某处：这一路上的切标签 / 跳页不再记历史（同组共用）。
+    /// 正在按历史回到某处：这一路上的切标签 / 跳页不再记历史（同工作区共用）。
     var isNavigatingHistory: Bool {
-        get { workspace.tabNav.isNavigating }
-        set { workspace.tabNav.isNavigating = newValue }
+        get { workspace.readers.isNavigating }
+        set { workspace.readers.isNavigating = newValue }
     }
     /// 这一轮刚到一处（见 `noteArrival`）。
     var arrivingThisTurn = false
-    /// 只订阅**活动标签**的变更并转发（`ContentView` 观察 `tabs` 即等价于观察当前会话）。
-    /// 不转发后台标签：它们的落笔/落库与界面无关，转发只会让整窗视图树白重算。
-    private var activeBag = Set<AnyCancellable>()
+    /// 转发标签的变更（标签又转发着它会话的变更：会话 → 标签 → 本对象 → 窗口里的各部件）。
+    private var tabBag = Set<AnyCancellable>()
     private var bag = Set<AnyCancellable>()
     private var closed = false
     /// 本窗口的 NSWindow（`WindowAccessor` 拿到就交过来）。**新建标签时要立刻替它登记**——
@@ -66,12 +54,11 @@ final class TabsModel: ObservableObject {
     init(app: AppModel, workspace: WorkspaceManager) {
         self.app = app
         self.workspace = workspace
-        let first = DocTabModel(app: app, workspace: workspace, windowID: windowID)
-        first.isActive = true
-        tabs = [first]
-        adoptForNavigation(first)
-        activeID = first.id
-        bindActive()
+        tab = DocTabModel(app: app, workspace: workspace, windowID: windowID)
+        adoptForNavigation(tab)
+        tab.objectWillChange
+            .sink { [weak self] _ in self?.objectWillChange.send() }
+            .store(in: &tabBag)
         bindPadPin()
     }
 
@@ -84,20 +71,11 @@ final class TabsModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] sid in
                 MainActor.assumeIsolated {
-                    guard let self, let sid, let t = self.tabs.first(where: { $0.id == sid }) else { return }
-                    t.realize()
+                    guard let self, let sid, self.tab.id == sid else { return }
+                    self.tab.realize()
                 }
             }
             .store(in: &bag)
-    }
-
-    /// 转发活动标签的变更。切标签时要重订一次——`DocTabModel` 又转发着它自己会话的变更，
-    /// 于是链路是 会话 → 标签 → 本对象 → `ContentView`，与从前 `@StateObject var session` 等价。
-    private func bindActive() {
-        activeBag.removeAll()
-        active.objectWillChange
-            .sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &activeBag)
     }
 
     // MARK: - 打开 / 切换 / 关闭
@@ -109,7 +87,7 @@ final class TabsModel: ObservableObject {
     ///  · 否则 → **新开一个标签**（一扇新窗口）并切过去。
     @discardableResult
     func open(_ docID: String?) -> DocTabModel {
-        guard let docID else { active.select(nil); persist(); return active }
+        guard let docID else { tab.select(nil); persist(); return tab }
         return place(existing: { $0.docID == docID }, load: { $0.select(docID) })
     }
 
@@ -144,23 +122,23 @@ final class TabsModel: ObservableObject {
                     existing: (DocTabModel) -> Bool, load: (DocTabModel) -> Void) -> DocTabModel {
         let key = "\(kind.rawValue)|\(group)"
         let group = peers
-        if let hit = group.first(where: { existing($0.active) }) {
-            if independent { hit.active.shareKey = nil }
+        if let hit = group.first(where: { existing($0.tab) }) {
+            if independent { hit.tab.shareKey = nil }
             hit.focusWindow()
             persist()
-            return hit.active
+            return hit.tab
         }
         let share = !independent && kind.isOn
-        if share, let shared = group.first(where: { $0.active.shareKey == key }) {
+        if share, let shared = group.first(where: { $0.tab.shareKey == key }) {
             if shared === self { noteLeaving(); noteArrival() }   // 就在眼下这个标签里换内容
-            load(shared.active)
+            load(shared.tab)
             shared.focusWindow()
             persist()
-            return shared.active
+            return shared.tab
         }
         let t: DocTabModel
-        if active.isEmptyTab {
-            t = active
+        if tab.isEmptyTab {
+            t = tab
             load(t)
             noteArrival()
         } else {
@@ -198,11 +176,11 @@ final class TabsModel: ObservableObject {
     /// 当前标签空着就就地开，否则新开一个。
     @discardableResult
     func openSchedule(focus: ScheduleFocus? = nil) -> DocTabModel {
-        if let hit = peers.first(where: { $0.active.showsSchedule }) {
-            hit.active.openSchedule(focus: focus)
+        if let hit = peers.first(where: { $0.tab.showsSchedule }) {
+            hit.tab.openSchedule(focus: focus)
             hit.focusWindow()
             persist()
-            return hit.active
+            return hit.tab
         }
         return place(existing: { _ in false }, load: { $0.openSchedule(focus: focus) })
     }
@@ -218,8 +196,8 @@ final class TabsModel: ObservableObject {
     // 一个标签 = 一扇阅读窗口（系统窗口标签，同工作区同一组）；本对象只装一个 `DocTabModel`。
     // 「已开着就切过去」的查找范围是**这个工作区的全部阅读窗口**（`peers`），新开 = 在本窗口的标签组里加一扇窗口。
 
-    /// 这个工作区全部阅读窗口的标签集合（含自己），按系统标签组的左右顺序（本窗口所在的组在前）。
-    var peers: [TabsModel] { AppDelegate.shared?.tabPeers(of: self) ?? [self] }
+    /// 这个工作区全部阅读窗口的标签（含自己），按系统标签组的左右顺序（本窗口所在的组在前，`WorkspaceWindows.peers`）。
+    var peers: [TabsModel] { workspace.readers.peers(of: self) }
 
     /// 本窗口的 NSWindow（标签组排序 / 选中用）。
     var nsWindow: NSWindow? { window }
@@ -232,21 +210,21 @@ final class TabsModel: ObservableObject {
             //（用户 2026-11-28 报：点 `unireader://` 链接能打开但不切到那个标签）。不会抢前台。
             if !w.isKeyWindow { w.makeKeyAndOrderFront(nil) }
         }
-        activate(active.id)
+        bringToFront()
     }
 
     /// 三段式打开：组里已有标签显示着它 → 切过去；当前标签空着 → 就地装；否则新开一个标签（一扇新窗口）装。
     @discardableResult
     private func place(existing: (DocTabModel) -> Bool, load: (DocTabModel) -> Void) -> DocTabModel {
-        if let hit = peers.first(where: { existing($0.active) }) {
+        if let hit = peers.first(where: { existing($0.tab) }) {
             hit.focusWindow()
-            return hit.active
+            return hit.tab
         }
-        if active.isEmptyTab {
-            load(active)
+        if tab.isEmptyTab {
+            load(tab)
             noteArrival()
             persist()
-            return active
+            return tab
         }
         return spawn(load)
     }
@@ -257,12 +235,12 @@ final class TabsModel: ObservableObject {
     func spawn(_ load: (DocTabModel) -> Void) -> DocTabModel {
         guard let c = AppDelegate.shared?.spawnTab(after: self, select: true) else {
             noteLeaving()
-            load(active)
+            load(tab)
             noteArrival()
             persist()
-            return active
+            return tab
         }
-        let t = c.tabs.active
+        let t = c.tabs.tab
         load(t)
         c.syncSidebarSelectionNow()   // 新窗口已经露面：侧栏选中当场跟上，别等下一拍（否则那一行先不亮、再亮，看着像闪）
         c.tabs.noteArrival()
@@ -273,36 +251,27 @@ final class TabsModel: ObservableObject {
 
     /// 某篇文档（或它某一章）的习题标签：文档被删了 → 退回空态（标签 = 窗口，不替用户关掉它，同 `pruneMissingBoards`）。
     func pruneMissingExerciseScopes() {
-        for t in tabs {
-            guard let id = t.exerciseScope?.documentId, workspace.document(id: id) == nil else { continue }
-            t.closeExercisesIfGone()
-        }
+        if let id = tab.exerciseScope?.documentId, workspace.document(id: id) == nil { tab.closeExercisesIfGone() }
         persist()
     }
 
     /// 一篇 md 笔记改名 / 挪了目录：开着它的标签跟过去，并把标签组存一下（不存的话冷启动恢复时按旧路径找不到，标签就丢了）。
     func noteMoved(from old: NoteRef, to new: NoteRef) {
-        var changed = false
-        for t in tabs where t.noteMoved(from: old, to: new) { changed = true }
-        if changed { persist() }
+        if tab.noteMoved(from: old, to: new) { persist() }
     }
 
     /// 某本书的章节分级刚被移除（`EXERCISE-PLAN.md §14`）：开着它某一章的习题标签换成整本书那一级
     /// （书底下 / 错题本底下 / 收藏底下各对各的），不留一个空章节在那儿。
     func exerciseChaptersRemoved(documentId: String) {
-        var changed = false
-        for t in tabs {
-            let to: ExerciseScope
-            switch t.exerciseScope {
-            case .chapter(documentId, _)?: to = .document(documentId)
-            case .wrongChapter(documentId, _)?: to = .wrongDocument(documentId)
-            case .starredChapter(documentId, _)?: to = .starredDocument(documentId)
-            default: continue
-            }
-            t.openExercises(to)
-            changed = true
+        let to: ExerciseScope
+        switch tab.exerciseScope {
+        case .chapter(documentId, _)?: to = .document(documentId)
+        case .wrongChapter(documentId, _)?: to = .wrongDocument(documentId)
+        case .starredChapter(documentId, _)?: to = .starredDocument(documentId)
+        default: return
         }
-        if changed { persist() }
+        tab.openExercises(to)
+        persist()
     }
 
     /// 习题分组刚改了名（`EXERCISE-PLAN.md §33`）：开着这个分组（或它底下某一节）的习题标签跟着换成新名字，
@@ -310,19 +279,15 @@ final class TabsModel: ObservableObject {
     func exerciseGroupRenamed(from old: String, to new: String) {
         let loose = ExerciseScope.looseId
         func moved(_ p: [String]) -> [String]? { p.first == old ? [new] + p.dropFirst() : nil }
-        var changed = false
-        for t in tabs {
-            let to: ExerciseScope
-            switch t.exerciseScope {
-            case .chapter(loose, let p)?: guard let q = moved(p) else { continue }; to = .chapter(loose, q)
-            case .wrongChapter(loose, let p)?: guard let q = moved(p) else { continue }; to = .wrongChapter(loose, q)
-            case .starredChapter(loose, let p)?: guard let q = moved(p) else { continue }; to = .starredChapter(loose, q)
-            default: continue
-            }
-            t.openExercises(to)
-            changed = true
+        let to: ExerciseScope
+        switch tab.exerciseScope {
+        case .chapter(loose, let p)?: guard let q = moved(p) else { return }; to = .chapter(loose, q)
+        case .wrongChapter(loose, let p)?: guard let q = moved(p) else { return }; to = .wrongChapter(loose, q)
+        case .starredChapter(loose, let p)?: guard let q = moved(p) else { return }; to = .starredChapter(loose, q)
+        default: return
         }
-        if changed { persist() }
+        tab.openExercises(to)
+        persist()
     }
 
     /// 新建一篇画板笔记并打开（侧栏「＋」/ 菜单 / 平板 `boardAdd`）。
@@ -335,87 +300,57 @@ final class TabsModel: ObservableObject {
     /// 画板被删掉 / 镜像合并掉 → 开着它的标签退回空态（同 `pruneMissing`）。
     func pruneMissingBoards() {
         let live = Set(workspace.boards.map(\.id))
-        for t in tabs where t.boardID != nil && !live.contains(t.boardID!) {
-            t.closeBoardIfGone()
-        }
+        if let id = tab.boardID, !live.contains(id) { tab.closeBoardIfGone() }
         persist()
     }
 
 
-    func activate(_ id: UUID) {
-        guard let next = tabs.first(where: { $0.id == id }) else { return }
-        // 懒装载：切过去才真装。**必须在 `activeID != id` 判断之外**——冷启动恢复完那一组标签后
-        // `activate` 点的常常就是当前这个（`tabs[0]`），走进去反而不装了，界面就是一片空白。
-        next.realize()
-        if activeID != id {
-            noteLeaving()   // 工具栏「返回」的跨标签历史（要在换掉 activeID 之前取眼下这一处）
-            noteArrival()
-            // 阅读区马上要为这个标签整体重建，先把它「停在哪儿」翻译成待恢复值（见那个方法的红线）。
-            next.prepareForReactivation()
-            let trace = next.session.openTrace   // 打开耗时账本：切标签的同步段也记（用户报来回切要 150ms）
-            trace.phase("切换登记") {
-                activeID = id
-                for t in tabs { t.isActive = (t.id == id) }
-                bindActive()
-                persist()
-            }
-            // 每次都调（不只是切换时）：窗口重新成为 key window 也要把平板跟随拉回本标签。
-            trace.phase("平板同步") { app.setActive(active.session) }
-            trace?.mark("activate 返回")
-            // 下一轮 runloop：本轮同步工作（含 SwiftUI 重建两侧栏与阅读区的 body）都做完了才轮到它。
-            if let trace { DispatchQueue.main.async { trace.mark("下一拍") } }
-            return
-        }
-        // 每次都调（不只是切换时）：窗口重新成为 key window 也要把平板跟随拉回本标签。
-        app.setActive(active.session)
+    /// 这个标签到了前面（窗口成为 key / 被 `focusWindow` 切过去 / 冷启动恢复完）：懒装载的内容这时才真装，
+    /// 平板跟随拉到这个标签。每次都调，不只是换了标签时——窗口重新成为 key 也要把平板跟随拉回来。
+    func bringToFront() {
+        tab.realize()
+        app.setActive(tab.session)
     }
 
-    /// 关窗：每个标签各自结清。**必须逐个调 `close()`**，否则后台标签的进度/打开集/工作区登记
-    /// 全部留在原地（库连接就永远关不掉 → 移动硬盘弹不出去）。
+    /// 关窗：标签结清（进度 / 打开集 / 工作区登记都在 `close()` 里，不调的话库连接关不掉 → 移动硬盘弹不出去）。
     func closeWindow() {
         guard !closed else { return }
         closed = true
-        // 关掉的标签不记成「离开的那一处」（同原来关标签不进历史）
-        if workspace.tabNav.front === self { workspace.tabNav.front = nil }
-        activeBag.removeAll()
-        for t in tabs { t.close() }
+        tabBag.removeAll()
+        tab.close()
     }
 
-    // MARK: - 窗口级转发（原先 ContentView 对单个标签做的，现在对每个标签做一遍）
+    // MARK: - 窗口级转发
 
-    func syncWorkspaceSnapshot() { for t in tabs { t.syncWorkspaceSnapshot() } }
+    func syncWorkspaceSnapshot() { tab.syncWorkspaceSnapshot() }
 
-    func noteWorkspacePath(_ path: String?) { for t in tabs { t.noteWorkspacePath(path) } }
+    func noteWorkspacePath(_ path: String?) { tab.noteWorkspacePath(path) }
 
-    /// 每个标签的会话都登记到**同一扇** NSWindow：`WorkspaceRegistry.window(for:)`
+    /// 标签的会话登记到这扇 NSWindow：`WorkspaceRegistry.window(for:)`
     /// （AI 浮窗吸附、「双击已打开的工作区 → 激活那扇窗」）按会话 id 查，不登记就查不到。
     func noteWindowObject(_ window: NSWindow?) {
         self.window = window
-        for t in tabs { WorkspaceRegistry.shared.noteWindowObject(t.session.id, window: window) }
+        WorkspaceRegistry.shared.noteWindowObject(tab.session.id, window: window)
     }
 
     /// 文档被删除/合并掉后从库里消失 → 开着它的标签退回空态（标签 = 窗口，不替用户关掉它）。
     func pruneMissing(_ docs: [LibDocument]) {
-        let live = Set(docs.map(\.id))
-        for t in tabs where t.docID != nil && !live.contains(t.docID!) {
-            t.select(nil)
-        }
+        if let id = tab.docID, !docs.contains(where: { $0.id == id }) { tab.select(nil) }
         syncTitles(docs)
     }
 
     /// PDF 标签的书名跟着库走（侧栏改名，2026-11-02）：会话里的 `title` 是窗口标题、标签名与平板 `docs` 广播读的那份。
     /// 只碰 PDF 标签（画板 / 习题也借 `session.title` 放自己的名字）；文件找不到的标签显示 `missingDoc` 的名字，一并换。
     private func syncTitles(_ docs: [LibDocument]) {
-        let byID = Dictionary(docs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for t in tabs where t.noteRef == nil && t.boardID == nil && t.exerciseScope == nil {
-            guard let id = t.docID, let d = byID[id] else { continue }
-            if !t.session.title.isEmpty, t.session.title != d.title { t.session.title = d.title }
-            if t.missingDoc?.id == id, t.missingDoc?.title != d.title { t.missingDoc = d }
-        }
+        let t = tab
+        guard t.noteRef == nil, t.boardID == nil, t.exerciseScope == nil,
+              let id = t.docID, let d = docs.first(where: { $0.id == id }) else { return }
+        if !t.session.title.isEmpty, t.session.title != d.title { t.session.title = d.title }
+        if t.missingDoc?.id == id, t.missingDoc?.title != d.title { t.missingDoc = d }
     }
 
-    /// 这个会话是不是本窗口的某个标签（平板发来的请求带的是**会话 id**，可能指向后台标签）。
-    func owns(_ sessionID: UUID) -> Bool { tabs.contains { $0.id == sessionID } }
+    /// 这个会话是不是本窗口的标签（平板发来的请求带的是**会话 id**，可能指向后台标签）。
+    func owns(_ sessionID: UUID) -> Bool { tab.id == sessionID }
 
     // MARK: - 标签组的持久化与恢复
 
@@ -527,15 +462,15 @@ final class TabsModel: ObservableObject {
         let group = peers
         let selected = window?.tabGroup?.selectedWindow ?? window
         let current = group.first { $0.window != nil && $0.window === selected } ?? self
-        let items = group.compactMap { storedTab($0.active) }
+        let items = group.compactMap { storedTab($0.tab) }
         UserDefaults.standard.set([
             "version": 2,
             "items": items.map(\.key),
             // 留着旧字段，降级到旧版本时至少还能恢复 PDF 标签。
-            "docs": group.compactMap(\.active.docID),
-            "active": storedTab(current.active)?.key ?? "",
+            "docs": group.compactMap(\.tab.docID),
+            "active": storedTab(current.tab)?.key ?? "",
             // 哪些标签是「同目录共用」的（`DocTabModel.shareKey`）：重启后还要是共用的，单击才继续在里面换
-            "shared": group.filter { $0.active.shareKey != nil }.compactMap { storedTab($0.active) }.map(\.key),
+            "shared": group.filter { $0.tab.shareKey != nil }.compactMap { storedTab($0.tab) }.map(\.key),
         ], forKey: k)
     }
 
@@ -560,7 +495,7 @@ final class TabsModel: ObservableObject {
         } else if let k = storeKey,
                   let d = UserDefaults.standard.dictionary(forKey: k),
                   let saved = d["docs"] as? [String], !saved.isEmpty {
-            // v1：只存 PDF id，active 也是裸 id。
+            // v1：只存 PDF id，tab 也是裸 id。
             savedTabs = saved.map(StoredTab.pdf)
             wantActive = (d["active"] as? String).flatMap { $0.isEmpty ? nil : .pdf($0) }
         } else {
@@ -572,7 +507,7 @@ final class TabsModel: ObservableObject {
         guard !savedTabs.isEmpty else { return }
         let restoring = Array(savedTabs.prefix(max))
         wsLog("restoreTabs：\(savedTabs.count) 项 → 本窗口开 \(restoring.count) 个标签（PDF 只装活动项）")
-        // PDF 一律 `stage`（只记 id 不装），最后由下面的 `activate` 把用户上次停在的那一个装出来。
+        // PDF 一律 `stage`（只记 id 不装），最后由下面的 `bringToFront` 把用户上次停在的那一个装出来。
         // 从前这里是逐个 `select`，等于冷启动就把每一篇的 PDF、目录、笔迹全读一遍——而窗口里
         // 只有一个标签看得见（2026-09-02 剖析：大书一篇 0.33s，冷盘上近 1s）。
         // Markdown 没有 PDF 装载成本，只把 `noteRef` 放进标签；编辑器仍只为活动标签创建。
@@ -597,19 +532,19 @@ final class TabsModel: ObservableObject {
         // 上次停在的那个装进本窗口、马上显示；它左边的各项插在它左边，右边的依次接在右边。
         // 其余标签只建壳（标题 + 记下要开哪篇），界面第一次被选中时才建（`NATIVE-TABS-PLAN.md §4`）。
         let ai = wantActive.flatMap { restoring.firstIndex(of: $0) } ?? 0
-        apply(restoring[ai], to: active)
-        activate(active.id)
+        apply(restoring[ai], to: tab)
+        bringToFront()
         guard restoring.count > 1 else { persist(); return }
         DispatchQueue.main.async { [weak self] in   // 下一拍：本窗口此刻还没上屏
             guard let self else { return }
             for item in restoring[..<ai] {
                 guard let c = AppDelegate.shared?.spawnTab(after: self, select: false, ordered: .below) else { break }
-                apply(item, to: c.tabs.active)
+                apply(item, to: c.tabs.tab)
             }
             var host = self
             for item in restoring[(ai + 1)...] {
                 guard let c = AppDelegate.shared?.spawnTab(after: host, select: false) else { break }
-                apply(item, to: c.tabs.active)
+                apply(item, to: c.tabs.tab)
                 host = c.tabs
             }
             self.persist()

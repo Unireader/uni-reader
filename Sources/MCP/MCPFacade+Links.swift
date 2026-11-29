@@ -26,7 +26,7 @@ extension MCPFacade {
                               outgoing: KnowledgeGraph.outgoing(text: text, from: .note(ref), KnowledgeGraph.context(ws)),
                               pageAnnotations: [])
         }
-        guard documentId != nil || annotationId != nil || keyController?.tabs.active.docID != nil else {
+        guard documentId != nil || annotationId != nil || keyController?.tabs.tab.docID != nil else {
             // 什么都没给：key 窗口里那篇笔记
             let (ws, ref) = try markdownTarget(noteRef: nil, windowId: nil, workspacePath: workspacePath)
             let text = liveMarkdown(ws, ref).text ?? ""

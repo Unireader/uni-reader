@@ -261,8 +261,10 @@ extension ReaderView {
         if let v = overlay.noteBubbles[id] { return v }
         let v = NoteBubbleNSView(frame: .zero)
         v.wiki = workspace.wiki
-        v.onOpenNote = { id in NotificationCenter.default.post(name: .openMarkdownNote, object: nil,
-                                                              userInfo: ["id": id]) }
+        // 收件人是气泡所在的那扇窗口（`ReaderWindowController` 只收自己窗口的）
+        v.onOpenNote = { [weak self] id in
+            NotificationCenter.default.post(name: .openMarkdownNote, object: self?.window, userInfo: ["id": id])
+        }
         overlay.bubbleLayerView.addSubview(v)
         overlay.noteBubbles[id] = v
         return v

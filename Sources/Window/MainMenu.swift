@@ -3,9 +3,13 @@ import AppKit
 /// 主菜单（代码构建）。原先是 SwiftUI 的 `.commands { }`，迁移后由这里全权负责
 /// （方案 `APPKIT-WINDOW-PLAN.md` §3）。
 ///
-/// **动作仍走 `NotificationCenter` 广播 + key 窗口认领**——与迁移前完全同一套路由，
-/// 内容视图那些 `onReceive` 一行不用改。等 M3 再逐条改成第一响应者链（那时 ⌘W 之类
-/// 才谈得上「抢快捷键」这个老问题彻底消失）。
+/// **窗口里的命令走响应者链**（`NATIVE-TABS-PLAN.md §10.3`，2026-11-29）：菜单项 `target = nil`，
+/// 系统把动作发给 key 窗口那条链——阅读窗口的动作方法挂在 `ReaderWindowController`（它再转给窗格 / 侧栏），
+/// 可用与勾选由它的 `validateMenuItem` 定；没有阅读窗口在前面时这些项自动变灰。
+/// 原先是通知广播给所有窗口、各自判断「我是不是 key」：开 N 个标签就 N 份订阅，还出过「⌘W 连锁关掉整组」。
+/// 标签相关的项用系统动作（`performClose:` / `selectNextTab:` / `toggleTabOverview:` …），系统见到就会补齐
+/// 「关闭窗口 ⇧⌘W」「关闭其他标签页」这些（`spike/native-tabs-menu-probe.swift`）。
+/// 剪贴板 / 撤销仍是「先响应者链，没人接再给阅读区」（见 `MenuActions`）；笔架、夜间、书写锁定这类全 App 一份的状态直接改。
 @MainActor
 enum MainMenu {
 
@@ -72,13 +76,14 @@ enum MainMenu {
         return it
     }
 
-    /// 发通知的项——菜单里绝大多数都是这种。
-    private static func post(_ title: String, _ name: Notification.Name,
+    /// 发给 key 窗口那条响应者链的项（`target = nil`）——菜单里绝大多数都是这种。
+    private static func send(_ title: String, _ sel: Selector,
                              key: String = "", mods: NSEvent.ModifierFlags = .command,
                              shortcut: ShortcutAction? = nil) -> NSMenuItem {
-        item(title, #selector(MenuActions.postNotification(_:)), key: key, mods: mods,
-             target: MenuActions.shared, represented: name.rawValue, shortcut: shortcut)
+        item(title, sel, key: key, mods: mods, shortcut: shortcut)
     }
+
+    private typealias R = ReaderWindowController
 
     // MARK: 各菜单
 
@@ -109,19 +114,20 @@ enum MainMenu {
 
     private static func fileMenu() -> NSMenuItem {
         let (item0, m) = container(L("File"))
-        m.addItem(post(L("New Window"), .newWindowRequested, key: "n"))
-        m.addItem(post(L("Open PDF…"), .openPDFRequested, key: "o"))
-        m.addItem(post(L("Quick Open…"), .quickOpenRequested, shortcut: .quickOpen))
-        m.addItem(post(L("New Tab"), .newTabRequested, key: "t"))
+        // ⌘N / ⌘T 同一个动作（用户 2026-11-28：「这两个作用应该是一样的」）：系统标签栏「+」也是 `newWindowForTab:`
+        m.addItem(send(L("New Window"), #selector(NSResponder.newWindowForTab(_:)), key: "n"))
+        m.addItem(send(L("Open PDF…"), #selector(R.openPDFFile(_:)), key: "o"))
+        m.addItem(send(L("Quick Open…"), #selector(R.showQuickOpen(_:)), shortcut: .quickOpen))
+        m.addItem(send(L("New Tab"), #selector(NSResponder.newWindowForTab(_:)), key: "t"))
         m.addItem(.separator())
-        m.addItem(post(L("New Markdown Note"), .newMarkdownNoteRequested, key: "n", mods: [.command, .shift]))
-        m.addItem(post(L("New Notes Folder…"), .newNoteFolderRequested))
+        m.addItem(send(L("New Markdown Note"), #selector(R.createMarkdownNote(_:)), key: "n", mods: [.command, .shift]))
+        m.addItem(send(L("New Notes Folder…"), #selector(R.createNoteFolder(_:))))
         // 笔记标签顶上的标题区 2026-11-28 去掉了（名字进工具栏），点标题改名换成这一项（侧栏右键「重命名…」照旧）
-        m.addItem(post(L("Rename Note…"), .renameNoteRequested))
-        m.addItem(post(L("New Board…"), .newBoardRequested, key: "n", mods: [.command, .control]))
-        m.addItem(post(L("Import Notes Folder…"), .importMarkdownRequested))
-        m.addItem(post(L("Reference Notes Folder…"), .referenceMarkdownRequested))
-        m.addItem(post(L("Import Web Page Folder…"), .importWebFolderRequested))
+        m.addItem(send(L("Rename Note…"), #selector(R.renameCurrentNote(_:))))
+        m.addItem(send(L("New Board…"), #selector(R.createBoard(_:)), key: "n", mods: [.command, .control]))
+        m.addItem(send(L("Import Notes Folder…"), #selector(R.importNotesFolder(_:))))
+        m.addItem(send(L("Reference Notes Folder…"), #selector(R.referenceNotesFolder(_:))))
+        m.addItem(send(L("Import Web Page Folder…"), #selector(R.importWebPageFolder(_:))))
         m.addItem(.separator())
         // 最近打开：内容随 registry 变，交给 delegate 在展开前重建（见 `RecentMenuDelegate`）。
         let recent = NSMenuItem(title: L("Open Recent"), action: nil, keyEquivalent: "")
@@ -134,13 +140,14 @@ enum MainMenu {
                        mods: [.command, .shift], target: MenuActions.shared))
         m.addItem(.separator())
         // 兜底那两套（`BACKUP-PLAN.md`）：误删找回来、库回到某个时间点。
-        m.addItem(post(L("Recently Deleted…"), .workspaceTrashRequested))
-        m.addItem(post(L("Workspace Backups…"), .workspaceBackupsRequested))
+        m.addItem(send(L("Recently Deleted…"), #selector(R.showRecentlyDeleted(_:))))
+        m.addItem(send(L("Workspace Backups…"), #selector(R.showWorkspaceBackups(_:))))
         m.addItem(.separator())
-        m.addItem(post(L("Close Tab"), .closeTabRequested, key: "w"))
-        m.addItem(post(L("Close Window"), .closeWindowRequested, key: "w", mods: [.command, .shift]))
-        m.addItem(post(L("Next Tab"), .nextTabRequested, key: "\t", mods: .control))
-        m.addItem(post(L("Previous Tab"), .prevTabRequested, key: "\t", mods: [.control, .shift]))
+        // 系统的关闭：key 窗口自己关（阅读窗口、笔记小窗、参考窗、设置窗都一样）；窗口有标签时系统会把它改叫「关闭标签页」。
+        m.addItem(item(L("Close"), #selector(NSWindow.performClose(_:)), key: "w"))
+        // 关掉整组标签（同 Safari / Finder 的 ⇧⌘W）。系统给标签补的同名项用的是没公开的动作，补不补也不稳定
+        //（`spike/native-tabs-menu-probe.swift`），所以自己放一项、用公开 API 关
+        m.addItem(send(L("Close Window"), #selector(R.closeTabGroup(_:)), key: "w", mods: [.command, .shift]))
         return item0
     }
 
@@ -162,37 +169,42 @@ enum MainMenu {
         m.addItem(item(L("Select All"), #selector(MenuActions.selectAll(_:)), key: "a",
                        target: MenuActions.shared))
         m.addItem(.separator())
-        m.addItem(post(L("Find…"), .readerFind, key: "f"))
-        m.addItem(post(L("Search Results List"), .toggleSearchResults, key: "f", mods: [.command, .option]))
+        m.addItem(send(L("Find…"), #selector(R.beginReaderSearch(_:)), key: "f"))
+        m.addItem(send(L("Search Results List"), #selector(R.toggleSearchResultsList(_:)), key: "f", mods: [.command, .option]))
         return item0
     }
 
     private static func viewMenu() -> NSMenuItem {
         let (item0, m) = container(L("View"))
         // 这一整个菜单的快捷键都可改（默认值见 `ShortcutAction.defaultCombo`，设置 › 快捷键）。
-        m.addItem(post(L("Toggle Sidebar"), .toggleSidebar, shortcut: .toggleSidebar))
-        m.addItem(post(L("Reveal Current Tab in Sidebar"), .revealInSidebar, shortcut: .revealInSidebar))
-        m.addItem(post(L("Toggle Inspector"), .toggleInspector, shortcut: .toggleInspector))
-        // 参考窗开关：与工具栏那枚同一条路（key 窗口认领；独立窗口形态下它自己是 key 时由它关自己）。
-        m.addItem(post(L("Reference Window"), .toggleRefWindow, shortcut: .refWindow))
+        // 侧栏 / Inspector：动作挂在窗口控制器上（不用分栏控制器的 `toggleSidebar:`——焦点在窗口本身时分栏控制器不在响应者链上，
+        // 菜单项会变灰），标题按开合换成「显示 / 隐藏…」（`ReaderWindowController.validateMenuItem`）
+        m.addItem(send(L("Show Sidebar"), #selector(R.toggleSidebarPane(_:)), shortcut: .toggleSidebar))
+        m.addItem(send(L("Reveal Current Tab in Sidebar"), #selector(R.revealInSidebar(_:)), shortcut: .revealInSidebar))
+        m.addItem(send(L("Show Inspector"), #selector(R.toggleInspectorPane(_:)), shortcut: .toggleInspector))
+        // 参考窗开关：阅读窗口是 key 时由它开合；参考窗自己是 key 时由它关自己（`RefWindowController` 也接这个动作）
+        m.addItem(send(L("Reference Window"), #selector(R.toggleReferenceWindow(_:)), shortcut: .refWindow))
         m.addItem(.separator())
-        m.addItem(post(L("Zoom In"), .readerZoomIn, shortcut: .zoomIn))
-        m.addItem(post(L("Zoom Out"), .readerZoomOut, shortcut: .zoomOut))
-        m.addItem(post(L("Zoom to Fit Width"), .readerZoomFit, shortcut: .zoomFit))
+        m.addItem(send(L("Zoom In"), #selector(R.zoomInReader(_:)), shortcut: .zoomIn))
+        m.addItem(send(L("Zoom Out"), #selector(R.zoomOutReader(_:)), shortcut: .zoomOut))
+        m.addItem(send(L("Zoom to Fit Width"), #selector(R.zoomReaderToFitWidth(_:)), shortcut: .zoomFit))
         m.addItem(.separator())
         // 跳转历史（`JumpHistory`）：默认 ⌘[ / ⌘] 是浏览器/Xcode 的通用口径；
         // 浮窗开关默认 ⌥⌘J —— ⌥⌘H 是系统的「隐藏其他」，抢不得。
         // 书签：默认 ⌘D 在**当前阅读位置**加一枚（落点更精确的那条入口是阅读区右键「在此添加书签」）。
-        m.addItem(post(L("Add Bookmark"), .addBookmarkRequested, shortcut: .addBookmark))
+        m.addItem(send(L("Add Bookmark"), #selector(R.addBookmarkHere(_:)), shortcut: .addBookmark))
         m.addItem(.separator())
-        m.addItem(post(L("Back to Previous Position"), .jumpBackRequested, shortcut: .jumpBack))
-        m.addItem(post(L("Forward to Next Position"), .jumpForwardRequested, shortcut: .jumpForward))
-        m.addItem(post(L("Jump History"), .toggleJumpHistory, shortcut: .jumpHistory))
+        // 不用 `goBack:` / `goForward:`：网页视图自己接这两个动作，网页历史走到头时菜单项就灰了，回不到窗口的历史
+        m.addItem(send(L("Back to Previous Position"), #selector(R.navigateBack(_:)), shortcut: .jumpBack))
+        m.addItem(send(L("Forward to Next Position"), #selector(R.navigateForward(_:)), shortcut: .jumpForward))
+        m.addItem(send(L("Jump History"), #selector(R.toggleJumpHistoryPanel(_:)), shortcut: .jumpHistory))
         // 跳转到指定页：默认 ⌃G（用户 2026-09-21 指定）。⌘G 是系统的「查找下一个」口径，不占。
-        m.addItem(post(L("Go to Page…"), .gotoPageRequested, shortcut: .gotoPage))
+        m.addItem(send(L("Go to Page…"), #selector(R.goToPage(_:)), shortcut: .gotoPage))
         m.addItem(.separator())
-        m.addItem(item(L("Customize Toolbar…"), #selector(MenuActions.customizeToolbar(_:)),
-                       key: "", mods: [], target: MenuActions.shared))
+        // 标签栏：系统动作，标题由系统按状态换（显示 / 隐藏标签栏）
+        m.addItem(item(L("Show Tab Bar"), #selector(NSWindow.toggleTabBar(_:))))
+        m.addItem(item(L("Show All Tabs"), #selector(NSWindow.toggleTabOverview(_:)), key: "\\", mods: [.command, .shift]))
+        m.addItem(item(L("Customize Toolbar…"), #selector(NSWindow.runToolbarCustomizationPalette(_:)), mods: []))
         m.addItem(.separator())
         // 笔架/模式（设备级全局状态，直接调 AppModel——与画布笔架、平板环形盘同一套 apply 路径）
         for i in 0..<4 {
@@ -206,14 +218,17 @@ enum MainMenu {
                        target: MenuActions.shared, represented: "page", shortcut: .pageTurn))
         m.addItem(item(L("Write"), #selector(MenuActions.padMode(_:)),
                        target: MenuActions.shared, represented: "note", shortcut: .write))
-        m.addItem(post(L("Writing Lock"), .toggleWritingLock, shortcut: .writingLock))
+        m.addItem(item(L("Writing Lock"), #selector(MenuActions.toggleWritingLock(_:)),
+                       target: MenuActions.shared, shortcut: .writingLock))
         m.addItem(.separator())
-        m.addItem(post(L("Night Mode"), .toggleNightMode, shortcut: .nightMode))
-        m.addItem(post(L("Canvas Mode"), .toggleCanvasMode, shortcut: .canvasMode))
-        // 扫描页对齐（`SCAN-ALIGN-PLAN.md`）：按文件记、不常切，不配默认快捷键。勾选状态见 `validateMenuItem`。
-        m.addItem(post(L("Align Scanned Pages"), .toggleScanAlign))
+        // 夜间：全 App 一份（`nightMode` 偏好），不用哪扇窗口认领
+        m.addItem(item(L("Night Mode"), #selector(MenuActions.toggleNightMode(_:)),
+                       target: MenuActions.shared, shortcut: .nightMode))
+        m.addItem(send(L("Canvas Mode"), #selector(R.toggleCanvasMode(_:)), shortcut: .canvasMode))
+        // 扫描页对齐（`SCAN-ALIGN-PLAN.md`）：按文件记、不常切，不配默认快捷键。勾选状态见 `ReaderWindowController.validateMenuItem`。
+        m.addItem(send(L("Align Scanned Pages"), #selector(R.toggleScanAlign(_:))))
         // 扫描页增强（`ScanEnhance`）：按文档记在本机，参数在设置 ›「阅读」
-        m.addItem(post(L("Enhance Scanned Pages"), .toggleScanEnhance))
+        m.addItem(send(L("Enhance Scanned Pages"), #selector(R.toggleScanEnhance(_:))))
         return item0
     }
 
@@ -223,10 +238,11 @@ enum MainMenu {
             m.addItem(item(L("AI Panel"), #selector(MenuActions.aiPanel(_:)),
                            target: MenuActions.shared, shortcut: .aiPanel))
         }
-        m.addItem(item(L("Agent Panel"), #selector(MenuActions.agentPanel(_:)),
-                       target: MenuActions.shared, shortcut: .agentPanel))
+        m.addItem(send(L("Agent Panel"), #selector(R.toggleAgentPanel(_:)), shortcut: .agentPanel))
         m.addItem(.separator())
-        m.addItem(post(L("Snip to AI"), .toggleSnipTool, shortcut: .snipToAI))
+        // 框选截图工具（同笔架上那一格）：全 App 一份的指针工具
+        m.addItem(item(L("Snip to AI"), #selector(MenuActions.toggleSnipTool(_:)),
+                       target: MenuActions.shared, shortcut: .snipToAI))
         return item0
     }
 
@@ -234,6 +250,12 @@ enum MainMenu {
         let (item0, m) = container(L("Window"))
         m.addItem(item(L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), key: "m"))
         m.addItem(item(L("Zoom"), #selector(NSWindow.performZoom(_:))))
+        m.addItem(.separator())
+        // 标签：系统动作（一个标签 = 一扇窗口，`NATIVE-TABS-PLAN.md`）
+        m.addItem(item(L("Show Previous Tab"), #selector(NSWindow.selectPreviousTab(_:)), key: "\t", mods: [.control, .shift]))
+        m.addItem(item(L("Show Next Tab"), #selector(NSWindow.selectNextTab(_:)), key: "\t", mods: .control))
+        m.addItem(item(L("Move Tab to New Window"), #selector(NSWindow.moveTabToNewWindow(_:))))
+        m.addItem(item(L("Merge All Windows"), #selector(NSWindow.mergeAllWindows(_:))))
         m.addItem(.separator())
         m.addItem(item(L("Bring All to Front"), #selector(NSApplication.arrangeInFront(_:))))
         NSApp.windowsMenu = m   // 系统会把窗口列表自动续在后面
@@ -257,23 +279,12 @@ final class MenuActions: NSObject {
     var app: AppModel!
     let recentDelegate = RecentMenuDelegate()
 
-    @objc func postNotification(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String else { return }
-        // 带上按下那一刻的 key 窗口：各窗口按它认领（`Notification.isMenuCommand(for:)`），别在收到时现场问「我是不是 key」
-        NotificationCenter.default.post(name: Notification.Name(raw), object: nil,
-                                        userInfo: NSApp.keyWindow.map { [Notification.menuKeyWindowKey: $0] })
-    }
-
     @objc func openSettings(_ sender: Any?) { SettingsWindowController.show() }
 
     @objc func checkForUpdates(_ sender: Any?) { UpdaterService.shared.checkForUpdates() }
 
     /// 帮助 › 导出排查日志…
     @objc func exportDiagnosticLog(_ sender: Any?) { DiagnosticLogExport.run() }
-
-    @objc func customizeToolbar(_ sender: Any?) {
-        NSApp.keyWindow?.toolbar?.runCustomizationPalette(sender)
-    }
 
     @objc func penSlot(_ sender: NSMenuItem) {
         guard app.pens.count > sender.tag else { return }
@@ -293,8 +304,19 @@ final class MenuActions: NSObject {
         else { AIPanelWindowController.toggle() }
     }
 
-    /// Agent 面板（`ACP-AGENT-PLAN.md`）：当前 key 阅读窗口的 Inspector「Agent」页开 ⇄ 收。
-    @objc func agentPanel(_ sender: Any?) { AgentPanelModel.shared.toggle() }
+    /// 书写锁定：设备级全局状态（平板上的笔），不用哪扇窗口认领。
+    @objc func toggleWritingLock(_ sender: Any?) { app.writingLocked.toggle() }
+
+    /// 夜间模式（`nightMode` 偏好）：各阅读区自己听偏好变化换图。
+    @objc func toggleNightMode(_ sender: Any?) {
+        let d = UserDefaults.standard
+        d.set(!d.bool(forKey: "nightMode"), forKey: "nightMode")
+    }
+
+    /// 框选截图工具开 ⇄ 关（同笔架上那一格，`PenRackNSView.togglePointer`）。
+    @objc func toggleSnipTool(_ sender: Any?) {
+        app.pointerTool = app.pointerTool == .snip ? .textSelect : .snip
+    }
 
     // MARK: 剪贴板五项（先响应者链，没人接才给阅读区）
     //
@@ -368,24 +390,15 @@ extension MenuActions: NSMenuItemValidation {
         case #selector(redo(_:)): return validateUndoItem(menuItem, redo: true)
         // 设置里关掉的 AI 功能：菜单项灰掉（快捷键随之失效）
         case #selector(aiPanel(_:)): return AIPanelModel.shared.enabled
-        case #selector(agentPanel(_:)): return AgentPanelModel.shared.enabled
-        case #selector(postNotification(_:))
-            where menuItem.representedObject as? String == Notification.Name.toggleScanAlign.rawValue:
-            // 勾 = 当前文档开着对齐；没开文档时灰掉
-            let s = activeSession
-            menuItem.state = s?.scanAlign != nil ? .on : .off
-            return s?.pdf != nil
-        case #selector(postNotification(_:))
-            where menuItem.representedObject as? String == Notification.Name.toggleScanEnhance.rawValue:
-            let s = activeSession
-            menuItem.state = ScanEnhance.isOn(s?.contentHash ?? "") ? .on : .off
-            return s?.pdf != nil && !(s?.contentHash.isEmpty ?? true)
-        case #selector(postNotification(_:))
-            where menuItem.representedObject as? String == Notification.Name.toggleCanvasMode.rawValue:
-            return activeSession?.pdf != nil   // 画板模式只对 PDF 有意义
-        case #selector(postNotification(_:))
-            where menuItem.representedObject as? String == Notification.Name.gotoPageRequested.rawValue:
-            return activeSession?.pdf != nil   // 空标签 / Markdown 笔记没有「第几页」可言
+        case #selector(toggleWritingLock(_:)):
+            menuItem.state = app.writingLocked ? .on : .off
+            return true
+        case #selector(toggleNightMode(_:)):
+            menuItem.state = UserDefaults.standard.bool(forKey: "nightMode") ? .on : .off
+            return true
+        case #selector(toggleSnipTool(_:)):
+            menuItem.state = app.pointerTool == .snip ? .on : .off
+            return true
         default: return true
         }
     }
@@ -428,21 +441,5 @@ final class RecentMenuDelegate: NSObject, NSMenuDelegate {
         clear.target = MenuActions.shared
         clear.isEnabled = !registry.recents.isEmpty
         menu.addItem(clear)
-    }
-}
-
-extension Notification {
-    /// 菜单命令发出那一刻的 key 窗口（`MenuActions.postNotification` 放进 `userInfo`）。
-    static let menuKeyWindowKey = "menuKeyWindow"
-
-    /// 这条菜单命令该不该由 `window` 认领。
-    ///
-    /// 🔴 **不能在收到时现场问 `isKeyWindow`**（2026-11-28 用户报：开着几个网页标签时 ⌘W 把整组窗口都关了）：
-    /// 同一条通知是挨个分发给各窗口的，第一扇关掉自己的同时系统就把相邻的标签设成 key，排在后面的那扇一问「我是 key」
-    /// 就也关了，一路连锁。笔记小窗 / 参考窗关掉后阅读窗口成 key 也一样。所以按发出那一刻的 key 窗口认；
-    /// 代码自己发的（不带这个键）照旧看 key。
-    func isMenuCommand(for window: NSWindow?) -> Bool {
-        if let w = userInfo?[Self.menuKeyWindowKey] as? NSWindow { return w === window }
-        return window?.isKeyWindow == true
     }
 }
