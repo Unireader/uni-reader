@@ -9,6 +9,66 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.3.41</title>
+      <pubDate>Mon, 30 Nov 2026 12:38:11 +0000</pubDate>
+      <sparkle:version>83</sparkle:version>
+      <sparkle:shortVersionString>0.3.41</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description xml:lang="zh"><![CDATA[
+<h3>中文</h3>
+<h4>标签页</h4>
+<ul>
+<li>切换标签更顺畅：没在前台的标签不再在后台刷新侧栏、阅读区和 Agent 对话，切过去时再补上。</li>
+<li>「文件 › 关闭窗口」（⇧⌘W）一次关掉整组标签。</li>
+<li>「窗口」菜单新增「显示上一个 / 下一个标签页」「将标签页移到新窗口」「合并所有窗口」「显示所有标签页」「关闭其他标签页」；「显示」菜单新增「显示标签页栏」。</li>
+<li>「显示」菜单的侧边栏、检查器项会随开合显示为「显示…」或「隐藏…」，焦点不在侧栏里时也能用。</li>
+<li>Agent 输入框里没发出去的文字在同一个工作区的各个标签之间共享。</li>
+</ul>
+<h4>分步演示</h4>
+<ul>
+<li>新增查找树演示：二叉搜索树、AVL 树（逐次显示每一步旋转）、红黑树（显示变色与旋转）。</li>
+</ul>
+<h4>Agent</h4>
+<ul>
+<li>Agent 可以清除做题记录：按题目或按筛选条件成批清，规则和右键「清除做题记录…」一样（只清在 App 里的作答，清之前先放进回收站），可以先预览会清哪些。</li>
+</ul>
+<h4>修复</h4>
+<ul>
+<li>框选截图（⌥S）的菜单项不起作用。</li>
+<li>同一个工作区开着几个标签时，从「文件 › 工作区备份…」打开会弹出好几张表。</li>
+<li>在侧栏删除笔记、删除画板或给画板改名后，别的窗口里打开着的标签没有跟着更新。</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.41">在 GitHub 查看完整更新 →</a></p>
+      ]]></description>
+      <description xml:lang="en"><![CDATA[
+<h3>English</h3>
+<h4>Tabs</h4>
+<ul>
+<li>Switching tabs is smoother: tabs in the background no longer refresh their sidebar, reading area and agent conversation; they catch up when you switch to them.</li>
+<li>File › Close Window (⇧⌘W) closes the whole group of tabs at once.</li>
+<li>The Window menu adds Show Previous Tab / Show Next Tab, Move Tab to New Window, Merge All Windows, Show All Tabs and Close Other Tabs; the View menu adds Show Tab Bar.</li>
+<li>The View menu's sidebar and inspector items now read Show… or Hide… depending on their state, and work even when the sidebar doesn't have focus.</li>
+<li>Unsent text in the agent input box is shared between all tabs of the same workspace.</li>
+</ul>
+<h4>Step-by-step animations</h4>
+<ul>
+<li>New search tree animations: binary search tree, AVL tree (each rotation shown step by step) and red-black tree (recoloring and rotations).</li>
+</ul>
+<h4>Agent</h4>
+<ul>
+<li>The agent can clear practice records, by question or in bulk by filter. The rules match right-click › Clear Practice Record… (only answers made in the app are cleared, and everything is moved to the Trash first), and it can preview what would be cleared.</li>
+</ul>
+<h4>Fixes</h4>
+<ul>
+<li>The area screenshot (⌥S) menu item did nothing.</li>
+<li>With several tabs of one workspace open, File › Workspace Backups… opened several sheets.</li>
+<li>Deleting a note or board, or renaming a board, in the sidebar didn't update tabs open in other windows.</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.41">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/Unireader/uni-reader/releases/download/v0.3.41/UniReader-0.3.41.zip" length="34075868" type="application/octet-stream" sparkle:edSignature="vCK6+E01tp0QA4bCYfyVE8nQ4tLI3j9+YWf9aM0URpPcgcuLGKVYjCaC5uri5pgxN2F6fpxCqpxRNvPQ31P/Dg==" />
+    </item>
+    <item>
       <title>v0.3.40</title>
       <pubDate>Sat, 28 Nov 2026 14:47:14 +0000</pubDate>
       <sparkle:version>82</sparkle:version>
