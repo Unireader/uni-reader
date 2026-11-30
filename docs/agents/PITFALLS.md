@@ -163,7 +163,7 @@
   菜单项 `target = nil`（`MainMenu.send`），可用 / 勾选写进它的 `validateMenuItem`。
 - **别指望系统自动补标签菜单项**：「文件」里有 `performClose:` 时系统有时会补「关闭窗口 ⇧⌘W（`performCloseTabbedWindowGroup:`，没公开）」
   「关闭其他标签页」，但离屏实测时补时不补（`spike/native-tabs-menu-probe.swift`）。要的项用公开动作自己放（`selectNextTab:` 等；
-  关整组是自己的 `ReaderWindowController.closeTabGroup:`），改了菜单要在真菜单里看一眼有没有重复。
+  关整组是自己的 `ReaderWindowController.closeTabGroup:`），改了菜单要在真菜单里看一眼有没有重复（2026-11-29 这一版用户确认没有重复）。
 - 🔴 **侧栏 / Inspector 的菜单动作别交给 `NSSplitViewController`**（`toggleSidebar:` / `toggleInspector:`）：分栏控制器只有焦点在它子视图里时
   才在响应者链上；焦点在窗口本身（阅读区不接焦点、收起网页时 `makeFirstResponder(nil)`）时菜单项变灰、快捷键没反应。挂在窗口控制器上。
 - 🔴 **判断「是不是前台标签」别用 `isVisible`**：没选中的标签窗口系统并不 order out（order out 会把它移出组），`isVisible` 一直是 true；
