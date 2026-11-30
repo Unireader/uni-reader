@@ -12,6 +12,8 @@ enum AnimRole: Equatable {
     case fill(AnimTone)
     case stroke(AnimTone)
     case text(AnimTone)
+    /// 红黑树结点：红 / 黑的实心底，与底上的字（白）。
+    case nodeRed, nodeBlack, onNode
 }
 
 enum AnimAlign { case left, center, right }

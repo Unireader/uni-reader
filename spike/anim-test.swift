@@ -1,5 +1,5 @@
 // ```anim 分步演示块：解析 / 状态 / 布局测试（`ANIM-BLOCK-PLAN.md`）。运行：
-//   mkdir -p build/spike && cp spike/anim-test.swift build/spike/main.swift && swiftc Sources/Anim/AnimText.swift Sources/Anim/AnimKits.swift Sources/Anim/AnimKits2.swift Sources/Anim/AnimKits3.swift Sources/Anim/AnimKits4.swift Sources/Anim/AnimKits5.swift Sources/Anim/AnimReference.swift Sources/Anim/AnimState.swift Sources/Anim/AnimStructures.swift Sources/Anim/AnimLayout.swift Sources/Anim/AnimLayout+Structures.swift build/spike/main.swift -o build/spike/anim-test && build/spike/anim-test
+//   mkdir -p build/spike && cp spike/anim-test.swift build/spike/main.swift && swiftc Sources/Anim/AnimText.swift Sources/Anim/AnimKits.swift Sources/Anim/AnimKits2.swift Sources/Anim/AnimKits3.swift Sources/Anim/AnimKits4.swift Sources/Anim/AnimKits5.swift Sources/Anim/AnimKits6.swift Sources/Anim/AnimReference.swift Sources/Anim/AnimState.swift Sources/Anim/AnimStructures.swift Sources/Anim/AnimLayout.swift Sources/Anim/AnimLayout+Structures.swift build/spike/main.swift -o build/spike/anim-test && build/spike/anim-test
 // （须命名为 main.swift：swiftc 多文件时顶层代码只允许在 main.swift）
 // 覆盖：词法（引号、注释、A->B）、元素与动作解析、按行报错、状态（交换跟着身份走、窗口滑动、栈 / 队列、标记）、
 //       时序图时间（流水线错开、到达后才交付、丢失、计时器、arrive=next）、多场景步数、布局高度各步一致 / 物件不越界、`reference` 里的示例无错。
@@ -170,6 +170,8 @@ for (name, r) in [("GBN", run), ("排序", sorting), ("对比", compare)] + Anim
        "tree U dir=up = (1 (2 4 5) (3 6 7))\ntree L dir=left = (1 2 3 4)\nstep x\n  remove U 3",
        "graph SDN layout=layers dir=down layers=[[控制器], [交换机S1, 交换机S2, 交换机S3], [H1, H2, H3, H4]] = 控制器-交换机S1, 控制器-交换机S2, 控制器-交换机S3, 交换机S1-交换机S3, 交换机S1-H1, 交换机S2-H2, 交换机S3-H3, 交换机S3-H4\npointer p -> SDN[H1]\nstep x\n  mark SDN[交换机S1-交换机S3] done",
        "graph G layout=layers dir=up = A-B, A-C, B-D, C-D:5\ngraph K layout=layers dir=left = A->B, B->C",
+       "kit avl insert=[50, 30, 40, 20, 10, 60, 70, 65] delete=[40, 10]", "kit rbt insert=[10, 20, 30, 15, 25, 5, 1]",
+       "kit bst init=[50, 30, 70, 20, 40, 60, 80] insert=[35] delete=[50]", "kit avl init=[8, 5, 11, 3, 7, 10, 12, 2, 4, 6, 9, 1] delete=[12]",
        "kit ipclass", "kit ipaddr ip=172.16.37.200/20", "kit ipaddr ip=10.1.2.3", "kit ipaddr ip=224.0.0.5", "kit ipaddr ip=192.168.1.1 mask=255.255.255.252",
        "kit supernet nets=172.18.129.0/24,172.18.130.0/24,172.18.132.0/24,172.18.133.0/24", "kit subnet net=192.168.1.0/24 hosts=50",
        "kit subnet net=10.0.0.0/8 n=16", "kit lpm dst=192.168.1.37 routes=\"192.168.1.0/24 R1, 192.168.1.32/27 R2, 192.168.1.64/26 R4, 0.0.0.0/0 R3\"",
@@ -591,6 +593,81 @@ do {
         let r = AnimEngine.run(src)
         check(r.errors.contains { $0.message.contains(msg) }, "报错：\(msg) \(r.errors.map(\.message))")
     }
+}
+
+print("查找树套件（bst / avl / rbt）")
+do {
+    func treeOf(_ r: AnimRun) -> AnimTreeState { lastState(r).trees["T"]! }
+    func inorder(_ t: AnimTreeState) -> [Int] {
+        var out: [Int] = []
+        func walk(_ id: Int?) { guard let id, let n = t.nodes[id] else { return }; walk(t.child(id, 0)); out.append(Int(n.value)!); walk(t.child(id, 1)) }
+        walk(t.root)
+        return out
+    }
+    func height(_ t: AnimTreeState, _ id: Int?) -> Int { id.map { 1 + max(height(t, t.child($0, 0)), height(t, t.child($0, 1))) } ?? 0 }
+    /// AVL：每个结点 |平衡因子| ≤ 1，且右上角写的就是平衡因子
+    func avlOK(_ t: AnimTreeState) -> Bool {
+        t.nodes.keys.allSatisfy { id in
+            let bf = height(t, t.child(id, 0)) - height(t, t.child(id, 1))
+            return abs(bf) <= 1 && t.nodes[id]!.label == String(bf)
+        }
+    }
+    /// 红黑：根黑、无红红相连、各路径黑结点数相同
+    func rbOK(_ t: AnimTreeState) -> Bool {
+        guard let r = t.root else { return true }
+        if t.nodes[r]!.color != .black { return false }
+        func bh(_ id: Int?) -> Int? {
+            guard let id, let n = t.nodes[id] else { return 1 }
+            guard n.color != nil else { return nil }
+            if n.color == .red, [t.child(id, 0), t.child(id, 1)].contains(where: { $0.map { t.nodes[$0]!.color == .red } ?? false }) { return nil }
+            guard let l = bh(t.child(id, 0)), let rr = bh(t.child(id, 1)), l == rr else { return nil }
+            return l + (n.color == .black ? 1 : 0)
+        }
+        return bh(r) != nil
+    }
+    let avl1 = AnimEngine.run("kit avl insert=[50, 30, 40, 20, 10, 60, 70, 65] lang=zh")
+    let t1 = treeOf(avl1)
+    check(avl1.errors.isEmpty && t1.nodes[t1.root!]!.value == "40" && inorder(t1) == [10, 20, 30, 40, 50, 60, 65, 70] && avlOK(t1), "AVL 插入：LR、LL、RR 三次调整后根 40，平衡因子都对 \(avl1.errors)")
+    check(avl1.states[0].contains { $0.caption.contains("LR 型") } && avl1.states[0].contains { $0.caption.contains("LL 型") } && avl1.states[0].contains { $0.caption.contains("RR 型") }, "说明里认出 LR / LL / RR")
+    let rl = AnimEngine.run("kit avl insert=[10, 20, 15] lang=zh")
+    check(treeOf(rl).nodes[treeOf(rl).root!]!.value == "15" && rl.states[0].contains { $0.caption.contains("RL 型") }, "RL 型：10 20 15 → 根 15")
+    let del = AnimEngine.run("kit avl init=[8, 5, 11, 3, 7, 10, 12, 2, 4, 6, 9, 1] delete=[12] lang=zh")
+    check(del.errors.isEmpty && treeOf(del).nodes[treeOf(del).root!]!.value == "5" && avlOK(treeOf(del)), "AVL 删除连锁两次旋转：根变成 5 \(del.errors)")
+    check(del.states[0].filter { $0.caption.hasPrefix("旋转完成") }.count == 2 && del.states[0].contains { $0.caption.contains("又失衡") }, "删除后继续往上检查")
+    let rb = AnimEngine.run("kit rbt insert=[10, 20, 30, 15, 25, 5, 1] lang=zh")
+    check(rb.errors.isEmpty && rbOK(treeOf(rb)) && inorder(treeOf(rb)) == [1, 5, 10, 15, 20, 25, 30], "红黑树插入：性质成立 \(rb.errors)")
+    check(rb.states[0].contains { $0.caption.contains("变色") } && rb.states[0].contains { $0.caption.contains("RR 型") }, "红黑：变色与旋转两种情况")
+    let rblr = AnimEngine.run("kit rbt insert=[10, 5, 7] lang=zh")
+    check(treeOf(rblr).nodes[treeOf(rblr).root!]!.value == "7" && rbOK(treeOf(rblr)) && rblr.states[0].contains { $0.caption.contains("LR 型") }, "红黑 LR：10 5 7 → 根 7（黑）")
+    let bst = AnimEngine.run("kit bst init=[50, 30, 70, 20, 40, 60, 80] delete=[50] replace=pred lang=zh")
+    check(bst.errors.isEmpty && treeOf(bst).nodes[treeOf(bst).root!]!.value == "40" && inorder(treeOf(bst)) == [20, 30, 40, 60, 70, 80], "BST 删除根（前驱替代）→ 根 40 \(bst.errors)")
+    // 随机：每种套件 120 组，最后的树满足性质、中序有序、写法无错
+    var rng = SystemRandomNumberGenerator()
+    var bad = 0
+    for _ in 0..<120 {
+        let n = Int.random(in: 1...15, using: &rng)
+        let keys = Array((1...60).shuffled(using: &rng).prefix(n))
+        let dels = Array(keys.shuffled(using: &rng).prefix(Int.random(in: 0...n, using: &rng)))
+        let ins = keys.map(String.init).joined(separator: ","), ds = dels.map(String.init).joined(separator: ",")
+        let a = AnimEngine.run("kit avl insert=[\(ins)]" + (dels.isEmpty ? "" : " delete=[\(ds)]"))
+        let b = AnimEngine.run("kit bst insert=[\(ins)]" + (dels.isEmpty ? "" : " delete=[\(ds)]"))
+        let r = AnimEngine.run("kit rbt insert=[\(ins)]")
+        let want = keys.filter { !dels.contains($0) }.sorted()
+        if !a.errors.isEmpty || inorder(treeOf(a)) != want || !avlOK(treeOf(a)) { bad += 1; print("    avl", ins, ds, a.errors) }
+        if !b.errors.isEmpty || inorder(treeOf(b)) != want { bad += 1; print("    bst", ins, ds, b.errors) }
+        if !r.errors.isEmpty || inorder(treeOf(r)) != keys.sorted() || !rbOK(treeOf(r)) { bad += 1; print("    rbt", ins, r.errors) }
+    }
+    check(bad == 0, "随机 120 组 × 3 种：性质与中序都对")
+    for (src, msg) in [("kit avl insert=[1, 2, 1]", "appears twice"), ("kit avl insert=[1] delete=[5]", "not in the tree"),
+                       ("kit rbt insert=[1] delete=[1]", "unknown option"), ("kit bst insert=[\((1...16).map(String.init).joined(separator: ","))]", "at most 15"),
+                       ("kit avl", "usage"), ("tree T = (5 (3 1 4) 8)\nstep x\n  splice T 3", "two children"), ("tree T = (5 3)\nstep x\n  color T[3] blue", "red, black")] {
+        let r = AnimEngine.run(src)
+        check(r.errors.contains { $0.message.contains(msg) }, "报错：\(msg) \(r.errors.map(\.message))")
+    }
+    let sp = AnimEngine.run("tree T = (5 (3 1) 8)\npointer p -> T[3]\ncolor T[5] black\nlabel T[5] \"h=3\"\nstep x\n  splice T 3\n  color T[1] red")
+    let st = sp.state(scene: 0, step: 1).trees["T"]!
+    check(sp.errors.isEmpty && st.nodes[st.child(st.root!, 0)!]!.value == "1" && st.nodes[st.child(st.root!, 0)!]!.color == .red
+          && st.nodes[st.root!]!.label == "h=3" && st.nodes[st.root!]!.color == .black && sp.state(scene: 0, step: 1).pointers["p"]! == nil, "splice / color / label：孩子顶上、颜色小字、指针变空 \(sp.errors)")
 }
 
 print("写法说明里的示例")

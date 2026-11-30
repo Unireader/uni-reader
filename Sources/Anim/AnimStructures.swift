@@ -26,6 +26,10 @@ struct AnimTreeNode: Equatable {
     var tone: AnimTone
     /// 孩子槽位：二叉树里 0 = 左、1 = 右；nil = 空位。
     var children: [Int?]
+    /// 结点右上角的小字（`label T[8] "-1"`：平衡因子、高度等）；空 = 不画。
+    var label = ""
+    /// 红黑树的颜色；nil = 不着色。
+    var color: AnimNodeColor? = nil
 }
 
 struct AnimTreeState: Equatable {
@@ -382,6 +386,25 @@ extension AnimEngine {
                 tree.setChild(y, slot: across, x)
                 if let (p, slot) = parent { tree.setChild(p, slot: slot, y) } else { tree.root = y }
                 state.trees[name] = tree
+            case .splice(let name, let key):
+                guard case .tree? = kind(name), var tree = state.trees[name] else { throw AnimParseError("“\(name)” is not a tree") }
+                guard let x = tree.find(key) else { throw AnimParseError("\(name) has no node \(key)") }
+                let kids = tree.nodes[x]!.children.compactMap { $0 }
+                guard kids.count <= 1 else { throw AnimParseError("splice \(key): it has two children (swap it with its successor first, or use remove for the whole subtree)") }
+                let parent = tree.parent(of: x)
+                if let (p, slot) = parent { tree.setChild(p, slot: slot, kids.first) } else { tree.root = kids.first }
+                tree.nodes[x] = nil
+                state.trees[name] = tree
+                dropPointers(to: [x], in: name, &state)
+            case .color(let t, let c):
+                guard case .tree? = kind(t.name), var tree = state.trees[t.name] else { throw AnimParseError("color is for tree nodes; “\(t.name)” is not a tree") }
+                guard let id = tree.find(t.key ?? "") else { throw AnimParseError("\(t.name) has no node \(t.key ?? "")") }
+                tree.nodes[id]!.color = c
+                state.trees[t.name] = tree
+            case .label(let t, let text) where { if case .tree? = kinds[t.name] { return true }; return false }():
+                guard var tree = state.trees[t.name], let id = tree.find(t.key ?? "") else { throw AnimParseError("\(t.name) has no node \(t.key ?? "")") }
+                tree.nodes[id]!.label = text
+                state.trees[t.name] = tree
             case .move(let name, let target):
                 guard case .pointer? = kind(name) else { return false }
                 state.pointers[name] = .some(try target.map { try resolvePointer($0, state, kinds: kinds) })

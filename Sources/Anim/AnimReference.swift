@@ -263,7 +263,10 @@ extension AnimText {
     | `insert T 5 under 6 left\\|right` / `insert T 5` | tree: add a child (without a side: append as the last child; without `under`: the root of an empty tree) |
     | `remove T 14` | tree: remove that node and its subtree |
     | `rotate T 8 left\\|right` | binary tree rotation at node 8 (the animation shows nodes moving to their new places) |
-    | `swap T[8] T[3]` | tree: exchange two node values (heaps) |
+    | `swap T[8] T[3]` | tree: exchange two node values (heaps; BST deletion swaps a node with its successor) |
+    | `splice T 8` | tree: remove only node 8 (at most one child), its child takes its place (BST deletion) |
+    | `label T[8] "-1"` | tree: a small note at the node's top right (balance factor, height); `""` clears it |
+    | `color T[8] red\\|black\\|none` | tree: red-black node color (solid fill, white text); `mark` still works and draws a thick ring |
     | `set G[A] = "d=3"` / `set G[A-B] = 7` | graph: a small label under a node / an edge weight |
     | `set D[1,2] = 5` | grid cell (a range fills every cell in it) |
     | `write S[2,5] "1101"` | sheet: write characters from row 2, column 5 rightwards (0-based; a space leaves that cell alone) |
@@ -316,6 +319,9 @@ extension AnimText {
     | `kmp` | `P=ababaa` `nextval=yes\\|no` | KMP next / nextval arrays (1-based, as in most Chinese textbooks), every i / j move explained |
     | `hash` | `keys=19,14,23` `size=13` `p=13` `probe=linear\\|quadratic` | hash table with open addressing: collisions, probe counts, successful ASL |
     | `heap` | `A=[53, 17, 78, 9]` (distinct, ≤ 15) `type=max\\|min` `sort=no\\|yes` | building a heap by sifting down (tree and array together), optionally heap sort |
+    | `bst` | `insert=[50, 30, 70]` `delete=[…]` `init=[…]` (whole numbers, distinct, ≤ 15 in the tree) `replace=succ\\|pred` | binary search tree: every comparison on the way down, then the three deletion cases (leaf / one child / two children replaced by the in-order successor or predecessor) |
+    | `avl` | same options as `bst` | AVL tree with each node's balance factor at its top right: after an insert or delete the factors are updated bottom-up, the minimal unbalanced subtree is found, the case (LL / RR / LR / RL) is explained with pointers A / B / C, each rotation is its own step (the subtree that changes parent is highlighted), then the new factors and subtree height; deletions keep checking upward |
+    | `rbt` | `insert=[10, 20, 30]` `init=[…]` | red-black tree insertion: new node red; parent black → done; uncle red → recolor and move up; uncle black → LL / RR / LR / RL rotations, then recolor (pointers z / p / u / g) |
     | `bsearch` | `A=[7, 10, 13]` (sorted) `key=13` | binary search with low / high / mid pointers |
     | `tcp` | `ssthresh=16` `rounds=20` `timeout=12` `dup=17` | TCP congestion control: cwnd per round (slow start / congestion avoidance colors), timeout and 3-duplicate-ACK reactions |
     | `header` | `proto=ipv4\\|ipv6\\|tcp\\|udp` `hex="45 00 00 3c …"` (optional) | header format field by field (a `bits` diagram) with what each field means; with `hex=` every field is decoded from the bytes (lengths × 4, flags DF / MF, offset × 8, protocol / port names, dotted and compressed IPv6 addresses) and the IPv4 header checksum is verified |

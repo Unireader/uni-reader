@@ -322,10 +322,12 @@ enum AnimEngine {
                     guard !cells.isEmpty else { fail("\(name) is empty"); continue }
                     if case .dequeue = action { state.cells[name]!.removeFirst() } else { state.cells[name]!.removeLast() }
 
-                case .insertAt(let name, _, _), .insertTree(let name, _, _, _), .remove(let name, _), .rotate(let name, _, _), .move(let name, _):
+                case .insertAt(let name, _, _), .insertTree(let name, _, _, _), .remove(let name, _), .rotate(let name, _, _), .move(let name, _), .splice(let name, _):
                     fail(kinds[name] == nil ? "no element “\(name)”" : "\(name) does not support this action")
                 case .link(let t, _):
                     fail(kinds[t.name] == nil ? "no element “\(t.name)”" : "link is for lists")
+                case .color(let t, _):
+                    fail(kinds[t.name] == nil ? "no element “\(t.name)”" : "color is for tree nodes")
                 case .write(let t, _), .rule(let t, _), .arrow(let t), .label(let t, _):
                     fail(kinds[t.name] == nil ? "no element “\(t.name)”" : "\(t.name) is not a sheet")
                 case .group(let t, _):

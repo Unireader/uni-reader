@@ -54,7 +54,7 @@ extension AnimLayout {
                 return nameH + (pointed ? 14 : 0) + slots * Self.treeSlotH(pointed: pointed) + 4
             }
             let depth = max(states.map { $0.trees[e.name]?.depth ?? 0 }.max() ?? 0, 1)
-            return nameH + CGFloat(depth - 1) * Self.treeLevel + Self.graphNode + 10
+            return nameH + Self.treeLabelPad(e.name, states) + CGFloat(depth - 1) * Self.treeLevel + Self.graphNode + 10
         case .graph:
             return nameH + graphCanvasHeight(e, width: w)
         case .sheet:
@@ -179,6 +179,11 @@ extension AnimLayout {
         return out
     }
 
+    /// 竖着长的树有结点小字（平衡因子等，画在结点右上角）时，顶上多留的高度（最上层的小字不压到名字）。
+    static func treeLabelPad(_ name: String, _ states: [AnimSceneState]) -> CGFloat {
+        states.contains { $0.trees[name]?.nodes.values.contains { !$0.label.isEmpty } ?? false } ? 8 : 0
+    }
+
     /// 横着长的树：兄弟方向每格多高（被指针指过的留出节点上方的标签位置）。
     static func treeSlotH(pointed: Bool) -> CGFloat { pointed ? 50 : 40 }
 
@@ -208,12 +213,13 @@ extension AnimLayout {
                 return CGPoint(x: x, y: top + (ts.slot[nid]! + 0.5) * slotH)
             }
         } else {
+            let labelPad = Self.treeLabelPad(name, run.states.flatMap { $0 })
             let slotW = min(52, area.width / slots)
             d = min(Self.graphNode, slotW - 4)
             let left = area.minX + (area.width - slots * slotW) / 2
             center = { nid in
                 let l = dir == .down ? ts.level[nid]! : depthMax - 1 - ts.level[nid]!
-                return CGPoint(x: left + (ts.slot[nid]! + 0.5) * slotW, y: rect.minY + d / 2 + 2 + CGFloat(l) * Self.treeLevel)
+                return CGPoint(x: left + (ts.slot[nid]! + 0.5) * slotW, y: rect.minY + labelPad + d / 2 + 2 + CGFloat(l) * Self.treeLevel)
             }
         }
         // 边先画（在节点底下）
@@ -234,9 +240,27 @@ extension AnimLayout {
             let c = center(nid)
             let r = CGRect(x: c.x - d / 2, y: c.y - d / 2, width: d, height: d)
             let t = n.tone == .normal ? tone : n.tone
-            items.append(AnimItem(id: "\(id).n\(nid)", shape: .box(r, radius: d / 2, fill: .fill(t), stroke: .stroke(t), lineWidth: 1.2, dashed: false)))
-            items.append(AnimItem(id: "\(id).v\(n.valueID)", shape: .text(n.value, frame: r.insetBy(dx: -6, dy: 0), size: d < 26 ? AnimMetrics.small : AnimMetrics.body,
-                                                                           bold: false, role: .text(t), align: .center, backdrop: false)))
+            if let color = n.color {
+                // 红黑树：颜色是实心底；标色画成粗外圈（没标色时外圈同底色）
+                let solid: AnimRole = color == .red ? .nodeRed : .nodeBlack
+                let ring: AnimRole = t == .normal ? (color == .red ? .nodeRed : .stroke(.normal)) : .stroke(t)
+                items.append(AnimItem(id: "\(id).n\(nid)", shape: .box(r, radius: d / 2, fill: solid, stroke: ring, lineWidth: t == .normal ? 1.2 : 3, dashed: false)))
+                items.append(AnimItem(id: "\(id).v\(n.valueID)", shape: .text(n.value, frame: r.insetBy(dx: -6, dy: 0), size: d < 26 ? AnimMetrics.small : AnimMetrics.body,
+                                                                               bold: true, role: .onNode, align: .center, backdrop: false)))
+            } else {
+                items.append(AnimItem(id: "\(id).n\(nid)", shape: .box(r, radius: d / 2, fill: .fill(t), stroke: .stroke(t), lineWidth: 1.2, dashed: false)))
+                items.append(AnimItem(id: "\(id).v\(n.valueID)", shape: .text(n.value, frame: r.insetBy(dx: -6, dy: 0), size: d < 26 ? AnimMetrics.small : AnimMetrics.body,
+                                                                               bold: false, role: .text(t), align: .center, backdrop: false)))
+            }
+            if !n.label.isEmpty {
+                // 结点小字（平衡因子等）：竖着长画在右上角，横着长画在右下角；白底压住经过的边
+                let sz = AnimMetrics.measure(n.label, size: AnimMetrics.small)
+                let w = ceil(sz.width) + 4, h = ceil(sz.height) + 2
+                let cy = dir.horizontal ? r.maxY - 1 : r.minY + 1
+                let f = CGRect(x: r.maxX - 3, y: cy - h / 2, width: w, height: h)
+                items.append(AnimItem(id: "\(id).l\(nid)", shape: .text(n.label, frame: f, size: AnimMetrics.small, bold: true,
+                                                                       role: n.tone == .normal ? .ink : .text(n.tone), align: .center, backdrop: true)))
+            }
             if dir.horizontal {
                 // 横着长时左右两边都有边：指针标签放在节点上方
                 anchors[.node(element: name, id: nid)] = AnimAnchor(point: CGPoint(x: c.x, y: r.minY - 1), label: CGPoint(x: c.x, y: r.minY - 14), spread: .horizontal)

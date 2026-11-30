@@ -2,7 +2,7 @@
 // 安卓 `shared/anim/` 的 `AnimVectorsTest` 读同一份逐条比对（展开后的文字、报错、每个场景每一步的状态摘要、时序图长度）。
 // 比的是「画面上该有什么」，不比坐标（两端字体不同，文字宽度对不上）。改了 Swift 的解析 / 套件 / 执行，重跑本脚本、安卓测试跟着过。
 // 运行：
-//   mkdir -p build/spike && cp spike/anim-vectors.swift build/spike/main.swift && swiftc Sources/Anim/AnimText.swift Sources/Anim/AnimKits.swift Sources/Anim/AnimKits2.swift Sources/Anim/AnimKits3.swift Sources/Anim/AnimKits4.swift Sources/Anim/AnimKits5.swift Sources/Anim/AnimReference.swift Sources/Anim/AnimState.swift Sources/Anim/AnimStructures.swift build/spike/main.swift -o build/spike/anim-vectors && build/spike/anim-vectors > spike/anim-vectors.txt
+//   mkdir -p build/spike && cp spike/anim-vectors.swift build/spike/main.swift && swiftc Sources/Anim/AnimText.swift Sources/Anim/AnimKits.swift Sources/Anim/AnimKits2.swift Sources/Anim/AnimKits3.swift Sources/Anim/AnimKits4.swift Sources/Anim/AnimKits5.swift Sources/Anim/AnimKits6.swift Sources/Anim/AnimReference.swift Sources/Anim/AnimState.swift Sources/Anim/AnimStructures.swift build/spike/main.swift -o build/spike/anim-vectors && build/spike/anim-vectors > spike/anim-vectors.txt
 import Foundation
 
 func esc(_ s: String) -> String {
@@ -47,7 +47,9 @@ func digest(_ s: AnimSceneState) -> String {
         let t = s.trees[name]!
         func ser(_ id: Int?) -> String {
             guard let id, let n = t.nodes[id] else { return "_" }
-            return "\(n.value):\(n.tone.rawValue)(" + n.children.map(ser).joined(separator: " ") + ")"
+            // 结点小字 / 颜色只在有时才写（老组的摘要不变）
+            let extra = (n.label.isEmpty ? "" : "[\(n.label)]") + (n.color.map { "!" + $0.rawValue } ?? "")
+            return "\(n.value):\(n.tone.rawValue)\(extra)(" + n.children.map(ser).joined(separator: " ") + ")"
         }
         parts.append("tree:\(name)=" + ser(t.root))
     }
@@ -121,6 +123,13 @@ var cases: [(String, String)] = []
 for (i, e) in AnimText.examples.enumerated() { cases.append(("example\(i + 1)", e)) }
 for lang in ["zh", "en"] {
     cases += [
+        ("avl-\(lang)", "kit avl insert=[50, 30, 40, 20, 10, 60, 70, 65] lang=\(lang)"),
+        ("avl-rl-del-\(lang)", "kit avl init=[8, 5, 11, 3, 7, 10, 12, 2, 4, 6, 9, 1] insert=[13] delete=[12, 8, 3] lang=\(lang)"),
+        ("avl-rl-\(lang)", "kit avl insert=[10, 20, 15, 30, 25] delete=[10] replace=pred lang=\(lang)"),
+        ("rbt-\(lang)", "kit rbt insert=[10, 20, 30, 15, 25, 5, 1, 7, 6] lang=\(lang)"),
+        ("rbt-init-\(lang)", "kit rbt init=[10, 5, 20] insert=[15, 17] lang=\(lang)"),
+        ("bst-\(lang)", "kit bst init=[50, 30, 70, 20, 40, 60, 80] insert=[35, 65] delete=[20, 30, 50] lang=\(lang)"),
+        ("bst-pred-\(lang)", "kit bst insert=[5, 3, 8, 1, 4] delete=[5, 3] replace=pred lang=\(lang)"),
         ("gbn-\(lang)", "kit gbn frames=6 window=4 lose=2 lang=\(lang)"),
         ("gbn-ack-\(lang)", "kit gbn frames=6 window=4 lose=2,3 loseack=4 timeout=3 mod=8 lang=\(lang)"),
         ("sr-\(lang)", "kit sr frames=8 window=4 lose=2,6 loseack=3 lang=\(lang)"),
@@ -222,6 +231,8 @@ cases += [
     ("bits-packet", "bits H width=16 = A:4, B:4=7, 名 字:8, 可变:*\nlabel H[1] \"FF FF\"\npacket P unit=B = 数据:100\ngroup P[0..0] \"数据\"\nstep a\n  set H[2] = 9\n  mark H[0..1] active\n  set H[可变] = \"v\"\n  insert P 0 \"TCP首部:20\"\n  group P[0..1] \"段\"\nstep b\n  insert P 0 \"IP首部:20\"\n  group P[0..2] \"数据报\"\n  label H[0] \"x\"\n  mark H done\nstep c\n  remove P 0\n  set P[1] = \"数据:50\"\n  mark P[1] done\n  unmark H[0]"),
     ("bits-packet-errors", "bits H = A:4, B:x\nbits J width=8 = A:200\nbits K width=100 = A:1\ngraph G layers=[[A], [B]] = A-B, B-C\ngraph G2 layers=[[A], [A, B]] = A-B\ngraph G3 layout=circle dir=down = A-B\ngraph G4 layout=circle layers=[[A], [B]] = A-B\ntree T dir=north = (1)\npacket P = a:1\narray A = [1]\nstep x\n  group P[0..3] \"y\"\n  group A[0] \"y\"\n  remove P 5\n  insert P 9 \"z\"\n  set P[3] = \"q\"\n  mark P[0..4] done\n  label P[0] \"n\"\nkit header proto=icmp\nkit header hex=\"45 00\"\nkit header proto=ipv4 hex=\"4g\"\nkit header proto=ipv4 hex=\"47 00 00 3c 1c 46 40 00 40 06 b1 e6 ac 10 0a 63 ac 10 0a 0c\"\nkit header proto=ipv6 hex=\"45 00 00 3c 1c 46 40 00 40 06 b1 e6 ac 10 0a 63 ac 10 0a 0c 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00\"\nkit header proto=tcp hex=\"04 89 00 50 0d d6 01 f4 00 00 00 00 30 02 40 00 c0 29 00 00\"\nkit encap data=0\nkit frag mtu=1500\nkit frag total=4000 data=3980\nkit frag total=4000 mtu=100\nkit frag total=4000 header=22\nkit frag total=100 mtu=30"),
     ("ip-errors", "kit ipaddr ip=256.1.1.1\nkit ipaddr ip=1.2.3.4/33\nkit ipaddr ip=1.2.3.4/8 mask=255.0.0.0\nkit ipaddr ip=1.2.3.4 mask=255.0.255.0\nkit ipaddr\nkit supernet nets=10.0.0.0/8\nkit supernet nets=10.0.0.1/8,10.1.0.0/16\nkit supernet nets=10.0.0.0,10.1.0.0/16\nkit subnet net=192.168.1.5/24 n=4\nkit subnet net=10.0.0.0/8 hosts=1000\nkit subnet net=192.168.1.0/30 n=2\nkit subnet net=192.168.1.0/24 n=2 hosts=3\nkit subnet net=192.168.1.0/24\nkit subnet net=192.168.1.0 n=2\nkit lpm dst=1.2.3.4\nkit lpm dst=1.2.3.4 routes=\"1.2.3.0 R\"\nkit lpm dst=1.2.3.4 routes=\"1.2.3.5/24 R\"\nkit ipclass x=1"),
+    ("tree-actions", "tree T = (5 (3 1) (8 _ 9))\npointer p -> T[3]\ncolor T[5] black\nlabel T[5] \"h=3\"\nstep x\n  splice T 3\n  color T[1] red\n  label T[1] \"-1\"\n  mark T[1] active\nstep y\n  splice T 5\n  color T[8] none\n  label T[8] \"\"\nstep z\n  splice T 8\n  color T[9] blue\n  splice T 7\n  color A[0] red"),
+    ("tree-kit-errors", "kit avl insert=[1, 2, 1]\nkit avl insert=[1] delete=[5]\nkit rbt insert=[1] delete=[1]\nkit bst insert=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]\nkit avl\nkit bst insert=[x]\nkit avl insert=[1] replace=mid"),
     ("scene-bad", "array A = [1]\nscene 乙\n  array B = [2]\n  step x\n    mark B[0] done"),
 ]
 

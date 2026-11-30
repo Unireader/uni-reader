@@ -14,6 +14,11 @@ enum AnimTone: String, CaseIterable {
     case normal, active, done, wrong, muted, new
 }
 
+/// 红黑树结点的颜色（`color T[8] red|black`），与标色 `mark` 互不影响：颜色画成实心底，标色画成外圈。
+enum AnimNodeColor: String {
+    case red, black
+}
+
 /// 动作的目标：`A`、`A[2]`、`A[1..3]`、`T[8]`（树：按值）、`G[A]` / `G[A-B]`（图：节点 / 边）、`D[1,2]` / `D[0..2,1]`（二维表）、
 /// 消息的 `as=` 名字、变量名。方括号里原样记在 `key`，按元素种类到执行时再解释。
 struct AnimTarget: Equatable {
@@ -140,6 +145,10 @@ enum AnimAction: Equatable {
     /// 链表改指向：`link L[2] -> L[0]` / `link L[2] -> null`。
     case link(AnimTarget, AnimTarget?)
     case rotate(String, key: String, side: AnimSide)
+    /// 树：只删这一个结点（至多一个孩子），孩子顶上它的位置（二叉排序树删除用）。
+    case splice(String, key: String)
+    /// 树：结点的颜色（红黑树）；nil = 不着色。
+    case color(AnimTarget, AnimNodeColor?)
     /// 指针挪到别处（`null` = 不指向任何东西）。
     case move(String, AnimTarget?)
     /// 竖式：从 `S[行,列]` 起逐字写（空格 = 跳过）、行下（或上）画线、某列往下落的箭头、行尾注释。
@@ -249,7 +258,7 @@ enum AnimText {
             if scene!.steps.isEmpty {
                 // 声明区
                 do {
-                    if ["write", "rule", "arrow", "label", "mark", "unmark", "group"].contains(keyword) {
+                    if ["write", "rule", "arrow", "label", "mark", "unmark", "group", "color"].contains(keyword) {
                         let action = try parseAction(keyword: keyword, rest: rest)
                         if scene!.setup.isEmpty { scene!.setup.append(AnimStepDecl(caption: "", actions: [], line: lineNo)) }
                         scene!.setup[0].actions.append((lineNo, action))
@@ -531,6 +540,17 @@ enum AnimText {
         case "rotate":
             guard rest.count == 3, let side = AnimSide(rawValue: rest[2].lowercased()) else { throw AnimParseError("usage: rotate TREE VALUE left|right") }
             return .rotate(rest[0], key: rest[1], side: side)
+        case "splice":
+            guard rest.count == 2 else { throw AnimParseError("usage: splice TREE VALUE") }
+            return .splice(rest[0], key: rest[1])
+        case "color":
+            guard rest.count == 2 else { throw AnimParseError("usage: color T[8] red|black|none") }
+            let t = try parseTarget(rest[0])
+            guard t.key != nil else { throw AnimParseError("color takes a tree node, like \(t.name)[8]") }
+            let v = rest[1].lowercased()
+            if v == "none" { return .color(t, nil) }
+            guard let c = AnimNodeColor(rawValue: v) else { throw AnimParseError("color is red, black or none") }
+            return .color(t, c)
         case "move":
             guard rest.count == 3, rest[1] == "->" else { throw AnimParseError("usage: move POINTER -> A[3]  (or -> null)") }
             return .move(rest[0], rest[2].lowercased() == "null" ? nil : try parseTarget(rest[2]))
@@ -602,7 +622,7 @@ enum AnimText {
             }
             return .laneEvent(lane: rest[0], label: rest[1], kind: AnimLaneEventKind(rawValue: keyword)!, tone: tone)
         default:
-            throw AnimParseError("unknown action “\(keyword)” (mark, unmark, set, swap, push, pop, enqueue, dequeue, insert, remove, link, rotate, move, write, rule, arrow, label, group, say, send, slide, timer, deliver, discard, buffer, note)")
+            throw AnimParseError("unknown action “\(keyword)” (mark, unmark, set, swap, push, pop, enqueue, dequeue, insert, remove, link, rotate, splice, color, move, write, rule, arrow, label, group, say, send, slide, timer, deliver, discard, buffer, note)")
         }
     }
 

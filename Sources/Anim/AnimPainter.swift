@@ -19,6 +19,10 @@ struct AnimPalette {
             put("secondary", NSColor.secondaryLabelColor)
             put("grid", label.withAlphaComponent(0.32))
             put("background", NSColor.textBackgroundColor)
+            // 红黑树结点：深色模式下黑结点用深灰，才和背景分得开
+            put("nodeRed", NSColor.systemRed)
+            put("nodeBlack", dark ? NSColor(white: 0.32, alpha: 1) : NSColor(white: 0.13, alpha: 1))
+            put("onNode", .white)
             let base: [AnimTone: NSColor] = [.active: .systemBlue, .done: .systemGreen, .wrong: .systemRed, .new: .systemOrange]
             for tone in AnimTone.allCases {
                 switch tone {
@@ -48,6 +52,9 @@ struct AnimPalette {
         case .secondary: key = "secondary"
         case .grid: key = "grid"
         case .background: key = "background"
+        case .nodeRed: key = "nodeRed"
+        case .nodeBlack: key = "nodeBlack"
+        case .onNode: key = "onNode"
         case .fill(let t): key = "fill.\(t.rawValue)"
         case .stroke(let t): key = "stroke.\(t.rawValue)"
         case .text(let t): key = "text.\(t.rawValue)"
