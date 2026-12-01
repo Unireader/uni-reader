@@ -49,13 +49,16 @@ if want mac; then
   cp "$HERE/mac.swift" /tmp/inkcross-build/main.swift
   # 🔴 只编渲染那几个文件——`UniReaderApp.swift` 带 @main 且拖着整个 App 层，编不进 spike。
   swiftc \
-    "$ROOT/Sources/Views/InkLayers.swift" \
+    "$ROOT/Sources/Reader/InkRenderCG.swift" \
     "$ROOT/Sources/App/InkModel.swift" \
     "$ROOT/Sources/App/InkLayerModel.swift" \
     "$ROOT/Sources/App/PenPreset.swift" \
     "$ROOT/Sources/App/NoteTypeModel.swift" \
     "$ROOT/Sources/App/TextNoteModel.swift" \
     "$ROOT/Sources/Store/LibraryModels.swift" \
+    "$ROOT/Sources/Store/InkPointsBlob.swift" \
+    "$ROOT/Sources/Store/InkPayloadFast.swift" \
+    "$ROOT/Sources/Store/WebAssets.swift" \
     "$ROOT/Sources/Support/L.swift" \
     /tmp/inkcross-build/main.swift -o /tmp/inkcross-mac || { echo "✗ macOS 端编译失败"; exit 1; }
   /tmp/inkcross-mac "$VEC" "$OUT/mac" || exit 1

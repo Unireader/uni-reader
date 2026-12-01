@@ -29,7 +29,7 @@ struct DeepLink: Equatable {
     var workspaceId: String?
     var documentId: String?
     /// Markdown 笔记 id（`md_doc.id`）。与 `documentId` 互斥——两个都给时**以它为准**
-    /// （导入时降级的那些链接只带它，见 `MARKDOWN-NOTES-PLAN.md §4.4`）。
+    /// （导入时降级的那些链接只带它，见 `MARKDOWN-NOTES-PLAN.md §4.2`）。
     var markdownId: String?
     /// 习题 id（`exercise.id`，2026-11-12，`EXERCISE-PLAN.md §27`）：打开题目所在那本书的练习页、停在这道题上。
     /// 与 `doc` / `md` 互斥，优先级在 `md` 之后。

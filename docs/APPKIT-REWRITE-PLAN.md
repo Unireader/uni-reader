@@ -20,10 +20,10 @@
 - **Agent 面板并进 Inspector**（§9.2）：Inspector 顶部分段第五页「Agent」；内置浮面板 `InlineAIPanelsView`、`AgentWindowController` 已删（代码里找不到）；网页 AI 停用（`AIPanelModel.available = false`，入口全藏、代码留着）。
 - **Inspector 视觉规矩**（§9.2）：文字一律 `labelColor`、层级用字号；卡片底用系统材质 `NSVisualEffectView(.contentBackground)`；卡片右侧小按钮别用 `NSStackView` 装（`InspectorCard` 用约束逐枚钉死）。
 - **不变的东西**（§2、§8）：模型层（`AppModel` / `DocSession` / `WorkspaceManager` 等仍是 `ObservableObject` + `@Published`）、`Sources/Store/`、协议、`Sources/MCP/`、`Sources/Agent/` 逻辑。
-- **已作废 / 过时**：§7.1 实测清单是当时的验收单，用户后续已陆续实测并按问题修改，逐条结果不在本文；§9.3「已知遗留」里列的几份出样张 spike（`note-bubble-look` 等）与 `spike/ink-cross/` 仍在目录里，是否改写或删除没有结论（见下）。
+- **已作废 / 过时**：§7.1 实测清单是当时的验收单，用户后续已陆续实测并按问题修改，逐条结果不在本文；§9.3「已知遗留」里那几份 spike 已于 2026-12-01 处理完（失效的出样张脚本删除，`ink-cross` 与 `follower-step-test` 修好，见 §9.3）。
 
 ### 核对发现（待用户确认）
-- §9.3 列的失效 spike（`spike/note-bubble-look.swift`、`tabbar-look`、`scratch-look.swift`、`doc-picker-look.swift`、`bookmark-flag-look.swift`、`ink-fast-look.swift`、`spike/ink-cross/`）仍在仓库里，是否已处理没有记录；`spike/follower-step-test.swift` 同。需要用户定：改写还是删。
+- ~~§9.3 列的失效 spike 是改写还是删~~：2026-12-01 用户让「能改就改」，已处理，结果见 §9.3 各条。
 
 ---
 
@@ -264,6 +264,9 @@ ReaderScrollView : NSScrollView            ← 外框永远铺满内容区（今
 - `spike/` 里几份**出样张**的脚本编的是已删除的 SwiftUI 视图，已失效：`note-bubble-look`、`note-bubble-icon-look`、
   `note-bubble-engine-look`、`image-bubble-look`、`tabbar-look`、`scratch-look`、`doc-picker-look`、`bookmark-flag-look`、
   `ink-fast-look`。要不要改写成 AppKit 版或删掉，等你定。
+  → 2026-12-01 已删除（测的视图已整体删除，git 历史里可找回；`tabbar-look` 早已不在）。以后要给 AppKit 自绘图形出样张，照 `spike/workspaces-welcome-look.swift` 的离屏写法新写。
 - `spike/ink-cross/`（Mac / web / 安卓三端笔迹对照）的 Mac 一侧编的是已删除的 `InkLayers.swift`，要改成编 `Sources/Reader/InkRenderCG.swift`。
+  → 2026-12-01 已改：Mac 端改用 `InkRenderCG.drawStroke` 往 sRGB 位图上下文里画，`run.sh mac` 实跑 11/11 出图。
 - `spike/follower-step-test.swift` 本来就编不过（它只带了 `DocSession.swift`，而这个文件 09-17 起依赖 `ScanAlignTable`），与本次改写无关，路径已改到新位置。
+  → 2026-12-01 已修：不再编整个 `DocSession.swift`，只从真源码截出 `ScrollAnchor` 一段（运行命令见文件头），实跑全部通过。
 - 纯逻辑回归照跑通过：`ink-store-test` 25/25、`ink-edit-test` 75/75、`ink-undo-test` 40/40、`ink-window-test` 32/32。

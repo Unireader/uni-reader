@@ -31,7 +31,7 @@ check(full?.frac == 0.43, "frac")
 check(full?.noteId == UUID(uuidString: "6BA7B810-9DAD-11D1-80B4-00C04FD430C8"), "note → UUID")
 check(parse("unireader://open?note=6ba7b810-9dad-11d1-80b4-00c04fd430c8")?.noteId?.uuidString == "6BA7B810-9DAD-11D1-80B4-00C04FD430C8", "note 小写也认")
 
-// Markdown 笔记（v15，`MARKDOWN-NOTES-PLAN.md §4.4`）
+// Markdown 笔记（v15，`MARKDOWN-NOTES-PLAN.md §4.2`）
 let md = parse("unireader://open?ws=%2FVolumes%2FT7%2F%E8%AF%BB%E4%B9%A6.unrd&md=M1")
 check(md?.markdownId == "M1", "md → 笔记 id")
 check(md?.documentId == nil, "只给 md 时没有 doc")

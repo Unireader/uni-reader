@@ -21,7 +21,7 @@
 - **探针**：`spike/native-tabs-probe.swift`（切 / 关 / 移 / 合并的事件次序，结论可靠）、`spike/native-tabs-menu-probe.swift`（离屏模拟菜单弹出不可靠）。
 
 ### 核对发现（待用户确认）
-- §2 的 `TabGroupRouter` 在代码里不存在（实际是 `TabsModel.place`）；§2 / §7 是立项方案，没有按字面改，以本节为准。
+- §2 的 `TabGroupRouter` 在代码里不存在（实际是 `TabsModel.place`）；已在 §2 原句后加注更正，§2 / §7 其余仍是立项方案，以本节为准。
 - §9.6 的 `AgentChat.scrollSpot` 已按 §10.3 撤回，代码里已无此名，符合 §10.5。
 
 ---
@@ -42,7 +42,7 @@
 
 1. `TabsModel` 保留类名与对外接口（避免 27 个文件 / 115 处引用全改），**不变式从「至少一个标签」收紧为「恰好一个」**；
    `tabs` 数组、`activate(offset:)`、`close(_:)`、`closeOthers`、`move`、`canCloseTab` 删除或退化。
-2. 新增应用级的 **`TabGroupRouter`**（按工作区），所有 `open*` 的「已开着就切过去 / 当前空着就就地开 / 否则新开」三段统一走它：
+2. 新增应用级的 **`TabGroupRouter`**（按工作区），所有 `open*` 的「已开着就切过去 / 当前空着就就地开 / 否则新开」三段统一走它：（2026-12-01 核对更正：没有建成单独的 `TabGroupRouter`，这套判定落在 `TabsModel.place`，见 §10）
    - 查找范围从「本窗口的标签」扩大到「**这个工作区的所有阅读窗口**」，命中就 `makeKeyAndOrderFront`（系统会把那个标签选中）；
    - 当前窗口空着 → 就地装；
    - 否则 → `AppDelegate.makeReaderWindow(…, tabbedInto: 当前窗口)` 新开一扇，装进新窗口的那个标签。

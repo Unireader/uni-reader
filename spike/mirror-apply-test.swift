@@ -104,8 +104,8 @@ try! mirror.upsertNote(LibNote(id: ids[1], documentId: docId, kind: 2, page: 86,
                                anchor: CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4),
                                payload: Data("{\"w\":12}".utf8),
                                createdAt: .now, updatedAt: ISO.date("2026-09-01T08:00:00.000Z")!))
-// 只改「上次打开」：不该产生任何 change，但要被 max 合并
-try! store.updateLastOpened(documentId: docId, at: ISO.date("2026-09-05T00:00:00.000Z")!)
+// 只改「上次打开」：不该产生任何 change，但要被 max 合并（用远在未来的时间：另一端的「上次打开」可能就是测试运行时的当前时间）
+try! store.updateLastOpened(documentId: docId, at: ISO.date("2099-01-01T00:00:00.000Z")!)
 
 var plan = planOf(mirror, store)
 check(plan.changes.count == 5 && plan.conflicts.count == 1, "干跑：5 条改动 1 条冲突")
@@ -135,7 +135,7 @@ check(String(decoding: mn[ids[3]] ?? Data(), as: UTF8.self) == "{\"w\":33}", "�
 check(String(decoding: mn[ids[1]] ?? Data(), as: UTF8.self) == "{\"w\":11}", "冲突那条：两端都是较新的源盘版本")
 check(String(decoding: sn[ids[1]] ?? Data(), as: UTF8.self) == "{\"w\":11}", "…源盘侧也是")
 let lo = try! store.document(id: docId)?.lastOpenedAt
-check(lo == ISO.date("2026-09-05T00:00:00.000Z"), "「上次打开」取了较晚的那个")
+check(lo == ISO.date("2099-01-01T00:00:00.000Z"), "「上次打开」取了较晚的那个")
 check(try! mirror.document(id: docId)?.lastOpenedAt == lo, "…两端一致")
 
 print("② 记账")

@@ -23,7 +23,7 @@
 
 **各端**：Mac 全部；安卓模式1 现在已有图片笔记的显示与编辑（`LocalCanvasView` 的 `LibImageNote`、`onImageNoteEdit`）；模式2 / 线协议没有 kind=6（`notes` 广播只发 kind=0，`PROTOCOL.md` 无此类型）（§11）。
 
-**测试**：`spike/image-store-test.swift`、`image-mirror-test.swift`、`image-bubble-look.swift`（改气泡必跑）、`mirror-*-test`。真机项（§10）状态保留原样。
+**测试**：`spike/image-store-test.swift`、`image-mirror-test.swift`（`image-bubble-look.swift` 测的是已删的 SwiftUI 气泡，2026-12-01 删除）、`mirror-*-test`。真机项（§10）状态保留原样。
 
 **没做**：图片笔记发给 AI（`AIPanelModel.attach(imageJPEG:)` 现成）、待删除里挑一张恢复、框选 / 图层 / 擦除不参与（§11）。
 
@@ -138,7 +138,7 @@ PDF 节选走 `PageSnip.render` 同一条渲染路径（不截屏、按页重渲
   里面是缩略图 + 说明（有才画，最多 3 行）。横图撑满气泡宽；**竖图**高到上限（= 气泡宽）后按比例缩窄，气泡跟着收窄贴着图
   （下限 45% 宽）；图不在时占位一小条。**没有铅笔**（压在图上很突兀，2026-09-13 用户改）：点缩略图看原图，
   **右键**出「查看原图 / 编辑… / 删除」。位置规则同文字气泡（右侧优先 → 放不下翻左侧 → 钳进页内）。
-  样张自查：`spike/image-bubble-look.swift`（改气泡必跑）。
+  样张自查：`spike/image-bubble-look.swift`（改气泡必跑）。（2026-12-01：该脚本测的是已删的 SwiftUI 气泡，已删除）
 - **展开方式**：`display` 三态与文字笔记完全一致（点击展开/悬浮/始终），点图钉的语义也一致。
 - **看大图**：点气泡里的缩略图 / Inspector 条目右键「查看」→ sheet 里按**原尺寸**显示（`ImageNote.viewerSize`：
   PDF 节选 = 框在页面上那么大，导入的图 = 像素 ÷ 屏幕倍率），窗口跟图走、上限屏幕 70%（放不下等比缩小）——

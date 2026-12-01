@@ -18,7 +18,7 @@
 - **验证**：`spike/ink-window-test.swift`（29 项）、`ink-store-test`、`ink-edit-test`、`ink-undo-test`、`ink-payload-fast-test`、`canvas-margin-test`。
 
 ### 核对发现（待用户确认）
-- §9 写「阅读区入口在 `ReaderSurface+Render.settleRender`」：`ReaderSurface` 是 SwiftUI 时代的名字，现在在 `Sources/Reader/ReaderView+Render.swift`（本节已写新位置，§9 原文未改）。
+- §9 写「阅读区入口在 `ReaderSurface+Render.settleRender`」：`ReaderSurface` 是 SwiftUI 时代的名字，现在在 `Sources/Reader/ReaderView+Render.swift`（§9 原句后已加注更正）。
 
 ## 1. 现状与数字
 
@@ -193,7 +193,7 @@ Mac 的装载窗口（实化 ± pad）⊇ 平板可见页。做法：**窗口变
 evictInk / ensureInkPageLoaded`、`DocSession` 的 `inkLoadedPages / inkLoadingPages / inkWindowRequests /
 inkEnsureLoaded / inkOverflowSeed / inkOverflow() / inkStrokeCount / deleteInkStrokes`、`LibraryStore` 的
 `inkRows(pages:) / inkPageSummaries / inkLayerCounts / deleteInkStrokes / inkCount / inkXExtent`、
-`InkUndoStack.referencedPages`；阅读区入口在 `ReaderSurface+Render.settleRender`（settle 后 `inkWindowRequests.send`）。
+`InkUndoStack.referencedPages`；阅读区入口在 `ReaderSurface+Render.settleRender`（settle 后 `inkWindowRequests.send`）。（2026-12-01 核对更正：现为 `Sources/Reader/ReaderView+Render.swift` 的 `ReaderView.settleRender`）
 spike：`spike/ink-window-test.swift` 29 项。
 
 - **点压缩**：`InkPoint = SIMD3<Float>`，配 `init(Double, Double, Double)`（`@_disfavoredOverload`，三个字面量时走标准

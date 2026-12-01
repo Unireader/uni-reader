@@ -30,7 +30,7 @@
 
 ### 核对发现（待用户确认）
 
-- §3 接口表没列 `pdf/:hash/info`、`pdf/:hash/page/:n`、`documents/:doc/notes`（后面各节有写），以 `ServerApp.swift` 文件头为准。
+- ~~§3 接口表没列 `pdf/:hash/info`、`pdf/:hash/page/:n`、`documents/:doc/notes`~~：2026-12-01 已照 `ServerApp.swift` 文件头补进表里；接口全表仍以该文件头为准。
 - §7 分期表只到 W3；出图（§11）、界面改版（§10.5）没有对应分期行，但代码都在。
 - §10.5 末尾「服务器按 xref 找页面对象、一次打包给 pdf.js」写明没做，现状仍是分段 32KB。
 
@@ -101,6 +101,9 @@ server/
 | `GET workspaces/:ws/documents/:doc/marks?from=&to=` | 一段页（从 0 起、含两端，一次最多 200 页）上的文字笔记 / 笔迹 / 高亮：payload 原样（JSON 文本）；笔迹的点按 App 的规则挑好（`BINARY-INK-PLAN.md §3`），一律给二进制（base64），payload 里的点摘掉。**W2 已做** |
 | `POST workspaces/:ws/documents/:doc/edits` | 一批改动（文字笔记 / 页内笔迹的新增 / 修改 / 删除，`ink_layer` 不改）：JSON `upserts` / `deletes`，改 / 删带上看到的 `updatedAt`，服务器上已经变了的行不写（`stale`）。**W3 已做** |
 | `GET workspaces/:ws/head` | 当前修订号（轮询用，很轻）。**W2 已做** |
+| `GET workspaces/:ws/documents/:doc/notes` | 整本书的文字笔记（阅读页的「笔记」列表；格式同 `marks`）。（2026-12-01 核对补记） |
+| `GET workspaces/:ws/pdf/:hash/info` | 服务器出图（§11）：各页尺寸 + 扫描图宽度 + 目录；没装 MuPDF → 501。（2026-12-01 核对补记） |
+| `GET workspaces/:ws/pdf/:hash/page/:n?w=` | 服务器出图（§11）：第 n 页（从 0 起）约 w 像素宽的 JPEG；正在看的先画，后两页空闲时后台画。（2026-12-01 核对补记） |
 
 🔴 **写入不另写一套**：服务器把网页的一批改动当成一次「基线 = 服务器现状」的推送，交给现有的 `pushLocked`。
 于是「先归档再删除」（红线⑪）、修订号、父行删除时的子行补记、三方判定，全都和设备推送是同一份代码。

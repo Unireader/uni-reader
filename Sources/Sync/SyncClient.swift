@@ -71,7 +71,7 @@ enum SyncClient {
                    [.text(metaPulledRev), .text(String(v))])
     }
 
-    // MARK: - 补拉新认识的表（`WEB-DOC-PLAN.md §4.1`）
+    // MARK: - 补拉新认识的表（`WEB-DOC-PLAN.md §4`「补拉旧版跳过的这两张表」）
 
     /// 客户端私有：已经补拉过的表（逗号分隔），不同步。
     static let metaCatchUp = "srv_catchup"
