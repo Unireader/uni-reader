@@ -4,6 +4,36 @@
 > 一句话：**平板上直接连 OpenAI 兼容接口**（DeepSeek / 通义 / 本地服务…），Agent 的能力是本机实现的一组工具，
 > 名字与参数照 Mac 的 MCP。Mac 那套（ACP 拉起 `kimi acp` 子进程 + MCP）在安卓上做不到，所以两端各走各的路。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么样**
+- 模式1 阅读界面右侧一栏（或悬浮小窗 / 系统悬浮窗），平板直连 **OpenAI 兼容接口**（Chat Completions，流式），Agent 能力是本机用 Kotlin 实现的工具，名字与参数照 Mac 的 MCP。模式2 不做（那边直接用 Mac 的 Agent 面板，§7）。
+- 框架：JetBrains **Koog 1.3.0**，只取 `prompt-executor-openai-client` / `http-client-okhttp` / `agents-tools` 三个（`app/build.gradle.kts`），不要 `koog-agents` 全家桶；`jvmTarget` 17；受 AGP 内置 Kotlin 2.2.0 限制，升 Koog 前先查它的 Kotlin 版本；**不要排除 `slf4j-simple`**（§2，已更正）。没用 Koog 的 `AIAgent`，工具循环自己写在 `AgentEngine.send`（§2）。
+- 配置：`local/agent/AgentConfig`（地址 / Key / 模型 / 可选路径；存本机 SharedPreferences，Key 经 Android Keystore AES-GCM 加密，不进工作区、不同步，§1 D4、§3）。
+- 对话：一轮正常答完记一行 `agent_turn`（`agent` 列 = `unireader-android`，随同步）；工作区记忆 `agent_memory`、交接摘要 `agent_context` 照 Mac（`ACP-AGENT-PLAN.md §12 / §21–22`）；删除一律先进回收站（红线 11，§5.3）。
+- 工具现共 **52 个**（`AgentToolset.tools`，`local/agent/AgentTools.kt`）：读（`get_state` `list_documents` `read_pages` `search_text` `goto` `open_document` `list_annotations` `list_markdown_notes` `read_markdown` `get_document` `search` `list_*`）、
+  写（`add_note` `add_highlight` `add_bookmark` `create_markdown` `edit_markdown` `update_annotations` `update_document` `rename_markdown` `save_memory` `save_agent_context` `grade_exercise_attempts` `add_schedule_items` …）、
+  删（`delete_annotations` `delete_memory` `delete_markdown` `delete_schedule` `delete_web_page` `delete_reviews` `clear_exercise_records`）。
+  §5 只列到 5.11（2026-11-16）；之后新增：习题清除 `clear_exercise_records`（2026-11-28，`EXERCISE-PLAN.md §31.1`）、网页课件 8 个 `*_web_page*`（2026-11-19，`WEB-DOC-PLAN.md §7.1`）、自建目录与回顾点 `set_toc` / `*_reviews`（2026-11-26，`TOC-REVIEW-PLAN.md §4`）。
+- 面板（`AgentPanel`）：顶栏「agent」键开关、宽 `min(440dp, 屏宽 92%)`、不盖遮罩；⋯ 菜单含保存 / 带上上下文、设置、语义搜索；两种摆法（右侧一栏 / 悬浮小窗）与「离开 App 时悬浮在其他应用上」（`SYSTEM_ALERT_WINDOW` + `REORDER_TASKS`）已做并实测（§9）。
+- `search` 工具现带语义 / 混合模式（见 §5.6 核对说明）。
+
+**硬规则与坑**
+- 工具只认 `AgentHost`（同 Mac `MCPFacade`），全部在主线程调；页码对内 0 起、对模型 1 起，换算只在 `AgentToolset`（§4）。
+- 参数用 `AgentTool.run(JSONObject)` 收原始 JSON，不用 Koog 的 `@Serializable` 参数类（没装 serialization 插件，§2）。
+- 一条回复的正文要并成一段再回传历史（Kimi 对空文本段回 400）；空串参数按 `{}`（§2）。
+- 写入走 `AgentHost.writeNotes`：开着的那篇走画布 `writeNotesExternally`（先 `pushNoteUndo()`、可撤销），没开着直接写库；开着的 Markdown 笔记改的是编辑器里的字（红线 9：只改模型要改的那几处，§5.2）。
+- 同款算法两份实现：`SearchText` ↔ `spike/search-test.swift`、`AgentContextText` ↔ `spike/agent-context-test.swift`、`Schedule` ↔ `spike/schedule-test.swift`，改一边要同步另一边（§5.5 / 5.6 / 5.9）。
+- 工具在后台时：悬浮窗显示期间阅读界面只是停住、不拆，工具照旧全能用（§9.4，取代 §9.2 / 9.3 第 2 条设想的「对话挪进服务」）。
+
+**没做**（§7）：Agent 上下文管理窗口、`workspace_stats`、`list_boards` / `render_board`、`links` / `markdown_links`、`render_page`（多模态）、`update_markdown` / `move_markdown_folder`、Mac 引用的外部笔记目录。
+
+**测试**：JVM `MdEditTest` / `AgentContextTextTest` / `SearchTextTest`；插桩 `AgentEngineTest`（假 SSE 服务）/ `AgentToolsTest`（真工作区 + 假宿主）。真机清单 §8.1（未勾的仍待用户测）、§9.1.1 与 §9.4.1（已实测通过）。
+
+### 核对发现（待用户确认）
+- §8 写「16 个工具」是 2026-11-15 冒烟时的数字，历史记录，不改；今天是 52 个。
+- §5 没有为 `ListWebPages` 一族与 `SetToc` / `*_reviews` 单开小节；现状摘要里已补入口，要不要在 §5 增节，请用户定。
+
 ## 1. 拍板记录（2026-11-15）
 
 | # | 决定 | 理由 / 原话 |
@@ -18,7 +48,7 @@
 
 - 依赖（`android/app/build.gradle.kts`）：`prompt-executor-openai-client`、`http-client-okhttp`、`agents-tools`（都是 1.3.0）+ `kotlinx-coroutines-android`。
   **不要 `koog-agents` 全家桶**（带进全部厂商客户端）；HTTP 走 Koog 的 OkHttp 适配（与本工程同一个 OkHttp 5.3.2），不引 Ktor 引擎。
-  Koog 的 `prompt-executor-clients-android` 在运行时带了 `slf4j-simple`，已在 `configurations` 里排除。
+  Koog 的 `prompt-executor-clients-android` 在运行时带了 `slf4j-simple`，~~已在 `configurations` 里排除~~。（2026-12-01 核对更正：**不能排除**——kotlin-logging 的安卓版走 slf4j，2026-11-15 排除过一次，一建 `OpenAILLMClient` 就 `NoClassDefFoundError: org.slf4j.LoggerFactory`；现在 `build.gradle.kts` 里没有排除，只留一段警告注释。）
 - **工具链**：Koog 1.3.0 是 Kotlin 2.3.10 编的（元数据 2.3），AGP 9.2.0 内置的 Kotlin 2.2.0 读得了（2026-11-15 实测编译通过）。
   它的字节码是 JVM 17，本工程 `jvmTarget` / `compileOptions` 随之由 11 提到 17。**升 Koog 前先查它的 Kotlin 版本**（同 pdfiumandroid 那条）。
 - 用了 Koog 的：`OpenAILLMClient`（Chat Completions 流式；分段工具调用拼接；`reasoning_content`）、`Prompt` 当对话历史、`ToolDescriptor` 生成工具的 JSON Schema。
@@ -111,7 +141,9 @@
   PDF 用库里 `ocr_page` 的 OCR 文字（滤过水印），按「文档 id + 标题 + 内容 hash」缓存**切好、归一化好的块**（OCR 行数 / 最新时间变了才重读，最多 12 本）。
   2000 页 × 约 800 字实测（`AgentToolsTest.searchTiming`，小米 Pad 6）：首次 2.2 秒（解析 OCR），之后 0.07~0.3 秒。
   没 OCR 的页：书开在标签里就用 PDF 自带文字层补；整本没 OCR 又没开的书搜不到正文，结果末尾列出书名、建议用 `open_document` / `search_text`。
-- 没做：语义搜索（方向已定：安卓只算查询向量、块向量经服务器同步过来，Q8_0 一致性已实测，见 `SEARCH-PLAN.md §5.5`）；Mac 引用的外部笔记目录（本端只有内建 `Notes/`，没有 `note_source` 参数）；习题标签（本端习题模型没有这一列）。
+> 2026-12-01 核对：下一行的「没做：语义搜索」已过时——`search` 工具现在带 `mode`（`auto` / `keyword` / `semantic` / `hybrid`），语义搜索开着、工作区在服务器上、向量到齐时混入语义结果（`local/search/Semantic*.kt`、`QueryEmbedder`、`libunireader_embed.so`，`SEMANTIC-SYNC-PLAN.md §8`）；面板 ⋯ 另有「语义搜索」窗口（`SemanticSearchSheet`）。
+
+- 没做：~~语义搜索~~（方向已定：安卓只算查询向量、块向量经服务器同步过来，Q8_0 一致性已实测，见 `SEARCH-PLAN.md §5.5`）；Mac 引用的外部笔记目录（本端只有内建 `Notes/`，没有 `note_source` 参数）；习题标签（本端习题模型没有这一列）。
 
 ### 5.7 改批注（2026-11-16）
 
@@ -173,7 +205,7 @@
 - Agent 上下文的管理窗口（改 / 删，§5.5）。
 - `workspace_stats`（Mac `StatsStore` 557 行 SQL；按标签统计用了 JSON1 的 `json_each`，本端约定不用 SQL 的 `json_*`，要改写法）。
 - 画板（`list_boards` / `render_board`）、知识关联（`links` / `markdown_links`）、`render_page`（要模型支持图片）。
-- 语义搜索（§5.6）。
+- ~~语义搜索（§5.6）~~（2026-12-01 核对：已做，见 §5.6 的核对说明）。
 - `render_page`（多模态看图）：要模型支持图片输入，设置里加开关。
 - 模式2（连 Mac）不做：那边直接用 Mac 的 Agent 面板。
 

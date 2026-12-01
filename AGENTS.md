@@ -31,7 +31,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - 🔴 **App 不带网页**（2026-10-30 用户定）：原先的平板网页采集页（`web/`）已删除，Mac 的局域网服务 `GET /` 只回一句停用说明；
   网页由独立服务器（`server/`）自己提供（方案 `docs/WEB-READER-PLAN.md`，工程在 `server/web/`，W1 已上 NAS，W2 显示笔迹 / W3 手写已写、待用户实测）。别再往 App 里加 HTML 资源。
 - 项目级用户规则：不代用户执行安装（brew/pip/npm 一律给脚本让用户跑）；交流用中文或英文。
-- Android 端（`android/`）：构建 `cd android && ./gradlew assembleDebug`，打包 `android/pack.sh`。**其余规则、结构与坑全在 `android/AGENTS.md`（改安卓代码前先读它），本文件不重复。**
+- Android 端（`android/`）：构建 `cd android && ./gradlew assembleDebug`，打包 `android/pack.sh`。**其余规则、结构与坑全在 `android/AGENTS.md`（改安卓代码前先读它；结构全文 / 坑全文拆在 `android/docs/agents/STRUCTURE.md` / `PITFALLS.md`），本文件不重复。**
 - 服务器（`server/`，`docs/SERVER-MODE-PLAN.md`）：`cd server && swift test`。它经符号链接直接编 `Sources/Store/`、`Sources/Sync/`、
   `Sources/App/BackupRetention.swift`——**改这几处要两边都验**。规则与结构在 `server/AGENTS.md`。
   App 侧客户端对着真服务器的端到端：`bash spike/server-client-test.sh`（自起临时服务器，端口 18790）。
@@ -44,68 +44,23 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 
 ## 文档地图（改代码前先读对应方案文档）
 
-> 方案 / 需求 / 协议 / 待办等文档**全部在 `docs/`**（2026-10-30 从根目录挪过去）；根目录只留 `README*.md` / `AGENTS.md` / `CLAUDE.md`，新文档也放 `docs/`。
-> 代码注释与文档里只写文件名的（如 `PROTOCOL.md §9`）都指 `docs/` 下那一份；文档里其余路径一律相对仓库根目录写。
+> **完整索引在 `docs/README.md`**（按主题分组，每份一句话）。方案 / 需求 / 协议 / 待办等文档全部在 `docs/`，新文档也放那里；
+> 代码注释与文档里只写文件名的（如 `PROTOCOL.md §9`）都指 `docs/` 下那一份。
+> 🔴 **方案文档的文件名和 `## N.` 编号不许改**（代码里约 1500 处按「文件名 §N」引用）；大方案文档开头有「现状摘要」，先读它；
+> 超长文档的按日期实现记录挪在 `docs/records/<同名>.md`（编号一致），已完成事项在 `docs/history/<年-月>.md`，过时文档在 `docs/archive/`。
 
-- `docs/TODO.md` — 交接状态速览 + 待办 + 已知坑，**第一优先**（只留进行中/待办）；`docs/HISTORY.md` — 已完成事项归档（TODO 条目做完即迁入）
-- `docs/REQUIREMENTS.md` — 需求与 §8 工作区持久化方案
-- `docs/PROTOCOL.md` — 二进制线格式**唯一契约**（Mac / 安卓两端字节级一致；JS 版 `spike/wire.js` 只给 node 测试用），改协议先改它；§9 是连接服务器的同步线格式（App ↔ 服务器）
-- `docs/PDF-VIEWER-REBUILD-PLAN.md` — 阅读区 v2（`PageStreamView`）的五条硬指标与零闪烁纪律
-- **`docs/APPKIT-REWRITE-PLAN.md`** — 界面整体重写为 AppKit（含阅读区，2026-09-19 拍板，`appkit-rewrite` 分支）：§7.1 实测清单、§9 实现记录；`docs/APPKIT-WINDOW-PLAN.md` 是被它取代的前身
-- `docs/REF-WINDOW-PLAN.md` — 参考窗（只读浮窗）；`docs/OFFLINE-MIRROR-PLAN.md` — 工作区离线镜像（Mac + 安卓模式1，三方合并）
-- `docs/INK-PAGING-PLAN.md` — 笔迹内存按页窗口加载/淘汰（**`session.strokes` 不再是全集**）；改笔迹代码前先读
-- **`docs/BINARY-INK-PLAN.md`** — 笔迹点集二进制（schema v18，`points` / `points_at` 两列；payload 不再存点，开库后台整理老行）；改笔迹读写 / 落库前先读
-- `docs/MCP-PLAN.md` — MCP 服务（内置 HTTP 端点给外部 Agent）；§15/§16/§17 是实现记录
-- `docs/ACP-AGENT-PLAN.md` — Agent 面板（ACP 客户端）；§2 fork 做法、§7 Markdown 正文（§19 起按段显示）、§8 `@` 选文件、§12 Agent 上下文（v23 `agent_context`：Agent 写的交接摘要，换 Agent 接着聊）、§13 多 Agent 并行（一扇窗口几段对话，`AgentChatsView` 标签条）、§21–22 工作区记忆与对话记录（v25 `agent_memory` / `agent_turn`，随同步、进搜索）
-- `docs/IMAGE-NOTE-PLAN.md` — 图片笔记（note kind=6 + `image` 表 v13 + `Images/`，内容寻址、待删除 30 天）
-- `docs/SCAN-ALIGN-PLAN.md` — 扫描页对齐（每页旋转+平移，按内容哈希记）：**开着时对齐后的页面就是页面坐标**；变换/`page_align`(v14)/`displayKey` 是三端契约
-- `docs/SCAN-ENHANCE-PLAN.md` — 扫描页增强（出图时处理、不改 PDF）：算法版已落地，AI 调研暂停、接着做看 §3.5
-- **`docs/BACKUP-PLAN.md`** — 回收站 + 定时备份两套兜底（`Trash/` 快照归档、`VACUUM INTO` 分级稀释）
-- `docs/URL-SCHEME-PLAN.md` — `unireader://open?…` 链接（Obsidian / Agent 点回某页某条笔记）；导出 Obsidian 不做进 App，按 `skills/unireader-obsidian-export/SKILL.md` 做
-- **`docs/MARKDOWN-NOTES-PLAN.md`** — 工作区 Markdown 笔记（内建 `Notes/` + 引用的外部目录；侧栏多级树；标签页编辑自动保存）
-- **`docs/BOARD-NOTE-PLAN.md`** — 画板笔记（v16 无限白板 + v17 分页模式）：运行时 = 会话里一张永远开着的草稿纸；协议 0x52~0x55；§8/§9 是实现记录
-- **`docs/EXERCISE-PLAN.md`** — 习题（schema v20 `exercise` / `exercise_attempt`）：Agent 识别 PDF 上的选择题经 MCP `import_exercises` 导入，
-  第四种标签页里练习 / 错题本（答错进、只能手动出）/ 收藏；Agent 操作说明 `skills/unireader-exercise-import/SKILL.md`；
-  §10 安卓两种模式（模式2 与 Mac 共用同一份进度，协议 `docs/PROTOCOL.md §4.9`）+ 离线镜像同步习题；
-  §11 填空 / 主观题（v21：手写小画板、自己判、Agent 经 MCP 读作答并批改；本轮平板只显示题干）；
-  §12 题目笔记（v22 `exercise.note`，判完才显示）+ 顶栏「重做上次做错的」（只练上一次结果是错的题；本轮只做 Mac）；
-  §17 答对自动下一题（练习页底部开关，Mac + 安卓）；
-  §19 题目标签（v24 `exercise.tags`，自由添加，练习页 / 列表 / 顶栏筛选 + MCP `tags`）；
-  §32 英语阅读理解 / 完形填空（文章放每道题的 payload，空写成 `{{21}}`，练习页文章一栏）+ 题目上的高亮（v27 `exercise.marks`，判完才能划）；
-  §33 习题可以不关联 PDF（v28 不改表：`document_id` 为空、章节第一级 = 分组名，范围里用 `ExerciseScope.looseId`；🔴 删 PDF 不删题，
-  `MirrorApply.write` 删文档前先把题摘下来）
-- **`docs/ANDROID-AGENT-PLAN.md`** — 安卓 Agent（模式1，2026-11-15）：平板直连 OpenAI 兼容接口（JetBrains Koog 1.3.0 的客户端），工具在本机用 Kotlin 实现、名字参数照 Mac MCP；阅读界面右侧一栏
-- **`docs/SCHEDULE-PLAN.md`** — 日程（日历 + 待办，v26 `schedule_plan` / `schedule_item`，随同步）：侧栏「日程」标签页（月历 + 那天的待办 + 详情）、
-  Inspector「今天」页、MCP 批 8 让 Agent 排计划 / 挪日子 / 打勾；统计工具 `workspace_stats` 在 `MCP-PLAN.md §38`
-- **`docs/SEARCH-PLAN.md`** — 全工作区搜索（MCP `search`：PDF 文字 / 笔记 / 批注 / 习题 / 上下文）+ 语义搜索（本机模型或 OpenAI 兼容接口）；
-  索引是**派生数据**，单独放 `~/Library/Application Support/UniReader/SearchIndex/`，🔴 不进 `library.sqlite`、不同步（`Sources/Search/`）
-- **`docs/SEMANTIC-SYNC-PLAN.md`** — 块向量经服务器同步 + 安卓语义搜索（2026-11-16）：🔴 **按块正文 SHA-256 内容寻址**（不按块 id），
-  Mac 算好传服务器（`vectors/<id>.sqlite`，派生数据），安卓只用 llama.cpp 算查询向量；线格式 `PROTOCOL.md §9.7`；**改 `SearchText` 切块要两端一起改**，否则向量全部查不到
-- **`docs/KNOWLEDGE-LINKS-PLAN.md`** — 知识关联（笔记 · 书页 · 批注互相引用）：🔴 **关系只从正文里的链接认、不另存关系表**；`[[书名#page=12]]` 写法、
-  输入 `[[` 的选择框（书 / 书页 / 批注 / 笔记段落）、Inspector「关联」页、MCP `links`；链接原样记在搜索索引的 `edge` 表、读时解析
-- **`docs/ANIM-BLOCK-PLAN.md`** — 笔记里的分步演示（```anim 块，自绘画布 + 语义 DSL：时序图 / 滑动窗口 / 数据结构逐步播放；照 ```grapher 块的围栏块 + 覆盖层做法，覆盖层两者共用 `FencedBlocks.swift`）；A1 已实测，A2（链表 / 树 / 图 / 指针 / 二维表）、A3（一行套件：协议 / 排序 / CRC / 遍历 / BFS·DFS / Dijkstra，`AnimKits.swift`）已写、待实测；
-  §14 首部格式图 `bits` / 分组图 `packet` + 套件 `header` / `encap` / `frag`（`AnimKits4.swift`）+ 树 / 分层图 `dir=`、`layers=` 手动分层（2026-11-17，待实测）；§15 IP 地址分类与 CIDR 套件 `ipclass` / `ipaddr` / `supernet` / `subnet` / `lpm`（`AnimKits5.swift`），测试 `spike/anim-test.swift`；§16 查找树套件 `bst` / `avl` / `rbt` + 树动作 `label` / `color` / `splice`（`AnimKits6.swift`，2026-11-30，待实测）；
-  🔴 解析 / 套件 / 执行改了要重生成 `spike/anim-vectors.txt` 并让安卓 `AnimVectorsTest` 过
-- **`docs/WEB-DOC-PLAN.md`** — 网页（静态 HTML 课件，2026-11-19）：导入文件夹进 `Web/<sha256>`（按内容寻址）+ `web_doc` 清单，
-  第六种标签内容（`WKWebView` + `unireader-web://` 协议，不开端口）/「在浏览器中打开」（只听 127.0.0.1 的本机服务）；
-  页面里的 `window.unireader` 键值存 `web_kv`、随同步走；Mac + 同步 + 安卓模式1 + 两端 Agent 工具已写、待实测（安卓 §9）
-- **`docs/TOC-REVIEW-PLAN.md`** — 自建目录（note kind=7，不改 PDF；`session.toc` = 生效目录，自建优先、可切回；MCP `set_toc` / `get_document toc_source`）
-  + 回顾点（note kind=8：位置 + 标签 + 备注 + 期号，看完后推 k 期；Inspector 笔记页「回顾」分区、MCP `*_reviews`）；不改表、不升 schema；Mac + 安卓模式1
-- `docs/PACKED-POINTS-PLAN.md` — 安卓笔迹点集连续存储（`PackedPts`：一条笔迹一个 `FloatArray`，对外仍是 `List<Pt3>`；只改安卓内存表示，跨端格式不动；分 4 批）
-- `docs/PALM-REJECTION-PLAN.md` — 安卓防误触重做（2026-11-28 调研）：Pad 6 芯片 + 小米系统已拦住写字时的手掌，App 只补「先放手掌」那一下；`getSize` 能区分手指 / 手掌，`getTouchMajor`、压力不能用；已实现（§7），提笔后约 460ms 手指没反应是芯片扣的、App 改不了
-- `docs/SIDEBAR-DRAG-PLAN.md` — 侧栏拖拽排序（系统 `NSOutlineView` 拖放、同一组里换位置；书库 / 笔记 / 画板 / 练习库；顺序存哪）
-- **`docs/NATIVE-TABS-PLAN.md`** — 标签改为**系统窗口标签**（2026-11-28，取代 `MAC-TABS-PLAN.md` 的自建底部标签栏）：一个标签 = 一扇阅读窗口、
-  `TabsModel` 只装一个；打开走 `TabsModel.place`、开在组里别的窗口后对 `controller(owning:)` 操作；后台标签懒建界面；切标签时侧栏 / Inspector 照上一个摆；
-  Agent 对话按工作区、「返回」历史同组共用；§9 是实现记录；
-  **§10 整体收口**（2026-11-29）：一个工作区的全部标签 = `workspace.readers`、切标签只走 `ReaderTabGroups` → `tabWillShow`、菜单走响应者链，改窗口 / 菜单代码前先读
-- `docs/QUICK-OPEN-PLAN.md` — ⌘P 快速打开（当前窗口上方的玻璃面板，搜 PDF / 笔记 / 画板 / 习题各组，回车 = 侧栏单击那一行；§6 多段模糊 + 拼音 + 单道题 + 目录项，匹配在 `QuickOpenMatch.swift`、测试 `spike/quick-open-match-test.swift`）
-- `docs/REMOTE-ACCESS-PLAN.md` — 远程连接（Tailscale / 公网 IPv6）现状分析：服务按局域网设计，公网下的安全与可靠性问题清单；先 Tailscale 实测，代码未动
-- **`docs/SERVER-MODE-PLAN.md`** — 连接服务器（独立 Swift 服务器程序，2026-10-29 定方案；服务器 S0 + S1 已落地，Mac 客户端 S2 第一轮、安卓 S3 第一轮已落地，Linux 版已在用户 NAS 上跑通）：工作区「从服务器打开 / 上传到服务器」，
-  各设备本机缓存全部、大 PDF 按需下载；以服务器为中心的同步沿用离线镜像的指纹与判定；本地工作区规则不变。
-  子工程 `server/`（自带 `server/AGENTS.md`）
-- **`docs/WEB-READER-PLAN.md`** — 服务器自带的网页阅读器（S6，2026-10-30 开工；W1 阅读已上 NAS，W2 显示笔迹 / 高亮 / 文字笔记、W3 手写与写文字笔记已写、待实测）；App 里的旧网页采集页同日删除（§10.1）
-- `docs/agents/BUILD-DETAILS.md` · `docs/agents/STRUCTURE.md` · `docs/agents/PITFALLS.md` — 本文件拆出的三份细节
-- 子目录可自带 `AGENTS.md`（`android/` 即独立 git 仓库 + 自带规则）；新子工程照此办理，跨端契约仍留根目录，见 `docs/agents/BUILD-DETAILS.md`
+- `docs/TODO.md` — 交接状态 + 待办 + 已知欠账，**第一优先**；做完的条目迁进 `docs/history/<年-月>.md`（`docs/HISTORY.md` 是索引）
+- `docs/PROTOCOL.md` — 二进制线格式**唯一契约**（Mac / 安卓字节级一致），改协议先改它；§9 是连接服务器的同步线格式
+- `docs/REQUIREMENTS.md` — 需求总表；`docs/agents/BUILD-DETAILS.md` · `STRUCTURE.md` · `PITFALLS.md` — 本文件拆出的三份细节
+- 改这些代码前必读：笔迹 → `INK-PAGING-PLAN.md`（`session.strokes` 不再是全集）+ `BINARY-INK-PLAN.md`；窗口 / 标签 / 菜单 → `NATIVE-TABS-PLAN.md §10`；
+  阅读区 → `PDF-VIEWER-REBUILD-PLAN.md` + `APPKIT-REWRITE-PLAN.md`；习题 → `EXERCISE-PLAN.md`；MCP → `MCP-PLAN.md`；Agent 面板 → `ACP-AGENT-PLAN.md`
+- 跨端硬规则（详见各文档）：
+  - 扫描页对齐的变换 / `page_align` / `displayKey` 是三端契约（`SCAN-ALIGN-PLAN.md`）
+  - 搜索索引是派生数据，不进 `library.sqlite`、不同步（`SEARCH-PLAN.md`）；块向量按块正文 SHA-256 寻址，**改 `SearchText` 切块要两端一起改**（`SEMANTIC-SYNC-PLAN.md`）
+  - 知识关联只从正文里的链接认、不另存关系表（`KNOWLEDGE-LINKS-PLAN.md`）
+  - ```anim 解析 / 套件 / 执行改了要重生成 `spike/anim-vectors.txt` 并让安卓 `AnimVectorsTest` 过（`ANIM-BLOCK-PLAN.md`）
+  - 删 PDF 不删题（`MirrorApply.write` 删文档前先把题摘下来，`EXERCISE-PLAN.md §33`）
+- 子目录可自带 `AGENTS.md`（`android/` 即独立 git 仓库 + 自带规则，`server/` 同理）；新子工程照此办理，跨端契约仍留 `docs/`，见 `docs/agents/BUILD-DETAILS.md`
 
 ## 红线（用户明确否决过，勿重走）
 

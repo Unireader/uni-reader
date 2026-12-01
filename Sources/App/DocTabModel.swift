@@ -2,7 +2,7 @@ import Combine
 import Foundation
 import PDFKit
 
-/// **一个标签页的完整状态与落库**（多标签方案见 `MAC-TABS-PLAN.md`）。
+/// **一个标签页的完整状态与落库**（多标签方案见 `archive/MAC-TABS-PLAN.md`）。
 ///
 /// 这些代码原本散在 `ContentView` 里，靠十几条 `.onChange` 驱动。搬到这里的理由只有一条，
 /// 但它是硬的：

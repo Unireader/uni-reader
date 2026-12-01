@@ -16,9 +16,60 @@
 >    导入变成纯复制，链接改为按**名字**解析。下面凡是与这三条冲突的段落都已就地改掉，
 >    保留了「为什么当初那样设计」是因为它解释了现在这套的由来。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：工作区除了 PDF，还能装 Markdown 笔记（Obsidian 格式），笔记间用 `[[…]]` 互相引用；与 PDF 是并列的一类标签内容。
+
+**红线（必读）**
+- 🔴 **红线 9：任何自动维护都不许改笔记正文**。导入 / 扫描 / 同步 / MCP 工具都不得擅自改 `[[…]]`、别名、锚点、附件名、标准链接（§3、§6）。
+  **唯一例外**：改名 / 挪目录时联动改指向它的链接，只换 `[[…]]` 的目标名那一段，锚点 `#…`、别名 `|…`、`!`、`.md` 后缀、保护区（代码块 / 行内代码 / frontmatter）与图片嵌入都不碰（§22，`NoteIndex.relinked` + `NoteRelink.run`）。
+  `delete_markdown` 不联动，只报断链。其余只有用户显式编辑、或用户明确要求 Agent 走 `edit_markdown` / `update_markdown` 才写（§6）。
+- 导入不改原目录；引用模式只在原处编辑；删除类操作先进系统废纸篓再删（红线 11，§4.1、§15）；`md_doc` 与 `document` 不混表（§2.1）。
+
+**数据**
+- 正文**不进库**，就是文件：内建源 = 工作区包里的 `Notes/`，引用源 = 用户指的外部目录（§4）。文件是真源，`refreshNotes()` 与目录对账。
+- 表 `md_doc`（schema v15 引入，现库 schema v29，`Sources/Store/LibraryStore.swift`）：只是内建源的**扫描缓存 + 「上次打开」**；身份是 `NoteRef`（源 id + 源内相对路径，`key` = `源:相对路径`）（§2、§5）。`md_doc` 在离线镜像指纹里（`lww: updated_at`，`MirrorFingerprint.specs`）。
+- 引用源列表存 `meta.note_sources`（JSON，每个源有 `id`、名字、`paths` 多条路径，`localPath` = 第一条本机存在的），在 `MirrorFp.syncedMetaKeys` 里随工作区同步；两端都改不报冲突，`MirrorDiff.mergeNoteSources` 按 id 合并路径并集（§10）。
+- 侧栏手动顺序 `note_order` 按相对路径记，改名 / 挪目录后 `remapNoteOrder` 换路径（§15、§16）。
+
+**链接**
+- 按**名字**解析，不写 id：`NoteIndex.note(for:)` 先原样查、再去别名 / 锚点 / 转义重查，次序标题 → 相对路径 → 带扩展名 → 末段文件名 → 忽略大小写；都不中 = 断链；重名取 `key` 字典序最小的（§3）。
+- 引擎对竖线的理解与 Obsidian 相反，靠 `NoteIndex.aliases`（`WorkspaceManager.registerAliases`）补；`WikiLinkResolver.name(forID:)` **必须一律返回 nil**（否则存盘会改文件，§3.0；`Sources/Markdown/WorkspaceWikiIndex.swift`）。
+- 点 `[[…]]` 回调给的是名字，`WorkspaceManager.note(key:)` 认 key / UUID / 名字三种；引擎 `onLinkClick` 只在 `makeCoordinator` 捕获一次，用 `LinkRelay` 中转（§3.1）。
+- 链到书页（`[[书名#page=12]]`）、`[[` 选择框、「关联」面板见 `KNOWLEDGE-LINKS-PLAN.md`（§17）。
+
+**两种源**：内建（导入 = 整目录原样复制、同名目录合并、旧文件先进废纸篓、目录外图片按 vault 相对路径一起复制）、引用（挂外部目录；「转为导入…」§4.3，**待用户实测**）。
+外部改动用 `NoteFileWatcher`（FSEvents）跟随；`selfWrittenNotes` 滤掉自己存盘；开着的编辑器有未存输入时以本地为准（§8）。
+
+**界面 / 行为**
+- 标签页编辑：`DocTabModel.noteRef` 与 `docID` 互斥，`MarkdownDocView` + `MarkdownDocEditor`，自动保存三条（停手 0.8 秒 / 离开窗口 / 退出）；标题区已去掉，名字 = 窗口标题、路径 = 副标题，改名走菜单「重命名笔记…」→ `renameCurrentNote`（§5、末节）。
+- 笔记小窗 `NoteWindowController`（阅读窗的子窗口，按笔记绑定，同一篇多处打开靠 `markdownNoteSavedInApp` 互相同步，文件不在就不自动保存，§9）。
+- `[[` 候选 `NoteLinkCompleter`、`==高亮==`（§12）；新建文件夹（§13）；代码块着色走 `AgentCodeHighlighter`，只着写了语言的块（§25）。
+- 表格 / 公式 / callout / 表格内链接都在引擎 fork 里（当前钉 `0.15.0-xvan.12`，`project.yml`）：圆角表格、中文折行、单元格编辑框、引用里的块公式与 callout、表格里的链接可点（§18~§20、§23、§24）。
+
+**MCP（`Sources/MCP/MCPFacade+Markdown.swift`，工具定义在 `Sources/MCP/`）**：`list_markdown_notes` / `read_markdown` / `edit_markdown` / `update_markdown`（revision 乐观锁）/ `create_markdown`（同名报错不改名）/ `rename_markdown` / `move_markdown_folder` / `delete_markdown` / `markdown_links` / `open_markdown` / `add_markdown_image`（图放源根 `attachments/`）（§14~§16、§22）。纯规则在 `MarkdownImport.newNotePath / movedNotePath / movedFolderPath`。
+
+**各端**
+- Mac：以上全部；执行层 `Sources/App/WorkspaceManager+Markdown.swift`，纯逻辑 `Sources/App/NoteTree.swift` / `MarkdownLink.swift` / `MarkdownImport.swift`。
+- 服务器镜像（引用目录，只读）：本机有目录的设备发布、没有的订阅，放 `NotesMirror/<源 id>/`（不在 `Notes/` 里）；订阅方编辑器 `isEditable: false`，管理器层拒绝写（`ServerNoteSync.publishMirror / subscribeMirror`，§11）。**待用户实测**。
+- 安卓模式2：只读，协议 `mdNote`（0x63，`PROTOCOL.md §4.10`），`pad/PadMdReader`，显示逻辑 `shared/MdDisplay` / `MdRender`（§21）；模式1 有自己的笔记页（`local/MdNotes.kt`、`MdNoteController.kt`），安卓 `MirrorFp.syncedMetaKeys` 仍没有 `note_sources`（§10）。安卓改名只报断链，未联动（§22）。网页阅读器未做。
+
+**测试**：`spike/markdown-link-test.swift`、`mirror-diff-test.swift`、`note-link-complete-test.swift`、`agent-table-link-test.swift`、`server-client-test.sh`；视图层没有覆盖，靠用户实测清单。
+
+**未实测 / 状态保留原样**：§4.3 转为导入、§10 界面、§11 镜像、§12 候选列表手感、§13~§16、§18~§20、§22、§24、§25 的实测清单多数仍写「待用户实测」；§23 用户已实测。
+
+**已作废**：第一批「存 id、改名不断链」（§3）；`[[` 自动补全欠账（§12 已做）；「引用源不同步」（§6，改为同步）；改名只报断链（§15 → §22 联动改）；网页采集页（根 AGENTS.md）。
+
+### 核对发现（待用户确认）
+- §7 说「离线镜像不合并 md 正文，只按 `updated_at` 整份取新」：在 `Sources/Store/Mirror*.swift` 里没找到 md 正文三方合并的实现，说法大概仍成立，但本次没有逐行确认。
+- §7「`[[名字#小节]]` 锚点只是文本」未逐行核对。
+- 上面各项文件 / 类型 / MCP 工具名 / 协议号 / schema 版本均已在代码里找到；§1 的「不用 fork」与 §6 的「不得改」、§7 的 `[[` 自动补全已在原处加更正。
+
 ---
 
 ## 1. 引擎不用改，也不用 fork
+
+> 2026-12-01 核对更正：这句只对第一批成立。2026-09-26 起已改用自家 fork（`xVanTuring/swift-markdown-engine`，`project.yml` 钉 `0.15.0-xvan.12`），表格 / callout / 链接等改动都在 fork 里（§18、§19、§20、§23、§24）。下面按第一批写的 0.9.0 说明仍可作为「引擎自带什么」的参考。
 
 `swift-markdown-engine` 0.9.0（`project.yml` 里钉死的那个版本）**本来就带 wiki 链接**，我们一处都没接：
 
@@ -244,7 +295,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 
 ### 还没做
 
-见 §7 欠账，目前只剩 `[[` 自动补全。
+见 §7 欠账。（2026-12-01 核对更正：`[[` 自动补全已在 §12 做完。）
 
 ### 第三批之后可以再想的
 
@@ -255,7 +306,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 ## 6. 红线
 
 - 🔴 **任何自动维护都不许改笔记正文**（2026-09-20 用户定）。导入 / 改名 / 挪目录 / 扫描不得擅自改
-  `[[…]]`、别名、锚点、附件名或标准链接。用户在编辑器里修改、或明确要求 Agent 通过 edit_markdown /
+  `[[…]]`、别名、锚点、附件名或标准链接。**唯一例外**：改名 / 挪目录时联动改指向它的链接，只换目标名那一段（§22，2026-11-17 用户定）。（2026-12-01 核对更正）用户在编辑器里修改、或明确要求 Agent 通过 edit_markdown /
   update_markdown 修改正文属于显式编辑；工具只写 Agent 提交的内容，不替它“修复”任何链接。
 - **导入不改原目录**，引用模式更是只读原处编辑——一个字节都不写回用户 vault 之外的地方。
 - **md 正文只走文件，不进库**。`md_doc` 是内建源的扫描缓存，以文件为准，对不上就按文件重建。
@@ -267,7 +318,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 
 ## 7. 已知欠账
 
-- **输入 `[[` 的自动补全**还没做（引擎的 `isWikiLinkActive` 已经把「光标在 `[[` 里」这个状态给出来了，
+- ~~**输入 `[[` 的自动补全**还没做~~ → 2026-11-10 已做，见 §12（2026-12-01 核对更正）。原说明：（引擎的 `isWikiLinkActive` 已经把「光标在 `[[` 里」这个状态给出来了，
   缺的是那个候选列表面板）。
 - ~~改名 / 挪目录会断链~~ → 2026-11-17 用户定：改名 / 挪目录时联动改指向它的链接，见 §22。删除仍会断链（只报告）。
 - ~~外部目录在 App 之外被增删改，不会自动发现~~ → 2026-09-24 已上 FSEvents，见 §8。
@@ -280,39 +331,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 
 ## 8. 外部改动跟随 + 切标签保留滚动位置（2026-09-24）
 
-- **监听**：`App/NoteFileWatcher`（FSEvents 文件级事件，主线程回调，latency 0.3s）一个工作区一个，
-  盯全部源的根目录（内建 `Notes/` + 引用的外部目录），`refreshNotes()` 末尾按根目录清单重建（根没变不动）。
-  路径一律 `NoteFileWatcher.canonicalPath` 口径（`realpath` + Unicode 组合形式）——🔴 别用
-  `URL.resolvingSymlinksInPath()`，它会把 `/private` 去掉，和 FSEvents 报上来的对不上。
-- **分流**（`WorkspaceManager.noteFilesChanged`）：隐藏文件、`.part`、以及**内容与 `selfWrittenNotes`
-  相同的 md**（自己存盘引起的）一概不理——否则打字时每 0.8 秒一次自动保存就要重扫一遍。其余：
-  结构指纹（各源的文件 + 目录清单，`noteSignature`）变了 → 整个 `refreshNotes()`（侧栏跟着变）；
-  只是正文变了 → 在 `noteBaseIndex` 上重登别名，不重建侧栏。正文变了都发 `.markdownNotesChangedOnDisk`。
-- **开着的那篇**（`MarkdownDocView.reloadFromDisk`）：听到自己的文件变了就重读换上；
-  🔴 **本地还有没存下去的输入时以本地为准**（不换，稍后自动保存照常写盘）——两边同时改只能留一边，
-  选了不让用户正在打的字消失的那一边。
-- **滚动位置**：窗格切标签会把整个 `MarkdownDocView` 拆掉重建，引擎协调器里的偏移跟着没了。
-  引擎留了 `onPersistScrollOffset` / `restoreScrollOffset` 两个口子，存进 `MarkdownDocView.ScrollMemory`
-  （按 documentId，App 活着期间有效，不落库）；另在 `viewWillMove(toWindow: nil)` 先记一次，
-  不依赖托管视图什么时候真正释放。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §8](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 9. 笔记小窗（2026-09-24）
 
-用户原话：「markdown 笔记小窗方便编辑笔记（类似参考窗口那样），通过右键在 markdown 笔记上 → 打开为小窗，
-小窗按照笔记来绑定，不同的小窗可以有不同的 markdown，也可以像参考窗口那样手动选择一个」。
-
-- **形态**：独立小窗口（`Window/Markdown/NoteWindowController`），不做阅读区上的覆盖层——要同时开好几扇、
-  每扇都要打字，覆盖层做不到。**阅读窗的子窗口**（同参考窗独立窗口形态）：恒在阅读窗之上、跟着走、
-  随它最小化，关阅读窗一起关（`ReaderWindowController.shutdown` → `dismissNoteWindows`，先存再关）。
-- **按笔记绑定**：登记表在 `ReaderWindowController.noteWindows`，同一扇阅读窗里一篇最多一扇；再开同一篇 = 提到前面。
-  小窗里换笔记（工具栏笔记菜单，层级同侧栏；或点正文 `[[…]]`）时，目标若已开在另一扇小窗里就不换、改为提那扇到前面。
-- **位置记忆按笔记**（frame autosave `NoteWindow-<NoteRef.key>`）；开着没有**不记**（同参考窗：冷启动不自动弹）。
-- 内容就是 `MarkdownDocView(showsHeader: false)`，保存规则一字不差。工具栏另有「在标签页中打开」。
-- 🔴 **同一篇同时开在两个编辑器里**（标签页 + 小窗）：`saveNoteBody` 发 `.markdownNoteSavedInApp`，
-  其余编辑器本地没有未存输入就换成那一版（有就以本地为准，同外部改动的规矩）。外部改动那条通知认不出
-  App 自己写的（`selfWrittenNotes` 会滤掉），所以必须另走这一条。
-- 🔴 **文件已不在就不自动保存**（`MarkdownDocView.save`）：否则被删 / 在 App 外改名的笔记，
-  开着的编辑器（尤其是关小窗那一下）会在旧路径上把它凭空建回来。笔记没了的小窗直接关掉。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §9](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 10. 引用目录记几条路径、源列表跟着工作区同步（2026-10-29）
 
@@ -377,124 +400,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 
 ## 12. 输入 `[[` 的候选列表 + `==高亮==`（2026-11-10）
 
-- **`[[` 候选**（整页笔记编辑区，`Window/Markdown/NoteLinkCompleter.swift`）：打 `[[` 接着打字 → 光标下方弹出工作区里的笔记
-  （按最近打开排，打字过滤：名字开头 > 名字里含 > 所在目录里含 > 模糊；不列自己），↑↓ 选、回车确认、Esc 收起，点一行也行。
-  选中 = 把正在打的那一条整条换成 `[[笔记名]]`（名字不带 `.md`、不带 `|id`，按名字解析的规矩不变）。
-  列表与 Agent 输入框 `@` 的候选是同一块 `AgentMentionPopup`（不抢焦点的子窗口）。只读的镜像笔记里打不了字，自然不弹。
-  批注小框（`MarkdownNoteEditor`）没接——那里很少链笔记，要再加。
-- 依赖的引擎行为用 `spike/note-link-complete-test.swift` 离屏核对过（9 项）：引擎只在**键盘事件**里才报「正在打字的链接」
-  （点进一条现成的链接不报）；它给的占位文字是**整条** `[[ab]]`（`]]` 是自动配对补的），所以 `NoteLinkCompleter.query` 先剥方括号；
-  替换范围是整条；位置是「文档坐标 − 滚动偏移」，换屏幕坐标前要把偏移加回去。
-- 🔴 红线 9 照旧：写回去的只有用户此刻正在打的那一条，是用户自己的编辑；别的正文一个字不碰。
-- **`==高亮==`**：引擎自带 `HighlightExtension`、默认不开（Agent 回复正文早就开着）。现在整页笔记、批注编辑框、笔记气泡都开了
-  （`MarkdownDocEditor.configuration` / `MarkdownNoteEditor.applyNoteTypography`）。安卓 `shared/exercise/HighlightPlugin`（Markwon 行内处理器，
-  习题 / 笔记 / 气泡共用那两处 Markwon）同日加上：一行之内配对、里面按纯文字。
-- 🔴 候选列表在真 App 里的位置与手感没看过，由用户实测：① 打 `[[极` → 列表在光标下方、贴着那一处；② 回车后正文是 `[[极限的定义]]`、光标在后面；
-  ③ Esc 后接着打字不再弹，换一处再打 `[[` 又弹；④ 列表开着时切标签 / 关窗，列表跟着消失。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §12](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 13. 新建文件夹（2026-11-12）
 
-用户原话：「markdown 笔记支持添加文件夹」。空目录本来就进侧栏的树（§4，`refreshNotes` 把子目录清单一起交给 `NoteFolder.build`），缺的只是入口。
-
-- **入口**：侧栏笔记段头右键「新建文件夹…」（建在源根）、子目录行右键「新建文件夹…」（建在它底下）；「文件 › 新建笔记文件夹…」建在内建 `Notes/` 根
-  ——内建源一篇笔记都没有时侧栏不列那一段，右键无处可点，第一个文件夹靠这一项。问名字，默认「未命名文件夹」。
-- **执行**：`WorkspaceManager.createNoteFolder(named:in:parent:)`：名字过 `safeFileName`，同级撞名加 ` 2`、` 3`（不分大小写，同 Finder）；
-  点开头 / 叫 `trash` 的拒绝（扫描时一律跳过，建了也看不见）；上级目录不在本机（引用目录在这台电脑上没有）拒绝，免得在本机凭空建出一串目录；
-  服务器镜像源只读，菜单灰掉、管理器层也拒绝。建完重扫，上级目录记进展开记忆，新文件夹就在眼前。子目录行的「在这里新建」顺手也会展开它。
-- **同步**：离线镜像 / 服务器只认文件——**空文件夹不会出现在别的设备上**，放进第一篇笔记后才跟过去。
-- **没做**：文件夹改名 / 删除、把笔记拖进别的文件夹（侧栏拖拽只在同一组里换位置，`SIDEBAR-DRAG-PLAN.md`）；安卓模式1 的笔记页也还不能建文件夹（记在 `TODO.md` 第 8 条）。
-- 验证：Mac Debug 编译通过。🔴 界面由用户实测：
-  106. 笔记段头右键「新建文件夹…」→ 输入名字 → 侧栏多出这个空文件夹；它的右键「在这里新建」建出的笔记在里面。
-  107. 子目录右键「新建文件夹…」→ 建在它底下、父目录自动展开；同名再建一次得到「名字 2」。
-  108. 工作区里一篇笔记都没有时，「文件 › 新建笔记文件夹…」建出来后侧栏出现「笔记」这一段。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §13](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 14. Agent 新建笔记：MCP `create_markdown`（2026-11-12）
 
-起因：用户贴的 Agent 原话「没有 MCP 工具能新建笔记，只能通过文件系统创建（新建纯文本 .md，不动库内其它文件），随后用 MCP 验证」。
-Agent 绕过 App 直接写文件，能用但不稳：不知道源根在哪、可能写进 `.unrd` 包、写到扫描看不见的目录，侧栏要等下次扫描才出来。
-
-- **工具**（`.write`，受写入开关管）：`title`（= 文件名，不带 `.md`）、`text`（开头正文，可省）、`source`（源的 id 或名字，默认内建 `Notes/`；
-  引用的外部目录如 Obsidian vault 也行）、`folder`（源里的相对目录，多级，不在就建）、`open`（建完开一个标签；「跟随 Agent」关着时照建不开）。
-  返回 `note_ref` / 相对路径 / 链接 / revision，接着就能 `edit_markdown`。
-- **规则**（`WorkspaceManager.createNote(named:text:in:folder:)`，纯规则在 `MarkdownImport.newNotePath`）：
-  - **同名已有就报错、不改名**（界面上的「新建笔记」会加 `-2`；Agent 要的往往就是这个名字，`[[…]]` 也按名字认），回话里给出已有那篇的 `note_ref`，让它改用 `edit_markdown` / `update_markdown`。
-    清单里有的、刚写进磁盘还没扫到的都算（不分大小写）。
-  - 文件名过 `safeFileName`；点开头的文件名、目录里有 `..` / 点开头 / `trash` 的一律拒绝（扫描时跳过，建了也看不见）。
-  - 引用目录的根不在这台电脑上 → 拒绝（不在本机凭空建目录）；服务器镜像源只读 → 拒绝。
-  - 只写这一个新文件（红线 9：别的笔记一个字不动）；写完重扫，侧栏马上出现。
-- **说明**：MCP `instructions` 与 App 内 Agent 的上下文（两种笔记那句）都加了「新建用 `create_markdown`，别自己写 .md 文件」。
-- 验证：`spike/markdown-link-test.swift` 112 项（新加路径规则 9 项；顺手把过时的「schema 恰好 v15」改成「至少 v15」）；Mac Debug 编译通过。
-  🔴 没对着运行中的 App 跑过。
-- 实测清单（用户）：
-  125. 让 Agent「在思修目录下按章节新建几篇笔记」（引用的 Obsidian 目录）→ 侧栏马上出现，文件就在 vault 对应目录里，其它笔记没被动过。
-  126. 让它再建一篇同名的 → 它收到「已存在」、改用 `edit_markdown` 往那篇里写，而不是多出一篇「名字-2」。
-
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §14](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 15. Agent 改名 / 挪目录：MCP `rename_markdown`（2026-11-12）
 
-起因：用户「继续完善下 Agent 能力，比如 markdown 笔记支持重命名」。此前 Agent 能建、能改正文，改名只能让用户在侧栏右键做，或者绕过 App 直接 `mv` 文件（标签页会当成那篇没了直接关掉）。
-
-- **工具**（`.write`，受写入开关管）：目标同 `edit_markdown`（`note_ref` / `window_id` / `workspace`，省略 = key 窗口里那篇）；
-  `title`（新名字 = 新文件名，不带 `.md`；省略 = 不改名）、`folder`（挪到源里的哪个目录，不在就建；`"/"` = 源根；省略 = 不挪）、
-  `source`（挪去别的源，如内建 `Notes/` ↔ Obsidian 目录；同日第二轮加）。至少给一个。
-  **空串当没给**——有的客户端把没填的可选参数也发成 `""`，不能因此把笔记挪到源根去。
-  **换源**跨文件系统：先复制到新位置、核对大小一致，再把原件**移到系统废纸篓**（红线 11 先留底再删）；原件挪不走就删掉刚复制的那份、报错（等于没动）。
-  换源时 `folder` 不给 = 新源里同样的相对目录。附件不跟着走（`![[图]]` 按文件名全库找，一般照样显示）。
-- **规则**（`WorkspaceManager.moveNote(_:title:folder:)`，纯规则在 `MarkdownImport.movedNotePath`）：
-  - 只改名不挪：留在原目录；只挪不改名：**文件名一个字不动**（`a#b.md` 不会被洗成 `a-b.md`）；改名时扩展名照留（`.markdown` 不变 `.md`）。
-  - 名字 / 目录规则同 `create_markdown`（`newNotePath` 拆成 `noteFileName` + `noteFolderParts` 两半共用）。
-  - 目标已有同名 → 报错、什么都不动，给出那篇的 `note_ref`；**只改大小写**（`abc` → `ABC`）不算撞名（APFS 默认不分大小写，`moveItem` 改得了）——
-    界面上的「重命名…」原来会把这种情况误报成「已存在」，一并修了。
-  - 服务器镜像源只读、引用目录不在这台电脑上 → 拒绝。
-- ~~🔴 **断链只报告、不改**（红线 9）~~（2026-11-17 起改名先联动改链接，见 §22；这里认的是改完仍然断的）：改名前留一份 `[[…]]` 索引快照（`WorkspaceWikiIndex.snapshot()`），改完再取一份，
-  在主线程外读全部笔记正文，`NoteIndex.linksBroken` 挑出「改之前指向这篇、改之后不再指向它」的名字，结果里列出是哪几篇、哪几个写法（最多 50 篇）。
-  工具说明与回话都写明：告诉用户；**只有用户要求时**才用 `edit_markdown` 去改那些链接。只挪目录时 `[[名字]]` 按名字照样连得上，一般一条都不断。
-- **开着的那篇跟着走**（界面上的改名同一条路，`ReaderWindowController.noteMoved`）：
-  - 改之前 `MarkdownDocView.flushEditors`：开着这篇的编辑器先存盘——挪走之后自动保存见旧路径上没文件、按规矩不存，最后那几个字会丢；
-  - 改之后**这个工作区所有窗口**的编辑器原地换到新位置（`MarkdownDocView.noteMoved`，不重建：光标、滚动位置、撤销都在）、
-    标签跟过去并存一下标签组（`TabsModel.noteMoved`，不存的话冷启动按旧路径找不到、标签丢了）、小窗换标题（`NoteWindowController.noteMoved`）。
-  - 必须在 `refreshNotes()` 之后**同步**调：标签和小窗是下一拍（`$noteTrees` 经 `receive(on: .main)`）才查「这篇还在不在」的，赶在那之前换好就不会把自己关掉。
-  - 界面上的「重命名…」原来只换本窗口的标签：别的窗口里开着的同一篇、小窗都会被关掉，也没先存盘。现在两边共用这一条。
-  - 滚动记忆：编辑器拆下来时按引擎身份（旧名字）和当前名字各记一份，改过名的笔记切走再切回来还在原处。
-- 侧栏手动顺序（`note_order`，按相对路径记）：改名 / 挪走后把旧路径换成新路径（`remapNoteOrder`，同日第二轮加），改过名的不再跳到目录最前面；
-  挪去别的目录 / 别的源的从原目录的清单里拿掉。界面上的改名、删除同样走它。
-- 已知代价（同界面改名）：`unireader://…&md=<源>:<路径>` 链接按路径认，改名 / 挪目录之后旧链接打不开；内建 `Notes/` 的库行按路径对账，改名后是新的一行（UUID 变）。
-- 验证：`spike/markdown-link-test.swift` 125 项（新加改名路径 10 项、断链 3 项）；Mac Debug 编译通过。🔴 没对着运行中的 App 跑过。
-- 实测清单（用户）：
-  127. 开着一篇笔记、刚打完几个字马上让 Agent 改名 → 标签不关、光标和滚动位置不变、刚打的字还在，侧栏和标签标题是新名字，Finder 里文件名变了。
-  128. 有别的笔记写着 `[[旧名字]]` 时改名 → Agent 回话里列出这几篇并说明链接没改；你让它改它才去改。
-  129. 让 Agent 把一篇挪到另一个目录（含不存在的多级目录）→ 侧栏里出现在新目录下，指向它的 `[[名字]]` 照样能点。
-  130. 侧栏右键「重命名…」只改大小写（`abc` → `ABC`）→ 能改；同一篇同时开在两扇窗口和一个小窗里时改名 → 三处都跟过去、都不关。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §15](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 16. Agent 删笔记 / 挪目录 / 查链接 / 打开 / 插 PDF 截图（2026-11-12 第二轮）
 
-起因：用户看了上一轮列出的缺口后说「都做吧」。新 MCP 工具（目标参数同 `edit_markdown`；结构类操作都在 `MCPFacade+Markdown.swift`）：
-
-- **`delete_markdown`**（`.delete`，客户端会提示确认）：同界面「移到废纸篓…」——进**系统废纸篓**（Finder 里能放回），先存盘，废纸篓里那份是最新的；
-  开着它的标签 / 小窗下一拍自己关。引用目录里删的是用户自己的原件（说明里写明）。断掉的 `[[…]]` 照样只列出不改。
-  实现 `WorkspaceManager.trashNoteForAgent`（英文错误、返回废纸篓里的位置）。
-- **`move_markdown_folder`**（`.write`）：给笔记目录改名（`name`）或挪到别的上级（`parent`，`"/"` = 源根），同一个源里；里面的笔记、附件、子目录原样跟着。
-  不许挪进它自己里面、目标已有报错；只改大小写可以。开着的笔记逐篇 `noteMoved` 跟过去；侧栏顺序按前缀整体换路径。
-  纯规则 `MarkdownImport.movedFolderPath`；实现 `WorkspaceManager.moveNoteFolder`。⚠️ 侧栏「展开了哪些目录」按路径记在 UserDefaults，挪过的目录会收起来（没处理）。
-- 断链判定推广到「一批笔记各自的新位置 / 删掉了」：`NoteIndex.linksBroken(in:before:after:moved:)`（`moved` 值为 nil = 删了：改之后什么也指不到才算断；
-  同名的另一篇接上了不算断）。断链清单超过 500 字时那句「告诉用户、用户要求才改」另放进结构化结果的 `message`（Claude Code 只看结构化结果）。
-- **`markdown_links`**（`.read`）：一篇的出链（每一处，带行号、指到哪篇或断了）与反向链接（别的笔记里哪一行链到它，可直接拿去 `edit_markdown`）；
-  `broken_only` = 全库解析不到的 `[[…]]`。逐处扫描 `MarkdownLink.wikiOccurrences`（口径同 `wikiReferences`：保护区、图片嵌入不算；不去重、带行号）。读正文在主线程外。
-- **`open_markdown`**（`.navigate`，受「跟随 Agent」管）：把已有的笔记开出来给用户看。「找标签 / 挑窗口」新加 `AppDelegate.showMarkdown`，
-  与 `unireader://…&md=` 链接、`create_markdown open` 共用（同 `showDocument` 的规矩：已在显示就切过去、该工作区有窗口就在 key 那扇开、没窗口就新开一扇）。
-- **`add_markdown_image`**（`.write`）：把 PDF 某页（或页上一块 `region`，归一化 `[x,y,w,h]`，同批注坐标）出成图放进笔记：
-  文件存在**笔记所在源根下的 `attachments/`**（一处，不在每个目录里各冒一个），名字 `<书名>-p<页>-<内容哈希 8 位>.png|jpg`（同内容复用）；
-  正文在 `insert_line` 后（默认末尾）插 `![[文件名]]`（可带显示宽度 `|400`）与一行可选说明，走 `edit_markdown` 同一条写入路径（推回开着的编辑器）。
-  `![[文件名]]` 按文件名全库找（`NoteIndex.file(for:)` 第二步，同 Obsidian「尽量短的路径」）。返回 `source_link`（那一页的链接，Agent 可写进说明）。
-  出图同 `render_page`（顺带给 `render_page` 加了 `region`：整页按「这一块约 width 宽」放大渲，最宽 4800 像素，叠完笔迹再裁）。
-- 验证：`spike/markdown-link-test.swift` 137 项（新加目录挪动规则 6 项、逐处链接 3 项、删除 / 整批挪动的断链 3 项）；Mac Debug 编译通过。🔴 没对着运行中的 App 跑过。
-- 实测清单（用户）：
-  131. 让 Agent 把一篇从内建笔记挪进 Obsidian 目录 → vault 里出现、内建里那篇进了系统废纸篓、开着的标签跟过去不关。
-  132. 让 Agent 把一个笔记目录改名 / 挪到别的目录下 → 里面的笔记都在、开着的标签跟过去；侧栏里手动排过的顺序还在。
-  133. 让 Agent 删一篇 → 弹出确认（客户端）；删完在 Finder 废纸篓里找得到；回话列出哪些笔记的链接断了。
-  134. 问 Agent「哪些笔记链到这篇」→ 列出行号；问「全库有哪些断链」→ 列出来。
-  135. 让 Agent 打开某篇笔记 → 已开着就切过去，没开就新开一个标签。
-  136. 让 Agent「把第 12 页那张图放进这篇笔记」→ 笔记末尾出现图片，`Notes/attachments/` 里有文件；它先用 `render_page region` 看了裁得对不对。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §16](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 17. 链到书页、`[[` 选择框扩到书 / 书页 / 批注、「关联」面板（2026-11-12）
 
@@ -504,83 +426,19 @@ Agent 绕过 App 直接写文件，能用但不稳：不知道源根在哪、可
 
 ## 18. 表格换成圆角样式；拖选不再停在表格中间；拖动改宽度提速（2026-11-12，引擎 fork）
 
-用户原话：「xcode 的表格很好看，我们能不能借鉴下？优化下表格的显示和编辑？」（另附截图：从表格下面往上拖选、或从上往下拖进表格，出现一块错位的高亮）。
-用户定：新样式做成引擎选项、UniReader 打开（Perch 用同一个引擎，仍是网格样式）。
-
-- **样式**（`TableAppearance.rounded`，`applyNoteTypography` 与 `MarkdownDocEditor.configuration` 打开，覆盖批注编辑框 / 气泡 / 整篇编辑区 / Agent / 习题）：
-  整张表一块浅一档的圆角底（无外边框）；表头小一号、半粗，表头列之间短竖线、下面一条横线；表身没有竖线、行之间细横线（从文字起点画起）；
-  宽表格在圆角里横向滚动、露出来那一截也是圆角。编辑不变：点格子改字、行列手柄、拖选多格；单元格编辑框的内边距与表头字体跟着样式走。
-- **拖选**：表格源码在文本里只占一个被拉宽成整张表的字符，拖选终点落在表格上时系统按「左半边 / 右半边」定在它前后，选区从表格中间开始，
-  底色画成半张表加下面几行。现在选区一旦伸进表格（或公式块）就扩到整块：要么整张选中、要么不选；只是点进表格（插入点）照旧。
-- **拖动改宽度**：拖的过程中不再为「代码块选中」做整篇排版（没人用这个功能时）；整页编辑器拖动中按宽度比例估算总高度、只排露出来的部分，
-  停手 0.15 秒后精确排一次。离屏实测（Debug 引擎）：整页 39K 字的笔记拖动一帧 65→3.8ms；长回复只露出开头 18→7ms；停手后高度与直接打开完全一致。
-  原打算「拖动中表格先缩放旧图」：实测只省约 1ms、还和引擎原作者的 6 个测试冲突（要求拖动中表格每帧按新宽度重画），用户定去掉。
-- 引擎改动、测试、发版状态见 `docs/agents/BUILD-DETAILS.md` 引擎那条；坑见 `PITFALLS.md`「Markdown 笔记 / 引擎」。
-- 实测清单（用户）：
-  157. 笔记里的表格（窄的、宽的、含公式的）：新样式；深浅色都看一眼；宽表格横向滚动时两端是圆角。
-  158. 点格子改字、Tab 换格、行列手柄、拖选多格：编辑框正好盖住格子，表头格的字号与显示一致。
-  159. 从表格下面往上拖选 / 从上面往下拖进表格：整张表一起被选中，不再出现错位的半块底色。
-  160. 打开一篇很长的笔记拖窗口宽度：跟手；松手后滚动条长度正确。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §18](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 19. 中文表格按版面宽度折行（2026-11-13，引擎 fork）
 
-用户定：「中文表格要不要自动折行：需要做一下」。
-
-- **原来**：引擎按 CSS 自动表格布局算列宽，列的最小宽度 = 最长的「不能断开的词」，而词只在空格处断。中文句子不带空格，
-  一整句被当成一个词，最小宽度就是整句的宽度，所以稍长一点的中文表格一律超出版面、横向滚动（§18 之前的截图就是这样）。
-- **现在**：中文 / 日文 / 韩文旁边也可以断行，断在哪儿按 Unicode 换行规则（系统自带的 ICU 断行，`，` `。` `）` 不放行首、`（` 不放行尾）；
-  英文仍只在空格处断（`well-known`、网址不受影响）。版面放得下最小宽度时，表格就收进版面宽度、格子里折行；列很多、最小宽度都放不下时照旧横向滚动。
-- **影响**：笔记里已有的中文表格排法会变（原来横向滚动的会收窄折行）；Agent 回复、习题里的表格同样。Perch 用同一个引擎，升级后也会这样。
-- 测试：引擎 `CJKTableWrappingTests` 5 项（断点位置、标点不落行首、英文不受影响、窄版面折行、短表格保持原宽）；离屏样张 340 / 520 宽看过。
-- 实测清单（用户）：
-  161. 笔记里一张句子较长的中文表格：收进版面宽度、格子里折行，不再横向滚动；拖窄窗口跟着重新折行；标点不出现在行首。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §19](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 20. 拖选经过表格的样子；单元格编辑框；行列手柄（2026-11-13，引擎 fork）
 
-用户：「表格从上下行还是框选就会出现这个蓝色的高亮，还没有修复」（截图：一大块蓝色从表格上面的空行盖到下面，宽表格右边一截没盖住）；
-「表格的输入框优化下样式，现在有点丑，比较生硬」（截图：深色实底、直角细边框）；「表格的行列抓手很难触发手形鼠标，放上去就是输入的竖线」。
-
-- **拖选的高亮**：§18 只解决了「选区停在表格中间」，高亮仍是系统画的——在 TextKit 看来整张表是**一行**，行高 = 表格高 + 上下间距，
-  选中时系统把这一行从左到右整条涂满。现在：系统高亮跳过选区里的表格 / 块公式**以及紧挨着它们的空行**，表格自己在图片下面画选中色，
-  形状就是表格的圆角底（宽表格画在它的横向滚动层里，跟着滚动、两端圆角）；文字照常是系统高亮。窗口不在前台 / 编辑区没有焦点时和系统一样变灰。
-- **编辑框**：原来编辑框是一块实底——编辑区本身透明，编辑框只能退回系统的文本底色（深色下近黑），和表格的浅灰底对不上，再加一道直角边框。
-  现在编辑框**没有底色**：打开某一格时，表格按「这一格不画字」重新出一张图，编辑框里的字正好落在原来的位置，像直接在格子里改；
-  外圈是系统焦点颜色（半透明强调色）的圆角框，圆角跟表格样式走。顺带修了边框颜色一直是黑色的问题。
-  第一版是「在同一张图上改要藏哪一格、再叫显示它的视图重画」，用户实测：刚打开时两份字叠在一起（编辑框和图片行高略不同，越往下错得越开）、
-  换到下一格时上一格变成空白——屏幕上的图总落后一步，一打字（表格整张重画成新图）就对了。离屏测试没抓到：测试出图会让每个视图当场重画。
-  改成和拖动改宽度同一条路：编辑框打开 / 换格 / 关闭时把表格重新出一张**新图**（藏哪一格算进图片缓存的键），打字写回时出的图也一开始就藏好。
-- **手柄**：鼠标在手柄上时，文字视图每动一下都把光标设回输入竖线，盖掉了手柄的手形。现在手柄上显示手形；能点中的范围比画出来的小药丸
-  四周各大 5 点（画的大小不变）。
-- 测试：引擎 `RenderedBlockSelectionTests` 新增 8 项（布局管理器、高亮跳过表格 / 宽表格自己画、只选文字不受影响、编辑时这一格的字不画 + Tab 换格跟着走 +
-  关掉恢复、手柄光标与可点范围）；引擎全部 878 项，失败的只有改前就有的裸网址一项；离屏样张（窄 / 宽表格、深 / 浅色、选中、编辑中）看过。
-- 实测清单（用户）：
-  164. 从表格下面往上拖选、从上面往下拖进表格（窄表格、宽表格各一次）：表格是一块圆角的选中色，上下的空白和右边不再被涂；前后的文字正常高亮；
-       点别的地方让编辑区失去焦点，表格的选中色和文字一起变灰。
-  165. 点格子编辑：没有深色底块，字留在原位，外圈是淡蓝圆角框；Tab 换格、打字让格子变宽变高、Esc 退出，都没有叠字或残影。
-  166. 鼠标移到行 / 列手柄上：显示手形；在手柄边上一点也能点中、拖动。
-  （2026-11-13 用户实测：选中高亮、手柄通过；编辑框第一版叠字 / 上一格变空白，已按上面改，165 重测。）
-- 同日顺带：§19 中文折行的副作用——列太多放不下时各列按最小宽度排，中文最小宽度只有一个字，整列字竖着排（离屏样张里看到的）。
-  现在含中文的列最少 6 个字宽（内容本身更短就按内容宽），英文不变；测试 `CJKTableWrappingTests` 加 1 项。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §20](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 21. 安卓模式2 阅读 Markdown 笔记（2026-11-14，只读）
 
-用户 2026-11-14 定：模式2 做 Markdown 阅读，不做编辑。此前 Mac 标签是 Markdown 笔记时平板只显示「Mac 正在看 Markdown 笔记」。
-
-- **协议**：新消息 `mdNote`（0x63，S→C，`PROTOCOL.md §4.10`）：笔记 key、显示名、正文（按 UTF-8 每段 ≤ 60000 字节切开发，平板拼回）、
-  图片表（`![[目标]]` 收拾过的目标 → 文件内容 SHA-256）。图片本体走画板那条 `GET /image?h=<sha>`，Mac 只认登记过的 sha。
-  跨端向量 #123 / #124（`spike/wire-vectors-swift.txt`），另有一项长正文分段的往返测试。
-- **Mac**（`AppModel+MarkdownPad.swift`）：被跟随的会话是 Markdown 标签时发；时机 = 随 `boards`（kind = 1）、标签换了一篇
-  （`DocTabModel.noteRef`，会话上记在 `DocSession.markdownRef`）、那一篇存盘（`markdownNoteSavedInApp`）或文件被外部改了
-  （`markdownNotesChangedOnDisk`）；内容没变不重发。正文取开着的编辑器里那份，没开就读文件——所以正在打的字等自动保存（停手 0.8 秒）后才到平板。
-- **安卓**：显示用的解析（`MdDisplay`：切段、`[[…]]` 换成标准链接、链接目标收拾）与阅读态排版（`MdRender`）从模式1 挪到 `shared/`，
-  两模式同一份；模式2 的界面是 `pad/PadMdReader`（盖在页面视图上、顶栏之下，正文栏最宽 760dp）。同一篇重发保持滚动位置，换篇回到顶部。
-  老 Mac 不发 `mdNote` → 平板照旧显示空状态。
-- **不做**：编辑；点 `[[链接]]` 跳转（平板上提示一句「笔记里的链接请在 Mac 上点开」）；两端同步滚动。网址链接照常交给系统打开。
-- 实测清单（用户）：
-  206. Mac 上切到一篇 Markdown 笔记：平板显示同一篇的正文（标题、公式、表格、```anim 演示能播放）；切回 PDF 正常显示页面。
-  207. 笔记里单独一行的 `![[图]]`：平板上显示这张图，点一下看大图；找不到的图显示「找不到」。
-  208. Mac 上改正文、停手约 1 秒：平板上跟着变，停在原来的位置；Mac 上换一篇：平板换过去、回到顶部。
-  209. 平板在 Mac 停在 Markdown 标签时连上：直接显示正文。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §21](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 22. 改名 / 挪目录时联动改链接（2026-11-17）
 
@@ -607,70 +465,16 @@ Agent 绕过 App 直接写文件，能用但不稳：不知道源根在哪、可
 
 ## 23. 引用块里的块公式 + Obsidian callout（2026-11-20，引擎 fork `0.15.0-xvan.7`）
 
-用户 2026-11-20：「md 做一下引用的 latex 支持 + obsidian 的各种 `> [!example]` 的格式」。全在引擎 fork 里做（`QuoteSyntax.swift`），App 只改了公式渲染器。
-
-- **引用块里的块公式**：引用行去掉 `>` 之后以 `$$` 开头 = 块公式，到同一行或这个引用后面某一行的下一个 `$$` 结束
-  （`> $$x$$`；`> $$` ⏎ `> \frac{a}{b}` ⏎ `> $$`，续行的 `>` 属于引用、不进公式）。在引用的文字列里居中，上下各留 `previewGap`（8pt，不用块公式自己的 16 / 20pt，
-  否则框里开洞），竖条不断；普通引用里是灰色，callout 里是正文颜色；光标在这几行上任何位置（包括 `> `）都显示源码 + 下方实时预览。公式里面不做行内解析。
-  `$$x$$` 后面同一行还有字的照旧显示源码（同段落里的规矩）。
-- **callout**：某一层引用的第一行是 `[!type] 标题` → 这一层画成框：类型色 10% 底色、类型色竖条、图标 + 粗体类型色标题（没写标题显示类型名，首字母大写，同 Obsidian），
-  标题上方与最后一行下方各留 6pt、标题下 4pt。类型 / 别名 / 颜色照 Obsidian（未知类型按 note），图标用 SF Symbols 对应 Obsidian 的 Lucide 图标。
-  `+` / `-`（可折叠）认、**不折叠**，始终展开。可嵌套（`> > [!tip]`）。光标在标题行时 `[!type]` 显示成灰色源码（不再被当成未完成的链接涂成链接色）。
-  在 callout 里任何一处编辑都重排整个引用（颜色、末行留白都由标题行决定）；普通引用仍只重排改动附近。
-- App：`NoteLatexRenderer` / `FittedLatexRenderer` 实现 `render(latex:mode:…)`，按引擎传的模式排块公式（引用块公式传来的内容已去掉 `>`，原来的「块公式登记表」对不上）；
-  登记表只留给不传模式的调用方（Agent 面板公式段、`LatexCheck`）。
-- 第一轮只在引擎的编辑视图里（笔记编辑区、批注气泡）；第二轮（同日，引擎分支 `feat/callout-display`）补齐下面四处。
-- **折叠**：`[!type]-` 一开始收起、`[!type]+` 展开、不带的不能折叠。图标前面一个展开 / 收起箭头（macOS 惯用的放在左边），点图标切换；
-  收起时只剩标题行，光标挪到藏起来的行上会临时展开（不会往看不见的地方打字）。折叠状态只在这个编辑器里记（`CalloutFolds`，按标题行原文 + 第几个同样的认），
-  🔴 **不改正文**（不会把 `-` 改成 `+`，同 Obsidian 阅读视图）。实现是样式最后一遍（`MarkdownStyler+CalloutFolds.swift`），压过公式 / 图片 / 高亮的绘制。
-- **Agent 面板 / 习题正文**（`MarkdownDisplayRenderer`）：callout 是单独一种段 `.callout`（正文开头是图标 + 粗体标题一行，App 的 `AgentTextBlockView` 画类型色淡底 + 竖条）；
-  引用里的 `$$…$$` 是居中的块公式（附件，复制时还原成源码）。不能折叠（只读正文都是展开的）。
-- **复制成 HTML**（富文本粘贴）：引用里的公式写成 `<pre>$$…$$</pre>`（同顶层块公式），callout 写成 `<blockquote data-callout="类型">` + 类型色粗体标题。
-- **安卓**：笔记阅读态（两模式共用 `shared/MdRender`）里 callout 单独一段（`MdDisplay.Segment.Callout`）：类型色淡底 + 竖条 + 粗体类型色标题，能折叠的点标题切换（▸ / ▾）；
-  颜色是资源 `R.color.callout_*`（深色下蓝 / 紫亮一档）；没有图标（安卓没有对应的系统图标）。引用里的块公式与 callout 标题行在 `MathText.normalize` 里改写，
-  气泡 / 习题也认（那两处 callout 只显示成一行粗体标题，不画框）。测试 `MdCalloutTest`。
-- 验证：引擎新加 `QuoteCalloutTests` 10 项，全套 897 项只有 1 项失败（HTML 里 `www.example.com` 自动链接，原版引擎上同样失败，与本次无关）；
-  离屏出图目检（亮 / 暗、编辑中预览、嵌套）；`spike/markdown-relayout-cost.swift` 对比见 `project.yml` 注释。用户已实测确认效果。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §23](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 24. 表格单元格里的链接（2026-11-20，引擎 fork `0.15.0-xvan.10` / `.11`）
 
-用户 2026-11-20：「表格不支持 unireader 的连接渲染哦」（截图：表格格子里 `[#42](unireader://open?…)`、`[[2027计算机网络_高清带书签版#page=262]]【2009】` 原样显示源码）。
-根因：引擎把整张表画成一张图，排版单元格时链接、`[[…]]` 故意按源码原样印出来；图上也没有点击链接这回事。全在引擎 fork 里改，App 一行没动。
-
-- **显示**（`MarkdownStyler+Tables.swift` 的 `appendInlineCell`）：照正文的规矩——`[文字](链接)` 显示文字（不带协议的当网址补 `https://`，不是合法 URL 的照旧原样），
-  `[[名字]]` 显示名字或解析器给的短名（书页 `p.N`，同正文 §17）；都是链接色 + 下划线。解析器不认识的 `[[…]]` 灰色、不能点。
-  Obsidian 表格里转义的 `[[名字\|别名]]` 拆格时已还原成 `|`，解析与点击都和正文一样拿别名去认（§3.0）。
-  只读显示（Agent 面板 / 习题正文，`MarkdownDisplayRenderer`）没有解析器，`[[…]]` 一律按名字画成链接。
-- **点击**（新文件 `NativeTextView+TableLinks.swift`）：画表时把带链接的格子的文字和位置记进 `TableGeometry.linkCells`，按 `NSAttributedString.draw` 的排法
-  （无行首尾留白、不加字体行距）重新排一遍来判断点中的是哪个字——只有点在链接的字上才算，格子里别处照旧进编辑。松开时还在同一个链接上才打开（拖走不算），
-  拖进别的格子照旧多选；按住 Option 点链接 = 编辑这一格（整格只有链接时用它，或用键盘进格）。打开的路子同正文：`[[…]]` 走 `onLinkClick`，网址交给 `NSWorkspace`。
-  窄表、宽表（横向滚动的覆盖层）、只读视图都认；链接上是手形指针。正开着的单元格编辑框先写回再跳。
-- **缓存**：表格图片缓存键加链接色、找不到时的灰色；含 `[[` 的表再加解析器 `fingerprint()`，新建 / 改名笔记后断链重画（不含的表不受影响）。
-- **悬停提示**（`.11`）：解析器给了 `toolTip` 的链接（书页 `p.N` → 「书名 · 第 N 页」）在表格里也悬停显示，同正文。窄表在鼠标移进表格时把整张表的提示区域一次登记到正文视图上
-  （AppKit 是指针**进入**区域时才起提示，只登记指针下那一个来不及），宽表的图片视图每换一张图登记一次。
-- **Agent 面板 / 习题正文里的表格链接能点**（`.11`）：引擎新接口 `MarkdownDisplayRenderer.tableLinks(in:)` / `tableLink(in:at:)` 列出表格图上每个链接的位置；
-  App 的 `AgentPictureView`（只有表格图给 `openLink`）据此给手形指针，松开时还在同一个链接上才打开，打开的路子同文字段的链接（`AgentBlockContext.follow`）。
-  离屏测试 `spike/agent-table-link-test.swift` 16 项（含宽表横向滚动后点最后一列）。
-- 验证：引擎新加 `TableCellLinkTests` 13 项，其中一项把表画成位图，核对链接色像素全部落在判断点击用的区域里、每块区域里都有链接（两种表格样式、居中列、链接折成两行）；
-  全套 915 项只有 2 项失败：HTML 里 `www.example.com` 自动链接（原版引擎上同样失败）、宽表格滚轮那项（全套一起跑时的时序问题，单独跑 3 次都过）。
-  App Debug 按正式依赖编译通过。`.11` 引擎 `TableCellLinkTests` 增到 18 项全过。待用户实测。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §24](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 25. 代码块按语言着色（2026-11-25）
 
-用户：「我发现 md 文档的代码没有高亮」。原因：着色器只接在 Agent 面板（`AgentMarkdownView.configuration`），笔记三处用的是引擎默认的
-`PlainTextSyntaxHighlighter`（不着色、底色全透明）。现在 `MarkdownNoteEditor.applyNoteTypography`（批注编辑框 / 笔记气泡 / Agent 面板共用）
-与整页编辑器 `MarkdownDocEditor.configuration` 都接上 `AgentCodeHighlighter.shared`，一份着色器、一份缓存。
-- 🔴 只着围栏上**写了语言**且 highlight.js 认得的块（```swift、```py …），没写语言的照旧是纯色等宽字——不让它猜（猜一次 60 行 0.35~0.6 秒，`PITFALLS.md`）。
-  ```anim / ```grapher 画成图的块不受影响（highlight.js 不认这两个名字，第一次后直接跳过）。
-- 代码块随之有了不透明的浅灰 / 近黑底（与 Agent 面板一致）；气泡外观钉死浅色，颜色是跟外观变的动态色，气泡里就是浅色那套。
-- 编辑时正在改的那块每敲一字重着一次（约 0.35ms/行），其余块走缓存。
-- 待用户实测：
-  167. 整页 Markdown 笔记里写 ```swift / ```python 代码块：光标移出后有颜色、有灰底；切深色外观颜色跟着变；没写语言的块不着色。
-  168. 批注编辑框与阅读区的笔记气泡里同样着色；气泡在深色外观下仍是浅色那套。
-  169. 在一个较长的代码块里连续打字，不卡。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §25](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
 
 ## 标签里的标题区去掉（2026-11-28）
 
-用户：「md 会有两个标题，加一个路径子标题，这种全部统一到 toolbar」。`MarkdownDocView` 顶上的标题 / 路径区删掉（小窗本来就没有）：
-笔记名 = 窗口标题、路径（引用源名 / 相对路径 · 服务器镜像只读）= 窗口副标题（`MarkdownDocView.displayPath`，`ReaderWindowController.refreshTitle`）。
-原来「点标题改名」（11-17）换成菜单「文件 › 重命名笔记…」（`.renameNoteRequested` → `SidebarViewController.promptRenameNote`，与侧栏右键「重命名…」同一条路）。
+> 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md 「标签里的标题区去掉」](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。

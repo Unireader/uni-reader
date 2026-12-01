@@ -2,6 +2,65 @@
 
 > 一款不修改 PDF 原文、笔记外挂存储的 macOS 阅读器，支持文件记录分组、三种笔记形态，以及通过局域网网页用安卓平板触控笔手写。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+> 本文件是**最早的需求总表**（2026-07 起），正文里很多段落是当时的方案，后来被取代；下面先说现在是什么样，细节跳到对应方案文档。正文里与本节冲突的地方以本节和各方案文档为准。
+
+**平台与形态**
+- macOS 26+ 原生 App（非沙盒、公证分发），Swift 5 / AppKit，xcodegen 管工程；SwiftUI 只在两处（Markdown 引擎的包装、设置窗表单）。阅读区不用 `PDFView`，是自研页图流 `ReaderView`（AppKit，`Sources/Reader/`）（`APPKIT-REWRITE-PLAN.md`、`PDF-VIEWER-REBUILD-PLAN.md`）。§0 / §3 里「纯 SwiftUI `PageStreamView`」「SwiftData」「平板网页采集页」都已作废。
+- 标签 = 系统窗口标签（一个标签一扇窗口）（`NATIVE-TABS-PLAN.md`）；工作区 = `.unrd` 包，一个窗口属于一个工作区（本文 §8 / §8.1）。
+- 平板端：**安卓 App 两种模式**（模式1 独立读写同一个库；模式2 跟随 Mac，走 `PROTOCOL.md` 二进制线格式）；原网页采集页 2026-10-30 已删，App 不再带网页，网页由独立服务器 `server/` 提供（`WEB-READER-PLAN.md`）。
+- 另有：连接服务器同步（`SERVER-MODE-PLAN.md`）、MCP 服务给外部 Agent（`MCP-PLAN.md`）、App 内 Agent 面板（`ACP-AGENT-PLAN.md`）、全工作区搜索（`SEARCH-PLAN.md`）——这些不在本文范围内。
+
+**各需求现在做到哪**
+
+| 本文章节 | 现状 | 去哪看 |
+|---|---|---|
+| §1.1 文件记录 / 分组 | 已做。分组 = 工作区；工作区内另有一级分组 `document.group_name`（v11）。侧栏拖拽排序已改用 `NSOutlineView` 系统拖放 | `SIDEBAR-DRAG-PLAN.md` |
+| §1.2 知识笔记 | 已做：文字注解（三种展开、Markdown 正文）、高亮、手写笔迹；「AI 会话绑定」2026-09-19 起网页 AI 面板停用（代码留着）；另新增 Markdown 笔记（`md_doc`）、图片笔记、画板、网页课件、习题、日程等并列类型 | `MARKDOWN-NOTES-PLAN.md`、`IMAGE-NOTE-PLAN.md` 等 |
+| §1.3~§1.7 平板手写 / 视口同步 / 侧键 / 长按 | Mac 本机已做；平板端由安卓 App 承担（不再是网页）。线格式见 `PROTOCOL.md`（唯一契约）。手感类结论以用户实测为准 | `ANDROID-STANDALONE-PLAN.md`、`ANDROID-MODE2-PLAN.md`、`PALM-REJECTION-PLAN.md` |
+| §1.8 草稿纸 | 已做（`scratch_pad`，v8~v10；笔迹在 `note` kind=4）；画板笔记是它的独立版本 | `BOARD-NOTE-PLAN.md` |
+| §1.9 书签 | 标题写「未实现」已过时：2026-09-02 四端落地（`note` kind=5、`Bookmark` / `TOCMerge`、协议 0x4D / 0x4E）；其中「网页采集页」一端随网页删除作废。目录与书签的后续（自建目录、回顾点）见 `TOC-REVIEW-PLAN.md` | `Sources/App/BookmarkModel.swift` |
+| §1.10 图片笔记 | 已做（`note` kind=6 + `image` 表 v13，`Images/<sha256>`，引用计数、30 天待删除） | `IMAGE-NOTE-PLAN.md` |
+| §1.11 画板笔记 | 已做（`board_note` / `board_item` v16、`board_page` v17、视口 v19；「不做」一栏里的 MCP 后来也做了） | `BOARD-NOTE-PLAN.md` |
+| §2 目标设备验证 | Step 0 实测结论，仍有效（压感、防误触、侧键 = PageUp / PageDown）。Firefox hover 一条只对原网页采集页有意义，已作废 | — |
+| §4 风险点 / §5 复杂度 | 历史评估，不再维护 | — |
+| §6 开发进度 | 停在 2026-07；之后的进度看 `TODO.md`（进行中）与 `HISTORY.md`（已完成） | `docs/TODO.md` |
+| §7 客户端页面显示与数据流 | 描述的是网页平板的方案 B；现在平板是安卓 App，页图 / 布局 / 锚点消息以 `PROTOCOL.md` 为准 | `PROTOCOL.md` |
+| §8 工作区持久化 | 已做并一直在演进，当前 schema 版本 **29**（见下表）；§8 正文只写到 v22 + v29，其余版本见下表 | `Sources/Store/LibraryStore.swift` |
+| §8.1 窗口 ↔ 工作区 | 已做（`WorkspaceRegistry` 按路径分配 `WorkspaceManager`）；窗口 / 标签这一层后来被系统窗口标签收口，见 `NATIVE-TABS-PLAN.md §10` | `NATIVE-TABS-PLAN.md` |
+
+**Schema 版本对照（以 `LibraryStore.schemaVersion = 29` 为准；迁移在 `LibraryStore.migrate()`，安卓 `Schema.kt` 逐字同步）**
+
+| 版本 | 内容 | 方案 |
+|---|---|---|
+| v1~v2 | `meta` / `document` / `variant` / `location` / `note` 五张基础表 | 本文 §8 |
+| v3 | `ocr_page`（扫描页 OCR 缓存，按内容 hash + 页 + 引擎） | 本文 §6 |
+| v4~v6 | `document` 记住缩放、横向滚动；`location.is_relative`（外置卷相对路径） | 本文 §8 |
+| v7 | `ink_layer`（多层笔迹的图层注册表） | — |
+| v8~v10 | `scratch_pad`（草稿纸）、底纹、参照页垫底 | 本文 §1.8 |
+| v11 | `document.group_name`（一级分组） | 本文 §8 |
+| v12 | 画板模式（页面两侧空白可写，逐文档记） | — |
+| v13 | `image`（图片本体注册表） | `IMAGE-NOTE-PLAN.md` |
+| v14 | `page_align`（扫描页对齐） | `SCAN-ALIGN-PLAN.md` |
+| v15 | `md_doc`（Markdown 笔记元数据，正文在 `Notes/` 文件里） | `MARKDOWN-NOTES-PLAN.md` |
+| v16~v17、v19 | `board_note` / `board_item`、`board_page`、画板视口 | `BOARD-NOTE-PLAN.md` |
+| v18 | `note` / `board_item` 加 `points` / `points_at`（笔迹点集二进制） | `BINARY-INK-PLAN.md` |
+| v20~v22、v24、v27 | `exercise` / `exercise_attempt`；填空 / 主观题与作答手写、判者、评语；题目笔记；标签；高亮 | `EXERCISE-PLAN.md` |
+| v23 | `agent_context`（Agent 交接摘要） | `ACP-AGENT-PLAN.md §12` |
+| v25 | `agent_memory`、`agent_turn`（Agent 记忆与对话记录） | `ACP-AGENT-PLAN.md §21~22` |
+| v26 | `schedule_plan` / `schedule_item`（日程） | `SCHEDULE-PLAN.md` |
+| v28 | `web_doc` / `web_kv`（网页课件）；习题可不关联 PDF（`exercise.document_id` 可空，不改表） | `WEB-DOC-PLAN.md`、`EXERCISE-PLAN.md §33` |
+| v29 | 不改表：默认图层的 `ink_layer` 行 id = 所属文档 id（读写换算见本文 §8 的 v29 段） | 本文 §8 |
+
+- 离线镜像库另有 `sync_base`（只在镜像库里存在，不属于工作区 schema）（`OFFLINE-MIRROR-PLAN.md`）。
+- `note.kind` 取值：0 文字注解 / 1 AI 会话 / 2 笔迹 / 3 文字高亮 / 4 草稿纸笔迹 / 5 书签 / 6 图片笔记 / 7 自建目录 / 8 回顾点（7、8 见 `TOC-REVIEW-PLAN.md`；各端不认识的 kind 要跳过，不要当笔迹画）。
+- 各 kind 的细节以 `LibraryModels.swift` 与 `PROTOCOL.md §4` 为准。
+
+### 核对发现（待用户确认）
+- 本文 §8 正文的 schema 说明停在 v22（外加 v29 一段），中间 v23~v28 只在各方案文档里；本节的表是补全，没有改 §8 正文。
+- §1.9 标题仍写「未实现」，实际已落地，未改标题（保持编号与引用不变），以本节为准。
+
 ## 0. 已确认决策（2026-07-19）
 
 | 决策 | 选择 | 影响 |
@@ -9,7 +68,7 @@
 | 平板端形态 | **显示当前页图片 + 本地即时落墨** | 笔画用归一化页面坐标 (0~1)，与 Mac 缩放/视口解耦，坐标映射从"最高风险"降级 |
 | 分发方式 | **直接分发 + 公证（非沙盒）** | 文件用普通路径 / bookmark，无需 security-scoped resource |
 | 最低系统 | **macOS 26 Tahoe**（2026-07-19 从 15 上调，不做兼容） | Liquid Glass 全量 API 直接用（`backgroundExtensionEffect` 等），无 #available 分支 |
-| 主窗口布局 | **框架 = 原生 NavigationSplitView（玻璃侧栏）+ 右侧 `.inspector`；PDF 阅读区 = 自研页图流 `PageStreamView` v2（2026-07-20 重写：纯 SwiftUI，Preview 级五硬指标——主线程零渲染/预缓存/pinch 锚定零跳位/resize 零跳/任何情况零闪烁；见 `PDF-VIEWER-REBUILD-PLAN.md`）** | 目标行为：① 侧栏叠加在 PDF 上（玻璃虚化真实内容）；② **侧栏/Inspector 开合不改变页面尺寸/位置**（2026-07-20 用户更新，取代旧「挤到右侧居中」）——页面被玻璃盖住、可横向拖出；③ 手动放大后允许被侧栏覆盖。fit 宽以滚动视图实测可用宽为准（兼容鼠标 legacy 占空间滚动条）。**红线：严禁仿侧栏/浮层 hack；阅读区纯 SwiftUI，严禁 AppKit 视图（含包 NSScrollView）** |
+| 主窗口布局（2026-12-01 核对更正：已改为 AppKit 三段分栏 + 自研 `ReaderView`，阅读区不再是 SwiftUI，见文首「现状摘要」与 `APPKIT-REWRITE-PLAN.md`；下列为 2026-07 原方案） | **框架 = 原生 NavigationSplitView（玻璃侧栏）+ 右侧 `.inspector`；PDF 阅读区 = 自研页图流 `PageStreamView` v2（2026-07-20 重写：纯 SwiftUI，Preview 级五硬指标——主线程零渲染/预缓存/pinch 锚定零跳位/resize 零跳/任何情况零闪烁；见 `PDF-VIEWER-REBUILD-PLAN.md`）** | 目标行为：① 侧栏叠加在 PDF 上（玻璃虚化真实内容）；② **侧栏/Inspector 开合不改变页面尺寸/位置**（2026-07-20 用户更新，取代旧「挤到右侧居中」）——页面被玻璃盖住、可横向拖出；③ 手动放大后允许被侧栏覆盖。fit 宽以滚动视图实测可用宽为准（兼容鼠标 legacy 占空间滚动条）。**红线：严禁仿侧栏/浮层 hack；阅读区纯 SwiftUI，严禁 AppKit 视图（含包 NSScrollView）** |
 
 ## 1. 功能需求
 
@@ -179,7 +238,7 @@
 - **范围**：四端全部落地——Mac + 网页平板（2026-08-07）、安卓两模式（2026-08-07）、
   页面底图与客户端删除/改名四端同步（2026-08-13，待真机验证）。
 
-### 1.9 书签（2026-09-02 定需求，未实现）
+### 1.9 书签（2026-09-02 定需求，同日四端落地；2026-12-01 核对更正：标题原写「未实现」，网页采集页一端已随网页删除）
 
 **用户原话**：「补一个书签类型的记录，方便添加书签，书签可以和 toc 组合起来，这样方便在 toc 里面查看，
 书签按照页数，显示在第一级 toc 组区间里（如果有）。」
@@ -360,9 +419,9 @@
 
 | 模块 | 选型 | 理由 |
 |---|---|---|
-| UI | SwiftUI | 原生、开发快 |
-| PDF 渲染 | **自研页图流 `PageStreamView`**（SwiftUI `ScrollView` + 按页 `PDFPage.draw(.mediaBox)` 出图；仍用 PDFKit 的 `PDFDocument`/`PDFPage` 做解析与栅格化，只弃 `PDFView`） | `PDFView` 与 macOS 26 Liquid Glass safe-area/浮动侧栏不兼容（`PDFClipView` 私有居中缺陷，页面恒偏左，无公开 API 可修）。自绘换来原生玻璃观感 + 跨平台页图流统一；代价：文本选择/搜索另补（已完成，见 `TODO.md` §T1/T2） |
-| 本地存储 | SwiftData | Document / Group / Note 三张表，hash 唯一键 |
+| UI（2026-12-01 核对更正：界面主体是 AppKit，SwiftUI 只用于 Markdown 引擎包装与设置窗） | SwiftUI | 原生、开发快 |
+| PDF 渲染（2026-12-01 核对更正：现为 AppKit 的 `ReaderView`，不是 SwiftUI `PageStreamView`） | **自研页图流 `PageStreamView`**（SwiftUI `ScrollView` + 按页 `PDFPage.draw(.mediaBox)` 出图；仍用 PDFKit 的 `PDFDocument`/`PDFPage` 做解析与栅格化，只弃 `PDFView`） | `PDFView` 与 macOS 26 Liquid Glass safe-area/浮动侧栏不兼容（`PDFClipView` 私有居中缺陷，页面恒偏左，无公开 API 可修）。自绘换来原生玻璃观感 + 跨平台页图流统一；代价：文本选择/搜索另补（已完成，见 `TODO.md` §T1/T2） |
+| 本地存储（2026-12-01 核对更正：已弃用 SwiftData，改为工作区 SQLite，见 §8） | SwiftData | Document / Group / Note 三张表，hash 唯一键 |
 | 手写笔画 | 自定义笔画模型（点 + 压感 + 时间偏移，Codable）+ 自绘 overlay | 需压感变宽 → 自绘渲染；若放弃压感可退回 PDFKit ink 注解（缩放/坐标全自动） |
 | 局域网服务 | Network framework (`NWListener` + `NWProtocolWebSocket`) | WS 握手/分帧系统内置；另写极简 HTTP 响应分发网页与页面图，不引入 Vapor |
 | 平板端 | 纯 HTML/JS 网页（Canvas + Pointer Events + WebSocket） | 免安装，跨平台 |

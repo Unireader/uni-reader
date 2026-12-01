@@ -7,6 +7,24 @@
 > **状态（2026-09-19）：第 1–8 步代码已全部写完并逐步提交，`Sources/Views/` 已删除，Debug 包可编译；等用户按 §7 清单实测。**
 > 实现记录见 §9。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **已合并进 main**：`appkit-rewrite` 分支早已合并，`Sources/Views/` 目录已空（只剩空目录），界面全部是 AppKit。文首「`main` 上红线仍然有效，直到本分支合并」「等用户按 §7 清单实测」是当时的状态，不再适用；现行红线以根目录 `AGENTS.md` 为准。
+- **SwiftUI 只剩两处**（§5 风险 3、§9.2）：① Markdown 引擎的 SwiftUI 包装（`Sources/Markdown/MarkdownNoteEditor.swift`，经 `NSHostingView` 托管）；② 设置窗每页表单（`Sources/Settings/`，用户 2026-09-19 实测后要求改回 SwiftUI，分页壳仍是 AppKit 的 `SettingsTabController`，在 `Window/AuxWindows.swift`）。
+- **阅读区**（§3、§9.1）：`Sources/Reader/`。`ReaderScrollView`（`NSScrollView`，用系统自带放大倍率做缩放）→ `ReaderView`（主类，扩展 `Render / Zoom / Follow / Canvas / Marks / Overlay / Input / TextSelect / Lasso / Actions / Menus / Snip`）；页的图层树 `ReaderLayers` + `PageMarksLayer`，全部无隐式动画；笔迹绘制 `InkRenderCG`；平板跟随 `ScrollFollower`（`NSView.displayLink` 驱动，只跟随不预测）。
+  出图仍是 `App/PageRenderEngine`（后台串行）+ `PageLayout`。🔴 严禁 `PDFView`，PDFKit 只用 `PDFDocument` / `PDFPage`。五条硬指标见 `PDF-VIEWER-REBUILD-PLAN.md`。
+- **子目录**（§9.1）：`Reader/Pane/`（`ReaderPaneController`：阅读区 + 查找条 + 角标 + 浮层 + 草稿纸的装配与摆位）、`Reader/Ref/`（参考窗页流 `RefPageStreamView`）、`Reader/Rack/`（笔架 `PenRackNSView`、图层面板 `LayerManagerNSView`）、`Reader/Scratch/`（草稿纸 `ScratchPadNSView` + `ScratchCanvasNSLayers`）。
+- **窗口壳**（§9.2）：`Window/ReaderWindowController`（三段分栏 + `NSToolbar`）、`Sidebar/`、`Inspector/`、`Floating/`、`Panels/`、`Sheets/`、`AI/`（Agent 对话视图）。标签这一层后来改成系统窗口标签，见 `NATIVE-TABS-PLAN.md`。
+- **Inspector = 真分栏**（§9.2，用户 2026-09-20 拍板）：`contentItem.automaticallyAdjustsSafeAreaInsets` 保持 `false`（代码 `ReaderWindowController.swift` 里仍是 `false`）；工具栏必须带 `.inspectorTrackingSeparator`；`widenWindowWithInspector = false`（跟着 Inspector 加宽窗口那套关着，代码留着）；`contentInsets.right` 恒为 0。分段控件用 `NSSegmentedControl.role = .tabs`，系统画选中块，别自绘。
+- **阅读区顶部**（§9.2）：外框铺到工具栏底下，让位全在 `ReaderView`：`contentInsets.top = 工具栏高度 + topGap`（8pt），`scrollerInsets.top = -topGap`（`scrollerInsets` 是在 `contentInsets` 之上再内缩一次）。
+- **Agent 面板并进 Inspector**（§9.2）：Inspector 顶部分段第五页「Agent」；内置浮面板 `InlineAIPanelsView`、`AgentWindowController` 已删（代码里找不到）；网页 AI 停用（`AIPanelModel.available = false`，入口全藏、代码留着）。
+- **Inspector 视觉规矩**（§9.2）：文字一律 `labelColor`、层级用字号；卡片底用系统材质 `NSVisualEffectView(.contentBackground)`；卡片右侧小按钮别用 `NSStackView` 装（`InspectorCard` 用约束逐枚钉死）。
+- **不变的东西**（§2、§8）：模型层（`AppModel` / `DocSession` / `WorkspaceManager` 等仍是 `ObservableObject` + `@Published`）、`Sources/Store/`、协议、`Sources/MCP/`、`Sources/Agent/` 逻辑。
+- **已作废 / 过时**：§7.1 实测清单是当时的验收单，用户后续已陆续实测并按问题修改，逐条结果不在本文；§9.3「已知遗留」里列的几份出样张 spike（`note-bubble-look` 等）与 `spike/ink-cross/` 仍在目录里，是否改写或删除没有结论（见下）。
+
+### 核对发现（待用户确认）
+- §9.3 列的失效 spike（`spike/note-bubble-look.swift`、`tabbar-look`、`scratch-look.swift`、`doc-picker-look.swift`、`bookmark-flag-look.swift`、`ink-fast-look.swift`、`spike/ink-cross/`）仍在仓库里，是否已处理没有记录；`spike/follower-step-test.swift` 同。需要用户定：改写还是删。
+
 ---
 
 ## 0. 一句话

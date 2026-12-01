@@ -4,6 +4,17 @@
 
 用户原话：「做 侧边栏各个分组内可以拖拽，调整顺序」。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **状态**：Mac 已落地（2026-10-31 起，多轮修正），「待用户实测 §5」原样保留（实测结论只由用户给出）。安卓不做（平板上不拖）。
+- **机制**（§0、§6）：侧栏是 AppKit `NSOutlineView`，**只用系统标准拖放 + 侧栏列表默认的插入线反馈**（`draggingDestinationFeedbackStyle = .sourceList`），不自绘任何东西；第一版的 `.gap`（让出空位）会藏被拖的行、整树重建后复用到别的行成空白，已废弃。2026-09-03 SwiftUI 侧栏的三版自绘拖拽都被否决，别重走。
+- **范围**（§1）：只在**同一组**里换位置，不跨组（换组仍走右键）。书库分组里的书 / Markdown 笔记（子目录不能拖，仍按名字排在笔记前）/ 画板 / 习题（顶层「全部 / 错题本 / 收藏 / 每本书」彼此可换；错题本、收藏底下的书也能拖，章节不能拖）。多选整批挪；几行不在同一组则不接。右键「上移 / 下移」与从 Finder 拖 PDF 进书库照旧。
+- **存储**（§2，不升表结构、安卓不用跟）：书库沿用 `document.sort_order`；其余三个 `meta` 键（JSON）：`board_order`（画板 id 数组）、`exercise_order`（`ExerciseScope.key` 数组：`all` / `wrong` / `starred` / `doc:<id>`，读时兼容只有 document id 的旧存法）、`note_order`（`{源 id: {目录相对路径: [笔记源内相对路径…]}}`）。三个键在同步白名单 `MirrorFp.syncedMetaKeys`（`Sources/Store/MirrorFingerprint.swift`）里，离线镜像与服务器都带着走；🔴 服务器 0.2.1 起认它们，旧服务器会丢掉，安卓白名单没有它们。
+- **排法**（§1、末节）：拖过的按拖的先后；**没拖过的（新加的）排在最前**。书库侧栏顺序（2026-11-28 起）= `WorkspaceManager.documentsInSidebarOrder`：`sort_order`（没排过 = 0，在排过的前面），同值按添加时间新的在前，**不再按最近打开**；网页按导入时间新的在前；画板按新建时间新的在前（2026-11-20）。库里 `allDocuments` 的 `last_opened_at DESC` 兜底不动。
+- **拖起来不打开**（§1）：鼠标按下只选中、松手（单击）才打开；键盘上下移动照旧当场打开。拖动期间工作区变了不重建侧栏、拖完补一次（`draggingRows` / `reloadAfterDrag`）；`SidebarOutlineView.canDragRows` 拦：按下的行和要拖的每一行都得能拖且在同一组。
+- **代码落点**（§3）：纯逻辑 `Sources/App/SidebarOrder.swift`（`move` / `fill` / `apply`）；存读 `Sources/App/WorkspaceManager+Order.swift`（三个 meta 键、`exerciseBooks`、`NoteFolder.applyNoteOrder`，`refreshBoards` / `refreshNotes` 排序时套上）；侧栏 `Sources/Window/Sidebar/SidebarViewController.swift`（`pasteboardWriterForItem` / `validateDrop` / `acceptDrop` / `applyOrder`）。平板抽屉的习题分组与 ⌘P 的习题各组共用 `WorkspaceManager.exerciseGroups()`。
+- **验证**（§4）：`spike/sidebar-order-test.swift`（19 项）、`mirror-fp-test`、`mirror-diff-test`。拖拽手感 / 系统让位反馈 / 松手才打开都没在真 App 里跑过，由用户实测（清单 69~73）。
+
 ## 0. 来历与拍板
 
 - 2026-09-03 侧栏（当时是 SwiftUI）的拖拽排序做过三版、全部被否决并撤掉（整行铺色 / 自画插入线 / 自己做让位动画，

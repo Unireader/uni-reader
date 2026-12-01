@@ -5,6 +5,20 @@
 >
 > 状态：2026-09-17 用户拍板，实现中。三端（Mac / web 采集页 / 安卓两模式）按本文件的契约实现。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **状态**：Mac + 安卓模式1 已落地（2026-09-17，代码都在）；文首「实现中」是当时的状态，不再准确；已知缺口（没有「重新检测」入口等）记在 `TODO.md`。手感 / 观感类结论只由用户给出。
+- **核心契约**（§1、§2）：开关打开后，**对齐后的页面就是这篇文档的页面坐标**——笔迹 / 高亮 / 笔记 / 书签 / 草稿纸锚点 / OCR 行框等一切页内归一化坐标都相对对齐显示空间 `(x/W, y/sh)`；关闭时一切照旧。不做「存原始坐标 + 显示时换算」。切换时已有批注**不换算**（弹窗提示条数），该篇 OCR 结果清掉重识别；测量结果存下就固定、不自动重测。
+- **每页变换**（§2.2，三端逐式一致）：参数 `(rot, dx, dy, sw, sh)`，绕原始页中心转再平移到 `(W/2+dx, sh/2+dy)`，出图先铺白底；`W` = 各页 `sw` 的中位数，`dy` 本期恒 0（预留）。CoreGraphics 版（y 向上）与安卓 `Matrix` 版（y 向下）写法都在 §2.2，由 `spike/scan-align-test.swift` 钉死。🔴 安卓别用 pdfiumandroid 2.0.1 带矩阵的 `renderPageBitmap(bitmap, Matrix, RectF)`（斜切项含义互换、旋转方向反）。
+- **存储**（§3，schema v14）：表 `page_align(content_hash PK, enabled, page_count, payload BLOB, created_at, updated_at)`，按内容哈希；payload = `{"v":1,"w":…,"pages":[[rot,dx,dy,sw,sh],…]}`，不认识的 `v` 按关处理；关开关不删行（`enabled=0`）。**只有 Mac 写这张表**，安卓只读（`LibraryStore.activePageAlign`）。
+- **显示身份**（§3.1）：`displayKey = content_hash`（关）/ `content_hash + "~a" + SHA-256(payload) 前 8 位`（开），凡「画出来长什么样」的缓存键都用它（`DocSession.displayKey`，别用 `contentHash`）。新增出图口**必须**传 `session.pageAlign(i)`（`DocSession.pageAlign`，`scanAlign` 开着才非 nil）。
+- **线协议**（§4）：不加 opcode；`layout` / `toc` / `bookmarks` 的 `docId` 改成 `displayKey`，页尺寸改成对齐显示空间 `(W, sh)`，平板页图 `/page.png` 由 Mac 按对齐后出图。故安卓模式2 零改动（原 web 采集页一端已随网页删除）。
+- **离线镜像**（§5）：`page_align` 不进 `MirrorFp.specs` / `sync_base`，另开通道（`MirrorDiff.alignPlan` / `MirrorApply.fillAlign`）：按 `content_hash` 对，缺的补、两边都有则 `updated_at` 较新的整行覆盖；删除不传播。
+- **测量算法**（§6，只在 Mac）：`Sources/App/ScanAlign.swift`（变换、payload 编解码、定中心）+ `ScanAlignRunner.swift`（整篇测一遍，多份 `PDFDocument` 并行）；歪斜角 ±3° 粗扫再细扫，栏边缘按「≥25% 的行共用」找，中心用邻页同奇偶页校验。
+- **Mac 落点**（§7）：`PageBitmap` 的 `displaySize / render / renderTile` 带可选 `PageAlign`（所有出图口都要传：阅读区、缩略图、参考窗、草稿纸垫页、AI 截图、OCR、平板页图、MCP）；`PageGeometry`（选字 / 搜索 / 目录跳转的坐标换算）；`PageLayout` 高度按 `sh / W`，**开着时不读写 `page_geom`**；开关在「视图」菜单「对齐扫描页」（与画板模式放一起，按内容哈希记，默认关）。
+- **安卓**（§7）：`shared/ScanAlign.kt` ↔ `Sources/App/ScanAlign.swift`（跨端向量：样例 payload → `7438e8a2`）；`PdfSource` 出图。
+- **验证**：`spike/scan-align-test.swift`、`spike/scan-align-real.swift`（真书样例）；安卓 `MirrorDiffTest` / `MirrorApplyTest`。
+
 ---
 
 ## 1. 拍板记录（2026-09-17）

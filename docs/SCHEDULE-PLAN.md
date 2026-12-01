@@ -2,6 +2,36 @@
 
 > 2026-11-13 立项并落地第一轮（Mac + 服务器同步；安卓只跟上数据）。schema **v26**。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：每个工作区一份「日历 + 待办」，存工作区库、随同步，Agent 可直接写计划，用户打勾、写一句做得怎样，Agent 据此调整（§1）。
+
+**数据**（schema v26，现库 v29；`Sources/Store/LibraryStore.swift` 搜 `v26：日程`，安卓 `Schema.kt` 逐字相同）
+- `schedule_plan`（`id` `title` `goal` `agent` 时间）；`schedule_item`（`id` `plan_id`（空 = 不属于哪份计划）`title` `detail`（Markdown，可写 `[[书名#page=12]]`）`day`（`YYYY-MM-DD`，空 = 没排日期）`start_min`（-1 = 不定时）`duration_min` `done_at` `result` `seq` `agent` 时间）；索引 `day`、`plan_id`（§2）。
+- 日子是字符串（跟时区无关，过期 = `day < 今天 AND done_at = ''`）；事项与书 / 笔记的关系只从 `detail` 里的链接认；`plan_id` 没有外键，事项指向的计划不在了就当「不属于哪份计划」（§2）。
+- 同步：两张表进 `MirrorFp.specs`（按 `updated_at` 取新），跨端向量 #38 #39；旧服务器传不了这两张表（§2）。
+
+**纯逻辑与执行层**：`Sources/App/ScheduleText.swift`（`ScheduleDay` / `ScheduleTime` / `ScheduleText.links` / `agentLine` / `ScheduleFocus`，纯 Foundation）；`Sources/App/WorkspaceManager+Schedule.swift`（读写、打勾、挪日子）；写库处一律发 `.scheduleDidChange`（§3）。
+
+**界面（Mac，`Sources/Window/Schedule/`）**：标签页内容第五种（与 PDF / Markdown / 画板 / 习题互斥，一扇窗口至多一个日程标签，键 `schedule`），`ScheduleTabView` + `ScheduleMonthView`（月历，格子里可拖挪日子）+ `ScheduleDayList`（「添加」框、过期没做完、没排日期）+ `ScheduleItemEditor`（说明平时显示排好版的 Markdown、点链接跳书页）；侧栏最上面「日程」行；Inspector「今天」页；「计划」下拉与「请 Agent 安排 / 调整…」（§4）。入口代码 `Sources/App/AppDelegate+Schedule.swift`。
+
+**删除**：先归档再删（红线 11），回收站种类 `schedule`，manifest 计数 `schedulePlan` / `scheduleItem`（§5）。
+
+**MCP**（`Sources/MCP/MCPTools+Schedule.swift`，批 8）：`list_schedule` `add_schedule_items` `update_schedule_items` `delete_schedule` `open_schedule`；统计另见 `workspace_stats`（`MCP-PLAN.md §38`）（§6）。
+
+**Agent 上下文**：每段新对话第一句话随工作区记忆带一行 `ScheduleText.agentLine`；活动标签是日程时每条消息带 `Current tab: Schedule …` 一行（§7）。
+
+**各端**：Mac 全部；服务器经同步；安卓只做数据（Schema / MirrorFp / 回收站）+ 模式1 Agent 的日程工具（`local/agent/AgentTools.kt`，`ANDROID-AGENT-PLAN.md §5.9`；`local/schedule/Schedule.kt`），**没有日程界面**；模式2 / 网页无（§8、§9）。
+
+**测试**：`spike/schedule-test.swift`、`mirror-fp-test`。§10 实测清单 173~186 状态保留原样（待用户实测）。
+
+**没做**：重复事项、到点提醒与系统日历互通、跨工作区合并看、平板界面、日程进全工作区搜索（§9）。
+
+### 核对发现（待用户确认）
+- §8 写「安卓只跟上数据」：数据层之外安卓模式1 的 Agent 已能调日程工具，见上；界面仍无，与 §8「平板界面下一轮」一致。
+- `ScheduleText.agentLine` 里「提一句用哪几个工具」的具体措辞没有逐字核对。
+
+
 ## 1. 起因与定案
 
 用户：「能不能帮我出一个内置日程表，AI 帮我去安排一些计划方案。我做好后就可以更新，类似于日历 + 待办那种」。

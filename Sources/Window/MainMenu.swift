@@ -1,7 +1,7 @@
 import AppKit
 
 /// 主菜单（代码构建）。原先是 SwiftUI 的 `.commands { }`，迁移后由这里全权负责
-/// （方案 `APPKIT-WINDOW-PLAN.md` §3）。
+/// （方案 `archive/APPKIT-WINDOW-PLAN.md` §3）。
 ///
 /// **窗口里的命令走响应者链**（`NATIVE-TABS-PLAN.md §10.3`，2026-11-29）：菜单项 `target = nil`，
 /// 系统把动作发给 key 窗口那条链——阅读窗口的动作方法挂在 `ReaderWindowController`（它再转给窗格 / 侧栏），

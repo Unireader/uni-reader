@@ -9,6 +9,18 @@
 >
 > **§9 是另一份契约**：App（Mac / 安卓模式1）↔ UniReader 服务器的同步线格式（HTTP 体，Swift / Kotlin 两份实现，向量 `spike/sync-wire-vectors.txt`）。
 
+## 目录与现状（2026-12-01 核对）
+
+- §0~§3：为什么用二进制、传输与分帧（WebSocket 可靠通道 + UDP 实时上行）、字节序与原语、帧结构与 opcode 表（`0x01`~`0x64`，共 75 个）。
+- §4：各消息 payload 布局：§4.1 握手 / 心跳 / 控制，§4.2 Mac→平板状态下发，§4.3 平板→Mac 实时流，§4.4 草稿纸，§4.8 画板笔记，§4.9 习题，§4.10 Markdown 笔记阅读，§4.11 高亮与选区批注标记（没有 §4.5~§4.7，编号照旧不动）。
+- §5 兼容与版本；§6 UDP 传输头；§7 一致性验证（向量与跨端测试）；§8 局域网发现（`_unireader._tcp`，不走线格式）。
+- §9 是另一份契约：App ↔ UniReader 服务器的同步线格式（HTTP 体）：§9.1 原语，§9.2 push / pull 消息，§9.3 行 id 与同步哪些表，§9.4 服务器发现，§9.5 笔记文件，§9.6 长轮询 `wait`，§9.7 块向量，§9.8 网页文件。
+- 实现：Swift `Sources/Server/WireCodec.swift`（§1~§8）、`Sources/Sync/SyncWire.swift` + `SyncVecWire.swift`（§9）；安卓 `pad/WireCodec.kt`、`local/server/SyncWire.kt`。向量：`spike/wire-vectors-swift.txt`、`spike/sync-wire-vectors.txt`。
+- 2026-12-01 核对：opcode 表 75 项与 Swift `Op`、安卓 `OP_*` 的编号和名字完全一致；§4.10 / §4.11 与 §9.2 / §9.7 的字段顺序抽查与两端编解码一致，未发现不一致。
+- 状态：§1~§8 是模式2 输入板的线格式；浏览器采集页已删除，文中「JS / 浏览器」是历史记录。
+
+---
+
 ## 0. 为什么是二进制
 
 原 JSON-over-WebSocket 的问题：高频 `ink/erase/scroll/hover` 每点一串 `[[x,y,p],…]` 文本，解析开销与带宽都浪费；浮点转字符串来回丢精度；`JSON.parse` 每帧建对象。二进制定长打包后：ink 每点 12 字节固定、无解析歧义、精度由 f32 明确界定。

@@ -3,7 +3,45 @@
 > **一句话**：把外置盘上的工作区**整份复制**到本机内部存储，硬盘不在手上时照样读、照样写笔迹；
 > 硬盘接回来时，用**三方合并**把两边的改动并到一起。
 >
-> 状态：**方案，未实现**。定方案日 2026-08-30。
+> 状态：**方案，未实现**。定方案日 2026-08-30。（2026-12-01 核对更正：M1~M6 已全部落地，见下「现状摘要」与 §12。）
+
+---
+
+## 现状摘要（2026-12-01 对照代码核对）
+
+**状态**：M1~M6 全部落地（Mac + 安卓模式1），文首「方案，未实现」早已过时（§12）。观感 / 手感 / 真机项仍攒在 §12.1 待用户实测，不自证。
+
+**是什么**：外置盘上的工作区整份复制到本机，盘不在时照常读写；盘接回来用三方合并并回去（base = 指纹表，§3）。用户只面对「一个工作区」，用哪份由 App 决定（§9 macOS 总纲）。
+
+**数据与契约**
+- `sync_base(tbl,row_id,fp)` 只在镜像库里（§3.2）；指纹算法跨端字节一致：Swift `Sources/Store/MirrorFingerprint.swift`（`enum MirrorFp`，`specs` 列顺序写死，不读 `PRAGMA table_info`）↔ 安卓 `local/store/MirrorFp.kt`，向量 `spike/mirror-fp-vectors.txt`（§3.3）。
+- **同步哪些表以 `MirrorFp.specs` 为准**：现有 document / variant / note / ink_layer / scratch_pad / md_doc / board_note / board_page / board_item / exercise / exercise_attempt / agent_context / agent_memory / agent_turn / schedule_plan / schedule_item / web_doc / web_kv / meta。§4 的表只列了最初那几张，后加的表一律只改 `MirrorFp.specs` 一处（§4）。`ocr_page`、`page_align`、`image` 走单独通道（§4.1、§4.2）；`location` 绝不同步（§4）。
+- v18 起 `points` / `points_at` 两列不进指纹（§3.3）。
+- 血缘 meta：`workspace_id`（缺失就地补写）、源库 `offline_checkouts`、镜像库 `mirror_of` / `mirror_id` / `mirror_created_at` / `mirror_source_hint` / `mirror_last_synced_at`（§5）。`meta.open_documents` 与血缘键不同步（§4）。
+- 冲突：有 `updated_at` 的表按它取新；`document` 按 `last_opened_at`，只差阅读进度不算冲突；其余保留源盘；一删一改保留改；合并绝不静默删笔迹（§6）。
+
+**代码落点**
+- Store 层：`Sources/Store/MirrorBuilder.swift`（`VACUUM INTO` 建镜像）、`MirrorDiff.swift`（判定，`Plan.isCleanPushToMirror`）、`MirrorApply.swift`（`fillOCR` / `fillAlign` / `livingExercises`；先源盘后镜像、先删后插、绝不半份应用）、`MirrorReport.swift`（人话报告）、`MirrorStore.swift`。
+- Mac：`Sources/App/WorkspaceManager+Mirror.swift`（`mirrorDryRunFromSource` / `autoPushToMirror`）、`WorkspaceRegistry`（`resolve` / `evacuate`，一个工作区身份一条最近记录）、`Sources/Support/VolumeScope.swift`（弹盘范围按路径分量比）。镜像固定放 `~/Library/Application Support/UniReader/Mirrors/`，不让用户选；入口是工作区菜单持续开关「保留离线副本」（§9）。
+- 安卓：`local/mirror/`（`MirrorBuilder` / `MirrorDiff` / `MirrorApply` / `MirrorReport` / `MirrorStore` / `MirrorUi`），位置 `/storage/emulated/0/Documents/UniReader/`，全部走 `StoreQueue` 独占线程（§9）。
+- 测试：`spike/mirror-fp-test.swift`、`mirror-build-test`、`mirror-diff-test`、`mirror-apply-test`、`mirror-multi-test`、`mirror-autopush-test`、`mirror-align-test`、`volume-scope-test`、`image-mirror-test`；安卓 `MirrorFpTest` / `MirrorDiffTest` / `MirrorApplyTest` / `MirrorMultiTest`。
+
+**硬规则与坑**
+- 源 → 副本自动静默，副本 → 源必须人工确认（§9）；整份 plan 干净才静默推，不许「挑一半应用」（会抹掉基线证据，§9）。
+- 镜像上加书必须拷进工作区，不许外部引用（§7）；有 `mirror_of` 的不许再镜像、本机同 `workspace_id` 不许建第二份（§9、§10）。
+- 弹盘：`willUnmount` 里同步关库连接（必须注册在 `NSWorkspace.shared.notificationCenter`）；替用户开的窗口要自己调到前台（§9）。
+- 页面同步改动写进开着的源工作区时必须走 `WorkspaceRegistry` 拿同一个 store（§9）。
+- `page_align` 写进硬盘方向要人工确认（§4.2）；`ocr_page` 不参与那条不对称（§4.1）。
+- 与服务器同步的关系：服务器模式复用这里的 `MirrorFp.specs` / `MirrorDiff.compute` / `MirrorApply.write`，改判定规则两边都受影响（`SERVER-MODE-PLAN.md §4`）；离线副本与服务器工作区互斥（上传前要先同步完并删掉副本）。
+
+**已作废 / 已改**：§11「实时/自动同步」仍是不做（服务器工作区放开了这条，见 `SERVER-MODE-PLAN.md §0`）；§1 的「单写者」论述只对本地工作区成立。
+
+### 核对发现（待用户确认）
+
+- 文首状态「方案，未实现」与 §12 已落地不符（已在状态行后加更正）。
+- §3.2 的 `sync_base` 注释里 tbl 只列了五张表，实际是 `MirrorFp.specs` 的全部表；已在摘要里写明。
+- §3.3 / §4 里说的 `MirrorFp.specs` 在 `Sources/Store/MirrorFingerprint.swift`（没有 `MirrorFp.swift` 这个文件名）。
+- 安卓 `MirrorFp.kt` 的 `specs` 与 Mac 同一批表（含 md_doc / board_* / exercise* / agent_* / schedule_* / web_*，注释写明「与 Mac 同序」），表级一致；列级逐项比对由 `MirrorFpTest` 与向量文件负责，本次没有重跑。
 
 ---
 

@@ -7,6 +7,27 @@
 > 同日用户定的四件事：期号是**每个回顾点各记一个、看完往后推**；目录**手动编辑 + Agent 生成都要**；
 > PDF 本身有目录时**自建的优先、可切回原目录**；这一轮**只做 Mac + MCP**（安卓下一轮）。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：① 自建目录（不改 PDF；有自建的优先、可切回 PDF 自带目录；手动编辑 + Agent 生成都行）；② 回顾点（在 PDF 某位置加带标签 + 备注 + 期号的点，看完后推 k 期，可筛选）（开头说明、§1）。
+
+**数据**：都放 `note` 表，**不改表、不升 schema**。自建目录项 kind=7（payload `{title, level, seq}`，`page` 0 起、`anchor_y` 页内位置）；回顾点 kind=8（payload `{tag, remark, period, reviews, last}`）；`level` 0 起最多 5，树不另存父子、按「页 → 页内位置 → seq」排好后用栈还原（`CustomTOCItem.entries`）（§1）。旧版各端读 `note` 都按指定 kind 过滤，多出的行看不见也不碰，所以不用各端一起发布；回收站计数多了 `tocEntry` / `review`（§1）。
+
+**生效规则**：`DocSession.toc` = 当前生效目录（有自建且没切回 → 自建，否则 PDF 自带 `pdfTOC`），只经 `applyTOC()` 写；Inspector 目录页、平板 `toc` 广播、「所在章节」、跳转历史、搜索结果卡自动用它；「切回 PDF 目录」只在内存（`tocShowsPDF`）；加新自建条目自动切回自建；参考窗只读用自建（§2.1）。
+
+**读写**：全部直接写库（`Sources/App/WorkspaceManager+TOCReview.swift`，模型 `CustomTOC.swift` / `ReviewMark.swift`），写完发 `.customTOCDidChange` / `.reviewMarksDidChange`；删除 / 清空 / 整份替换先归档进回收站再删（红线 11）；同步拉到 kind=7 的行 → `DocTabModel.applyRemote` 重读（§2.2、§3）。
+
+**界面（Mac）**：Inspector 目录页左下角下拉（显示自建 / PDF 目录、在当前位置添加、复制 PDF 目录来修改、清空）、条目右键编辑 / 升降级 / 删除；阅读区右键「在此添加目录项…」「在此添加回顾点…」；页左缘淡紫圆钉 + 气泡；Inspector「笔记」页「回顾」分区（范围 / 标签 / 期号筛选，「看完后推 k 期」，k 存 UserDefaults `reviewAdvanceStep`）（§2.3、§3）。
+
+**MCP**（`Sources/MCP/MCPTools+TOCReview.swift`）：`set_toc`（整份替换，页码越界整批拒绝）、`list_reviews`、`add_reviews`、`update_reviews`（`advance` = 看完后推）、`delete_reviews`；`get_document` 多 `toc_source`（auto / custom / pdf）并返回 `has_custom_toc` / `has_pdf_toc`（§4）。
+
+**各端**：Mac + MCP；安卓模式1 同日补上（`local/TocReviewController.kt`：抽屉目录页下拉、「回顾」页签、页面左缘紫点、Agent 同名工具，数据层 `LibraryStore` 一节）；安卓模式2 只看得到 Mac 推过来的生效目录，回顾点不显示；服务器网页阅读器不显示；全工作区搜索不收录回顾点备注与自建目录名（§6、§7）。
+
+**测试**：`spike/toc-review-test.swift`（40 项）、`toc-merge-test.swift`；改了 `Sources/Store/` 要 `cd server && swift test` 并交叉编译。§5.1 实测清单与安卓数据层插桩 / 真机实测状态保留原样（未做）。
+
+**注意**：回顾没有「当前第几期」的全局概念，期号只是每个点自己的数字（§7）。
+
+
 ## 1. 存储：都放 `note` 表，不改表、不升 schema
 
 | 类型 | kind | 列 | payload |

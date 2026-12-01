@@ -5,6 +5,42 @@
 > 同日拍板的四条：① 库里**新建两张表**（不挂假文档）；② 第一批 = **草稿纸现有全部功能 + 图片**；
 > ③ 平板（网页 + 安卓模式2）= **跟随 + 新建**；④ 安卓模式1 遇到没有新表的工作区 = **安卓自己补建表**。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：画板笔记 = 工作区里一篇独立的白板文档（不挂 PDF），与 PDF / Markdown 笔记平级，占标签页，侧栏有自己一段「画板笔记」（§0、§3.1）。命名一律 `board`，避开 PDF 页边「画板模式」（`0x4B canvas`）（§0）。
+
+**数据**（现库 schema v29，画板相关分别在 v16 / v17 / v19 引入）
+- `board_note`（id、title、bg、pattern、group_name、时间；v19 起加 `viewport_x/y/zoom`，`zoom <= 0` = 没存过）、`board_item`（kind 1 笔迹 / 2 图片，`x y w h` 画布包围盒，payload JSON）、`board_page`（v17，分页画板的页：`sort_key` 小数排序键、`width/height`、`template`）（§2.1、§9.1、§10）。DDL 在 `Sources/Store/LibraryStore.swift`，安卓 `Schema.kt` 逐字相同。
+- 笔迹 payload 与草稿纸 kind=4 同一份 JSON（不写 `padId`）；图片 payload `{image, caption, source}`，本体沿用 `Images/<sha>` + `image` 表。🔴 图片引用计数必须把 `board_item` kind=2 一起数，否则 30 天后被清掉（§2.3、§6）。
+- 无页 = 无限画布；有页 = 分页模式，模式建画板时定、之后不转换。分页画板的条目存**页内坐标**（payload 多 `"page"`），插页 / 删页 / 改尺寸不用改别的条目（§9.1）。
+- 视口三列刻意不进离线镜像指纹（单纯翻看不算改过）（§10）。
+
+**布局契约（三端一致）**：页按 `sort_key` 竖排、水平居中于 x=0，第 i 页 = `(-W/2, i×(H+24), W, H)`；预设 A4 595×842、A5、Letter、当前屏幕；模板 u8：0 blank / 1 lined / 2 grid / 3 dots / 4 cornell / 5 twoColumn，只许尾部追加（§9.2、§9.3）。
+
+**Mac 行为**
+- `DocTabModel.boardID` 与 `docID` / `noteRef` 互斥；标签键 `board:<uuid>`；运行时借用草稿纸的会话字段，`ScratchPadNSView` 的 `standalone` 模式 = 画板（不能关、没有页面底图、多「插入图片」）（§3）。快捷键新建 = ⌃⌘N（§8.2）。
+- 侧栏按新建时间排、新的在前（2026-11-20 起；手动排序见 `SIDEBAR-DRAG-PLAN.md`）；删除先进回收站（`Trash.Kind` board，§6）。
+- 分页：到底上拉加页、页右键插 / 删 / 改背景、「页面」弹层批量改（§9.4）；笔迹用分块位图 `ScratchInkTiles`（§11）；打开 / 滚动按修订号缓存笔迹与范围、笔迹图后台装载（末节）。
+- 记住上次视口（无限画布走 `board_note.viewport_*`）；分页画板与平板同步滚动走 `boardScroll`（锚线口径 = Mac `topInset+56`、安卓 `PAGED_TOP=56`）（§10、§12）。
+- MCP：`list_boards` / `render_board` / `open_board`（只读 + 导航，不提供改画板内容；`Sources/MCP/MCPTools+Board.swift`、`MCPBoardRender.swift`）（§13）。
+
+**协议（`PROTOCOL.md §4.8`）**：`boards` 0x52、`boardOpen` 0x53、`boardAdd` 0x54（尾部可选分页参数）、`boardImages` 0x55、`boardPages` 0x56、`boardPageAdd` 0x57、`boardPageTemplate` 0x58、`boardViewport` 0x5B、`boardScroll` 0x5C（§4.2、§9.5、§10.1、§12；`Sources/Server/WireCodec.swift` 已核对）。
+
+**各端**
+- Mac：全部；代码 `Sources/App/BoardModel.swift`、`WorkspaceManager+Board.swift`、`DocTabModel+Board.swift`、`AppModel+Board.swift`、`DocSession+BoardPages.swift`，界面 `Sources/Reader/Scratch/`、`Sources/Window/Sheets/NewBoardSheet.swift`（§8.1 的文件表基本仍对）。
+- 安卓模式1：建表迁移到 v19，书库「画板笔记」组、画板标签、分页与「页面」弹层，`local/BoardController.kt`、`shared/BoardPaging.kt`；图片只显示不编辑；没有撤销栈、没有页上长按菜单（§5、§9.6）。
+- 安卓模式2：`pad/PadScratch.kt` 跟随 + 新建 + 书写 + 到底加页 + 改当前页背景；平板不能加 / 挪 / 删图（§4）。
+- 离线镜像：`board_note` / `board_item` / `board_page` 按 `updated_at` 取新，`board_item` 孤儿看 `board_id`（§6）。
+
+**已作废**：网页采集页的画板界面（`web/` 已于 2026-10-30 删除，§4、§7、§9.6 里的网页部分只作历史）；「MCP 用户没选」（§3.4，已有 §13）。
+
+**待用户实测（原状态保留）**：§9 / §10.1 / §12 的分页、复位、同步滚动手感；§11 分块位图的滚动手感；§13 MCP 没对着运行中的 App 跑过。
+
+### 核对发现（待用户确认）
+- §8.1 文件表里没有后来新增的 `Reader/Scratch/ScratchInkTiles.swift`、`BoardPagesPanel.swift`、`Window/Sheets/NewBoardSheet.swift`、`MCPTools+Board.swift`，以上摘要已补；表本身是 2026-09-26 的历史记录，未改。
+- 服务器自带网页阅读器（`server/web/src/Reader.svelte`）里有少量 board 字样，本次没有逐条核对它是否支持画板。
+
+
 ## 0. 一句话定义
 
 > **画板笔记 = 工作区里一篇独立的「无限白板」文档**，与 PDF、Markdown 笔记平级：侧栏里有自己一组、
@@ -125,7 +161,7 @@ CREATE INDEX IF NOT EXISTS idx_board_item_board ON board_item(board_id);
 ### 3.4 本轮不做
 
 - 从 PDF ⌥⇧ 拖截图直接放进某个画板笔记（以后可以在截图菜单里加一项）。
-- 多图层、分组界面、MCP（用户没选）。
+- 多图层、分组界面、MCP（用户没选）。（2026-12-01 核对：MCP 只读工具 `list_boards` / `render_board` / `open_board` 已在 §13 做了。）
 
 ## 4. 协议（网页 + 安卓模式2）
 

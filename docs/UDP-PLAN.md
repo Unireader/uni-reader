@@ -4,9 +4,20 @@
 > 本文留档设计理由与客户端（安卓模式2，步骤 5）实现指引。评审定案见 §13。
 > 「整体优化」需求②。目标：把**实时流**从 WebSocket(TCP) 迁到 UDP，消除丢包时 TCP 队头阻塞带来的手写延迟抖动。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **做到哪**：Mac 端与安卓模式2 客户端都已落地并在真机用着；线格式契约在 `PROTOCOL.md §6`，本文只留设计理由与评审定案（§13）。没有自动降级回 WS（§13 第 1 条定案「先看效果」），也没有 HELLO 保活（§13 第 2 条）。
+- **谁走 UDP**：只有安卓模式2（`pad/UdpSender`）。RT 上行 scroll / hover → UNREL（最新胜）；ink / erase / probe → REL（有序，缺口经 WS 发 NACK，客户端从环形缓冲重发）。下行（含 `nack`）一律 WS（§1、§2）。
+- **传输头**：`[u8 ver=1][u8 ptype 1=UNREL 2=REL 3=HELLO 4=BYE][u32 session]` + DATA 再带 `[u32 seq]`，其后是 `PROTOCOL.md §4` 的帧本体原样；两类 seq 各自从 1 递增（§3、§4）。`authOK` 带 `u32 session` + `u16 udpPort`，`nack` 是 opcode `0x50`（§4）。
+- **默认参数**：`udpPort = 8772`（`LANServer.udpPort`）、`stallMs = 200`（`UDPReorder`）、NACK 节流约 30ms、客户端 `ringCap = 512`（`UdpSender.RING_CAP`）（§8）。WS listener 已开 `TCP_NODELAY`（`LANServer`）。
+- **实现偏差（已落地）**：`flushStale` 的卡死判据用「缺口首次出现时刻 `gapSince`」，不用「上次交付时刻」（§13 第 5 条；`UDPReorder.gapSince`）。`strokes` 帧后来加了首字段 `ackRel`（客户端判旧快照用），见 `PROTOCOL.md §4` 与 `ANDROID-STANDALONE-PLAN.md §9.9`（records）——不属于本文原设计。
+- **代码落点**：Mac `Sources/Server/UDPTransport.swift`（NWListener udp、传输头解析、per-session 状态、session 登记表）、`UDPReorder.swift`（纯逻辑，可单测）、`LANServer.swift`（session 登记、NACK 汇总、`authOK`）、`WireCodec.swift`；安卓 `pad/UdpSender.kt`、`pad/MacClient.kt`（收 `nack` → `UdpSender.onNack`）；测试 `spike/udp-reorder-test.swift`、`spike/udp-client-test.js`（+ `spike/udp-harness*.swift`）、`spike/udp-pad-sim.py` / `udp-pad-sim.swift`（真机参考实现），向量 `spike/wire-codec-test.swift` / `spike/wire-cross-test.js` / `spike/wire-vectors-swift.txt`。
+- **硬规则**：NACK 绝不走 UDP；带未登记 session 的数据报一律丢弃（防注入）；线格式改动 = 三端同步 + 更新向量（`PROTOCOL.md` 开头红线）；`UDPReorder` 只依赖 Foundation、与网络 I/O 解耦。
+- **已作废**：§7.4 的降级方案（未做）、§7.3 的定时保活（评审定案不做）、所有「浏览器采集页」相关说明（网页采集页已删）。
+
 ## 0. 一句话
 
-原生客户端（安卓）把 RT 流（scroll/hover/ink/erase/probe）改走 **UDP**，自管序号；`scroll/hover` 不可靠·最新胜，`ink/erase/probe` 可靠·有序（重排 + 经 WS 发 NACK 轻量重传 + 缺口超时兜底）。控制握手与所有 Mac→端下发仍走 **WS**。**浏览器采集页不受影响**（用不了原生 UDP，永远走 WS，Mac 两条路都收）。
+原生客户端（安卓）把 RT 流（scroll/hover/ink/erase/probe）改走 **UDP**，自管序号；`scroll/hover` 不可靠·最新胜，`ink/erase/probe` 可靠·有序（重排 + 经 WS 发 NACK 轻量重传 + 缺口超时兜底）。控制握手与所有 Mac→端下发仍走 **WS**。**浏览器采集页不受影响**（用不了原生 UDP，永远走 WS，Mac 两条路都收）。（2026-12-01 核对：网页采集页 2026-10-30 已删除，现在只有安卓模式2 一个 UDP 客户端；Mac 仍两条路都收。）
 
 ## 1. 约束与总体决策
 
@@ -163,7 +174,7 @@ struct UDPReorder {
 - `NWListener`(udp) on `udpPort`；每个远端 flow 一个 `NWConnection`，循环 `receiveMessage`（一报一帧）。
 - 解传输头 → 校验 `ver`/`session` → 按 ptype 调 `UDPReorder.reliable/unreliable` → 就绪 body 主线程交 `routeInbound`。
 - NACK 节流：每 session 每 ~30ms 汇总一次待 NACK 的 seq，经 WS 发 `nack`（去重）。
-- 单个 `Timer`(~50ms) 扫所有 session 调 `flushStale`。
+- 单个 `Timer`(~50ms) 扫所有 session 调 `flushStale`。（2026-12-01 核对更正：实际是 `LANServer` 一个 30ms 的 `DispatchSourceTimer`，同一个定时器顺带把待发 NACK 节流汇总后经 WS 发出。）
 - session 登记表随 WS `addClient/dropClient` 增删。
 
 ## 7. 客户端发送端（安卓模式2 实现）
@@ -217,7 +228,7 @@ struct UDPReorder {
 |---|---|
 | `PROTOCOL.md` | §4.1 authOK 带 payload；§4.2 加 nack(0x50)；§6 写 UDP 传输头 |
 | `Sources/Server/WireCodec.swift` | authOK 编解码带 session/udpPort；加 nack；（UDP 头解析可放 UDPTransport） |
-| `Sources/Resources/wire.js` | 同上（authOK/nack）；客户端不用 UDP 头，但要能收 nack |
+| `spike/wire.js` | 同上（authOK/nack）；客户端不用 UDP 头，但要能收 nack（2026-12-01 核对更正：原写 `Sources/Resources/wire.js`，2026-10-30 网页采集页删除后挪到 `spike/`，只给 node 测试用） |
 | `Sources/Server/LANServer.swift` | session 登记表；authOK 带字段；持有 `UDPTransport`；NACK 经 WS 发；`routeInbound` 抽出供 UDP 复用；**WS listener 的 TCP options 开 `noDelay`（关 Nagle）** |
 | `Sources/Server/UDPTransport.swift`（新） | NWListener udp + 传输头解析 + per-session `UDPReorder` + flushStale 定时器 |
 | `Sources/App/AppModel.swift` | 基本不动（`handleInk`/`onScroll` 复用）；`authOK` 里的 session/udpPort 由 LANServer 生成，AppModel 无感 |

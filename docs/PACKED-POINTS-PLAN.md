@@ -2,6 +2,16 @@
 
 > 2026-11-28 起。只改安卓内部的内存表示；线格式（`PROTOCOL.md`）、库里的二进制列（`BINARY-INK-PLAN.md`）、Mac 端一律不动。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **做到哪**：批 1~3 已落地并实测（§3 表，2026-11-28）；批 4（页内笔迹 `LocalCanvasView` / `PageCanvasView`、模式2 解码 `WireCodec`、剪贴板）**暂不做**——代码里 `pad/WireCodec.kt`、`local/LocalCanvasView.kt`、`local/InkClipLocal.kt` 都没有用到 `PackedPts`，与表一致。
+- **数据**：`shared/PackedPts`（`AbstractList<Pt3>` + `RandomAccess`）一条笔迹一个 `FloatArray`（x, y, p 交错）；对外仍是 `List<Pt3>`，取点临时建 `Pt3`；热路径判 `is PackedPts` 后用 `x(i)` / `y(i)` / `p(i)` / `raw()`；哈希算一次就缓存（§2）。
+- **落点**（grep 核对过）：`local/store/InkPointsBlob`（整块解码 / 编码）、`local/BoardController.commitInk`（新写画板笔迹）、`shared/ScratchTiles`（包围盒）、`shared/ScratchGeom`（内容范围）、`shared/InkRenderer`（`mapped` 一次换算成数组）、`shared/InkEdit.splitStroke`、`shared/ScratchCanvas`（整条擦除命中、框选）；`PackedPts.translated` / `scaled` / `slice` / `of` 是产出口。
+- **硬规则**：🔴 只读，建好后不许改底下的数组；`equals` / `hashCode` 必须与同内容 `ArrayList<Pt3>` 完全一致（`InkRenderer` 的几何缓存按内容查）；不改线格式、不改库里的二进制列、不动 Mac（§0 引言、§5）。
+- **测试**：JVM `android/app/src/test/java/com/xvan/unireader/shared/PackedPtsTest.kt`（与原算法逐点比）。
+- **验收数字**（§4，Pad 6 正式包 301 工作区画板）：打开画板笔迹解析 137~165ms → 105~117ms；查库 239~275ms 不变。
+- **已作废**：无。
+
 ## 1. 为什么
 
 Pad 6 上 301 工作区的画板：9400 条笔迹、58 万个点。原先每个点是一个 `Pt3` 对象：

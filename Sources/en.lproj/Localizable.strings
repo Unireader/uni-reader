@@ -397,7 +397,7 @@
 "Text recognition results for %d pages will be cleared and need to be recognized again." = "Text recognition results for %d pages will be cleared and need to be recognized again.";
 "The whole document will be analyzed first, which may take a few seconds." = "The whole document will be analyzed first, which may take a few seconds.";
 
-/* 标签页（MAC-TABS-PLAN.md） */
+/* 标签页（archive/MAC-TABS-PLAN.md） */
 "New Tab" = "New Tab";
 "Close Tab" = "Close Tab";
 "Close Window" = "Close Window";

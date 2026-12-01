@@ -7,6 +7,34 @@
 > 用户同日选定：① 拷进工作区、按内容寻址；② Mac 内嵌标签页 + 可在浏览器打开；③ 移动端 = 安卓 App 内 WebView；
 > ④ 分批：第一批 Mac + 数据同步、第二批安卓模式1 都已写，**待实测**（§8.1、§9）。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：工作区里的第六类标签内容「网页」：导入一个静态 HTML 课件文件夹（html + 图片 / css / js / 字体 / 视频），侧栏「网页」一段里一行，内嵌 `WKWebView` 打开，也可在浏览器打开；内容只读（课件改了就「从文件夹重新导入」）；页面里有 `window.unireader` 能存进度并随工作区同步（§1）。
+
+**数据**（加在 v28 上、没有升版本号，现库 schema v29）
+- `web_doc`（`id`、`title`、`entry`、`manifest`、`bytes`、`group_name`、时间）、`web_kv`（`id` = `web_id` + 0x1F + `key`、`web_id`、`key`、`value`、`updated_at`）（§2；`Sources/Store/LibraryStore.swift`，安卓 `Schema.kt` 逐字相同）。
+- 文件本体 `<工作区>/Web/<sha256>`（一个文件一份、无扩展名），清单 `[{"h","n","p"}]` 按路径排序、键序固定；路径规则 `WebAssets.isSafeRelative`；导入上限 2 万个文件 / 4 GB；`web_kv` 每份至多 2000 键、单值 1 MB、合计 8 MB（§2）。
+
+**Mac**
+- 标签：`DocTabModel.webDocID` 与 `docID` / `noteRef` / `boardID` / `exerciseScope` / 日程互斥，键 `web:<id>`；`Sources/Window/Web/WebDocView.swift`，文件走自定义协议 `unireader-web://<id>/<路径>`（`WebDocSchemeHandler`，不开端口，各份网页不同源）（§3.1）。
+- 本机记住上次看到哪一页、滚到哪（`UserDefaults` `web.lastPath.<id>` / `web.scroll.<id>`，不同步）；重新载入不能交给 WebKit，由脚本滚回去（§3.1）。
+- 「在浏览器中打开」：`Sources/App/WebDocLocalServer.swift`（`NWListener` 只听 127.0.0.1、口令随机、html 里注入 `window.unireader`）（§3.2）。
+- 2026-11-28 起顶上那一条去掉：窗口标题 = 页面 `<title>`，后退 / 前进用 App 的「返回」与 ⌘[ ⌘]，首页 / 刷新 / 浏览器打开放进悬浮胶囊 `WebToolCapsule`（末节）。
+- 入口：文件菜单「导入网页文件夹…」、侧栏「网页」段头右键；右键：在新标签页中打开 / 在浏览器中打开 / 重命名 / 首页 / 从文件夹重新导入 / 删除（§7）。
+
+**`window.unireader`**（`Sources/App/WebBridgeScript.swift`，`unireader.version = 2`）：`get / set / remove / keys / getAll / clear`、`page`、事件 `unireader:ready` / `unireader:change`；只读查询 `documents` `exercises` `exerciseStatus` `exercise` `exerciseStats` `attempts` `query`、`watch`（§5、§5.1）。🔴 `query` 是 `webKV` 的一个 op，名字 / 参数 / 字段两边（Mac `WorkspaceManager+WebQuery.swift`、安卓 `local/web/WebQuery.kt`）逐项一致，改一边改两边（§5.1）。
+
+**同步**：两张表按 `updated_at` 取新（`last_opened_at` 不进指纹）；离线镜像拷 `Web/`；服务器线格式 `PROTOCOL.md §9.8`，推行前先传文件；旧客户端升级后要从修订号 0 补拉这两张表（`SyncClient.catchUp`，Mac 开着时 `ServerSyncCoordinator.catchUpWhileOpen`）（§4）。
+
+**删除与清理**：删除先归档进回收站（`Trash.Kind.webDoc`，manifest `webFiles` 护住文件，🔴 该键可选）；`purgeWebFiles` 清库与回收站都不用、且修改时间早于一天前的文件（§6）。
+
+**MCP**（`Sources/MCP/MCPTools+Web.swift`）：`list_web_pages` `read_web_page` `update_web_page` `create_web_page` `open_web_page` `delete_web_page` `read_web_page_data` `write_web_page_data`；`get_state` / `get_current_view` 报 `content_type: "web"`（§7.1）。
+
+**各端**：Mac 全部；安卓模式1 第二批已写（`local/web/`：`WebAssets` / `WebKV` / `WebQuery` / `WebPageController`，地址 `https://<id>.unireader-web.invalid/<路径>`，JS 接口带随机口令），滚动记忆、回首页同 Mac；安卓 Agent 同 Mac 八个工具；模式2 不显示网页；服务器自带网页阅读器要不要看网页：未定（§9）。
+
+**测试**：`spike/web-doc-test.swift`、`web-scroll-test.swift`、`server-client-test.sh`（网页那 5 项）。视图层无自动测试；§8.1 的 9 项实测清单与安卓第二批状态保留原样（待实测）。
+
+
 ## 1. 是什么
 
 工作区里多一类内容「网页」：导入一个文件夹（html + 图片 / css / js / 字体 / 视频），侧栏「网页」一段里一行，

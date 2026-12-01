@@ -5,6 +5,21 @@
 > 「打开耗时」第 4 点），但**整篇笔迹常驻内存**这件事没变。用户定的线：「**1~10MB 以内可以全部加载，
 > 再多就很有问题**」。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **状态**：① 点压缩、② 按页窗口加载 + 淘汰都已落地（2026-09-10），代码与 §9 落地记录一致；文首「待用户实测 §6」的状态原样保留（实测结论只由用户给出）。
+- **🔴 `session.strokes` 不是全集**，是「已装载页」的集合（§4.1）。任何要「整篇」结果的操作（删整层 / 删整页 / 笔数 / 页边宽度 / Inspector 按页列表）都问库，别扫 `strokes`（§4.6）。改笔迹代码前先读本文。
+- **点类型**（§3）：`InkPoint = SIMD3<Float>`（`Sources/App/InkModel.swift`），约定「存 Float、算 Double」（变换在 Double 里算完存回，距离命中在 Float 里比）；payload 写 `[[Float]]`、读 `[[Double]]` 再 `Float(d)`，与 `InkPayloadFast` 同一种转换。2026-09-26 起点集另存二进制列（`points` / `points_at`），见 `BINARY-INK-PLAN.md`；本文说的 payload 格式是「`points` 在 payload 里」的老形态，现在 payload 里的 `points` 一律写 `[]`。
+- **窗口规则**（§4.1~§4.3）：`Sources/App/InkWindow.swift`（纯函数：`InkWindow.pad = 4` / `keep = 12`，`want` / `keepRange` / 淘汰 / 合并，以及 `InkPageSummary`）。装载窗口 = 阅读区实化范围 ± 4 页，淘汰线 = ± 12 页（滞回），**只在阅读区 settle 后变动**：`ReaderView+Render` 在 settle 时 `session.inkWindowRequests.send(…)`，由 `DocTabModel.ensureInkWindow(realized:)` 接。装载在后台读库 + 解码，回主线程核对 `inkLoadGeneration` 后一次 `strokes` 赋值（`applyInkBatch`，z 序：库批在前、期间新画的在后）；淘汰 `evictInk` 要求页上每条笔迹都已落库、且在同一同步块里同时摘 `strokes` 与 `persistedStrokes`（防假删除）。首窗 = 进度页 ± pad，由 `load()` 直接装。
+- **撤销栈钉页**（§4.4）：撤销栈引用的页不淘汰（`InkUndoStack.referencedPages`，栈上限 100 条）。已知小瑕疵：别页被淘汰使数组下标前移，撤销「删除」时同页重叠笔迹的叠放序可能变（§9，接受）。
+- **存储层**（§4.6、§9，`Sources/Store/LibraryStore.swift`）：`inkRows(documentId:kind:pages:)`（按页范围读，走 `idx_note_document_page`）、`inkPageSummaries`（Inspector 按页列表）、`inkLayerCounts`（层计数）、`deleteInkStrokes(documentId:layerId:isDefaultLayer:)`（删整层，`json_extract` + 默认层连 `layerId IS NULL` 老行）、`inkCount`、`inkXExtent`（画板模式页边宽度首值，只增不减）。草稿纸笔迹 kind=4 不分页、整篇装载。
+- **平板**（§4.5）：窗口变化后 `applyInkBatch` 里有新增页才用现有 `strokes` 消息整替一次（线格式不变，`PROTOCOL.md` 的 `strokes` 一行补了语义：list = Mac 当前装载窗口，不保证全篇）；淘汰不通知平板；平板对未装载页的编辑先同步读那一页再应用。安卓两种模式读同一个库，不受影响。
+- **多标签**（§4.7）：切走的标签保留窗口（不为它再走一遍装载）。系统窗口标签后每个标签是一扇窗口，规则不变。
+- **验证**：`spike/ink-window-test.swift`（29 项）、`ink-store-test`、`ink-edit-test`、`ink-undo-test`、`ink-payload-fast-test`、`canvas-margin-test`。
+
+### 核对发现（待用户确认）
+- §9 写「阅读区入口在 `ReaderSurface+Render.settleRender`」：`ReaderSurface` 是 SwiftUI 时代的名字，现在在 `Sources/Reader/ReaderView+Render.swift`（本节已写新位置，§9 原文未改）。
+
 ## 1. 现状与数字
 
 | 项 | 现状 |

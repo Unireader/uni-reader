@@ -73,8 +73,8 @@
   （只剩这一个开关，错题本那一支没有；「哪一组题」都在侧栏选，错题本、收藏都按书 → 章展开，`EXERCISE-PLAN.md §9.5`）。
   **填空 / 主观题**（v21，`EXERCISE-PLAN.md §11`）：作答内容 `ExerciseResponse`（`answer` 列 + `ink` 列）、手写 `ExerciseInk`（逻辑坐标，
   宽恒 600）、谁判的 `ExerciseJudge`（`exercise_attempt.judged_by`，后判的为准）；填空程序判只判对、不判错（`Exercise.autoJudge`）。
-  练习页里选项那块换成 `Window/Exercise/ExerciseFreeAnswerView`（输入框 + 小画板 `ExerciseInkPad`，出图 `ExerciseInkRender`
-  给 MCP 和「让 Agent 批改」共用），没交的输入存 `ExerciseDeck.drafts`；「让 Agent 批改」走 `AgentPanelModel.prepare`
+  练习页里选项那块换成 `Window/Exercise/ExerciseFreeAnswerView`（只有输入框；原来的手写小画板 `ExerciseInkPad` 2026-11-14 已拿掉，手写演算改走每题草稿纸 `ExerciseScratchPane`，`EXERCISE-PLAN.md §29`；出图 `ExerciseInkRender`
+  给 MCP 和「让 Agent 批改」共用）（2026-12-01 核对更正），没交的输入存 `ExerciseDeck.drafts`；「让 Agent 批改」走 `AgentPanelModel.prepare`
   （输入框放一句话 + 隐藏上下文 `AgentChat.contextNotes`）。MCP 多 `list_exercise_attempts` / `render_exercise_answer` /
   `grade_exercise_attempts`。离屏测试 `spike/exercise-free-answer-test.swift`（48 项）。🔴 重判只动 `judged_by = ''` 的作答。
   `render_page include_marks` 在 `MCP/MCPPageMarks`。测试 `spike/exercise-test.swift`（280 项）。
@@ -100,3 +100,16 @@
   `App/TabsModel+Navigation`（`NavPlace` = 哪个标签里的什么内容 + PDF 的页内位置；切标签 / 在当前标签换内容 / PDF 里的跳转都记「离开的那一处」，
   同一轮里紧跟着切标签的跳页算同一步；回去时标签还开着就切过去，关了就按内容重新打开）。PDF「跳转历史」浮窗自己的前进后退仍只在这本书里。
 
+- **补：其余模块**（2026-12-01 核对补充，上面没列到的目录 / 文件）：
+  - `Sources/Search/` — 全工作区搜索（`SEARCH-PLAN.md`）：`SearchIndex`（索引库，放 `~/Library/Application Support/UniReader/SearchIndex/<workspace_id>.sqlite`，派生数据、不进 `library.sqlite`、不同步）、
+    `SearchSources`（要进索引的清单）、`SearchText`（归一化 / 切段 / 打分，只依赖 Foundation，测试 `spike/search-test.swift`；🔴 改切块要与安卓同步，`SEMANTIC-SYNC-PLAN.md`）、
+    `Embedding` / `LocalEmbedding`（语义向量：本机 MLX 模型或 OpenAI 兼容接口）、`SemanticSearchSettings`、`KnowledgeGraph`（知识关联的读取，`KNOWLEDGE-LINKS-PLAN.md §4`；链接记在索引的 `edge` 表）。
+    「查看索引内容」窗口在 `Window/SearchIndexWindow.swift`；块向量经服务器同步的 App 一侧在 `ServerSync/ServerVectorSync`、线格式 `Sync/SyncVecWire`。
+  - `Sources/ServerSync/` 现有文件：`ServerAccounts` / `ServerClient` / `ServerDiscovery` / `ServerNoteSync` / `ServerSyncCoordinator` / `ServerSyncIO` / `ServerVectorSync` / `WorkspaceManager+ServerLive`。
+  - 网页（静态 HTML 课件，`WEB-DOC-PLAN.md`）：文件层 `Store/WebAssets`（`Web/<sha256>`）、取文件 `App/WebDocFiles`、本机浏览器服务 `App/WebDocLocalServer`（只听 127.0.0.1）、
+    桥接脚本 `App/WebBridgeScript`、执行层 `App/WorkspaceManager+Web` / `+WebQuery`、界面 `Window/Web/`。
+  - 自建目录与回顾点（`TOC-REVIEW-PLAN.md`）：`App/CustomTOC`、`App/TOCMerge`、`App/ReviewMark`、`Window/TOCReviewActions`、`Window/Sheets/TOCReviewSheets`、`App/WorkspaceManager+TOCReview`。
+  - 知识关联 `App/KnowledgeLinks`（只从正文链接认关系）；画板 `App/BoardModel` + `AppModel+Board` + `WorkspaceManager+Board`；草稿纸 `App/ScratchPadModel` + `AppModel+Scratch`；
+    统计 `Store/StatsStore` + `MCP/MCPStats`（MCP `workspace_stats`，`MCP-PLAN.md §38`）。
+  - `Sources/Support/` — `Keychain`（本机密钥唯一下落）、`L`（本地化 helper，UI 文案一律走它）、`VolumeScope`（路径是否在某个卷上，卷弹出时撤离工作区用）；
+    `Sources/Services/FileHasher`；`App/MemoryDiag`（进程真实内存汇总）。`Sources/Models/`、`Sources/Views/` 目前是空目录。

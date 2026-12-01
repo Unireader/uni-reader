@@ -4,6 +4,35 @@
 > 本文是给**新会话**的实施包：协议契约、参考实现、范围裁剪、验收标准全在下面。Mac 侧已全部就绪，**不需要改 Mac 代码**。
 > 代码放工作区内 `android/` 子目录（独立 git 仓库，用户已定）。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+> 本文是 2026-07 的 demo 实施包（§0~§8），后面 §9 是一份**还没动手**的划字方案。今天的模式2 早已不是 demo：它和模式1 共用同一套阅读界面，只是「真源在 Mac」。下面以这一节为准。
+
+**现在是什么样**
+- 入口：`Launcher` 的「连接 Mac」页 → `PadActivity.start(host, token)` 直连；连过的 Mac 点一下 / 扫码，局域网里的 Mac 经 Bonjour 列出（`pad/MacDiscovery`，`PROTOCOL.md §8`），连过的记在 `pad/KnownMacs`（最多 8 条，设备名走 Mac 的 `GET /info`，`ANDROID-STANDALONE-PLAN.md §15`）。Mac 的配对码已持久（`Pairing.persistentToken`），面板上「重置配对码」才作废。
+- 通道：HTTP 8770（`/page.png?i=N&v=&w=`、`/image?h=`、`/info`、`/docmeta`，不校验 token）· WS 8771（OkHttp，可靠通道，`MacClient`）· UDP 8772（RT 上行 scroll / hover / ink / erase / probe，`UdpSender`：双 seq、REL 环形缓冲 512、HELLO 一发不保活、NACK 经 WS，设计见 `UDP-PLAN.md`）。线格式唯一契约 `PROTOCOL.md`，三端 `WireCodec`（Swift / `spike/wire.js` / Kotlin）字节级一致，向量 `spike/wire-vectors-swift.txt`，安卓测试 `WireCodecTest`（§5.1）。
+- 界面：`pad/PadActivity` + `pad/PadView`（继承 `shared/PageCanvasView`），导航三件套 `TopBar` / `ReaderDrawer` / `DocTabsBar` 与模式1 共用。§2「不做」清单里的东西**大多已有**：双指缩放 / 惯性、文档切换、笔与图层同步、环形盘（Mac 判长按、平板画）、夜间、防误触（`shared/TouchGuard`）、锁缩放、设置持久化（连接信息）。
+- 页图：按显示宽度归档报 `?w=`（`shared/PageWidths.STEPS` 480~2880），先低清后高清两趟取，默认 JPEG q85，磁盘缓存（`shared/PageDiskCache`）；页图缓存额度按设备内存算（`PageWidths.cacheBytes`）。Mac 的页图只画 PDF 本身，**高亮 / 选区批注底色**由平板按 Mac 镜像下来的 `marks`（0x64）自己画（§9.1）。
+- 笔迹：本地先画（乐观预览）、Mac 是真源；回推的 `strokes` 带 `ackRel`，客户端按 `sentRel > ackRel` 判旧快照（详见 `PROTOCOL.md §4` `strokes`；坑见 `android/docs/agents/PITFALLS.md`）。撤销 / 剪贴板只发帧（`undo` 0x4F / `clip` 0x51），栈在 Mac。
+- 模式2 现在能做的 Mac 联动：画板笔记（0x52~0x58、0x5B~0x5C）、草稿纸（0x2B 起）、书签（0x4D / 0x4E）、书写锁定（0x59）与相对粗细（0x5A）、习题（`exGroups` / `exOpen` / `exDeck` / `exAct`，`pad/RemoteExHost`）、阅读 Markdown 笔记（只读，`mdNote` 0x63，`pad/PadMdReader`）。各自的方案文档：`BOARD-NOTE-PLAN.md`、`EXERCISE-PLAN.md`、`MARKDOWN-NOTES-PLAN.md`。
+- **没有的**：划字（§9，刻意没做，方案已定）；类型色 / 图钉挪到行末（线上 `notes` 只有 `id/page/nx/ny/text/display`）；笔记卡片的位置与大小（`notes` 不带 `card`，`TODO.md` A2′）；`TODO.md` 第 72 行那份「标签页共存、换文档不重置」方案（见下「核对发现」）。
+
+**代码落点**：`android/app/src/main/java/com/xvan/unireader/pad/`（`PadActivity` / `PadView` / `MacClient` / `UdpSender` / `PageFetcher` / `BoardImageFetcher` / `MacDiscovery` / `KnownMacs` / `PadScratch` / `PadMdReader` / `RemoteExHost` / `LatencyGraphView` / `WireCodec`）；Mac 侧 `Sources/Server/`（`LANServer` / `UDPTransport` / `UDPReorder` / `WireCodec` / `Pairing`）；测试 `spike/wire-codec-test.swift`、`spike/wire-cross-test.js`、`spike/udp-reorder-test.swift`、`spike/udp-client-test.js`、`spike/udp-pad-sim.py`。
+
+**硬规则**
+- 线格式任何改动 = 三端同步 + 更新向量；新消息只追加在 canonical 表末尾（`wire-codec-test.swift` 与安卓 `WireCodecTest` 按行号索引）。
+- `shared/` 一行都不许认识 `WireCodec`；模式2 的差异靠 `PadView` 覆写钩子。
+- `mode` u8 在线上只有 `0..3`（`PROTOCOL.md §4.1`），第五档「选字」只在模式1（`LOCAL_MODE_LABELS`）；要做划字必须先同时改协议（§9.4 第 1 条）。
+- 擦除时 Mac 每批都全量 `broadcastStrokes`（Mac 现状），不要在安卓这边「优化」（§8）。
+- 手感 / 观感由用户在真机测，结论攒进 `ANDROID-STANDALONE-PLAN.md §11.1`（模式2 相关条目：12、22、31、36~37、49~53、67 等）。
+
+**已作废**：§2 的「不做」清单、§3「只依赖 OkHttp、权限只 INTERNET」（现工程依赖与权限已多，以 `android/app/build.gradle.kts` 为准）、§4 的目录结构（`MainActivity.kt` 已改名 `PadActivity.kt`）、§5.3~§5.4 里的「demo 只显示当前页」（现为连续页流）、网页采集页相关的一切。§9 仍是待做方案，未作废。
+
+### 核对发现（待用户确认）
+- §9.3 预留的 `0x52` / `0x53` 已被画板的 `boards` / `boardOpen` 占用（§9.1 开头已提到），真做划字时 `textLayer` / `textAct` 要另选 opcode，并改本节与 `android/docs/agents/STRUCTURE.md` 里「预留 0x52 textLayer / 0x53 textAct」的说法（后者在安卓仓库，不归本次修改）。
+- `TODO.md` 第 72 行写「方案待写 → `ANDROID-MODE2-PLAN.md`」（模式2 标签页共存，按 sessionID 存状态袋），但本文没有这一节；代码里 `pad/` 也没有对应实现（`PadActivity` / `PadView` 里搜不到保活 / 状态袋）。是补方案还是改 TODO 的指向，请用户定。
+- 代码里「`notes` 补 `aw` / `ah` / 类型色」（§9.3 末条）也还没做：`PROTOCOL.md` 的 `notes` 仍只有 `str id, u32 page, f32 nx, f32 ny, str text, u8 display`，与 §9.1 的「两个缺口」一致。
+
 ## 0. 一句话
 
 安卓平板跑原生 App：WS auth 拿 session → UDP 发 RT（ink/erase/hover/scroll，自管双 seq + NACK 重传）→ Mac 实时叠墨迹/跟随滚动；WS 收 page/layout/strokes 做显示与恢复。写笔时本地即时回显。
@@ -15,9 +44,9 @@
 | `PROTOCOL.md` | **唯一线格式真源**。§2 字节序/原语、§3 opcode 表、§4 帧本体（每个消息的字节布局）、§6 UDP 传输头 |
 | `UDP-PLAN.md` | 设计理由 + §7 客户端发送端职责 + §13 评审定案（不做降级、HELLO 只一发、probe 保持 REL、ringCap=512） |
 | `spike/udp-pad-sim.py` | **最近真机验证过的参考实现**（Python 单文件）：WS 握手、帧编解码、UDP 发送、ring 重传、量化面板。Kotlin 版照它翻 |
-| `Sources/Resources/wire.js` | JS codec（浏览器/node 共用），交叉验证用 |
+| `spike/wire.js` | JS codec，只给 node 交叉验证用（2026-12-01 核对更正：原写 `Sources/Resources/wire.js`，2026-10-30 网页采集页删除后挪到 `spike/`） |
 | `spike/wire-vectors-swift.txt` | canonical 字节向量（31 条 hex）。**Kotlin codec 必须逐字节对齐** |
-| `Sources/Resources/capture.html` | 完整浏览器采集页（本 demo 是它的裁剪版；交互细节参考） |
+| ~~`Sources/Resources/capture.html`~~ | 完整浏览器采集页（本 demo 是它的裁剪版；交互细节参考）。2026-10-30 已删除（2026-12-01 核对更正），交互细节以 `android/` 现有代码为准 |
 
 ## 2. Demo 范围（裁剪，别贪多）
 
@@ -65,7 +94,7 @@ android/
 
 ### 5.3 输入采集（手感关键，别偷懒）
 - `onTouchEvent`：`ACTION_DOWN`→ink begin（`getToolType`/`getPressure`，手指默认 0.5）；`ACTION_MOVE`→**必须展开历史点**（`getHistoricalX/Y/Pressure(i)` + 当前点，Android 按 batch 投递，不展开等于自降采样率）攒进批缓冲；`ACTION_UP`→flush + ink end。
-- 批缓冲 8ms flush（`Handler.postDelayed`），等价 capture.html 合批。
+- 批缓冲 8ms flush（`Handler.postDelayed`），等价当年 capture.html 的合批（网页已删，见上）。
 - **本地即时回显**：落笔即画（ Path + 压感宽度），用户看到的线是 0ms 的；Mac 屏幕那条才是网络+渲染延迟。这是采集页的既定 UX，demo 必须一致，否则手感评测全歪。
 - 橡皮：模式切换按钮；erase 只有 move/end（无 begin），move 每帧带 page。
 - hover：`onGenericMotionEvent` 的 `ACTION_HOVER_MOVE/EXIT`（手写笔悬停）→ UNREL。
@@ -198,7 +227,7 @@ android/
 
 - `LANServer`：页图响应旁边推 `textLayer`（取 `DocSession.ocrVisibleRuns(page:)`）；
   收 `textAct` → 走 `addHighlight` / `commitNote` 的现成路径。
-- `WireCodec.swift` + `Sources/Resources/wire.js` + 安卓 `WireCodec.kt` 三份编解码同步，
+- `Sources/Server/WireCodec.swift` + `spike/wire.js` + 安卓 `WireCodec.kt` 三份编解码同步（2026-12-01 核对更正：wire.js 路径），
   向量表跟着更新（`PROTOCOL.md` 开头的红线）。
 - web 采集页（`web/`）要不要跟着做划字：**可以先不做**，但 `wire.js` 的编解码得跟上，
   否则它连不上新版 Mac。

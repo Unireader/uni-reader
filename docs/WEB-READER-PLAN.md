@@ -7,6 +7,35 @@
 
 ---
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：服务器 `server/` 自带的网页阅读器（S6）：浏览器配对后看服务器上的工作区与书，读 PDF、显示笔迹 / 高亮 / 文字笔记，能手写、写文字笔记；只在线（§0、§1）。主要设备 = 电脑浏览器 + 安卓平板浏览器，iPad 不专门适配（§0）。
+
+**状态（原样保留）**：W1 已部署 NAS、用户实测能看到 PDF，其余几项待测（§10.2）；W2 代码已写、待用户实测（§10.3）；W3 代码已写、待用户实测（§10.4）；界面改版与读取延迟待用户实测 / 看日志（§10.5）；服务器出图待用户实测（§11、§11.2）。
+
+**代码落点**
+- 前端 `server/web/`：Svelte 5 + Vite + TypeScript + pdfjs-dist 5.4.624（另 markdown-it 14.1.0、katex 0.16.22 排笔记正文）。`src/` 有 `App` / `Reader` / `DocumentList` / `Sidebar` / `Outline` / `Pair`，`src/lib/` 有 `api` / `pdf`（分段 32KB）/ `source`（`PdfSource` 与 `ImageSource` 两种页面来源）/ `viewer` / `align`（扫描页对齐）/ `ink` `inkmath` `pens` `input`（手写）/ `marks` `markstore` `decor`（标记）/ `edits`（提交队列）/ `markdown`；node 测试 `test/*.test.mjs`（`npm test`）。
+- 服务器：`UniServerHTTP/WebFiles.swift`（静态页，不要令牌，编进程序的那份 / `--web-dir`）、`HostedWorkspace+Web.swift`（书目 / 标记 / 写入）、`PageImages.swift`（出图）、`AccessLog.swift`（请求耗时日志，默认开）、构建插件 `Plugins/EmbedWebAssets`；`server/scripts/build-web.sh`（类型检查 + 测试 + 构建）。没有 `web/dist` 也能编，只是程序不带网页（§2）。
+- 接口（都在 `/v1/workspaces/:ws/` 下，要令牌）：`documents`、`documents/:doc/view`、`documents/:doc/marks`、`documents/:doc/notes`、`documents/:doc/edits`、`head`、`pdf/:hash`（`Range`）、`pdf/:hash/info`、`pdf/:hash/page/:n?w=`；完整表以 `server/Sources/UniServerHTTP/ServerApp.swift` 文件头为准（§3、§11）。
+
+**行为与硬规则**
+- 网页写入不另写一套：一批改动当成「基线 = 服务器现状」的一次推送交给 `pushLocked`，所以先归档再删除（红线⑪）、修订号、三方判定与设备推送同一份代码；带 `baseUpdatedAt` 而服务器上已变的行回 `stale` 不写（§3、§10.4）。
+- 只收文字笔记（kind 0）与页内笔迹（kind 2）；笔迹点集一律二进制（`BINARY-INK-PLAN.md`），字段与 Mac 完全一致（§4）。
+- 页面尺寸 / 扫描页对齐变换必须与 Mac 逐页一致（§4，验收 = 三端页尺寸逐页一致）；画法公式对 Mac 代码生成的向量测（`spike/web-ink-vectors.txt`、`ink-blob-vectors.txt`）。
+- 页面来源默认「服务器出图」（MuPDF `mutool` + `cjpeg`，NAS 需装 `mupdf-tools libjpeg-turbo-progs`；没装回 501、网页自动退回 pdf.js），顶栏开关可切，选择记在本浏览器（§11）；扫描页按扫描图宽度封顶，超过 4000 宽的最多画一半，档位 480…3200，缓存 `cache/render/`，默认上限 2GB（§11.1、§11.2）。
+- 其他设备改动靠轮询 `GET head`（每 5 秒）刷新，没有接长轮询 `wait`（§10.3）。
+- 浏览器只在 HTTPS 下用（NAS 上用户自己的 caddy），令牌存 localStorage（§5）。
+
+**已作废 / 已改**：§0 与 §11 前一句「服务器不出页图」已被 §11 取代；§6「Mac 开着工作区只推不拉」已被 `SERVER-MODE-PLAN.md §13.12`（S4）取代，现在 Mac / 安卓开着时也会收到网页写的改动；第一版不做的画板 / 习题 / Markdown 笔记 / 图片笔记等见 §1（网页文件 `Web/<sha256>` 属另一份方案 `WEB-DOC-PLAN.md`，与本网页阅读器无关）。
+
+### 核对发现（待用户确认）
+
+- §3 接口表没列 `pdf/:hash/info`、`pdf/:hash/page/:n`、`documents/:doc/notes`（后面各节有写），以 `ServerApp.swift` 文件头为准。
+- §7 分期表只到 W3；出图（§11）、界面改版（§10.5）没有对应分期行，但代码都在。
+- §10.5 末尾「服务器按 xref 找页面对象、一次打包给 pdf.js」写明没做，现状仍是分段 32KB。
+
+---
+
 ## 0. 已定（2026-10-30 用户）
 
 | 项 | 决定 |
@@ -17,7 +46,7 @@
 | §9 第 1、2、3、5 条 | 用户没另提要求，按方案的默认做法：第一版范围照 §1；网页本身不要令牌；Svelte 5 + Vite + TypeScript + pdf.js；产物编进服务器程序 |
 | §9 第 4 条（主要用什么设备开网页） | **电脑浏览器 + 安卓平板的浏览器**（2026-10-30 用户答）。手写先照顾这两种输入：电脑用鼠标 / 触控板（没有压感），安卓平板用手写笔（指针事件里笔型为 `pen`、带压感），手指只用来滚动和缩放；iPad 不专门适配 |
 
-沿用 `SERVER-MODE-PLAN.md` 已定的：网页只在线；服务器不出页图（网页自己用 pdf.js 渲染）；只有用户一个人用，不做账号。
+沿用 `SERVER-MODE-PLAN.md` 已定的：网页只在线；服务器不出页图（网页自己用 pdf.js 渲染）（2026-12-01 核对更正：后来加了服务器出图，见 §11）；只有用户一个人用，不做账号。
 
 ---
 
@@ -108,7 +137,7 @@ server/
 
 - 网页的改动直接写进服务器，修订号 +1，别的设备下次同步拿到。
 - ⚠️ Mac 开着同一个工作区时**只推不拉**（S2 档），网页写的要等 Mac 关掉再开这个工作区才看得到；
-  开着时也能看到是 S4（「打开状态接收改动」）的事，不在本方案里。安卓模式1 同理。
+  开着时也能看到是 S4（「打开状态接收改动」）的事，不在本方案里。安卓模式1 同理。（2026-12-01 核对更正：S4 已做，Mac / 安卓开着工作区时经长轮询收到网页写的改动，`SERVER-MODE-PLAN.md §13.12`。）
 - 同一条笔记网页与设备几乎同时改：沿用推送的三方判定，网页这边相当于「已经在服务器上的那份」。
 
 ---

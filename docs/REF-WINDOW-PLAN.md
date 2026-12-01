@@ -4,6 +4,23 @@
 > 2026-08-26 首版（对照卡片模型）；**2026-08-30 用户收窄需求后大幅简化**（见 §2），
 > 并按当时代码现状（schema v12 / 多标签页 / 画板模式 / 页图性能重做）重新核对了全部依赖点（见 §10）。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **文首「方案已定，未动代码」已过时**：Mac / 安卓两模式都已落地（2026-08-30 起，多轮修正）；原网页采集页一端 2026-10-30 随网页删除而作废（§5 web、§12 web 两节仅存史料）。「待真机验证」的状态原样保留，实测结论只由用户给出。
+- **需求与边界**（§1~§3）：只读小窗，显示某一本 PDF 的连续页流，用来对照习题与答案。不落库（无 `ref_card` 表，schema 零改动）、不进线格式（`PROTOCOL.md` 零改动）；小窗开没开、摆哪、看哪本是**本端私有记忆**（Mac `UserDefaults`，键含 `refWindowMode`；安卓 `SharedPreferences`）；🔴 小窗只读进度、**绝不写回**阅读进度。首版的「参考卡片 / 图钉 / 页偏移映射」全部砍掉，别捡回来（§2）。
+- **跨文档取图**（§4）：服务端两个 HTTP 端点，不进线格式：`GET /page.png?d=<libDocId>&i=N&w=…`（`d` 缺省 = 当前文档，旧客户端不变）、`GET /docmeta?d=<libDocId>`（页尺寸表 + 初始进度），在 `Sources/Server/LANServer.swift`。选书复用 `library`(0x3B) 工作区文档镜像。
+- **Mac 实现**（§11）：
+  - `Sources/App/RefWindowModel.swift`：状态与文档持有（开 / 关 / 换书 / 回到进度、独立 `PDFDocument`、形态 `RefWindowMode`：覆盖层 `overlay` / 独立窗口 `window`、视口记忆、浮窗几何）。
+  - 覆盖层形态 `Sources/Window/Floating/RefCard.swift`；独立窗口形态 `Sources/Window/RefWindowController.swift`（2026-11-10 起是独立浮动窗口，不再是阅读窗子窗口）；页流 `Sources/Reader/Ref/RefPageStreamView.swift`（AppKit，覆盖层与独立窗口共用，缩放用滚动视图自带放大倍率）。**原 SwiftUI 的 `RefWindowView` / `RefPageStream` / `ContentView.readerColumn` 都已不存在**，§4「macOS」小节与 §11 表里这些名字是 AppKit 重写前的。
+  - 一扇阅读窗一份，按窗口分（不按会话）；`WorkspaceManager.refDocIndex()` 是纯查询，经 `DocSession.libraryRefIndex` 注入；`AppModel.releaseRefRender()` 释放服务 queue 上那份参考文档。
+- **硬规则**（§4、§11）：🔴 参考文档必须是独立 `PDFDocument` 实例且只被一条队列碰（两份：小窗渲染队列一份、`/page.png?d=` 服务 queue 一份）；🔴 两份都要进关窗 / 关工作区的释放链路（否则移动硬盘弹不出）；🔴 id → 路径在主线程解析、随快照注入；🔴 渲染认领 id（`setWanted`）按页流实例分、独立窗口关掉只交自己那份、`windowWillClose` 要分辨程序关还是用户关（§11.3）；换书刻意不 `purge(doc:)`；像素宽用档位（`LANServer.snapPageWidth`，与平板同一张阶梯）。
+- **安卓**（§12）：`android/app/src/main/java/com/xvan/unireader/shared/RefWindow.kt`，两模式共用，复用 `PageCanvasView`（固定翻页模式、不覆写提交钩子）；模式1 第二个 `PdfSource`，模式2 `PageFetcher.fetch(..., docId)`（缓存键带 `docId`）。标题栏拖动判定同 §12.1：按下不抢、超过阈值才接管。
+- **三端通用教训**（§11.1）：滚动几何回报只能驱动渲染，不能当位置真源；位置真源用 `(页, 页内比例)`；浮窗标题栏「按下不抢、超阈值才接管」。逐帧 `scrollTo` 的做法是 SwiftUI 时代的，AppKit 版已改用系统放大倍率。
+- **已作废**：§5 的 web 一栏与 §12 的 web 小节（`web/src/RefWindow.svelte`，`web/` 已删）；§5「macOS」里 `ContentView.readerColumn` 挂载点；§8 分期、§10 与旧代码现状的核对表（立项时的状态）。
+
+### 核对发现（待用户确认）
+- 无冲突项。§11 / §11.1 / §11.2 里 SwiftUI 时代的文件与类型名（`RefWindowView`、`RefPageStream`、`RefPinch`、`commitZoom`）在代码里已找不到，属于历史记录，按 brief 未改原文。
+
 ## 1. 需求
 
 **用户原话（2026-08-26）**：「弹出一个小窗，用于显示某一个 pdf，作为参考，特别是比如习题和答案，

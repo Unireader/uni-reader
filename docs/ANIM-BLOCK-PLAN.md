@@ -4,6 +4,37 @@
 > 拍板：**自绘画布 + DSL**（不用 WebKit 显示 Agent 生成的 HTML）。
 > 2026-11-13 用户确认方案与 §0 三条默认，A1 已写（实现记录见 §7）。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：Markdown 笔记里语言为 `anim` 的围栏块，用「语义级」DSL 描述元素与按步动作，App 画成可逐步播放的演示（上一步 / 播放 / 下一步 / 进度 / 速度）。文字是唯一真源，Obsidian 里只是普通代码块。不用 WebKit、不执行脚本、不写色值（颜色只有语义状态 `normal active done wrong muted new`）（§0~§2、§6）。
+
+**硬规则**
+- 每一步画面 = 初始状态依次执行前面所有动作的结果（纯函数）；动画只是两步之间的插值；播放中高度不变（取所有步里最高的一帧）（§2、§4.3）。
+- 播放到第几步**不写回**块里（§6）。
+- 套件（`kit …`）在**解析前展开**成普通 anim 文字（`AnimKits.expand`），之后的执行 / 布局 / 绘制不变；展开的行记在 kit 那一行上（§9）。
+- 🔴 跨端：解析 / 套件 / 执行改了，要重新生成 `spike/anim-vectors.txt`，让安卓 `AnimVectorsTest` 通过（§11）。
+- 整篇笔记编辑区里 anim 块的静态图只占位不画，内容全由透明底的 `AnimBlockView` 画；气泡 / Agent 面板是完整静态图（§7 实测修正）。
+
+**代码（Mac）**：`Sources/Anim/`（`AnimText` 解析、`AnimReference` 写法全文、`AnimState` 执行、`AnimStructures` 链表 / 树 / 图 / 二维表 / 指针 / 竖式、`AnimLayout(+Structures)`、`AnimPainter`、`AnimBlockView`、`AnimKits.swift` ~ `AnimKits6.swift`）；`Sources/Markdown/AnimBlocks.swift`（`AnimFencedRenderer` + `AnimImageCache`）与 `FencedBlocks.swift`（`NoteFencedRenderer` 按语言分派、`FencedBlockScan`、`FencedBlockOverlay`，与 grapher 块共用）；MCP `get_anim_reference` / `render_anim`（`Sources/MCP/MCPTools+Anim.swift`，`render_anim` 用套件时多给 `expanded`）；skill `skills/unireader-anim-block`。
+
+**元素与套件现状**
+- 元素：`lanes` `seq` `array` `stack` `queue` `var` `text` `row`、`scene` 对比（A1）；`list` `tree` `graph` `pointer` `grid`（A2）；`sheet` 竖式（§10）；`bits` 首部格式图 / `packet` 分组图、树的 `dir=` 与 `layers=` 手动分层（§14）；树动作 `label` / `color` / `splice`（§16）。
+- 套件：停等 / GBN / SR、排序、`crc`、四种遍历、`bfs` / `dfs` / `dijkstra`（§9）；`page` `disk` `cache` 等 408 四门课（§12，`AnimKits2`）；定点数乘除（§13，`AnimKits3`）；`header` `encap` `frag`（§14，`AnimKits4`）；`ipclass` `ipaddr` `supernet` `subnet` `lpm`（§15，`AnimKits5`）；`bst` `avl` `rbt`（§16，`AnimKits6`）。
+
+**各端**
+- Mac：A1~A3、§10~§16 全部已写。
+- 安卓模式1：`shared/anim/`（`AnimText` / `AnimKits` ~ `AnimKits6` / `AnimEngine` / `AnimLayout` / `AnimPainter` / `AnimBlockView`）逐行照抄，`MdNotes.segments` 切出 `Segment.Anim`；测试 `AnimVectorsTest`、`AnimLayoutTest`（§11）。
+- 安卓模式2 / 网页阅读器 / PDF 页面上的演示批注：未做；模式2 不显示笔记正文里的 anim（§11）。
+- Agent 面板：anim 块显示第 0 步静态图（§4.2）。
+
+**测试**：`spike/anim-test.swift`（§16 记 458 项）、`anim-vectors.swift` + `anim-vectors.txt`（§16 记 210 组）、`anim-look.swift`（出图目检）、`anim-compare.anim`（用户认可的三场景样例）。
+
+**未实测（状态保留原样）**：§7 A1、§13、§14、§16.4 都写着「待用户实测」；§0 三条默认（只放笔记里 / 安卓先只显示文字 / 不做 HTML 通道）原写「待用户确认」，其中安卓一条已被 §11 超过。
+
+### 核对发现（待用户确认）
+- §4.1 表和 §4.2 里写的 `AnimBlockOverlay`、`GrapherBlockScan` 已不存在，实际是 `FencedBlockOverlay` / `FencedBlockScan`（§7 的表本来就写了新名字）；已在 §4.1 加更正。
+
+
 ## 0. 已按默认处理、待用户确认的三件事
 
 | 问题 | 默认 | 理由 |
@@ -183,7 +214,7 @@ step 帧 2 超时：回退，2~5 全部重发
 | `Sources/Anim/AnimLayout.swift` | 布局：状态 + 画布宽度 → 每个可见物件的位置大小（文字量宽经注入的测量函数，便于测试） |
 | `Sources/Anim/AnimPainter.swift` | Core Graphics 绘制：`draw(from: 第 k 步布局, to: 第 k+1 步布局, t: 0…1, in: CGContext, dark:)`；物件按身份配对插值，新出现的淡入、消失的淡出 |
 | `Sources/Anim/AnimBlockView.swift` | 实时视图（AppKit）：画布 `NSView` + 步骤说明 + 控制条（系统 `NSButton` / `NSSlider` / `NSPopUpButton`，不自绘）；动画用 `NSView.displayLink` 驱动 |
-| `Sources/Markdown/AnimBlocks.swift` | `AnimFencedRenderer`（静态图 + 缓存）、`AnimBlockOverlay`（编辑区里盖实时视图） |
+| `Sources/Markdown/AnimBlocks.swift` | `AnimFencedRenderer`（静态图 + 缓存）；编辑区里盖实时视图的是公共的 `FencedBlockOverlay`（`FencedBlocks.swift`，见 §4.2、§7）（2026-12-01 核对更正） |
 | `Sources/MCP/MCPTools+Anim.swift` | `get_anim_reference`、`render_anim` |
 
 `Sources/Anim/` 前四个文件只依赖 Foundation / CoreGraphics / CoreText，spike 可以直接编：`swift spike/anim-test.swift`（解析、状态、布局不重叠等）。

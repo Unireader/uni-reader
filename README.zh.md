@@ -139,6 +139,9 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader \
 | `Sources/Server/` | 局域网 WebSocket 服务、二维码配对、UDP 传输 |
 | `Sources/MCP/` | 内置的 MCP 服务 |
 | `Sources/Agent/` | ACP Agent 面板 |
+| `Sources/Search/` | 全工作区搜索索引与语义搜索 |
+| `Sources/Sync/`、`Sources/ServerSync/` | 与独立服务器（`server/`）的同步 |
+| `Sources/Anim/` | 笔记里的分步演示块 |
 | `spike/` | 独立验证脚本（`swift spike/<name>.swift`） |
 
 开发笔记与方案文档都在 `docs/` 目录，入口是根目录的 `AGENTS.md`，其余文档（`docs/REQUIREMENTS.md`、

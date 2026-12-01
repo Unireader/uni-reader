@@ -4,6 +4,18 @@
 > 用户定（2026-09-26，第二轮）：**默认就把 JSON 点清掉，不留兼容副本、不弹确认、不备份**。
 > 第一轮做过「兼容模式 + 手动清理 + 先备份」，用户实测清理后打开很快，随即改成默认，那套代码已删（§10）。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **状态**：已实现（Mac + 安卓模式1，2026-09-26），文首「待用户实测」原样保留。当前 schema 已到 v29，v18 的两列仍是现行契约（`REQUIREMENTS.md` 现状摘要有全版本表）。
+- **数据**（§2）：`note` 与 `board_item` 各有 `points BLOB`（`u8 版本=1` + n × `f32 x/y/z` 小端，n = (长度−1)/12）和 `points_at TEXT`（写 `points` 那一刻这一行的 `updated_at`）。payload（JSON）仍存颜色 / 线宽 / 笔型 / 图层 / `padId` / `page`，其中 `points` 键保留但一律写 `[]`。坐标系不变（页内归一化 / 草稿纸画布坐标 / 分页画板页内坐标）。
+- **读的优先级**（§3，Mac 与安卓逐字同一份）：① `points` 非空且 `points_at == updated_at`（原始字符串相等）→ 用二进制；② payload 里有非空 `points` → 用 JSON；③ 二进制非空 → 用二进制；④ 空笔迹。过期判定靠 `points_at` 与 `updated_at` 不等（旧版 App 只改 payload 点并刷新 `updated_at`）。
+- **写**（§4）：每次写笔迹 = 写 `points` + `points_at = updated_at`，并把 payload 里的 `points` 摘成 `[]`；摘除集中在存储层一处（Mac `LibraryStore.inkPayloadForWrite`，安卓同名），上层仍产出带点的完整 JSON（剪贴板 `InkClipboard` 要带点）。
+- **打开工作区时后台整理**（§5）：Mac `WorkspaceManager.startInkPointsCompaction` → `LibraryStore.compactInkPoints`（按 id 翻页、每批一个事务、可重入，`updated_at` 不动）；安卓 `compactInkPointsStep`（一批一个 `StoreQueue` 任务，落笔可插队）。⚠️ 整理后没更新的旧版 App 打开该工作区笔迹为空（用户已知并接受）。
+- **代码落点**：Mac 编解码 `Sources/Store/InkPointsBlob.swift`；`Sources/Store/InkPayloadFast.swift`（快速解析 + `stripPoints`，点类型 `SIMD3<Float>` = `InkPoint`）；读取分流 `InkStrokePayload.read`（`Sources/App/InkModel.swift`）；笔迹 / 画板行的窄读法在 `LibraryStore.inkRows`。安卓 `android/app/src/main/java/com/xvan/unireader/local/store/InkPointsBlob.kt`、`InkPayload.readStroke(blob, blobValid)`；安卓不用 SQL 的 `json_*`（API 26 不保证有 JSON1）。
+- **离线镜像 / 回收站**（§6）：新两列不进指纹；整理改了 payload（摘点），两边各自整理后字节相同，三方合并不冲突；回收站快照 `SELECT *` 带新列。
+- **作废 / 别加回来**（§10）：第一轮的兼容模式（`meta.ink_points_compat`）、手动清理入口、清理前强制备份，用户已否决并删除。
+- **验证**：`spike/ink-blob-test.swift`（37 项）、跨端向量 `spike/ink-blob-vectors.txt`（安卓 `InkPointsBlobTest` 读同一份）。与 `INK-PAGING-PLAN.md` 的关系：那边「不做二进制 payload」的约束已被本方案取代。
+
 ## 1. 为什么
 
 安卓模式1 打开一篇 1640 条 / 16.8 万点的画板，光解析笔迹 payload 就 1.1s（已经是手写扫描点集的快路径；剩下的时间几乎全在

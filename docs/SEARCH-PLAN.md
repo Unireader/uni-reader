@@ -1,7 +1,30 @@
 # 全工作区搜索（MCP `search`）+ 语义搜索
 
 > 2026-11-12 用户：「把搜索这块整体都强化下。适当的话还可以做一下 vector 支持。」
-> 本轮只做 Agent 用的 MCP 工具与设置页一节；App 里没有加搜索界面（⌘F 仍是单篇、⌘P 仍只搜标题）。
+> 本轮只做 Agent 用的 MCP 工具与设置页一节；App 里没有加搜索界面（⌘F 仍是单篇、⌘P 仍只搜标题）。（2026-12-01 核对：⌘P 后来加了单道题与目录项的搜索，见 `QUICK-OPEN-PLAN.md §6`；仍不搜 PDF 正文。）
+
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：Agent 用的全工作区搜索（MCP `search`）+ 可选的语义搜索。索引是**派生数据**，单独放 `~/Library/Application Support/UniReader/SearchIndex/<workspace_id>.sqlite`，🔴 不进 `library.sqlite`、不同步（唯一例外：本机算的块向量按正文哈希另传服务器给安卓，见 `SEMANTIC-SYNC-PLAN.md`）（§3）。
+
+**索引内容**（`Sources/Search/SearchSources.swift`，每个来源一个键 + 指纹，指纹变了才重建）：`pdf:<文档 id>`（OCR 优先、少于 8 字的页用 PDF 自带文字）、`ann:<文档 id>`、`md:<note key>`、`ex:all`、`ctx:all`、`mem:all`（Agent 记忆）、`conv:<id>`（每段对话一个来源）；块 ≤ 约 500 字；画板不进索引（§2）。
+
+**表与版本**：`source`、`chunk`、`chunk_fts`（FTS5 trigram）、`vec`、`meta`，另有知识关联用的 `edge` 表；`SearchIndex.schemaVersion` 现为 `"4"`（改了切块 / 归一化规则就加一，旧库整个丢掉重建）；`chunk.id` 必须 AUTOINCREMENT（向量按 id 挂）（§3；`KNOWLEDGE-LINKS-PLAN.md §4`）。
+
+**关键词**：归一化（兼容分解、小写、去全部空白）与查询同一套；≥3 字走 FTS5，1~2 字退回 `LIKE`；所有词都要出现，没有就退回「任一词」（`relaxed`）；打分 tf-idf + 标题加权；摘要前后各 60 字、命中词用 `[ ]` 括起来（§4）。每次 `search` 先 `refresh`，最多等 `wait` 秒（默认 20），没建完先用已有结果（`index.complete=false`）（§4.1）。
+
+**语义**（`Embedding.swift` / `LocalEmbedding.swift` / `SemanticSearchSettings.swift`）：默认关；开了一律「关键词 + 语义」倒数排名融合（k=60，关键词 `relaxed` 时降权 0.5）；本机模型 = 下载的 Qwen3-Embedding-0.6B bf16（钉提交 `97b0c614`，放 `~/Library/Application Support/UniReader/Models/`，MLX，🔴 加载前必须设 `Memory.cacheLimit = 512 MB`）；另可选 OpenAI 兼容接口（密钥在钥匙串 `searchEmbeddingKey`，PDF 与笔记文字会发给该服务）。向量 Int8 量化存 `vec`；来源整批重建时正文没变的块留着原向量；系统 `NLContextualEmbedding` 已去掉（§5）。
+
+**MCP `search`**（`Sources/MCP/MCPTools+Search.swift`）：`query` / `kinds` / `document_ids` / `note_source` / `note_folder` / `mode`（auto / keyword / semantic / hybrid）/ `limit` / `wait` / `workspace`；结果带 `link` 与各自身份字段（§6）。`search_text` 不变（单篇、给框）。
+
+**设置**（设置 › Agent › 搜索）：语义开关、模型、搜索索引一行、「查看索引内容…」窗口（`Sources/Window/SearchIndexWindow.swift`）、闲置卸载等（§7）。
+
+**各端**：Mac 全部。安卓模式1 现在有 `local/search/`（`WorkspaceSearch` / `SearchText` / `Semantic*` / `QueryEmbedder` / `EmbedNative` / `EmbedModel`）与 Agent 的 `search` 工具；安卓语义搜索只算查询向量（llama.cpp + Q8_0 GGUF，只认 `vec.model = local|Qwen3-Embedding-0.6B@97b0c614`），块向量由 Mac 算好经服务器同步（§5.5；`SEMANTIC-SYNC-PLAN.md`，线格式 `PROTOCOL.md §9.7`，🔴 改 `SearchText` 切块要两端一起改）。服务器 / 网页不做。
+
+**测试**：`spike/search-test.swift`、`semantic-eval.swift`、`spike/embed-bench/`、`text-search-test.swift`。§8 实测清单 141~145 状态保留原样（没对着运行中的 App 跑过）。
+
+**没做**：App 里的全局搜索界面（⌘P 已搜标题、目录项与单道题，见 `QUICK-OPEN-PLAN.md §6`，但不搜 PDF 正文）、`search_text` 的 OCR 路仍按行比对（§9）。
+
 
 ## 1. 现状与问题（做之前）
 
@@ -39,7 +62,7 @@
 - 表：`source(key, stamp, title)`、`chunk(id AUTOINCREMENT, source, kind, owner, sub, page, line, title, heading, body, norm, title_norm)`、
   `chunk_fts`（FTS5 外部内容表，`tokenize='trigram'`，两个触发器同步）、`vec(chunk_id, model, v)`、`meta(schema)`。
   `chunk.id` 用 AUTOINCREMENT：向量按 id 挂，id 被复用就会挂到别的块上。
-- 表结构版本 `SearchIndex.schemaVersion`（现为 3）：改了切块 / 归一化规则就加一，旧库整个丢掉重建。
+- 表结构版本 `SearchIndex.schemaVersion`（现为 4，2026-12-01 核对更正；加了知识关联用的 `edge` 表）：改了切块 / 归一化规则就加一，旧库整个丢掉重建。
 
 ## 4. 关键词查法（`SearchIndex.keyword` + `SearchText`）
 
@@ -140,7 +163,7 @@
 ### 5.5 安卓语义搜索：只算查询向量（2026-11-16 定方向 + Mac 上实测一致性）
 
 **分工（用户定）**：安卓**不计算、不更新**工作区的块向量，只在搜索时把查询变成向量；块向量由 Mac 算好，
-**补上服务器同步**送到安卓（现在 §3 的索引不进 `library.sqlite`、不同步，这一条要为向量改；同步怎么做待写方案，见 `SERVER-MODE-PLAN.md`）。
+**补上服务器同步**送到安卓（现在 §3 的索引不进 `library.sqlite`、不同步，这一条要为向量改；同步怎么做待写方案，见 `SERVER-MODE-PLAN.md`）。（2026-12-01 核对：方案已写成 `SEMANTIC-SYNC-PLAN.md`，线格式在 `PROTOCOL.md §9.7`，安卓模式1 的 `local/search/` 已落地。）
 
 **设备**：小米 Pad 6（骁龙 870：1×A77 3.19G + 3×A77 2.42G + 4×A55；16 GB；Adreno 650；Android 14）。
 CPU 有 int8 点积指令、没有 bf16 / i8mm → 用 GGUF 的 Q8_0 或 f16，不能直接用 bf16；
@@ -214,4 +237,4 @@ EmbedBench 新增 `--export-queries` / `--compare`；llama.cpp build 12359 `b1b7
 
 - App 里的全局搜索界面（⌘⇧F 之类）：索引已经有了，界面没做，用户要再排。
 - `search_text` 的 OCR 那路仍按行比对：跨行的短语在单篇里给不出框（全库 `search` 能找到那一页，Agent 再用短一点的词取框）。
-- 安卓 / 服务器 / 网页都不做（索引不是契约，各端要的话各建各的）。
+- ~~安卓 / 服务器 / 网页都不做（索引不是契约，各端要的话各建各的）。~~（2026-12-01 核对更正：安卓模式1 已有自己的 `local/search/` 与语义搜索，见 §5.5 与 `SEMANTIC-SYNC-PLAN.md`；服务器、网页仍不做。）

@@ -1,10 +1,28 @@
 # 原生窗口标签方案（NATIVE-TABS-PLAN）
 
-> 2026-11-28 立，取代 `MAC-TABS-PLAN.md` 的「自建底部标签栏」（那份留作历史，§1 的「一个标签 = 从前的一个窗口」原则仍然成立）。
+> 2026-11-28 立，取代 `archive/MAC-TABS-PLAN.md` 的「自建底部标签栏」（那份留作历史，§1 的「一个标签 = 从前的一个窗口」原则仍然成立）。
 > 用户原话：「我确实觉得需要原生的那个 tab 了」「把原来底部的 tab，改成 window，每一个都是这样就好」。
 > 依据：`spike/native-tabs` 分支上的实验包（同工作区阅读窗口 `tabbingMode = .preferred` + 同一个 `tabbingIdentifier`，
 > 「在新窗口打开」改为 `addTabbedWindow`），用户实测认可观感与手感。
 > 背景：macOS 没有可单独使用的系统标签栏控件（Tahoe SDK 头文件核过），系统标签只有 NSWindow 窗口标签这一种 = 一个标签一扇窗口。
+
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **形态**（§1）：一个标签 = 一扇 `ReaderWindowController` 窗口，窗口里只装一个 `DocTabModel`；标签栏由系统画。同一工作区的窗口共用 `tabbingIdentifier = "UniReader.reader.<工作区路径>"`（`ReaderWindowController.swift`）。底部自建标签栏（`TabBarNSView` 等）已整体删除。参考窗、Markdown 独立笔记窗是 `.disallowed`，不进标签组（§6）。
+- **`TabsModel` 只装一个标签**（§10.3、§10.5）：`let tab: DocTabModel`（`Sources/App/TabsModel.swift`）；`activate(id)` 换成 `bringToFront()`；全项目 `tabs.active` 改 `tabs.tab`。§2 写的「新增应用级 `TabGroupRouter`」**没有照做**，实际是 `TabsModel.place(existing:load:)` 一处收口（`open` / `openMarkdown` / `openBoard` / `openSchedule` / `openWebDoc` / `openShared` 走它）（§9.1）。
+- **一个工作区的全部标签 = `workspace.readers`**（§10.3、§10.5）：`Sources/Window/WorkspaceWindows.swift`。窗口建好就 `register`（先于建界面）、结清时 `unregister`；`front` 在 `windowDidBecomeKey` → `cameToFront` 里更新；`preferred`（front，关了就取屏幕上最靠前的）是「挑一扇来显示」的唯一规则（`showDocument` / MCP / 链接 / 习题 / 日程共用）；`$documents` / `$boards` 只在这里订阅一次再分发。「返回」历史（⌘[ ⌘]）跨标签、并在这里（`TabNavGroup` 已删）。
+- **切标签只走一条路**（§10.3）：`Sources/Window/ReaderTabGroups.swift` 用 KVO 观察每个标签组的 `selectedWindow` / `windows`，「旧 → 新」时调 `新.tabWillShow(after: 旧)`（`ReaderWindowController.swift`）：建界面（后台标签懒建，`realizeChrome`）→ 侧栏 / 阅读窗格 / Inspector `prepareToShow`（Agent `catchUp`）→ `adoptChrome(旧的快照)`。判断「前台标签」只用 `NSWindow.isSelectedTab`（`ReaderTabGroups.swift`）/ `ReaderWindowController.isFrontTab`。`ReaderNSWindow` 只留 `order` 一处兜底建界面。
+- **窗口级状态**（§3）：侧栏 / Inspector 的开合、宽度、当前页在组内同步（切标签时从上一个标签抄）；Agent 对话按工作区记（`AgentPanelModel.chats(in:)` 等收 `WorkspaceManager`）；输入框草稿放 `AgentChat`；Agent 滚动位置是视图状态，随切标签从旧标签抄（快照里的 `agentScroll`）。
+- **打开集的保存 / 恢复**（§4、§9.1）：`UserDefaults` 键 `tabs:<工作区路径>`（v2）；`persist()` 按系统标签组顺序收整个工作区；退出时先每个工作区存一次再置 `AppDelegate.isTerminating`（之后不写）；恢复时上次停的那项装进第一扇，左边的 `addTabbedWindow(.below)`、右边的 `.above`；其余后台标签懒建界面。
+- **菜单走响应者链**（§10.3、§10.5）：`MainMenu.send` 的 `target = nil`，动作在 `ReaderWindowController` 上（`validateMenuItem` 管可用 / 勾选）。⌘W = 关标签（`performClose:`），⇧⌘W = `closeTabGroup:` 关整组；⌘N / ⌘T / 标签栏「+」同一个动作 `newTab`（空标签里弹 ⌘P 快速打开）。侧栏 / Inspector 开合用窗口上的 `toggleSidebarPane:` / `toggleInspectorPane:`，🔴 不能用分栏控制器的 `toggleSidebar:`（焦点在窗口本身时它不在响应者链上、菜单会变灰）。
+- **硬规则**：① 🔴 装进组里另一扇窗口之后，调用方必须对「装着它的那扇」操作（`AppDelegate.controller(owning:)`）（§9.1）；② 🔴 退出时不能边关边存；③ 🔴 后台标签窗口要懒建内容（§4）；④ 「移到新窗口」「合并所有窗口」「显示所有标签页」用系统公开动作放进菜单，系统会不会再补一份重复项要在真菜单里看（§10.5）。
+- **验收状态**（照原文，未改）：§10.5.1 记 2026-11-29 用户初步实测「感觉不错」，第 2 条（关最前面的标签）、第 5 条（菜单无重复、⇧⌘W 关整组）已确认，其余几条还没逐条确认。§9.1 / §9.2 两批用户实测通过；§9.6 标「待实测」。
+- **已作废**：§7 分批与 §8 风险是立项时的计划；§10.1 的「补丁式写法」表是 §10 重构前的状况，现已收掉（`makeKey` 重写、`chromeSource`、`closedChrome`、`TabNavGroup`、`tabPeers`、37 个菜单通知名都已删）。
+- **探针**：`spike/native-tabs-probe.swift`（切 / 关 / 移 / 合并的事件次序，结论可靠）、`spike/native-tabs-menu-probe.swift`（离屏模拟菜单弹出不可靠）。
+
+### 核对发现（待用户确认）
+- §2 的 `TabGroupRouter` 在代码里不存在（实际是 `TabsModel.place`）；§2 / §7 是立项方案，没有按字面改，以本节为准。
+- §9.6 的 `AgentChat.scrollSpot` 已按 §10.3 撤回，代码里已无此名，符合 §10.5。
 
 ---
 
@@ -18,7 +36,7 @@
 
 ## 2. 核心做法：TabsModel 退化为「单标签」，开新标签改为开新窗口
 
-现有跨模块记账全按 `DocSession.id` 走（`MAC-TABS-PLAN.md §1` 那张表），一个标签一扇窗口后**这些一行不用改**，平板协议、MCP 对外接口不改。
+现有跨模块记账全按 `DocSession.id` 走（`archive/MAC-TABS-PLAN.md §1` 那张表），一个标签一扇窗口后**这些一行不用改**，平板协议、MCP 对外接口不改。
 
 改的是「在哪儿开」这一层：
 
@@ -86,7 +104,7 @@
 2. **恢复 / 保存 + 后台窗口懒建内容 + 退出守卫**。
 3. **组内同步**：侧栏、Inspector、Agent 对话改按工作区、跨标签历史。
 4. **删除底部标签栏**及其设置、让出的底部距离；菜单入口迁移（§5）。
-5. 文档：`AGENTS.md` 文档地图、`docs/agents/STRUCTURE.md`、`MAC-TABS-PLAN.md` 头部标注被本方案取代；`docs/TODO.md` / `HISTORY.md`。
+5. 文档：`AGENTS.md` 文档地图、`docs/agents/STRUCTURE.md`、`archive/MAC-TABS-PLAN.md` 头部标注被本方案取代；`docs/TODO.md` / `HISTORY.md`。
 
 每批编译 + 交用户实测后再进下一批。
 
@@ -155,7 +173,7 @@
 ### 9.4 第 5 批（2026-11-28）：文档
 
 `AGENTS.md` 文档地图加本方案；`docs/agents/STRUCTURE.md` 加「标签 = 系统窗口标签」一条、改窗格 / 返回历史两条；
-`MAC-TABS-PLAN.md` 头部标注被取代；`HISTORY.md` 归档。
+`archive/MAC-TABS-PLAN.md` 头部标注被取代；`HISTORY.md` 归档。
 
 ### 9.5 新开标签慢（2026-11-28）
 

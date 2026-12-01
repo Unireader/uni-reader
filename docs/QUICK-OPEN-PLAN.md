@@ -2,6 +2,29 @@
 
 > 状态：**2026-10-31 定方案并落地（Mac）**，待用户实测（§5）。2026-11-28 加模糊搜索 + 单道题 + 目录项（§6），待实测（§6.5）。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：⌘P 快速打开——当前窗口上方居中的玻璃面板（像 Xcode 的 Open Quickly / Spotlight），搜当前工作区的 PDF、Markdown 笔记、画板、习题各组，回车 = 侧栏单击那一行；2026-11-28 起还搜单道题与目录项，并且「新建标签」也弹它（§1、§6、§7）。
+
+**交互**：⌘P（文件 ›「快速打开…」，设置 › 快捷键可改，`ShortcutAction.quickOpen`）弹出 / 再按收起；↑↓（⌃P / ⌃N）选、回车打开、单击也行；没输入时按「上次打开」列，习题各组在后；最多 60 条、一屏 8 行（§1）。⌘N / ⌘T / 标签栏「+」不再弹只列 PDF 的选文档弹窗，改调 `show(for:)`（已开着就换到那扇）；⌘P 仍是 `toggle`（§7）。
+
+**外观（红线 3、4）**：无边框 `NSPanel`，阅读窗的子窗口，内容是系统玻璃 `NSGlassEffectView`（圆角 22），宽 640（最窄 360），顶边约窗口顶往下六分之一；字一律 `labelColor`，层级靠字号（§2）。
+
+**匹配**（`Sources/App/QuickOpenMatch.swift`，只依赖 Foundation）：输入按空白拆段、每段都要中；一段先整段找，不中再在「字 ↔ 数字」交界拆块、每块都要中（「基础2.7」→「基础」「2.7」）；数字块认数字边界（「2.7」不中「12.7」「2.71」「1.2.7」）；分档 名字开头 100 > 含 80~60 > 拼音 > 第二行 50 > 长内容 40 > 模糊 30 起（含数字的段、单道题不做模糊）；拼音只算书 / 笔记 / 画板 / 习题组名字（§6.1）。`@` 候选仍用 `AgentMentionMatch.rank`，⌘P 不再用（§1 的旧说法已被 §6.1 取代）。
+
+**条目**：`Sources/App/QuickOpenItem.swift`（`QuickOpenItem.all(in:)`）；输入后才出现的两类——单道题（名字 = 小节 + 题号 + 题干开头，题号纯数字时接在最深一级带序号的章节后做别名；打开 = `AppDelegate.showExercises(.document(书), at:)`）、目录项（`Sources/Window/QuickOpen/QuickOpenTOCCache.swift`：开着的用会话 `toc`，没开有自建目录用自建，否则 PDF 自带，后台解析、按路径 + 修改时间缓存到退出）。不搜 PDF 正文（那是 MCP `search` 的事）（§6.2）。
+
+**代码落点**：`Sources/Window/QuickOpen/QuickOpenController.swift`（单例；`toggle(for:)` / `show(for:)` / `close()`；⌘P 在面板自己的 `performKeyEquivalent` 里截下收起）、`Sources/App/Shortcuts.swift`、`Sources/Window/MainMenu.swift`（菜单项「Quick Open…」→ 响应者链动作 `ReaderWindowController.showQuickOpen`）；图标 `ExerciseScope.symbolName`（§3）。
+
+**各端**：只有 Mac。
+
+### 核对发现（待用户确认）
+- §3 表里写的通知 `.quickOpenRequested` 与 `ReaderWindowController.observeMenuCommands` 路径已不在代码里，现在是菜单走响应者链（`showQuickOpen`，同 `NATIVE-TABS-PLAN.md §10`）；已在 §3 加更正。
+
+
+**测试**：`spike/quick-open-match-test.swift`（§6.3 记 37 项）、`spike/agent-mention-test.swift`。§5（58~62）与 §6.5（63~67）实测清单状态保留原样（没在真 App 里跑过）。
+
+
 用户原话：「加一个 cmd p 打开快捷入口就像 spotlight 那样」。
 
 两条拍板（用户 2026-10-31 选的）：
@@ -36,7 +59,7 @@
 |---|---|
 | 条目 | `App/QuickOpenItem.swift`（`QuickOpenItem.all(in:)` 列条目、`rank` 排序） |
 | 面板 | `Window/QuickOpen/QuickOpenController.swift`（单例；`toggle(for:)` / `close()`；⌘P 在面板自己的 `performKeyEquivalent` 里截下收起——菜单发的通知只有 key 阅读窗认领，面板是 key 时没人接） |
-| 入口 | `App/Shortcuts.swift`（`ShortcutAction.quickOpen`，默认 ⌘P）、`Window/MainMenu.swift`（文件 ›「快速打开…」）、`.quickOpenRequested`（`UniReaderApp.swift`）、`ReaderWindowController.observeMenuCommands` |
+| 入口 | `App/Shortcuts.swift`（`ShortcutAction.quickOpen`，默认 ⌘P）、`Window/MainMenu.swift`（文件 ›「快速打开…」）、~~`.quickOpenRequested`（`UniReaderApp.swift`）、`ReaderWindowController.observeMenuCommands`~~（2026-12-01 核对更正：现为菜单项走响应者链，动作 `ReaderWindowController.showQuickOpen`） |
 | 排序 | `Agent/AgentMention.swift`（`AgentMentionMatch.rank` 加了泛型版，`@` 那一版调它） |
 | 图标 | `App/Exercise.swift`（`ExerciseScope.symbolName`，侧栏也改用它） |
 

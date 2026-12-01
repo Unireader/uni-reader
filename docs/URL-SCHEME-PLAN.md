@@ -5,6 +5,30 @@
 > `list_annotations` 等工具，配一份 skill 让 Agent 把笔记写进 Obsidian，见 `skills/unireader-obsidian-export/`），
 > **优先做「从 Obsidian 回跳到 UniReader」**——这就是本文件。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：`unireader://open?…` 是能贴进任何 Markdown / 终端的链接，点了把 UniReader 打开到「某工作区 › 某篇 › 某页（或某条笔记）」。MCP 返回的每篇文档、每条批注、每个阅读位置自带现成的 `link`。2026-09-14 已落地并由用户实测通过（§6 留作回归清单）。
+
+**契约**（改这里先改 `Sources/App/DeepLink.swift`，纯 Foundation）：只有一个 host `open`，参数都可省——`ws`（工作区 `.unrd` 绝对路径，也认 `file://` 与 `~/`）、`wsid`、`doc`、`hash`（`doc` 找不到时兜底）、`page`（1 起，越界钳到末页）、`frac`（0…1）、`note`（笔记 id，文字 / 高亮 / 图片 / 书签；文字与图片笔记会展开气泡）、`md`（Markdown 笔记，UUID 或 `源:相对路径`，与 `doc` 互斥且优先）、`ex`（习题 id，优先级在 `md` 之后、`doc` 之前）；不认识的参数一律忽略（§1）。代码里 `parse` 认的正是这几个（`ws wsid doc md ex hash page frac note`）。
+
+**解析顺序**（`Sources/App/DeepLinkRouter.swift` 的 `route`，每步可省、省了往下兜底）：工作区（`ws` 开着 → `wsid` → 最近列表 / 离线副本 → 哪个开着的工作区有这篇）→ 窗口（没窗口就新开一扇并**恢复上次的标签**）→ 文档（`doc` → `hash`，给了却找不到 = 报错、不静默落到别的文档）→ 位置（`note` > `page`+`frac`）→ 展开（`DocSession.revealNoteID`）（§1.1）。
+
+**硬规则**
+- 🔴 「让某篇显示出来」只有 `AppDelegate.showDocument` 一份（Markdown 笔记 / 画板 / 网页是同规矩的 `showMarkdown` / `showBoard` / `showWebDoc`，在 `Sources/UniReaderApp.swift`）；MCP 与链接共用，别在两边各写「找标签 / 挑窗口」（§2.1）。
+- 路由阶段只查不 `acquire`；开窗那一步才 `acquire`（§2.1）。
+- 生成时严格编码：只放行 `A-Z a-z 0-9 - . _ ~`，其余全部 `%XX`，免得 Obsidian 的 `[text](url)` 被括号 / 空格 / `#` 截断（§3）。
+- 不做 App 内导出（由 Agent 按 `skills/unireader-obsidian-export/SKILL.md` 做）；不加第二个 host；链接不带 `hash`（MCP 生成的 `link` 只有 `ws` + `wsid` + `doc` [+ `page` / `frac` / `note`]）（§5）。
+
+**落点**：`Sources/Info.plist`（`CFBundleURLTypes`，scheme `unireader`）、`UniReaderApp.swift`（`application(_:open:)` 按 scheme 分流，冷启动缓冲 `pendingDeepLinkURL`，优先级低于 `.unrd` 双击）、`MCPFacade.link(…)`、`DocSession.revealNoteID`；测试 `spike/deep-link-test.swift`（§2）。
+
+**扩展**：笔记里的 `[[书名#page=N]]` 等链接另有 `WorkspaceManager.linkTarget` + `DeepLinkRouter.open(_ target:in:)` 入口，见 `KNOWLEDGE-LINKS-PLAN.md §6`。
+
+### 核对发现（待用户确认）
+- §2 表里 `Sources/Views/PageStreamView.swift`（`revealNote(_:)`）是 SwiftUI 时代的路径，现已不存在；`revealNote` 现在在 `Sources/Reader/ReaderView*.swift` 一带。已在 §2 加更正。
+- §1 参数表 `md` 一行引用的「`MARKDOWN-NOTES-PLAN.md §4.4`」，Markdown 方案里实际是 §4.2；已在 §1 更正。
+- 链接目前没有画板 / 网页 / 日程的参数（`showBoard` / `showWebDoc` 只供 MCP 与内部用）；是否要加，由用户定。
+
+
 ---
 
 ## 0. 一句话定义
@@ -29,7 +53,7 @@
 | `page` | 页码，**1 起** | 与 MCP 同口径（换算只在 `PageNo`）；越界钳到末页，不报错 |
 | `frac` | 页内位置 0（页顶）… 1（页底） | 默认 0；越界钳到 0…1 |
 | `note` | 笔记 id | 文字笔记 / 高亮 / 图片笔记 / 书签任一（`note.id`，UUID）。跳到它所在处；文字/图片笔记还会**展开气泡**。给了它，`page`/`frac` 只在找不到这条笔记时兜底 |
-| `md` | Markdown 笔记 id（`md_doc.id`） | 与 `doc` 互斥且优先（`MARKDOWN-NOTES-PLAN.md §4.4`） |
+| `md` | Markdown 笔记 id（`md_doc.id`） | 与 `doc` 互斥且优先（`MARKDOWN-NOTES-PLAN.md §4.2`，2026-12-01 核对更正） |
 | `ex` | 习题 id（`exercise.id`，2026-11-12） | 打开题目所在那本书的练习页、停在这道题上（同 MCP `open_exercises` 只给 `exercise_id`，`EXERCISE-PLAN.md §27`）。优先级在 `md` 之后、`doc` 之前；`ws`/`wsid` 都没给时按它找开着的工作区；找不到 → 报错 |
 
 不认识的参数一律忽略（以后加参数，老版本 App 照样能开）。`unireader://open` 光杆 = 只把 App 叫到前台。
@@ -67,7 +91,7 @@ unireader://open?ws=%2FUsers%2Fxvan%2FDocuments%2F%E8%AF%BB%E4%B9%A6.unrd&doc=6F
 | `Sources/MCP/MCPFacade.swift` | `openDocument` 的「已在显示 → 切过去；有窗 → 开标签；没窗 → 新开」改调 `AppDelegate.showDocument`（**与链接共用一份**，`window_id` 分支保留）；新增 `link(…)`；`documentDTO` / `list_annotations` 每条 / `get_current_view` / `open_document` / `goto` 结果都带 `link`；`get_state.app.deep_link` = 格式说明 |
 | `Sources/MCP/MCPTools*.swift` | 对应的 outputSchema 与工具描述 |
 | `Sources/App/DocSession.swift` | `@Published var revealNoteID: UUID?`（一次性请求，取走即清） |
-| `Sources/Views/PageStreamView.swift` | `revealNote(_:)`；`onChange` 挂在 `canvasRoutes` 层（`surfaceBody` 那条链再加一个就超类型检查器时限，2026-09-14 实测又踩一次）；首帧 `setup()` 末尾补取（视图建在请求之后的情形） |
+| ~~`Sources/Views/PageStreamView.swift`~~（2026-12-01 核对更正：现为 `Sources/Reader/ReaderView.swift`，由 `ReaderView+Follow` 等取 `DocSession.revealNoteID`） | `revealNote(_:)`；`onChange` 挂在 `canvasRoutes` 层（`surfaceBody` 那条链再加一个就超类型检查器时限，2026-09-14 实测又踩一次）；首帧 `setup()` 末尾补取（视图建在请求之后的情形） |
 | `Sources/*.lproj/Localizable.strings` | 弹框文案 11 条（中 / 英） |
 | `spike/deep-link-test.swift` | 解析 / 生成 34 项，全绿 |
 

@@ -5,6 +5,34 @@
 > 同日拍板四条：**关系只从文字里认**（不加关系表）、先做「关联」面板（关系图以后再说）、**一个工作区 = 一个学科**、笔记里加 `[[书名#page=12]]` 写法。
 > 之前讨论过 SurrealDB 当可选后端，否决（工作区库是三端契约、Swift 端无法嵌入、强项我们已有），见当日对话。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：笔记、书、书页、批注互相引用，**关系只从正文里的链接认、不另存关系表**（不改数据库结构，平板 / 服务器 / 离线镜像不受影响）；一个工作区 = 一门学科（§1）。
+
+**能认的写法**：`[[笔记名]]` / `[[笔记名#标题]]` / `![[笔记名]]`、`[[书名]]`、`[[书名#page=12]]`（也认 `#p=12`、`书名.pdf#page=12&…`、`|别名`）、`unireader://open?…&doc=…[&page=…][&note=…]`、`&md=…`（§1、§2）。习题、画板不进关联（§1、§9）。
+
+**硬规则**
+- 🔴 App 从不往正文里自动加链接（红线 9）；加关系 = 用户写、或用户让 Agent 用 `edit_markdown` 写（§1）。
+- 解析次序：带 `#page=` 的先当书找、找不到再当笔记；不带的**先当笔记**（同名笔记优先，老链接不变）、再当书、再查别名表（§2；`NoteIndex.target(for:)`，类型 `LinkTarget` 在 `Sources/App/KnowledgeLinks.swift`）。
+- 别名表存「链接目标」，`[[书名#page=3|第三页]]` 的别名指到那一页（§2）。
+- 书页链接在笔记编辑区只显示 `p.152`、悬停「书名 · 第 N 页」，只改显示不改正文；断链仍显示原文（末节；引擎 fork 的 `WikiLinkResolution.displayText` / `toolTip`，`WorkspaceWikiIndex.resolve` 给）。
+- 🔴 `isWikiLinkActive` 要给能写的绑定（`NoteLinkCompleter.wikiActive`），否则方向键 / 回车 / Esc 到不了候选列表（§3）。
+
+**输入 `[[` 的选择框**（`Sources/Window/Markdown/NoteLinkCompleter.swift`）：整页笔记、笔记小窗、批注编辑框、图片笔记说明框都接了；候选三层：名字对得上的（笔记 / 书 / 正在看的那一页排最前）、按正文搜出的（≥2 字，停手 0.15 秒，走 `SEARCH-PLAN.md` 索引：书页 / 批注 / 笔记段落）、书名带 `[ ] |` 的改写成 `[书名](unireader://…)`（§3）。
+
+**存与读**：链接原样记在搜索索引库的 `edge` 表（`Sources/Search/SearchIndex.swift`，表结构版本现为 4），读时才按此刻笔记清单与书单解析；`KnowledgeGraph.load`（`Sources/Search/KnowledgeGraph.swift`）只对笔记 / 批注对账（`refreshLinks`），与全量建索引各跑各的；笔记 / 批注一写进索引就发 `.searchIndexLinksChanged`（§4）。
+
+**界面**：Inspector「关联」页（PDF 标签四组、Markdown 标签两组），点链接走统一入口 `WorkspaceManager.linkTarget` + `DeepLinkRouter.open`（§5、§6）。
+
+**MCP**：新工具 `links`（`Sources/MCP/MCPTools+Links.swift`）；`markdown_links` 不再把 `[[书名#page=N]]` 报成断链（§7）。
+
+**各端**：Mac 全部；安卓 / 网页未提及，不做（`edge` 表是派生数据）。
+
+**测试**：`spike/knowledge-links-test.swift`、`search-test.swift`、`note-link-complete-test.swift`。§8 实测清单 146~151 状态保留原样（「没对着运行中的 App 跑过」）。
+
+**没做**：整体关系图、习题 / 画板进关联、`[[笔记#标题]]` 的反向链接按整篇算（§9）。
+
+
 ## 1. 关系从哪来（不另存）
 
 | 写在哪 | 写法 | 指到 |

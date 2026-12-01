@@ -283,7 +283,7 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
 
     /// 目录弹窗：内容与覆盖层那份**同一个视图**（`RefTOCPopoverContent`）。
     /// 🔴 `preferredEdge: .maxY`——`NSToolbarItemViewer` 里那个按钮是翻转坐标系，maxY 才是视觉下边
-    /// （`APPKIT-WINDOW-PLAN.md §5.1`）；`contentSize` 显式给死，尺寸不定的 popover 定位会跑偏。
+    /// （`archive/APPKIT-WINDOW-PLAN.md §5.1`）；`contentSize` 显式给死，尺寸不定的 popover 定位会跑偏。
     @objc private func showContents(_ sender: NSButton) {
         if let p = popover, p.isShown {
             p.performClose(nil)

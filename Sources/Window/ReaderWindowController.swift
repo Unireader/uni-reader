@@ -14,7 +14,7 @@ final class WindowChrome: ObservableObject {
     @Published var inspectorOpen = false
 }
 
-/// 一扇阅读窗 = 一个 controller（方案 `APPKIT-WINDOW-PLAN.md` §3）。
+/// 一扇阅读窗 = 一个 controller（方案 `archive/APPKIT-WINDOW-PLAN.md` §3）。
 ///
 /// 它持有本窗口的 `WorkspaceManager`（同路径共享同一实例这条红线不变，仍走
 /// `WorkspaceRegistry.acquire`）与 `TabsModel`，并负责：窗口生命周期、三段分栏、工具栏、
@@ -97,7 +97,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                                        .fullSizeContentView],
                            backing: .buffered, defer: false)
         // 一个标签 = 一扇阅读窗口（`NATIVE-TABS-PLAN.md`）：同一工作区的阅读窗口归进同一组系统标签，
-        // 不同工作区不混在一组（标签不跨工作区，同 `MAC-TABS-PLAN.md` 的拍板）。
+        // 不同工作区不混在一组（标签不跨工作区，同 `archive/MAC-TABS-PLAN.md` 的拍板）。
         win.tabbingMode = .preferred
         win.tabbingIdentifier = "UniReader.reader." + (workspace.folder?.standardizedFileURL.path ?? "")
         win.minSize = NSSize(width: 720, height: 480)

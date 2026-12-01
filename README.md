@@ -158,6 +158,9 @@ Swift packages used: [swift-markdown-engine](https://github.com/nodes-app/swift-
 | `Sources/Server/` | LAN WebSocket server, QR pairing, UDP transport |
 | `Sources/MCP/` | The built-in MCP server |
 | `Sources/Agent/` | The ACP agent panel |
+| `Sources/Search/` | Whole-workspace search index and semantic search |
+| `Sources/Sync/`, `Sources/ServerSync/` | Sync with the standalone UniReader server (`server/`) |
+| `Sources/Anim/` | Step-by-step animation blocks in notes |
 | `spike/` | Standalone verification scripts (`swift spike/<name>.swift`) |
 
 Development notes and design documents live in `docs/`; `AGENTS.md` (top level) is the

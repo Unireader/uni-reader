@@ -5,6 +5,19 @@
 > 红线不变：**纯 SwiftUI 阅读区，严禁 AppKit 视图（含 NSViewRepresentable 包 NSScrollView）进阅读区**；
 > 严禁仿侧栏/浮层 hack；PDFKit 只用 `PDFDocument`/`PDFPage` 做解析与栅格化，严禁 `PDFView`。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+- **本文是 SwiftUI 时代（2026-07-20）的设计，实现已被取代**：`PageStreamView` / `ReaderSurface` 早已删除（`Sources/Views/` 已空），阅读区现在是 AppKit 的 `ReaderView`（`Sources/Reader/`，`APPKIT-REWRITE-PLAN.md`）。文首「纯 SwiftUI、严禁 AppKit 视图」的红线**已反转**：现行红线是「界面全部 AppKit、SwiftUI 只两处、严禁 `PDFView`」（根目录 `AGENTS.md` 红线①②）。§1 架构图、§5 pinch 逐帧 commit、§6 双 GeometryReader、§7 的 `TimelineView` / `scrollTo` 写法都是旧实现，别照着改代码。
+- **仍然有效的部分**：
+  - 五条硬指标（§0）与零闪烁纪律（§3：白纸占位、只替换不清空、布局与偏移同一次提交、禁隐式动画、身份稳定）——AppKit 版照旧遵守，图层一律用 `QuietLayer` / `QuietShapeLayer`（无隐式动画）。
+  - 渲染管线（§4）：`Sources/App/PageRenderEngine`（单串行后台队列 + 限容缓存，基图缓存与贴片缓存分开记账）、`PageBitmap`（出图原语，`page.draw` 自带旋转）、`PageLayout`（fit-width 布局 + `(页, 页内比例)` ↔ 文档坐标，与平板同约定）。主线程零渲染；高倍清晰度由「精细贴片」补（`ReaderView+Render`）。
+  - `ScrollFollower`（只跟随不预测、临界阻尼低通；现在在 `Sources/Reader/ScrollFollower.swift`，由 `NSView.displayLink` 驱动，不再是 `TimelineView`）。
+  - 数据契约不变：`DocSession` / `ScrollAnchor{page,frac,seq,origin,senderT}` / `emitAnchor`。
+- **缩放的现状**（取代 §5、§6）：用 `NSScrollView` 自带放大倍率（`allowsMagnification`，`ReaderView.zoomMin` / `zoomMax`），捏合锚点由系统做；⌘+ ⌘− ⌘0、⌘+滚轮在 `ReaderView+Zoom`。窗口拖动期间页尺寸冻结、结束后按新宽度适配一次；侧栏 / Inspector 开合不改页尺寸（Inspector 现为真分栏，见 `APPKIT-REWRITE-PLAN.md §9.2`）。legacy 滚动条占位仍要从 fit 宽里扣（`ReaderView.swift` 里 `NSScroller.scrollerWidth(for:.regular, scrollerStyle:.legacy)`）。
+- **仍有价值的教训**（§0 spike 结论、§6）：全代码库禁用单轴 `scrollTo`（SwiftUI 时代结论，AppKit 版用 `clip.scroll(to:)` 两轴同写）；**严禁用内容派生的尺寸当宽度来源**（会闭环互抬、每帧放大）——AppKit 版的对应写法是「fit 宽按滚动视图外框算，不用 tile 后的视口宽」（`AGENTS.md` 已知坑）。
+- **验证**：纯数学 spike 仍在：`spike/page-layout-test.swift`、`spike/render-rotation-test.swift`、`spike/scroll-follow-sim.swift`、`spike/follower-step-test.swift`（这份在 AppKit 改写后编不过，见 `APPKIT-REWRITE-PLAN.md` 的核对发现）；`spike/atomic-commit-probe.swift` / `scroll-x-probe.swift` 是 SwiftUI 探针，只剩史料价值；缩放现状探针 `spike/reader-zoom-probe.swift`。手感类结论只由用户实测给出。
+- **已作废**：§1 架构图中的 `ContentView.readerColumn` / `PageStreamView`；§2 里 GeometryReader 与 `topDocY` 标定；§5 的 pinch 逐帧 commit 与校验环；§6 的双 GeometryReader 判别；§8 里程碑（M1~M6，已完成）。
+
 ---
 
 ## ✅ 状态（2026-07-20：v2 已实现，编译通过 + 4 组 spike 全绿，待用户真机手感验证）

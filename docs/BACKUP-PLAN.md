@@ -7,6 +7,35 @@
 
 ---
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：两套兜底，都放在工作区内部。回收站管误删（删之前先写快照，成功才删，红线⑪）；定时备份管库损坏 / 回到几天前（§1）。
+
+**回收站**
+- 形态：`<工作区>/UniReader/Trash/<时间_标题>/{snapshot.sqlite, manifest.json}`，不动 schema，不用库内软删除（§2.1）。
+- 代码：`Sources/Store/TrashStore.swift`（只碰 SQLite）、`Sources/App/TrashModel.swift`（`TrashEntry` / manifest）、`WorkspaceManager+Trash.swift`（归档 / 恢复 / 彻底删除 / 到期清理）、`Sources/Window/Sheets/TrashSheet.swift`（「文件 › 回收站…」）；测试 `spike/trash-test.swift`（§4）。
+- **条目种类已不止 §2.2 写的三种**：`TrashModel.Kind` 现有 document / inkLayer / board（画板，v16）/ annotations / exercises（v20）/ agentContexts（v23）/ agentMemories（v25）/ schedule（v26）。各自存哪些行见对应功能的方案文档，本文 §2.2 只写了前三种的细节。
+- 恢复分两种：文档已不在库里 → 整份放回、id 原样；同一份 PDF 已被重新导入（`variant.content_hash` 撞唯一约束）→ 并入现有那篇，只恢复 note / ink_layer / scratch_pad（§2.5）。
+- 保留期默认 30 天，可选 30 / 90 / 永不（`days30 / days90 / forever`）；图片清理要给被回收站引用的图让路（§2.6）。界面上手动删单条批注仍不进回收站；Markdown 笔记也不进（§5）。
+
+**定时备份**
+- 只备份 `library.sqlite`（`checkpointTruncate` + `VACUUM INTO`），放 `<工作区>/UniReader/Backups/library-<时间>.sqlite`，先写临时名再 `rename`（§3.1）。
+- 代码：`Sources/App/BackupService.swift`（定时器、节流 30 分钟、还原）、`Sources/App/BackupRetention.swift`（保留策略纯函数 + 文件命名，最近 5 份 + 7 个自然日 + 4 个 ISO 周，约 16 份封顶）、`Sources/Window/Sheets/BackupsSheet.swift`（「文件 › 工作区备份…」）；测试 `spike/backup-retention-test.swift`（§3.3、§4）。
+- 触发：打开工作区后延迟几秒、每 N 小时（默认 6，可选 1 / 6 / 12 / 24，键 `backupIntervalHours`）、退出前、手动「立即备份」；开关键 `backupEnabled`（默认开）（§3.2）。
+- 还原：先把当前库另存 `…-before-restore.sqlite`（不参与稀释），关连接、替换、**退出 App**，重开工作区（§3.4）。
+
+**与服务器的关系**：`BackupRetention.swift` 被符号链接进 `server/Sources/UniServerCore/`，服务器用同一套保留策略每小时备份有改动的工作区（目录同名 `Backups`）；服务器删除整个工作区、删笔记文件也是先进 `trash/` 再删（`SERVER-MODE-PLAN.md §3.5`、`server/AGENTS.md`）。改 `BackupRetention` 两边都要验。
+
+**安卓**：不认识 `Trash/`，也不需要（§2.1）。
+
+### 核对发现（待用户确认）
+
+- §4 末尾「schema 不变，仍是 v15」已过时：回收站 / 备份至今不改表这一点没变，但当前 schema 是 29（`LibraryStore.schemaVersion`），已在该句后加更正。
+- `SERVER-MODE-PLAN.md §3.5` 写「本机定时备份对服务器工作区默认关」，`BackupService` / `WorkspaceManager.open` 里没有按服务器工作区区别对待的代码（`scheduleOpenBackup` 一律调用），实际是开着的。
+- 设置页「备份」小节的具体位置（§3.5 写在「通用」）本次没有逐项核对。
+
+---
+
 ## 0. 为什么要做（现状的两个洞）
 
 | 洞 | 现状 | 后果 |
@@ -230,7 +259,7 @@ App 不会擅自删——图片的 30 天清理只清「没有任何笔记引用
 `open` 末尾清理 + 触发备份）、`SidebarViewController`（删除确认框）、`LayerManagerNSView`（归档后再删）、
 `MainMenu`（两个入口）、`SettingsView`（备份小节）、`UniReaderApp`（退出前备份）、两份 `Localizable.strings`。
 
-**schema 不变，仍是 v15。安卓端不用动。**
+**schema 不变，仍是 v15。安卓端不用动。**（2026-12-01 核对更正：当前 schema 是 29，这套机制仍然没有改过表。）
 
 ---
 

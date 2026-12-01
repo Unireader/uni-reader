@@ -3,6 +3,28 @@
 > 2026-11-16 开工。前置实测在 `SEARCH-PLAN.md §5.5`（Q8_0 查询向量与 MLX bf16 检索效果一样；Pad 6 一条查询 85~128 ms）。
 > 本文是三端（Mac / 服务器 / 安卓）的方案；线格式落地时写进 `PROTOCOL.md §9.7`（跨端契约，以那里为准）。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：Mac 算好的块向量经服务器同步给安卓；安卓只在搜索时用 llama.cpp 算查询向量，不算、不更新块向量（§0）。只对**服务器工作区**生效；只同步本机模型（`vec.model` 以 `local|` 开头）的向量（§0）。
+
+**核心设计**：按正文内容寻址——键 = (模型标识, SHA-256(块正文 UTF-8))，值 = Int8 × 维数（与 Mac `vec.v` 同一份字节）；不合并、不冲突、重传无害（§1）。🔴 两端切块（Mac `SearchText` ↔ 安卓 `local/search/SearchText.kt`）必须逐字一致，否则只是查不到、不会挂错块；改切块两边一起改（§1）。模型标识常量 `local|Qwen3-Embedding-0.6B@97b0c614`（Mac `Sources/Search/LocalEmbedding.swift`、安卓 `Semantic.MODEL_ID`）。
+
+**各端落点**
+- 线格式：契约在 `PROTOCOL.md §9.7`（`VecHashes` / `VecMissing` / `VecPut` / `VecPage`，用 `SyncWire` 同一套原语），Swift `Sources/Sync/SyncVecWire.swift`（App 与服务器共用）↔ 安卓 `local/server/SyncWire.kt`；跨端向量 `vec_*` 五条在 `spike/sync-wire-vectors.txt`（§5、§8.1）。
+- 服务器：`server/Sources/UniServerCore/WorkspaceVectors.swift`，每个工作区一个 `vectors/<workspace_id>.sqlite`（`vec(model,hash,v,rev)` + `meta(head,epoch)`）；派生数据，不进工作区包 / 备份 / 快照 / 回收站，删工作区时一起删；四个接口在 `ServerApp.swift`（`vectors/missing`、`vectors`、`vectors?since=`、`vectors/prune`），单次最多 2000 条（§2）。测试 `VectorsTests`。
+- Mac：`SearchIndex.vectorSignature()` / `vectorExport()`；`Sources/ServerSync/ServerVectorSync.swift`（问缺 → 每批 2000 上传 → 索引算齐且服务器多出 30% 以上才 `prune`）；`ServerSyncCoordinator` 会话每 60 秒看一次指纹、变了才传，日志前缀 `[SYNC-VEC]`；不在本机记「传过哪些」（§3、§8.1）。
+- 安卓（`android/…/local/search/`）：`EmbedNative`（JNI，`libunireader_embed.so` 4.7MB 预编译、提交进仓库，arm64-v8a）、`QueryEmbedder`（用到才载入，闲置 2 分钟卸载）、`EmbedModel`（Qwen3-Embedding-0.6B Q8_0，639MB，钉提交与 SHA-256，断点续传）、`Semantic`（Int8 量化 / 点积 / 倒数排名融合 k=60）、`SemanticVectors`（本机缓存 `search-vec/<工作区 id>.sqlite` + 增量拉 + epoch 变了重拉）、`SemanticSearchSheet`（设置，入口 Agent 面板 ⋯「搜索设置…」）；Agent `search` 多 `mode`，返回末尾带 `semantic{enabled,vectors,matched,error}`（§4、§8.2）。
+- 本地工作区（没连服务器）的安卓语义搜索不做；OpenAI 兼容接口算的向量不上传（§6）。
+
+**待用户实测（原样保留）**：Mac 真的把向量传到服务器（日志看 `[SYNC-VEC]`，§8.1）；安卓对着真服务器拉向量、命中率、33 条换说法问题对比、App 内走一遍下载模型 → 同步 → 搜索（§7、§8.2）。模型下载在进程内线程里、不是前台服务，被系统杀掉后下次接着下（§8.2）。
+
+### 核对发现（待用户确认）
+
+- 文档与代码核对一致（接口、表结构、常量、文件名都对得上），没有发现矛盾。
+- 安卓端 `SearchText.kt`、`Semantic.kt` 等文件与文档所述一致；切块规则两端是否逐字一致只能靠 `matched` 命中率实测判断，本次没有对比。
+
+---
+
 ## 0. 已定（用户 2026-11-16）
 
 | 项 | 决定 |

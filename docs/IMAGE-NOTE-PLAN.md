@@ -4,6 +4,34 @@
 > 四条拍板（用户 2026-09-13 选的）：① 页面上**图钉 + 气泡**呈现；② PDF 节选入口 = **⌥⇧ 拖**
 > （⌥拖发 AI 的行为不动）；③ 离线镜像**这轮一起带上图片**；④ 「待删除」只在**设置里加一行**。
 
+## 现状摘要（2026-12-01 对照代码核对）
+
+**是什么**：图片笔记 = 一条挂在「某文档某页某处」的笔记，正文是一张图（外部导入，或从 PDF 页面框出来重渲染）。图片本体存工作区 `Images/<sha256>.<ext>`，内容寻址、由 App 管理；没人引用后进「待删除」，30 天后真删（§1）。
+
+**数据**（现库 schema v29，本功能在 v13 引入）
+- 表 `image`（`sha256` 主键、`ext`、`width`、`height`、`bytes`、`created_at`、`orphaned_at`）；笔记仍在 `note` 表，**kind = 6**，列 `page` / `anchor_*`，payload `{image, caption, display, source, card}`（§2）。
+- 引用计数 = 数出来的（`note` kind=6 的 `$.image` 行数，**并上 `board_item` kind=2**），不存计数列（§2.2；BOARD-NOTE-PLAN §2.3）。
+- 格式：png / jpg / gif / webp 原字节存，其它转 PNG；长边 > 4096 先缩；PDF 节选一律 PNG（§2.1）。
+
+**待删除规则**（全在 `LibraryStore`）：`reconcileImageOrphans`（有引用清空、无引用且为空才写 now，已有的不重置）、`purgeImages(before:)`（超 30 天删文件 + 行）；触发时机：打开工作区、删笔记、撤销、镜像合并后、设置里「立即清理」（§3）。恢复只靠撤销，不做待删除面板（§3）。
+
+**入口**：⌥⇧ 拖（PDF 节选）、snip 工具 + ⇧、拖图片文件到页面、右键「导入图片…」、⌘V 粘贴图片（§4）。
+
+**界面（AppKit，现落点）**：图钉与气泡 `ImageBubbleNSView`（`Sources/Reader/ReaderBubbleViews.swift`）、编辑器 `ImageNoteEditorController` 与看大图 `ImageViewerController`（`Sources/Window/Sheets/NoteSheets.swift`）、分流与导入 `Sources/Reader/ReaderView+Snip.swift` / `ReaderView+Actions.swift`、Inspector「笔记 › 图片」分段、设置 › 通用「图片笔记」区块（`Sources/Settings/SettingsView.swift`，每个开着的工作区一行 + 立即清理）（§5、§6、§8）。缩略图缓存 `Sources/App/ImageThumbCache.swift`；模型 `Sources/App/ImageNoteModel.swift`；撤销 `InkPatch.images`。
+
+**离线镜像**：`image` 表走 additive 通道（不进三方合并 / `sync_base`）；补过去时**原样带 `orphaned_at`**；`MirrorStore.imageKeys`、`MirrorApply.fillImages`、`MirrorDiff` 的 `imagesToSource` / `imagesToMirror`（§7）。
+
+**各端**：Mac 全部；安卓模式1 现在已有图片笔记的显示与编辑（`LocalCanvasView` 的 `LibImageNote`、`onImageNoteEdit`）；模式2 / 线协议没有 kind=6（`notes` 广播只发 kind=0，`PROTOCOL.md` 无此类型）（§11）。
+
+**测试**：`spike/image-store-test.swift`、`image-mirror-test.swift`、`image-bubble-look.swift`（改气泡必跑）、`mirror-*-test`。真机项（§10）状态保留原样。
+
+**没做**：图片笔记发给 AI（`AIPanelModel.attach(imageJPEG:)` 现成）、待删除里挑一张恢复、框选 / 图层 / 擦除不参与（§11）。
+
+### 核对发现（待用户确认）
+- §9 代码表里 `Views/*.swift` 那几行（`ImageNoteViews`、`PageCellView`、`ReaderSurface+Snip` 等）是 SwiftUI 时代的路径，现已全不存在，改在上面「界面」一段列的 AppKit 文件里；已在 §9 加更正。
+- §11 说「安卓不建 `image` 表、读到 kind=6 就跳过」已过时：安卓 `Schema.kt` 建了 `image` 表，模式1 能显示与编辑图片笔记；平板（模式2）仍不认。这一点我只看到了代码在，没有核对安卓端行为细节。
+
+
 ## 1. 需求
 
 **用户原话**：「开始做图片笔记的功能，支持从外部导入，或者从 pdf 节选出图片。图片保存在工作区中，
@@ -149,6 +177,8 @@ PDF 节选走 `PageSnip.render` 同一条渲染路径（不截屏、按页重渲
 
 ## 9. 代码落点
 
+> 2026-12-01 核对更正：下表 `Views/*` 各行是 SwiftUI 时代的路径，这些文件已不存在。现落点：气泡 `ImageBubbleNSView`（`Sources/Reader/ReaderBubbleViews.swift`）、编辑器 `ImageNoteEditorController` 与看大图 `ImageViewerController`（`Sources/Window/Sheets/NoteSheets.swift`）、⌥⇧ 分流 / 导入 / 命中测试在 `Sources/Reader/ReaderView+Snip.swift`、`ReaderView+Actions.swift`、`ReaderView+Input.swift`、Inspector 在 `Sources/Window/Inspector/InspectorViewController.swift`、设置在 `Sources/Settings/SettingsView.swift`、缩略图缓存 `Sources/App/ImageThumbCache.swift`。Store / App / Mirror 各行仍对。
+
 | 层 | 文件 | 内容 |
 |---|---|---|
 | Store | `Store/LibraryModels.swift` | `LibImage` |
@@ -177,7 +207,7 @@ PDF 节选走 `PageSnip.render` 同一条渲染路径（不截屏、按页重渲
 
 ## 11. 范围外（本轮不做）
 
-- **网页平板 / 安卓两模式**：`notes` 广播不发 kind=6；安卓 `Schema.kt` 不建 `image` 表（老库由 Mac 端 `CREATE TABLE IF NOT EXISTS` 补），
-  安卓读 note 时对不认识的 kind 应当跳过（现状即如此）。要做时的契约就是 §2，线格式需要新增「图片笔记列表 + 取图端点」。
+- **网页平板 / 安卓两模式**：`notes` 广播不发 kind=6；~~安卓 `Schema.kt` 不建 `image` 表（老库由 Mac 端 `CREATE TABLE IF NOT EXISTS` 补），
+  安卓读 note 时对不认识的 kind 应当跳过（现状即如此）。~~（2026-12-01 核对更正：安卓 `Schema.kt` 已建 `image` 表，模式1 的 `LocalCanvasView` 已能画 / 点 / 编辑图片笔记（`LibImageNote`）；模式2 与线协议仍没有 kind=6。）要做时的契约就是 §2，线格式需要新增「图片笔记列表 + 取图端点」。
 - 图片笔记进 AI（把图发给模型）——`AIPanelModel.attach(imageJPEG:)` 现成，需要时一行接上。
 - 图片笔记的框选/图层/擦除：与文字笔记同样不参与。
