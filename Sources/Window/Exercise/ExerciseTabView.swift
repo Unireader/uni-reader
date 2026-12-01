@@ -61,7 +61,7 @@ final class ExerciseTabView: NSView {
         self.scope = scope
         self.workspace = workspace
         scratch = ExerciseScratchPane(app: app, workspace: workspace)
-        deck = ExerciseDeck.shared(scope: scope, workspace: workspace)
+        deck = ExerciseDeck.shared(scope: scope, workspace: workspace, entering: true)
         practice = ExercisePracticeView(deck: deck, workspace: workspace)
         list = ExerciseListView(deck: deck, workspace: workspace)
         super.init(frame: .zero)

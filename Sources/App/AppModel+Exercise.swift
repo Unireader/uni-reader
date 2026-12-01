@@ -343,7 +343,7 @@ extension AppDelegate {
                        filter: ExerciseFilter? = nil, tag: String? = nil, in ws: WorkspaceManager,
                        window: ReaderWindowController? = nil,
                        activate: Bool) throws -> (ReaderWindowController, DocTabModel, ExerciseDeck) {
-        let deck = ExerciseDeck.shared(scope: scope, workspace: ws)
+        let deck = ExerciseDeck.shared(scope: scope, workspace: ws, entering: true)
         deck.present(exerciseId: exerciseId, mode: mode, filter: filter, tag: tag)
         let c: ReaderWindowController
         if let window, window.workspace === ws { c = window }

@@ -81,10 +81,14 @@ final class ExerciseDeck {
     private static var decks: [String: ExerciseDeck] = [:]
 
     /// 这个工作区、这个范围的那一份（没有就建）。拿到时顺手刷新一遍（`reload: false` = 不刷，平板同步每次推送前取它用）。
-    static func shared(scope: ExerciseScope, workspace: WorkspaceManager, reload: Bool = true) -> ExerciseDeck {
+    /// `entering: true` = 用户这次是「进来」（侧栏点开 / 换到这一组、Agent 打开）：上一轮留着的、已出了范围的题
+    /// （移出错题本 / 取消收藏 / 改了章节）这时才去掉（`EXERCISE-PLAN.md §4.2`「下次进来才不在」）。
+    /// 这一份在 App 开着期间一直留在 `decks` 里，不在进来时去掉就要等退出重开——错题本行写 3、点进来却是 7 道。
+    static func shared(scope: ExerciseScope, workspace: WorkspaceManager, reload: Bool = true,
+                       entering: Bool = false) -> ExerciseDeck {
         let key = (workspace.folder?.path ?? "") + "|" + scope.key
         if let d = decks[key], d.workspace === workspace {
-            if reload { d.reload() }
+            if reload { d.reload(dropOutOfScope: entering) }
             return d
         }
         let d = ExerciseDeck(scope: scope, workspace: workspace)
@@ -178,7 +182,8 @@ final class ExerciseDeck {
 
     /// 库里变了：已在快照里的就地换成新内容（被删的去掉），新进范围、过得了筛选的接在末尾。
     /// 移出错题本 / 取消收藏 / 刚做过（「只看没做过」开着）的题这一轮都还留着——不会在眼前突然消失。
-    func reload() {
+    /// `dropOutOfScope` = 重新进来（`shared(entering:)`）：出了范围的这时去掉，真删的照旧去掉。
+    func reload(dropOutOfScope: Bool = false) {
         guard let ws = workspace else { return }
         stats = ws.exerciseAttemptStats()
         let fresh = ws.exercises(in: scope)
@@ -188,7 +193,8 @@ final class ExerciseDeck {
         var next: [Exercise] = []
         for e in items {
             if let f = byId[e.id] { next.append(f) }
-            else if let f = ws.exercise(id: e.id), scope.documentId == nil || f.documentId == scope.documentId {
+            else if !dropOutOfScope, let f = ws.exercise(id: e.id),
+                    scope.documentId == nil || f.documentId == scope.documentId {
                 next.append(f)        // 只是出了范围（移出错题本 / 取消收藏 / 改了章节）：这一轮留着
             }                         // 否则是真删了
         }
