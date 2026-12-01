@@ -1448,6 +1448,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             if let folder = workspace.folder, !ServerSyncCoordinator.isInCachesFolder(folder) {
                 add(menu, L("Convert to Local Workspace…"), #selector(menuConvertToLocal), symbol: "folder")
             }
+            // 另存成一份独立的本地工作区（含全部 PDF、换新身份），这里的服务器工作区不动（§13.15）
+            add(menu, L("Download as Local Workspace…"), #selector(menuDownloadAsLocal), symbol: "square.and.arrow.down")
         } else if workspace.isMirror {
             add(menu, L("Sync to Source…"), #selector(menuSyncToSource),
                 symbol: "arrow.triangle.2.circlepath")
@@ -1616,6 +1618,34 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 }
             }
         }
+    }
+
+    /// 「下载为本地工作区…」：先选保存位置（默认名「<名字>（本地）」），再在面板里做（`DownloadAsLocalController`）。
+    @objc private func menuDownloadAsLocal() {
+        guard let win = window else { return }
+        let ws = workspace
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [WorkspacePanels.workspaceType]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = String(format: L("%@ (Local)"), ws.name.isEmpty ? L("Workspace") : ws.name)
+        panel.prompt = L("Save")
+        panel.message = L("Choose where to save the local workspace. It gets every PDF, note and image, and doesn’t sync with the server.")
+        panel.beginSheetModal(for: win) { [weak self] resp in
+            guard resp == .OK, let url = panel.url, let self else { return }
+            // 选到了已有的工作区：不覆盖（保存面板问过「替换」也不行，那是一整库笔记）
+            if WorkspaceManager.hasLibrary(url) {
+                self.presentError(ServerExport.Failure.destinationIsWorkspace.localizedDescription)
+                return
+            }
+            DispatchQueue.main.async {
+                self.window?.contentViewController?.presentAsSheet(DownloadAsLocalController(workspace: ws, destination: url))
+            }
+        }
+    }
+
+    /// 这扇窗口眼下显示着这本书吗（标签、参考窗）。「移除本机文件」前要问（`ServerSyncCoordinator.removeLocalFile`）。
+    func isShowing(documentId: String) -> Bool {
+        tabs.tab.docID == documentId || (refWindow.docID == documentId && refWindow.pdf != nil)
     }
 
     @objc private func addPDF() { openPDF() }

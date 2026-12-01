@@ -253,9 +253,11 @@ enum ServerSyncIO {
 
     /// 本机副本里没文件的书，每本挑**第一个服务器上有的版本**（口径同 `ServerSyncCoordinator.fetchDocument`），
     /// 不超过 [maxBytes] 的才要（同本机缓存的规矩：大 PDF 用到再下，方案 §0）。
+    /// 本设备的偏好（`ServerOfflinePrefs`）：[always]（保持离线）里的不管多大都要，[never]（移除过本机文件）里的不要。
     /// 🔴 只认库里已经记着**工作区内路径**的版本：这一步只写文件、不写库（工作区可能随时被打开，那时库归窗口那条连接）。
     /// 没有这种路径的书留给打开后的预取，它会顺带补一条 location。
-    static func pendingPDFs(folder: URL, client: ServerClient, wid: String, maxBytes: Int64) async throws -> [PendingPDF] {
+    static func pendingPDFs(folder: URL, client: ServerClient, wid: String, maxBytes: Int64,
+                            always: Set<String> = [], never: Set<String> = []) async throws -> [PendingPDF] {
         struct Candidate { let variantId: String; let hash: String; let rel: String? }
         var byDoc: [(String, [Candidate])] = []
         do {
@@ -274,14 +276,16 @@ enum ServerSyncIO {
                 if index[doc] == nil { index[doc] = byDoc.count; byDoc.append((doc, [])) }
                 byDoc[index[doc]!].1.append(Candidate(variantId: vid, hash: hash, rel: r["rel"] as? String))
             }
-            byDoc = byDoc.filter { _, vs in !vs.contains { localPDF(db: db, folder: folder, variantId: $0.variantId) != nil } }
+            byDoc = byDoc.filter { doc, vs in
+                !never.contains(doc) && !vs.contains { localPDF(db: db, folder: folder, variantId: $0.variantId) != nil }
+            }
         }
         var out: [PendingPDF] = []
         for (doc, variants) in byDoc {
             for v in variants {
                 try Task.checkCancellation()
                 guard let size = try await client.pdfSize(wid, hash: v.hash) else { continue }
-                if size <= maxBytes, let rel = v.rel, isSafeRelative(rel) {
+                if size <= maxBytes || always.contains(doc), let rel = v.rel, isSafeRelative(rel) {
                     out.append(PendingPDF(documentId: doc, contentHash: v.hash, rel: rel, size: size))
                 }
                 break

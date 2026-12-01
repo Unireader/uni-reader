@@ -52,7 +52,8 @@
 **各端**
 - Mac：以上全部；执行层 `Sources/App/WorkspaceManager+Markdown.swift`，纯逻辑 `Sources/App/NoteTree.swift` / `MarkdownLink.swift` / `MarkdownImport.swift`。
 - 服务器镜像（引用目录，只读）：本机有目录的设备发布、没有的订阅，放 `NotesMirror/<源 id>/`（不在 `Notes/` 里）；订阅方编辑器 `isEditable: false`，管理器层拒绝写（`ServerNoteSync.publishMirror / subscribeMirror`，§11）。**待用户实测**。
-- 安卓模式2：只读，协议 `mdNote`（0x63，`PROTOCOL.md §4.10`），`pad/PadMdReader`，显示逻辑 `shared/MdDisplay` / `MdRender`（§21）；模式1 有自己的笔记页（`local/MdNotes.kt`、`MdNoteController.kt`），安卓 `MirrorFp.syncedMetaKeys` 仍没有 `note_sources`（§10）。安卓改名只报断链，未联动（§22）。网页阅读器未做。
+  安卓模式1 2026-12-01 跟上（订阅为主、规则同 Mac，抽屉里只读一组，§26，**待用户实测**）；网页阅读器仍没有。
+- 安卓模式2：只读，协议 `mdNote`（0x63，`PROTOCOL.md §4.10`），`pad/PadMdReader`，显示逻辑 `shared/MdDisplay` / `MdRender`（§21）；模式1 有自己的笔记页（`local/MdNotes.kt`、`MdNoteController.kt`），服务器工作区里能看引用目录的只读镜像（§26）；安卓 2026-12-01 起也同步 `note_sources`（合并规则同 §10，老缓存第一次同步以服务器为准，§26）。安卓改名只报断链，未联动（§22）。网页阅读器未做。
 
 **测试**：`spike/markdown-link-test.swift`、`mirror-diff-test.swift`、`note-link-complete-test.swift`、`agent-table-link-test.swift`、`server-client-test.sh`；视图层没有覆盖，靠用户实测清单。
 
@@ -478,3 +479,62 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 ## 标签里的标题区去掉（2026-11-28）
 
 > 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md 「标签里的标题区去掉」](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
+
+## 26. 安卓模式1：引用目录的服务器镜像（2026-12-01）
+
+用户 2026-12-01 定「可以做」：§11 表里 ⑥「安卓 / 网页没做」的安卓那一半。规则逐条照 §11 与 Mac `ServerNoteSync`，线格式 `PROTOCOL.md §9.5`，**协议、服务器、Mac 都没改**。
+
+**同步**（`android/…/local/server/NoteSync.kt`）：
+- 完整一轮（关闭后、开着时服务器笔记修订号变了那一轮）里，对 `meta.note_sources` 的每个引用目录（id 不安全的跳过，同 Mac `isSafeSourceID`）：
+  某条路径**在平板上是目录** → 发布（`publishMirror`，本机为准整个传上去，base 取服务器现在的修订号，本机一个文件都没扫到就什么都不动）；
+  否则 → 订阅（`subscribeMirror`，拉到工作区的 `NotesMirror/<源 id>/`，只拉不推；服务器上删了的、服务器上已经没有记录的本机直接清掉，不进 `.trash`）。
+  路径都是 Mac 的绝对路径，平板上实际**总是订阅方**；发布那一半照搬是为了规则只有一套（有人把平板上的路径写进源列表时也照规矩办）。
+- 引用源列表开完整一轮时用只读短连接读一眼库（`NoteSync.readReferenceSources`，同 `ServerSyncIO.serverLink` 的做法），不占阅读界面的库队列。
+- 服务器给的镜像路径先过 `isSyncablePath`（`..`、隐藏目录拼不出工作区外）；`isSyncablePath` 现在同 Mac 认 `NotesMirror/<id>/…`。
+- 计数进 `Report.mirrorPushed / mirrorPulled / mirrorRemoved`，有下载 / 清理时 `localChanged` 为真 → 界面重扫。
+- 网络操作抽成接口 `NoteSync.Remote`（`ServerClient` 实现），JVM 单测用内存里的假服务器跑整套发布 / 订阅。
+
+**显示**（`MdNotes` / `MdNoteController` / `ReaderDrawer`）：
+- 抽屉笔记一类里，每个有镜像的引用目录一组：目录行「名字 ↗（服务器镜像，只读）」，里面照常按目录层级；笔记行没有「更多」（改名 / 删除）。
+  镜像目录里一篇笔记都没有的源（还没同步下来 / 发布方没上传）仍按原来那样只在末尾提一句名字。
+- 镜像笔记的身份 = `../NotesMirror/<源 id>/<源内路径>`（`MdNotes.MIRROR_REL`，以 `.` 开头，内建 `Notes/` 的相对路径不可能是这样，两者不会撞），
+  标签 docId 照旧 `md:` + 它，关掉再开工作区标签能恢复。
+- 打开的镜像笔记：没有「编辑」键，那个位置写「服务器镜像 · 只读」；能看、能点 `[[链接]]` 和附件图。存盘 / 改名 / 删除 / Agent 整份替换在
+  `MdNoteController` 里一律拒绝（同 Mac 管理器层拒绝写）。只读不是权限：磁盘上是普通文件，下一轮同步会被服务器版本盖回去（同 §11）。
+- `[[…]]` 解析表把镜像也放进去：排在内建后面（重名时内建优先——Mac 是按 key 字典序，这里取「内建优先」更可预期），另认镜像的源内相对路径
+  （镜像里自己写的 `[[数学/极限]]`）；附件同理。
+
+**设计决定（可推翻）**：
+1. 订阅哪些源以平板库里的 `meta.note_sources` 为准（同 Mac），**不**按服务器上有哪些 `NotesMirror/<id>/` 来——后者会把取消引用后留在服务器上的旧镜像也拉下来显示（§11「没做」那条）。
+   为此同日把 `note_sources` 加进了安卓 `MirrorFp.syncedMetaKeys`（见下面「引用目录列表跟着同步」）。
+2. Agent 工具（`list_markdown_notes` / `read_markdown` 等）和全局搜索只看内建 `Notes/`，看不到镜像（Mac 的 MCP 能读引用源）；Agent 写不了镜像本来就是要的。
+3. 侧栏顺序：镜像组排在内建笔记之后、「新建」之前，组内按名字排（安卓本来就没有手动顺序）。
+
+验证：`NoteSyncTest`（新增 2 项：本机有 → 传上去、隐藏目录不传、有目录的设备不另拉一份、再一轮不重传；本机没有 → 拉到 `NotesMirror/SRC1/` 逐字一致、
+本机乱改不推且被盖回；发布方改 / 删 → 订阅方更新 / 清掉；发布方目录清空不删光服务器镜像；服务器记录没了订阅方清掉；内建 `Notes/` 与别的源不碰；
+路径与源 id 规则）、`MdNotesTest`（新增 3 项：身份与文件、链接解析重名内建优先、扫镜像目录），JVM 单测全部 278 项通过，`assembleDebug` 通过。
+**没跑真服务器端到端**（`spike/android-server-e2e.sh` 要平板经 USB 接着）。
+
+**引用目录列表跟着同步（同日用户拍板「补上，第一次同步以服务器为准」）**：
+- 安卓 `MirrorFp.syncedMetaKeys` 加 `note_sources`（Mac 白名单里另外三个侧栏顺序键 `board_order` / `exercise_order` / `note_order` 平板上不拖，仍不加）；
+  两端都改按目录合并：`MirrorDiff.mergeNoteSources` 逐条照 Mac（§10），`resolveBoth` 里同样先 `SOURCE` 后 `MIRROR` 两条 `CONFLICT_MERGED`、不报冲突。
+  写出的 JSON 照 Mac `JSONSerialization` 的样子（键排序、`/` 不转义、紧凑）——两端字节不同指纹就不同，会被当成又改了。解析用 `MiniJson`（JVM 单测能跑）。
+  离线镜像（平板 ↔ 硬盘）与服务器同步共用这张白名单与合并规则。
+- **第一次同步以服务器为准**（`SyncClient` 里「`meta.note_sources` 的第一次同步」一组函数）：这一版之前安卓不同步它，老缓存的基线里没有这一行、本机那份是建缓存那一刻的快照。
+  ① 本机还没有它的基线时，推送跳过这一行（`holdBack`，整库扫描与只查改过的行两条路都跳），不会被当成「本机新加」推上去、在服务器上与现状合并把已取消的目录并回来；
+  ② 拉取时拉到它（`applyPulled`）：基线补成本机现状的指纹再做三方判定 → 本机算「没动」、服务器那份写到本机、基线随后记成服务器的（`noteSourcesAdoption` = `PRETEND_UNCHANGED`）；
+  服务器那条是删除 → 本机留着、基线记成本机现状（`KEEP_LOCAL`）；
+  ③ 一次都没拉到（服务器上这一行在建缓存之后没再变过，或变了但被旧版跳过了——旧版拉取跳过白名单外的键、修订号却照样往前记）→ 专门从修订号 0 起拉一遍只留这一行
+  （`adoptNoteSources`：关闭后那一轮在推之前做，开着时 `ServerSync.adoptNoteSourcesWhileOpen` 在 `watch` 开头做），拉到就照 ②，服务器上没有就把基线记成本机现状。
+  有了基线之后就是正常的三方判定；本机从不改这一行（平板没有引用目录的界面），所以之后只会跟着服务器变。
+  代价：老缓存升级后第一次同步多一次从 0 起的全量拉取（只做一次，同网页那次「补拉」）。
+- 拉到这一行时阅读界面重扫笔记（`ReaderActivity.onRemoteRows`），镜像那几组跟着变。
+- Mac、服务器都没改（Mac 本来就同步它）。
+
+验证：`NoteSourcesSyncTest` 7 项（白名单；合并：路径并集与顺序、名字以服务器为准、只在本机的追加、老格式、解不开退回、写出格式同 Mac；两端都改按目录合并、不报冲突、先 SOURCE 后 MIRROR；
+首轮不推；首轮采用服务器值、不补基线时会把已取消的目录并回来（反例）；服务器那条是删除 / 本机没有 / 已有基线三种情况），JVM 单测全部 286 项通过。
+采用服务器值的库读写部分（`needsNoteSourcesAdoption` / `applyNoteSourcesAdoption`）要真库，没有 JVM 覆盖，靠真机端到端。
+
+**待用户实测**：Mac 引用一个目录、关掉工作区让它同步 → 平板打开同一个服务器工作区（老缓存也行：第一次同步会采用服务器的引用目录列表），
+停一会儿（开着时服务器笔记有动静会拉；或关掉再开）→ 抽屉「笔记」里多一组「名字 ↗（服务器镜像，只读）」→ 点开一篇：没有编辑键、顶上写「服务器镜像 · 只读」，
+`[[链接]]`、图片正常；Mac 上改这篇、再同步 → 平板上跟着变。

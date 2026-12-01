@@ -303,3 +303,206 @@ final class UploadToServerController: StackPanelController {
         dismiss(nil)
     }
 }
+
+// MARK: - 下载为本地工作区
+
+/// 把这个服务器工作区另存成一份普通的本地工作区（方案 §2、§13.15）：位置已在保存面板里选好，这里显示进度、
+/// 缺了什么、问要不要打开。真正的活在 `ServerExport`（先在临时目录里做完整，最后才挪到选的位置）。
+@MainActor
+final class DownloadAsLocalController: StackPanelController {
+    let workspace: WorkspaceManager
+    let destination: URL
+    private var task: Task<Void, Never>?
+    /// 做好了、还在临时目录里等用户点头的那份（缺书时）。关掉面板没点头就丢掉。
+    private var prepared: ServerExport.Prepared?
+    private var finished = false
+    /// 面板已经关了（取消 / 关窗）：之后做好的那份一律丢掉，不再挪过去。
+    private var closed = false
+
+    private let progress = NSProgressIndicator()
+    private let stepLabel = NSTextField(labelWithString: "")
+    private let resultLabel = NSTextField(wrappingLabelWithString: "")
+    private var cancelButton: NSButton!
+    private var primaryButton: NSButton!
+
+    init(workspace: WorkspaceManager, destination: URL) {
+        self.workspace = workspace
+        self.destination = destination
+        super.init(width: 460, inset: 20)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
+
+    private var inner: CGFloat { width - inset * 2 }
+    private var name: String { destination.deletingPathExtension().lastPathComponent }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        stack.spacing = 12
+        stack.addArrangedSubview(headline(String(format: L("Download “%@” as a Local Workspace"),
+                                                 workspace.name.isEmpty ? L("Workspace") : workspace.name)))
+        stack.addArrangedSubview(caption(L("The library, every PDF (ones not on this Mac are downloaded from the server first), the images and the notes are saved as a separate local workspace with its own identity. It doesn’t sync with the server; the server workspace here isn’t changed and keeps syncing."),
+                                         color: .labelColor))
+        stack.addArrangedSubview(caption(String(format: L("Saving to %@"), destination.path), color: .labelColor))
+        stepLabel.font = .preferredFont(forTextStyle: .callout)
+        stepLabel.textColor = .labelColor
+        stepLabel.lineBreakMode = .byTruncatingTail
+        stack.addArrangedSubview(SheetKit.fixed(stepLabel, width: inner))
+        progress.isIndeterminate = true
+        progress.minValue = 0
+        progress.maxValue = 1
+        stack.addArrangedSubview(SheetKit.fixed(progress, width: inner))
+        resultLabel.font = .preferredFont(forTextStyle: .callout)
+        resultLabel.textColor = .labelColor
+        resultLabel.preferredMaxLayoutWidth = inner
+        resultLabel.isHidden = true
+        stack.addArrangedSubview(resultLabel)
+        cancelButton = SheetKit.cancelButton(self, #selector(cancel))
+        primaryButton = SheetKit.primaryButton(L("Save Anyway"), self, #selector(primary))
+        primaryButton.isHidden = true
+        stack.addArrangedSubview(SheetKit.hrow([SheetKit.spacer(), cancelButton, primaryButton], width: inner))
+        view.setFrameSize(preferredContentSize)
+        start()
+    }
+
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        closed = true
+        task?.cancel()
+        if let p = prepared { prepared = nil; ServerExport.discard(p) }
+    }
+
+    private func start() {
+        stepLabel.stringValue = L("Copying the library…")
+        progress.startAnimation(nil)
+        let ws = workspace, dst = destination
+        task = Task { [weak self] in
+            do {
+                let p = try await ServerSyncCoordinator.shared.prepareLocalExport(ws, to: dst) { step, fraction in
+                    self?.show(step, fraction)
+                }
+                guard let self, !self.closed else { ServerExport.discard(p); return }
+                self.task = nil
+                if p.missingBooks.isEmpty {
+                    await self.commit(p)
+                } else {
+                    self.askAboutMissing(p)
+                }
+            } catch is CancellationError {
+                self?.task = nil
+            } catch {
+                self?.fail(error.localizedDescription)
+            }
+        }
+    }
+
+    private func show(_ step: ServerExport.Step, _ fraction: Double?) {
+        guard task != nil else { return }      // 做完之后迟到的进度别把面板改回去
+        switch step {
+        case .library: stepLabel.stringValue = L("Copying the library…")
+        case .files: stepLabel.stringValue = L("Copying notes and images…")
+        case .checking: stepLabel.stringValue = L("Checking which PDFs are on this Mac and on the server…")
+        case .pdfs(let i, let n): stepLabel.stringValue = String(format: L("Copying and downloading PDFs (%d of %d)…"), i, n)
+        }
+        if let fraction {
+            if progress.isIndeterminate { progress.stopAnimation(nil); progress.isIndeterminate = false }
+            progress.doubleValue = fraction
+        } else if !progress.isIndeterminate {
+            progress.isIndeterminate = true
+            progress.startAnimation(nil)
+        }
+    }
+
+    /// 缺书（一个版本都没拿到）：先说清楚，用户点头才挪过去。
+    private func askAboutMissing(_ p: ServerExport.Prepared) {
+        prepared = p
+        hideProgress()
+        resultLabel.stringValue = (missingLines(p) + [L("Save it anyway? Or cancel, download the missing books in the library first, and try again.")])
+            .joined(separator: "\n\n")
+        resultLabel.textColor = .labelColor
+        resultLabel.isHidden = false
+        primaryButton.title = L("Save Anyway")
+        primaryButton.isHidden = false
+        resize()
+    }
+
+    private func commit(_ p: ServerExport.Prepared) async {
+        prepared = nil
+        guard !closed else { ServerExport.discard(p); return }
+        stepLabel.stringValue = L("Saving…")
+        primaryButton.isHidden = true
+        let dst = destination
+        do {
+            try await Task.detached(priority: .userInitiated) { try ServerExport.commit(p, to: dst) }.value
+        } catch {
+            fail(error.localizedDescription)
+            return
+        }
+        finished = true
+        hideProgress()
+        var lines = [String(format: L("Saved “%@”. It’s a separate local workspace: changes in it don’t sync, and the server workspace here keeps syncing as before."), name),
+                     String(format: L("PDFs: %d copied from this Mac, %d downloaded from the server."), p.copiedPDFs, p.downloadedPDFs)]
+        lines += missingLines(p)
+        lines.append(L("Open it now?"))
+        resultLabel.stringValue = lines.joined(separator: "\n\n")
+        resultLabel.textColor = .labelColor
+        resultLabel.isHidden = false
+        cancelButton.title = L("Not Now")
+        primaryButton.title = L("Open")
+        primaryButton.isHidden = false
+        resize()
+    }
+
+    private func missingLines(_ p: ServerExport.Prepared) -> [String] {
+        func names(_ list: [String]) -> String { list.prefix(8).joined(separator: "、") + (list.count > 8 ? "…" : "") }
+        var out: [String] = []
+        if p.serverUnreachable {
+            out.append(L("The server couldn’t be reached, so PDFs that aren’t on this Mac weren’t downloaded."))
+        }
+        if !p.missingBooks.isEmpty {
+            out.append(String(format: L("%d books have no PDF in the new workspace (their notes are there): %@"),
+                              p.missingBooks.count, names(p.missingBooks)))
+        }
+        if !p.missingVersions.isEmpty {
+            out.append(String(format: L("%d books are missing some older versions that neither this Mac nor the server has: %@"),
+                              p.missingVersions.count, names(p.missingVersions)))
+        }
+        return out
+    }
+
+    private func fail(_ text: String) {
+        task = nil
+        hideProgress()
+        resultLabel.stringValue = text
+        resultLabel.textColor = .systemRed
+        resultLabel.isHidden = false
+        primaryButton.isHidden = true
+        cancelButton.title = L("Close")
+        resize()
+    }
+
+    private func hideProgress() {
+        progress.stopAnimation(nil)
+        progress.isHidden = true
+        stepLabel.isHidden = true
+    }
+
+    @objc private func primary() {
+        if finished {
+            dismiss(nil)
+            WorkspacePanels.route(destination, strict: true)
+        } else if let p = prepared {
+            resultLabel.isHidden = true
+            stepLabel.isHidden = false
+            progress.isHidden = false
+            progress.isIndeterminate = true
+            progress.startAnimation(nil)
+            resize()
+            Task { await commit(p) }
+        }
+    }
+
+    @objc private func cancel() {
+        task?.cancel()
+        dismiss(nil)        // 没点头的那份在 `viewDidDisappear` 里丢掉
+    }
+}

@@ -17,7 +17,7 @@
   行工具 `SyncRows` / 客户端算法 `SyncClient`）**App 与服务器共用**（服务器经符号链接编它），只许 Foundation + Store 层；
   `Sources/Sync/SyncNotes.swift`（笔记文件同步的共用部分：路径规则 / 扫描 / 冲突副本命名 / 线格式 JSON，`PROTOCOL.md §9.5`）。
   `Sources/ServerSync/` 只给 App：`ServerNoteSync`（笔记文件的客户端算法：`Notes/` 双向 + 引用目录镜像发布 / 订阅，基线 `UniReader/note-sync.json`；纯 IO，spike 直接编）、`ServerClient`（HTTP，续传；连服务器一律不走系统代理）、`ServerAccounts`（服务器列表 + Keychain 令牌）、`ServerSyncIO`（纯 IO，
-  spike `server-client-test.sh` 直接编）、`ServerDiscovery`（局域网发现，`NWBrowser`，契约见方案 §3.7）、`ServerSyncCoordinator`（`@MainActor` 调度：打开前同步 / 开着时只推不拉 / 关掉后同步）。
+  spike `server-client-test.sh` 直接编）、`ServerDiscovery`（局域网发现，`NWBrowser`，契约见方案 §3.7）、`ServerSyncCoordinator`（`@MainActor` 调度：打开前同步 / 开着时只推不拉 / 关掉后同步）、`ServerExport`（「下载为本地工作区」的纯 IO：临时目录里做完整再挪过去，spike 直接编）、`ServerOfflinePrefs`（书库每本书「保持离线 / 只在服务器上」的本设备偏好，UserDefaults，不同步）（方案 §13.15）。
   🔴 有 `meta.srv_url` = 服务器工作区；开着时**不往开着的文档里写**服务器的改动（S4 才做），基线在主线程逐行写、不开事务；
   打开前先取消关掉后那一轮（临时连接与新窗口同时写违反「同一路径同一实例」）。界面：设置 ›「服务器」（`Settings/ServerSettingsView`）、
   `Window/Sheets/ServerSheets`、工作区菜单三项、阅读区占位页「从服务器下载」、启动页 `Window/WorkspacesWindowController`（本机 + 各服务器的工作区；
@@ -105,7 +105,7 @@
     `SearchSources`（要进索引的清单）、`SearchText`（归一化 / 切段 / 打分，只依赖 Foundation，测试 `spike/search-test.swift`；🔴 改切块要与安卓同步，`SEMANTIC-SYNC-PLAN.md`）、
     `Embedding` / `LocalEmbedding`（语义向量：本机 MLX 模型或 OpenAI 兼容接口）、`SemanticSearchSettings`、`KnowledgeGraph`（知识关联的读取，`KNOWLEDGE-LINKS-PLAN.md §4`；链接记在索引的 `edge` 表）。
     「查看索引内容」窗口在 `Window/SearchIndexWindow.swift`；块向量经服务器同步的 App 一侧在 `ServerSync/ServerVectorSync`、线格式 `Sync/SyncVecWire`。
-  - `Sources/ServerSync/` 现有文件：`ServerAccounts` / `ServerClient` / `ServerDiscovery` / `ServerNoteSync` / `ServerSyncCoordinator` / `ServerSyncIO` / `ServerVectorSync` / `WorkspaceManager+ServerLive`。
+  - `Sources/ServerSync/` 现有文件：`ServerAccounts` / `ServerClient` / `ServerDiscovery` / `ServerExport` / `ServerNoteSync` / `ServerOfflinePrefs` / `ServerSyncCoordinator` / `ServerSyncIO` / `ServerVectorSync` / `WorkspaceManager+ServerLive`。
   - 网页（静态 HTML 课件，`WEB-DOC-PLAN.md`）：文件层 `Store/WebAssets`（`Web/<sha256>`）、取文件 `App/WebDocFiles`、本机浏览器服务 `App/WebDocLocalServer`（只听 127.0.0.1）、
     桥接脚本 `App/WebBridgeScript`、执行层 `App/WorkspaceManager+Web` / `+WebQuery`、界面 `Window/Web/`。
   - 自建目录与回顾点（`TOC-REVIEW-PLAN.md`）：`App/CustomTOC`、`App/TOCMerge`、`App/ReviewMark`、`Window/TOCReviewActions`、`Window/Sheets/TOCReviewSheets`、`App/WorkspaceManager+TOCReview`。

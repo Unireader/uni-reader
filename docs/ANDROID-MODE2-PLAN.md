@@ -6,7 +6,7 @@
 
 ## 现状摘要（2026-12-01 对照代码核对）
 
-> 本文是 2026-07 的 demo 实施包（§0~§8），后面 §9 是一份**还没动手**的划字方案。今天的模式2 早已不是 demo：它和模式1 共用同一套阅读界面，只是「真源在 Mac」。下面以这一节为准。
+> 本文是 2026-07 的 demo 实施包（§0~§8），后面 §9 是一份**还没动手**的划字方案，§10 是 2026-12-01 补的 `notes` 尾部（图钉挪行末 + 类型色）。今天的模式2 早已不是 demo：它和模式1 共用同一套阅读界面，只是「真源在 Mac」。下面以这一节为准。
 
 **现在是什么样**
 - 入口：`Launcher` 的「连接 Mac」页 → `PadActivity.start(host, token)` 直连；连过的 Mac 点一下 / 扫码，局域网里的 Mac 经 Bonjour 列出（`pad/MacDiscovery`，`PROTOCOL.md §8`），连过的记在 `pad/KnownMacs`（最多 8 条，设备名走 Mac 的 `GET /info`，`ANDROID-STANDALONE-PLAN.md §15`）。Mac 的配对码已持久（`Pairing.persistentToken`），面板上「重置配对码」才作废。
@@ -15,7 +15,8 @@
 - 页图：按显示宽度归档报 `?w=`（`shared/PageWidths.STEPS` 480~2880），先低清后高清两趟取，默认 JPEG q85，磁盘缓存（`shared/PageDiskCache`）；页图缓存额度按设备内存算（`PageWidths.cacheBytes`）。Mac 的页图只画 PDF 本身，**高亮 / 选区批注底色**由平板按 Mac 镜像下来的 `marks`（0x64）自己画（§9.1）。
 - 笔迹：本地先画（乐观预览）、Mac 是真源；回推的 `strokes` 带 `ackRel`，客户端按 `sentRel > ackRel` 判旧快照（详见 `PROTOCOL.md §4` `strokes`；坑见 `android/docs/agents/PITFALLS.md`）。撤销 / 剪贴板只发帧（`undo` 0x4F / `clip` 0x51），栈在 Mac。
 - 模式2 现在能做的 Mac 联动：画板笔记（0x52~0x58、0x5B~0x5C）、草稿纸（0x2B 起）、书签（0x4D / 0x4E）、书写锁定（0x59）与相对粗细（0x5A）、习题（`exGroups` / `exOpen` / `exDeck` / `exAct`，`pad/RemoteExHost`）、阅读 Markdown 笔记（只读，`mdNote` 0x63，`pad/PadMdReader`）。各自的方案文档：`BOARD-NOTE-PLAN.md`、`EXERCISE-PLAN.md`、`MARKDOWN-NOTES-PLAN.md`。
-- **没有的**：划字（§9，刻意没做，方案已定）；类型色 / 图钉挪到行末（线上 `notes` 只有 `id/page/nx/ny/text/display`）；笔记卡片的位置与大小（`notes` 不带 `card`，`TODO.md` A2′）；`TODO.md` 第 72 行那份「标签页共存、换文档不重置」方案（见下「核对发现」）。
+- 图钉：2026-12-01 起 `notes`（0x39）带可选尾部 `aw/ah/typeId/r,g,b/icon`（§10），选区注解的图钉挪到行末右侧、显示类型色与类型图标（同模式1）；老 Mac 不发尾部时照旧。
+- **没有的**：划字（§9，刻意没做，方案已定）；手动拖过的图钉位置（payload `pin`）与笔记卡片的位置与大小（`card`，`TODO.md` A2′）——`notes` 都不带；`TODO.md` 第 72 行那份「标签页共存、换文档不重置」方案（见下「核对发现」）。
 
 **代码落点**：`android/app/src/main/java/com/xvan/unireader/pad/`（`PadActivity` / `PadView` / `MacClient` / `UdpSender` / `PageFetcher` / `BoardImageFetcher` / `MacDiscovery` / `KnownMacs` / `PadScratch` / `PadMdReader` / `RemoteExHost` / `LatencyGraphView` / `WireCodec`）；Mac 侧 `Sources/Server/`（`LANServer` / `UDPTransport` / `UDPReorder` / `WireCodec` / `Pairing`）；测试 `spike/wire-codec-test.swift`、`spike/wire-cross-test.js`、`spike/udp-reorder-test.swift`、`spike/udp-client-test.js`、`spike/udp-pad-sim.py`。
 
@@ -31,7 +32,7 @@
 ### 核对发现（待用户确认）
 - §9.3 预留的 `0x52` / `0x53` 已被画板的 `boards` / `boardOpen` 占用（§9.1 开头已提到），真做划字时 `textLayer` / `textAct` 要另选 opcode，并改本节与 `android/docs/agents/STRUCTURE.md` 里「预留 0x52 textLayer / 0x53 textAct」的说法（后者在安卓仓库，不归本次修改）。
 - `TODO.md` 第 72 行写「方案待写 → `ANDROID-MODE2-PLAN.md`」（模式2 标签页共存，按 sessionID 存状态袋），但本文没有这一节；代码里 `pad/` 也没有对应实现（`PadActivity` / `PadView` 里搜不到保活 / 状态袋）。是补方案还是改 TODO 的指向，请用户定。
-- 代码里「`notes` 补 `aw` / `ah` / 类型色」（§9.3 末条）也还没做：`PROTOCOL.md` 的 `notes` 仍只有 `str id, u32 page, f32 nx, f32 ny, str text, u8 display`，与 §9.1 的「两个缺口」一致。
+- ~~代码里「`notes` 补 `aw` / `ah` / 类型色」还没做~~：2026-12-01 已做，见 §10（没占 opcode，走 `notes` 列表之后的可选尾部）。
 
 ## 0. 一句话
 
@@ -238,3 +239,49 @@ android/
 所以这件事的价值不在"能划"，而在「平板拿在手里读、顺手划一段」。
 等模式2 真的被当成第二屏在读的时候再做；在那之前，现在这个边界（模式1 有、模式2 没有）
 是清楚的，不是遗漏。
+
+## 10. `notes` 尾部：锚点宽高 + 类型色（2026-12-01 实现）
+
+补的是 §9.1 的「两个缺口」（§9.3 末条、§9.4 第 5 步）。划字本身（`textLayer` / `textAct`）**没做**，也没占新 opcode。
+
+### 10.1 兼容性（先查后做）
+
+Mac 和平板各自发布，两边新旧可能错配。查了三端解码器（Swift `WireCodec.decode`、`spike/wire.js`、安卓 `WireCodec.decode`）：
+- 都是读完自己认识的字段就返回，**不检查后面还剩多少字节**——消息末尾多出来的字节被忽略；
+- `notes` 是「`u16 n` + n 条」的列表。§9.3 原写的「每条追加 `aw`/`ah`」会让旧解码器把第一条的新字段当成第二条的开头，**从第二条起整体错位**，不能这么加。
+
+所以新字段放在**整张列表之后**，同序再来 `n` 条（同 `exGroups.done` 的先例），格式见 `PROTOCOL.md §4.2` 的 `notes`：
+
+`… n 条老字段 …` · 可选尾部 `n ×( f32 aw, f32 ah, str typeId, u8 r, u8 g, u8 b, str icon )`
+
+| 组合 | 结果 |
+|---|---|
+| 新 Mac + 旧平板 | 旧平板读完 n 条就停，尾部忽略；图钉照旧（落锚点、暖黄） |
+| 旧 Mac + 新平板 | 没有尾部 → `aw = 0`、没有类型，同旧版 |
+| 新 + 新 | 选区注解图钉挪到行末右侧，类型色 / 图标同模式1 |
+| 尾部残缺（理论上不会） | 整段不认，列表照旧，不丢整帧 |
+
+实测过：用 `HEAD` 版的 Swift `WireCodec` 与 `wire.js` 去解新向量 #127，都正常解出两条笔记（尾部被忽略）。
+
+### 10.2 字段与 Mac 的取值
+
+- `aw` / `ah` = `TextNote.anchor` 的宽高原样（与模式1 读库里 `anchor_w` 同口径；平板按 `aw > 0` 判选区注解）。`ah` 平板暂时不用，读过即丢。
+- 类型：笔记设了 `typeId` → 发 `typeId`（大写 UUID）+ 那个类型的色板色 + 合法化后的图标名；类型找不到（已删 / 没同步）→ 通用灰 + `note.text`，
+  与 Mac 自己图钉的规则一致（`ReaderView+Overlay`）。没设类型 → `typeId` 空串，平板画通用暖黄。
+- 为什么直接发颜色和图标、不另发一张类型表：一条消息就够画，平板不用另存状态；类型数很少，每条重复几十字节无所谓。
+- 新增发送时机：`DocTabModel` 盯 `session.$noteTypes`，类型改色 / 改图标 / 删除时重发 `notes`（`broadcastNotes` 顺带重发 `marks`，批注底色也跟着变——这个之前也漏了）。
+
+### 10.3 代码落点
+
+- Mac：`Sources/Server/WireCodec.swift`（编码：任一条带 `aw` 就写尾部；解码：在副本上读尾部，读完整才并进去）、`Sources/App/AppModel.swift` `broadcastNotes`、`Sources/App/DocTabModel.swift`（`$noteTypes`）。
+- JS：`spike/wire.js`（同上）。
+- 安卓：`pad/WireCodec.kt`（`decodeNotesTail`，`Msg.Notes` 多一个 `types: Map<大写 typeId, NoteLook>`）、`pad/MacClient.kt`（`onNotes(list, types)`）、
+  `pad/PadActivity.kt` `onNotes`（`setNoteTypes` + `local/NoteTypeIcons.resolve`，同模式1；类型没变不重建图标）。图钉落位 / 画法全在 `shared/PageCanvasView`，两模式共用，没改。
+- 测试：canonical 表末尾加 #127（有类型的选区批注 + 没类型的点注解）；Swift `spike/wire-codec-test.swift`、`spike/wire-cross-test.js`、安卓 `WireCodecTest.decodeNotesTail`
+  都测了「去掉尾部 = 老格式照样解」「尾部前面那段与老格式字节相同」「尾部残缺不连累列表」。
+
+### 10.4 还没对齐的
+
+- Mac 上**手动拖过的图钉**（payload `pin`）与**笔记卡片的位置大小**（`card`）线上仍没有，模式2 照自动位置画（`TODO.md` 的 A2′ 那条）。要加就照本节在尾部之后再接一段。
+- 类型找不到时：Mac / 模式2 画通用灰，模式1 画暖黄（模式1 `noteTypeRgb` 查不到回落暖黄），是模式1 原有的小差异，本次没动。
+

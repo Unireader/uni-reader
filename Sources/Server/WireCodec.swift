@@ -261,6 +261,18 @@ enum WireCodec {
                 w.f32(num(n["nx"])); w.f32(num(n["ny"])); w.str(strOf(n["text"]))
                 w.u8(UInt8(clamping: intOf(n["display"])))                    // 同上，逐条自己的展开方式
             }
+            // 可选尾部（2026-12-01，`PROTOCOL.md §4.2`）：整张列表之后再跟 n 条「锚点宽高 + 类型」，与上面同序。
+            // 放在列表之后而不是逐条追加：旧解码器只读 n 条、不管后面的字节，新 Mac 配旧平板照样能解。
+            // 哪一条都没给 `aw` = 不写（老格式字节不变）。
+            if list.contains(where: { $0["aw"] != nil }) {
+                for n in list {
+                    w.f32(num(n["aw"])); w.f32(num(n["ah"]))
+                    w.str(strOf(n["typeId"]))                                 // 空串 = 没设类型（通用）
+                    w.u8(UInt8(clamping: intOf(n["r"]))); w.u8(UInt8(clamping: intOf(n["g"])))
+                    w.u8(UInt8(clamping: intOf(n["b"])))
+                    w.str(strOf(n["icon"]))                                   // 类型图标（SF Symbol 名）
+                }
+            }
         case "page":
             w.u8(Op.page); w.u32(intOf(o["v"])); w.u32(intOf(o["index"]))
             w.u32(intOf(o["count"])); w.f32(num(o["w"])); w.f32(num(o["h"]))
@@ -669,6 +681,23 @@ enum WireCodec {
                 list.append(["id": id, "page": NSNumber(value: page),
                              "nx": NSNumber(value: nx), "ny": NSNumber(value: ny),
                              "text": text, "display": NSNumber(value: display)])
+            }
+            // 可选尾部（2026-12-01）：n ×( f32 aw, f32 ah, str typeId, u8 r, u8 g, u8 b, str icon )。
+            // 老 Mac 不发 = 没有这些键；残缺的尾部整段不认（不连累前面的列表），在副本上读、读完整了才并进去。
+            if r.ok, n > 0, r.remaining > 0 {
+                var t = r
+                var tail = [[String: Any]](); tail.reserveCapacity(n)
+                for _ in 0..<n where t.ok {
+                    let aw = t.f32(), ah = t.f32(), typeId = t.str()
+                    let cr = t.u8(), cg = t.u8(), cb = t.u8(), icon = t.str()
+                    tail.append(["aw": NSNumber(value: aw), "ah": NSNumber(value: ah), "typeId": typeId,
+                                 "r": NSNumber(value: cr), "g": NSNumber(value: cg), "b": NSNumber(value: cb),
+                                 "icon": icon])
+                }
+                if t.ok, tail.count == n {
+                    for i in 0..<n { list[i].merge(tail[i]) { _, new in new } }
+                    r = t
+                }
             }
             out = ["type": "notes", "list": list]
         case Op.page:

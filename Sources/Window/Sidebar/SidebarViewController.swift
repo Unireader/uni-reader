@@ -533,13 +533,21 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         case .doc(let doc):
             // 镜像里没带 PDF 的书：灰一档 + 换个图标，不隐藏（隐藏了用户会以为笔记也没了）。
             // 服务器工作区里没文件 = 还没下载（大 PDF 等用到再下），换成下载图标，右键能下
+            // 服务器工作区：已下载的提示「已下载到这台 Mac」；勾了「保持离线」的行尾多一个标记（本设备的偏好，§13.15）
             let local = workspace.hasLocalFileCached(doc.id)
             let server = workspace.isServerWorkspace
+            let kept = server && ServerSyncCoordinator.shared.isKeptOffline(workspace, documentId: doc.id)
+            let tip: String?
+            if local {
+                tip = !server ? nil : kept ? L("Downloaded to this Mac. Kept offline.") : L("Downloaded to this Mac.")
+            } else {
+                tip = !server ? L("Not available offline — reconnect the source drive to read it.")
+                    : kept ? L("On the server, not downloaded yet. Kept offline: it downloads automatically.")
+                    : L("On the server, not downloaded yet. Right-click to download it.")
+            }
             let cell = DocRowCell(docID: doc.id,
                                   symbol: local ? "doc.richtext" : server ? "icloud.and.arrow.down" : "doc.badge.ellipsis",
-                                  title: doc.title, dim: !local,
-                                  tip: local ? nil : server ? L("On the server, not downloaded yet. Right-click to download it.")
-                                      : L("Not available offline — reconnect the source drive to read it."))
+                                  title: doc.title, dim: !local, kept: kept, tip: tip)
             cell.setDownload(ServerSyncCoordinator.shared.downloadProgress(workspace, documentId: doc.id))
             return cell
         case .md(let note):
@@ -1499,16 +1507,27 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         m.autoenablesItems = false
         m.addItem(ClosureMenuItem(L("Open in New Tab")) { [weak self] in self?.tabs.openDocShared(doc.id, independent: true) })
         m.addItem(.separator())
-        // 服务器工作区里还没下载的（多选时只算其中没下载的）；都在下了就灰掉
+        // 服务器工作区（§13.8 / §13.15）：下载（多选时只算其中没下载的，都在下了就灰掉）/ 保持离线（勾选项，本设备的偏好）/
+        // 移除本机文件（服务器确认有了才删）。本地工作区没有这几项。
         if workspace.isServerWorkspace {
-            let missing = workspace.documents.map(\.id).filter { targets.contains($0) && !workspace.hasLocalFileCached($0) }
-            if !missing.isEmpty {
-                let pending = missing.filter { ServerSyncCoordinator.shared.downloadProgress(workspace, documentId: $0) == nil }
-                let it = item(L("Download from Server"), "icloud.and.arrow.down") { [weak self] in self?.download(pending) }
-                it.isEnabled = !pending.isEmpty
-                m.addItem(it)
-                m.addItem(.separator())
+            let sync = ServerSyncCoordinator.shared
+            let ids = workspace.documents.map(\.id).filter { targets.contains($0) }
+            let idle = ids.filter { sync.downloadProgress(workspace, documentId: $0) == nil }
+            let pending = idle.filter { !workspace.hasLocalFileCached($0) }
+            let dl = item(L("Download from Server"), "icloud.and.arrow.down") { [weak self] in self?.download(pending) }
+            dl.isEnabled = !pending.isEmpty
+            m.addItem(dl)
+            let keptCount = ids.filter { sync.isKeptOffline(workspace, documentId: $0) }.count
+            let keep = item(L("Keep Offline"), "arrow.down.circle") { [weak self] in
+                self?.setKeepOffline(ids, on: keptCount < ids.count)
             }
+            keep.state = keptCount == 0 ? .off : keptCount == ids.count ? .on : .mixed
+            m.addItem(keep)
+            let removable = idle.filter { workspace.hasLocalFileCached($0) }
+            let rm = item(L("Remove Local File…"), "xmark.circle") { [weak self] in self?.confirmRemoveLocal(removable) }
+            rm.isEnabled = !removable.isEmpty
+            m.addItem(rm)
+            m.addItem(.separator())
         }
         if targets.count == 1 {
             m.addItem(item(L("Open in New Window"), "macwindow.badge.plus") { [weak self] in self?.onOpenInNewWindow(doc.id) })
@@ -1605,6 +1624,64 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             }
             a.addButton(withTitle: L("OK"))
             if let win = self.view.window { a.beginSheetModal(for: win, completionHandler: nil) } else { a.runModal() }
+        }
+    }
+
+    /// 勾上 / 取消「保持离线」：勾上时本机还没有的马上下（同「从服务器下载」，没下成的告诉用户）。
+    private func setKeepOffline(_ ids: [String], on: Bool) {
+        download(ServerSyncCoordinator.shared.setKeepOffline(workspace, ids: Set(ids), on: on))
+    }
+
+    /// 「移除本机文件…」：正开着的先拦下（让用户先关）；确认后逐本让服务器确认有同一份再删（`removeLocalFile`），没删成的最后一起说。
+    private func confirmRemoveLocal(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        let ws = workspace
+        let title = { (id: String) in ws.document(id: id)?.title ?? id }
+        let finishAlert: (NSAlert, ((NSApplication.ModalResponse) -> Void)?) -> Void = { [weak self] a, done in
+            if let win = self?.view.window { a.beginSheetModal(for: win, completionHandler: done) } else { done?(a.runModal()) }
+        }
+        let open = ids.filter { ServerSyncCoordinator.isShowing(ws, $0) }
+        if !open.isEmpty {
+            let a = NSAlert()
+            a.messageText = L("Close these books first")
+            a.informativeText = String(format: L("They’re open in a tab or the reference window, so their files can’t be removed now: %@"),
+                                       open.map(title).joined(separator: "、"))
+            a.addButton(withTitle: L("OK"))
+            finishAlert(a, nil)
+            return
+        }
+        let a = NSAlert()
+        a.messageText = ids.count == 1 ? String(format: L("Remove the PDF of “%@” from this Mac?"), title(ids[0]))
+            : String(format: L("Remove the PDFs of %d books from this Mac?"), ids.count)
+        var text = L("The server keeps its copy, and notes and ink aren’t affected. You can download it again at any time. Each file is removed only after the server confirms it has the same file; it won’t be downloaded automatically afterwards.")
+        if ids.contains(where: { ServerSyncCoordinator.shared.isKeptOffline(ws, documentId: $0) }) {
+            text += "\n\n" + L("“Keep Offline” is turned off for them.")
+        }
+        a.informativeText = text
+        a.addButton(withTitle: L("Remove")).hasDestructiveAction = true
+        a.addButton(withTitle: L("Cancel"))
+        finishAlert(a) { resp in
+            guard resp == .alertFirstButtonReturn else { return }
+            Task { @MainActor in
+                var failed: [(title: String, message: String)] = []
+                for id in ids {
+                    do { try await ServerSyncCoordinator.shared.removeLocalFile(ws, documentId: id) } catch {
+                        failed.append((title(id), error.localizedDescription))
+                    }
+                }
+                ws.objectWillChange.send()     // 「保持离线」的标记也要跟着去掉
+                guard !failed.isEmpty else { return }
+                let b = NSAlert()
+                if failed.count == 1, let f = failed.first {
+                    b.messageText = String(format: L("Couldn’t remove the file of “%@”"), f.title)
+                    b.informativeText = f.message
+                } else {
+                    b.messageText = L("Some files weren’t removed")
+                    b.informativeText = failed.map { "\($0.title): \($0.message)" }.joined(separator: "\n")
+                }
+                b.addButton(withTitle: L("OK"))
+                finishAlert(b, nil)
+            }
         }
     }
 
@@ -1965,9 +2042,14 @@ private final class DocRowCell: NSTableCellView {
     private let ring = NSProgressIndicator()
     private let percent = NSTextField(labelWithString: "")
 
-    init(docID: String, symbol: String, title: String, dim: Bool, tip: String?) {
+    init(docID: String, symbol: String, title: String, dim: Bool, kept: Bool = false, tip: String?) {
         self.docID = docID
         super.init(frame: .zero)
+        // 「保持离线」的标记（服务器工作区，§13.15）：行尾一个小图标，玻璃底上用 `labelColor`（红线 ④）
+        let keptMark = NSImageView(image: NSImage(systemSymbolName: "arrow.down.circle",
+                                                  accessibilityDescription: L("Kept offline")) ?? NSImage())
+        keptMark.contentTintColor = .labelColor
+        keptMark.isHidden = !kept
         let img = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         img.contentTintColor = dim ? .secondaryLabelColor : nil
         let t = NSTextField(labelWithString: title)
@@ -1989,11 +2071,11 @@ private final class DocRowCell: NSTableCellView {
         percent.alignment = .right
         percent.stringValue = "100%"   // 按最宽的量好宽度，位数变了圆环不跟着挪
         let percentWidth = ceil(percent.intrinsicContentSize.width)
-        for v in [ring, percent] as [NSView] {
+        for v in [keptMark, ring, percent] as [NSView] {
             v.setContentCompressionResistancePriority(.required, for: .horizontal)
             v.setContentHuggingPriority(.required, for: .horizontal)
         }
-        let stack = NSStackView(views: [img, t, ring, percent])
+        let stack = NSStackView(views: [img, t, keptMark, ring, percent])
         stack.distribution = .fill
         stack.spacing = 6
         stack.setCustomSpacing(4, after: ring)
@@ -2004,6 +2086,7 @@ private final class DocRowCell: NSTableCellView {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             img.widthAnchor.constraint(equalToConstant: 16),
+            keptMark.widthAnchor.constraint(equalToConstant: 14),
             ring.widthAnchor.constraint(equalToConstant: 16),
             ring.heightAnchor.constraint(equalToConstant: 16),
             percent.widthAnchor.constraint(equalToConstant: percentWidth),

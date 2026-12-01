@@ -180,6 +180,14 @@
           w.f32(NL[ni].nx || 0); w.f32(NL[ni].ny || 0); w.str(NL[ni].text || "");
           w.u8(NL[ni].display || 0);                   // 同上，逐条自己的展开方式
         }
+        // 可选尾部（2026-12-01，PROTOCOL.md §4.2）：列表之后 n ×( f32 aw, f32 ah, str typeId, u8 r,g,b, str icon )；
+        // 哪一条都没给 aw = 不写（老格式字节不变）
+        if (NL.some(function (x) { return x.aw !== undefined; })) {
+          for (var nt = 0; nt < NL.length; nt++) {
+            w.f32(NL[nt].aw || 0); w.f32(NL[nt].ah || 0); w.str(NL[nt].typeId || "");
+            w.u8(NL[nt].r || 0); w.u8(NL[nt].g || 0); w.u8(NL[nt].b || 0); w.str(NL[nt].icon || "");
+          }
+        }
         break;
       }
       case "page":
@@ -538,6 +546,20 @@
         var nn2 = r.u16(), nlist = new Array(nn2);
         for (var nj = 0; nj < nn2; nj++)
           nlist[nj] = { id: r.str(), page: r.u32(), nx: r.f32(), ny: r.f32(), text: r.str(), display: r.u8() };
+        // 可选尾部（老 Mac 不发）：残缺的尾部整段不认，不连累前面的列表
+        if (nn2 > 0 && r.left() > 0) {
+          try {
+            var ntail = new Array(nn2);
+            for (var nk = 0; nk < nn2; nk++) {
+              var taw = r.f32(), tah = r.f32(), ttid = r.str();
+              if (r.left() < 0) throw new RangeError("截断");
+              var tr = r.u8(), tg = r.u8(), tb = r.u8(), tic = r.str();
+              if (r.left() < 0) throw new RangeError("截断");
+              ntail[nk] = { aw: taw, ah: tah, typeId: ttid, r: tr, g: tg, b: tb, icon: tic };
+            }
+            for (var nm = 0; nm < nn2; nm++) Object.assign(nlist[nm], ntail[nm]);
+          } catch (e) { /* 残缺尾部：当没有 */ }
+        }
         return { type: "notes", list: nlist };
       }
       case OP.page: return { type: "page", v: r.u32(), index: r.u32(), count: r.u32(), w: r.f32(), h: r.f32() };

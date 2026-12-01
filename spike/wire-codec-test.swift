@@ -250,6 +250,15 @@ let canonical: [[String: Any]] = [
          "rects": [[0.1, 0.2, 0.3, 0.02], [0.1, 0.25, 0.15, 0.02]]],
     ]],
     ["type": "marks", "list": [[String: Any]]()],
+    // —— notes 尾部（2026-12-01，PROTOCOL.md §4.2）：列表之后 n ×( aw, ah, typeId, r,g,b, icon )。
+    // 一条有类型的选区批注 + 一条没类型的点注解（typeId 空串、颜色 0、图标空串）——
+    ["type": "notes", "list": [
+        ["id": "N-1", "page": 2, "nx": 0.25, "ny": 0.5, "text": "批注", "display": 0,
+         "aw": 0.5, "ah": 0.0625, "typeId": "0A1B2C3D-0000-0000-0000-000000000001",
+         "r": 255, "g": 59, "b": 48, "icon": "exclamationmark.triangle"],
+        ["id": "n2", "page": 3, "nx": 0.125, "ny": 0.75, "text": "点", "display": 1,
+         "aw": 0.0, "ah": 0.0, "typeId": "", "r": 0, "g": 0, "b": 0, "icon": ""],
+    ]],
 ]
 
 var pass = 0, fail = 0
@@ -306,6 +315,28 @@ struct WireCodecTest {
             pass += 1
         } else {
             print("✗ exGroups 尾部 done 可选"); fail += 1
+        }
+
+        // notes 尾部可选（2026-12-01）：
+        //  ① 去掉尾部 = 老 Mac 的帧：照样解得出、没有 aw；
+        //  ② 尾部前面那段与不带尾部字段编出来的字节一模一样 = 旧解码器读完 n 条就停，新 Mac 配旧平板不错位；
+        //  ③ 尾部残缺：不连累列表，照样解出 2 条、当没有尾部。
+        let notesIdx = canonical.lastIndex { ($0["type"] as? String) == "notes" }!
+        let tailKeys: Set<String> = ["aw", "ah", "typeId", "r", "g", "b", "icon"]
+        let plainList = (canonical[notesIdx]["list"] as! [[String: Any]]).map { $0.filter { !tailKeys.contains($0.key) } }
+        if let full = WireCodec.encode(canonical[notesIdx]),
+           let plain = WireCodec.encode(["type": "notes", "list": plainList]),
+           full.count > plain.count, full.prefix(plain.count) == plain,
+           let a = WireCodec.decode(full)?["list"] as? [[String: Any]],
+           (a[0]["aw"] as? NSNumber)?.doubleValue == 0.5, a[0]["typeId"] as? String == "0A1B2C3D-0000-0000-0000-000000000001",
+           (a[0]["r"] as? NSNumber)?.intValue == 255, a[0]["icon"] as? String == "exclamationmark.triangle",
+           a[1]["typeId"] as? String == "",
+           let old = WireCodec.decode(plain)?["list"] as? [[String: Any]], old.count == 2, old[0]["aw"] == nil,
+           let cut = WireCodec.decode(full.dropLast(1))?["list"] as? [[String: Any]], cut.count == 2, cut[0]["aw"] == nil,
+           cut[1]["text"] as? String == "点" {
+            pass += 1
+        } else {
+            print("✗ notes 尾部可选"); fail += 1
         }
 
         // mdNote 长正文：超过一段（60000 字节）要切成几段、只在字符边界切，拼回来与原文一字不差

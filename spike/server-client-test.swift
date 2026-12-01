@@ -6,6 +6,7 @@
 // ④ 两边各改一处后各跑一轮完整同步（含 20MB 的 PDF 分块上传）⑤ 上传中断后续传 ⑥ 变回本地工作区
 // ⑦ 服务器上改名、别的设备拉到 ⑧ 启动页「下载到本机」：建缓存的进度、按大小挑 PDF、只写文件 ⑨ 从服务器删除。
 // ⑪ 块向量（SEMANTIC-SYNC-PLAN.md）：只传缺的、分页拉、清理孤儿换 epoch。
+// ⑫ 下载为本地工作区（ServerExport）+ 启动页下载按本设备的「保持离线」/「移除本机文件」挑 PDF。
 import Foundation
 
 func L(_ s: String) -> String { s }   // App 的 `L()` 走 Bundle 本地化，spike 里原样返回
@@ -600,6 +601,112 @@ do {
     got = page.entries.count
     while page.more { page = try await client.vectorPage(wid, model: model, since: page.next, epoch: page.epoch); got += page.entries.count }
     check(got == 1000, "拿旧 epoch 来拉：从头给，只剩 1000 条（\(got)）")
+}
+
+// ============================================================
+print("⑫ 下载为本地工作区（ServerExport）+ 启动页下载按本设备偏好挑 PDF（SERVER-MODE-PLAN.md §13.15）")
+do {
+    let eDir = root.appendingPathComponent("E")
+    let e = try await ServerSyncIO.createCache(in: eDir, name: "导出源", serverURL: base.absoluteString,
+                                               client: client, wid: wid) { _ in }
+    // 启动页「下载到本机」的挑选：V1（几十字节）在大小上限 1 字节之外；保持离线的照样要，移除过本机文件的不要
+    let tiny = try await ServerSyncIO.pendingPDFs(folder: e, client: client, wid: wid, maxBytes: 1)
+    check(!tiny.contains { $0.documentId == "D1" }, "挑 PDF：超过上限的默认不下")
+    let kept = try await ServerSyncIO.pendingPDFs(folder: e, client: client, wid: wid, maxBytes: 1, always: ["D1"])
+    check(kept.contains { $0.documentId == "D1" }, "挑 PDF：保持离线的不管多大都下")
+    let never = try await ServerSyncIO.pendingPDFs(folder: e, client: client, wid: wid, maxBytes: 1 << 40, never: ["D1"])
+    check(!never.contains { $0.documentId == "D1" }, "挑 PDF：移除过本机文件的不自动下")
+
+    // 本机：V1 有文件；V2（20MB）只在服务器上；D3 一个版本都没有；D1 另有一个哪儿都没有的旧版本 V4
+    var store = try LibraryStore(workspaceFolder: e)
+    let v1Rel = try store.withMirrorDB { try $0.query("SELECT path FROM location WHERE variant_id='V1' AND in_workspace=1") }
+        .first?["path"] as? String ?? "PDFs/v1.pdf"
+    try await client.downloadPDF(wid, hash: hashA, to: e.appendingPathComponent(v1Rel))
+    let fake = { String(repeating: "f", count: 63) + $0 }
+    try store.withMirrorDB { db in
+        try db.run("INSERT INTO document(id,title,page_count,added_at,last_opened_at) VALUES('D3','缺书',1,?,?)", [.text(t(9)), .text(t(9))])
+        try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('V3','D3',?,1,?)", [.text(fake("3")), .text(t(9))])
+        try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('V4','D1',?,1,?)", [.text(fake("4")), .text(t(9))])
+    }
+    try fm.createDirectory(at: e.appendingPathComponent("UniReader/Backups"), withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: e.appendingPathComponent("UniReader/Backups/library-20261201-000000.sqlite"))
+    try fm.createDirectory(at: e.appendingPathComponent("UniReader/Trash/t1"), withIntermediateDirectories: true)
+    try Data("{}".utf8).write(to: e.appendingPathComponent("UniReader/Trash/t1/manifest.json"))
+    let eRows = try store.withMirrorDB { try SyncRows.specState($0) }
+
+    let outDir = root.appendingPathComponent("导出")
+    let dest = outDir.appendingPathComponent("导出测试.unrd")
+    final class Steps: @unchecked Sendable { let lock = NSLock(); var list: [ServerExport.Step] = [] }
+    let steps = Steps()
+    let p = try await ServerExport.prepare(store: store, folder: e, name: "导出测试", near: dest, client: client, wid: wid) { st, _ in
+        steps.lock.withLock { if steps.list.last != st { steps.list.append(st) } }
+    }
+    check(!fm.fileExists(atPath: dest.path) && fm.fileExists(atPath: p.staging.path), "准备完先放在临时目录，目标位置还没有东西")
+    check(steps.lock.withLock { steps.list.first == .library && steps.list.contains(.pdfs(2, 2)) }, "进度依次报出各步（\(steps.lock.withLock { steps.list.count }) 步）")
+    check(p.copiedPDFs == 1 && p.downloadedPDFs == 1, "PDF：本机拷 1 份、服务器下 1 份（\(p.copiedPDFs) / \(p.downloadedPDFs)）")
+    check(p.missingBooks == ["缺书"] && p.missingVersions == ["书"] && !p.serverUnreachable,
+          "如实报出缺的：没有 PDF 的书 \(p.missingBooks)，缺旧版本的书 \(p.missingVersions)")
+    try ServerExport.commit(p, to: dest)
+    check(fm.fileExists(atPath: dest.path) && !fm.fileExists(atPath: p.tempRoot.path), "挪到目标位置，临时目录删掉了")
+    let id = LibraryStore.peekIdentity(folder: dest)
+    check(id?.id != nil && id?.id != wid && id?.id == p.workspaceId, "换了新的 workspace_id")
+    check(id?.name == "导出测试", "名字是保存时起的名字")
+    check(ServerSyncIO.serverLink(of: dest) == nil, "不再记服务器（是本地工作区）")
+    do {
+        let d = try LibraryStore(workspaceFolder: dest); defer { d.close() }
+        try d.withMirrorDB { db in
+            check(try db.query("SELECT key FROM meta WHERE key LIKE 'srv%'").isEmpty, "srv_* 那几行 meta 都去掉了")
+            check(try !SyncRows.hasTable(db, "sync_base"), "基线表 sync_base 去掉了")
+            var rows = try SyncRows.specState(db), want = eRows
+            rows["meta"] = nil; want["meta"] = nil
+            check(rows == want, "资料一行不少（同步的各表与源缓存一致）")
+            let v2 = try db.query("SELECT path FROM location WHERE variant_id='V2' AND in_workspace=1").first?["path"] as? String
+            check(v2.map { (try? Data(contentsOf: dest.appendingPathComponent($0))) == big } ?? false, "服务器上下的 20MB 那本在新工作区里、补了 location，逐字节一致")
+        }
+    }
+    check((try? Data(contentsOf: dest.appendingPathComponent(v1Rel))) == pdfA, "本机那本拷过去了（原路径）")
+    check(ImageAssets.exists(in: dest, sha256: imgSha, ext: "png"), "图片带上了")
+    check(fm.fileExists(atPath: dest.appendingPathComponent("Notes/子目录/a.md").path), "Notes/ 带上了")
+    check(fm.fileExists(atPath: dest.appendingPathComponent("UniReader/Trash/t1/manifest.json").path), "回收站带上了")
+    check(!fm.fileExists(atPath: dest.appendingPathComponent("UniReader/Backups").path)
+          && !fm.fileExists(atPath: dest.appendingPathComponent("UniReader/note-sync.json").path),
+          "缓存自己的备份与笔记同步基线没带")
+    check(ServerSyncIO.serverLink(of: e)?.url == base.absoluteString && LibraryStore.peekIdentity(folder: e)?.id == wid,
+          "原来的缓存不动（还是这台服务器上的那个工作区）")
+    check(ServerSyncIO.findCache(workspaceId: wid, root: root).map { $0.standardizedFileURL != dest.standardizedFileURL } ?? false,
+          "「从服务器打开」不会把导出的那份当成缓存")
+
+    // 目标已经是工作区：拒绝，不留临时目录
+    let again = try await ServerExport.prepare(store: store, folder: e, name: "x", near: dest, client: client, wid: wid) { _, _ in }
+    do {
+        try ServerExport.commit(again, to: dest)
+        check(false, "目标已经是工作区应该被拒")
+    } catch let f as ServerExport.Failure {
+        check(f == .destinationIsWorkspace && !fm.fileExists(atPath: again.tempRoot.path), "目标已经是工作区 → 拒绝，临时目录删掉")
+    }
+    // 连不上服务器：本机没有的都算没拿到，如实报出
+    let dead = ServerClient(baseURL: URL(string: "http://127.0.0.1:1")!, token: "x")
+    let off = try await ServerExport.prepare(store: store, folder: e, name: "离线", near: outDir.appendingPathComponent("离线.unrd"),
+                                             client: dead, wid: wid) { _, _ in }
+    check(off.serverUnreachable && off.missingBooks.contains("大书") && off.copiedPDFs == 1, "连不上服务器：报出来，没下的书算缺（\(off.missingBooks)）")
+    ServerExport.discard(off)
+    check(!fm.fileExists(atPath: off.tempRoot.path), "放弃 = 临时目录删掉")
+    // 取消：抛 CancellationError，目标位置什么都没有
+    let cancelDest = outDir.appendingPathComponent("取消.unrd")
+    let storeRef = store
+    let task = Task { try await ServerExport.prepare(store: storeRef, folder: e, name: "取消", near: cancelDest, client: client, wid: wid) { _, _ in } }
+    task.cancel()
+    do {
+        let r = try await task.value
+        ServerExport.discard(r)
+        check(false, "取消了应该抛错")
+    } catch is CancellationError {
+        check(!fm.fileExists(atPath: cancelDest.path), "取消 → CancellationError，不留半成品")
+    }
+    store.close()
+    store = try LibraryStore(workspaceFolder: dest)   // 导出的那份能正常打开
+    check(store.workspaceName == "导出测试", "导出的那份能用 LibraryStore 打开")
+    store.close()
 }
 
 // ============================================================

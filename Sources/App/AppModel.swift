@@ -1333,10 +1333,22 @@ final class AppModel: ObservableObject {
     /// 对选区锚定的注解用 anchor 原点作标记位置。
     func broadcastNotes() {
         guard server.hasClients, let s = padSession else { return }
+        // 尾部字段（`PROTOCOL.md §4.2`，2026-12-01）：锚点宽高让平板分出选区注解、把图钉挪到行末右侧；
+        // 类型色 / 图标照 Mac 图钉的规则选好（`ReaderView+Overlay`：设了类型 = 类型的，类型找不到 = 通用灰；没设 = 不发、平板画暖黄）。
+        let types = s.noteTypes
         let list: [[String: Any]] = s.textNotes.map { n in
-            ["id": n.id.uuidString, "page": n.page,
-             "nx": n.anchor.minX, "ny": n.anchor.minY, "text": n.text,
-             "display": Int(n.display.wire)]
+            var o: [String: Any] = ["id": n.id.uuidString, "page": n.page,
+                                    "nx": n.anchor.minX, "ny": n.anchor.minY, "text": n.text,
+                                    "display": Int(n.display.wire),
+                                    "aw": n.anchor.width, "ah": n.anchor.height]
+            if let tid = n.typeId {
+                let t = NoteType.resolve(tid, in: types)
+                let c = NoteType.paletteRGB(t.colorKey)
+                o["typeId"] = tid.uuidString
+                o["r"] = Int(c.r); o["g"] = Int(c.g); o["b"] = Int(c.b)
+                o["icon"] = t.icon
+            }
+            return o
         }
         server.broadcast(["type": "notes", "list": list])
         broadcastMarks()   // 选区批注的底色跟着笔记走：凡是重发 notes 的地方顺带重发标记

@@ -314,7 +314,7 @@ Mac 收到后：该文档已在本工作区某个窗口打开 → 等价于 `sel
 | `strokesAppend` | 与 `strokes` **逐字节相同**，只是语义是「追加」而非「整表替换」 |
 | `radial` | `u8 open` · open=1 时续 `u32 page` · `f32 cx` · `f32 cy` · `u16 highlight` · `u16 n` · `n ×( u8 kind, pen )` |
 | `pressRing` | `u8 on` · on=1 时续 `u32 page` · `f32 nx` · `f32 ny` |
-| `notes` | `u16 n` · `n ×( str id, u32 page, f32 nx, f32 ny, str text, u8 display )` |
+| `notes`（可选尾部） | `u16 n` · `n ×( str id, u32 page, f32 nx, f32 ny, str text, u8 display )` · 可选尾部 `n ×( f32 aw, f32 ah, str typeId, u8 r, u8 g, u8 b, str icon )` |
 | `layers` | `u16 active` · `u16 n` · `n ×( u8 r, u8 g, u8 b, u8 visible, str name )` |
 | `library` | `str wsName` · `u16 n` · `n ×( str id, str title, u8 open )` |
 | `toc` | `str docId` · `u16 n` · `n ×( u8 depth, u8 hasPage, u32 page, f32 frac, str label )` |
@@ -431,7 +431,17 @@ Mac 收到后：该文档已在本工作区某个窗口打开 → 等价于 `sel
   平板在 `page` 页内 (nx, ny) 处点开文字笔记编辑器；编辑完成走现有 `textNote`(0x24) 上行闭环）
 - `notes` → `{type:"notes", list:[{id, page, nx, ny, text, display},…]}`（文字笔记**全量镜像**，类比 strokes：
   Mac 是唯一真源，平板不落库；对选区锚定的注解用 anchor 原点作 nx/ny。文档切换/增删后重发。
-  `display` = 展开方式 `0=点击 1=悬停 2=始终`，语义见 §4.1 的 `textNote`）
+  `display` = 展开方式 `0=点击 1=悬停 2=始终`，语义见 §4.1 的 `textNote`）。
+  **尾部**（可选，2026-12-01，`ANDROID-MODE2-PLAN.md §10`；同 `exGroups.done` 先例）：**整张列表之后**再跟 `n` 条，与上面同序，
+  对象里并进每一条：`{…, aw, ah, typeId, r, g, b, icon}`。
+  · `aw` / `ah` = anchor 的宽高（页内归一化）；`aw > 0` = 选区注解，客户端把图钉挪到选区行末右侧（同 Mac `notePinCenter`）。
+  · `typeId` = 笔记类型 id（Mac 的大写 UUID）；空串 = 没设类型（通用，客户端画暖黄、`r/g/b`、`icon` 无意义，编 0 / 空串）。
+  · `r/g/b` = 图钉底色、`icon` = 图钉图标（Mac 的 SF Symbol 名，`NoteType.iconCandidates` 之一），Mac 已按它自己图钉的规则选好：
+    设了类型 = 那个类型的色板色与图标；类型已被删 / 找不到 = 通用灰 `(142,142,147)` + `note.text`。
+  · 发送：Mac 新版每次都带；笔记类型改色 / 改图标 / 删除时也重发 `notes`（连带 `marks`）。
+  · **兼容规则**：尾部只许放在列表**之后**（逐条追加会让旧解码器从第二条起错位）。旧解码器只读 `n` 条、不管后面的字节（三端都如此），
+    所以新 Mac 配旧客户端照常显示；老 Mac 不发尾部 = 客户端按 `aw = 0`、没有类型处理；尾部残缺 = 整段不认，不连累前面的列表。
+    以后再加字段：在这段尾部**之后**另起一段，同样按「剩余字节够不够」判有无。
 - `layers` → `{type:"layers", active, list:[{r,g,b,visible,name},…]}`（多层笔迹的图层表，类比 `pens`：
   `list` 按图层 `sortOrder` 排、**按下标对齐**，`active` = 当前作画图层在 `list` 里的下标；
   颜色只是图层列表的色点标识（与笔画自身墨色无关），Mac 端由 `colorKey` 解析成 r/g/b 再打包。
@@ -842,6 +852,10 @@ Mac 把**当前跟随文档的全部标记**作为全量镜像发下来（类比
 - 本版为 **v1**，无版本前缀字节——线格式由 opcode 表隐式定义，收发端同版本。
 - 未知 opcode：解码端**丢弃该帧**（返回 null / 不回调），不崩。
 - 后续加消息：分配新 opcode，旧端遇到即丢弃，天然向前兼容。
+- 给已有消息加字段：只许加在**整条 payload 的末尾**（可选尾部，如 `gotoPage.frac`、`exGroups.done`、`notes` 尾部）。
+  三端解码器读完自己认识的字段就停、不检查后面还剩多少字节，所以旧端忽略新尾部；新端按「剩余字节够不够」判有无，老端不发 = 取缺省。
+  🔴 带列表的消息不许在每一条里追加字段（旧端会从第二条起错位；2026-08-27 的 `notes.display` 是逐条加的，那一版前后的两端互相解不了），
+  要加就放在整张列表之后、同序再来一遍。
 - UDP 传输头见 §6，自带 `ver` 字节，与帧本体版本相互独立。
 
 ## 6. UDP 传输头（仅原生客户端，RT 上行）

@@ -296,8 +296,11 @@ final class DocTabModel: ObservableObject, Identifiable {
             s.persistTextNotes()         // 文字注解新建/编辑/删除时增量落库
             s.app.broadcastNotes()       // 同步镜像给平板（圆形标记；非 padSession 时为空操作/重发同值）
         }
+        on(session.$noteTypes) { s in
+            s.app.broadcastNotes()       // 类型改色 / 改图标 / 删除：notes 尾部带类型色与图标、marks 带批注底色，都得重发
+        }
         on(session.$highlights) { s in
-            s.persistHighlights()        // 高亮新建/改色/删除时增量落库
+            s.persistHighlights()      // 高亮新建/改色/删除时增量落库
             s.app.broadcastMarks()       // 镜像给平板（模式2 的页图不带高亮，平板自己画；非 padSession 时重发同值）
         }
         on(session.$imageNotes) { s in

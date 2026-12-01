@@ -586,19 +586,25 @@ final class ServerSyncCoordinator: ObservableObject {
         m.folder.flatMap { downloads[WorkspaceRegistry.key($0)]?[documentId] }
     }
 
-    /// 本机没文件的书：服务器上有、而且不大的，后台下载下来。
+    /// 本机没文件的书：服务器上有、而且不大的，后台下载下来。本设备的偏好（`ServerOfflinePrefs`）：
+    /// 「保持离线」的不管多大都下、排在前面；「移除本机文件」过的不下（用户明说过不要放在本机）。
     private func prefetchSmallPDFs(_ m: WorkspaceManager) async {
         guard let folder = m.folder, let ep = endpoint(for: folder) else { return }
-        for doc in m.documents where !m.hasLocalFile(doc.id) {
+        let keep = ServerOfflinePrefs.keepOffline(m.workspaceId), skip = ServerOfflinePrefs.onlineOnly(m.workspaceId)
+        let docs = m.documents.filter { keep.contains($0.id) } + m.documents.filter { !keep.contains($0.id) }
+        for doc in docs where !skip.contains(doc.id) && !m.hasLocalFile(doc.id) {
             if Task.isCancelled || m.store == nil { return }
-            _ = try? await fetchDocument(m, documentId: doc.id, folder: folder, ep: ep, maxBytes: Self.largePDFBytes)
+            let limit: Int64? = keep.contains(doc.id) ? nil : Self.largePDFBytes
+            _ = try? await fetchDocument(m, documentId: doc.id, folder: folder, ep: ep, maxBytes: limit)
         }
     }
 
     /// 用户点「从服务器下载」（侧栏右键 / 占位页按钮）：不管多大都下（第一个服务器上有的版本）。
+    /// 用户要了 = 不再是「只在服务器上」（之后后台补文件照常对待它）。
     func downloadPDF(_ m: WorkspaceManager, documentId: String) async throws {
         guard let folder = m.folder else { return }
         guard let ep = endpoint(for: folder) else { throw ServerSyncError.noAccount }
+        ServerOfflinePrefs.setOnlineOnly([documentId], false, wid: m.workspaceId)
         guard try await fetchDocument(m, documentId: documentId, folder: folder, ep: ep, maxBytes: nil) else {
             throw ServerSyncError.notOnServer
         }
@@ -671,6 +677,80 @@ final class ServerSyncCoordinator: ObservableObject {
         if existing == nil { _ = try store.addLocation(variantId: v.id, path: rel, inWorkspace: true) }
         m.refreshLocalFileFlags()
         NotificationCenter.default.post(name: .serverPDFDownloaded, object: m, userInfo: ["documentId": v.documentId])
+    }
+
+    // MARK: - 保持离线 / 移除本机文件（书库右键，§13.15）
+
+    /// 勾上 / 取消「保持离线」（本设备的偏好，`ServerOfflinePrefs`）。返回勾上后本机还没有文件、要马上下的那几本
+    /// （调用方照「从服务器下载」那样下，失败了告诉用户）。
+    func setKeepOffline(_ m: WorkspaceManager, ids: Set<String>, on: Bool) -> [String] {
+        ServerOfflinePrefs.setKeepOffline(ids, on, wid: m.workspaceId)
+        m.objectWillChange.send()      // 侧栏那一行的标记跟着变
+        guard on else { return [] }
+        return m.documents.map(\.id).filter {
+            ids.contains($0) && !m.hasLocalFileCached($0) && downloadProgress(m, documentId: $0) == nil
+        }
+    }
+
+    func isKeptOffline(_ m: WorkspaceManager, documentId: String) -> Bool {
+        ServerOfflinePrefs.keepOffline(m.workspaceId).contains(documentId)
+    }
+
+    /// 「移除本机文件」：删掉这本书在工作区里的 PDF 文件，库里的行（含那条工作区内 location）不动——之后再下载还落回原处，
+    /// 笔记、笔迹都在库里不受影响。
+    ///
+    /// 🔴 顺序（红线⑪ 的精神：先确认另有一份，再删）：
+    /// ① 正在下载、正开着（任何一扇阅读窗口或参考窗显示着它）的不许删；
+    /// ② **逐个问服务器**这份内容（按哈希）在不在、大小对不对——不在就是删唯一的一份，拒绝；
+    /// ③ 记成「只在服务器上」（同时取消「保持离线」），免得后台补文件马上又下回来；
+    /// ④ 才删文件。工作区外的文件（用户自己的文件）一律不碰。
+    func removeLocalFile(_ m: WorkspaceManager, documentId: String) async throws {
+        guard let folder = m.folder, m.isServerWorkspace else { throw ServerSyncError.notOpen }
+        guard let ep = endpoint(for: folder) else { throw ServerSyncError.noAccount }
+        if downloadProgress(m, documentId: documentId) != nil { throw ServerSyncError.downloading }
+        if Self.isShowing(m, documentId) { throw ServerSyncError.documentOpen }
+        var files: [(hash: String, url: URL)] = []
+        let locations = m.locations(documentId: documentId)
+        for v in m.variants(documentId: documentId) {
+            for l in locations where l.variantId == v.id && l.inWorkspace && ServerSyncIO.isSafeRelative(l.path) {
+                let url = folder.appendingPathComponent(l.path)
+                if FileManager.default.fileExists(atPath: url.path), !files.contains(where: { $0.url == url }) {
+                    files.append((v.contentHash, url))
+                }
+            }
+        }
+        guard !files.isEmpty else { throw ServerSyncError.notInWorkspace }
+        for f in files {
+            let size = try await ep.client.pdfSize(ep.wid, hash: f.hash)
+            guard let size, size == ServerSyncIO.size(f.url) else { throw ServerSyncError.onlyCopy }
+        }
+        // 问服务器的这段时间里用户可能点开了它
+        if Self.isShowing(m, documentId) { throw ServerSyncError.documentOpen }
+        ServerOfflinePrefs.setOnlineOnly([documentId], true, wid: m.workspaceId)
+        defer { m.refreshLocalFileFlags() }
+        for f in files { try FileManager.default.removeItem(at: f.url) }
+        wsLog("[SYNC] 移除本机文件：\(m.document(id: documentId)?.title ?? documentId)（\(files.count) 份，服务器上都在）")
+    }
+
+    /// 这本书眼下有没有被显示着（阅读窗口的标签、参考窗）。
+    static func isShowing(_ m: WorkspaceManager, _ documentId: String) -> Bool {
+        m.readers.all.contains { $0.isShowing(documentId: documentId) }
+    }
+
+    // MARK: - 下载为本地工作区（工作区菜单，§13.15）
+
+    /// 在 [destination] 所在卷的临时目录里做出一份独立的本地工作区（`ServerExport.prepare`），还没挪过去。
+    /// 名字取 [destination] 的文件名。连不上服务器的账号也能做：本机没有的 PDF 都算没拿到，由调用方告诉用户。
+    func prepareLocalExport(_ m: WorkspaceManager, to destination: URL,
+                            progress: @escaping (ServerExport.Step, Double?) -> Void) async throws -> ServerExport.Prepared {
+        guard let store = m.store, let folder = m.folder, m.isServerWorkspace else { throw ServerSyncError.notOpen }
+        let ep = endpoint(for: folder)
+        let wid = ep?.wid ?? m.workspaceId ?? ""
+        let name = destination.deletingPathExtension().lastPathComponent
+        return try await ServerExport.prepare(store: store, folder: folder, name: name, near: destination,
+                                              client: ep?.client, wid: wid) { step, f in
+            Task { @MainActor in progress(step, f) }
+        }
     }
 
     // MARK: - 从服务器打开 / 下载到本机（启动页）
@@ -757,7 +837,9 @@ final class ServerSyncCoordinator: ObservableObject {
         let token = UUID()
         let task = Task.detached(priority: .utility) { [weak self] in
             let list = try await ServerSyncIO.pendingPDFs(folder: folder, client: client, wid: wid,
-                                                          maxBytes: Self.largePDFBytes)
+                                                          maxBytes: Self.largePDFBytes,
+                                                          always: ServerOfflinePrefs.keepOffline(wid),
+                                                          never: ServerOfflinePrefs.onlineOnly(wid))
             // 打开前那一步会停掉这一趟；万一打开刚好落在建好缓存与开始下 PDF 之间，每本开始前再看一眼
             let notOpen: @Sendable () async -> Bool = {
                 await MainActor.run { WorkspaceRegistry.shared.openManager(at: folder) == nil }
@@ -992,6 +1074,7 @@ extension Notification.Name {
 
 enum ServerSyncError: LocalizedError, Equatable {
     case noAccount, notOnServer, notOpen, alreadyOnServer, hasOfflineCopy, serverTooOld, workspaceOpen
+    case downloading, documentOpen, notInWorkspace, onlyCopy
 
     var errorDescription: String? {
         switch self {
@@ -1002,6 +1085,10 @@ enum ServerSyncError: LocalizedError, Equatable {
         case .hasOfflineCopy: return L("This workspace has an offline copy. Sync it back and delete it before uploading.")
         case .serverTooOld: return L("The server program is too old for this. Update the server first.")
         case .workspaceOpen: return L("Close this workspace’s windows first.")
+        case .downloading: return L("It’s still downloading.")
+        case .documentOpen: return L("It’s open. Close its tab (and the reference window, if it shows it) first.")
+        case .notInWorkspace: return L("Its file isn’t inside the workspace, so there’s nothing to remove here.")
+        case .onlyCopy: return L("The server doesn’t have this PDF (it may not have been uploaded yet). The file on this Mac is the only copy, so it wasn’t removed.")
         }
     }
 }

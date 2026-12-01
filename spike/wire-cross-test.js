@@ -241,6 +241,14 @@ const canonical = [
       rects: [[0.1, 0.2, 0.3, 0.02], [0.1, 0.25, 0.15, 0.02]] },
   ] },
   { type: "marks", list: [] },
+  // —— notes 尾部（2026-12-01，PROTOCOL.md §4.2）：一条有类型的选区批注 + 一条没类型的点注解 ——
+  { type: "notes", list: [
+    { id: "N-1", page: 2, nx: 0.25, ny: 0.5, text: "批注", display: 0,
+      aw: 0.5, ah: 0.0625, typeId: "0A1B2C3D-0000-0000-0000-000000000001",
+      r: 255, g: 59, b: 48, icon: "exclamationmark.triangle" },
+    { id: "n2", page: 3, nx: 0.125, ny: 0.75, text: "点", display: 1,
+      aw: 0, ah: 0, typeId: "", r: 0, g: 0, b: 0, icon: "" },
+  ] },
 ];
 
 let pass = 0, fail = 0;
@@ -274,6 +282,21 @@ const jsHex = canonical.map(function (msg, i) {
   const ga = dec(g), gb = dec(g.subarray(0, g.length - 6));
   if (ga && ga.list[0].done === 5 && gb && gb.list.length === 3 && gb.list[0].done === undefined) pass++;
   else { console.log("✗ exGroups 尾部 done 可选"); fail++; }
+  // notes 尾部可选（2026-12-01）：尾部前面那段 = 不带尾部字段编出来的字节（旧解码器读完 n 条就停）；
+  // 去掉尾部照样解、没有 aw；尾部残缺不连累列表
+  let ni = canonical.length - 1;
+  while (canonical[ni].type !== "notes") ni--;
+  const nfull = Wire.encode(canonical[ni]);
+  const nplain = Wire.encode({ type: "notes", list: canonical[ni].list.map(function (x) {
+    return { id: x.id, page: x.page, nx: x.nx, ny: x.ny, text: x.text, display: x.display };
+  }) });
+  const na = dec(nfull), nold = dec(nplain), ncut = dec(nfull.subarray(0, nfull.length - 1));
+  if (nfull.length > nplain.length && hex(nfull.subarray(0, nplain.length)) === hex(nplain) &&
+      na && na.list[0].aw === 0.5 && na.list[0].typeId === "0A1B2C3D-0000-0000-0000-000000000001" &&
+      na.list[0].r === 255 && na.list[0].icon === "exclamationmark.triangle" && na.list[1].typeId === "" &&
+      nold && nold.list.length === 2 && nold.list[0].aw === undefined &&
+      ncut && ncut.list.length === 2 && ncut.list[0].aw === undefined && ncut.list[1].text === "点") pass++;
+  else { console.log("✗ notes 尾部可选"); fail++; }
 })();
 
 // 与 Swift 向量比对
