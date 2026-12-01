@@ -207,6 +207,8 @@ extension AnimEngine {
             var nodes = values.map { AnimListNode(id: newID(), value: $0, tone: .normal, next: nil) }
             for i in nodes.indices.dropLast() { nodes[i].next = nodes[i + 1].id }
             state.lists[element.name] = AnimListState(nodes: nodes)
+        case .btree(let decl, _, _):
+            state.btrees[element.name] = initialBTree(decl, newID: newID)
         case .tree(let decl, _):
             var tree = AnimTreeState()
             func build(_ d: AnimTreeDecl?) -> Int? {
@@ -262,6 +264,10 @@ extension AnimEngine {
         case .tree:
             guard let id = state.trees[t.name]?.find(key) else { throw AnimParseError("\(t.name) has no node \(key)") }
             return .node(element: t.name, id: id)
+        case .btree:
+            let ref = key.hasPrefix("@") ? String(key.dropFirst()) : key
+            guard let id = state.btrees[t.name]?.locateNode(ref) else { throw AnimParseError("\(t.name) has no node \(ref)") }
+            return .node(element: t.name, id: id)
         case .graph:
             guard state.graphs[t.name]?.nodes[key] != nil else { throw AnimParseError("\(t.name) has no node \(key)") }
             return .graphNode(element: t.name, key)
@@ -270,7 +276,7 @@ extension AnimEngine {
             guard r.rows.lowerBound >= 0, r.rows.lowerBound < g.rows, r.cols.lowerBound >= 0, r.cols.lowerBound < g.cols else { throw AnimParseError("\(t.name) is \(g.rows)x\(g.cols): cell out of range") }
             return .grid(element: t.name, row: r.rows.lowerBound, col: r.cols.lowerBound)
         default:
-            throw AnimParseError("a pointer can point at an array, stack, queue, list, tree, graph or grid")
+            throw AnimParseError("a pointer can point at an array, stack, queue, list, tree, btree, graph or grid")
         }
     }
 
@@ -280,11 +286,12 @@ extension AnimEngine {
         func kind(_ name: String) -> AnimElementKind? { kinds[name] }
         func isStructure(_ name: String) -> Bool {
             switch kinds[name] {
-            case .list?, .tree?, .graph?, .grid?, .pointer?, .sheet?, .bits?, .packet?: return true
+            case .list?, .tree?, .btree?, .graph?, .grid?, .pointer?, .sheet?, .bits?, .packet?: return true
             default: return false
             }
         }
         do {
+            if try applyBTree(action, &state, kinds: kinds, newID: newID) { return true }
             switch action {
             case .mark(let t, let tone):
                 guard isStructure(t.name) else { return false }

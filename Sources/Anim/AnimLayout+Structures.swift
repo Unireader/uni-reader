@@ -55,6 +55,9 @@ extension AnimLayout {
             }
             let depth = max(states.map { $0.trees[e.name]?.depth ?? 0 }.max() ?? 0, 1)
             return nameH + Self.treeLabelPad(e.name, states) + CGFloat(depth - 1) * Self.treeLevel + Self.graphNode + 10
+        case .btree:
+            let depth = max(states.map { $0.btrees[e.name]?.depth ?? 0 }.max() ?? 0, 1)
+            return nameH + Self.btreeLabelPad(e.name, states) + CGFloat(depth - 1) * Self.treeLevel + Self.bCellH + 8
         case .graph:
             return nameH + graphCanvasHeight(e, width: w)
         case .sheet:
@@ -271,6 +274,132 @@ extension AnimLayout {
         if tree.root == nil {
             let r = CGRect(x: rect.midX - d / 2, y: rect.minY + 2, width: d, height: d)
             items.append(AnimItem(id: "\(id).empty", shape: .box(r, radius: d / 2, fill: nil, stroke: .grid, lineWidth: 1, dashed: true)))
+        }
+        return items
+    }
+
+    // MARK: - B 树（§17）
+
+    static let bCellH: CGFloat = 24
+
+    static func btreeLabelPad(_ name: String, _ states: [AnimSceneState]) -> CGFloat {
+        states.contains { $0.btrees[name]?.nodes.values.contains { !$0.label.isEmpty } ?? false } ? 8 : 0
+    }
+
+    /// 一个结点一行格子（每个关键字一格，格宽全树统一、按所有步里最长的关键字定）；孩子按子树宽度从左到右排，
+    /// 父结点摆在孩子中间。所有步里最宽的那一步放不下时整体按比例缩小（格子、间距一起），各步缩放相同。
+    /// 边从格子之间的缝（B 树）或那一格正下方（408 的 B+ 树）引出；`leaves=linked` 时叶子之间画横向箭头。
+    func btreeItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone, anchors: inout [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
+        let name = e.name
+        guard let tree = state.btrees[name], case .btree(_, _, let linked) = e.kind else { return [] }
+        var items: [AnimItem] = []
+        let all = run.states.flatMap { $0 }.compactMap { $0.btrees[name] }
+        let area = rect.insetBy(dx: 26, dy: 0)
+        let textW = all.flatMap { $0.nodes.values.flatMap { $0.keys.map(\.value) } }
+            .map { AnimMetrics.measure($0, size: AnimMetrics.body).width }.max() ?? 0
+        let cw0 = max(22, ceil(textW) + 10), gap0: CGFloat = linked ? 24 : 14
+
+        func widths(_ t: AnimBTreeState, cw: CGFloat, gap: CGFloat) -> [Int: CGFloat] {
+            var w: [Int: CGFloat] = [:]
+            func walk(_ nid: Int) -> CGFloat {
+                guard let n = t.nodes[nid] else { return 0 }
+                let own = CGFloat(max(n.keys.count, 1)) * cw
+                let kids = n.children.map(walk)
+                let sum = kids.reduce(0, +) + gap * CGFloat(max(kids.count - 1, 0))
+                w[nid] = max(own, sum)
+                return w[nid]!
+            }
+            if let r = t.root { _ = walk(r) }
+            return w
+        }
+        let widest = all.map { t in t.root.flatMap { widths(t, cw: cw0, gap: gap0)[$0] } ?? 0 }.max() ?? 0
+        let scale = widest > area.width ? area.width / widest : 1
+        let cw = cw0 * scale, gap = gap0 * scale
+        let fontSize = cw >= ceil(textW) + 8 ? AnimMetrics.body : AnimMetrics.small
+        let w = widths(tree, cw: cw, gap: gap)
+        let labelPad = Self.btreeLabelPad(name, run.states.flatMap { $0 })
+        let h = Self.bCellH
+
+        var box: [Int: CGRect] = [:]
+        func place(_ nid: Int, _ left: CGFloat, _ depth: Int) {
+            guard let n = tree.nodes[nid], let total = w[nid] else { return }
+            let own = CGFloat(max(n.keys.count, 1)) * cw
+            var cx = left + total / 2
+            if !n.children.isEmpty {
+                let sum = n.children.map { w[$0] ?? 0 }.reduce(0, +) + gap * CGFloat(n.children.count - 1)
+                var x = left + (total - sum) / 2
+                for c in n.children { place(c, x, depth + 1); x += (w[c] ?? 0) + gap }
+                if let a = box[n.children.first!], let b = box[n.children.last!] {
+                    cx = min(max((a.midX + b.midX) / 2, left + own / 2), left + total - own / 2)
+                }
+            }
+            box[nid] = CGRect(x: cx - own / 2, y: rect.minY + labelPad + 2 + CGFloat(depth) * Self.treeLevel, width: own, height: h)
+        }
+        guard let root = tree.root else {
+            let r = CGRect(x: rect.midX - cw / 2, y: rect.minY + 2, width: cw, height: h)
+            items.append(AnimItem(id: "\(id).empty", shape: .box(r, radius: 4, fill: nil, stroke: .grid, lineWidth: 1, dashed: true)))
+            return items
+        }
+        place(root, area.minX + (area.width - (w[root] ?? 0)) / 2, 0)
+
+        func anchor(_ aid: String, _ p: CGPoint) -> AnimItem {
+            AnimItem(id: aid, shape: .box(CGRect(origin: p, size: .zero), radius: 0, fill: nil, stroke: nil, lineWidth: 0, dashed: false))
+        }
+        // 边先画（在结点底下）。两端各挂一个看不见的零大小框：补间时边的端点跟着它们走
+        for nid in tree.nodes.keys.sorted() {
+            guard let n = tree.nodes[nid], let r = box[nid] else { continue }
+            for (i, c) in n.children.enumerated() {
+                guard let cr = box[c] else { continue }
+                let x: CGFloat
+                if n.children.count == n.keys.count + 1 { x = r.minX + CGFloat(i) * cw }
+                else if n.children.count == n.keys.count { x = r.minX + (CGFloat(i) + 0.5) * cw }
+                else { x = r.minX + (CGFloat(i) + 0.5) * r.width / CGFloat(n.children.count) }
+                let from = "\(id).ga\(nid).\(c)", to = "\(id).ta\(c)"
+                items.append(anchor(from, CGPoint(x: x, y: r.maxY)))
+                items.append(anchor(to, CGPoint(x: cr.midX, y: cr.minY)))
+                items.append(AnimItem(id: "\(id).e\(nid).\(c)", shape: .line([CGPoint(x: x, y: r.maxY), CGPoint(x: cr.midX, y: cr.minY)],
+                                                                              role: .grid, width: 1.5, dashed: false, arrow: false, progress: 1),
+                                      link: AnimLink(from: from, to: to)))
+            }
+        }
+        if linked {
+            let leaves = tree.leaves()
+            for (a, b) in zip(leaves, leaves.dropFirst()) {
+                guard let ra = box[a], let rb = box[b] else { continue }
+                let from = "\(id).lr\(a).\(b)", to = "\(id).ll\(b).\(a)"
+                let p0 = CGPoint(x: ra.maxX + 1, y: ra.midY), p1 = CGPoint(x: rb.minX - 1, y: rb.midY)
+                items.append(anchor(from, p0))
+                items.append(anchor(to, p1))
+                items.append(AnimItem(id: "\(id).q\(a).\(b)", shape: .line([p0, p1], role: .grid, width: 1.2, dashed: false, arrow: true, progress: 1),
+                                      link: AnimLink(from: from, to: to)))
+            }
+        }
+        for nid in tree.nodes.keys.sorted() {
+            guard let n = tree.nodes[nid], let r = box[nid] else { continue }
+            let t = n.tone == .normal ? tone : n.tone
+            items.append(AnimItem(id: "\(id).n\(nid)", shape: .box(r, radius: 4, fill: .fill(t), stroke: .stroke(t), lineWidth: 1.2, dashed: n.keys.isEmpty)))
+            for (i, k) in n.keys.enumerated() {
+                let c = CGRect(x: r.minX + CGFloat(i) * cw, y: r.minY, width: cw, height: h)
+                if i > 0 {
+                    items.append(AnimItem(id: "\(id).d\(nid).\(i)", shape: .line([CGPoint(x: c.minX, y: c.minY), CGPoint(x: c.minX, y: c.maxY)],
+                                                                                   role: .stroke(t), width: 1, dashed: false, arrow: false, progress: 1)))
+                }
+                if k.tone != .normal {
+                    items.append(AnimItem(id: "\(id).c\(k.id)", shape: .box(c.insetBy(dx: 1.5, dy: 1.5), radius: 3, fill: .fill(k.tone), stroke: .stroke(k.tone),
+                                                                              lineWidth: 1, dashed: false)))
+                }
+                let kt = k.tone == .normal ? t : k.tone
+                items.append(AnimItem(id: "\(id).k\(k.id)", shape: .text(k.value, frame: c.insetBy(dx: -4, dy: 0), size: fontSize, bold: k.tone != .normal,
+                                                                           role: .text(kt), align: .center, backdrop: false)))
+            }
+            if !n.label.isEmpty {
+                let sz = AnimMetrics.measure(n.label, size: AnimMetrics.small)
+                let lw = ceil(sz.width) + 4, lh = ceil(sz.height) + 2
+                let f = CGRect(x: r.maxX - 3, y: r.minY + 1 - lh / 2, width: lw, height: lh)
+                items.append(AnimItem(id: "\(id).l\(nid)", shape: .text(n.label, frame: f, size: AnimMetrics.small, bold: true,
+                                                                       role: n.tone == .normal ? .ink : .text(n.tone), align: .center, backdrop: true)))
+            }
+            anchors[.node(element: name, id: nid)] = AnimAnchor(point: CGPoint(x: r.minX - 1, y: r.midY), label: CGPoint(x: r.minX - 18, y: r.midY), spread: .vertical)
         }
         return items
     }

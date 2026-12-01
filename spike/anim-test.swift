@@ -1,5 +1,5 @@
 // ```anim 分步演示块：解析 / 状态 / 布局测试（`ANIM-BLOCK-PLAN.md`）。运行：
-//   mkdir -p build/spike && cp spike/anim-test.swift build/spike/main.swift && swiftc Sources/Anim/AnimText.swift Sources/Anim/AnimKits.swift Sources/Anim/AnimKits2.swift Sources/Anim/AnimKits3.swift Sources/Anim/AnimKits4.swift Sources/Anim/AnimKits5.swift Sources/Anim/AnimKits6.swift Sources/Anim/AnimReference.swift Sources/Anim/AnimState.swift Sources/Anim/AnimStructures.swift Sources/Anim/AnimLayout.swift Sources/Anim/AnimLayout+Structures.swift build/spike/main.swift -o build/spike/anim-test && build/spike/anim-test
+//   mkdir -p build/spike && cp spike/anim-test.swift build/spike/main.swift && swiftc Sources/Anim/AnimText.swift Sources/Anim/AnimKits.swift Sources/Anim/AnimKits2.swift Sources/Anim/AnimKits3.swift Sources/Anim/AnimKits4.swift Sources/Anim/AnimKits5.swift Sources/Anim/AnimKits6.swift Sources/Anim/AnimKits7.swift Sources/Anim/AnimReference.swift Sources/Anim/AnimState.swift Sources/Anim/AnimStructures.swift Sources/Anim/AnimBTree.swift Sources/Anim/AnimLayout.swift Sources/Anim/AnimLayout+Structures.swift build/spike/main.swift -o build/spike/anim-test && build/spike/anim-test
 // （须命名为 main.swift：swiftc 多文件时顶层代码只允许在 main.swift）
 // 覆盖：词法（引号、注释、A->B）、元素与动作解析、按行报错、状态（交换跟着身份走、窗口滑动、栈 / 队列、标记）、
 //       时序图时间（流水线错开、到达后才交付、丢失、计时器、arrive=next）、多场景步数、布局高度各步一致 / 物件不越界、`reference` 里的示例无错。
@@ -172,6 +172,9 @@ for (name, r) in [("GBN", run), ("排序", sorting), ("对比", compare)] + Anim
        "graph G layout=layers dir=up = A-B, A-C, B-D, C-D:5\ngraph K layout=layers dir=left = A->B, B->C",
        "kit avl insert=[50, 30, 40, 20, 10, 60, 70, 65] delete=[40, 10]", "kit rbt insert=[10, 20, 30, 15, 25, 5, 1]",
        "kit bst init=[50, 30, 70, 20, 40, 60, 80] insert=[35] delete=[50]", "kit avl init=[8, 5, 11, 3, 7, 10, 12, 2, 4, 6, 9, 1] delete=[12]",
+       "kit btree order=3 insert=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10] delete=[4, 1] search=[7]", "kit btree order=5 init=[3, 14, 7, 1, 8, 5, 11, 17, 13, 6, 23, 12, 20, 26, 4, 16, 18, 24, 25, 19] delete=[16]",
+       "kit bplus order=3 insert=[10, 20, 30, 40, 50, 60, 70, 25, 80] search=[25]", "kit btree order=3 init=[\((1...30).map(String.init).joined(separator: ","))] search=[30]",
+       "btree T leaves=linked = (20|40 10|20 30|40)\npointer p -> T[@30]\nlabel T[@30] \"x\"\nstep a\n  split T 10 at 10 copy",
        "kit ipclass", "kit ipaddr ip=172.16.37.200/20", "kit ipaddr ip=10.1.2.3", "kit ipaddr ip=224.0.0.5", "kit ipaddr ip=192.168.1.1 mask=255.255.255.252",
        "kit supernet nets=172.18.129.0/24,172.18.130.0/24,172.18.132.0/24,172.18.133.0/24", "kit subnet net=192.168.1.0/24 hosts=50",
        "kit subnet net=10.0.0.0/8 n=16", "kit lpm dst=192.168.1.37 routes=\"192.168.1.0/24 R1, 192.168.1.32/27 R2, 192.168.1.64/26 R4, 0.0.0.0/0 R3\"",
@@ -668,6 +671,107 @@ do {
     let st = sp.state(scene: 0, step: 1).trees["T"]!
     check(sp.errors.isEmpty && st.nodes[st.child(st.root!, 0)!]!.value == "1" && st.nodes[st.child(st.root!, 0)!]!.color == .red
           && st.nodes[st.root!]!.label == "h=3" && st.nodes[st.root!]!.color == .black && sp.state(scene: 0, step: 1).pointers["p"]! == nil, "splice / color / label：孩子顶上、颜色小字、指针变空 \(sp.errors)")
+}
+
+print("B 树 / B+ 树（btree 元素与 btree / bplus 套件）")
+do {
+    func bt(_ r: AnimRun) -> AnimBTreeState { lastState(r).btrees["T"]! }
+    func ser(_ t: AnimBTreeState) -> String { t.serialized({ $0.value }, { _ in "" }) }
+    // 手写动作：B 树分裂 / 合并 / 借，B+ 分裂 copy
+    let hand = AnimEngine.run("btree T order=3 = (20 10 30|40)\npointer p -> T[@30]\nstep a\n  insert T 50 into 40\n  mark T[@50] wrong\nstep b\n  split T 30 at 40\nstep c\n  remove T 10\nstep d\n  borrow T <20 right\nstep e\n  remove T 20\n  merge T <30 >30")
+    check(hand.errors.isEmpty, "手写 btree 动作无错 \(hand.errors)")
+    let hs = hand.states[0].map { ser($0.btrees["T"]!) }
+    check(hs == ["20(10() 30|40())", "20(10() 30|40|50())", "20|40(10() 30() 50())", "20|40(() 30() 50())", "30|40(20() () 50())", "40(30() 50())"],
+          "insert into / split / remove 留空结点 / borrow / merge：\(hs)")
+    check(hand.state(scene: 0, step: 1).btrees["T"]!.nodes.values.contains { $0.tone == .wrong }, "mark T[@k] 标整个结点")
+    let s1 = hand.state(scene: 0, step: 1).btrees["T"]!, s2 = hand.state(scene: 0, step: 2).btrees["T"]!
+    let k40a = s1.nodes.values.flatMap(\.keys).first { $0.value == "40" }!.id, k40b = s2.nodes.values.flatMap(\.keys).first { $0.value == "40" }!.id
+    check(k40a == k40b && s2.nodes[s2.root!]!.keys.contains { $0.id == k40a }, "分裂时上升的关键字身份不变（画面上是飞上去）")
+    let root2 = hand.state(scene: 0, step: 5).btrees["T"]!
+    check(root2.nodes.count == 3, "合并把夹在中间的关键字拉下来、结点数对 \(ser(root2))")
+    let grow = AnimEngine.run("btree T = 1|2|3\nstep a\n  split T 1 at 2\nstep b\n  merge T 1 3")
+    check(grow.errors.isEmpty && ser(grow.states[0][1].btrees["T"]!) == "2(1() 3())" && ser(bt(grow)) == "1|2|3()", "根分裂长高、合并后根被替换 \(grow.errors)")
+    let plus = AnimEngine.run("btree T leaves=linked = 10|20|30|40\nstep a\n  split T 10 at 20 copy\nstep b\n  insert T 25 into 30\n  insert T 35 into 30\n  split T 30 at 30 copy\nstep c\n  mark T[20/1] done\n  set T[40/0] = 45")
+    check(plus.errors.isEmpty && ser(plus.states[0][1].btrees["T"]!) == "20|40(10|20() 30|40())"
+          && ser(plus.states[0][2].btrees["T"]!) == "20|30|40(10|20() 25|30() 35|40())" && ser(bt(plus)) == "20|30|45(10|20() 25|30() 35|40())",
+          "B+ 分裂 copy：新根是两半的最大值、父结点加索引；T[k/层] 指定层 \(plus.errors) \(ser(bt(plus)))")
+    check(bt(plus).leaves().count == 3, "叶子从左到右")
+    for (src, msg) in [("btree T = (10|20 1)", "children"), ("btree T order=3 = 1|2|3", "at most 2"), ("btree T = (5 _ 7)", "no empty children"),
+                       ("btree T = 1||2", "empty key"), ("btree T = 1|2|3\nstep x\n  split T 1 at 1", "middle"), ("btree T = 1|2\nstep x\n  insert T 3", "not empty"),
+                       ("btree T = (5 1 9)\nstep x\n  merge T 9 1", "right sibling"), ("btree T = (5 1 9)\nstep x\n  borrow T 5 left", "root"),
+                       ("btree T = (5 1 9)\nstep x\n  mark T[7] active", "no key 7"), ("tree X = (1 2)\nstep x\n  split X 1 at 2", "not a btree"),
+                       ("btree T leaves=list", "only takes linked"), ("kit btree insert=[1, 2, 1]", "appears twice"), ("kit bplus insert=[1] delete=[1]", "unknown option"),
+                       ("kit btree order=9 insert=[1]", "3…7"), ("kit btree insert=[\((1...31).map(String.init).joined(separator: ","))]", "at most 30"), ("kit bplus", "usage")] {
+        let r = AnimEngine.run(src)
+        check(r.errors.contains { $0.message.contains(msg) }, "报错：\(msg) \(r.errors.map(\.message))")
+    }
+
+    // 套件：经典例子
+    let b10 = AnimEngine.run("kit btree order=3 insert=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10] lang=zh")
+    check(b10.errors.isEmpty && ser(bt(b10)) == "4(2(1() 3()) 6|8(5() 7() 9|10()))", "3 阶 B 树依次插入 1~10 \(b10.errors) \(ser(bt(b10)))")
+    check(b10.states[0].filter { $0.caption.hasPrefix("从第 ⌈m/2⌉") }.count == 5 && b10.states[0].contains { $0.caption.contains("树长高一层") }, "说明里写出分裂与长高")
+    let wd = AnimEngine.run("kit btree order=5 init=[3, 14, 7, 1, 8, 5, 11, 17, 13, 6, 23, 12, 20, 26, 4, 16, 18, 24, 25, 19] delete=[16] lang=zh")
+    check(wd.errors.isEmpty && ser(bt(wd)) == "4|7|13|20(1|3() 5|6() 8|11|12() 14|17|18|19() 23|24|25|26())" && wd.states[0].contains { $0.caption.contains("树变矮一层") },
+          "5 阶 B 树删 16：连着两次合并、根变矮 \(wd.errors) \(ser(bt(wd)))")
+    let bw = AnimEngine.run("kit btree order=3 init=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10] delete=[4] lang=zh")
+    check(bw.errors.isEmpty && ser(bt(bw)) == "6(3(1|2() 5()) 8(7() 9|10()))" && bw.states[0].contains { $0.caption.contains("直接前驱 3") } && bw.states[0].contains { $0.caption.contains("够借") },
+          "删非叶结点 4：前驱替换 → 合并 → 向右兄弟借 \(bw.errors) \(ser(bt(bw)))")
+    let bs = AnimEngine.run("kit btree order=3 init=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10] search=[7, 11] replace=succ lang=zh")
+    check(bs.errors.isEmpty && bs.states[0].contains { $0.caption.contains("找到") } && bs.states[0].contains { $0.caption.contains("查找失败") }, "B 树查找成功 / 失败 \(bs.errors)")
+    let bp = AnimEngine.run("kit bplus order=3 insert=[10, 20, 30, 40, 50, 60, 70, 25, 80] search=[25, 35] lang=zh")
+    check(bp.errors.isEmpty && ser(bt(bp)) == "40|80(20|40(10|20() 25|30|40()) 60|80(50|60() 70|80()))", "3 阶 B+ 树插入 \(bp.errors) \(ser(bt(bp)))")
+    check(bp.states[0].contains { $0.caption.contains("索引 40 改成 50") } && bp.states[0].contains { $0.caption.contains("顺序查找") } && bp.states[0].contains { $0.caption.contains("比 35 大的 40") },
+          "B+：改索引、两种查找")
+
+    // 随机：每种 120 组，最后的树满足 B 树 / B+ 树的性质
+    func keys(_ t: AnimBTreeState, _ id: Int) -> [Int] { t.nodes[id]!.keys.map { Int($0.value)! } }
+    func bOK(_ t: AnimBTreeState, m: Int, want: [Int]) -> Bool {
+        guard let r = t.root else { return want.isEmpty }
+        var inorder: [Int] = [], leafDepths = Set<Int>(), ok = true
+        func walk(_ id: Int, _ d: Int) {
+            let n = t.nodes[id]!, ks = keys(t, id)
+            if ks.count > m - 1 || (id != r && ks.count < (m + 1) / 2 - 1) || (id == r && ks.isEmpty) { ok = false }
+            if n.children.isEmpty { leafDepths.insert(d); inorder += ks; return }
+            if n.children.count != ks.count + 1 { ok = false; return }
+            for (i, c) in n.children.enumerated() { walk(c, d + 1); if i < ks.count { inorder.append(ks[i]) } }
+        }
+        walk(r, 0)
+        return ok && leafDepths.count == 1 && inorder == want
+    }
+    func plusOK(_ t: AnimBTreeState, m: Int, want: [Int]) -> Bool {
+        guard let r = t.root else { return want.isEmpty }
+        var leafDepths = Set<Int>(), ok = true
+        func walk(_ id: Int, _ d: Int) -> Int {
+            let n = t.nodes[id]!, ks = keys(t, id)
+            if ks.count > m || ks.isEmpty || ks != ks.sorted() { ok = false }
+            if id != r && !n.children.isEmpty && n.children.count < (m + 1) / 2 { ok = false }
+            if n.children.isEmpty { leafDepths.insert(d); return ks.last ?? 0 }
+            if n.children.count != ks.count { ok = false; return 0 }
+            for (i, c) in n.children.enumerated() where walk(c, d + 1) != ks[i] { ok = false }
+            return ks.last!
+        }
+        _ = walk(r, 0)
+        let chain = t.leaves().flatMap { keys(t, $0) }
+        return ok && leafDepths.count == 1 && chain == want
+    }
+    var bad = 0
+    for _ in 0..<120 {
+        let m = Int.random(in: 3...7)
+        let n = Int.random(in: 1...30)
+        let ks = Array((1...99).shuffled().prefix(n))
+        let dels = Array(ks.shuffled().prefix(Int.random(in: 0...n)))
+        let ins = ks.map(String.init).joined(separator: ","), ds = dels.map(String.init).joined(separator: ",")
+        let srch = (0..<3).map { _ in String(Int.random(in: 1...99)) }.joined(separator: ",")
+        let a = AnimEngine.run("kit btree order=\(m) insert=[\(ins)]" + (dels.isEmpty ? "" : " delete=[\(ds)]") + " search=[\(srch)]" + (Bool.random() ? " replace=succ" : ""))
+        let want = ks.filter { !dels.contains($0) }.sorted()
+        if !a.errors.isEmpty || !bOK(bt(a), m: m, want: want) { bad += 1; print("    btree", m, ins, ds, a.errors, ser(bt(a))) }
+        let b = AnimEngine.run("kit bplus order=\(m) insert=[\(ins)] search=[\(srch)]")
+        if !b.errors.isEmpty || !plusOK(bt(b), m: m, want: ks.sorted()) { bad += 1; print("    bplus", m, ins, b.errors, ser(bt(b))) }
+        // init= 静默建好的树与逐个插入的结果相同
+        let c = AnimEngine.run("kit btree order=\(m) init=[\(ins)] search=[1]")
+        if ser(c.states[0][0].btrees["T"]!) != ser(AnimEngine.run("kit btree order=\(m) insert=[\(ins)]").states[0].last!.btrees["T"]!) { bad += 1; print("    init", m, ins) }
+    }
+    check(bad == 0, "随机 120 组 × 2 种：关键字个数在界内、叶子同层、中序 / 叶子链有序、分支关键字 = 子树最大值")
 }
 
 print("写法说明里的示例")

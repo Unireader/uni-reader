@@ -76,6 +76,7 @@ struct AnimSceneState: Equatable {
     var elementTones: [String: AnimTone] = [:]
     var lists: [String: AnimListState] = [:]
     var trees: [String: AnimTreeState] = [:]
+    var btrees: [String: AnimBTreeState] = [:]
     var graphs: [String: AnimGraphState] = [:]
     var grids: [String: AnimGridState] = [:]
     var sheets: [String: AnimSheetState] = [:]
@@ -159,7 +160,7 @@ enum AnimEngine {
                 initial.vars[element.name] = AnimVar(value: v, tone: .normal)
             case .text, .pointer:
                 break
-            case .list, .tree, .graph, .grid, .sheet, .bits, .packet:
+            case .list, .tree, .btree, .graph, .grid, .sheet, .bits, .packet:
                 initialStructure(element, into: &initial, newID: newID)
             }
         }
@@ -324,6 +325,8 @@ enum AnimEngine {
 
                 case .insertAt(let name, _, _), .insertTree(let name, _, _, _), .remove(let name, _), .rotate(let name, _, _), .move(let name, _), .splice(let name, _):
                     fail(kinds[name] == nil ? "no element “\(name)”" : "\(name) does not support this action")
+                case .insertKey(let name, _, _), .split(let name, _, _, _), .merge(let name, _, _), .borrow(let name, _, _):
+                    fail(kinds[name] == nil ? "no element “\(name)”" : "\(name) is not a btree")
                 case .link(let t, _):
                     fail(kinds[t.name] == nil ? "no element “\(t.name)”" : "link is for lists")
                 case .color(let t, _):
@@ -347,6 +350,12 @@ enum AnimEngine {
             }
             for (name, t) in state.trees {
                 for (id, n) in t.nodes where n.tone == .new { state.trees[name]!.nodes[id]!.tone = .normal }
+            }
+            for (name, t) in state.btrees {
+                for (id, n) in t.nodes {
+                    if n.tone == .new { state.btrees[name]!.nodes[id]!.tone = .normal }
+                    for (i, k) in n.keys.enumerated() where k.tone == .new { state.btrees[name]!.nodes[id]!.keys[i].tone = .normal }
+                }
             }
             for (name, p) in state.packets {
                 state.packets[name]!.segments = p.segments.map { var g = $0; if g.tone == .new { g.tone = .normal }; return g }

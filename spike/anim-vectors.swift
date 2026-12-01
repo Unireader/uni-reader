@@ -2,7 +2,7 @@
 // 安卓 `shared/anim/` 的 `AnimVectorsTest` 读同一份逐条比对（展开后的文字、报错、每个场景每一步的状态摘要、时序图长度）。
 // 比的是「画面上该有什么」，不比坐标（两端字体不同，文字宽度对不上）。改了 Swift 的解析 / 套件 / 执行，重跑本脚本、安卓测试跟着过。
 // 运行：
-//   mkdir -p build/spike && cp spike/anim-vectors.swift build/spike/main.swift && swiftc Sources/Anim/AnimText.swift Sources/Anim/AnimKits.swift Sources/Anim/AnimKits2.swift Sources/Anim/AnimKits3.swift Sources/Anim/AnimKits4.swift Sources/Anim/AnimKits5.swift Sources/Anim/AnimKits6.swift Sources/Anim/AnimReference.swift Sources/Anim/AnimState.swift Sources/Anim/AnimStructures.swift build/spike/main.swift -o build/spike/anim-vectors && build/spike/anim-vectors > spike/anim-vectors.txt
+//   mkdir -p build/spike && cp spike/anim-vectors.swift build/spike/main.swift && swiftc Sources/Anim/AnimText.swift Sources/Anim/AnimKits.swift Sources/Anim/AnimKits2.swift Sources/Anim/AnimKits3.swift Sources/Anim/AnimKits4.swift Sources/Anim/AnimKits5.swift Sources/Anim/AnimKits6.swift Sources/Anim/AnimKits7.swift Sources/Anim/AnimReference.swift Sources/Anim/AnimState.swift Sources/Anim/AnimStructures.swift Sources/Anim/AnimBTree.swift build/spike/main.swift -o build/spike/anim-vectors && build/spike/anim-vectors > spike/anim-vectors.txt
 import Foundation
 
 func esc(_ s: String) -> String {
@@ -21,6 +21,7 @@ func decl(_ e: AnimElement) -> String? {
         return "bits w=\(width) f=" + fields.map { "\($0.variable ? "*" : "")\($0.name):\($0.bits)=\($0.value)" }.joined(separator: ",")
     case .packet(let segs, let unit):
         return "packet unit=\(unit) segs=" + segs.map { "\($0.name):\($0.length)" }.joined(separator: ",")
+    case .btree(_, let order, let linked): return "btree order=\(order.map(String.init) ?? "-") linked=\(linked ? 1 : 0)"
     default: return nil
     }
 }
@@ -52,6 +53,11 @@ func digest(_ s: AnimSceneState) -> String {
             return "\(n.value):\(n.tone.rawValue)\(extra)(" + n.children.map(ser).joined(separator: " ") + ")"
         }
         parts.append("tree:\(name)=" + ser(t.root))
+    }
+    for name in s.btrees.keys.sorted() {
+        // B 树（§17）：关键字:色|…:结点色[小字](孩子 …)
+        parts.append("btree:\(name)=" + s.btrees[name]!.serialized({ "\($0.value):\($0.tone.rawValue)" },
+                                                                   { ":\($0.tone.rawValue)" + ($0.label.isEmpty ? "" : "[\($0.label)]") }))
     }
     for name in s.graphs.keys.sorted() {
         let g = s.graphs[name]!
@@ -90,6 +96,7 @@ func digest(_ s: AnimSceneState) -> String {
         case .node(let e, let id)?:
             if let l = s.lists[e], let i = l.index(of: id) { desc = "lnode(\(e),\(i))" }
             else if let t = s.trees[e], let n = t.nodes[id] { desc = "tnode(\(e),\(n.value))" }
+            else if let b = s.btrees[e], let n = b.nodes[id] { desc = "bnode(\(e),\(n.keys.first?.value ?? ""))" }
             else { desc = "node(\(e),?)" }
         case .graphNode(let e, let n)?: desc = "gn(\(e),\(n))"
         case .grid(let e, let r, let c)?: desc = "cell(\(e),\(r),\(c))"
@@ -216,6 +223,12 @@ for lang in ["zh", "en"] {
         ("subnet-n-\(lang)", "kit subnet net=172.16.0.0/16 n=5 lang=\(lang)"),
         ("lpm-\(lang)", "kit lpm dst=192.168.1.37 routes=\"192.168.1.0/24 R1, 192.168.1.32/27 R2, 192.168.1.64/26 R4, 0.0.0.0/0 R3\" lang=\(lang)"),
         ("lpm-none-\(lang)", "kit lpm dst=10.0.0.1 routes=\"192.168.1.0/24, 172.16.0.0/12 路由器B\" lang=\(lang)"),
+        ("btree-ins-\(lang)", "kit btree order=3 insert=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10] lang=\(lang)"),
+        ("btree-del-\(lang)", "kit btree order=3 init=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10] delete=[4, 1, 10, 9] search=[7, 11] lang=\(lang)"),
+        ("btree-merge-\(lang)", "kit btree order=5 init=[3, 14, 7, 1, 8, 5, 11, 17, 13, 6, 23, 12, 20, 26, 4, 16, 18, 24, 25, 19] delete=[16, 8, 3] lang=\(lang)"),
+        ("btree-succ-\(lang)", "kit btree order=4 insert=[10, 20, 30, 40, 50, 60, 70, 80, 90] delete=[40, 10] replace=succ lang=\(lang)"),
+        ("bplus-\(lang)", "kit bplus order=3 insert=[10, 20, 30, 40, 50, 60, 70, 25, 80] search=[25, 35, 90] lang=\(lang)"),
+        ("bplus-init-\(lang)", "kit bplus order=4 init=[5, 15, 25, 35, 45] insert=[50, 1, 30] search=[1] lang=\(lang)"),
     ]
 }
 cases += [
@@ -233,6 +246,8 @@ cases += [
     ("ip-errors", "kit ipaddr ip=256.1.1.1\nkit ipaddr ip=1.2.3.4/33\nkit ipaddr ip=1.2.3.4/8 mask=255.0.0.0\nkit ipaddr ip=1.2.3.4 mask=255.0.255.0\nkit ipaddr\nkit supernet nets=10.0.0.0/8\nkit supernet nets=10.0.0.1/8,10.1.0.0/16\nkit supernet nets=10.0.0.0,10.1.0.0/16\nkit subnet net=192.168.1.5/24 n=4\nkit subnet net=10.0.0.0/8 hosts=1000\nkit subnet net=192.168.1.0/30 n=2\nkit subnet net=192.168.1.0/24 n=2 hosts=3\nkit subnet net=192.168.1.0/24\nkit subnet net=192.168.1.0 n=2\nkit lpm dst=1.2.3.4\nkit lpm dst=1.2.3.4 routes=\"1.2.3.0 R\"\nkit lpm dst=1.2.3.4 routes=\"1.2.3.5/24 R\"\nkit ipclass x=1"),
     ("tree-actions", "tree T = (5 (3 1) (8 _ 9))\npointer p -> T[3]\ncolor T[5] black\nlabel T[5] \"h=3\"\nstep x\n  splice T 3\n  color T[1] red\n  label T[1] \"-1\"\n  mark T[1] active\nstep y\n  splice T 5\n  color T[8] none\n  label T[8] \"\"\nstep z\n  splice T 8\n  color T[9] blue\n  splice T 7\n  color A[0] red"),
     ("tree-kit-errors", "kit avl insert=[1, 2, 1]\nkit avl insert=[1] delete=[5]\nkit rbt insert=[1] delete=[1]\nkit bst insert=[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]\nkit avl\nkit bst insert=[x]\nkit avl insert=[1] replace=mid"),
+    ("btree-actions", "btree T order=3 = (20 10 30|40)\nbtree P leaves=linked = 10|20|30|40\npointer p -> T[@30]\nlabel T[@20] \"根\"\nstep a\n  insert T 50 into 40\n  mark T[@50] wrong\n  split P 10 at 20 copy\nstep b\n  split T 30 at 40\n  mark T[40] active\n  set P[40/0] = 45\nstep c\n  remove T 10\n  move p -> T[@<20]\nstep d\n  borrow T <20 right\n  swap T[30] T[20]\nstep e\n  remove T 30\n  merge T <20 >20\n  unmark T[@50]"),
+    ("btree-errors", "btree A = (10|20 1)\nbtree B order=3 = 1|2|3\nbtree C = (5 _ 7)\nbtree D = 1||2\nbtree E leaves=list\nbtree F order=11\nbtree T = (5 1 9)\ntree X = (1 2)\nstep x\n  split T 5 at 5\n  merge T 9 1\n  borrow T 5 left\n  mark T[7] active\n  split X 1 at 2\n  insert T 3\n  insert T 3 under 5\n  insert T 3 into 8\n  remove T 4\n  set T[@5] = 1\n  merge Q 1 2\nkit btree insert=[1, 2, 1]\nkit bplus insert=[1] delete=[1]\nkit btree order=9 insert=[1]\nkit btree insert=[1] delete=[2]\nkit bplus\nkit btree insert=[1] replace=mid"),
     ("scene-bad", "array A = [1]\nscene 乙\n  array B = [2]\n  step x\n    mark B[0] done"),
 ]
 

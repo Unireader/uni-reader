@@ -103,6 +103,9 @@ enum AnimElementKind: Equatable {
     case bits(fields: [AnimBitField], width: Int)
     /// 分组（封装）图：横向一条，按段排；`group` 在下方画括号（「IP 数据报」「以太网帧」）。
     case packet([AnimSegmentDecl], unit: String)
+    /// B 树 / B+ 树（`ANIM-BLOCK-PLAN.md §17`）：括号写法同 `tree`，结点值里用 `|` 分隔多个关键字；
+    /// `order` 只用来标阶数、校验关键字个数；`linked` = 叶子之间画横向链（B+ 树）。
+    case btree(AnimTreeDecl?, order: Int?, linked: Bool)
 }
 
 struct AnimElement: Equatable {
@@ -158,6 +161,14 @@ enum AnimAction: Equatable {
     case label(AnimTarget, String)
     /// 分组图：在 `P[i..j]` 这几段下方画括号并标名字。
     case group(AnimTarget, String)
+    /// B 树（§17）：把关键字按大小插进 `into` 所在的结点。
+    case insertKey(String, value: String, into: String)
+    /// B 树：`key` 所在结点在 `at` 处一分为二，`at` 上升到父结点；`copy` = 408 的 B+ 树写法（`at` 留在左半边、复制一份上去）。
+    case split(String, key: String, at: String, copy: Bool)
+    /// B 树：`key` 所在结点与右兄弟 `with` 所在结点合并，父结点里夹在中间的关键字降下来（B+ 树则去掉）。
+    case merge(String, key: String, with: String)
+    /// B 树：`key` 所在结点向左 / 右兄弟借一个关键字（父结点的降下来、兄弟的升上去）。
+    case borrow(String, key: String, side: AnimSide)
 }
 
 struct AnimStepDecl: Equatable {
@@ -386,6 +397,25 @@ enum AnimText {
                 tree = try parseTree(rest[(eq + 1)...].joined(separator: " "))
             }
             return AnimElement(name: name, kind: .tree(tree, dir: dir), line: line)
+        case "btree":
+            let usage = "usage: btree NAME [order=3] [leaves=linked] = (30 (10|20) (40|50))"
+            guard rest.count >= 1 else { throw AnimParseError(usage) }
+            let name = try checkedName(rest[0])
+            let eq = rest.firstIndex(of: "=") ?? rest.count
+            let opts = try options(Array(rest[1..<eq]), allowed: ["order", "leaves"])
+            var order: Int?
+            if let v = opts["order"] {
+                guard let n = Int(v), (3...10).contains(n) else { throw AnimParseError("order= takes 3…10") }
+                order = n
+            }
+            if let v = opts["leaves"], v.lowercased() != "linked" { throw AnimParseError("leaves= only takes linked") }
+            let linked = opts["leaves"] != nil
+            var tree: AnimTreeDecl?
+            if eq < rest.count {
+                tree = try parseTree(rest[(eq + 1)...].joined(separator: " "))
+                try checkBTree(tree, order: order, linked: linked)
+            }
+            return AnimElement(name: name, kind: .btree(tree, order: order, linked: linked), line: line)
         case "graph":
             let usage = "usage: graph NAME [layout=circle|layers] [dir=right|left|down|up] [layers=[[A], [B, C]]] = A-B:4, B-C, A->C"
             guard rest.count >= 3, let eq = rest.firstIndex(of: "=") else { throw AnimParseError(usage) }
@@ -490,7 +520,7 @@ enum AnimText {
             if !labels.cols.isEmpty, labels.cols.count != cols { throw AnimParseError("cols=[…] has \(labels.cols.count) labels for \(cols) columns") }
             return AnimElement(name: name, kind: .grid(values: values, rowLabels: labels.rows, colLabels: labels.cols), line: line)
         default:
-            throw AnimParseError("unknown element “\(keyword)” (lanes, seq, array, stack, queue, var, text, list, tree, graph, pointer, grid, sheet, bits, packet, row; actions go after a `step` line)")
+            throw AnimParseError("unknown element “\(keyword)” (lanes, seq, array, stack, queue, var, text, list, tree, btree, graph, pointer, grid, sheet, bits, packet, row; actions go after a `step` line)")
         }
     }
 
@@ -516,11 +546,12 @@ enum AnimText {
             }
             return .swap(a, b)
         case "insert":
-            // insert L 2 x  ·  insert T 5 under 6 [left|right]  ·  insert T 5（空树的根）
+            // insert L 2 x  ·  insert T 5 under 6 [left|right]  ·  insert T 5（空树的根）  ·  insert B 25 into 20（B 树）
             if rest.count == 3, let i = Int(rest[1]) { return .insertAt(rest[0], index: i, value: rest[2]) }
+            if rest.count == 4, rest[2].lowercased() == "into" { return .insertKey(rest[0], value: rest[1], into: rest[3]) }
             if rest.count == 2 { return .insertTree(rest[0], value: rest[1], parent: nil, side: nil) }
             guard rest.count == 4 || rest.count == 5, rest[2].lowercased() == "under" else {
-                throw AnimParseError("usage: insert LIST INDEX VALUE  ·  insert TREE VALUE under PARENT [left|right]")
+                throw AnimParseError("usage: insert LIST INDEX VALUE  ·  insert TREE VALUE under PARENT [left|right]  ·  insert BTREE KEY into KEY")
             }
             var side: AnimSide?
             if rest.count == 5 {
@@ -543,6 +574,17 @@ enum AnimText {
         case "splice":
             guard rest.count == 2 else { throw AnimParseError("usage: splice TREE VALUE") }
             return .splice(rest[0], key: rest[1])
+        case "split":
+            guard rest.count == 4 || (rest.count == 5 && rest[4].lowercased() == "copy"), rest[2].lowercased() == "at" else {
+                throw AnimParseError("usage: split BTREE KEY at KEY [copy]")
+            }
+            return .split(rest[0], key: rest[1], at: rest[3], copy: rest.count == 5)
+        case "merge":
+            guard rest.count == 3 else { throw AnimParseError("usage: merge BTREE KEY KEY  (a node and its right sibling)") }
+            return .merge(rest[0], key: rest[1], with: rest[2])
+        case "borrow":
+            guard rest.count == 3, let side = AnimSide(rawValue: rest[2].lowercased()) else { throw AnimParseError("usage: borrow BTREE KEY left|right") }
+            return .borrow(rest[0], key: rest[1], side: side)
         case "color":
             guard rest.count == 2 else { throw AnimParseError("usage: color T[8] red|black|none") }
             let t = try parseTarget(rest[0])
@@ -622,7 +664,7 @@ enum AnimText {
             }
             return .laneEvent(lane: rest[0], label: rest[1], kind: AnimLaneEventKind(rawValue: keyword)!, tone: tone)
         default:
-            throw AnimParseError("unknown action “\(keyword)” (mark, unmark, set, swap, push, pop, enqueue, dequeue, insert, remove, link, rotate, splice, color, move, write, rule, arrow, label, group, say, send, slide, timer, deliver, discard, buffer, note)")
+            throw AnimParseError("unknown action “\(keyword)” (mark, unmark, set, swap, push, pop, enqueue, dequeue, insert, remove, link, rotate, splice, split, merge, borrow, color, move, write, rule, arrow, label, group, say, send, slide, timer, deliver, discard, buffer, note)")
         }
     }
 
@@ -750,6 +792,29 @@ enum AnimText {
         guard i == tokens.count else { throw AnimParseError("tree: extra text after the root's “)”") }
         guard count <= 40 else { throw AnimParseError("tree: at most 40 nodes") }
         return root
+    }
+
+    /// B 树的括号写法：每个结点的关键字用 `|` 分隔、都不空；孩子不能是 `_`；孩子数 = 0、关键字数或关键字数 + 1；
+    /// 给了阶数时关键字不超过 m − 1（`linked` 的 B+ 树按 408 写法不超过 m）。关键字合计至多 60 个。
+    static func checkBTree(_ d: AnimTreeDecl?, order: Int?, linked: Bool) throws {
+        var total = 0
+        func walk(_ d: AnimTreeDecl?) throws {
+            guard case .node(let value, let children)? = d else { throw AnimParseError("btree: no empty children (_)") }
+            let keys = value.components(separatedBy: "|")
+            guard !keys.contains(where: \.isEmpty) else { throw AnimParseError("btree: “\(value)” has an empty key (keys are joined by |, like 10|20)") }
+            total += keys.count
+            if let m = order {
+                let most = linked ? m : m - 1
+                guard keys.count <= most else { throw AnimParseError("btree: “\(value)” has \(keys.count) keys, order \(m) allows at most \(most)") }
+            }
+            guard children.isEmpty || children.count == keys.count || children.count == keys.count + 1 else {
+                throw AnimParseError("btree: “\(value)” has \(keys.count) key(s) and \(children.count) children (give \(keys.count + 1), or \(keys.count) for a B+ tree)")
+            }
+            for c in children { try walk(c) }
+        }
+        guard d != nil else { return }
+        try walk(d)
+        guard total <= 60 else { throw AnimParseError("btree: at most 60 keys") }
     }
 
     /// 图：逗号分隔的 `A-B`、`A->B`、`A-B:4`、单独的 `D`。

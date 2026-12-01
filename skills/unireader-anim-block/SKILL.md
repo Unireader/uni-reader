@@ -23,7 +23,7 @@ description: 在 UniReader（macOS PDF / Markdown 笔记阅读器）的 Markdown
    操作系统的 `page`（页面置换）/ `disk`（磁盘调度）、组成原理的 `cache`（映射与替换）/ `base`（进制转换） / `mul`（定点乘法：原码一位乘、Booth）/ `div`（定点除法：恢复余数、加减交替、补码除法）、
    计算机网络的 `header`（IPv4 / IPv6 / TCP / UDP 首部格式，给 `hex=` 就逐字段解析并验算 IPv4 检验和）/ `encap`（逐层封装与拆封）/ `frag`（IP 分片）/ `ipclass`（A~E 五类地址）/ `ipaddr`（求网络地址、广播地址、主机数）/
    `supernet`（路由聚合）/ `subnet`（划分子网）/ `lpm`（最长前缀匹配）、
-   数据结构的查找树 `bst`（二叉排序树插入 / 删除）/ `avl`（平衡二叉树：平衡因子、LL / RR / LR / RL 每次旋转单独一步，删除连锁调整）/ `rbt`（红黑树插入：变色与旋转）——用户问的正好是这些，就写一行 `kit …`，
+   数据结构的查找树 `bst`（二叉排序树插入 / 删除）/ `avl`（平衡二叉树：平衡因子、LL / RR / LR / RL 每次旋转单独一步，删除连锁调整）/ `rbt`（红黑树插入：变色与旋转）/ `btree`（m 阶 B 树：查找、插入分裂、删除时借关键字与合并）/ `bplus`（408 写法的 B+ 树：两种查找、插入分裂）——用户问的正好是这些，就写一行 `kit …`，
    步骤由引擎推演，保证对（写法见 `get_anim_reference` 的 Kits 一节；对比几种协议就每个 `scene` 放一个 kit）。
    套件不够用时，`render_anim` 返回的 `expanded` 是展开后的文字，拿它改。
    没有合适的套件才手写。手写原则：

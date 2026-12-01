@@ -199,7 +199,7 @@ struct AnimLayout {
         case .queue:
             let count = max(states.map { $0.cells[e.name]?.count ?? 0 }.max() ?? 0, 1)
             return nameH + Self.cellSize(width: w, count: count, max: 36) + 4 + band
-        case .list, .tree, .graph, .grid, .sheet, .bits, .packet:
+        case .list, .tree, .btree, .graph, .grid, .sheet, .bits, .packet:
             return structureHeight(e, width: w, states: states, nameH: nameH, pointed: pointed)
         case .pointer:
             return 0
@@ -307,6 +307,8 @@ struct AnimLayout {
                 items += listItems(id, name: element.name, rect: body, state: state, tone: elementTone, anchors: &anchors)
             case .tree:
                 items += treeItems(id, element: element, rect: body, state: state, tone: elementTone, anchors: &anchors)
+            case .btree:
+                items += btreeItems(id, element: element, rect: body, state: state, tone: elementTone, anchors: &anchors)
             case .graph:
                 items += graphItems(id, element: element, rect: body, state: state, tone: elementTone, anchors: &anchors)
             case .grid:

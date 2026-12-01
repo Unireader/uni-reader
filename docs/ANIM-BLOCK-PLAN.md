@@ -15,21 +15,21 @@
 - 🔴 跨端：解析 / 套件 / 执行改了，要重新生成 `spike/anim-vectors.txt`，让安卓 `AnimVectorsTest` 通过（§11）。
 - 整篇笔记编辑区里 anim 块的静态图只占位不画，内容全由透明底的 `AnimBlockView` 画；气泡 / Agent 面板是完整静态图（§7 实测修正）。
 
-**代码（Mac）**：`Sources/Anim/`（`AnimText` 解析、`AnimReference` 写法全文、`AnimState` 执行、`AnimStructures` 链表 / 树 / 图 / 二维表 / 指针 / 竖式、`AnimLayout(+Structures)`、`AnimPainter`、`AnimBlockView`、`AnimKits.swift` ~ `AnimKits6.swift`）；`Sources/Markdown/AnimBlocks.swift`（`AnimFencedRenderer` + `AnimImageCache`）与 `FencedBlocks.swift`（`NoteFencedRenderer` 按语言分派、`FencedBlockScan`、`FencedBlockOverlay`，与 grapher 块共用）；MCP `get_anim_reference` / `render_anim`（`Sources/MCP/MCPTools+Anim.swift`，`render_anim` 用套件时多给 `expanded`）；skill `skills/unireader-anim-block`。
+**代码（Mac）**：`Sources/Anim/`（`AnimText` 解析、`AnimReference` 写法全文、`AnimState` 执行、`AnimStructures` 链表 / 树 / 图 / 二维表 / 指针 / 竖式、`AnimBTree` B 树、`AnimLayout(+Structures)`、`AnimPainter`、`AnimBlockView`、`AnimKits.swift` ~ `AnimKits7.swift`）；`Sources/Markdown/AnimBlocks.swift`（`AnimFencedRenderer` + `AnimImageCache`）与 `FencedBlocks.swift`（`NoteFencedRenderer` 按语言分派、`FencedBlockScan`、`FencedBlockOverlay`，与 grapher 块共用）；MCP `get_anim_reference` / `render_anim`（`Sources/MCP/MCPTools+Anim.swift`，`render_anim` 用套件时多给 `expanded`）；skill `skills/unireader-anim-block`。
 
 **元素与套件现状**
-- 元素：`lanes` `seq` `array` `stack` `queue` `var` `text` `row`、`scene` 对比（A1）；`list` `tree` `graph` `pointer` `grid`（A2）；`sheet` 竖式（§10）；`bits` 首部格式图 / `packet` 分组图、树的 `dir=` 与 `layers=` 手动分层（§14）；树动作 `label` / `color` / `splice`（§16）。
-- 套件：停等 / GBN / SR、排序、`crc`、四种遍历、`bfs` / `dfs` / `dijkstra`（§9）；`page` `disk` `cache` 等 408 四门课（§12，`AnimKits2`）；定点数乘除（§13，`AnimKits3`）；`header` `encap` `frag`（§14，`AnimKits4`）；`ipclass` `ipaddr` `supernet` `subnet` `lpm`（§15，`AnimKits5`）；`bst` `avl` `rbt`（§16，`AnimKits6`）。
+- 元素：`lanes` `seq` `array` `stack` `queue` `var` `text` `row`、`scene` 对比（A1）；`list` `tree` `graph` `pointer` `grid`（A2）；`sheet` 竖式（§10）；`bits` 首部格式图 / `packet` 分组图、树的 `dir=` 与 `layers=` 手动分层（§14）；树动作 `label` / `color` / `splice`（§16）；`btree` 与动作 `split` / `merge` / `borrow` / `insert … into`（§17）。
+- 套件：停等 / GBN / SR、排序、`crc`、四种遍历、`bfs` / `dfs` / `dijkstra`（§9）；`page` `disk` `cache` 等 408 四门课（§12，`AnimKits2`）；定点数乘除（§13，`AnimKits3`）；`header` `encap` `frag`（§14，`AnimKits4`）；`ipclass` `ipaddr` `supernet` `subnet` `lpm`（§15，`AnimKits5`）；`bst` `avl` `rbt`（§16，`AnimKits6`）；`btree` `bplus`（§17，`AnimKits7`；B+ 按 408 写法、只做查找 + 插入）。
 
 **各端**
-- Mac：A1~A3、§10~§16 全部已写。
-- 安卓模式1：`shared/anim/`（`AnimText` / `AnimKits` ~ `AnimKits6` / `AnimEngine` / `AnimLayout` / `AnimPainter` / `AnimBlockView`）逐行照抄，`MdNotes.segments` 切出 `Segment.Anim`；测试 `AnimVectorsTest`、`AnimLayoutTest`（§11）。
+- Mac：A1~A3、§10~§17 全部已写。
+- 安卓模式1：`shared/anim/`（`AnimText` / `AnimKits` ~ `AnimKits7` / `AnimEngine` / `AnimBTree` / `AnimLayout` / `AnimPainter` / `AnimBlockView`）逐行照抄，`MdNotes.segments` 切出 `Segment.Anim`；测试 `AnimVectorsTest`、`AnimLayoutTest`（§11）。
 - 安卓模式2 / 网页阅读器 / PDF 页面上的演示批注：未做；模式2 不显示笔记正文里的 anim（§11）。
 - Agent 面板：anim 块显示第 0 步静态图（§4.2）。
 
-**测试**：`spike/anim-test.swift`（§16 记 458 项）、`anim-vectors.swift` + `anim-vectors.txt`（§16 记 210 组）、`anim-look.swift`（出图目检）、`anim-compare.anim`（用户认可的三场景样例）。
+**测试**：`spike/anim-test.swift`（§17 记 505 项）、`anim-vectors.swift` + `anim-vectors.txt`（§17 记 224 组）、`anim-look.swift`（出图目检）、`anim-compare.anim`（用户认可的三场景样例）。
 
-**未实测（状态保留原样）**：§7 A1、§13、§14、§16.4 都写着「待用户实测」；§0 三条默认（只放笔记里 / 安卓先只显示文字 / 不做 HTML 通道）原写「待用户确认」，其中安卓一条已被 §11 超过。
+**未实测（状态保留原样）**：§7 A1、§13、§14、§16.4、§17.8 都写着「待用户实测」；§0 三条默认（只放笔记里 / 安卓先只显示文字 / 不做 HTML 通道）原写「待用户确认」，其中安卓一条已被 §11 超过。
 
 ### 核对发现（待用户确认）
 - §4.1 表和 §4.2 里写的 `AnimBlockOverlay`、`GrapherBlockScan` 已不存在，实际是 `FencedBlockOverlay` / `FencedBlockScan`（§7 的表本来就写了新名字）；已在 §4.1 加更正。
@@ -489,3 +489,97 @@ Mac Debug 包编译通过；安卓 `AnimVectorsTest` + `AnimLayoutTest` 通过�
 4. 窄宽度（笔记栏窄时 11 个以上结点）小字是否挤成一团。
 5. 安卓模式1 同样几块（字体不同）。
 
+
+## 17. B 树 / B+ 树（2026-12-01）
+
+用户：「unireader 的 B 树和 B+ 树有动画支持吗？」→ 现状没有（§16 的 `BTree` 是二叉树模型）→ 用户：「补充上」。
+
+### 17.1 为什么另起一种元素，不扩展 `tree`
+
+B 树结点里有**多个关键字**，演示的要点正是关键字的去向：分裂时中间关键字上升、借关键字时父子交换、合并时分隔关键字下降。
+现有 `tree` 一个结点只有一个值、按值找结点，`swap` 只能交换两个结点的值；硬塞进去要改 `AnimTreeNode` 与树的状态摘要格式，
+§16 那 210 组跨端向量会跟着变。所以新加元素 `btree`，`tree` 一行不动，老向量不变。
+
+### 17.2 元素 `btree`
+
+```
+btree T [order=3] [leaves=linked] [dir=down|up] = (30 (10|20) (40|50))
+```
+
+- 括号写法同 `tree`（复用 `parseTree`）：结点值里用 `|` 分隔多个关键字，`(30 (10|20) (40|50))` = 根 30，两个孩子 10|20、40|50。不写 `=` 就是空树。
+- `order=m`：阶数，只用来校验写法（关键字不超过 m−1 个；`leaves=linked` 不超过 m）；不写 = 不校验。阶数写在套件的标题里（「3 阶 B 树：…」），元素名旁不另标。
+- `leaves=linked`：叶子之间画从左到右的横向箭头（B+ 树）。原定的「头指针」小标记没做：顺序查找的说明里写了从最左边的叶子开始，画面上逐个标亮叶子。
+- 关键字有稳定身份（值相同的两个关键字是两个身份，B+ 树里内部结点的索引和叶子里的同值关键字互不干扰）。
+
+**画法**：一个结点 = 一行圆角格子，每个关键字一格（格宽按最长关键字定，全树统一）；孩子的边从格子之间的缝里引出
+（第 i 个孩子接第 i 个缝，B+ 的 408 写法接第 i 格的正下方，见 17.4）。层与层的间距沿用 `treeLevel`；宽度不够时格子缩到最小字号，
+再不够就像 `tree` 一样整体缩放。关键字飞到别的结点时按身份配对，画成「从旧格子滑到新格子」，结点本身按结点 id 配对、宽度跟着变。
+
+### 17.3 动作
+
+目标写法（实现时定稿）：`T[25]` = 关键字 25（同值有多个时取**离根最近**的、同层取最左），`T[25/2]` = 第 2 层（根是第 0 层）的那个
+（B+ 树里分支结点的索引与叶子同值，套件一律带层号）；`T[@25]` = 关键字 25 所在的**整个结点**；`T[@<30]` / `T[@>30]` = 关键字 30 左边 / 右边的孩子
+（B 树删到结点空了，空结点里没有关键字可写，只能借父结点里的关键字指过去）。动作参数里的结点也照这套写（`borrow T <20 right`）。
+
+| 动作 | 含义 |
+|---|---|
+| `mark` / `unmark` / `label` | 同别的元素；`T[k]` 标一格，`T{k}` 标整个结点（查找路径一层亮一个结点、结点里再亮比较到的那一格） |
+| `insert T 25 into 20` | 把 25 按大小插进 20 所在的结点；空树时 `insert T 25` 建根 |
+| `remove T 25` | 从所在结点删去 25（只删关键字，结点空了也留着，等 `merge` 收拾） |
+| `split T 20 at 30 [copy]` | 把 20 所在的结点在 30 处一分为二：30 左边的留下、右边的成为新的右兄弟，30 上升到父结点（没有父结点就长出新根）；`copy` = 30 同时留在右半边（B+ 叶子分裂） |
+| `merge T 20 40` | 20 所在结点与右兄弟 40 所在结点合并，父结点里夹在中间的分隔关键字降下来（B+ 叶子合并加 `drop`：分隔关键字直接删掉）；父结点是根且被拿空 → 合并出的结点成为新根 |
+| `borrow T 20 left\|right` | 20 所在结点向左 / 右兄弟借一个：父结点的分隔关键字降下来，兄弟的边上一个升上去；内部结点连带把兄弟的那棵子树改挂过来 |
+| `set T[30] = 35` | 改关键字的值（B+ 树更新索引） |
+
+### 17.4 套件
+
+| 套件 | 参数 | 每次操作的步骤 |
+|---|---|---|
+| `btree` | `order=3~7` `insert=[…]` `delete=[…]` `search=[…]` `init=[…]`（整数、不重复、最多 30 个） | 查找：自根而下，每层写出「k 在 a 与 b 之间 → 第 i 棵子树」，到叶子仍没有 = 查找失败。插入：先查找定位到叶子 → 插入 → 关键字数超过 m−1 时分裂（写出中间位置 ⌈m/2⌉），上升后父结点也满了就继续分裂，到根则树长高一层。删除：在内部结点时先换成直接前驱 / 后继（同 `bst` 的 `replace=`）→ 叶子删去后不足 ⌈m/2⌉−1 个时：兄弟够借就借（写出为什么能借），都不够就与兄弟合并，父结点因此不足时继续往上，根被拿空则树变矮 |
+| `bplus` | 同上（写法见 17.5 待定） | 查找两种都演示：自根随机查找（到叶子才算找到）、从叶子头指针顺序查找；插入：叶子分裂（`split … copy`），索引跟着改；删除：见 17.5 |
+
+`init=` 先静默建好作为第 0 步；说明文字中英两份；生成的文字与安卓 `AnimKits7.kt` 逐字相同。
+借关键字先看右兄弟、再看左兄弟；都借不了时与右兄弟合并（没有右兄弟才与左兄弟）。
+
+### 17.5 用户拍板（2026-12-01，三条都按默认）
+
+1. **B+ 树按哪种定义**：
+   - (a) **408 / 国内教材写法**：结点里关键字个数 = 子树个数，分支结点里每个关键字是对应子树的**最大值**；
+   - (b) **国外教材写法（CLRS / 维基）**：n 个关键字、n+1 棵子树，和 B 树一样夹在缝里，叶子分裂时把右半边第一个关键字复制上去。
+   408 考的是 (a)；默认按 (a)。
+2. **B+ 树删除做不做**：408 一般只考 B+ 的概念与两种查找，插入偶尔考，删除几乎不考；默认 `bplus` 做查找 + 插入，删除先不做（同 `rbt` 只做插入）。
+3. **B 树删除**：内部结点的关键字默认换成**直接前驱**（王道书的写法），可用 `replace=succ` 改成后继。
+
+### 17.6 实现与验证
+
+- Mac：`AnimText`（解析 `btree`、新动作、`T{k}` 目标）、`AnimStructures`（`AnimBTreeState` + 动作）、`AnimLayout+Structures`（格子 / 缝里引边 / 叶子链）、
+  `AnimReference`（写法全文）、新文件 `AnimKits7.swift`；skill `skills/unireader-anim-block` 补一节。
+- 安卓：`AnimText.kt` / `AnimEngine.kt` / `AnimLayout.kt` / `AnimPainter.kt` 逐行照抄，新文件 `AnimKits7.kt`。
+- 测试：`spike/anim-test.swift` 加核对（每种套件随机 120 组：每个结点关键字数在界内、中序有序、所有叶子同层、B+ 叶链串起全部关键字且有序、
+  分支关键字 = 子树最大值）；`spike/anim-vectors.txt` 加 btree / bplus 若干组，安卓 `AnimVectorsTest`、`AnimLayoutTest` 通过。
+- 核对用的经典例子：3 阶 B 树依次插入 1~10、5 阶 B 树王道例题的插入 / 删除（借、合并、根变矮各一次）。
+
+### 17.7 实现记录（2026-12-01）
+
+**文件**：Mac `Sources/Anim/AnimBTree.swift`（状态 `AnimBTreeState` / `AnimBNode` / `AnimBKey` + `applyBTree`，在 `applyStructure` 最前面先过一遍）、
+`AnimLayout+Structures.swift` 的 `btreeItems`、`AnimKits7.swift`（`BKitGen`：结点、关键字都是对象，身份与画面上的 id 一致）、`AnimReference` 补元素 / 动作 / 套件三处；
+安卓 `shared/anim/AnimBTree.kt`、`AnimKits7.kt`，`AnimText` / `AnimEngine` / `AnimLayout` 对应处逐条照抄（本端状态是就地改的，每个动作都先校验完再动手，出错时状态不变）。
+
+**画法**：边的两端各挂一个看不见的零大小框（`ga父.子` / `ta子`），补间时端点跟着框走，结点变宽、分裂时边始终连在缝上；叶子链同理（`lr` / `ll`）。
+关键字有自己的身份：分裂时上升的关键字、借关键字时上下交换的两个、合并时降下来的分隔关键字，画面上都是飞过去。删空的结点画成虚线框。
+
+**核对**：3 阶 B 树依次插入 1~10 → 根 4、第二层 [2] [6, 8]；删 4 → 前驱 3 替换 → 合并 → 向右兄弟借，根 6；5 阶 B 树（王道例题的 20 个关键字）删 16 → 连着两次合并、根变矮成 [4, 7, 13, 20]；
+3 阶 B+ 树插入 10 20 30 40 50 60 70 25 80 → 根 [40, 80]，插 50 / 60 / 70 / 80 时沿途索引改成新的最大值。
+`spike/anim-test.swift` 505 项：手写动作（插入 / 分裂 / 留空结点 / 借 / 合并 / B+ 分裂 copy / 层号写法 / 16 条报错）+ 上面的例子 + 每种套件随机 120 组
+（B 树：关键字个数在界内、叶子同层、中序有序；B+ 树：叶子同层、叶子链有序、分支关键字 = 子树最大值、非根分支至少 ⌈m/2⌉ 棵子树；`init=` 静默建的树与逐个插入相同）。
+
+**跨端**：向量 224 组（新增 12 组套件 + 手写动作 / 报错两组；状态摘要多一行 `btree:`，只在有 btree 时写，老组不变；只有动作与套件列表那两条报错文字因多了新名字而变）。
+安卓 `AnimVectorsTest`（逐行比 224 组）、`AnimLayoutTest`（加了四条）通过。
+
+### 17.8 待用户实测
+
+1. Mac 笔记里放 `kit btree order=3 insert=[1, 2, 3, 4, 5, 6, 7, 8, 9, 10] delete=[4] lang=zh`：分裂时关键字飞上去、结点变宽时边跟着走是否看得清；删空的虚线框是否明显。
+2. `kit bplus order=3 insert=[10, 20, 30, 40, 50, 60, 70, 25, 80] search=[25, 35] lang=zh`：叶子链箭头、两种查找的标亮顺序。
+3. 窄宽度下 30 个关键字的大树（整体缩小）字是否还看得清。
+4. 结点在水平方向滑动时会像数组交换那样稍微走一点弧线（与现有的树一致），若觉得晃可以单独给 B 树关掉。
+5. 安卓模式1 同样几块（字体不同）。
