@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.3.42"
-    CURRENT_PROJECT_VERSION: "84"
+    MARKETING_VERSION: "0.3.43"
+    CURRENT_PROJECT_VERSION: "85"
 # 第三方包（SPM）：Markdown 引擎 + Sparkle + 文件后面单列的 ACP / MLX / swift-transformers。
 #   - 笔记的 Markdown 引擎（2026-12-02 起）：自家的 markdown-engine-native（Rust 核心 + AppKit 视图的 Swift 包
 #     `MarkdownEngineNative`），见下面 packages 里那一条与 docs/agents/BUILD-DETAILS.md「markdown-engine-native」。
