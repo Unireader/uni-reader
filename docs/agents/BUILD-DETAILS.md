@@ -45,7 +45,7 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
   `MarkdownEditorView` / `MarkdownStaticView`、引擎包装 `MDEngine`、绘制、图片、自定义块），C 接口模块 `CMarkdownEngineNative`。
   替换了之前的 `swift-markdown-engine` fork（0.15.0-xvan.13）连同它带的 RaTeX、只给它着色用的 HighlighterSwift。
   - **怎么引用**：`project.yml` 里 `MarkdownEngineNative: path: build/mdcore/src`。`bash scripts/build-mdcore.sh` 把钉住的
-    tag（脚本里的 `MDCORE_TAG`，现 **v0.11.0**）检出到 `build/mdcore/src`，再跑引擎自带的 `scripts/build-xcframework.sh`
+    tag（脚本里的 `MDCORE_TAG`，现 **v0.12.0**）检出到 `build/mdcore/src`，再跑引擎自带的 `scripts/build-xcframework.sh`
     离线编出 `apple/CMarkdownEngineNative.xcframework`（arm64 + x86_64 通用；没改动时一两秒）。
     🔴 **xcodegen / xcodebuild 之前先跑这个脚本**：包的 binaryTarget 是本地路径，Xcode 解析包时 xcframework 就得在，
     所以不能放进 Xcode 的编译前脚本阶段；`scripts/release.sh` / `package.sh` 开头会自动跑。
@@ -66,6 +66,8 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
     中英文自动间距（v0.11.0 `cjkLatinSpacing`，用户 2026-12-02 定：设置 › 阅读 › Markdown 加开关、默认开）：所有视图建好后
     `MarkdownLook.track(_:)` 登记（整页笔记、批注编辑框、气泡、Agent / 习题 / 日程），`MarkdownLook` 听 UserDefaults 变化当场换；
     换完发 `MarkdownLook.cjkSpacingChanged`，气泡卡片（`ReaderCardView`）据此按新高度重排，Agent 回复经 `onHeightChange` 自己重排。
+    宽表格横向滚动（v0.12.0，默认行为）：两个视图自己接滚轮；批注气泡的正文 `acceptsMouse = false` 收不到，由卡片
+    `ReaderCardView.scrollWheel` 先问 `engine.scrollTable(with:in:)`（横着划、在宽表格上才接），其余照旧给正文容器 / 页面。
     视图的宿主：整页笔记 `MarkdownDocView`、批注编辑框 `MarkdownEditorHost`（`NoteSheets.swift`）、气泡 `BubbleMarkdown`
     （`ReaderBubbleViews.swift`）、Agent / 习题 / 日程 `AgentMarkdownView`。
   - **样张**：`spike/markdown-engine-look.swift`（Agent 回复深浅色、气泡、编辑区各一张，用法见文件头）。

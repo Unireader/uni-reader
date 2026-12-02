@@ -157,7 +157,13 @@ class ReaderCardView: NSView {
     /// 滚轮交给正文容器（正文放不下时才由它滚，否则直接给页面）。
     /// 🔴 **别无条件转给容器**：容器放得下时又会把事件传回卡片，两边互相调用直到栈溢出（见 `BubbleScrollView`）。
     var contentScroll: BubbleScrollView? { nil }
+    /// 卡片里的 Markdown 正文（不吃鼠标，滚轮到不了它）：宽表格的横向滚动由卡片转给引擎（引擎 v0.12.0）。
+    var markdownViews: [MarkdownStaticView] { [] }
     override func scrollWheel(with event: NSEvent) {
+        // 横着划、正好在宽表格上：滚表格（竖向、不在表格上的照旧往下走）
+        for v in markdownViews where !v.isHidden && v.bounds.contains(v.convert(event.locationInWindow, from: nil)) {
+            if v.engine.scrollTable(with: event, in: v) { v.needsDisplay = true; return }
+        }
         if let s = contentScroll, s.scrollable { s.scrollWheel(with: event) } else { nextResponder?.scrollWheel(with: event) }
     }
 
@@ -270,6 +276,7 @@ final class NoteBubbleNSView: ReaderCardView {
     @objc private func editTapped() { onEdit?() }
 
     override var contentScroll: BubbleScrollView? { scroll }
+    override var markdownViews: [MarkdownStaticView] { textView.map { [$0] } ?? [] }
 
     override func passthroughButton(at p: NSPoint) -> NSView? {
         hasEdit && editButton.frame.contains(p) ? editButton : nil
@@ -402,6 +409,7 @@ final class ImageBubbleNSView: ReaderCardView {
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
     override var contentScroll: BubbleScrollView? { scroll }
+    override var markdownViews: [MarkdownStaticView] { captionView.map { [$0] } ?? [] }
 
     func update(note: ImageNote, info: (url: URL, size: CGSize)?, metrics m: NoteBubble.Metrics,
                 pageRect: CGRect, pin: CGPoint, interactive: Bool) {

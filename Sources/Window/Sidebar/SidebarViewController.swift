@@ -41,6 +41,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private var collapsedGroups: Set<String> = []
     /// 正在按记忆恢复展开状态：这期间 AppKit 发回来的展开/收起通知不算数，别把记忆覆盖了。
     private var restoringExpansion = false
+    /// 自动 / 手动定位当前标签时展开祖先节点（不算用户点三角，见 `noteUserToggle`）。
+    private var revealing = false
+    /// 用户最近一次点三角展开 / 收起的时刻：系统在做行的滑动动画，这时整棵重建会把行留在半路（推迟重建，见 `queueReload`）。
+    private var lastUserToggleAt: Date = .distantPast
+    private var auditWork: DispatchWorkItem?
+    private var lastHealAt: Date = .distantPast
     /// 正在拖侧栏自己的行（拖拽排序）：这期间工作区变了不重建，拖完补一次。
     private var draggingRows = false
     private var reloadAfterDrag = false
@@ -96,7 +102,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         scroll.autohidesScrollers = true
         view = scroll
         installObservers()
-        reload()
+        reload("初次")
         refreshNotice()
     }
 
@@ -217,9 +223,22 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         if expandedFolders != state.expandedFolders || collapsedGroups != state.collapsedGroups {
             expandedFolders = state.expandedFolders
             collapsedGroups = state.collapsedGroups
-            reload()
+            reload("照抄别的标签的展开状态")
         }
         restoreScroll(to: state.scroll)
+        scheduleAudit("照抄滚动位置后")
+    }
+
+    func outlineViewItemWillExpand(_ notification: Notification) { noteUserToggle(notification, "展开") }
+    func outlineViewItemWillCollapse(_ notification: Notification) { noteUserToggle(notification, "收起") }
+
+    /// 用户点三角展开 / 收起（重建里按记忆展开、定位时展开祖先都不算）：记下时刻（推迟紧跟着来的重建），动画走完核对一次行的位置。
+    private func noteUserToggle(_ notification: Notification, _ what: String) {
+        guard !restoringExpansion, !revealing else { return }
+        lastUserToggleAt = Date()
+        let node = notification.userInfo?["NSObject"] as? SidebarNode
+        sbLog("\(what)「\(node.map(Self.debugTitle) ?? "?")」")
+        scheduleAudit("\(what)后")
     }
 
     func outlineViewItemDidExpand(_ notification: Notification) {
@@ -263,8 +282,19 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard !reloadQueued else { return }
         reloadQueued = true
         DispatchQueue.main.async { [weak self] in
-            self?.reloadQueued = false
-            self?.reload()
+            guard let self else { return }
+            // 刚点了三角（系统还在做行的滑动动画）：等动画走完再重建（2026-12-02 用户报「时不时」行叠在一起，怀疑是这个）
+            let wait = 0.45 - Date().timeIntervalSince(self.lastUserToggleAt)
+            if wait > 0 {
+                self.sbLog("推迟重建 \(Int(wait * 1000))ms（刚点了展开 / 收起）")
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                    self?.reloadQueued = false
+                    self?.reload("工作区变了（推迟）")
+                }
+                return
+            }
+            self.reloadQueued = false
+            self.reload("工作区变了")
         }
     }
 
@@ -284,9 +314,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     func prepareToShow() {
         if reloadDeferred {
             reloadDeferred = false
-            reload()
+            reload("切到这个标签，补攒下的")
         }
         syncSelectionFromTabs(force: true)   // 不管此刻算不算前台标签，都按本标签摆正
+        // 标签切到前台：侧栏定位到它（设置可关）。窗口露面之后再滚（此刻滚动视图的大小可能还没定）
+        if Self.autoReveal { DispatchQueue.main.async { [weak self] in self?.reveal(focus: false) } }
     }
 
     /// 侧栏上书的顺序（`WorkspaceManager.documentsInSidebarOrder`）：拖动排序 / 右键上移下移也按这份算，
@@ -300,7 +332,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         }.map(\.element)
     }
 
-    private func reload() {
+    private func reload(_ reason: String = "") {
         // 拖拽排序进行中别重建（行在手上，节点换掉了会乱）：记一笔，拖完再建（`draggingSession(endedAt:)`）
         if draggingRows { reloadAfterDrag = true; return }
         // 整树重建前记下滚动位置：新节点先是全收起的，收起那一下内容变矮、位置被压回顶上；
@@ -374,6 +406,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         select(ids: reselect)
         syncingSelection = false
         restoreScroll(to: scrolledTo)
+        sbLog("重建（\(reason)）\(outline.numberOfRows) 行")
+        scheduleAudit("重建后（\(reason)）")
     }
 
     /// 滚回 `reload()` 之前的位置（内容变短了就停在能到的最底下；`constrainBoundsRect` 连带算上内容边距）。
@@ -429,13 +463,28 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard force || isFrontTab else { return }
         let want = Set([tabs.tab.rowID].compactMap { $0 })
         guard selectedRowIDs() != want else { return }
+        // 当前标签换了内容（同一个标签里换了一篇、开了别的）：侧栏定位到它（设置可关；关了就只在它看得见时选中）
+        if Self.autoReveal, isFrontTab, !want.isEmpty {
+            reveal(focus: false)
+            return
+        }
         syncingSelection = true
         select(ids: want)
         syncingSelection = false
     }
 
+    // MARK: 定位当前标签
+
+    /// 标签切到前台 / 换了内容时自动定位（设置 › 通用 › 侧栏，用户 2026-12-02 要的，默认开）。
+    static let autoRevealKey = "sidebarAutoReveal"
+    static var autoReveal: Bool { UserDefaults.standard.object(forKey: autoRevealKey) as? Bool ?? true }
+
+    /// 菜单「在侧栏中显示当前标签」（⇧⌘J，可在设置里改）：定位，并把键盘焦点给侧栏。
+    func revealActiveRow() { reveal(focus: true) }
+
     /// 在侧栏里定位当前标签：展开它所在的分组 / 目录（顺带更新记忆）、选中、滚到可见。
-    func revealActiveRow() {
+    /// `focus`：手动执行时把键盘焦点给侧栏；自动定位不抢焦点。
+    private func reveal(focus: Bool) {
         guard let want = tabs.tab.rowID else { return }
         func path(to nodes: [SidebarNode], _ trail: [SidebarNode]) -> [SidebarNode]? {
             for n in nodes {
@@ -445,14 +494,95 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             return nil
         }
         guard let chain = path(to: roots, []), let node = chain.last else { return }
+        revealing = true
         for anc in chain.dropLast() { outline.expandItem(anc) }
+        revealing = false
         let row = outline.row(forItem: node)
         guard row >= 0 else { return }
         syncingSelection = true
         outline.selectRowIndexes([row], byExtendingSelection: false)
         syncingSelection = false
         outline.scrollRowToVisible(row)
-        view.window?.makeFirstResponder(outline)
+        if focus { view.window?.makeFirstResponder(outline) }
+    }
+
+    // MARK: 排查：行错位（2026-12-02 用户报「时不时」行叠在一起、中间空出一大块）
+    //
+    // 打点写 ws 日志（`[SIDEBAR]`，`touch ~/Library/Logs/UniReader-ws.log` 开）：每次重建、用户点三角都记一笔；
+    // 停下 0.5 秒后核对可见的每一行——行视图的位置和 `rect(ofRow:)` 对不上、或行与行叠着，就把现场写进日志，并整棵重建一次兜底。
+
+    private func sbLog(_ s: String) { wsLog("[SIDEBAR] " + s) }
+
+    /// 0.5 秒后核对一次（期间又来的合并成一次；动画一般 0.25 秒内走完）。
+    private func scheduleAudit(_ reason: String) {
+        auditWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.auditRows(reason) }
+        auditWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: w)
+    }
+
+    /// 可见的行：位置不对 / 互相叠着的列出来（最多 8 条）；没问题 = 空。
+    private func misplacedRows() -> [String] {
+        let vis = outline.rows(in: outline.visibleRect)
+        guard vis.length > 0 else { return [] }
+        var bad: [String] = []
+        var frames: [(row: Int, frame: NSRect)] = []
+        for row in vis.location..<NSMaxRange(vis) {
+            guard let rv = outline.rowView(atRow: row, makeIfNecessary: false), !rv.isHidden else { continue }
+            let want = outline.rect(ofRow: row)
+            frames.append((row, rv.frame))
+            if abs(rv.frame.minY - want.minY) > 1 || abs(rv.frame.height - want.height) > 1, bad.count < 8 {
+                bad.append("行\(row)「\(rowTitle(row))」应在 y=\(Int(want.minY)) 实际 y=\(Int(rv.frame.minY)) 高 \(Int(rv.frame.height))")
+            }
+        }
+        let sorted = frames.sorted { $0.frame.minY < $1.frame.minY }
+        for (a, b) in zip(sorted, sorted.dropFirst()) where b.frame.minY < a.frame.maxY - 1 && bad.count < 8 {
+            bad.append("行\(a.row)「\(rowTitle(a.row))」与行\(b.row)「\(rowTitle(b.row))」叠着")
+        }
+        return bad
+    }
+
+    private func auditRows(_ reason: String) {
+        guard view.window != nil, isFrontTab, !draggingRows else { return }
+        let bad = misplacedRows()
+        guard !bad.isEmpty else { return }
+        let ago = Date().timeIntervalSince(lastUserToggleAt)
+        sbLog("⚠️ 行错位（\(reason)）共 \(outline.numberOfRows) 行，可见 \(outline.rows(in: outline.visibleRect))，"
+              + "表高 \(Int(outline.frame.height))，滚到 y=\(Int(scroll.contentView.bounds.minY))，"
+              + "距上次点三角 \(ago > 3600 ? "很久" : String(format: "%.2fs", ago))：" + bad.joined(separator: "；"))
+        // 兜底：整棵重建一次（2 秒内只做一次，免得来回），0.3 秒后再核对、记下修好没有
+        guard Date().timeIntervalSince(lastHealAt) > 2 else { sbLog("2 秒内刚重建兜底过，这次不再重建"); return }
+        lastHealAt = Date()
+        reload("兜底：行错位")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard let self else { return }
+            let still = self.misplacedRows()
+            self.sbLog(still.isEmpty ? "兜底重建后正常" : "兜底重建后仍错位：" + still.joined(separator: "；"))
+        }
+    }
+
+    private func rowTitle(_ row: Int) -> String {
+        (outline.item(atRow: row) as? SidebarNode).map(Self.debugTitle) ?? "?"
+    }
+
+    /// 日志里给一行起个看得懂的名字（不打出整个结构体）。
+    static func debugTitle(_ n: SidebarNode) -> String {
+        switch n.kind {
+        case .notice: return "提示条"
+        case .section(_, let t): return "段·" + t
+        case .doc(let d): return d.title
+        case .md(let m): return m.title
+        case .noteFolder(_, let f): return "目录·" + f.name
+        case .image(let r): return r.fileName
+        case .noteSection(let src, _): return "段·" + src.name
+        case .board(let b): return b.displayName
+        case .boardSection: return "段·画板"
+        case .web(let w): return w.title
+        case .webSection: return "段·网页"
+        case .exercise(_, let t, _, _): return t
+        case .exerciseSection: return "段·习题"
+        case .schedule: return "日程"
+        }
     }
 
     /// 下载进度变了：可见的书那几行就地更新（行是按需建的，屏幕外的那几行建出来时自己读当前进度）。
@@ -834,7 +964,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         draggingRows = false
         guard reloadAfterDrag else { return }
         reloadAfterDrag = false
-        DispatchQueue.main.async { [weak self] in self?.reload() }
+        DispatchQueue.main.async { [weak self] in self?.reload("拖完") }
     }
 
     func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
@@ -1834,7 +1964,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         workspace.forgetMirror(at: url)
         registry.setMirror(nil, forSource: folder, id: workspace.workspaceId)
         notice = nil
-        reload()
+        reload("移除离线副本")
         // 几 GB 的 removeItem 放后台；记录已摘干净，界面立刻就对
         DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: url) }
     }
@@ -1923,7 +2053,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         // 没变就不重建（切到别的 App、插拔盘、加删书都会来一遍；2026-11-28 采样：开着几个标签就整棵重建几遍）
         guard n != notice else { return }
         notice = n
-        if isFrontTab { reload() } else { reloadDeferred = true }
+        if isFrontTab { reload("提示条变了") } else { reloadDeferred = true }
     }
 
     private func finishNotice() {

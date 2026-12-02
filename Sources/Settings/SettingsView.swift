@@ -74,6 +74,8 @@ struct SettingsView: View {
     @AppStorage(NoteBubble.editorFontSizeKey) private var editorFontSize = Int(NoteBubble.defaultEditorFont)
     @AppStorage(NoteBubble.minWidthKey) private var bubbleMinWidth = Int(NoteBubble.fixedMinWidth)
     @AppStorage(NoteBubble.maxWidthKey) private var bubbleMaxWidth = Int(NoteBubble.fixedMaxWidth)
+    /// 标签切到前台 / 换了内容时侧栏定位到它（`SidebarViewController.autoRevealKey`，默认开；侧栏每次用时现读）。
+    @AppStorage(SidebarViewController.autoRevealKey) private var sidebarAutoReveal = true
     /// 中英文自动间距（`MarkdownLook.cjkSpacingKey`，默认开；各 Markdown 视图听 UserDefaults 变化当场换）。
     @AppStorage(MarkdownLook.cjkSpacingKey) private var cjkSpacing = true
     /// 搜索切换命中时是否播放高亮闪烁动画（阅读区 `ReaderSurface` 读同一个键）。
@@ -190,6 +192,14 @@ struct SettingsView: View {
                 Text(L("Share One Tab Within a Folder"))
             } footer: {
                 Text(L("When on, items opened by a plain click in the same sidebar group or folder replace each other in one tab. ⌘-click or right-click › Open in New Tab opens an independent tab."))
+            }
+
+            Section {
+                Toggle(L("Reveal the current tab in the sidebar"), isOn: $sidebarAutoReveal)
+            } header: {
+                Text(L("Sidebar"))
+            } footer: {
+                Text(L("When a tab comes to the front or shows something else, the sidebar expands its group or folder, selects it and scrolls it into view. Off: it is only selected when already visible. You can always do it by hand with View › Reveal Current Tab in Sidebar (⇧⌘J by default)."))
             }
 
             updatesSection

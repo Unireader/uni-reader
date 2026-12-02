@@ -553,6 +553,8 @@
 "Caption… (Markdown)" = "Caption… (Markdown)";
 "Note bubble text size" = "Note bubble text size";
 "Note editor text size" = "Note editor text size";
+"Reveal the current tab in the sidebar" = "Reveal the current tab in the sidebar";
+"When a tab comes to the front or shows something else, the sidebar expands its group or folder, selects it and scrolls it into view. Off: it is only selected when already visible. You can always do it by hand with View › Reveal Current Tab in Sidebar (⇧⌘J by default)." = "When a tab comes to the front or shows something else, the sidebar expands its group or folder, selects it and scrolls it into view. Off: it is only selected when already visible. You can always do it by hand with View › Reveal Current Tab in Sidebar (⇧⌘J by default).";
 "Space between Chinese and Latin text" = "Space between Chinese and Latin text";
 "Where Chinese characters touch Latin letters or digits, leave a quarter-width gap on screen, like Word's “adjust space between Asian and Latin text”. Only the display changes: the note text and what you copy stay as written. Applies to notes, the note editor, note bubbles and Agent replies." = "Where Chinese characters touch Latin letters or digits, leave a quarter-width gap on screen, like Word's “adjust space between Asian and Latin text”. Only the display changes: the note text and what you copy stay as written. Applies to notes, the note editor, note bubbles and Agent replies.";
 "Note bubble min width" = "Note bubble min width";
