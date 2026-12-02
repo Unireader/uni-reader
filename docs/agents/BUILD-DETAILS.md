@@ -45,7 +45,7 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
   `MarkdownEditorView` / `MarkdownStaticView`、引擎包装 `MDEngine`、绘制、图片、自定义块），C 接口模块 `CMarkdownEngineNative`。
   替换了之前的 `swift-markdown-engine` fork（0.15.0-xvan.13）连同它带的 RaTeX、只给它着色用的 HighlighterSwift。
   - **怎么引用**：`project.yml` 里 `MarkdownEngineNative: path: build/mdcore/src`。`bash scripts/build-mdcore.sh` 把钉住的
-    tag（脚本里的 `MDCORE_TAG`，现 **v0.8.1**）检出到 `build/mdcore/src`，再跑引擎自带的 `scripts/build-xcframework.sh`
+    tag（脚本里的 `MDCORE_TAG`，现 **v0.10.1**）检出到 `build/mdcore/src`，再跑引擎自带的 `scripts/build-xcframework.sh`
     离线编出 `apple/CMarkdownEngineNative.xcframework`（arm64 + x86_64 通用；没改动时一两秒）。
     🔴 **xcodegen / xcodebuild 之前先跑这个脚本**：包的 binaryTarget 是本地路径，Xcode 解析包时 xcframework 就得在，
     所以不能放进 Xcode 的编译前脚本阶段；`scripts/release.sh` / `package.sh` 开头会自动跑。
@@ -60,6 +60,9 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
     粘贴 / 拖进来的图片（v0.8.1 `onPasteImageMarkdown`，用户 2026-12-02 定）：只有整页笔记 `MarkdownDocView` 接（服务器镜像不接），
     存进笔记所在源根下的 `attachments/`、正文写 `![[文件名]]`（`WorkspaceManager.saveNoteAttachment`，同 MCP `add_markdown_image` 的位置与写法）；
     批注编辑框不接（图片不插入）。粘贴网页 / Word 内容转 Markdown 是引擎自己做的，App 没接管 `paste(_:)`、没注册拖放。
+    笔记嵌入（v0.10.1 `resolveEmbed`，用户 2026-12-02 定只在笔记里接）：整页笔记 / 笔记小窗里单独一行的 `![[笔记]]`、`![[笔记#标题]]`
+    框出来显示那篇（`MarkdownDocView.embeddedMarkdown`：按 `[[…]]` 的规矩找，开着的用编辑器里的正文、否则读文件）；别的笔记存了 / 外部改了 /
+    笔记增删改名时，有嵌入的才 `reloadEmbeds()`。Agent 回复、批注、气泡不接（照旧是链接）。
     视图的宿主：整页笔记 `MarkdownDocView`、批注编辑框 `MarkdownEditorHost`（`NoteSheets.swift`）、气泡 `BubbleMarkdown`
     （`ReaderBubbleViews.swift`）、Agent / 习题 / 日程 `AgentMarkdownView`。
   - **样张**：`spike/markdown-engine-look.swift`（Agent 回复深浅色、气泡、编辑区各一张，用法见文件头）。

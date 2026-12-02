@@ -156,7 +156,10 @@ final class MarkdownDocView: NSView {
         observers.append(NotificationCenter.default.addObserver(
             forName: .markdownNotesChangedOnDisk, object: workspace, queue: .main) { [weak self] note in
                 let paths = note.userInfo?["paths"] as? Set<String> ?? []
-                MainActor.assumeIsolated { self?.reloadFromDisk(ifAmong: paths) }
+                MainActor.assumeIsolated {
+                    self?.reloadFromDisk(ifAmong: paths)
+                    self?.reloadEmbedsIfAny()   // 嵌进来的那篇被外部编辑器改了
+                }
             })
         // 同一篇在别处（另一个标签 / 笔记小窗 / MCP）存了 → 跟着换成那一版。
         // 外部改动那条通知认不出 App 自己写的（`selfWrittenNotes` 会把它当成自己的滤掉），所以另走这一条。
@@ -164,7 +167,10 @@ final class MarkdownDocView: NSView {
             forName: .markdownNoteSavedInApp, object: workspace, queue: .main) { [weak self] note in
                 guard let key = note.userInfo?["key"] as? String,
                       let text = note.userInfo?["text"] as? String else { return }
-                MainActor.assumeIsolated { self?.applySavedElsewhere(key: key, text: text) }
+                MainActor.assumeIsolated {
+                    self?.applySavedElsewhere(key: key, text: text)
+                    if key != self?.ref.key { self?.reloadEmbedsIfAny() }   // 嵌进来的那篇在别处存了
+                }
             })
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
@@ -184,6 +190,9 @@ final class MarkdownDocView: NSView {
         }
         editor.onSelectionChange = { [weak self] in self?.links.selectionChanged() }
         editor.onPropertiesCollapsedChange = { collapsed in Self.propertiesExpanded = !collapsed }
+        // 单独一行的 `![[笔记]]` / `![[笔记#标题]]`：框出来显示那篇（那一节由引擎自己挑；引擎 v0.10.1，用户 2026-12-02 定只在笔记里接，
+        // Agent 回复 / 批注里照旧是链接）。⌘ 点框走 `onLinkClick`（kind = .wiki），和 `[[…]]` 同一条跳转。
+        editor.resolveEmbed = { [weak self] target in self?.embeddedMarkdown(target) }
         // 粘贴 / 拖进来的图片（引擎 v0.8.1，用户 2026-12-02 定）：存进笔记所在源根下的 `attachments/`，正文写 `![[文件名]]`
         // （同 Agent 插图）。只读笔记（服务器镜像）不设：图片不插入。
         if !workspace.isMirrorSource(ref.sourceID) {
@@ -222,7 +231,10 @@ final class MarkdownDocView: NSView {
         // 笔记增删 / 改名 / 书库变了：`[[…]]` 全部重问（断链当场接上）
         observers.append(NotificationCenter.default.addObserver(
             forName: .workspaceWikiIndexChanged, object: workspace.wiki, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.editor.reloadWiki() }
+                MainActor.assumeIsolated {
+                    self?.editor.reloadWiki()
+                    self?.reloadEmbedsIfAny()   // 嵌进来的笔记新建 / 改名 / 删了
+                }
             })
     }
 
@@ -412,6 +424,30 @@ final class MarkdownDocView: NSView {
             setSearchQuery(highlight)
         }
         window?.makeFirstResponder(editor)
+    }
+
+    /// `![[笔记名]]` / `![[笔记名#标题]]` 嵌进来的那篇的整篇正文（`#标题` 那一节引擎自己挑）。按名字解析同 `[[…]]`（`NoteIndex.note(for:)`
+    /// 认锚点、`.md`、路径写法）；那篇开着就用编辑器里的（含没存的输入），否则读文件；找不到 = nil（引擎画划掉的名字）。
+    private func embeddedMarkdown(_ target: String) -> String? {
+        guard let r = workspace.wiki.note(for: target) else { return nil }
+        if r == ref { return box.text }
+        if let live = Self.editors(showing: r, in: workspace).first { return live.currentText }
+        return workspace.noteBody(r)
+    }
+
+    /// 别的笔记变了：这篇里有单独一行的 `![[笔记]]` 才让引擎重问一遍（自动保存每 0.8 秒发一次，没嵌入笔记的不必每次都重画；
+    /// `![[图.png]]` 这类附件不算——同引擎的规矩：名字没有扩展名或以 .md 结尾才展开）。
+    private func reloadEmbedsIfAny() {
+        guard box.text.contains("![[") else { return }
+        let hasNoteEmbed = box.text.split(separator: "\n").contains { line in
+            let t = line.trimmingCharacters(in: .whitespaces)
+            guard t.hasPrefix("![["), t.hasSuffix("]]"), t.count > 5 else { return false }
+            let inner = t.dropFirst(3).dropLast(2)
+            let name = String(inner.split(separator: "|").first?.split(separator: "#").first ?? "")
+            let ext = (name as NSString).pathExtension.lowercased()
+            return ext.isEmpty || ext == "md"
+        }
+        if hasNoteEmbed { editor.reloadEmbeds() }
     }
 
     /// 一张粘贴 / 拖进来的图 → 存进附件目录，返回要插入的 `![[文件名]]`；存不进去 = nil（不插入）。

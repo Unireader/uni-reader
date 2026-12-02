@@ -47,7 +47,7 @@
 - `[[` 候选 `NoteLinkCompleter`、`==高亮==`（§12）；新建文件夹（§13）；代码块着色走 `AgentCodeHighlighter`，只着写了语言的块（§25）。
 - 表格 / 公式 / callout / 表格内链接都在引擎 fork 里（当前钉 `0.15.0-xvan.12`，`project.yml`）：圆角表格、中文折行、单元格编辑框、引用里的块公式与 callout、表格里的链接可点（§18~§20、§23、§24）。
 
-**MCP（`Sources/MCP/MCPFacade+Markdown.swift`，工具定义在 `Sources/MCP/`）**：`list_markdown_notes` / `read_markdown` / `edit_markdown` / `update_markdown`（revision 乐观锁）/ `create_markdown`（同名报错不改名）/ `rename_markdown` / `move_markdown_folder` / `delete_markdown` / `markdown_links` / `open_markdown` / `add_markdown_image`（图放源根 `attachments/`）（§14~§16、§22）。编辑区里粘贴 / 拖进来的图片（2026-12-02，引擎 v0.8.1）也存同一处、同样写 `![[文件名]]`（`WorkspaceManager.saveNoteAttachment`）。纯规则在 `MarkdownImport.newNotePath / movedNotePath / movedFolderPath`。
+**MCP（`Sources/MCP/MCPFacade+Markdown.swift`，工具定义在 `Sources/MCP/`）**：`list_markdown_notes` / `read_markdown` / `edit_markdown` / `update_markdown`（revision 乐观锁）/ `create_markdown`（同名报错不改名）/ `rename_markdown` / `move_markdown_folder` / `delete_markdown` / `markdown_links` / `open_markdown` / `add_markdown_image`（图放源根 `attachments/`）（§14~§16、§22）。编辑区里粘贴 / 拖进来的图片（2026-12-02，引擎 v0.8.1）也存同一处、同样写 `![[文件名]]`（`WorkspaceManager.saveNoteAttachment`）。单独一行的 `![[笔记]]` / `![[笔记#标题]]`（2026-12-02，引擎 v0.10.1）在笔记里框出来显示那篇（`MarkdownDocView.embeddedMarkdown`），Agent 回复 / 批注里仍是链接。纯规则在 `MarkdownImport.newNotePath / movedNotePath / movedFolderPath`。
 
 **各端**
 - Mac：以上全部；执行层 `Sources/App/WorkspaceManager+Markdown.swift`，纯逻辑 `Sources/App/NoteTree.swift` / `MarkdownLink.swift` / `MarkdownImport.swift`。
