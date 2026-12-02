@@ -109,18 +109,14 @@ packages:
     # `0.15.0-xvan.12`（2026-11-24）：编辑宽表格（有阅读宽度、表格横向滚动）的单元格时无限递归、栈溢出崩溃——单元格写回后表格源码变了，
     # 新覆盖层先设 frame 后登记，设 frame 触发它自己的滚动通知 → 重新定位编辑框 → 找不到覆盖层 → 再建一个……
     # 改成先登记 / 换图、最后设 frame，并加防重入。测试 `growingAWideTableRowWhileEditingDoesNotRecurse`（修前 signal 11）。fork 提交 dd3331d。
-    # 开发时临时改用本地引擎：把下面两行换成 `path: ../swift-markdown-engine-worktrees/resize-perf`（发布前必须换回来）。
-    # 🔴 开发期临时（2026-12-02，公式换 RaTeX）：指向本地 worktree，发布前换回下面注释掉的两行。
-    path: ../swift-markdown-engine-worktrees/ratex-bridge
-    # url: https://github.com/xVanTuring/swift-markdown-engine
+    # `0.15.0-xvan.13`（2026-12-02）：新产品 `MarkdownEngineRaTeX`（`RaTeXBridge`，公式改用 RaTeX——KaTeX 兼容、Rust 预编译 XCFramework，
+    # 引擎里 `exact: "0.1.16"`），App 改取它、不再取 `MarkdownEngineLatex`（SwiftMath）。见 docs/agents/BUILD-DETAILS.md「RaTeX」。fork 提交 e8f0683。
+    # 开发时临时改用本地引擎：把下面两行换成 `path: ../swift-markdown-engine-worktrees/<worktree>`（发布前必须换回来）。
+    url: https://github.com/xVanTuring/swift-markdown-engine
     # 2026-09-21 从 0.9.0 升到 0.13.0：0.9.0 每敲一个字都按整篇算账（17K 字的笔记 56ms/字、
     # 52K 字 159ms/字，一帧才 16.7ms），0.13.0 把增量做对了——恒定 9~11ms/字，不再随全文长度涨。
     # 量法见 `spike/markdown-relayout-cost.swift`。升级只动版本号，App 代码一行没改。
-    # exactVersion: 0.15.0-xvan.12
-  # 🔴 开发期临时（2026-12-02）：RaTeX 用本地克隆（v0.1.16 源码 + Release 里同一个预编译 XCFramework），顶替引擎依赖的远端包、
-  # 开发期不走 Mac 的网络。发布前删掉这三行（引擎里 `exact: "0.1.16"` 解析远端）。
-  RaTeX:
-    path: ../RaTeX
+    exactVersion: 0.15.0-xvan.13
   HighlighterSwift:
     url: https://github.com/smittytone/HighlighterSwift
     exactVersion: 3.1.0
