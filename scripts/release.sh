@@ -180,6 +180,9 @@ for cmd in xcodegen xcodebuild gh hdiutil; do
   command -v "$cmd" >/dev/null || fail "找不到命令 $cmd"
 done
 gh auth status >/dev/null 2>&1 || fail "gh 没登录，先跑 gh auth login"
+# Markdown 引擎包（本地路径引用的 build/mdcore/src）：检出钉住的 tag、编出 arm64 + x86_64 的预编译库。
+# Xcode 解析包时它就得在，所以放在任何 xcodegen / xcodebuild 之前（docs/agents/BUILD-DETAILS.md「markdown-engine-native」）。
+bash scripts/build-mdcore.sh || fail "Markdown 引擎没准备好（scripts/build-mdcore.sh 报错见上）"
 [[ -d "$DERIVED_DATA/SourcePackages/checkouts" ]] \
   || fail "SPM 包缓存不存在，先跑：xcodegen generate && xcodebuild -project $PROJECT -scheme $SCHEME -derivedDataPath $DERIVED_DATA -resolvePackageDependencies"
 

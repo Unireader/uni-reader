@@ -355,9 +355,9 @@ final class MenuActions: NSObject {
         NotificationCenter.default.post(name: redo ? .readerRedo : .readerUndo, object: nil)
     }
 
-    /// 焦点是不是落在「自己能撤销」的东西上：文本框的字段编辑器 / 内置 AI 面板的网页。
+    /// 焦点是不是落在「自己能撤销」的东西上：文本框的字段编辑器 / Markdown 编辑区（自带撤销栈，不是 `NSText`）/ 内置 AI 面板的网页。
     static var textEditingHasFocus: Bool {
-        NSApp.keyWindow?.firstResponder is NSText || aiWebInputHasFocus()
+        NSApp.keyWindow?.firstResponder is NSText || markdownEditorHasFocus() || aiWebInputHasFocus()
     }
 
     /// 当前 key 窗口那个标签的会话（撤销菜单项的可用性/标题要问它）。

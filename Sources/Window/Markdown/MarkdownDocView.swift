@@ -1,9 +1,11 @@
 import AppKit
 import Combine
-import SwiftUI
+import MarkdownEngineNative
 
 /// 一篇 Markdown 笔记在阅读窗格里的样子（`MARKDOWN-NOTES-PLAN.md §5` 第二批）：
-/// 顶上一行标题，下面是整篇编辑区（`MarkdownDocEditor`，引擎的 SwiftUI 包装经 `NSHostingView` 托管）。
+/// 整篇编辑区（引擎包 markdown-engine-native 的 `MarkdownEditorView`，纯 AppKit）。frontmatter 由引擎画成正文开头的属性面板
+/// （2026-12-02 用户定，原来顶上那条 UniReader 自己的「属性」栏 `NotePropertiesView` 去掉了；收起 / 加一项 / 删一项 / 就地改值
+/// 引擎 v0.5.0 起都有）。
 ///
 /// 🔴 **正文以文件为真源**（方案红线 §6）：打开时从文件读，改完**自动存**——
 ///  · 停手 0.8 秒存一次（不是每敲一个字存一次：每次都是一次原子写 + 一次 SQL）；
@@ -15,16 +17,17 @@ final class MarkdownDocView: NSView {
     private(set) var ref: NoteRef
     let workspace: WorkspaceManager
     private let box: TextBox
-    private let relay: LinkRelay
     /// 输入 `[[` 时的候选列表（`NoteLinkCompleter`）。
     private let links: NoteLinkCompleter
-    private let host: NSHostingView<Root>
-    /// 顶上的「属性」栏（frontmatter）。笔记小窗不要。
-    private let props = NotePropertiesView()
+    /// 编辑区（```grapher / ```anim 块的实时视图由它按引擎留的地方盖上，见 `FencedBlocks.swift`）。
+    private let editor: MarkdownEditorView
+    private let scroll: NSScrollView
+    /// 正文字号（设置 →「编辑框字号」+ 2）；设置改了当场跟着变（`configureEditor` 里的观察）。
+    private var fontSize: CGFloat = MarkdownDocView.fontSize
+    /// 编辑区最近一次报上来的正文：`box.text` 与它不同 = 正文是从外面换的（外部改动、MCP 写入、属性栏），要推给编辑区。
+    private var editorText: String
     private var bag = Set<AnyCancellable>()
     private var observers: [NSObjectProtocol] = []
-    /// 正文里 ```grapher 图形块、```anim 分步演示块的实时视图（`GRAPHER-BLOCK-PLAN.md`、`ANIM-BLOCK-PLAN.md`）。
-    private var blockOverlay: FencedBlockOverlay?
     /// 已经落盘的那一版。与 `box.text` 相同 = 没有待存的改动。
     private var savedText: String
     /// 顶部让开工具栏的高度（由窗格设）。
@@ -43,48 +46,29 @@ final class MarkdownDocView: NSView {
         init(_ t: String) { text = t }
     }
 
-    /// 点链接的中转。
-    ///
-    /// 🔴 **引擎的 `onLinkClick` 只在 `makeCoordinator()` 里捕获一次**——`updateNSView` 刷新了
-    /// `onCaretRectChange` / `onBuildContextMenu` / `onInlineSelectionChange` / `onInlinePreviewKey` /
-    /// `onCodeBlockSelectionChange` 五个回调，唯独**不刷新它**。所以绝不能「先传个空闭包占位、
-    /// 建完再换 `rootView`」：首次渲染只要发生在换之前，协调器就永久攥着那个空闭包，
-    /// 点链接静悄悄什么都不发生（2026-09-20 用户报「点了还是跳转不了」，根因就是这个）。
-    /// 这里传一个身份固定的中转闭包进去，目标随后再填。
-    final class LinkRelay {
-        var onOpen: (String) -> Void = { _ in }
-    }
-
-    /// 各篇笔记上次看到哪儿（键 = 引擎的 documentId，App 活着期间有效）。
+    /// 各篇笔记上次看到哪儿（键 = `documentId`，App 活着期间有效）。
     ///
     /// 切标签时窗格把整个 `MarkdownDocView` 拆掉、切回来再新建一份（`ReaderPaneController.refresh`），
-    /// 引擎记在协调器里的滚动偏移随之消失，于是每次切回来都在最上面（2026-09-24 用户报）。
-    /// 引擎为这种「拆掉再装回」留了两个口子（`onPersistScrollOffset` / `restoreScrollOffset`），存在这里。
+    /// 滚动位置随之消失，于是每次切回来都在最上面（2026-09-24 用户报）：拆之前记在这里，新建排完版再滚回去。
     final class ScrollMemory {
         static let shared = ScrollMemory()
         var offsets: [String: CGFloat] = [:]
     }
 
-    struct Root: View {
-        @ObservedObject var box: TextBox
-        let documentId: String
-        let wiki: WorkspaceWikiIndex?
-        /// 笔记小窗不要居中阅读栏（见 `MarkdownDocEditor.usesReadingColumn`）。
-        let usesReadingColumn: Bool
-        /// 服务器镜像里的笔记只读。
-        let isEditable: Bool
-        let onOpenNote: (String) -> Void
-        let links: NoteLinkCompleter
-        var body: some View {
-            MarkdownDocEditor(text: $box.text, documentId: documentId, wiki: wiki,
-                              usesReadingColumn: usesReadingColumn, isEditable: isEditable, onOpenNote: onOpenNote,
-                              onPersistScrollOffset: { ScrollMemory.shared.offsets[$0] = $1 },
-                              restoreScrollOffset: { ScrollMemory.shared.offsets[$0] },
-                              links: links)
-        }
+    /// 居中阅读栏宽度：整窗铺开的一行字太长，读不动。笔记小窗不要（常年比它窄）。
+    static let readingWidth: CGFloat = 760
+    static let inset: CGFloat = 24
+    /// 整页阅读比批注小框再大一点。
+    private static var fontSize: CGFloat { MarkdownNoteEditor.fontSize + 2 }
+
+    /// 属性面板展开着（所有笔记共用；键是原 UniReader 属性栏 `NotePropertiesView` 用的那个，升级后状态不丢）。
+    private static let propertiesExpandedKey = "noteProperties.expanded"
+    private static var propertiesExpanded: Bool {
+        get { UserDefaults.standard.object(forKey: propertiesExpandedKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: propertiesExpandedKey) }
     }
 
-    /// 交给引擎的文档身份（撤销栈、滚动记忆都按它分）。
+    /// 文档身份（滚动记忆按它分）。
     private let documentId: String
     /// 顶上那行标题 + 路径。笔记小窗（`NoteWindowController`）不要——窗口标题栏已经写着了。
     private let showsHeader: Bool
@@ -96,50 +80,63 @@ final class MarkdownDocView: NSView {
         let text = workspace.noteBody(ref) ?? ""
         savedText = text
         box = TextBox(text)
-        let relay = LinkRelay()
-        self.relay = relay
+        editorText = text
         documentId = "md-\(ref.key)"
         let links = NoteLinkCompleter(workspace: workspace, documentId: documentId, ownKey: ref.key)
         self.links = links
-        host = NSHostingView(rootView: Root(box: box, documentId: documentId, wiki: workspace.wiki,
-                                            usesReadingColumn: showsHeader,
-                                            isEditable: !workspace.isMirrorSource(ref.sourceID),
-                                            onOpenNote: { [relay] in relay.onOpen($0) }, links: links))
-        links.host = host
-        host.sizingOptions = []
+
+        MarkdownLook.installStrings()
+        let size = Self.fontSize
+        let appearance = NSApp.effectiveAppearance
+        let engine = MDEngine(dark: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, baseSize: Float(size))
+        // 页边 24；标签页里的整页阅读居中、最宽 760（笔记小窗 `showsHeader == false` 不限宽，直接按视口折行）
+        engine.setPage(top: Self.inset, left: Self.inset, bottom: Self.inset, right: Self.inset,
+                       maxWidth: showsHeader ? Self.readingWidth : 0)
+        MarkdownLook.applySystem(engine, appearance: appearance, fontSize: size, background: .textBackgroundColor)
+        // 服务器镜像里的笔记只读（`MARKDOWN-NOTES-PLAN.md §11`）：能选能复制、能点链接，不能改
+        if workspace.isMirrorSource(ref.sourceID) { engine.setEditable(false) }
+        editor = MarkdownEditorView(engine: engine)
+        editor.placeholder = L("Write in Markdown. Type [[ to link a note, a book page or an annotation.")
+        editor.images = NoteMarkdownLinks.noteImages(engine: engine, baseURL: workspace.noteURL(ref)?.deletingLastPathComponent(),
+                                                wiki: workspace.wiki)
+        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true)
+        // frontmatter 属性面板（引擎画）：收起 / 展开所有笔记共用一个状态（沿用原属性栏的键）；
+        // 标签页里没有 frontmatter 的笔记也显示一条只有「属性」和「+」的空栏（同原属性栏）。笔记小窗、只读笔记不要空栏。
+        editor.propertiesCollapsed = !Self.propertiesExpanded
+        editor.showsEmptyPropertiesBar = showsHeader && !workspace.isMirrorSource(ref.sourceID)
+        scroll = editor.makeScrollView()
+        editor.setText(text)
         super.init(frame: .zero)
         Self.all.add(self)
-        relay.onOpen = { [weak self] id in self?.openNote(id) }
+        configureEditor()
 
         // 2026-11-28 起标签里不再有自己的标题区：笔记名与路径显示在工具栏的窗口标题 / 副标题上（`ReaderWindowController.refreshTitle`，
         // 用户：「md 会有两个标题，加一个路径子标题…全部统一到 toolbar」）；改名走菜单「文件 › 重命名笔记…」/ 侧栏右键。
-        for v in [props, host] as [NSView] { addSubview(v) }
-        props.isHidden = !showsHeader
-        props.onHeightChange = { [weak self] in self?.needsLayout = true }
-        props.onSet = { [weak self] k, v in self?.applyProperty { MarkdownProperties.setting(k, to: v, in: $0) } }
-        props.onRemove = { [weak self] k in self?.applyProperty { MarkdownProperties.removing(k, from: $0) } }
-        refreshProperties()
+        addSubview(scroll)
 
-        box.$text
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshProperties() }
-            .store(in: &bag)
         box.$text
             .dropFirst()
             .debounce(for: .milliseconds(800), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.save() }
             .store(in: &bag)
-        let overlay = FencedBlockOverlay.noteEditor(host: host)
-        blockOverlay = overlay
-        overlay.start()
-        // 正文被换掉（外部改动、MCP 写入）不一定发文字视图的变更通知，这里也提醒一声。
+        // 正文从外面换了（外部改动、MCP 写入、属性栏）：推给编辑区（编辑区自己报上来的那一版不用推）
         box.$text
             .dropFirst()
             .receive(on: DispatchQueue.main)
-            .sink { [weak overlay] _ in overlay?.scheduleRefresh() }
+            .sink { [weak self] text in
+                guard let self, text != self.editorText else { return }
+                self.editorText = text
+                let sel = self.editor.selectedRange()
+                let clip = self.scroll.contentView
+                let y = clip.bounds.origin.y
+                self.editor.setText(text)   // 整篇换掉（撤销历史清空、引擎包会滚回顶部）；光标与滚动位置尽量留在原处
+                let n = (text as NSString).length
+                self.editor.select(NSRange(location: min(sel.location, n), length: 0), scrollToVisible: false)
+                clip.scroll(to: NSPoint(x: 0, y: min(y, max(0, self.editor.frame.height - clip.bounds.height))))
+                self.scroll.reflectScrolledClipView(clip)
+            }
             .store(in: &bag)
-        // 正文编辑后，仍开着查找就按新文本重算。推到下一拍，等引擎先把最新 storage text
-        // 同步成编辑器里的 display text（wiki link 两者长度可能不同）。
+        // 正文编辑后，仍开着查找就按新文本重算（推到下一拍，等编辑区先同步好）。
         box.$text
             .dropFirst()
             .receive(on: DispatchQueue.main)
@@ -174,7 +171,54 @@ final class MarkdownDocView: NSView {
 
     deinit {
         for o in observers { NotificationCenter.default.removeObserver(o) }
-        MainActor.assumeIsolated { blockOverlay?.tearDown() }
+    }
+
+    /// 编辑区的回调：正文改了、选区变了（`[[` 候选）、点了链接、深浅色、第一次排完版（恢复滚动位置）。
+    private func configureEditor() {
+        links.attach(to: editor)
+        editor.onTextChange = { [weak self] text in
+            guard let self else { return }
+            self.editorText = text
+            self.box.text = text
+            self.links.textChanged()
+        }
+        editor.onSelectionChange = { [weak self] in self?.links.selectionChanged() }
+        editor.onPropertiesCollapsedChange = { collapsed in Self.propertiesExpanded = !collapsed }
+        editor.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
+        editor.onLinkClick = { [weak self] link in
+            guard let self else { return false }
+            return NoteMarkdownLinks.openNoteLink(link, wiki: self.workspace.wiki) { [weak self] id in self?.openNote(id) }
+        }
+        editor.onAppearanceChange = { [weak self] view in
+            MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: self?.fontSize ?? Self.fontSize,
+                                     background: .textBackgroundColor)
+            view.refresh()
+        }
+        // 设置 →「编辑框字号」改了：当场换字号（原来的 SwiftUI 编辑器经 @AppStorage 自动跟着变）
+        observers.append(NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, Self.fontSize != self.fontSize else { return }
+                    self.fontSize = Self.fontSize
+                    MarkdownLook.applySystem(self.editor.engine, appearance: self.editor.effectiveAppearance,
+                                             fontSize: self.fontSize, background: .textBackgroundColor)
+                    self.editor.refresh()
+                }
+            })
+        var restored = false
+        editor.onLayout = { [weak self] in
+            guard let self, !restored, self.editor.frame.height > 0 else { return }
+            restored = true
+            guard let y = ScrollMemory.shared.offsets[self.documentId], y > 0 else { return }
+            let clip = self.scroll.contentView
+            clip.scroll(to: NSPoint(x: 0, y: min(y, max(0, self.editor.frame.height - clip.bounds.height))))
+            self.scroll.reflectScrolledClipView(clip)
+        }
+        // 笔记增删 / 改名 / 书库变了：`[[…]]` 全部重问（断链当场接上）
+        observers.append(NotificationCenter.default.addObserver(
+            forName: .workspaceWikiIndexChanged, object: workspace.wiki, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.editor.reloadWiki() }
+            })
     }
 
     /// 立刻把待存的改动写下去（切标签 / 关窗 / 退出 / 导出前都要叫一次）。
@@ -267,10 +311,8 @@ final class MarkdownDocView: NSView {
 
     private func rebuildSearch() {
         let oldLocation = currentSearchIndex.flatMap { searchRanges.indices.contains($0) ? searchRanges[$0].location : nil }
-        let editor = descendantTextView(in: host)
-        // 引擎会把 wiki link 的 storage text 换成 display text；屏幕上看到什么就搜什么。
-        let source = editor?.string ?? box.text
-        let full = source as NSString
+        // 搜的是源码（引擎显示的就是源码本身，`[[…]]` 只在显示上换名字）
+        let full = box.text as NSString
         let q = searchQuery
         var ranges: [NSRange] = []
         if !q.isEmpty, full.length > 0 {
@@ -290,11 +332,11 @@ final class MarkdownDocView: NSView {
             return
         }
 
-        let caret = oldLocation ?? editor?.selectedRange().location ?? 0
+        let caret = oldLocation ?? editor.selectedRange().location
         currentSearchIndex = ranges.enumerated().min {
             abs($0.element.location - caret) < abs($1.element.location - caret)
         }?.offset ?? 0
-        revealCurrentSearchMatch(in: editor)
+        revealCurrentSearchMatch()
         onSearchStateChange()
     }
 
@@ -303,43 +345,23 @@ final class MarkdownDocView: NSView {
         let count = searchRanges.count
         let current = currentSearchIndex ?? (delta > 0 ? -1 : 0)
         currentSearchIndex = ((current + delta) % count + count) % count
-        revealCurrentSearchMatch(in: descendantTextView(in: host))
+        revealCurrentSearchMatch()
         onSearchStateChange()
     }
 
-    private func revealCurrentSearchMatch(in editor: NSTextView?) {
-        guard let editor, let index = currentSearchIndex, searchRanges.indices.contains(index) else { return }
+    private func revealCurrentSearchMatch() {
+        guard let index = currentSearchIndex, searchRanges.indices.contains(index) else { return }
         let range = searchRanges[index]
-        guard NSMaxRange(range) <= (editor.string as NSString).length else { return }
-        editor.setSelectedRange(range)
-        editor.scrollRangeToVisible(range)
-        editor.showFindIndicator(for: range)
-    }
-
-    // MARK: - 属性（frontmatter）
-
-    private func refreshProperties() {
-        guard showsHeader else { return }
-        props.update(entries: MarkdownProperties.entries(in: box.text), editable: !workspace.isMirrorSource(ref.sourceID))
-    }
-
-    /// 属性栏里的改动：只改 frontmatter 对应的那一行，写回正文（自动保存照常 0.8 秒后落盘）。
-    private func applyProperty(_ change: (String) -> String) {
-        let new = change(box.text)
-        guard new != box.text else { return }
-        box.text = new
-        refreshProperties()
+        guard NSMaxRange(range) <= editor.engine.lengthU16 else { return }
+        editor.select(range)
     }
 
     // MARK: - 目录跳转
 
-    /// 滚到正文里第 `ordinal` 个 `#` 标题（序号同 `MarkdownOutline.headings`）。
-    /// 按编辑区屏幕上的文字重新扫一遍：`[[…]]` 在屏幕上会换成显示名，字符位置与文件里的不同，
-    /// 所以不拿文件里的偏移，只认「第几个标题」。
+    /// 滚到正文里第 `ordinal` 个 `#` 标题（序号同 `MarkdownOutline.headings`，目录栏按它列）。
     func revealHeading(ordinal: Int) {
-        guard let editor = descendantTextView(in: host) else { return }
-        let source = editor.string as NSString
-        let hs = MarkdownOutline.headings(in: editor.string)
+        let source = box.text as NSString
+        let hs = MarkdownOutline.headings(in: box.text)
         guard hs.indices.contains(ordinal) else { return }
         // 第 n 行的起点
         var loc = 0, line = 0
@@ -349,19 +371,9 @@ final class MarkdownDocView: NSView {
         }
         guard loc < source.length else { return }
         let range = source.lineRange(for: NSRange(location: loc, length: 0))
-        let target = NSRange(location: range.location, length: max(0, range.length - (source.substring(with: range).hasSuffix("\n") ? 1 : 0)))
-        editor.setSelectedRange(NSRange(location: target.location, length: 0))
-        editor.scrollRangeToVisible(target)
-        editor.showFindIndicator(for: target)
+        editor.select(NSRange(location: range.location, length: 0), scrollToVisible: false)
+        editor.scrollTo(position: range.location)
         window?.makeFirstResponder(editor)
-    }
-
-    private func descendantTextView(in view: NSView) -> NSTextView? {
-        if let textView = view as? NSTextView { return textView }
-        for child in view.subviews {
-            if let found = descendantTextView(in: child) { return found }
-        }
-        return nil
     }
 
     private func save() {
@@ -390,13 +402,10 @@ final class MarkdownDocView: NSView {
         return path
     }
 
-    /// 离开窗口前记下滚到哪儿了。引擎的 `dismantleNSView` 也会记，但它要等托管视图真正释放才跑，
-    /// 时机不归我们管；这里在拆之前先记一次，切回来时 `restoreScrollOffset` 一定拿得到。
+    /// 离开窗口前记下滚到哪儿了（切回来新建的那份排完版滚回去，见 `configureEditor`）。
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil { links.close() }   // 候选列表是子窗口，别留在原窗口上
-        if newWindow == nil, window != nil,
-           let scroll = descendantTextView(in: host)?.enclosingScrollView,
-           scroll.contentView.bounds.height > 0 {
+        if newWindow == nil, window != nil, scroll.contentView.bounds.height > 0 {
             let y = scroll.contentView.bounds.origin.y
             ScrollMemory.shared.offsets[documentId] = y
             // 改过名的话（`noteMoved`），下次重建用的是新名字的身份：两份都记，切回来才找得到
@@ -414,14 +423,7 @@ final class MarkdownDocView: NSView {
     override func layout() {
         super.layout()
         let b = bounds
-        guard showsHeader else {
-            host.frame = NSRect(x: 0, y: topInset, width: b.width, height: max(0, b.height - topInset))
-            return
-        }
-        let propsY = topInset
-        props.frame = NSRect(x: 0, y: propsY, width: b.width, height: props.height)
-        let hostY = propsY + props.height
-        host.frame = NSRect(x: 0, y: hostY, width: b.width, height: max(0, b.height - hostY))
+        scroll.frame = NSRect(x: 0, y: topInset, width: b.width, height: max(0, b.height - topInset))
     }
 
     override var isFlipped: Bool { true }

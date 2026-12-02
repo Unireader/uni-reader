@@ -1,26 +1,43 @@
 import AppKit
 import Combine
+import MarkdownEngineNative
 import SwiftUI
 
-// MARK: - 气泡正文：Markdown 引擎只读渲染（方案 §5 风险 3：唯一保留的 SwiftUI，只包这一块正文）
+// MARK: - 气泡正文：Markdown 引擎包的只读视图
 
-/// 把引擎的只读正文包一层，只为把**排好版的真实高度**报回来（第一帧先用 `NoteBubble.textHeight` 的估计值占位）。
-struct BubbleMarkdownHost: View {
-    let text: String
-    let fontSize: CGFloat
-    let width: CGFloat
-    let documentId: String
-    /// 本工作区的 `[[…]]` 服务（`MARKDOWN-NOTES-PLAN.md §3`）：气泡里的 wiki 链接要显示成**当前标题**，
-    /// 没有它就会露出 `[[名字|<uuid>]]` 这个存储形态。由 `ReaderView+Overlay` 建气泡时塞进来。
-    var wiki: WorkspaceWikiIndex?
-    let onHeight: (CGFloat) -> Void
+/// 气泡正文（批注 / 图片说明）的只读 Markdown：引擎包的 `MarkdownStaticView`，高度按宽度同步算好（第一帧就是对的，
+/// 阅读区零闪烁）。气泡永远是纸白底（夜间也是），字色钉死；标题 / 列表用批注的小尺度。
+/// 正文不吃鼠标：卡片把命中全部收归自己（按在正文上拖 = 移动卡片），链接由卡片的单击去开（`link(at:)`）。
+@MainActor
+enum BubbleMarkdown {
+    static func makeView(wiki: WorkspaceWikiIndex?) -> MarkdownStaticView {
+        MarkdownLook.installStrings()
+        let v = MarkdownStaticView(dark: false, baseSize: 12)
+        v.acceptsMouse = false   // 点击、拖动、光标形状都归卡片
+        MarkdownLook.applyCompact(v.engine)
+        MarkdownLook.applyPaper(v.engine, fontSize: 12)
+        v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false)
+        v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: nil, wiki: wiki)
+        if let wiki { v.resolveWiki = { [weak wiki] t in wiki?.wikiInfo(for: t) ?? MDWikiInfo() } }
+        return v
+    }
 
-    var body: some View {
-        MarkdownNoteReader(text: text, fontSize: fontSize, width: width, documentId: documentId, wiki: wiki)
-            .frame(width: width)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
-            .frame(width: width, alignment: .topLeading)
+    /// 换正文 / 字号（字号跟页缩放时连续变，按 0.5pt 取整少重排几次）。没变就不动。
+    static func update(_ v: MarkdownStaticView, text: String, fontSize: CGFloat) {
+        let fs = Float((fontSize * 2).rounded() / 2)
+        if v.engine.baseSize != fs {
+            MarkdownLook.applyPaper(v.engine, fontSize: CGFloat(fs))
+            v.refresh()
+        }
+        if v.markdown != text { v.markdown = text }
+    }
+
+    /// 窗口里这一点落在哪个链接上。
+    static func link(in v: MarkdownStaticView?, event: NSEvent) -> MDEngine.Link? {
+        guard let v, v.window != nil else { return nil }
+        let p = v.convert(event.locationInWindow, from: nil)
+        guard v.bounds.contains(p) else { return nil }
+        return v.engine.link(at: p)
     }
 }
 
@@ -209,7 +226,8 @@ class ReaderCardView: NSView {
 
 /// 一条文字笔记展开后的气泡（排版规则同 SwiftUI 版 `NoteBubbleView`，数全从 `NoteBubble` 来）。
 final class NoteBubbleNSView: ReaderCardView {
-    /// 见 `BubbleMarkdownHost.wiki`。建视图时由阅读区设一次。
+    /// 本工作区的 `[[…]]` 解析与附件图片（`MARKDOWN-NOTES-PLAN.md §3`）：气泡里的 wiki 链接要显示成当前状态、点得动。
+    /// 建视图时由阅读区设一次（正文视图第一次排版时取用）。
     var wiki: WorkspaceWikiIndex?
     private(set) var text = ""
     private var documentId = ""
@@ -223,11 +241,8 @@ final class NoteBubbleNSView: ReaderCardView {
 
     private let scroll = BubbleScrollView()
     private let body = FlippedView()
-    private var host: NSHostingView<BubbleMarkdownHost>?
+    private var textView: MarkdownStaticView?
     private let editButton = NSButton()
-    /// 引擎排完版报回来的正文高度（完整高度，没钳过）。nil = 还没排。
-    private var bodyH: CGFloat?
-    private var hostKey = ""
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -265,7 +280,6 @@ final class NoteBubbleNSView: ReaderCardView {
             move(pageRect: pageRect, pin: pin)
             return
         }
-        if self.text != text { bodyH = nil }
         self.text = text
         self.documentId = documentId
         self.metrics = m
@@ -284,31 +298,24 @@ final class NoteBubbleNSView: ReaderCardView {
         let w = NoteBubble.cardWidth(c, auto: NoteBubble.fitWidth(text, m: m, hasEdit: hasEdit), m: m, pageSize: pageRect.size)
         let textW = max(m.fs, w - m.pad * 2 - edit)
         let capH = c?.h.map { max(m.lineHeight, CGFloat($0) * m.unit - m.pad * 2) } ?? m.height(lines: m.maxLines)
-        let measured = (bodyH ?? 0) > 1 ? bodyH! : NoteBubble.textHeight(text, width: textW, m: m, maxLines: 10_000)
+        // 正文：引擎只读排版，高度当场算好
+        let tv = textView ?? {
+            let v = BubbleMarkdown.makeView(wiki: wiki)
+            body.addSubview(v)
+            textView = v
+            return v
+        }()
+        BubbleMarkdown.update(tv, text: text, fontSize: m.fs)
+        let laid = tv.height(forWidth: textW)
+        let measured = laid > 1 ? laid : NoteBubble.textHeight(text, width: textW, m: m, maxLines: 10_000)
         let visible = min(measured, capH)
         let h = visible + m.pad * 2
         contentHeight = measured + m.pad * 2
         placeCard(w: w, h: h)
 
-        // 正文：引擎只读渲染（宽 / 字号 / 文字变了才重建）
-        let key = "\(text)|\(textW)|\(m.fs)|\(documentId)"
-        if key != hostKey {
-            hostKey = key
-            let root = BubbleMarkdownHost(text: text, fontSize: m.fs, width: textW,
-                                          documentId: "\(documentId)-bubble", wiki: wiki) { [weak self] hgt in
-                guard let self, abs((self.bodyH ?? 0) - hgt) > 0.5 else { return }
-                self.bodyH = hgt
-                self.relayout()
-            }
-            if let host { host.rootView = root } else {
-                let h = NSHostingView(rootView: root)
-                host = h
-                body.addSubview(h)
-            }
-        }
         scroll.frame = NSRect(x: m.pad, y: m.pad, width: textW, height: visible)
         body.frame = NSRect(x: 0, y: 0, width: textW, height: max(measured, visible))
-        host?.frame = NSRect(x: 0, y: 0, width: textW, height: max(measured, visible))
+        tv.frame = NSRect(x: 0, y: 0, width: textW, height: max(measured, visible))
         scroll.scrollable = measured > capH + 0.5
 
         editButton.isHidden = !hasEdit
@@ -325,8 +332,9 @@ final class NoteBubbleNSView: ReaderCardView {
     }
 
     override func clicked(at p: CGPoint, event: NSEvent) {
-        // 正文不吃鼠标：链接由卡片的单击去开。`[[…]]` 指的是本工作区的 md 笔记（v15）。
-        NoteLinkClick.open(at: event, openNote: { [weak self] id in self?.onOpenNote?(id) })
+        // 正文不吃鼠标：链接由卡片的单击去开。`[[…]]` 指本工作区的笔记 / 书页 / 批注（`WorkspaceWikiIndex.linkID`）。
+        guard let link = BubbleMarkdown.link(in: textView, event: event) else { return }
+        _ = NoteMarkdownLinks.openNoteLink(link, wiki: wiki) { [weak self] id in self?.onOpenNote?(id) }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -352,7 +360,7 @@ final class NoteBubbleNSView: ReaderCardView {
 /// 图片笔记展开后的气泡：缩略图 + 说明（排版同 SwiftUI 版 `ImageBubbleView`，尺寸口径 `ImageBubble.size`）。
 /// 没有铅笔；单击缩略图看原图；右键「查看原图 / 编辑… / 删除」。`onView == nil` = 悬停预览（不挂菜单、不能拖）。
 final class ImageBubbleNSView: ReaderCardView {
-    /// 见 `BubbleMarkdownHost.wiki`。
+    /// 同 `NoteBubbleNSView.wiki`。
     var wiki: WorkspaceWikiIndex?
     private var note: ImageNote?
     private var info: (url: URL, size: CGSize)?
@@ -364,9 +372,7 @@ final class ImageBubbleNSView: ReaderCardView {
     private let body = FlippedView()
     private let thumb = CALayer()
     private let placeholder = NSImageView()
-    private var captionHost: NSHostingView<BubbleMarkdownHost>?
-    private var captionH: CGFloat?
-    private var captionKey = ""
+    private var captionView: MarkdownStaticView?
     private var thumbRect: CGRect = .zero
     private var thumbSub: AnyCancellable?
 
@@ -393,7 +399,6 @@ final class ImageBubbleNSView: ReaderCardView {
 
     func update(note: ImageNote, info: (url: URL, size: CGSize)?, metrics m: NoteBubble.Metrics,
                 pageRect: CGRect, pin: CGPoint, interactive: Bool) {
-        if self.note?.caption != note.caption { captionH = nil }
         self.note = note
         self.info = info
         self.metrics = m
@@ -409,6 +414,23 @@ final class ImageBubbleNSView: ReaderCardView {
         let m = metrics
         let c = live ?? card
         let px = info?.size ?? CGSize(width: 4, height: 3)
+        // 说明的真实高度要先知道宽度：按没有说明时的卡片宽量一遍（说明只影响高度，不影响宽度）
+        var captionH: CGFloat?
+        if !note.caption.isEmpty {
+            let cv = captionView ?? {
+                let v = BubbleMarkdown.makeView(wiki: wiki)
+                body.addSubview(v)
+                v.layer?.masksToBounds = true
+                captionView = v
+                return v
+            }()
+            BubbleMarkdown.update(cv, text: note.caption, fontSize: m.fs)
+            let w0 = ImageBubble.size(m: m, pixelSize: px, caption: note.caption, missing: info == nil, captionH: nil,
+                                      width: c?.w == nil ? nil : NoteBubble.cardWidth(c, auto: m.w, m: m, pageSize: pageRect.size),
+                                      maxHeight: c?.h.map { CGFloat($0) * m.unit }).w
+            let h = cv.height(forWidth: max(1, w0 - m.pad * 2))
+            captionH = h > 1 ? h : nil
+        }
         let s = ImageBubble.size(m: m, pixelSize: px, caption: note.caption, missing: info == nil, captionH: captionH,
                                  width: c?.w == nil ? nil : NoteBubble.cardWidth(c, auto: m.w, m: m, pageSize: pageRect.size),
                                  maxHeight: c?.h.map { CGFloat($0) * m.unit })
@@ -440,33 +462,18 @@ final class ImageBubbleNSView: ReaderCardView {
         toolTip = info == nil ? L("Image file is missing (not in this copy, or already cleaned up).")
                               : (onView != nil ? L("Click to view full size") : nil)
 
-        // 说明：同一个引擎只读渲染，最多 3 行
+        // 说明：同一种只读视图，最多 3 行
         if note.caption.isEmpty {
-            captionHost?.removeFromSuperview()
-            captionHost = nil
-            captionKey = ""
-        } else {
+            captionView?.removeFromSuperview()
+            captionView = nil
+        } else if let cv = captionView {
             let capH = m.height(lines: ImageBubble.captionMaxLines)
             let est = NoteBubble.textHeight(note.caption, width: innerW, m: m, maxLines: ImageBubble.captionMaxLines)
-            let h = min((captionH ?? 0) > 1 ? captionH! : est, capH)
-            let key = "\(note.caption)|\(innerW)|\(m.fs)"
-            if key != captionKey {
-                captionKey = key
-                let root = BubbleMarkdownHost(text: note.caption, fontSize: m.fs, width: innerW,
-                                              documentId: "\(note.id.uuidString)-caption", wiki: wiki) { [weak self] hgt in
-                    guard let self, abs((self.captionH ?? 0) - hgt) > 0.5 else { return }
-                    self.captionH = hgt
-                    self.relayout()
-                }
-                if let captionHost { captionHost.rootView = root } else {
-                    let hv = NSHostingView(rootView: root)
-                    captionHost = hv
-                    body.addSubview(hv)
-                }
-            }
-            captionHost?.frame = NSRect(x: m.pad, y: thumbRect.maxY + m.fs * ImageBubble.captionGapRatio,
-                                        width: innerW, height: h)
-            captionHost?.layer?.masksToBounds = true
+            let laid = cv.height(forWidth: innerW)
+            let h = min(laid > 1 ? laid : est, capH)
+            cv.wantsLayer = true
+            cv.layer?.masksToBounds = true
+            cv.frame = NSRect(x: m.pad, y: thumbRect.maxY + m.fs * ImageBubble.captionGapRatio, width: innerW, height: h)
         }
         window?.invalidateCursorRects(for: self)
     }

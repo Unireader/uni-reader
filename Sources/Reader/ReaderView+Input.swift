@@ -334,7 +334,7 @@ extension ReaderView {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             MainActor.assumeIsolated {
                 guard let self, self.isActiveWindow, !self.tornDown,
-                      !(NSApp.keyWindow?.firstResponder is NSText),
+                      !(NSApp.keyWindow?.firstResponder is NSText), !markdownTextHasFocus(),
                       !aiWebInputHasFocus() else { return event }
                 if self.lassoSelection != nil {
                     switch event.keyCode {

@@ -1,5 +1,4 @@
 import AppKit
-import MarkdownEngine
 
 /// 日程页右下：选中的那件事的详情，就地改、改了就存（`SCHEDULE-PLAN.md §4.3`）。
 ///
@@ -105,7 +104,7 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         detailButton.action = #selector(toggleDetailEditing)
         rendered.onHeightChange = { [weak self] in self?.heightMayChange() }
         rendered.openLink = { [weak self] link in
-            guard let t = MarkdownDisplayRenderer.wikiLinkTarget(link) else { return false }
+            guard let t = AgentMarkdown.wikiLinkTarget(link) else { return false }
             self?.onOpenLink(t)
             return true
         }
@@ -222,7 +221,7 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
     private func renderDetail(_ text: String) {
         guard text != renderedSource else { return }
         renderedSource = text
-        rendered.update(text: ScheduleText.displayMarkdown(text, scheme: MarkdownDisplayRenderer.wikiLinkScheme) { name, page in
+        rendered.update(text: ScheduleText.displayMarkdown(text, scheme: AgentMarkdown.wikiLinkScheme) { name, page in
             String(format: L("%@ · p. %d"), name, page)
         })
     }

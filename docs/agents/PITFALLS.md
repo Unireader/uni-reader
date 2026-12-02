@@ -4,6 +4,28 @@
 
 ## Markdown 笔记 / 引擎
 
+> 🔴 **2026-12-02 引擎换成自家的 markdown-engine-native**（Rust 核心 + Swift 包 `MarkdownEngineNative`，`BUILD-DETAILS.md`「markdown-engine-native」）。
+> 下面「换引擎之后」是新接法的坑；再往下凡是讲 `swift-markdown-engine`（`NativeTextView`、TextKit 2、`RaTeXBridge` / SwiftMath、
+> `NSHostingView` 托管、`onLinkClick` 捕获一次、表格覆盖层…）的条目都是**旧引擎的历史**，留着备查，新代码里已经没有那些东西。
+
+### 换引擎之后（2026-12-02 起）
+
+- 🔴 **引擎包按本地路径引用，Xcode 解析包时预编译库就得在**：`build/mdcore/src` 不在、或 tag 换了没重编，xcodegen / xcodebuild 直接解析失败。
+  任何编译前先 `bash scripts/build-mdcore.sh`（没改动时一两秒）；它不能放进 Xcode 的编译前脚本阶段（那时包早解析完了）。
+- 🔴 **编辑区 `MarkdownEditorView` 不是 `NSText`**：原来按 `firstResponder is NSText` 放行的地方（撤销 / 重做分发 `MenuActions.textEditingHasFocus`、
+  阅读区与草稿纸的单键快捷键监听）都要加 `markdownEditorHasFocus()` / `markdownTextHasFocus()`，否则在笔记里打 `e` `b` `1` 会被阅读区当成换工具，
+  ⌘Z 撤到阅读区的笔迹上。
+- 🔴 **引擎里的 bug 曾经能把整个 App 带走**（2026-12-02，v0.4.0）：Rust 核心 panic 跨不过 C 接口，进程直接 abort——
+  当时是解析裸网址时按字节切 `http://`，切到汉字中间（正文里有「wiki 链接」就崩，打开一段 Agent 会话历史时撞上）。v0.4.1 起
+  引擎每个 C 入口都兜住（出错返回默认值，解析出错整篇按纯文字、某块排版出错只这一块按源码显示）。崩溃报告里看到
+  `md_*` + `panic_cannot_unwind` 就是这一类：拿原文用 `spike/agent-history-replay.swift` 复现（panic 原因打在 stderr），报给引擎会话。
+- **右键菜单按点中的位置加项**：`menuCustomizer` 的第二个参数 `MDMenuContext.position` 是点中的源码位置（v0.4.0 起；v0.3.0 只给菜单，
+  当时读 `NSApp.currentEvent` 换算，已去掉）。注意它是插入位置，点在一段的最后一个字上时等于这段的结尾（`NSMaxRange`）。
+- **习题高亮的位置按源码数**（`AgentMarkdownView.plainText` = 去掉结尾空白的源码）：旧引擎是按「显示出来的文字」数的，
+  同样的字出现在公式 / 链接地址里时，旧数据里的「第几处」可能对不上一格。
+
+### 旧引擎（swift-markdown-engine，2026-12-02 前）
+
 - 🔴 **宽表格覆盖层先设 frame 后登记 → 编辑单元格时无限递归**（2026-11-24 崩溃，引擎 `0.15.0-xvan.12` 修）：有阅读宽度（`readingWidth`，表格走 breakout）时，
   单元格写回让表格源码变了，`cellFrame` 找不到新源码的覆盖层就同步重排；重排给**新**覆盖层设 frame 时它还没进 `wideTableOverlays`，
   设 frame 让它的滚动视图重排、发 bounds 变化通知 → `contentDidScroll` → `layoutTableCellEditor` → `cellFrame` 又找不到 → 再重排……直到栈溢出。

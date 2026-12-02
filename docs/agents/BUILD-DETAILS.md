@@ -37,71 +37,31 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
 
 ## 第三方包（SPM）
 
-目前六个：
+目前五个（Markdown 引擎是本地路径引用的自家包，见第一条）：
 
-- **`swift-markdown-engine`**（2026-09-26 起用自家 fork；2026-10-11 从 `Unireader/swift-markdown-engine` 的
-  `unireader` 分支换到 `xVanTuring/swift-markdown-engine` 的 `xvan` 分支，和 Perch 共用——
-  上游把智能引号写死为开，笔记里 `'` 会变 `’`，当初 fork 就是为了加 `SpellCheckingPolicy.automaticQuoteSubstitution`
-  （上游 0.14.0 已合并），两处编辑区都关掉；
-  `project.yml` 里 `exactVersion` 钉死，现 **0.15.0-xvan.13**（2026-12-02：新产品 `MarkdownEngineRaTeX`，公式改用 RaTeX，见下面「RaTeX」一条；`.12` 2026-11-24：编辑宽表格单元格时无限递归崩溃，见 `docs/agents/PITFALLS.md`「宽表格覆盖层先设 frame 后登记」；`.11` 2026-11-20：表格里 `p.N` 链接悬停显示书名与页码、Agent 面板 / 习题正文的表格链接能点，见 `docs/MARKDOWN-NOTES-PLAN.md §24`；`.10` 同日：表格单元格里的链接显示成链接、点了能打开，同一节；`.9` 同日：公式里 `aligned` 任意列数、`\\[6pt]` 行距、`aligned` 的 `=` 间距与矩阵单元格样式恢复，见 `docs/agents/PITFALLS.md`「SwiftMath 的 `aligned` 只认两列」；`.8` 同日：callout 折叠、Agent 面板 / 习题正文与复制成 HTML 认 callout 和引用里的公式；`.7` 同日：引用块里的块公式 + Obsidian callout，都见 `docs/MARKDOWN-NOTES-PLAN.md §23`；`.6` 2026-11-16：`$k|A|$`、列表 / 引用块里高公式撑开行、表格里公式的 `|` 不拆格、书页链接只显示 `p.N`；`.5` 同日：行内公式认 `$|A|$` 这类绝对值 / 行列式，见 `docs/agents/PITFALLS.md`「行内公式」⑦；`.4` 2026-11-14：点进表格单元格不再把正文视图降级成 TextKit 1，见 `docs/agents/PITFALLS.md`「Markdown 笔记 / 引擎」第一条；`.3` 2026-11-13：拖动改宽度提速、圆角表格、只读按段接口、中文表格折行、拖选经过表格的高亮 / 单元格编辑框 / 行列手柄，逐条写在 `project.yml` 注释；`.3` 带的「编辑单元格时整张表偶尔不画出来」由 `.4` 修掉；更早的：0.14.0-xvan.10 2026-11-11：2026-11-11：`$x, y$` 这类逗号分隔的变量列表算公式，见 `docs/agents/PITFALLS.md`「行内公式」⑥；`.9` 同日：公式里的中文画得出来了、写在下标 / 上标里的中文也算公式，见同一条 ④；`.8` 同日：行内公式不再被裁——图片按实际墨迹定上下边界、公式撑开所在行，样张对比的做法见 `project.yml` 注释；`.7` 是 2026-10-20 从 `.1` 升上来：多了 grapher 图形块用的
-  `FencedBlockRenderer` / `renderedBlockFrames`，以及 Perch 那边打的 `.2`~`.6`——表格默认就地编辑，
-  🔴 **表格右键菜单引擎不再自带、由 App 出**（`Sources/Markdown/TableEditMenu.swift`，两处编辑器都接
-  `onTableCellContextMenu`，测试 `spike/table-edit-menu-test.swift` 11 项），`$$` 编辑时实时预览、自动配对补全、
-  智能引号默认关；`.1` 本身 = 上游 main + 下面这些 fork 修复 + Perch 的链接 id 修复；
-  修复的来历按旧版本号记：`0.13.0-unireader.2` 2026-10-05 修代码块选中：折行行底色盖住选区、
-  围栏选中时露出来；`.3` 2026-10-07 修行内公式：`\,` 与 `u(x,y)` 不认、选中时结尾 `$` 露出来；`.4` 同日：
-  `y'` 与纯数字算公式、中文不再被错配成公式、`**` 挨着中文时能结束加粗；`.5` 同日：空白命令挨着加减号时
-  SwiftMath 断言崩溃（Debug 包）、每条公式渲染完释放临时对象；都见
-  `docs/agents/PITFALLS.md`），改 fork 的做法写在 `project.yml` 注释里；本地克隆在
-  `../swift-markdown-engine`（克隆本身检出的就是 `xvan`），改它时用 `git worktree` 在
-  `../swift-markdown-engine-worktrees/` 下另开目录，别动那个克隆当前检出的分支；工作目录改过名（2026-10 的
-  agent-home → agents-home）后 worktree 与克隆互相找不到（`fatal: not a git repository`），在克隆里
-  `git worktree repair <worktree 路径>` 即可；
-  在 worktree 里跑 `swift test` 不联网的办法：`swift package config set-mirror` 把 HighlighterSwift / SwiftMath
-  指到 `build/dev/SourcePackages/repositories/` 里现成的仓库，跑完 `unset-mirror` 撤掉（`.swiftpm/` 别提交）；
-  撤掉后 worktree 里的 `Package.resolved`（引擎 gitignore 了它）还记着镜像时的写法，下次直接编会报
-  `Package.resolved file is corrupted or malformed`——重新 `set-mirror` 就好，别去改它；
-  `git stash -u` 会把 `.swiftpm/` 的镜像配置一起收走，想在原版代码上对比测试，用另一个停在原版提交的 worktree；
-  开发期让 App 用本地引擎：`project.yml` 临时写 `path:` 指向 worktree，**发布前必须推送、打 tag、换回 `url` + `exactVersion`**；
-  2026-11-13 发了 `0.15.0-xvan.3`（`xvan` 快进到 `perf/live-resize` 的 `0a6e1e9`，tag 与两个分支已推送），`project.yml` 已换回 `url` + `exactVersion`；
-  2026-12-02 发了 `0.15.0-xvan.13`（`xvan` 快进到 `feat/ratex` 的 `e8f0683`，worktree `ratex-bridge`，tag 与两个分支已推送），`project.yml` 已换回 `url` + `exactVersion`、去掉本地 RaTeX 包；
-  2026-11-24 发了 `0.15.0-xvan.12`（`xvan` 快进到 `fix/table-cell-recursion` 的 `dd3331d`，worktree `cell-recursion`，tag 与两个分支已推送）；
-  2026-11-20 发了 `0.15.0-xvan.11`（`xvan` 快进到 `feat/table-links` 的 `3309ca0`，worktree `table-links`，tag 与两个分支已推送）；
-  2026-11-20 发了 `0.15.0-xvan.10`（`xvan` 快进到 `feat/table-links` 的 `ae2fda0`，worktree `table-links`，tag 与两个分支已推送）；
-  2026-11-20 发了 `0.15.0-xvan.9`（`xvan` 快进到 `fix/latex-tables` 的 `26bff24`，worktree `latex-tables`，tag 与两个分支已推送）；
-  2026-11-20 发了 `0.15.0-xvan.8`（`xvan` 快进到 `feat/callout-display` 的 `8f4c460`，worktree `callouts`，tag 与分支已推送）；
-  2026-11-20 发了 `0.15.0-xvan.7`（`xvan` 快进到 `feat/callouts` 的 `848a7f8`，worktree `callouts`，tag 与两个分支已推送）；
-  2026-11-16 发了 `0.15.0-xvan.6`（`xvan` 快进到 `fix/latex-abs-value` 的 `b42cfff`，worktree `abs-value`）；
-  2026-11-16 发了 `0.15.0-xvan.5`（`xvan` 快进到 `fix/latex-abs-value` 的 `4e597c5`，worktree `abs-value`，tag 与分支已推送）；
-  2026-11-14 发了 `0.15.0-xvan.4`（`xvan` 快进到 `fix/cell-caret-textkit1` 的 `e1ec26d`，worktree `cell-caret`，tag 与分支已推送）；
-  worktree `resize-perf` 现在检出的是排查表格空白的 `fix/table-blank` 分支（临时日志，未提交）；
-  🔴 **升级前后都跑一遍 `spike/markdown-relayout-cost.swift`**——0.9.0 每敲一个字按整篇算账，17K 字的笔记 56ms/字、
-  52K 字 159ms/字（一帧才 16.7ms），0.13.0 恒定 9~12ms/字不随全文长度涨；量的是主线程 CPU 时间，用法见文件头，
-  改动前后对比一眼就知道有没有退步）——笔记编辑器 sheet（`MarkdownNoteEditor`）与气泡正文只读渲染
-  （`MarkdownNoteReader`，允许 SwiftUI 的两处之一）用它。取两个产品：核心 `MarkdownEngine`（零外部依赖）+
-  `MarkdownEngineRaTeX`（2026-12-02 起，笔记里的 `$…$` / `$$…$$` 公式，传递依赖 **RaTeX**，见下面一条；
-  2026-09-16 ~ 12-02 取的是 `MarkdownEngineLatex`，传递依赖 SwiftMath，那个产品还在引擎里、App 不再取）。
-  公式渲染器 = `NoteLatexRenderer`（套在引擎的 `RaTeXBridge` 外面：`$$` 块按 display 样式排 + 缓存封顶）；
-  某条公式能不能渲染，用 `spike/latex-look.swift` 出样张看（排不出来的打印 RaTeX 的报错原因）。
-  引擎的第三个产品 `MarkdownEngineCodeBlocks`（代码着色桥接层）**不取**，原因见下一条。
-- **RaTeX**（2026-12-02 加，MIT，[erweixin/RaTeX](https://github.com/erweixin/RaTeX)）——KaTeX 兼容的公式排版（Rust 核心 +
-  Swift / CoreGraphics 绘制），引擎 `MarkdownEngineRaTeX` 依赖它（引擎 `Package.swift` 里 `exact: "0.1.16"`，0.x 版本接口可能变，
-  升级按全量回归走：`spike/latex-regress.swift` 前后各跑一次比对 + `spike/latex-render-test.swift`）。正式版的 Swift 包是**远端预编译
-  XCFramework**（URL + 校验和，macOS 切片 20MB 静态库），KaTeX 字体 540K 随包。选它的经过：用户 2026-12-02 普查工作区公式，
-  SwiftMath（1.7.3 / 上游 main 都试过）排不出来的太多；RaTeX 在 4 个工作区笔记 + 习题的 10800 条公式里只有 2 条笔误排不出来。
-  安卓（仍是 JLaTeXMath）以后也换 RaTeX 的 AAR，见 `docs/TODO.md`。
-  开发期不联网的做法（同 SwiftMath 时代）：RaTeX 源码克隆在 `../RaTeX`（tag `v0.1.16`），Release 里同一个 `RaTeX.xcframework.zip`
-  （sha256 写在它 `Package.swift` 里）解压到 `platforms/ios/RaTeX.xcframework`、把它 `Package.swift` 的 `binaryTarget` 改成 `path:`，
-  `project.yml` 加本地包 `RaTeX: path: ../RaTeX` 顶替远端；**发布前删掉这个本地包**。
-  🔴 本地包按**文件夹名**认身份：引擎 worktree 别起名叫 `ratex`（会和 RaTeX 包撞成同一个，报「cyclic dependency」），用 `ratex-bridge`。
-  spike 手工链接 RaTeX：`$P/MarkdownEngineRaTeX.o $P/RaTeX.o $P/libratex_ffi.a`，加 `-I $P/include`（Xcode 把 `RaTeXFFI` 的
-  modulemap 复制在那里），字体包 `RaTeX_RaTeX.bundle` 复制到可执行文件旁边；跑的时候带 `CFFIXED_USER_HOME=<临时目录>`
-  （桥接层的磁盘缓存与 App 共用 `~/Library/Caches/MarkdownEngineRaTeX`）。
-- **HighlighterSwift**（`exactVersion: 3.1.0`，2026-10-05 加，MIT）——Agent 面板代码块按语言着色
-  （`AgentCodeHighlighter`，`ACP-AGENT-PLAN.md §7.1`）。它本来就是引擎的传递依赖（早已解析在 Package.resolved），
-  改为直接依赖是为了绕开引擎桥接层「没写语言 / 不认识的语言就让 highlight.js 挨个猜」（60 行 0.35~0.6 秒）。
-  highlight.js 跑在 JavaScriptCore 里，带 ~1MB 脚本 + 主题 CSS 进 app 包（`Highlighter_Highlighter.bundle`）。
-  Debug 包里它每遇到主题没定义的样式类就 `print` 一行 `WARNING MISSING STYLE`（包里的 `#if DEBUG`），无害。
+- **`markdown-engine-native`**（2026-12-02 起，自家开发：GitHub `markdown-engine-native/markdown-engine-native`，
+  MIT 或 Apache-2.0）——笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的全部 Markdown 显示与编辑。
+  Rust 核心（解析、排版、编辑规则、公式 RaTeX、代码着色）+ Swift 包 `MarkdownEngineNative`（AppKit 视图
+  `MarkdownEditorView` / `MarkdownStaticView`、引擎包装 `MDEngine`、绘制、图片、自定义块），C 接口模块 `CMarkdownEngineNative`。
+  替换了之前的 `swift-markdown-engine` fork（0.15.0-xvan.13）连同它带的 RaTeX、只给它着色用的 HighlighterSwift。
+  - **怎么引用**：`project.yml` 里 `MarkdownEngineNative: path: build/mdcore/src`。`bash scripts/build-mdcore.sh` 把钉住的
+    tag（脚本里的 `MDCORE_TAG`，现 **v0.5.0**）检出到 `build/mdcore/src`，再跑引擎自带的 `scripts/build-xcframework.sh`
+    离线编出 `apple/CMarkdownEngineNative.xcframework`（arm64 + x86_64 通用；没改动时一两秒）。
+    🔴 **xcodegen / xcodebuild 之前先跑这个脚本**：包的 binaryTarget 是本地路径，Xcode 解析包时 xcframework 就得在，
+    所以不能放进 Xcode 的编译前脚本阶段；`scripts/release.sh` / `package.sh` 开头会自动跑。
+    🔴 别把 `path:` 改成指向 `../markdown-engine-native`（那是开发目录，随时有没发布的改动）；升级只改 `MDCORE_TAG`。
+    检出目录里的源码被改过脚本会报错停下（删掉 `build/mdcore/src` 重跑）。
+  - **要装的**：Rust（`~/.cargo/bin`）+ `aarch64-apple-darwin`、`x86_64-apple-darwin` 两个目标（2026-12-02 用户已装）；
+    cargo 一律离线，依赖缺了按报错在 `build/mdcore/src` 里跑一次 `scripts/fetch-deps.sh`（联网，交给用户）。
+  - **UniReader 这边的接法**（代码在 `Sources/Markdown/`）：`MarkdownLook`（系统颜色 / 气泡纸白钉死、批注的小尺度标题与缩进、
+    菜单文字先走 App 的 `Localizable.strings`）、`NoteMarkdownLinks`（`WorkspaceWikiIndex.swift`：图片先按笔记目录再按附件找法、
+    链接 `[[…]]` → `linkID` 交给阅读窗格）、`NoteCustomBlocks`（`FencedBlocks.swift`：```grapher / ```anim 的高度、可操作视图、静态图）、
+    `WorkspaceWikiIndex.wikiInfo`（`[[…]]` 在不在 / 显示 `p.N` / 悬停书名）、`LatexCheck`（`MDEngine.mathError`）。
+    视图的宿主：整页笔记 `MarkdownDocView`、批注编辑框 `MarkdownEditorHost`（`NoteSheets.swift`）、气泡 `BubbleMarkdown`
+    （`ReaderBubbleViews.swift`）、Agent / 习题 / 日程 `AgentMarkdownView`。
+  - **样张**：`spike/markdown-engine-look.swift`（Agent 回复深浅色、气泡、编辑区各一张，用法见文件头）。
+  - **有问题找引擎那边**：引擎由用户另开的会话（`markdown-engine-native-db`）维护，缺接口 / 行为不对直接发消息给它，
+    别在 App 这边写绕法（2026-12-02 用户：「缺什么和我说」）。
 - **Sparkle**（`from: "2.9.1"`，2026-09-18 加）——`Sources/App/UpdaterService.swift` 薄封装
   `SPUStandardUpdaterController`，菜单「UniReader › 检查更新…」与设置 ›「通用」的「更新」区块共用它；
   UniReader 不在 sandbox，不需要 Installer XPC service 或额外 entitlements。

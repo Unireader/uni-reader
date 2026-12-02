@@ -138,7 +138,7 @@ enum ScheduleText {
 
     /// 说明拿去显示前：每个 `[[…]]` 换成一个看得懂的 Markdown 链接——书页显示成「书名 · 第 N 页」（`pageLabel` 给文字），
     /// 带别名的显示别名，其余显示名字（去掉 `#小节`）；链接地址是 `scheme:` + 原样的 `[[…]]` 里那串（百分号编码），
-    /// 点了由页面认（`MarkdownDisplayRenderer.wikiLinkTarget` 解得回来）。代码块、行内代码里的不动。只用于显示，不改库里的原文。
+    /// 点了由页面认（`AgentMarkdown.wikiLinkTarget` 解得回来）。代码块、行内代码里的不动。只用于显示，不改库里的原文。
     static func displayMarkdown(_ detail: String, scheme: String, pageLabel: (String, Int) -> String) -> String {
         var out: [String] = []
         var inFence = false

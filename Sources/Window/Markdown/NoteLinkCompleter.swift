@@ -1,6 +1,5 @@
 import AppKit
-import Combine
-import MarkdownEngine
+import MarkdownEngineNative
 
 /// 输入 `[[` 时的候选列表（`MARKDOWN-NOTES-PLAN.md §12`；2026-11-12 扩到书 / 书页 / 批注 / 笔记段落，`KNOWLEDGE-LINKS-PLAN.md §3`）。
 /// 整页笔记、笔记小窗、批注编辑框、图片笔记说明框都用它。
@@ -11,36 +10,38 @@ import MarkdownEngine
 ///  ② 按正文搜出来的（两个字起，走全工作区搜索索引 `SearchIndex`，停手 0.15 秒再查）：书里的某页 → `[[书名#page=N]]`、
 ///     批注 → `[引文](unireader://…&note=…)`（批注没有名字，用 Markdown 链接，文字取它的前几个字）、笔记里的某一段 → `[[笔记名#标题]]`。
 ///
-/// 引擎把该给的都给了：光标在一条正在打字的 `[[…]]` 里（`onInlineSelectionChange`）、那一处在哪（`onCaretRectChange`）、
-/// ↑↓ / 回车 / Esc（`onInlinePreviewKey`）、把选中的写回去（`pendingInlineReplacement`）。这里只做三件事：
+/// 接在 Markdown 引擎包的编辑区（`MarkdownEditorView`）上（`attach(to:)`）：宿主在编辑区的 `onTextChange` / `onSelectionChange`
+/// 里转调 `textChanged()` / `selectionChanged()`，这里按光标前的源码认出「正在打一条 `[[…]]`」（`typing()`）；
+/// 列表开着时 ↑↓ / 回车 / Esc 由编辑区的 `keyInterceptor` 先交给这里；选中后用 `editor.replace` 把那一段换掉（一步撤销）。这里做三件事：
 /// 按已经打的字从工作区的笔记里挑候选、摆出列表（与 Agent 输入框 `@` 的候选是同一块 `AgentMentionPopup`：
 /// 不抢焦点的子窗口，系统菜单材质）、选中后把整条换成 `[[笔记名]]`。
 ///
 /// 🔴 写回去的只有**用户此刻正在打的那一条**（红线 9：自动维护不改正文；这是用户自己的编辑）。写的是名字、不带 `|id`
 /// （按名字解析，见 `WorkspaceWikiIndex`）。
 ///
-/// 这个对象的身份在一份编辑区的一生里不变——引擎的回调只在建协调器时捕获一次（`PITFALLS.md` 那条 `LinkRelay` 的坑），
-/// 所以回调闭包里只抓它、活状态都放在它身上。
+/// 2026-12-02 引擎换成 markdown-engine-native：原来那套引擎回调（`onInlineSelectionChange` / `pendingInlineReplacement`…）没有了，
+/// 「光标在不在一条 `[[…]]` 里」改由这里按源码认。
 @MainActor
-final class NoteLinkCompleter: ObservableObject {
-    /// 交给引擎的替换请求（`MarkdownDocEditor` 绑着它，引擎应用后清空）。
-    @Published var pending: InlineReplacementRequest?
-    /// 引擎写的「光标正在一条 `[[…]]` 里」：它**只在这个为真时**才把 ↑↓ / 回车 / Esc 交给 `key(_:)`。
-    /// 🔴 必须给引擎一个能写的绑定（`isWikiLinkActive:`）——不给就是它的默认常量 false，写不进去，
-    /// 方向键一直归编辑器挪光标（2026-11-12 用户报「不能用方向键选择」；`spike/note-link-complete-test.swift` §4）。
-    /// 不发布：只给引擎在按键时读，变了不用重算视图。
-    var wikiActive = false
+final class NoteLinkCompleter {
+    /// 光标正在一条刚打的 `[[…]]` 里。
+    struct Typing: Equatable {
+        /// 从 `[[` 起到光标；光标后面紧跟着 `]]`（引擎自动配对补上的）也算进来。选中候选后整段换掉。
+        var range: NSRange
+        /// 这段源码（如 `[[极限]]`）。
+        var placeholder: String
+        /// `[[` 到光标这一段在屏幕上的矩形（列表贴着它弹）。
+        var anchor: NSRect
+    }
 
     private weak var workspace: WorkspaceManager?
     private let documentId: String
     /// 正在编辑的这一篇的 `NoteRef.key`（候选里不列自己）。改名后由 `MarkdownDocView.noteMoved` 换成新的。
     var ownKey: String
-    /// 托管编辑区的视图：从它底下找引擎的滚动视图，把光标矩形换成屏幕坐标。
-    weak var host: NSView?
+    /// 接着的编辑区（选中候选后由它写回去）。
+    private(set) weak var editor: MarkdownEditorView?
 
     private let popup = AgentMentionPopup()
-    private var selection: WikiLinkSelection?
-    private var rect: CGRect?
+    private var selection: Typing?
     /// 这一条 `[[…]]` 上按过 Esc：光标离开它之前不再弹。
     private var dismissed = false
     /// 候选只在一次弹出期间取一遍（不是每敲一个字扫一遍工作区）。
@@ -60,9 +61,49 @@ final class NoteLinkCompleter: ObservableObject {
         popup.onPick = { [weak self] in self?.pick($0) }
     }
 
-    /// 引擎：光标进了 / 出了一条 `[[…]]`（只在**打字**时才报进入，点进一条现成的链接不报）。
-    func selectionChanged(_ state: InlineSelectionState?) {
-        guard let state, state.kind == .wikiLink else {
+    /// 接上编辑区：它的按键先给这里看一眼（列表开着时 ↑↓ / 回车 / Esc 归列表）。
+    func attach(to editor: MarkdownEditorView) {
+        self.editor = editor
+        editor.keyInterceptor = { [weak self] event in self?.intercept(event) ?? false }
+    }
+
+    /// 宿主转调：正文改了（打字、粘贴…）。只在**打字**时才认进入，点进一条现成的链接不弹。
+    func textChanged() { update(typed: true) }
+
+    /// 宿主转调：选区变了（光标挪了）。已经在一条 `[[…]]` 里时跟着挪 / 退出。
+    func selectionChanged() { update(typed: false) }
+
+    private func update(typed: Bool) {
+        guard typed || selection != nil else { return }
+        state(typing())
+    }
+
+    /// 光标前面同一行里有没打完的 `[[`（中间没有 `]` `[` 换行；`![[` 是图片，不算）。
+    private func typing() -> Typing? {
+        guard let editor, editor.window != nil, !editor.hasMarkedText() else { return nil }
+        let engine = editor.engine
+        let sel = editor.selectedRange()
+        guard sel.length == 0 else { return nil }
+        let caret = sel.location
+        let lo = max(0, caret - 200)
+        let (before, actual) = engine.substring(NSRange(location: lo, length: caret - lo))
+        let ns = before as NSString
+        let open = ns.range(of: "[[", options: .backwards)
+        guard open.location != NSNotFound else { return nil }
+        let typed = ns.substring(from: open.location + 2)
+        guard !typed.contains("]"), !typed.contains("["), !typed.contains("\n") else { return nil }
+        let start = actual.location + open.location
+        if start > 0, engine.substring(NSRange(location: start - 1, length: 1)).0 == "!" { return nil }
+        var end = caret
+        if engine.substring(NSRange(location: caret, length: 2)).0 == "]]" { end += 2 }
+        let range = NSRange(location: start, length: end - start)
+        let anchor = editor.screenRect(for: NSRange(location: start, length: caret - start))
+        return Typing(range: range, placeholder: engine.substring(range).0, anchor: anchor)
+    }
+
+    /// 光标进了 / 出了（nil）一条正在打的 `[[…]]`，或它的位置变了。
+    private func state(_ state: Typing?) {
+        guard let state else {
             selection = nil
             dismissed = false
             candidates = nil
@@ -72,28 +113,25 @@ final class NoteLinkCompleter: ObservableObject {
             popup.hide()
             return
         }
-        selection = state.selection
+        selection = state
         refresh()
     }
 
-    /// 引擎：那一处的位置变了（滚动视图可见区坐标，y 向下）。
-    func caretRectChanged(_ r: CGRect) {
-        rect = r
-        refresh()
-    }
-
-    /// 引擎：列表开着时的 ↑ ↓ / 回车 / Esc。返回 true = 这一下归列表。
-    func key(_ k: InlinePreviewKey) -> Bool {
-        guard popup.isShown else { return false }
-        switch k {
-        case .moveUp: popup.move(-1)
-        case .moveDown: popup.move(1)
-        case .confirm, .confirmAndOpen:
+    /// 列表开着时的 ↑ ↓ / 回车 / Esc（输入法组字时、带修饰键时不管）。返回 true = 这一下归列表。
+    private func intercept(_ e: NSEvent) -> Bool {
+        guard popup.isShown, selection != nil, editor?.hasMarkedText() == false,
+              e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
+        switch e.keyCode {
+        case 126: popup.move(-1)
+        case 125: popup.move(1)
+        case 36, 76:
             guard let m = popup.selectedItem else { return false }
             pick(m)
-        case .cancel:
+        case 53:
             dismissed = true
             popup.hide()
+        default:
+            return false
         }
         return true
     }
@@ -105,7 +143,7 @@ final class NoteLinkCompleter: ObservableObject {
     }
 
     /// `[[名字` 里已经打的那一段（竖线 / 井号后面的是别名与小节，不参与找笔记）。
-    /// 引擎给的占位文字是**整条**（`[[ab]]`，括号是它自动配对补上的；`spike/note-link-complete-test.swift` 实测），先剥掉方括号。
+    /// 编辑区给的占位文字是**整条**（`[[ab]]`，后面的括号是引擎自动配对补上的），先剥掉方括号。
     static func query(from placeholder: String) -> String {
         var q = placeholder
         if q.hasPrefix("[[") { q.removeFirst(2) }
@@ -120,8 +158,7 @@ final class NoteLinkCompleter: ObservableObject {
     }
 
     private func refresh() {
-        guard !dismissed, let selection, let rect, let ws = workspace, let host, let window = host.window,
-              let scroll = Self.editorScrollView(in: host) else { popup.hide(); return }
+        guard !dismissed, let selection, let ws = workspace, let window = editor?.window else { popup.hide(); return }
         if candidates == nil { candidates = buildCandidates(ws) }
         let q = Self.query(from: selection.placeholder)
         var list = AgentMentionMatch.rank(candidates ?? [], query: q, limit: 30)
@@ -130,18 +167,13 @@ final class NoteLinkCompleter: ObservableObject {
         let seen = Set(list.map(\.id))
         list += searchHits.filter { !seen.contains($0.id) }
         guard !list.isEmpty else { popup.hide(); return }
-        // 引擎给的是「文档坐标 − 滚动偏移」；加回偏移 = 剪裁视图自己的坐标，再换到屏幕
-        let clip = scroll.contentView
-        let inClip = rect.offsetBy(dx: clip.bounds.origin.x, dy: clip.bounds.origin.y)
-        let anchor = window.convertToScreen(clip.convert(inClip, to: nil))
-        popup.show(list, anchor: anchor, parent: window, below: true)
+        popup.show(list, anchor: selection.anchor, parent: window, below: true)
     }
 
     private func pick(_ m: AgentMention) {
         guard let selection else { return }
         popup.hide()
-        pending = InlineReplacementRequest(documentId: documentId, selection: selection,
-                                           storageFragment: fragments[m.id] ?? Self.fragment(for: m.name), isImageEmbedMode: false)
+        editor?.replace(selection.range, with: fragments[m.id] ?? Self.fragment(for: m.name))
     }
 
     // MARK: - 候选（`KNOWLEDGE-LINKS-PLAN.md §3`）
@@ -271,18 +303,5 @@ final class NoteLinkCompleter: ObservableObject {
     /// Markdown 链接文字里不能有方括号（会把链接截断）。
     private static func linkText(_ s: String) -> String {
         s.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")").replacingOccurrences(of: "\n", with: " ")
-    }
-
-    /// 引擎的编辑区是一个 `NSScrollView`（`NativeTextViewWrapper.NSViewType`），里面装着 `NSTextView`。
-    private static func editorScrollView(in root: NSView) -> NSScrollView? {
-        for v in root.subviews {
-            if let s = v as? NSScrollView, Self.containsTextView(s) { return s }
-            if let hit = editorScrollView(in: v) { return hit }
-        }
-        return nil
-    }
-
-    private static func containsTextView(_ v: NSView) -> Bool {
-        v is NSTextView || v.subviews.contains { containsTextView($0) }
     }
 }

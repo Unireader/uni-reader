@@ -1,6 +1,6 @@
 # AGENTS.md — UniReader
 
-macOS 26+ PDF 阅读器（非沙盒，Tahoe 专属，不做低版本兼容）。Swift 5 / AppKit / xcodegen 管理；界面全部 AppKit，SwiftUI 只许出现在红线②列的两处（详见 `docs/APPKIT-REWRITE-PLAN.md`）。
+macOS 26+ PDF 阅读器（非沙盒，Tahoe 专属，不做低版本兼容）。Swift 5 / AppKit / xcodegen 管理；界面全部 AppKit，SwiftUI 只许出现在红线②列的那一处（详见 `docs/APPKIT-REWRITE-PLAN.md`）。
 
 > 本文件只留每次会话都要用的硬规则与索引；完整细节拆在 `docs/agents/`（同一条规则只在一处维护）：
 > `BUILD-DETAILS.md` 发布流程 / Sparkle 密钥 / SPM 包 / 子工程约定，
@@ -9,6 +9,7 @@ macOS 26+ PDF 阅读器（非沙盒，Tahoe 专属，不做低版本兼容）。
 ## 构建与验证
 
 ```bash
+bash scripts/build-mdcore.sh   # Markdown 引擎包（本地路径引用）：检出钉住的 tag + 编预编译库；没改动时一两秒，xcodegen 前先跑
 xcodegen generate   # 新增/删除源文件后必做；UniReader.xcodeproj 是生成物，勿手改
 xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform=macOS' \
   -configuration Debug -derivedDataPath build/dev build CODE_SIGNING_ALLOWED=NO
@@ -27,7 +28,10 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
   `-derivedDataPath build/dev` **不是可选项**（省掉就写进随机 DerivedData 路径）；编译验证也走这条。
   给用户实测**别跑 `package.sh`**（Release + 公证 + 自动 bump 版本），Debug 包够用。
   背景与例外见 `docs/agents/BUILD-DETAILS.md`。
-- 发布到 GitHub（`scripts/release.sh` + 发布日志 + appcast/Sparkle）与 **SPM 第三方包**（`swift-markdown-engine` fork、Sparkle、`swift-acp`）：全流程与细则在 `docs/agents/BUILD-DETAILS.md`，**发布/升包前必读**。
+- 发布到 GitHub（`scripts/release.sh` + 发布日志 + appcast/Sparkle）与 **第三方包**（Markdown 引擎 `markdown-engine-native`、Sparkle、`swift-acp`…）：全流程与细则在 `docs/agents/BUILD-DETAILS.md`，**发布/升包前必读**。
+- 🔴 **Markdown 引擎是自家的 markdown-engine-native**（2026-12-02 起，Rust 核心 + Swift 包 `MarkdownEngineNative`）：版本钉在 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`，
+  源码检出在 `build/mdcore/src`（**别改 / 别引用 `../markdown-engine-native` 开发目录**）。引擎由用户另开的会话 `markdown-engine-native-db` 维护：
+  缺接口、行为不对**先发消息给它**，别在 App 里写绕法。UniReader 这边的接法见 `docs/agents/BUILD-DETAILS.md`「markdown-engine-native」。
 - 🔴 **App 不带网页**（2026-10-30 用户定）：原先的平板网页采集页（`web/`）已删除，Mac 的局域网服务 `GET /` 只回一句停用说明；
   网页由独立服务器（`server/`）自己提供（方案 `docs/WEB-READER-PLAN.md`，工程在 `server/web/`，W1 已上 NAS，W2 显示笔迹 / W3 手写已写、待用户实测）。别再往 App 里加 HTML 资源。
 - 项目级用户规则：不代用户执行安装（brew/pip/npm 一律给脚本让用户跑）；交流用中文或英文。
@@ -65,7 +69,8 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 ## 红线（用户明确否决过，勿重走）
 
 1. 阅读区**严禁 `PDFView`**（PDFKit 私有 clip view 缺陷 → 缩放跳位/闪烁）。PDFKit 只用 `PDFDocument`/`PDFPage` 解析与出图。**零闪烁纪律照旧**：阅读区图层一律无隐式动画（`QuietLayer`/`QuietShapeLayer`），图只替换不清空，缩放用滚动视图自带放大倍率。
-2. **SwiftUI 只用在两处**，其余界面一律 AppKit：① Markdown 引擎的 SwiftUI 包装（笔记气泡只读渲染、笔记编辑区，都经 `NSHostingView` 托管；Agent 回复 / 习题正文 2026-11-12 起按段显示、纯 AppKit，见 `docs/ACP-AGENT-PLAN.md §19`）；② 设置窗每页表单（`Sources/Settings/`）。
+2. **SwiftUI 只用在设置窗每页表单**（`Sources/Settings/`），其余界面一律 AppKit。（原来的另一处——Markdown 引擎的 SwiftUI 包装——2026-12-02 换引擎后没有了：
+   新引擎包 markdown-engine-native 的编辑 / 只读视图都是纯 AppKit。编号与「两处」的历史见 `docs/APPKIT-REWRITE-PLAN.md`。）
 3. UI 外观**严禁自绘仿系统样式**：系统观感只能用标准控件与材质（`NSVisualEffectView` 等），做不到就用系统默认。
 4. **材质/玻璃底上的文字与按钮别用次要色/无边框淡样式**（`secondaryLabelColor`、不设 `contentTintColor` 的 borderless）——系统画得极淡、看不见。层级差异用**字号**表达，颜色一律显式 `labelColor`。
 5. **显示页图的窗口 `colorSpace` 必须 = 页图色彩空间（sRGB）**（`ReaderWindowController`/`RefWindowController` 都设 `win.colorSpace = .sRGB`）：不一致时每张页图被 CA 整张重画转色，连滚 10 秒多 600MB。新开带页图的窗口照此设。
@@ -100,5 +105,6 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - 滚动条：异步高度变化后**只能 `needsLayout` + `reflectScrolledClipView(_:)`，别手动 `tile()`**；页宽不能拿 tile 后的视口宽算（`fitAvail` 按滚动视图外框）。
 - 「重排 + 钉回」事务（refit/rebase/applyZoom）必须包 `ReaderView.relayouting` 门，否则错误页码会写进阅读进度。
 - 流式/列表 UI 增量重排，新视图先进 stack 再激活约束；隐藏页只攒不排、停手再排。
-- Markdown 引擎 `onLinkClick` 只在 `makeCoordinator` 捕获一次，传固定身份中转闭包（`LinkRelay`）。
+- Markdown 引擎包的编辑区 `MarkdownEditorView` **不是 `NSText`**：凡是按「焦点在不在文字上」判断的（撤销分发、阅读区单键快捷键）要用 `markdownEditorHasFocus()` / `markdownTextHasFocus()`。
+- 引擎包是本地路径引用：`build/mdcore/src` 不在 / 没编过时 Xcode 解析包就失败——先 `bash scripts/build-mdcore.sh`。
 - Tahoe 工具栏：只有连续纯图标 Button 才合并成玻璃胶囊，两组间插 `ToolbarSpacer()`。

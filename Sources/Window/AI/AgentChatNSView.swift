@@ -671,6 +671,25 @@ final class AgentChatNSView: NSView {
         guard !adjustingScroll else { return }   // 我们自己挪的：钉住的条目不变
         anchor = stickBottom ? nil : topVisibleItem()
         loadEarlierIfNeeded()                    // 用户往上翻到离顶不足一屏：马上往前补
+        schedulePurge()
+    }
+
+    private var purgeWork: DispatchWorkItem?
+
+    /// 滚动停下 1 秒后：滚出视口的正文释放排版缓存（Markdown 引擎一条约 240 KB → 21 KB；滚回来画的时候引擎自己重排，
+    /// 短回复不到 1 ms）。对话记录里几百条时省下的是几十 MB。
+    private func schedulePurge() {
+        purgeWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            for (_, entry) in self.itemViews {
+                (entry.view as? AgentMarkdownView)?.purgeIfOffscreen()
+                (entry.view as? AgentDisclosureView)?.markdown?.purgeIfOffscreen()
+                (entry.view as? AgentUserMessageView)?.markdown?.purgeIfOffscreen()
+            }
+        }
+        purgeWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
     }
 
     /// 正文排完版高度变了（Markdown 渲染是异步报回来的）：本来贴着底就继续贴着，没贴底的也得让滚动视图重算一遍。

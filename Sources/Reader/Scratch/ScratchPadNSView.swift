@@ -252,7 +252,7 @@ final class ScratchPadNSView: NSView {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.claims, !self.bar.renaming,
-                  !(NSApp.keyWindow?.firstResponder is NSText) else { return event }
+                  !(NSApp.keyWindow?.firstResponder is NSText), !markdownTextHasFocus() else { return event }
             switch event.keyCode {
             case 53:
                 if self.clearLassoSelection() { return nil }

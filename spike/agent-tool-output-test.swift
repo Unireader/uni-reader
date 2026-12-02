@@ -3,11 +3,10 @@
 // `Sources/Window/AI/AgentToolOutputView.swift`（浅底块、行号一栏、长输出先显示开头）、`AgentDisclosureView`。
 // 依赖已编好的包模块（先按 AGENTS.md 编一次 Debug 包）。运行：
 //
-//   D=build/dev/Build/Products/Debug; AD=$(cd $D && pwd); O=/tmp/agent-tool-output; mkdir -p $O && cp -R $D/Highlighter_Highlighter.bundle $D/RaTeX_RaTeX.bundle $O/ \
-//   && cp spike/agent-tool-output-test.swift $O/main.swift && swiftc -O -I $D -I $D/include -F $D -framework GrapherEmbed -framework GrapherKit -framework GrapherRender \
-//      -Xlinker -rpath -Xlinker $AD $D/MarkdownEngine.o $D/MarkdownEngineRaTeX.o $D/RaTeX.o $D/libratex_ffi.a $D/Highlighter.o \
-//      Sources/Support/L.swift Sources/Markdown/MarkdownNoteEditor.swift Sources/Markdown/GrapherBlocks.swift \
-//      Sources/Markdown/TableEditMenu.swift Sources/Window/AI/AgentMarkdownView.swift Sources/Window/AI/AgentMarkdownBlocksView.swift \
+//   D=build/dev/Build/Products/Debug; AD=$(cd $D && pwd); O=/tmp/agent-tool-output; mkdir -p $O && cp spike/agent-tool-output-test.swift $O/main.swift && swiftc -O -I $D -I $D/include -F $D -framework GrapherEmbed -framework GrapherKit -framework GrapherRender \
+//      -Xlinker -rpath -Xlinker $AD $D/MarkdownEngineNative.o $D/libmdcore.a -I build/mdcore/src/apple/CMarkdownEngineNative.xcframework/macos-arm64_x86_64/Headers \
+//      Sources/Support/L.swift Sources/Markdown/MarkdownLook.swift Sources/Markdown/FencedBlocks.swift Sources/Markdown/AnimBlocks.swift Sources/Anim/*.swift Sources/Markdown/GrapherBlocks.swift \
+//      Sources/Window/AI/AgentMarkdownView.swift Sources/Window/AI/AgentMarkdownBlocksView.swift \
 //      Sources/Window/AI/AgentRowView.swift Sources/Window/AI/AgentToolOutputView.swift Sources/Agent/AgentToolText.swift \
 //      $O/main.swift -o $O/t && $O/t $O
 //
@@ -19,23 +18,25 @@
 //  4. 放进折叠块：流式更新就地换文字（`update(plain:)` 吃下），高度跟着变；
 // 另出样张 $O/tool-light.png、$O/tool-dark.png，肉眼对一遍。
 import AppKit
-import MarkdownEngine
+import MarkdownEngineNative
 import SwiftUI
 
 // MARK: - 桩（与本题无关的类型）
 
-final class WorkspaceWikiIndex: WikiLinkResolver, EmbeddedImageProvider, @unchecked Sendable {
-    func resolve(displayName: String, range: NSRange) -> WikiLinkResolution? { nil }
-    func image(for reference: EmbeddedImageRequest) -> NSImage? { nil }
-    func fingerprint() -> AnyHashable { 0 }
-}
-
-final class NoteLinkCompleter {
-    var pending: InlineReplacementRequest?
-    var wikiActive = false
-    func selectionChanged(_ state: InlineSelectionState?) {}
-    func caretRectChanged(_ r: CGRect) {}
-    func key(_ k: InlinePreviewKey) -> Bool { false }
+/// 习题高亮的定位（`App/Exercise.swift` 连着整个题库模型），这里只要 `AgentMarkdownView` 用到的 `locate`。
+enum ExerciseMark {
+    static func locate(_ text: String, nth: Int, in plain: String) -> NSRange? {
+        let ns = plain as NSString
+        var from = 0, k = 0
+        while from < ns.length {
+            let r = ns.range(of: text, range: NSRange(location: from, length: ns.length - from))
+            guard r.location != NSNotFound else { return nil }
+            if k == nth { return r }
+            k += 1
+            from = r.location + 1
+        }
+        return nil
+    }
 }
 
 enum NoteBubble {

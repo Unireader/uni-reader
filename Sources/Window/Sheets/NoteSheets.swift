@@ -1,71 +1,72 @@
 import AppKit
 import Combine
+import MarkdownEngineNative
 import SwiftUI
 
 // 批注 / 图片笔记的编辑弹窗与看大图（AppKit 版，替代 SwiftUI `NoteEditorSheet` / `ImageNoteEditorSheet` / `ImageViewerSheet`
-// / `NoteTypeManagerView`）。唯一的 SwiftUI 是 Markdown 编辑区本身：`swift-markdown-engine` 只公开了 SwiftUI 包装
-// （`NativeTextViewWrapper`），由 `MarkdownEditorHost` 托管——方案允许保留的那一块。
+// / `NoteTypeManagerView`）。Markdown 编辑区是引擎包 markdown-engine-native 的 `MarkdownEditorView`（纯 AppKit），
+// 由 `MarkdownEditorHost` 装进滚动视图。
 // 一律以 sheet 弹出：⌘↩ 保存（编辑框里回车是换行）、Esc 取消。
 
-// MARK: - Markdown 编辑区（托管 SwiftUI 的那一块）
+// MARK: - Markdown 编辑区
 
-final class MarkdownTextBox: ObservableObject {
-    @Published var text: String
-    init(_ text: String) { self.text = text }
-}
-
-private struct MarkdownEditorRoot: View {
-    @ObservedObject var box: MarkdownTextBox
-    let documentId: String
-    let placeholder: String
-    /// 本工作区的 `[[…]]` 服务（`MARKDOWN-NOTES-PLAN.md §3`）；nil = 不认 wiki 链接。
-    let wiki: WorkspaceWikiIndex?
-    /// 输入 `[[` 时的候选列表（`KNOWLEDGE-LINKS-PLAN.md §3`）；nil = 不弹。
-    let links: NoteLinkCompleter?
-    var body: some View {
-        if let links {
-            LinkedEditor(box: box, documentId: documentId, placeholder: placeholder, wiki: wiki, links: links)
-        } else {
-            MarkdownNoteEditor(text: $box.text, documentId: documentId, placeholder: placeholder, wiki: wiki)
-        }
-    }
-}
-
-/// 带 `[[` 候选的那种：🔴 必须 `@ObservedObject` 盯着候选对象——选中后它把替换请求放进 `pending`，
-/// 这里不重算，引擎就收不到（同 `MarkdownDocEditor` 的 `links`）。
-private struct LinkedEditor: View {
-    @ObservedObject var box: MarkdownTextBox
-    let documentId: String
-    let placeholder: String
-    let wiki: WorkspaceWikiIndex?
-    @ObservedObject var links: NoteLinkCompleter
-    var body: some View {
-        MarkdownNoteEditor(text: $box.text, documentId: documentId, placeholder: placeholder, wiki: wiki, links: links)
-    }
-}
-
-/// 笔记正文 / 图片说明的编辑框（引擎的 `NativeTextViewWrapper`，经 `MarkdownNoteEditor` 配好排版与公式）。
+/// 笔记正文 / 图片说明的编辑框：引擎包的 `MarkdownEditorView` 装进系统文本框样式的滚动视图。
 final class MarkdownEditorHost: NSView {
-    let box: MarkdownTextBox
-    private let host: NSHostingView<MarkdownEditorRoot>
+    private let editor: MarkdownEditorView
+    private let scroll: NSScrollView
 
-    var text: String { box.text }
+    var text: String { editor.text }
 
     /// 输入 `[[` 的候选（给了工作区才有）。
     private let links: NoteLinkCompleter?
+    private let wiki: WorkspaceWikiIndex?
+    private var wikiObserver: NSObjectProtocol?
 
     init(text: String, documentId: String, placeholder: String, wiki: WorkspaceWikiIndex? = nil,
          workspace: WorkspaceManager? = nil) {
-        box = MarkdownTextBox(text)
+        MarkdownLook.installStrings()
+        let size = MarkdownNoteEditor.fontSize
+        let engine = MDEngine(dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
+                              baseSize: Float(size))
+        // 小框：文字与边框之间留 8pt（引擎自带的页边是给整页文档的）；标题 / 列表用批注的小尺度
+        engine.setPage(top: 8, left: 8, bottom: 8, right: 8, maxWidth: 0)
+        MarkdownLook.applyCompact(engine)
+        MarkdownLook.applySystem(engine, appearance: NSApp.effectiveAppearance, fontSize: size, background: .textBackgroundColor)
+        editor = MarkdownEditorView(engine: engine)
+        editor.placeholder = placeholder
+        editor.images = NoteMarkdownLinks.noteImages(engine: engine, baseURL: nil, wiki: wiki)
+        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true)
+        if let wiki { editor.resolveWiki = { [weak wiki] t in wiki?.wikiInfo(for: t) ?? MDWikiInfo() } }
+        editor.onAppearanceChange = { view in
+            MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: size,
+                                     background: .textBackgroundColor)
+            view.refresh()
+        }
+        scroll = editor.makeScrollView()
+        // 系统文本框的样子：凹边框（标准控件属性，不自己画）；底色由引擎按 textBackgroundColor 填
+        scroll.borderType = .bezelBorder
+        editor.setText(text)
+        self.wiki = wiki
         // 批注 / 图片说明不是笔记：候选里不排除谁（ownKey 空）
         let links = workspace.map { NoteLinkCompleter(workspace: $0, documentId: documentId, ownKey: "") }
         self.links = links
-        host = NSHostingView(rootView: MarkdownEditorRoot(box: box, documentId: documentId,
-                                                          placeholder: placeholder, wiki: wiki, links: links))
-        host.sizingOptions = []   // 尺寸归外面给的 frame，别让 SwiftUI 的理想尺寸反过来撑窗口
-        links?.host = host
         super.init(frame: .zero)
-        addSubview(host)
+        if let links {
+            links.attach(to: editor)
+            editor.onTextChange = { [weak links] _ in links?.textChanged() }
+            editor.onSelectionChange = { [weak links] in links?.selectionChanged() }
+        }
+        if let wiki {
+            wikiObserver = NotificationCenter.default.addObserver(forName: .workspaceWikiIndexChanged, object: wiki,
+                                                                  queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.editor.reloadWiki() }
+            }
+        }
+        addSubview(scroll)
+    }
+
+    deinit {
+        if let wikiObserver { NotificationCenter.default.removeObserver(wikiObserver) }
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -76,7 +77,7 @@ final class MarkdownEditorHost: NSView {
 
     override func layout() {
         super.layout()
-        host.frame = bounds
+        scroll.frame = bounds
     }
 }
 

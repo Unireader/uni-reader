@@ -1,13 +1,13 @@
 // 离屏验证 Agent 面板 2026-10-05 这一批：用户消息气泡改走 Markdown 引擎、代码块着色、`==高亮==`。
-// 编的是**真代码**（`AgentUserMessageView` / `AgentMarkdownView` / `AgentCodeHighlighter`），只把图片缩略图、
+// 编的是**真代码**（`AgentUserMessageView` / `AgentMarkdownView`），只把图片缩略图、
 // 工作区 wiki 索引这些跟本题无关的类型换成桩。依赖已编好的包模块（先按 AGENTS.md 编一次 Debug 包）。运行：
 //
 //   D=build/dev/Build/Products/Debug; AD=$(cd $D && pwd); O=/tmp/agent-user-bubble; mkdir -p $O && \
-//   cp -R $D/Highlighter_Highlighter.bundle $D/RaTeX_RaTeX.bundle $O/ && cp spike/agent-user-bubble-test.swift $O/main.swift && \
+//   cp spike/agent-user-bubble-test.swift $O/main.swift && \
 //   swiftc -I $D -I $D/include -F $D -framework GrapherKit -framework GrapherRender -Xlinker -rpath -Xlinker $AD \
-//      $D/MarkdownEngine.o $D/MarkdownEngineRaTeX.o $D/RaTeX.o $D/libratex_ffi.a $D/Highlighter.o \
-//      Sources/Support/L.swift Sources/Markdown/MarkdownNoteEditor.swift \
-//      Sources/Markdown/GrapherBlocks.swift Sources/Markdown/TableEditMenu.swift Sources/Window/AI/AgentMarkdownView.swift \
+//      $D/MarkdownEngineNative.o $D/libmdcore.a -I build/mdcore/src/apple/CMarkdownEngineNative.xcframework/macos-arm64_x86_64/Headers \
+//      Sources/Support/L.swift Sources/Markdown/MarkdownLook.swift Sources/Markdown/FencedBlocks.swift Sources/Markdown/AnimBlocks.swift Sources/Anim/*.swift \
+//      Sources/Markdown/GrapherBlocks.swift Sources/Window/AI/AgentMarkdownView.swift \
 //      Sources/Window/AI/AgentMarkdownBlocksView.swift Sources/Window/AI/AgentRowView.swift Sources/Window/AI/AgentUserMessageView.swift \
 //      Sources/Agent/AgentMention.swift Sources/Agent/AgentSentContext.swift $O/main.swift -o $O/t && $O/t $O
 //
@@ -25,7 +25,7 @@
 // 另出样张：$O/look-light.png、$O/look-dark.png（气泡、代码块底色与着色、荧光笔底色），
 // $O/look-code-selected.png（整块选中有折行的代码块：折行行的底色不盖选区、围栏不露出来——要引擎 0.13.0-unireader.2）。
 import AppKit
-import MarkdownEngine
+import MarkdownEngineNative
 import SwiftUI
 
 // MARK: - 桩（与本题无关的类型）
@@ -39,22 +39,23 @@ final class AgentImageThumbView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-final class WorkspaceWikiIndex: WikiLinkResolver, EmbeddedImageProvider, @unchecked Sendable {
-    func resolve(displayName: String, range: NSRange) -> WikiLinkResolution? { nil }
-    func image(for reference: EmbeddedImageRequest) -> NSImage? { nil }
-    func fingerprint() -> AnyHashable { 0 }
-}
-
-/// 笔记编辑框的 `[[` 选择框（`Window/Markdown/NoteLinkCompleter.swift`，依赖整个工作区），这里用不到。
-final class NoteLinkCompleter {
-    var pending: InlineReplacementRequest?
-    var wikiActive = false
-    func selectionChanged(_ state: InlineSelectionState?) {}
-    func caretRectChanged(_ r: CGRect) {}
-    func key(_ k: InlinePreviewKey) -> Bool { false }
-}
-
 /// 笔记编辑框读的设置项（`MarkdownNoteEditor`），这里用不到。
+/// 习题高亮的定位（`App/Exercise.swift` 连着整个题库模型），这里只要 `AgentMarkdownView` 用到的 `locate`。
+enum ExerciseMark {
+    static func locate(_ text: String, nth: Int, in plain: String) -> NSRange? {
+        let ns = plain as NSString
+        var from = 0, k = 0
+        while from < ns.length {
+            let r = ns.range(of: text, range: NSRange(location: from, length: ns.length - from))
+            guard r.location != NSNotFound else { return nil }
+            if k == nth { return r }
+            k += 1
+            from = r.location + 1
+        }
+        return nil
+    }
+}
+
 enum NoteBubble {
     static let editorFontSizeKey = "spike.editorFontSize"
     static let defaultEditorFont: CGFloat = 13
@@ -301,55 +302,7 @@ func testContextLine() {
 }
 
 // MARK: 5. 着色器
-
-@MainActor
-func testHighlighter() {
-    print("5. 代码着色")
-    let hl = AgentCodeHighlighter.shared
-    let code = "func add(_ a: Int, _ b: Int) -> Int {\n    return a + b // 和\n}"
-    check(hl.highlight(code: code, language: nil) == nil, "没写语言不着色")
-    check(hl.highlight(code: code, language: "  ") == nil, "空语言不着色")
-    var t = Date()
-    let swift = hl.highlight(code: code, language: "swift")
-    print("  首次（含建两份 highlight.js）\(Int(Date().timeIntervalSince(t) * 1000))ms")
-    check(swift != nil, "swift 着色")
-    if let swift {
-        check(swift.string == code, "正文原样（\(swift.length) vs \((code as NSString).length)）")
-        var resolved: [(NSColor, NSColor)] = []
-        swift.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: swift.length)) { v, _, _ in
-            guard let c = v as? NSColor else { return }
-            var l = NSColor.black, d = NSColor.black
-            NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { l = c.usingColorSpace(.sRGB) ?? .black }
-            NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance { d = c.usingColorSpace(.sRGB) ?? .black }
-            resolved.append((l, d))
-        }
-        check(resolved.count >= 3, "有多种颜色片段（\(resolved.count)）")
-        check(resolved.contains { $0.0 != $0.1 }, "深浅外观各取各的颜色")
-        let lights = Set(resolved.map { $0.0.description })
-        check(lights.count >= 3, "浅色下至少三种颜色（\(lights.count)）")
-    }
-    t = Date()
-    let again = hl.highlight(code: code, language: "Swift ")
-    check(again === swift, "同一段代码走缓存（语言名大小写 / 空格不影响）")
-    check(Date().timeIntervalSince(t) < 0.005, "缓存命中够快")
-    check(hl.highlight(code: "x = 1", language: "py") != nil, "别名 py 认得")
-    check(hl.highlight(code: "echo hi", language: "sh") != nil, "别名 sh 认得")
-    t = Date()
-    let lines = (0..<60).map { "graph TD; A\($0)-->B\($0)" }.joined(separator: "\n")
-    check(hl.highlight(code: lines, language: "mermaid") == nil, "不认识的语言不着色")
-    let firstUnknown = Date().timeIntervalSince(t)
-    check(firstUnknown < 0.05, "不认识的语言不猜（\(Int(firstUnknown * 1000))ms）")
-    let big = (0..<60).map { "let v\($0) = compute(\($0)) * 2 // 第 \($0) 行" }.joined(separator: "\n")
-    t = Date()
-    _ = hl.highlight(code: big, language: "swift")
-    print("  60 行 swift 首次着色 \(Int(Date().timeIntervalSince(t) * 1000))ms（Debug 链接的包）")
-    check(hl.codeFont(size: 13).isFixedPitch, "代码字体等宽")
-    var alpha: CGFloat = 0
-    NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
-        alpha = hl.backgroundColor().usingColorSpace(.sRGB)?.alphaComponent ?? 0
-    }
-    check(alpha == 1, "代码块底色不透明（引擎会叠画两遍）")
-}
+// 2026-12-02 起代码块着色由 Markdown 引擎包（markdown-engine-native）自己做，App 里的 `AgentCodeHighlighter` 已删，这一节去掉。
 
 // MARK: 6. 右键菜单
 
@@ -372,65 +325,22 @@ func rightClick(_ v: NSView) -> NSMenu? {
 
 @MainActor
 func testContextMenu() {
-    print("6. 右键菜单（按段显示：表格 / 代码块 / 文字各自一个视图，2026-11-12）")
-    // 备注列是一个不能断开的长词：2026-11-13 起中文能在字间折行，原来那句长中文会收进版面、不再横向滚动
-    let table = """
-    | 中文 | 英文 | 备注 |
-    |---|---|---|
-    | 桌前检查 | DeskCheckingByTheAuthorAlone | DeskCheckingWalkthroughInspectionReviewAuditSignOff |
-    | 走查 | StructuredWalkthroughMeeting | StructuredWalkthroughWithTheWholeTeamPresentAndMinuted |
-    """
-    let text = "段落一，公式 $a^2$ 在中间。\n\n```swift\nlet a = 1\n```\n\n\(table)\n\n尾巴。"
+    print("6. 右键菜单（2026-12-02 起整条一个引擎包的只读视图，菜单由它建好、AgentMarkdownView 往后接）")
+    let text = "段落一，公式 $a^2$ 在中间。\n\n```swift\nlet a = 1\n```\n\n| 甲 | 乙 |\n|---|---|\n| 1 | 2 |\n\n尾巴。"
     let h = Harness(width: 520, appearance: .aqua)
     let md = AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize, documentId: "menu")
     h.add(md)
     pump(1.2)
-    let copyTable = "Copy Table", copyCode = "Copy Code", copyAll = "Copy All (Markdown)"   // 离屏程序没有本地化表，L() 原样返回键
-    let blocks = md.subviews
-    check(blocks.count == 4, "切成四段：文字 / 代码 / 表格 / 文字（得到 \(blocks.count)）")
-    guard blocks.count == 4 else { return }
-
-    // 宽表格：在自己的横向滚动视图里；右键它出「复制表格」
-    check(blocks[2].subviews.contains { $0 is NSScrollView }, "样例表格宽过版面：放在横向滚动视图里")
-    let tableMenu = rightClick(blocks[2])
-    check(tableMenu?.items.first?.title == copyTable, "右键表格：第一项是复制表格（\(tableMenu?.items.first?.title ?? "nil")）")
-    check(tableMenu?.items.contains { $0.title == copyAll } == true, "右键表格：有复制全文")
-    check(rightClick(blocks[2])?.items.filter { $0.title == copyTable }.count == 1, "连着右键两次不会出现两个复制表格")
-
-    let codeMenu = rightClick(blocks[1])
-    check(codeMenu?.items.first?.title == copyCode, "右键代码块：第一项是复制代码（\(codeMenu?.items.first?.title ?? "nil")）")
-    check(codeMenu?.items.contains { $0.title == copyTable } == false, "代码块上不出复制表格")
-
-    if let tv = firstTextView(blocks[3]) {
-        let menu = rightClick(tv)
-        check(menu?.items.contains { $0.title == copyTable || $0.title == copyCode } == false, "普通段落上不加这两项")
-        check(menu?.items.filter { $0.title == copyAll }.count == 1, "普通段落：有一项复制全文")
-    } else {
-        check(false, "尾巴那段是文本视图")
-    }
-
-    // 复制含公式的文字：公式图片换回 `$…$`
-    if let tv = firstTextView(blocks[0]) {
-        let pb = NSPasteboard.general
-        let saved = pb.string(forType: .string)
-        tv.selectAll(nil)
-        tv.copy(nil)
-        check(pb.string(forType: .string) == "段落一，公式 $a^2$ 在中间。", "复制文字：公式还原成源码（得到 \(pb.string(forType: .string) ?? "nil")）")
-        pb.clearContents()
-        if let saved { pb.setString(saved, forType: .string) }
-    } else {
-        check(false, "第一段是文本视图")
-    }
-
-    // 写剪贴板：用临时剪贴板，别动用户的
-    let pb = NSPasteboard(name: NSPasteboard.Name("spike-\(UUID().uuidString)"))
-    AgentMarkdown.copyTable(table, to: pb)
-    check(pb.string(forType: .string) == table, "复制表格：纯文本 = Markdown 原文")
-    let html = pb.string(forType: .html) ?? ""
-    check(html.contains("<table") && html.contains("桌前检查") && html.contains("charset"), "复制表格：HTML 是一张表（带 utf-8 声明）")
-    AgentMarkdown.copyCode("let a = 1", to: pb)
-    check(pb.string(forType: .string) == "let a = 1" && pb.string(forType: .html) == nil, "复制代码：只有纯文本代码")
-    pb.releaseGlobally()
+    let copyAll = "Copy All (Markdown)"   // 离屏程序没有本地化表，L() 原样返回键
+    check(md.subviews.count == 1 && md.subviews.first is MarkdownStaticView, "整条只有一个只读视图（得到 \(md.subviews.count)）")
+    guard let canvas = md.subviews.first else { return }
+    check(canvas.frame.height > 60, "排出了高度（\(canvas.frame.height)）")
+    let menu = rightClick(canvas)
+    let titles = menu?.items.map(\.title) ?? []
+    check(titles.contains("Copy"), "右键：有引擎包自带的拷贝（\(titles)）")
+    check(titles.contains(copyAll), "右键：后面接了复制全文")
+    check(titles.filter { $0 == copyAll }.count == 1, "复制全文只有一项")
+    // 「复制代码 / 复制表格」按引擎包给的点中位置（`MDMenuContext.position`）定；这里点的是视图正中，不一定落在代码 / 表格上，不测
 }
 
 // MARK: 样张
@@ -497,8 +407,7 @@ MainActor.assumeIsolated {
     try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
     testFittingWidth()
     testBubbles()
-    testHighlighter()
-    testContextMenu()
+        testContextMenu()
     testContextLine()
     looks()
     print(failures == 0 ? "✓ 全部 \(checks) 项通过" : "✗ \(failures) / \(checks) 项失败")

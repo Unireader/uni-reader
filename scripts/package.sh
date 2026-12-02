@@ -100,6 +100,10 @@ if [[ -n "$BUILD" ]]; then
   sed -i '' -E "s/CURRENT_PROJECT_VERSION: \"[^\"]*\"/CURRENT_PROJECT_VERSION: \"$BUILD\"/" "$PROJECT_YML"
 fi
 
+# Markdown 引擎包：检出钉住的 tag、编出 arm64 + x86_64 的预编译库（Xcode 解析包前就得在）
+echo "-> scripts/build-mdcore.sh"
+bash scripts/build-mdcore.sh
+
 echo "-> xcodegen generate"
 xcodegen generate
 

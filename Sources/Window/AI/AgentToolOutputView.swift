@@ -150,7 +150,7 @@ final class AgentToolOutputView: NSView, AgentPlainTextBody {
 
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
-        layer?.backgroundColor = AgentCodeHighlighter.shared.backgroundColor().cgColor
+        layer?.backgroundColor = AgentMarkdown.codeBackground.cgColor
     }
 
     // MARK: 纯函数（`spike/agent-tool-output-test.swift`）

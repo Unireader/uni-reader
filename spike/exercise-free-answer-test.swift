@@ -2,11 +2,10 @@
 // 编的是**真代码**，只把 `ExerciseDeck.Answer`（它那个文件牵出整个工作区）和 Markdown 引擎用不到的几个类型换成桩。
 // 依赖已编好的包模块（先按 AGENTS.md 编一次 Debug 包）。运行：
 //
-//   D=build/dev/Build/Products/Debug; AD=$(cd $D && pwd); O=/tmp/ex-free; mkdir -p $O && cp -R $D/Highlighter_Highlighter.bundle $D/RaTeX_RaTeX.bundle $O/ \
-//   && cp spike/exercise-free-answer-test.swift $O/main.swift && swiftc -I $D -I $D/include -F $D -framework GrapherEmbed -framework GrapherKit -framework GrapherRender \
-//      -Xlinker -rpath -Xlinker $AD $D/MarkdownEngine.o $D/MarkdownEngineRaTeX.o $D/RaTeX.o $D/libratex_ffi.a $D/Highlighter.o \
-//      Sources/Support/L.swift Sources/Markdown/MarkdownNoteEditor.swift Sources/Markdown/GrapherBlocks.swift \
-//      Sources/Markdown/TableEditMenu.swift Sources/Markdown/FencedBlocks.swift Sources/Markdown/AnimBlocks.swift Sources/Anim/*.swift \
+//   D=build/dev/Build/Products/Debug; AD=$(cd $D && pwd); O=/tmp/ex-free; mkdir -p $O && cp spike/exercise-free-answer-test.swift $O/main.swift && swiftc -I $D -I $D/include -F $D -framework GrapherEmbed -framework GrapherKit -framework GrapherRender \
+//      -Xlinker -rpath -Xlinker $AD $D/MarkdownEngineNative.o $D/libmdcore.a -I build/mdcore/src/apple/CMarkdownEngineNative.xcframework/macos-arm64_x86_64/Headers \
+//      Sources/Support/L.swift Sources/Markdown/MarkdownLook.swift Sources/Markdown/GrapherBlocks.swift \
+//      Sources/Markdown/FencedBlocks.swift Sources/Markdown/AnimBlocks.swift Sources/Anim/*.swift \
 //      Sources/Window/AI/AgentMarkdownView.swift Sources/Window/AI/AgentMarkdownBlocksView.swift \
 //      Sources/Window/AI/AgentRowView.swift Sources/Store/*.swift Sources/App/Exercise.swift \
 //      Sources/App/InkModel.swift Sources/App/PenPreset.swift Sources/App/ScratchPadModel.swift Sources/App/BoardModel.swift \
@@ -26,7 +25,7 @@
 //  5. 选择题：作答区什么都不显示（高 0）——演算在这道题的草稿纸上。
 // 另出样张：$O/look-fill-light.png、$O/look-fill-answered-dark.png、$O/look-subjective-light.png、$O/look-subjective-answered-dark.png
 import AppKit
-import MarkdownEngine
+import MarkdownEngineNative
 import SwiftUI
 
 // MARK: - 桩
@@ -35,21 +34,6 @@ struct AgentImage: Equatable { var data = Data() }
 
 /// 同 `App/InkLayerModel.swift` 的默认图层 id（那个文件牵出笔记类型一整套）。
 struct InkLayer { static let defaultID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")! }
-
-final class WorkspaceWikiIndex: WikiLinkResolver, EmbeddedImageProvider, @unchecked Sendable {
-    func resolve(displayName: String, range: NSRange) -> WikiLinkResolution? { nil }
-    func image(for reference: EmbeddedImageRequest) -> NSImage? { nil }
-    func fingerprint() -> AnyHashable { 0 }
-}
-
-/// 笔记编辑框的 `[[` 选择框（`Window/Markdown/NoteLinkCompleter.swift`，依赖整个工作区），这里用不到。
-final class NoteLinkCompleter {
-    var pending: InlineReplacementRequest?
-    var wikiActive = false
-    func selectionChanged(_ state: InlineSelectionState?) {}
-    func caretRectChanged(_ r: CGRect) {}
-    func key(_ k: InlinePreviewKey) -> Bool { false }
-}
 
 enum NoteBubble {
     static let editorFontSizeKey = "spike.editorFontSize"

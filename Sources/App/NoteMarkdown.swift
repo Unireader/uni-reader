@@ -1,10 +1,10 @@
 import AppKit
 import Foundation
 
-/// 笔记正文是 **Markdown 源**（编辑器与页面气泡都用 `swift-markdown-engine` 画，见 `MarkdownNoteEditor` /
-/// `MarkdownNoteReader`）。这里是**不经引擎**的两样轻量折算：
+/// 笔记正文是 **Markdown 源**（编辑器与页面气泡都用 Markdown 引擎包 markdown-engine-native 画：编辑 `MarkdownEditorView`、
+/// 气泡 `MarkdownStaticView`）。这里是**不经引擎**的两样轻量折算：
 ///  · `plain()`：去掉记号只留文字——Inspector 列表、图钉悬停提示这类只要一行字的地方；
-///  · `nsAttributed()`：给气泡第一帧**估高度**用（引擎排完版才报真实高度，之前得先占个位），
+///  · `nsAttributed()`：估高度用（气泡现在当场按引擎排出的高度摆，只有正文为空等极端情况才落回估值），
 ///    行内样式落成字体特征（粗/斜/等宽），块级做近似（标题 → 粗体行、列表 → 「• 」、任务 → ☐/☑、引用 → 「│ 」、
 ///    围栏去掉、水平线 → 横线），与引擎的排版八九不离十。
 ///  `attributed()` 是这两样的中间产物（Foundation 的 `inlineOnly` 解析），视图不直接用它画了。
