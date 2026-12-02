@@ -492,7 +492,7 @@ final class ReaderPaneController: NSViewController {
         if searching {
             if let mdView {
                 findBanner.update(query: mdView.searchQuery, searching: false,
-                                  currentIndex: mdView.currentSearchIndex, matchCount: mdView.searchRanges.count)
+                                  currentIndex: mdView.currentSearchIndex, matchCount: mdView.searchMatchCount)
             } else {
                 findBanner.update(s)
             }

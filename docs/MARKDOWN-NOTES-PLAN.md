@@ -285,6 +285,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 - **跳转**：`unireader://open?…&md=<uuid 或 源:相对路径>`；`[[…]]` 单击在编辑区与页面气泡里都能跳。
 - **正文搜索**（2026-09-21）：阅读窗工具栏的现有搜索框在 Markdown 标签里搜索当前笔记的显示文本；
   命中计数、上一个 / 下一个循环跳转、自动滚动与系统查找指示器均已接通。搜索只读，不改正文。
+  2026-12-02 起交给引擎的查找（引擎 v0.23.0，用户定「按显示出来的字找」，`MarkdownDocView.setSearchQuery`）：跨格式的字能找到
+  （「粗体English」中「**粗体**English」），双链显示的名字（如 p.12）能搜到；隐藏的标记、链接网址、写了显示名的双链目标不算命中。不分大小写。
 
 - **Agent 当前标签**（2026-09-21）：切到 Markdown 标签后，内置 Agent 的下一条消息会带上当前笔记身份；
   MCP get_state 能区分 PDF / Markdown / 空标签，get_current_view 能返回当前 Markdown 编辑器的实时正文

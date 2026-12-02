@@ -38,8 +38,9 @@ final class MarkdownDocView: NSView {
     var onSearchStateChange: () -> Void = {}
 
     private(set) var searchQuery = ""
-    private(set) var searchRanges: [NSRange] = []
-    private(set) var currentSearchIndex: Int?
+    /// 命中几处 / 当前选中的是第几处（引擎的查找状态；光标不在某一处上 = nil）。
+    var searchMatchCount: Int { searchQuery.isEmpty ? 0 : editor.engine.findStatus.count }
+    var currentSearchIndex: Int? { searchQuery.isEmpty ? nil : editor.engine.findStatus.current }
 
     final class TextBox: ObservableObject {
         @Published var text: String
@@ -137,14 +138,14 @@ final class MarkdownDocView: NSView {
                 self.scroll.reflectScrolledClipView(clip)
             }
             .store(in: &bag)
-        // 正文编辑后，仍开着查找就按新文本重算（推到下一拍，等编辑区先同步好）。
+        // 正文编辑后，仍开着查找：引擎每次改动后自己重新匹配（不动光标），这里只让查找状态条刷新命中数。
         box.$text
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 DispatchQueue.main.async { [weak self] in
                     guard let self, !self.searchQuery.isEmpty else { return }
-                    self.rebuildSearch()
+                    self.onSearchStateChange()
                 }
             }
             .store(in: &bag)
@@ -316,7 +317,11 @@ final class MarkdownDocView: NSView {
 
     // MARK: - 正文查找
 
-    /// 顶部 `NSSearchToolbarItem` 共用的搜索入口。只读编辑器的 display text，绝不改正文。
+    /// 顶部 `NSSearchToolbarItem` 共用的搜索入口，绝不改正文。
+    ///
+    /// 2026-12-02 起交给引擎的查找（v0.23.0，用户定「按显示出来的字找」）：跨格式的字能找到（搜「粗体English」中「**粗体**English」），
+    /// 双链显示的名字（如 p.12）能搜到；隐藏的标记、链接网址、双链目标里的字不再算命中（原来自己在原文里找，这些算进命中数却画不出高亮）。
+    /// 引擎负责高亮全部命中、选中第一处（从光标往后）；不分大小写。
     func setSearchQuery(_ value: String) {
         let q = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard q != searchQuery else { return }
@@ -324,54 +329,24 @@ final class MarkdownDocView: NSView {
         rebuildSearch()
     }
 
-    func nextSearchMatch() { advanceSearch(by: 1) }
-    func previousSearchMatch() { advanceSearch(by: -1) }
+    func nextSearchMatch() { advanceSearch(backwards: false) }
+    func previousSearchMatch() { advanceSearch(backwards: true) }
 
     private func rebuildSearch() {
-        let oldLocation = currentSearchIndex.flatMap { searchRanges.indices.contains($0) ? searchRanges[$0].location : nil }
-        // 搜的是源码（引擎显示的就是源码本身，`[[…]]` 只在显示上换名字）
-        let full = box.text as NSString
-        let q = searchQuery
-        var ranges: [NSRange] = []
-        if !q.isEmpty, full.length > 0 {
-            var cursor = 0
-            while cursor < full.length {
-                let found = full.range(of: q, options: [.caseInsensitive, .diacriticInsensitive],
-                                       range: NSRange(location: cursor, length: full.length - cursor))
-                guard found.location != NSNotFound else { break }
-                ranges.append(found)
-                cursor = found.location + max(found.length, 1)
-            }
+        if searchQuery.isEmpty {
+            editor.engine.findClear()
+            editor.engineDidChange(scroll: false)
+        } else {
+            editor.engine.find(searchQuery, caseSensitive: false)
+            editor.engineDidChange(scroll: true)   // 滚到选中的那一处
         }
-        searchRanges = ranges
-        guard !ranges.isEmpty else {
-            currentSearchIndex = nil
-            onSearchStateChange()
-            return
-        }
-
-        let caret = oldLocation ?? editor.selectedRange().location
-        currentSearchIndex = ranges.enumerated().min {
-            abs($0.element.location - caret) < abs($1.element.location - caret)
-        }?.offset ?? 0
-        revealCurrentSearchMatch()
         onSearchStateChange()
     }
 
-    private func advanceSearch(by delta: Int) {
-        guard !searchRanges.isEmpty else { return }
-        let count = searchRanges.count
-        let current = currentSearchIndex ?? (delta > 0 ? -1 : 0)
-        currentSearchIndex = ((current + delta) % count + count) % count
-        revealCurrentSearchMatch()
+    private func advanceSearch(backwards: Bool) {
+        guard !searchQuery.isEmpty, editor.engine.findNext(backwards: backwards) else { return }
+        editor.engineDidChange(scroll: true)
         onSearchStateChange()
-    }
-
-    private func revealCurrentSearchMatch() {
-        guard let index = currentSearchIndex, searchRanges.indices.contains(index) else { return }
-        let range = searchRanges[index]
-        guard NSMaxRange(range) <= editor.engine.lengthU16 else { return }
-        editor.select(range)
     }
 
     // MARK: - 目录跳转
@@ -418,10 +393,8 @@ final class MarkdownDocView: NSView {
         editor.select(NSRange(location: loc, length: 0), scrollToVisible: false)
         editor.scrollTo(position: loc)
         if !highlight.isEmpty {
-            // 清掉上一次的查找：同一个词再搜一次也要重新定位，且按刚放好的光标找最近的那处（不是上次停的那处）
+            // 清掉上一次的查找：同一个词再搜一次也要重新定位——引擎从刚放好的光标往后选第一处（就在这一段里）
             searchQuery = ""
-            searchRanges = []
-            currentSearchIndex = nil
             setSearchQuery(highlight)
         }
         window?.makeFirstResponder(editor)
