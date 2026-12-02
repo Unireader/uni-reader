@@ -1206,6 +1206,23 @@
 "Quick Open…" = "Quick Open…";
 "Search PDFs, notes, boards, exercises and contents" = "Search PDFs, notes, boards, exercises and contents";
 "No Results" = "No Results";
+"Search files, text, contents and exercises" = "Search files, text, contents and exercises";
+"Search file names" = "Search file names";
+"Search the text of PDFs, notes and annotations" = "Search the text of PDFs, notes and annotations";
+"Search contents" = "Search contents";
+"Search exercises" = "Search exercises";
+"File Names (⌘1)" = "File Names (⌘1)";
+"Text (⌘2)" = "Text (⌘2)";
+"Contents (⌘3)" = "Contents (⌘3)";
+"Exercises (⌘4)" = "Exercises (⌘4)";
+"Top Hit" = "Top Hit";
+"Recently Opened" = "Recently Opened";
+"In Text" = "In Text";
+"%@ · index still building" = "%@ · index still building";
+"Show More (%d)" = "Show More (%d)";
+"Type words to find in PDFs, notes and annotations" = "Type words to find in PDFs, notes and annotations";
+"Open a PDF to browse its contents here, or type to search all contents" = "Open a PDF to browse its contents here, or type to search all contents";
+"Tip: kind:pdf, kind:note or kind:board shows one format only; name:… matches names only" = "Tip: kind:pdf, kind:note or kind:board shows one format only; name:… matches names only";
 "Markdown Note" = "Markdown Note";
 
 /* 侧栏 PDF 右键「重命名…」（2026-11-02） */

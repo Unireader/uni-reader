@@ -376,6 +376,39 @@ final class MarkdownDocView: NSView {
         window?.makeFirstResponder(editor)
     }
 
+    /// ⌘P 正文命中（`QUICK-OPEN-PLAN.md §8`）：停到第 `line` 行（1 起），再把 `highlight` 填进查找——
+    /// 查找选中离光标最近的那一处，也就是这一段里的那个词。刚开的标签编辑区可能过一会儿才建好：找不到就隔 0.1 秒再试，最多 1 秒。
+    static func reveal(_ ref: NoteRef, in workspace: WorkspaceManager, line: Int, highlight: String, attempts: Int = 10) {
+        if let v = editors(showing: ref, in: workspace).first, !v.box.text.isEmpty {
+            v.reveal(line: line, highlight: highlight)
+            return
+        }
+        guard attempts > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            reveal(ref, in: workspace, line: line, highlight: highlight, attempts: attempts - 1)
+        }
+    }
+
+    func reveal(line: Int, highlight: String) {
+        let source = box.text as NSString
+        var loc = 0, l = 1
+        while l < line, loc < source.length {
+            loc = NSMaxRange(source.lineRange(for: NSRange(location: loc, length: 0)))
+            l += 1
+        }
+        loc = min(loc, source.length)
+        editor.select(NSRange(location: loc, length: 0), scrollToVisible: false)
+        editor.scrollTo(position: loc)
+        if !highlight.isEmpty {
+            // 清掉上一次的查找：同一个词再搜一次也要重新定位，且按刚放好的光标找最近的那处（不是上次停的那处）
+            searchQuery = ""
+            searchRanges = []
+            currentSearchIndex = nil
+            setSearchQuery(highlight)
+        }
+        window?.makeFirstResponder(editor)
+    }
+
     private func save() {
         let text = box.text
         guard text != savedText, !workspace.isMirrorSource(ref.sourceID) else { return }

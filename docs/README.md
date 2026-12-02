@@ -32,7 +32,7 @@
   Agent 对话按工作区、「返回」历史同组共用；§9 是实现记录；
   **§10 整体收口**（2026-11-29）：一个工作区的全部标签 = `workspace.readers`、切标签只走 `ReaderTabGroups` → `tabWillShow`、菜单走响应者链，改窗口 / 菜单代码前先读。
 - `REF-WINDOW-PLAN.md` — 参考窗（只读浮窗）。
-- `QUICK-OPEN-PLAN.md` — ⌘P 快速打开（当前窗口上方的玻璃面板，搜 PDF / 笔记 / 画板 / 习题各组，回车 = 侧栏单击那一行；§6 多段模糊 + 拼音 + 单道题 + 目录项，匹配在 `QuickOpenMatch.swift`、测试 `spike/quick-open-match-test.swift`）。
+- `QUICK-OPEN-PLAN.md` — ⌘P 快速打开（当前窗口上方的玻璃面板，搜 PDF / 笔记 / 画板 / 习题各组，回车 = 侧栏单击那一行；§6 多段模糊 + 拼音 + 单道题 + 目录项；§8 照 Spotlight 分组 + 范围按钮 ⌘1–⌘4 + `kind:` / `name:` + 正文搜索，匹配在 `QuickOpenMatch.swift`、测试 `spike/quick-open-match-test.swift`）。
 - `SIDEBAR-DRAG-PLAN.md` — 侧栏拖拽排序（系统 `NSOutlineView` 拖放、同一组里换位置；书库 / 笔记 / 画板 / 练习库；顺序存哪）。
 - `SCAN-ALIGN-PLAN.md` — 扫描页对齐（每页旋转 + 平移，按内容哈希记）：**开着时对齐后的页面就是页面坐标**；变换 / `page_align`（v14）/ `displayKey` 是三端契约。
 - `SCAN-ENHANCE-PLAN.md` — 扫描页增强（出图时处理、不改 PDF）：算法版已落地，AI 调研暂停、接着做看 §3.5。

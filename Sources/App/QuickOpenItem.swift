@@ -1,7 +1,8 @@
 import Foundation
 
 /// ⌘P 快速打开里的一条（`QUICK-OPEN-PLAN.md`）：当前窗口工作区里的 PDF / Markdown 笔记 / 画板 / 习题的一组，
-/// 以及（2026-11-28 加的，§6）**单道题**和**目录项**。回车打开 = 侧栏单击那一行 / 跳到那道题 / 跳到那一页（`QuickOpenController.open`）。
+/// 以及（2026-11-28 加的，§6）**单道题**和**目录项**、（2026-12-02 加的，§8）**正文命中**。
+/// 回车打开 = 侧栏单击那一行 / 跳到那道题 / 跳到那一页（`QuickOpenController.open`）。
 struct QuickOpenItem: Equatable {
     enum Target: Equatable {
         case document(String)
@@ -12,41 +13,45 @@ struct QuickOpenItem: Equatable {
         case exercise(id: String, scope: ExerciseScope)
         /// 目录项：打开这篇、跳到这一页的这个位置。
         case toc(documentId: String, page: Int, frac: Double, label: String)
+        /// 正文命中（PDF 一页）：打开这篇、跳到这一页，并把 `term` 填进查找（高亮那几处）。
+        case page(documentId: String, page: Int, term: String)
+        /// 正文命中（笔记一段）：打开这篇、停到第 `line` 行（1 起），并把 `term` 填进查找。
+        case notePlace(NoteRef, line: Int, term: String)
+        /// 正文命中（一条批注）：打开这篇、跳到它那一页。
+        case annotation(documentId: String, page: Int, id: String)
     }
 
     var target: Target
-    /// 主名字（参与匹配）：书名 / 笔记名 / 画板名 / 习题那一组的全称 / 题号 + 题干开头 / 目录项名字。
+    var kind: QuickOpenMatch.Kind
+    /// 显示的名字：书名 / 笔记名 / 画板名 / 习题那一组的全称 / 题号 + 题干开头 / 目录项 / 命中在哪。
     var title: String
-    /// 第二行（也参与匹配）：哪一类 + 在哪。
+    /// 第二行（只显示）：哪一类 + 在哪 / 正文命中的前后文。
     var detail: String
     /// SF Symbols 名，同侧栏那一行。
     var symbol: String
-    /// 只认「含」的长内容（题干全文、章节、别名、标签）。
+    /// 拿来比的名字（nil = `title`）：章节那一级习题只比章节名，书名放进 `context`。
+    var matchName: String? = nil
+    /// 所在位置（只用来缩小范围，不含页码）：PDF 分组、笔记文件夹、书名 › 上级目录、书名 · 章节。
+    var context: String = ""
+    /// 只认「含」的长内容（题干全文、标签）。
     var keys: [String] = []
-    /// 没输入时列不列（单道题、目录项太多，只在输入后出现）。
-    var browse: Bool = true
+    /// 别的写法（题号带小节、题号别名「2.7」）。
+    var aliases: [String] = []
     /// 名字认不认拼音（书 / 笔记 / 画板 / 习题组；题和目录项数量大，不算）。
     var pinyin: Bool = false
     /// 名字允许模糊命中。
     var fuzzy: Bool = true
+    /// 至少要中在自己的字上（目录项、单道题、章节那一级习题），书名只用来缩小范围。
+    var needsOwnHit: Bool = false
 
     static func == (a: QuickOpenItem, b: QuickOpenItem) -> Bool { a.target == b.target }
 
     var fields: QuickOpenMatch.Fields {
-        QuickOpenMatch.Fields(name: title, detail: detail, keys: keys, pinyin: pinyin, fuzzy: fuzzy)
+        QuickOpenMatch.Fields(kind: kind, name: matchName ?? title, context: context, keys: keys, aliases: aliases, pinyin: pinyin,
+                              fuzzy: fuzzy, needsOwnHit: needsOwnHit)
     }
 
-    /// 按输入排序（`QuickOpenMatch`）。`fields` 与 `items` 一一对应（弹出时算好，打字时不重算）。
-    static func rank(_ items: [QuickOpenItem], fields: [QuickOpenMatch.Fields], query: String,
-                     limit: Int = 60) -> [QuickOpenItem] {
-        QuickOpenMatch.rank(items, fields: fields, query: query, limit: limit, browse: \.browse)
-    }
-
-    static func rank(_ items: [QuickOpenItem], query: String, limit: Int = 60) -> [QuickOpenItem] {
-        rank(items, fields: items.map(\.fields), query: query, limit: limit)
-    }
-
-    /// 一道题的一行：题号（带小节）+ 题干开头。
+    /// 一道题的一行：题号（带小节）+ 题干开头。章节进 `context`（「基础2.7」的「基础」中在章节上），题号别名进 `aliases`。
     static func exercise(_ e: Exercise, bookTitle: String, scope: ExerciseScope) -> QuickOpenItem {
         let num = e.number.trimmingCharacters(in: .whitespaces)
         let sec = e.section.trimmingCharacters(in: .whitespaces)
@@ -56,16 +61,18 @@ struct QuickOpenItem: Equatable {
         var place = [L("Exercise"), bookTitle]
         if !e.chapterInGroup.isEmpty { place.append(e.chapterInGroup.joined(separator: " / ")) }
         if let p = e.page { place.append(String(format: L("Page %d"), p + 1)) }
-        var keys = [String(stem.prefix(400)), e.chapter.joined(separator: " "), num + sec]
-        keys += QuickOpenMatch.exerciseAliases(number: num, chapter: e.chapter)
+        var keys = [String(stem.prefix(400))]
         keys += e.tags
         if let t = e.payload.passage?.title { keys.append(t) }
-        return QuickOpenItem(target: .exercise(id: e.id, scope: scope), title: title,
+        return QuickOpenItem(target: .exercise(id: e.id, scope: scope), kind: .exercise, title: title,
                              detail: place.filter { !$0.isEmpty }.joined(separator: " · "),
-                             symbol: "questionmark.square", keys: keys, browse: false, fuzzy: false)
+                             symbol: "questionmark.square",
+                             context: ([bookTitle] + e.chapter).joined(separator: " "),
+                             keys: keys, aliases: [num + sec] + QuickOpenMatch.exerciseAliases(number: num, chapter: e.chapter),
+                             fuzzy: false, needsOwnHit: true)
     }
 
-    /// 目录树拍平成行：名字 = 目录项，第二行 = 目录 · 书名 › 上级 · 第几页。坏书签（没有页）跳过。
+    /// 目录树拍平成行：名字 = 目录项，第二行 = 目录 · 书名 › 上级 · 第几页（页码只显示、不参与比）。坏书签（没有页）跳过。
     static func tocItems(_ entries: [TOCEntry], documentId: String, bookTitle: String) -> [QuickOpenItem] {
         var out: [QuickOpenItem] = []
         func walk(_ list: [TOCEntry], _ path: [String]) {
@@ -74,9 +81,11 @@ struct QuickOpenItem: Equatable {
                 if let p = e.pageIndex, !label.isEmpty {
                     let place = ([bookTitle] + path).joined(separator: " › ")
                     out.append(QuickOpenItem(target: .toc(documentId: documentId, page: p, frac: e.frac, label: label),
-                                             title: label,
-                                             detail: L("Contents") + " · " + place + " · " + String(format: L("Page %d"), p + 1),
-                                             symbol: "list.bullet", browse: false))
+                                             kind: .toc, title: label,
+                                             detail: place + " · " + String(format: L("Page %d"), p + 1),
+                                             symbol: "list.bullet",
+                                             context: ([bookTitle] + path).joined(separator: " "),
+                                             fuzzy: false, needsOwnHit: true))
                 }
                 walk(e.children, path + (label.isEmpty ? [] : [label]))
             }
@@ -95,36 +104,53 @@ struct QuickOpenItem: Equatable {
 extension QuickOpenItem {
     /// 这个工作区里能打开的全部：PDF、笔记、画板按「上次打开」混排（没打开过的排后面），
     /// 习题各组跟在后面、按侧栏的先后（全部 / 错题本 / 收藏 / 每本书 → 章节）；
-    /// 再后面是目录项（`toc`：每篇文档当前能拿到的目录）和单道题——这两类只在输入后出现。
+    /// 再后面是目录项（`toc`：每篇文档当前能拿到的目录）和单道题——这两类只在输入后（或选了目录 / 习题范围时）出现。
     static func all(in ws: WorkspaceManager, toc: [String: [TOCEntry]] = [:]) -> [QuickOpenItem] {
         var recent: [(Date, QuickOpenItem)] = []
         for d in ws.documents {
             let detail = d.group.isEmpty ? "PDF" : "PDF · " + d.group
-            recent.append((d.lastOpenedAt, QuickOpenItem(target: .document(d.id), title: d.title, detail: detail,
-                                                         symbol: "doc.richtext", pinyin: true)))
+            recent.append((d.lastOpenedAt, QuickOpenItem(target: .document(d.id), kind: .pdf, title: d.title, detail: detail,
+                                                         symbol: "doc.richtext", context: d.group, pinyin: true)))
         }
         for n in ws.allNotes {
             let src = ws.noteSource(id: n.ref.sourceID)?.name ?? ""
             let place = [src, n.ref.folder].filter { !$0.isEmpty }.joined(separator: " / ")
             let detail = place.isEmpty ? L("Markdown Note") : L("Markdown Note") + " · " + place
             recent.append((n.lastOpenedAt ?? .distantPast,
-                           QuickOpenItem(target: .markdown(n.ref), title: n.title, detail: detail, symbol: "text.document",
-                                         pinyin: true)))
+                           QuickOpenItem(target: .markdown(n.ref), kind: .markdown, title: n.title, detail: detail,
+                                         symbol: "text.document", context: n.ref.folder, pinyin: true)))
         }
         for b in ws.boards {
             recent.append((b.lastOpenedAt ?? .distantPast,
-                           QuickOpenItem(target: .board(b.id), title: b.displayName, detail: L("Board"),
+                           QuickOpenItem(target: .board(b.id), kind: .board, title: b.displayName, detail: L("Board"),
                                          symbol: "scribble.variable", pinyin: true)))
         }
         // 稳定排序：同一时间（多为「没打开过」）保持原来的先后
         var out = recent.enumerated()
             .sorted { $0.element.0 != $1.element.0 ? $0.element.0 > $1.element.0 : $0.offset < $1.offset }
             .map(\.element.1)
-        let groups = ws.exerciseGroups()
-        for g in ExerciseGroupNode.flatten(groups) {
-            out.append(QuickOpenItem(target: .exercises(g.scope), title: ws.exerciseScopeTitle(g.scope),
+        for g in ExerciseGroupNode.flatten(ws.exerciseGroups()) {
+            var item = QuickOpenItem(target: .exercises(g.scope), kind: .exerciseGroup, title: ws.exerciseScopeTitle(g.scope),
                                      detail: L("Exercises") + " · " + String(format: L("%d questions"), g.count),
-                                     symbol: g.scope.symbolName, pinyin: true))
+                                     symbol: g.scope.symbolName, pinyin: true)
+            // 章节那一级：只比章节名，书名（错题本 · 书名 …）只用来缩小范围——单打书名不把每一章都列出来
+            switch g.scope {
+            case .chapter(let id, let path) where id != ExerciseScope.looseId && !path.isEmpty:
+                item.matchName = path.last
+                item.context = ws.exerciseScopeTitle(.document(id)) + " " + path.dropLast().joined(separator: " ")
+                item.needsOwnHit = true
+            case .wrongChapter(let id, let path) where !path.isEmpty:
+                item.matchName = path.last
+                item.context = ws.exerciseScopeTitle(.wrongDocument(id)) + " " + path.dropLast().joined(separator: " ")
+                item.needsOwnHit = true
+            case .starredChapter(let id, let path) where !path.isEmpty:
+                item.matchName = path.last
+                item.context = ws.exerciseScopeTitle(.starredDocument(id)) + " " + path.dropLast().joined(separator: " ")
+                item.needsOwnHit = true
+            default:
+                break
+            }
+            out.append(item)
         }
         // 目录项：按书库顺序
         for d in ws.documents {
@@ -146,5 +172,34 @@ extension QuickOpenItem {
             out.append(exercise(e, bookTitle: e.group ?? L("Ungrouped Exercises"), scope: scope))
         }
         return out
+    }
+
+    /// 正文命中（搜索索引 `SearchIndex.keyword` 的结果）→ 一行；书 / 笔记已经不在的跳过。
+    /// `term` = 打开后填进查找框的那个词（输入里最长的一段）。
+    static func content(_ h: SearchIndex.Hit, in ws: WorkspaceManager, terms: [String], term: String) -> QuickOpenItem? {
+        let snippet = oneLine(SearchText.snippet(h.body, terms: terms, radius: 40))
+        switch h.kind {
+        case "pdf":
+            guard let d = ws.document(id: h.owner), let p = h.page else { return nil }
+            return QuickOpenItem(target: .page(documentId: d.id, page: p, term: term), kind: .content,
+                                 title: String(format: L("%@ · page %d"), d.title, p + 1), detail: snippet,
+                                 symbol: "doc.text.magnifyingglass")
+        case "markdown":
+            guard let ref = NoteRef(key: h.owner), let url = ws.noteURL(ref),
+                  FileManager.default.fileExists(atPath: url.path) else { return nil }
+            let heading = oneLine(h.heading)
+            return QuickOpenItem(target: .notePlace(ref, line: h.line ?? 1, term: term), kind: .content,
+                                 title: heading.isEmpty ? ref.title : ref.title + " › " + heading, detail: snippet,
+                                 symbol: "text.magnifyingglass")
+        case "annotation":
+            guard let d = ws.document(id: h.owner), let p = h.page else { return nil }
+            let first = oneLine(String(h.body.split(separator: "\n").first ?? ""))
+            let label = first.isEmpty ? L("Annotation") : String(first.prefix(40))
+            let symbol = h.heading == "highlight" ? "highlighter" : (h.heading == "bookmark" ? "bookmark" : "note.text")
+            return QuickOpenItem(target: .annotation(documentId: d.id, page: p, id: h.sub), kind: .content,
+                                 title: label, detail: String(format: L("%@ · page %d"), d.title, p + 1), symbol: symbol)
+        default:
+            return nil
+        }
     }
 }

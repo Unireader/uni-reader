@@ -9,7 +9,7 @@
 > 「交接速览归档」一节，原文未改。用户同日裁决**所有「待验证」条目一律移除**（「目前没有什么问题，有问题会说的」），
 > 本文件从此**不挂验收类条目**——落地即算完，真出了问题按 bug 记进「已知欠账」。
 
-- **Markdown 引擎换成自家的 markdown-engine-native（2026-12-02，现钉 v0.5.0）**：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
+- **Markdown 引擎换成自家的 markdown-engine-native（2026-12-02，现钉 v0.5.1：修了有属性的笔记上面多出一个只有「+」的空属性栏）**：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
   显示与编辑全部换掉，原来的 `swift-markdown-engine` fork、RaTeX Swift 包、HighlighterSwift 都去掉了。引擎以 Swift 包 `MarkdownEngineNative`
   本地路径引用（`scripts/build-mdcore.sh` 检出钉住的 tag + 编预编译库，**编译前先跑**），UniReader 的接法见 `docs/agents/BUILD-DETAILS.md`
   「markdown-engine-native」、坑见 `docs/agents/PITFALLS.md`「换引擎之后」。引擎由用户另开的会话 `markdown-engine-native-db` 维护，缺什么直接发消息给它。
@@ -19,6 +19,9 @@
   frontmatter 用引擎画的属性面板（2026-12-02 用户定），原来整页笔记顶上的「属性」栏 `NotePropertiesView` 已删；
   它有的收起 / 展开（状态沿用原来的全局键 `noteProperties.expanded`）、「+」加一项（没有 frontmatter 时显示空栏）、每行删除、就地改值
   引擎 v0.5.0 起都有，`MarkdownDocView` 已接上。
+- **⌘P 照 Spotlight 重做（2026-12-02，`QUICK-OPEN-PLAN.md §8`）**：用户报「匹配的太乱了，搜书名结果只有 toc」——原因是目录项 / 单道题靠第二行里的书名就算中、
+  书名里的书名号括号挡住匹配、所有结果混成一列。现在结果按类别分组（最佳匹配 / PDF / 笔记 / 画板 / 习题 / 目录 / 正文），输入框右边四枚范围按钮（⌘1–⌘4：文件名 / 正文 / 目录 / 习题），
+  输入里认 `kind:pdf`、`name:…`；新增正文搜索（全工作区搜索索引）。匹配测试 `spike/quick-open-match-test.swift` 75 项。
 - **文档整理（2026-12-01）**：已被取代的方案移到 `docs/archive/`（`MAC-TABS-PLAN.md`、`APPKIT-WINDOW-PLAN.md`、`SCRATCHPAD-ANDROID-HANDOFF.md`、`superpowers/`）；
   各方案文档文首有「现状摘要」；完成归档拆成 `docs/history/2026-07.md` ~ `2026-12.md`。标签现为系统窗口标签（`NATIVE-TABS-PLAN.md`），不再是自建标签栏。
 - 构建 / 结构 / 红线 / 文档地图见 `AGENTS.md`。两端（Mac / 安卓两模式）+ 服务器与它自带的网页的跨端契约 = `PROTOCOL.md`

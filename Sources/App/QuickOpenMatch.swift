@@ -1,9 +1,16 @@
 import Foundation
 
-/// ⌘P 快速打开的匹配（`QUICK-OPEN-PLAN.md §6`，2026-11-28 用户要的「支持一些模糊搜索」+ 搜单道题 / 目录）。
-/// **只依赖 Foundation**——`spike/quick-open-match-test.swift` 直接编它。
+/// ⌘P 快速打开的匹配与分组（`QUICK-OPEN-PLAN.md §6`、`§8`）。**只依赖 Foundation**——`spike/quick-open-match-test.swift` 直接编它。
 ///
-/// 规则：
+/// 2026-12-02 照 Spotlight 重做（用户：「现在匹配的太乱了，我想搜索书名，结果只有 toc」「参考 spotlight 的方案」）：
+/// - 结果**按类别分组**：最佳匹配 / PDF / Markdown 笔记 / 画板 / 习题 / 目录 / 正文，每组先列几条，组头「显示更多」展开；
+/// - 搜索范围（输入框右边四枚按钮，⌘1–⌘4）：文件 / 正文 / 目录 / 习题；
+/// - 输入里认 Spotlight 的写法：`kind:pdf`（中文 `种类:` / `类型:` 也行）只看一种格式，`name:…`（`名称:`）只比名字；
+/// - 条目**只靠自己的字命中**：目录项、单道题、章节那一级习题第二行里的书名 / 章节只用来缩小范围
+///   （「核心考案 唯物论」= 核心考案里叫「…唯物论」的目录项），单打书名不会把整本书的目录都列出来；
+/// - 比较前去掉标点和空白（「张宇高数18讲强化」中「27张宇《高数18讲》强化」）；两个数字之间的空白留一个，免得「7  3 的倍数」粘成「73」。
+///
+/// 一段输入怎么算中（同 2026-11-28 那版）：
 /// - 输入按空白拆成几段，**每段都要中**（顺序不限）：「1000题 基础2.7」= 「1000题」中 且「基础2.7」中。
 /// - 一段先整段找；找不到再在「字 ↔ 数字」交界处拆开、每块都要中（「基础2.7」→「基础」「2.7」，「例2.7」→「例」「2.7」）。
 /// - 以数字开头 / 结尾的块认**数字边界**：「2.7」不中「12.7」「2.71」，「100」不中「1000」。
@@ -12,96 +19,304 @@ import Foundation
 /// - 不分大小写 / 变音符号 / 全半角。
 enum QuickOpenMatch {
 
-    /// 一条已经规整好的可搜内容（每次弹出时算一遍，打字时只比字符串）。
-    struct Fields {
-        /// 主名字（分最高，可前缀、可模糊）。
-        var name: String
-        /// 第二行（类别 + 在哪）。
-        var detail: String
-        /// 只认「含」的长内容：题干、章节路径、别名（分最低，不做模糊）。
-        var keys: [String]
-        /// 名字的拼音（全拼、首字母）；名字里没有汉字 = nil。
-        var pinyin: (full: String, initials: String)?
-        /// 名字允许模糊命中（单道题关掉：数量多、名字里带题干，模糊会把一大片都捞出来）。
-        var fuzzy: Bool
+    // MARK: - 类别 / 范围 / 分组
 
-        init(name: String, detail: String, keys: [String] = [], pinyin: Bool = false, fuzzy: Bool = true) {
-            self.name = QuickOpenMatch.fold(name)
-            self.detail = QuickOpenMatch.fold(detail)
-            self.keys = keys.map(QuickOpenMatch.fold).filter { !$0.isEmpty }
-            self.pinyin = pinyin ? QuickOpenMatch.pinyin(of: name) : nil
-            self.fuzzy = fuzzy
+    /// 条目是什么。
+    enum Kind: Int, CaseIterable, Sendable {
+        case pdf, markdown, board, exerciseGroup, exercise, toc, content
+    }
+
+    /// 搜索范围（输入框右边四枚按钮，⌘1–⌘4，同 Spotlight 的模式）。没选 = 全部。
+    enum Mode: Int, CaseIterable, Sendable {
+        case files, content, toc, exercises
+
+        /// 这个范围里列哪几类条目（正文命中另走搜索索引，见 `contentKinds`）。
+        var kinds: Set<Kind> {
+            switch self {
+            case .files: return [.pdf, .markdown, .board]
+            case .content: return []
+            case .toc: return [.toc]
+            case .exercises: return [.exerciseGroup, .exercise]
+            }
         }
     }
 
+    /// 结果分组，按这个先后显示。
+    enum Section: Int, CaseIterable, Comparable, Sendable {
+        case top, recent, pdf, markdown, board, exercises, toc, content
+
+        static func < (a: Section, b: Section) -> Bool { a.rawValue < b.rawValue }
+
+        static func of(_ k: Kind) -> Section {
+            switch k {
+            case .pdf: return .pdf
+            case .markdown: return .markdown
+            case .board: return .board
+            case .exerciseGroup, .exercise: return .exercises
+            case .toc: return .toc
+            case .content: return .content
+            }
+        }
+    }
+
+    /// 一组结果：`items` 是条目下标（已截到该组要列的条数），`total` 是这一组一共中了几条。
+    struct Group: Equatable {
+        var section: Section
+        var items: [Int]
+        var total: Int
+    }
+
+    // MARK: - 可搜内容
+
+    /// 一条已经规整好的可搜内容（每次弹出时算一遍，打字时只比字符串）。
+    struct Fields {
+        var kind: Kind
+        /// 名字（分最高，可前缀、可模糊、认拼音）。
+        var name: String
+        /// 所在位置：书名、章节路径、上级目录、笔记所在文件夹、PDF 分组。**只用来缩小范围**（见 `needsOwnHit`）；不含页码。
+        var context: String
+        /// 只认「含」的长内容：题干、标签（算条目自己的字）。
+        var keys: [String]
+        /// 别的写法：题号（带小节）、题号别名「2.7」（算条目自己的字；拆开的数字块只认这里和名字，不认题干里碰巧有的数字）。
+        var aliases: [String]
+        /// 名字的拼音（全拼、首字母）；名字里没有汉字 = nil。
+        var pinyin: (full: String, initials: String)?
+        /// 名字允许模糊命中（只给文件和习题组：目录项、单道题数量大，模糊会把一大片都捞出来）。
+        var fuzzy: Bool
+        /// 至少有一段要中在自己的字上（名字 / 拼音 / 长内容），光靠 `context` 中不算：目录项、单道题、章节那一级习题。
+        var needsOwnHit: Bool
+
+        init(kind: Kind, name: String, context: String = "", keys: [String] = [], aliases: [String] = [],
+             pinyin: Bool = false, fuzzy: Bool = true, needsOwnHit: Bool = false) {
+            self.kind = kind
+            self.name = QuickOpenMatch.normalize(name)
+            self.context = QuickOpenMatch.normalize(context)
+            self.keys = keys.map(QuickOpenMatch.normalize).filter { !$0.isEmpty }
+            self.aliases = aliases.map(QuickOpenMatch.normalize).filter { !$0.isEmpty }
+            self.pinyin = pinyin ? QuickOpenMatch.pinyin(of: name) : nil
+            self.fuzzy = fuzzy
+            self.needsOwnHit = needsOwnHit
+        }
+    }
+
+    // MARK: - 输入
+
     /// 输入里的一段（按空白拆开后的）。
-    struct Piece {
+    struct Piece: Equatable {
         var whole: String
         /// 在「字 ↔ 数字」交界处拆开的块；只有一块时与 `whole` 相同。
         var parts: [String]
     }
 
-    static func pieces(_ query: String) -> [Piece] {
-        fold(query).split(whereSeparator: { $0.isWhitespace }).map { s in
-            let w = String(s)
-            return Piece(whole: w, parts: split(w))
+    /// 解析好的输入。
+    struct Query: Equatable {
+        var pieces: [Piece]
+        /// `kind:` 限定的类别（空 = 不限）。`kind:pdf` 也把正文命中限在 PDF 里（同 Spotlight：名字或内容里有都算）。
+        var kinds: Set<Kind>
+        /// 写了 `name:` = 只比名字（不比章节 / 题干，也不搜正文）。
+        var nameOnly: Bool
+        /// 去掉 `kind:` / `name:` 之后剩下的字（原样，给正文搜索）。
+        var text: String
+
+        var isEmpty: Bool { pieces.isEmpty }
+    }
+
+    /// `kind:` 后面认的写法（规整后比）。
+    static let kindWords: [String: Set<Kind>] = {
+        var m: [String: Set<Kind>] = [:]
+        for w in ["pdf"] { m[w] = [.pdf] }
+        for w in ["md", "markdown", "note", "notes", "笔记", "markdown笔记"] { m[w] = [.markdown] }
+        for w in ["board", "boards", "画板", "画板笔记"] { m[w] = [.board] }
+        for w in ["exercise", "exercises", "题", "习题", "题目"] { m[w] = [.exerciseGroup, .exercise] }
+        for w in ["toc", "contents", "目录"] { m[w] = [.toc] }
+        for w in ["text", "content", "正文", "内容"] { m[w] = [.content] }
+        return m
+    }()
+    private static let kindKeys: Set<String> = ["kind", "type", "种类", "类型", "格式"]
+    private static let nameKeys: Set<String> = ["name", "名称", "名字", "文件名"]
+
+    static func parse(_ raw: String) -> Query {
+        var kinds = Set<Kind>(), nameOnly = false, words: [String] = []
+        for w in raw.split(whereSeparator: { $0.isWhitespace }).map(String.init) {
+            if let colon = w.firstIndex(where: { $0 == ":" || $0 == "：" }) {
+                let key = fold(String(w[..<colon]))
+                let value = String(w[w.index(after: colon)...])
+                if kindKeys.contains(key) {
+                    // 还没打完（「kind:」「kind:p」）就先当没写，不筛
+                    if let ks = kindWords[normalize(value)] { kinds.formUnion(ks) }
+                    continue
+                }
+                if nameKeys.contains(key) {
+                    nameOnly = true
+                    if !value.isEmpty { words.append(value) }
+                    continue
+                }
+            }
+            words.append(w)
+        }
+        let text = words.joined(separator: " ")
+        return Query(pieces: pieces(text), kinds: kinds, nameOnly: nameOnly, text: text)
+    }
+
+    static func pieces(_ text: String) -> [Piece] {
+        text.split(whereSeparator: { $0.isWhitespace }).compactMap { s in
+            let w = normalize(String(s))
+            return w.isEmpty ? nil : Piece(whole: w, parts: split(w))
         }
     }
 
-    /// 按输入排序：每段都中才留下，分高的在前，同分保持原顺序；空输入 = 原顺序里 `browse` 为真的那些。
-    static func rank<T>(_ items: [T], fields: [Fields], query: String, limit: Int,
-                        browse: (T) -> Bool = { _ in true }) -> [T] {
-        let ps = pieces(query)
-        guard !ps.isEmpty else { return Array(items.lazy.filter(browse).prefix(limit)) }
-        var scored: [(Int, Int)] = []
-        for i in items.indices {
-            if let s = score(fields[i], ps) { scored.append((s, i)) }
+    /// 这次列哪几类条目：nil = 不限。正文命中不在这里（`contentKinds`）。
+    static func itemKinds(_ q: Query, mode: Mode?) -> Set<Kind>? {
+        if mode == .content { return [] }
+        let filter = q.kinds.subtracting([.content])
+        let onlyContent = !q.kinds.isEmpty && filter.isEmpty      // 只写了 kind:正文
+        if onlyContent { return [] }
+        switch (mode?.kinds, filter.isEmpty ? nil : filter) {
+        case let (m?, f?): return m.intersection(f)
+        case let (m?, nil): return m
+        case let (nil, f?): return f
+        case (nil, nil): return nil
         }
-        scored.sort { $0.0 != $1.0 ? $0.0 > $1.0 : $0.1 < $1.1 }
-        return scored.prefix(limit).map { items[$0.1] }
     }
 
-    /// 整条的分：每段的分相加；有一段不中 = nil。
-    static func score(_ f: Fields, _ ps: [Piece]) -> Int? {
-        var total = 0
-        for p in ps {
-            guard let s = pieceScore(f, p) else { return nil }
-            total += s
+    /// 这次要不要搜正文、搜索引里的哪几类（`pdf` / `annotation` / `markdown`）；nil = 不搜。
+    /// 全部（没选范围）= 都搜；正文范围 = 都搜，写了 `kind:pdf` / `kind:笔记` 就只搜那一种；
+    /// 没选范围但写了 `kind:pdf` / `kind:笔记` = 那种文件的名字 + 正文；文件 / 目录 / 习题范围、写了 `name:` = 不搜。
+    static func contentKinds(_ q: Query, mode: Mode?) -> Set<String>? {
+        guard !q.nameOnly, !q.isEmpty else { return nil }
+        func map(_ ks: Set<Kind>) -> Set<String> {
+            var out = Set<String>()
+            if ks.contains(.pdf) { out.formUnion(["pdf", "annotation"]) }
+            if ks.contains(.markdown) { out.insert("markdown") }
+            return out
         }
+        let all: Set<String> = ["pdf", "annotation", "markdown"]
+        let formats = q.kinds.intersection([.pdf, .markdown])
+        switch mode {
+        case .content?:
+            return formats.isEmpty ? all : map(formats)
+        case nil:
+            if q.kinds.isEmpty || q.kinds.contains(.content) { return formats.isEmpty ? all : map(formats) }
+            return formats.isEmpty ? nil : map(formats)
+        default:
+            return nil
+        }
+    }
+
+    // MARK: - 打分
+
+    /// 一处命中：分，和是不是中在条目自己的字上（不是 `context`）。
+    struct Hit { var score: Int; var own: Bool }
+
+    /// 整条的分：每段的分相加；有一段不中 = nil；要求自己的字中却只中了 `context` = nil。
+    static func score(_ f: Fields, _ q: Query) -> Int? {
+        var total = 0, own = false
+        for p in q.pieces {
+            guard let h = pieceHit(f, p, nameOnly: q.nameOnly) else { return nil }
+            total += h.score
+            own = own || h.own
+        }
+        if f.needsOwnHit && !own { return nil }
         return total
     }
 
-    static func pieceScore(_ f: Fields, _ p: Piece) -> Int? {
-        if let s = tokenScore(f, p.whole) { return s }
+    static func pieceHit(_ f: Fields, _ p: Piece, nameOnly: Bool) -> Hit? {
+        if let h = tokenHit(f, p.whole, nameOnly: nameOnly, part: false) { return h }
         if p.parts.count > 1 {
-            var sum = 0
+            var sum = 0, own = false, ok = true
             for t in p.parts {
-                guard let s = tokenScore(f, t) else { sum = -1; break }
-                sum += s
+                guard let h = tokenHit(f, t, nameOnly: nameOnly, part: true) else { ok = false; break }
+                sum += h.score
+                own = own || h.own
             }
-            if sum >= 0 { return sum / p.parts.count - 5 }
+            if ok { return Hit(score: sum / p.parts.count - 5, own: own) }
         }
         // 模糊：名字里按顺序出现各字（含数字的段不做）
         guard f.fuzzy, !p.whole.contains(where: \.isNumber) else { return nil }
-        if let gaps = subsequenceGaps(p.whole, in: f.name) { return max(4, 30 - gaps) }
+        if let gaps = subsequenceGaps(p.whole, in: f.name) { return Hit(score: max(4, 30 - gaps), own: true) }
         return nil
     }
 
-    /// 一块（不再拆）的分：名字开头 100 > 名字含 80~ > 拼音 55~70 > 第二行含 50 > 长内容含 40。
-    static func tokenScore(_ f: Fields, _ t: String) -> Int? {
-        if let pos = find(t, in: f.name) { return pos == 0 ? 100 : 80 - min(pos, 20) }
+    /// 一块（不再拆）的分：名字开头 100 > 名字含 80~60 > 拼音 70~55 > 别的写法 45 > 长内容含 40 > 所在位置含 30（不算自己的字）。
+    /// `part` = 这是一段拆开后的一块：数字块不认长内容（「概率9讲」的「9」碰上题干里的 5/9 不算）。
+    static func tokenHit(_ f: Fields, _ t: String, nameOnly: Bool, part: Bool = false) -> Hit? {
+        if let pos = find(t, in: f.name) { return Hit(score: pos == 0 ? 100 : 80 - min(pos, 20), own: true) }
         if let py = f.pinyin, t.allSatisfy({ $0.isASCII && $0.isLetter }) {
-            if py.initials.hasPrefix(t) { return 70 }
-            if py.full.hasPrefix(t) { return 65 }
-            if t.count >= 2, py.initials.contains(t) { return 60 }
-            if t.count >= 2, py.full.contains(t) { return 55 }
+            if py.initials.hasPrefix(t) { return Hit(score: 70, own: true) }
+            if py.full.hasPrefix(t) { return Hit(score: 65, own: true) }
+            if t.count >= 2, py.initials.contains(t) { return Hit(score: 60, own: true) }
+            if t.count >= 2, py.full.contains(t) { return Hit(score: 55, own: true) }
         }
-        if find(t, in: f.detail) != nil { return 50 }
-        for k in f.keys where find(t, in: k) != nil { return 40 }
+        if nameOnly { return nil }
+        for a in f.aliases where find(t, in: a) != nil { return Hit(score: 45, own: true) }
+        if !(part && t.contains(where: \.isNumber)) {
+            for k in f.keys where find(t, in: k) != nil { return Hit(score: 40, own: true) }
+        }
+        if find(t, in: f.context) != nil { return Hit(score: 30, own: false) }
         return nil
+    }
+
+    // MARK: - 分组
+
+    /// 有输入时的分组结果（正文命中不在这里，由调用方接在最后）。
+    /// - 每组按分排、同分保持原顺序；`limit(组)` = 这一组列几条（展开了的组给大数）。
+    /// - `topHit`：全部结果里分最高、且是名字级命中（≥ 60）的那一条单独放最前（同分按 PDF → 笔记 → 画板 → 习题 → 目录），
+    ///   它那一组里不再重复；一共不到两条时不单列。
+    static func groups(_ fields: [Fields], query q: Query, mode: Mode?, topHit: Bool,
+                       limit: (Section) -> Int) -> [Group] {
+        guard !q.isEmpty else { return [] }
+        let kinds = itemKinds(q, mode: mode)
+        if kinds?.isEmpty == true { return [] }
+        var bySection: [Section: [(score: Int, index: Int)]] = [:]
+        var count = 0
+        for i in fields.indices {
+            let f = fields[i]
+            guard f.kind != .content, kinds?.contains(f.kind) ?? true, let s = score(f, q) else { continue }
+            bySection[Section.of(f.kind), default: []].append((s, i))
+            count += 1
+        }
+        for k in bySection.keys {
+            bySection[k]!.sort { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }
+        }
+        var out: [Group] = []
+        if topHit, count >= 2 {
+            let best = bySection.compactMap { sec, list in list.first.map { (sec, $0) } }
+                .min { a, b in a.1.score != b.1.score ? a.1.score > b.1.score : a.0 < b.0 }
+            if let (sec, hit) = best, hit.score >= 60 {
+                out.append(Group(section: .top, items: [hit.index], total: 1))
+                bySection[sec]!.removeFirst()
+            }
+        }
+        for sec in Section.allCases {
+            guard let list = bySection[sec], !list.isEmpty else { continue }
+            out.append(Group(section: sec, items: list.prefix(limit(sec)).map(\.index), total: list.count))
+        }
+        return out
     }
 
     // MARK: - 字符串工具
+
+    /// 规整：不分大小写 / 变音符号 / 全半角，去掉标点、符号和空白；数字中间的「.」留着（「2.7」），
+    /// 被去掉的一段两边都是数字时留一个空格（「7  3」→「7 3」，不粘成「73」）。
+    static func normalize(_ s: String) -> String {
+        let cs = Array(fold(s))
+        var out = ""
+        out.reserveCapacity(cs.count)
+        var dropped = false
+        for i in cs.indices {
+            let c = cs[i]
+            let keep = c.isLetter || c.isNumber
+                || (c == "." && i > 0 && i + 1 < cs.count && cs[i - 1].isNumber && cs[i + 1].isNumber)
+            if keep {
+                if dropped, c.isNumber, let last = out.last, last.isNumber { out.append(" ") }
+                out.append(c)
+                dropped = false
+            } else {
+                dropped = true
+            }
+        }
+        return out
+    }
 
     /// `t` 在 `s` 里第一次（满足数字边界的）出现的位置（按字算）；没有 = nil。
     /// 数字边界：`t` 以数字开头 → 前一个字不是数字、也不是紧跟在数字后的「.」；以数字结尾 → 后一个字不是数字、也不是「.数字」。
@@ -146,7 +361,7 @@ enum QuickOpenMatch {
             curNum = n
         }
         if !cur.isEmpty { out.append(cur) }
-        return out
+        return out.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
     /// `q` 的字是不是按顺序都出现在 `s` 里；是就返回中间跳过了几个字（越少越像）。
@@ -174,7 +389,7 @@ enum QuickOpenMatch {
     nonisolated(unsafe) private static var syllables: [Character: String] = [:]
     private static let lock = NSLock()
 
-    /// 名字的拼音：汉字换成不带声调的全拼，别的字照抄（已规整）。没有汉字 = nil。
+    /// 名字的拼音：汉字换成不带声调的全拼，字母数字照抄（已规整），标点空白去掉。没有汉字 = nil。
     static func pinyin(of name: String) -> (full: String, initials: String)? {
         guard name.unicodeScalars.contains(where: isHan) else { return nil }
         var full = "", initials = ""
@@ -190,7 +405,7 @@ enum QuickOpenMatch {
                 }
                 full += py
                 if let f = py.first { initials.append(f) }
-            } else if !ch.isWhitespace {
+            } else if ch.isLetter || ch.isNumber {
                 let f = fold(String(ch))
                 full += f
                 initials += f

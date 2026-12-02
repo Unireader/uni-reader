@@ -1208,6 +1208,23 @@
 "Quick Open…" = "快速打开…";
 "Search PDFs, notes, boards, exercises and contents" = "搜索 PDF、笔记、画板、习题和目录";
 "No Results" = "没有找到";
+"Search files, text, contents and exercises" = "搜索文件、正文、目录和习题";
+"Search file names" = "搜索文件名";
+"Search the text of PDFs, notes and annotations" = "搜索 PDF、笔记和批注的正文";
+"Search contents" = "搜索目录";
+"Search exercises" = "搜索习题";
+"File Names (⌘1)" = "文件名（⌘1）";
+"Text (⌘2)" = "正文（⌘2）";
+"Contents (⌘3)" = "目录（⌘3）";
+"Exercises (⌘4)" = "习题（⌘4）";
+"Top Hit" = "最佳匹配";
+"Recently Opened" = "最近打开";
+"In Text" = "正文";
+"%@ · index still building" = "%@ · 索引还在建";
+"Show More (%d)" = "显示更多（共 %d 条）";
+"Type words to find in PDFs, notes and annotations" = "输入要在 PDF、笔记和批注正文里找的字";
+"Open a PDF to browse its contents here, or type to search all contents" = "打开一本 PDF 可以在这里看它的目录；输入文字搜所有书的目录";
+"Tip: kind:pdf, kind:note or kind:board shows one format only; name:… matches names only" = "小技巧：写 kind:pdf、kind:笔记、kind:画板 只看一种格式；写 name:… 只比名字";
 "Markdown Note" = "Markdown 笔记";
 
 /* 侧栏 PDF 右键「重命名…」（2026-11-02） */
