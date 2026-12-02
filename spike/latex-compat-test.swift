@@ -63,13 +63,39 @@ let cases: [(String, String)] = [
      #"\left\{\begin{aligned} a &= b \\ c &= d \end{aligned}\right."#),           // 两列本来就能渲染：不动
     (#"\begin{aligned} &0, && n=0 \end{aligned}"#, #"\begin{aligned} &0, && n=0 \end{aligned}"#),   // 外面没有 \left\{：不动
     ("x + y", "x + y"),
+    // 2026-12-02 普查 301 工作区笔记：叠字 / 一列 cases / align / \space
+    (#"a \xlongequal{u=1} b"#, #"a \!\;\left.\displaystyle\unireaderstackequals^{u=1}\right.\!\!\!\>\unireaderpad  b"#),
+    (#"\xlongequal[x]{y}"#, #"\!\;\left.\displaystyle\unireaderstackequals^{y}_{x}\right.\!\!\!\>\unireaderpad "#),
+    (#"\xrightarrow{\dfrac{1}{2}}"#, #"\!\;\left.\displaystyle\unireaderstacklongrightarrow^{\frac{1}{2}}\right.\!\!\!\>\unireaderpad "#),   // 字里面照样换写法
+    (#"\xleftarrow{}"#, #"\!\;\left.\displaystyle\unireaderstacklongleftarrow\right.\!\!\!\>\unireaderpad "#),                                  // 没有字：只剩符号
+    (#"f\overset{L}{=}g"#, #"f\!\;\left.\displaystyle\unireaderstackequals^{L}\right.\!\!\!\>\unireaderpad g"#),
+    (#"\stackrel{\text{def}}{\to}\underset{n}{\sim}"#, #"\!\;\left.\displaystyle\unireaderstackrightarrow^{\text{def}}\right.\!\!\!\>\unireaderpad \!\;\left.\displaystyle\unireaderstacksim_{n}\right.\!\!\!\>\unireaderpad "#),
+    (#"\overset{\circ}{U} + \overset{a}{bc}"#, #"\overset{\circ}{U} + \overset{a}{bc}"#),   // 底下不是关系符：不动
+    (#"\begin{cases} x = 1 \\ y = 2 \end{cases}"#, #"\left\{\,\begin{aligned}& x = 1 \\ & y = 2 \end{aligned}\right."#),
+    (#"\begin{cases} x \\[4pt] y \\ \end{cases}"#, #"\left\{\,\begin{aligned}& x \\[4pt] & y \\ \end{aligned}\right."#),   // 行距照抄，末尾多余换行不补
+    (#"\begin{cases} 1, & x>0 \\ 0, & x \le 0 \end{cases}"#, #"\begin{cases} 1, & x>0 \\ 0, & x \le 0 \end{cases}"#),   // 两列：不动
+    (#"\begin{align} a &= b \\ c &= d \end{align}"#, #"\begin{aligned} a &= b \\ c &= d \end{aligned}"#),
+    (#"\begin{align*} a &= b \end{align*}"#, #"\begin{aligned} a &= b \end{aligned}"#),
+    (#"\arctan\space x"#, #"\arctan\  x"#),
+    (#"a\:b"#, #"a\>b"#),
 ]
 for (input, want) in cases {
     let got = LatexCompat.rewrite(input)
     check("rewrite \(input)", got == want, "→ \(got)  期望 \(want)")
 }
 
-// ② 换之前渲染失败、换之后能渲染
+// ② 换之前渲染失败、换之后能渲染。`looks`（2026-12-02 普查 301 工作区笔记里的原文）另外出样张（见 ④）
+let looks = [
+    #"\displaystyle\int \tan x\,dx = \int \frac{\sin x}{\cos x}\,dx = -\int \frac{(\cos x)'\,dx}{\cos x}\ \xlongequal{u=\cos x}\ -\int\frac{du}{u} = -\ln|u|+C = -\ln|\cos x|+C"#,
+    #"\displaystyle\int \frac{1}{x^2+a^2}\,dx = \frac{1}{a}\int \frac{1}{1+\left(\frac{x}{a}\right)^2}\left(\frac{x}{a}\right)'dx\ \xlongequal{\frac{x}{a}=u}\ \frac{1}{a}\int \frac{du}{1+u^2} = \frac{1}{a}\arctan\frac{x}{a}+C"#,
+    #"\Gamma(\alpha) = \int_{0}^{+\infty} x^{\alpha - 1} e^{-x}\,\mathrm{d}x \xlongequal{x = t^{2}} 2\int_{0}^{+\infty} t^{2\alpha - 1} e^{-t^{2}}\,\mathrm{d}t \quad (\alpha > 0)."#,
+    #"\displaystyle\lim_{x\to0}\frac{e^x-1-x}{x^2}\overset{L}{=}\lim_{x\to0}\frac{e^x-1}{2x}=\frac12"#,
+    #"\begin{vmatrix} 1 & a & a^2 \\ 1 & b & b^2 \\ 1 & c & c^2 \end{vmatrix} \xrightarrow{\ \text{转置}\ } \begin{vmatrix} 1 & 1 & 1 \\ a & b & c \\ a^2 & b^2 & c^2 \end{vmatrix}"#,
+    #"\displaystyle \begin{cases} x = \dfrac{3at}{1 + t^3} \\[4pt] y = \dfrac{3at^2}{1 + t^3} \end{cases}\ (a > 0)"#,
+    #"\Gamma:\begin{cases} F=0\\ G=0 \end{cases} \xrightarrow{\text{消 } z} \varphi(x,y)=0 \implies \begin{cases} \varphi(x,y)=0\\ z=0 \end{cases}"#,
+    #"\displaystyle\begin{align} \sqrt[n]{a^m} &= \sqrt[kn]{a^{km}}\\ \sqrt[n]{ab} &= \sqrt[n]{a} \cdot \sqrt[n]{b} \end{align}"#,
+    #"y = \arctan\space x,\quad A \nRightarrow B,\quad a \xleftarrow[n]{k} b"#,
+]
 let bridge = SwiftMathBridge()
 let theme = MarkdownEditorTheme.default
 let samples = [
@@ -81,7 +107,8 @@ let samples = [
     #"a\not= b"#, #"x\not\in A"#, #"a\implies b"#, #"\boldsymbol{\alpha}"#, #"\mathscr{F}"#,
     #"\varnothing"#, #"x \tag{1}"#,
     #"\displaystyle f(x)=\left\lbrace \begin{aligned} &\dfrac{1}{x}, &&x\neq 0 \\[4pt] &0, &&x=0 \\ \end{aligned} \right."#,
-]
+] + looks
+
 for f in samples {
     let before = bridge.render(latex: f, fontSize: 18, theme: theme)
     let after = bridge.render(latex: LatexCompat.rewrite(f), fontSize: 18, theme: theme)
@@ -103,6 +130,13 @@ for f in alreadyFine {
 
 // ④ 补上的符号（`LatexCompat.extraSymbols`，上面 ① 调 `rewrite` 时已登记）：`rewrite` 不改字，登记之后整条能渲染
 let symbolSamples = [becauseFormula, #"\therefore\ a=b"#, #"\because a>0,\ \therefore \sqrt{a^2}=a"#]
+for (n, f) in looks.enumerated() {   // 样张：叠字、一列 cases、align
+    if let dir = ProcessInfo.processInfo.environment["LATEX_SAMPLE_DIR"],
+       let img = bridge.render(latex: LatexCompat.rewrite(f), fontSize: 18, theme: theme)?.image,
+       let tiff = img.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("look-\(n).png"))
+    }
+}
 for f in symbolSamples {
     check("rewrite keeps: \(f)", LatexCompat.rewrite(f) == f)
     let r = bridge.render(latex: LatexCompat.rewrite(f), fontSize: 18, theme: theme)

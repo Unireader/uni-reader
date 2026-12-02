@@ -30,9 +30,11 @@ enum LatexCheck {
         + unsupportedEnvironments.filter { formula.contains("\\begin{\($0)}") }.map { "\\begin{\($0)}" }
     }
 
-    static let unsupportedCommands = ["boxed", "overset", "underset", "stackrel", "xrightarrow", "xleftarrow",
-                                      "overbrace", "underbrace", "mathop", "limits"]
-    static let unsupportedEnvironments = ["array", "align", "align*", "gather", "gather*", "split"]
+    /// `\overset` / `\underset` / `\stackrel` 底下是单个关系符时能排（`LatexCompat.stacked`），别的照旧不认，所以还在名单里
+    /// （名单只用在已经排不出来的公式上，点名其中出现的）。
+    static let unsupportedCommands = ["boxed", "overset", "underset", "stackrel", "overrightarrow", "overleftarrow",
+                                      "overbrace", "underbrace", "substack", "mathring", "mathop", "limits"]
+    static let unsupportedEnvironments = ["array"]
 
     private static func renders(_ latex: String) -> Bool {
         if good.contains(latex) { return true }
@@ -90,8 +92,8 @@ enum LatexCheck {
             + shown.joined(separator: "\n")
         if bad.count > shown.count { s += "\n… and \(bad.count - shown.count) more" }
         s += "\nThe text was saved as written. Rewrite these formulas now with supported commands (see the math rules: "
-            + "no \\boxed, \\overset, \\underset, \\stackrel, \\xrightarrow, \\overbrace, \\underbrace, \\mathop, \\limits, "
-            + "or array / align / gather / split environments; check that braces match), "
+            + "no \\boxed, \\overrightarrow, \\overbrace, \\underbrace, \\substack, \\mathring, \\mathop, \\limits or the array environment; "
+            + "\\overset / \\underset / \\stackrel only over a single relation symbol such as = or \\to; check that braces match), "
             + "using the same tool that wrote them."
         return s
     }

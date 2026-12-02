@@ -123,11 +123,25 @@
   （`\big` 一组、`\dfrac`、`\dots`、`\leqslant`、`\lvert`、`\operatorname`、`\iint`、`\pmod`、`\not=`、`\implies`、
   `\boldsymbol`、`\mathscr`、`\varnothing`、`\tag`；测试 `spike/latex-compat-test.swift`）。只能近似的
   （`cases` / `array` / `align` / `gather` / `split` 环境、`\boxed`、`\overset`、`\underset`、`\stackrel`、`\xrightarrow`、
-  `\overbrace`、`\underbrace`、`\mathop`、`\limits`）用户定**不做**，改为写进给 Agent 的
+  `\overbrace`、`\underbrace`、`\mathop`、`\limits`）用户定**不做**（2026-12-02 起有变化，见下面「叠字」一段），改为写进给 Agent 的
   规则（`MCPTools.mathWriting`）让它别用；2026-11-17 起 MCP 写入类工具成功后再实测一遍（`LatexCheck`，`MCPCatalog.afterWrite`）：
   这次传进来的文字里排不出来的公式列在结果后面（结构化结果的 `message` 里也有），让 Agent 当场改；只提示不拦。
   🔴 试排走 `NoteLatexRenderer.shared`，别另开 `SwiftMathBridge` 再 `clearCache()`——几个桥共用一个磁盘缓存目录，一清全没。
   `\because` `\therefore` 原先也在这份名单里，2026-12-02 起支持：SwiftMath 只是符号表缺这两个、字体里有字形，`LatexCompat.extraSymbols` 用 `MTMathAtomFactory.add(latexSymbol:)` 登记成关系符（同 amssymb），显示与 LaTeX 一致。SwiftMath 缺符号、字体有字形的，照此补（公式里直接写 Unicode 字符不行，SwiftMath 解析时丢掉非 ASCII）。
+  2026-12-02 用户普查 301 工作区笔记（`spike/latex-survey.swift <目录>`：逐条走显示时同一条路，列出排不出来的和 SwiftMath 报的原因；
+  2921 条公式里 56 条排不出来 → 22 条）后又加了：**叠字**（`LatexCompat.stacked`）——`\xlongequal[下]{上}` / `\xrightarrow` / `\xleftarrow`
+  用户同意近似（字叠在普通长度的符号上，符号不拉长）；`\overset` / `\underset` / `\stackrel` 底下是单个关系符时与 LaTeX 一致，底下是别的照旧不认。
+  做法：给每个底座符号登记「带上下限的大运算符」，裹 `\left. … \right.` 在里面切 `\displaystyle`（只有 display 样式才把上下限排在正上方，
+  这一层单独排版、样式不外漏），右边跟一个看不见的关系符让后面的减号判成负号，间距用 `\!\;` / `\!\!\!\>` 凑成关系符的 5mu。
+  🔴 三个坑：① 登记的原子的字不能和已有的重复（`add(latexSymbol:)` 顺带登记反查表，SwiftMath 每次排版都转回源码，大运算符那一支强制转换，
+  撞了会崩溃）——底座的字后面带零宽空格；② 看不见的关系符的字**不能**是零宽空格（与下一个原子的间距作为字距挂在它上面，CoreText 不认，
+  间距丢了），用空串；③ 登记的原子改了而换完的源码不变时要换登记名，否则磁盘缓存（`~/Library/Caches/MarkdownEngineLatex`，App 与 spike 共用，
+  按换完的源码当键）读到旧图。SwiftMath 的中等间距是 `\>`、不认 `\:`（`\:` 已换成 `\>`）。
+  另：一列的 `cases`（SwiftMath 只认正好两列）→ `\left\{\,\begin{aligned} &… \\ &… \end{aligned}\right.`（`singleColumnCases`；不补空的第二列：
+  表格最后一列后面也加列间距，右边多 1em）；`align` / `align*` → `aligned`，`gather*` → `gather`；`\space` → `\ `；
+  补符号 `\nRightarrow` 等否定箭头、`\nmid`、`\nparallel`、`\nexists`。重音补不了（转回源码按重音表强制解包），所以 `\mathring` 没做。
+  还剩、App 这一层做不了的：`\boxed`、`\overrightarrow`（`\vec` 只是中间一个小箭头）、`\underbrace`、`\substack`（换 `matrix` 字号和位置都不对）、
+  `\mathring`——要做只能改引擎。安卓 JLaTeXMath 不认 `\xlongequal`（认 `\overset`、`\xrightarrow`），所以给 Agent 的规则让它写 `\overset{…}{=}`。
   以后要支持哪个命令：能一一对应的进 `LatexCompat`，同时从 `mathWriting` 和 `LatexCheck.unsupportedCommands` 里删掉；测试 `spike/latex-check-test.swift`；分段函数让它写 `\left\{\begin{aligned}…\end{aligned}\right.`（实测能渲染）。
   🔴 **SwiftMath 的 `aligned` 只认两列**（2026-10-27 用户报习题题干）：Agent 照上面那句写分段函数，又按 LaTeX 惯用法用 `&&`
   把条件对成第二列（`&0, && n=0`，一行四格），整条失败。SwiftMath **认两列的 `cases`**（2026-09-16 的「`cases` 不认」用的是

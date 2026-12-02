@@ -40,7 +40,8 @@ MainActor.assumeIsolated {
 
     // ② 能不能排
     let bad = LatexCheck.unrenderable(in: doc)
-    check("用户报的那条判为排不出来", bad == [#"[A \mid E] \xrightarrow{\text{初等行变换}} [E \mid A^{-1}]"#], "\(bad)")
+    // 2026-11-17 用户报的这条当时排不出来；2026-12-02 起 `\xrightarrow` 能排（`LatexCompat.stacked`）
+    check("\\xrightarrow 能排了", bad.isEmpty, "\(bad)")
     check("改成建议写法就能排", LatexCheck.unrenderable(in: #"$[A \mid E] \longrightarrow [E \mid A^{-1}]$（初等行变换）"#).isEmpty)
     check("LatexCompat 能换的不报（\\dfrac、\\big、\\implies）", LatexCheck.unrenderable(in: #"$\dfrac{1}{2} \big[ x \big] \implies y$"#).isEmpty)
     check("中文 \\text 不报", LatexCheck.unrenderable(in: #"$x \text{且} y$"#).isEmpty)
@@ -49,8 +50,8 @@ MainActor.assumeIsolated {
     check("括号不配对报", LatexCheck.unrenderable(in: #"$\frac{a}{b$"#).count == 1)
 
     // ③ 提示
-    let n = LatexCheck.notice(for: [doc]) ?? ""
-    check("提示里点名不支持的命令", n.contains(#"\xrightarrow"#) && n.contains("cannot be drawn"), n)
+    let n = LatexCheck.notice(for: [#"$$\boxed{x} + 1$$"#]) ?? ""
+    check("提示里点名不支持的命令", n.contains(#"\boxed"#) && n.contains("cannot be drawn"), n)
     check("都能排时没有提示", LatexCheck.notice(for: [#"$\frac{a}{b}$ 和 $x^2$"#]) == nil)
     check("\\limits 不误报成 \\lim", LatexCheck.knownUnsupported(in: #"\lim_{x\to0}"#).isEmpty)
 }
