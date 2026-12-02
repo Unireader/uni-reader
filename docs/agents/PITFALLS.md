@@ -118,7 +118,17 @@
   同时给 Agent 的公式规则（`MCPTools.mathWriting`）加了一句：表格单元格里的公式不写裸 `|`，绝对值 / 行列式写 `\lvert A \rvert`、
   范数写 `\lVert v \rVert`，其他字面 `|` 写 `\|`——本 App 能兼容裸 `|`，但别的 Markdown 软件按 GFM 照样拆坏。
   🔴 **防误判规则每次只按实际漏认的写法加一种形状**，别整体放宽（比如「没有运算符也算」），否则价格、错配又回来了。
-- **块公式 / 行内公式整条显示源码，而上面几条都不是**：多半是 SwiftMath 不认里面的某个命令，一个不认整条失败
+- 🔴 **2026-12-02 起公式排版换成 RaTeX**（引擎 `MarkdownEngineRaTeX` 的 `RaTeXBridge`，KaTeX 兼容，见 `BUILD-DETAILS.md`「RaTeX」）。
+  **下面几条 SwiftMath 的坑**（不认的命令、`LatexCompat`、`aligned` 只认两列、`settleBinarySigns`、`mathListToString` 改表格）
+  **只对之前的版本有效**，留作历史；`LatexCompat` 已删。现在整条显示源码 = KaTeX 也不认或写错了：`spike/latex-look.swift`
+  打印 RaTeX 的报错原因（`RaTeXBridge.parseError`），Agent 写入后 `LatexCheck` 把原因列给它。普查 / 回归：`spike/latex-survey.swift`、
+  `spike/latex-regress.swift`（2026-12-02 四个工作区笔记 + 习题共 10800 条，只有 2 条笔误 `\Sigmaxyz` 排不出来）。
+  坑：① 桥接层的磁盘缓存与 App 共用（`~/Library/Caches/MarkdownEngineRaTeX`），spike 必带 `CFFIXED_USER_HOME`，否则读到旧图；
+  ② 中文在 RaTeX 里按字母 M 的宽度占位（同 KaTeX），CoreText 画时换系统字体，实测连续汉字不重叠；
+  ③ 有 3 道习题的 `\lambda` 在数据里已存坏成控制字符 U+001A + `mbda`（JSON 里 `\l` 被当转义），RaTeX 照画成乱码——是数据问题，不是渲染；
+  ④ 评估过、放弃的另一条路：SwiftMath 换上游 main（1.7.3 后 14 个月未发版）要自己补三处（行内大运算符放大、`\left…\right` 上的上标位置、
+  `\big` 的间距类别），还要把上游默认的 `.readable` 规矩换成 `.tex`、关掉按 label 宽度折行，覆盖面仍不如 RaTeX（`array`、`\xlongequal` 不认）。
+- **（2026-12-02 前，SwiftMath）块公式 / 行内公式整条显示源码，而上面几条都不是**：多半是 SwiftMath 不认里面的某个命令，一个不认整条失败
   （2026-10-07 用户报 `\big[`）。查法：`spike/latex-look.swift` 出样张。能一一对应的已在 App 侧 `LatexCompat` 换成同义写法
   （`\big` 一组、`\dfrac`、`\dots`、`\leqslant`、`\lvert`、`\operatorname`、`\iint`、`\pmod`、`\not=`、`\implies`、
   `\boldsymbol`、`\mathscr`、`\varnothing`、`\tag`；测试 `spike/latex-compat-test.swift`）。只能近似的

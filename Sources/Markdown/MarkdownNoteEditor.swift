@@ -1,9 +1,10 @@
 import AppKit
 import MarkdownEngine
-import MarkdownEngineLatex
+import MarkdownEngineRaTeX
 import SwiftUI
 
-/// 笔记里的 LaTeX 公式（`$…$` 行内、单独成段的 `$$…$$` 块）：引擎自带的 `SwiftMathBridge` 外面套一层，管两件事。
+/// 笔记里的 LaTeX 公式（`$…$` 行内、单独成段的 `$$…$$` 块）：引擎自带的 `RaTeXBridge` 外面套一层，管两件事。
+/// （2026-12-02 起排版器是 RaTeX——KaTeX 兼容、Rust 实现，见 `docs/agents/BUILD-DETAILS.md`「RaTeX」；之前是 SwiftMath。）
 ///
 /// **① 块公式按块排版**（用户 2026-09-16：「`$$` 应该是块吧，为啥是 inline」）。bridge 对所有公式一律用行内样式
 /// （`labelMode = .text`：分式缩小、∑ 的上下限挤在旁边），而引擎调 `render` 时块和行内**传的参数一模一样**
@@ -11,7 +12,7 @@ import SwiftUI
 ///  · 气泡 / 编辑器的 `body` 先把整段源码里的 `$$…$$` 登记进来（`registerBlocks`，扫法同引擎分词器：一个 `$$` 到下一个 `$$`）；
 ///  · 编辑器里新敲 / 粘贴进来的块：引擎是先重排、后**异步**回写 binding，等 `body` 就晚了——
 ///    查不到时再从正在编辑的那个 `NSTextView`（key 窗口的第一响应者）当场扫一遍。
-///  · 查到是块 → 前面加 `\displaystyle` 再交给 bridge（样张实测对 `aligned` / `pmatrix` 等环境也有效，重复加也无害）。
+///  · 查到是块 → 按 display 样式交给 bridge（RaTeX 的 display 模式，同 KaTeX 的 `displayMode`；SwiftMath 时代是前面加 `\displaystyle`）。
 ///  · 比对时去掉全部空白（引擎传进来的块内容剪过首尾空白，与源码里的原样不完全一致）。
 ///  · 代价：某条行内公式若与某个块公式**内容完全相同**，它也会按块样式排——只有含分式 / 求和 / 积分这类才看得出差别，接受。
 ///  · 2026-11-20 起引擎排版走 `render(latex:mode:…)`（引擎按定界符传模式），**不再查这张表**；表只留给不传模式的调用方
@@ -22,15 +23,15 @@ import SwiftUI
 /// 这里只记（公式, 字号）出现过多少种，超过上限就整个清掉重新攒——清完屏上正显示的那几张会在下次排版时重画，代价很小。
 ///
 /// 编辑器与气泡共用一份（`shared`），同一条公式在两边字号相同时能复用。
-/// SwiftMath 不认、但有同义写法的命令先换掉（`LatexCompat`：`\big` 一组、`\dfrac`、`\implies` …）。
-/// 语法写不对 / 仍不支持的命令 → bridge 返回 nil → 引擎原样显示源码，不会出空白。
+/// 语法写不对 / KaTeX 也不认的命令 → bridge 返回 nil → 引擎原样显示源码，不会出空白。
+/// （SwiftMath 时代的同义替换 `LatexCompat` 已删：KaTeX 认的 RaTeX 都认。）
 /// 只认 `$` 定界：`\(…\)` / `\[…\]` 不渲染（引擎解析器不认）。
 /// 线程：引擎在主线程排版时调 `render`（bridge 自己也读 `NSApp.keyWindow`，同一前提）。
 final class NoteLatexRenderer: LatexRenderer, @unchecked Sendable {
     static let shared = NoteLatexRenderer()
 
     private struct Key: Hashable { let latex: String; let fontSize: CGFloat }
-    private let bridge = SwiftMathBridge()
+    private let bridge = RaTeXBridge()
     private var seen = Set<Key>()
     private var blockBodies = Set<String>()
     private let lock = NSLock()
@@ -71,17 +72,15 @@ final class NoteLatexRenderer: LatexRenderer, @unchecked Sendable {
     }
 
     private func render(latex: String, block isBlock: Bool, fontSize: CGFloat, theme: MarkdownEditorTheme) -> LatexRenderResult? {
-        let compatible = LatexCompat.rewrite(latex)   // SwiftMath 不认的写法换成同义写法（`\big[` → `[` 等）
-        let source = isBlock ? "\\displaystyle " + compatible : compatible
-
+        let mode: LatexRenderMode = isBlock ? .display : .inline
         lock.lock()
-        seen.insert(Key(latex: source, fontSize: fontSize))
+        seen.insert(Key(latex: (isBlock ? "B|" : "I|") + latex, fontSize: fontSize))
         if seen.count > Self.limit {
             seen.removeAll()
             bridge.clearCache()
         }
         lock.unlock()
-        return bridge.render(latex: source, fontSize: fontSize, theme: theme)
+        return bridge.render(latex: latex, mode: mode, fontSize: fontSize, theme: theme)
     }
 
     private func isKnownBlock(_ body: String) -> Bool {
@@ -347,7 +346,7 @@ struct MarkdownNoteEditor: View {
         t.strikethroughColor = t.bodyText
         t.link = NSColor.systemBlue
         t.incompleteLink = NSColor.systemBlue
-        // 公式颜色两种外观都钉成正文色：`SwiftMathBridge` 判深浅色看的是 **key 窗口**的外观，
+        // 公式颜色两种外观都钉成正文色：`RaTeXBridge` 判深浅色看的是 **key 窗口**的外观，
         // 不是这个视图被钉成的浅色——系统深色时它会挑 `latexDarkModeText`（默认白），压在纸白气泡上就看不见了。
         t.latexLightModeText = t.bodyText
         t.latexDarkModeText = t.bodyText

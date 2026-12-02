@@ -78,11 +78,24 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
   52K 字 159ms/字（一帧才 16.7ms），0.13.0 恒定 9~12ms/字不随全文长度涨；量的是主线程 CPU 时间，用法见文件头，
   改动前后对比一眼就知道有没有退步）——笔记编辑器 sheet（`MarkdownNoteEditor`）与气泡正文只读渲染
   （`MarkdownNoteReader`，允许 SwiftUI 的两处之一）用它。取两个产品：核心 `MarkdownEngine`（零外部依赖）+
-  `MarkdownEngineLatex`（2026-09-16 加，笔记里的 `$…$` / `$$…$$` 公式；传递依赖 **SwiftMath**，MIT，
-  带 ~7MB 数学字体进 app 包）。公式渲染器 = `NoteLatexRenderer`（套在引擎的 `SwiftMathBridge` 外面：
-  `$$` 块加 `\displaystyle` 按块排版 + 缓存封顶）；某条公式能不能渲染，用 `spike/latex-look.swift` 出样张看
-  （SwiftMath 不支持的命令会原样显示源码）。引擎的第三个产品 `MarkdownEngineCodeBlocks`（代码着色桥接层）**不取**，
-  原因见下一条。
+  `MarkdownEngineRaTeX`（2026-12-02 起，笔记里的 `$…$` / `$$…$$` 公式，传递依赖 **RaTeX**，见下面一条；
+  2026-09-16 ~ 12-02 取的是 `MarkdownEngineLatex`，传递依赖 SwiftMath，那个产品还在引擎里、App 不再取）。
+  公式渲染器 = `NoteLatexRenderer`（套在引擎的 `RaTeXBridge` 外面：`$$` 块按 display 样式排 + 缓存封顶）；
+  某条公式能不能渲染，用 `spike/latex-look.swift` 出样张看（排不出来的打印 RaTeX 的报错原因）。
+  引擎的第三个产品 `MarkdownEngineCodeBlocks`（代码着色桥接层）**不取**，原因见下一条。
+- **RaTeX**（2026-12-02 加，MIT，[erweixin/RaTeX](https://github.com/erweixin/RaTeX)）——KaTeX 兼容的公式排版（Rust 核心 +
+  Swift / CoreGraphics 绘制），引擎 `MarkdownEngineRaTeX` 依赖它（引擎 `Package.swift` 里 `exact: "0.1.16"`，0.x 版本接口可能变，
+  升级按全量回归走：`spike/latex-regress.swift` 前后各跑一次比对 + `spike/latex-render-test.swift`）。正式版的 Swift 包是**远端预编译
+  XCFramework**（URL + 校验和，macOS 切片 20MB 静态库），KaTeX 字体 540K 随包。选它的经过：用户 2026-12-02 普查工作区公式，
+  SwiftMath（1.7.3 / 上游 main 都试过）排不出来的太多；RaTeX 在 4 个工作区笔记 + 习题的 10800 条公式里只有 2 条笔误排不出来。
+  安卓（仍是 JLaTeXMath）以后也换 RaTeX 的 AAR，见 `docs/TODO.md`。
+  开发期不联网的做法（同 SwiftMath 时代）：RaTeX 源码克隆在 `../RaTeX`（tag `v0.1.16`），Release 里同一个 `RaTeX.xcframework.zip`
+  （sha256 写在它 `Package.swift` 里）解压到 `platforms/ios/RaTeX.xcframework`、把它 `Package.swift` 的 `binaryTarget` 改成 `path:`，
+  `project.yml` 加本地包 `RaTeX: path: ../RaTeX` 顶替远端；**发布前删掉这个本地包**。
+  🔴 本地包按**文件夹名**认身份：引擎 worktree 别起名叫 `ratex`（会和 RaTeX 包撞成同一个，报「cyclic dependency」），用 `ratex-bridge`。
+  spike 手工链接 RaTeX：`$P/MarkdownEngineRaTeX.o $P/RaTeX.o $P/libratex_ffi.a`，加 `-I $P/include`（Xcode 把 `RaTeXFFI` 的
+  modulemap 复制在那里），字体包 `RaTeX_RaTeX.bundle` 复制到可执行文件旁边；跑的时候带 `CFFIXED_USER_HOME=<临时目录>`
+  （桥接层的磁盘缓存与 App 共用 `~/Library/Caches/MarkdownEngineRaTeX`）。
 - **HighlighterSwift**（`exactVersion: 3.1.0`，2026-10-05 加，MIT）——Agent 面板代码块按语言着色
   （`AgentCodeHighlighter`，`ACP-AGENT-PLAN.md §7.1`）。它本来就是引擎的传递依赖（早已解析在 Package.resolved），
   改为直接依赖是为了绕开引擎桥接层「没写语言 / 不认识的语言就让 highlight.js 挨个猜」（60 行 0.35~0.6 秒）。

@@ -13,8 +13,9 @@ settings:
 # 第三方包（SPM），下面三个 + 文件后面单列的 ACP：
 #   - 笔记的 Markdown 引擎（TextKit 2 + AppKit；编辑器 sheet + 气泡正文只读渲染，
 #     后者是「阅读区纯 SwiftUI」红线的唯一例外）。pre-1.0，**钉死版本**，升级要手动改这里再解析。
-#     取两个产品：核心 `MarkdownEngine`（零外部依赖）+ `MarkdownEngineLatex`（2026-09-16 加，公式渲染；
-#     传递依赖 SwiftMath，MIT，版本由引擎的 `from: 1.7.0` 解析、钉在 Package.resolved，带 ~7MB 数学字体资源）。
+#     取两个产品：核心 `MarkdownEngine`（零外部依赖）+ `MarkdownEngineRaTeX`（2026-12-02 起，公式渲染；传递依赖 RaTeX，
+#     MIT，KaTeX 兼容、Rust 预编译 XCFramework，引擎里 `exact: "0.1.16"`，见 docs/agents/BUILD-DETAILS.md「RaTeX」）。
+#     2026-09-16 ~ 12-02 取的是 `MarkdownEngineLatex`（SwiftMath），覆盖面不够，换掉了。
 #     引擎的代码着色产品 `MarkdownEngineCodeBlocks` **不取**：它的桥接层遇到没写语言 / 不认识的语言会让
 #     highlight.js 挨个猜（实测 60 行 0.35~0.6 秒，卡主线程），见下面 HighlighterSwift 一条。
 #   - HighlighterSwift（2026-10-05 加，MIT）：Agent 面板代码块按语言着色（`AgentCodeHighlighter`，自己写的
@@ -109,11 +110,17 @@ packages:
     # 新覆盖层先设 frame 后登记，设 frame 触发它自己的滚动通知 → 重新定位编辑框 → 找不到覆盖层 → 再建一个……
     # 改成先登记 / 换图、最后设 frame，并加防重入。测试 `growingAWideTableRowWhileEditingDoesNotRecurse`（修前 signal 11）。fork 提交 dd3331d。
     # 开发时临时改用本地引擎：把下面两行换成 `path: ../swift-markdown-engine-worktrees/resize-perf`（发布前必须换回来）。
-    url: https://github.com/xVanTuring/swift-markdown-engine
+    # 🔴 开发期临时（2026-12-02，公式换 RaTeX）：指向本地 worktree，发布前换回下面注释掉的两行。
+    path: ../swift-markdown-engine-worktrees/ratex-bridge
+    # url: https://github.com/xVanTuring/swift-markdown-engine
     # 2026-09-21 从 0.9.0 升到 0.13.0：0.9.0 每敲一个字都按整篇算账（17K 字的笔记 56ms/字、
     # 52K 字 159ms/字，一帧才 16.7ms），0.13.0 把增量做对了——恒定 9~11ms/字，不再随全文长度涨。
     # 量法见 `spike/markdown-relayout-cost.swift`。升级只动版本号，App 代码一行没改。
-    exactVersion: 0.15.0-xvan.12
+    # exactVersion: 0.15.0-xvan.12
+  # 🔴 开发期临时（2026-12-02）：RaTeX 用本地克隆（v0.1.16 源码 + Release 里同一个预编译 XCFramework），顶替引擎依赖的远端包、
+  # 开发期不走 Mac 的网络。发布前删掉这三行（引擎里 `exact: "0.1.16"` 解析远端）。
+  RaTeX:
+    path: ../RaTeX
   HighlighterSwift:
     url: https://github.com/smittytone/HighlighterSwift
     exactVersion: 3.1.0
@@ -153,7 +160,7 @@ targets:
       - package: MarkdownEngine
         product: MarkdownEngine
       - package: MarkdownEngine
-        product: MarkdownEngineLatex
+        product: MarkdownEngineRaTeX
       - package: HighlighterSwift
         product: Highlighter
       - package: Sparkle

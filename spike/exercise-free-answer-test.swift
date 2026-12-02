@@ -2,10 +2,10 @@
 // 编的是**真代码**，只把 `ExerciseDeck.Answer`（它那个文件牵出整个工作区）和 Markdown 引擎用不到的几个类型换成桩。
 // 依赖已编好的包模块（先按 AGENTS.md 编一次 Debug 包）。运行：
 //
-//   D=build/dev/Build/Products/Debug; AD=$(cd $D && pwd); O=/tmp/ex-free; mkdir -p $O && cp -R $D/Highlighter_Highlighter.bundle $D/SwiftMath_SwiftMath.bundle $O/ \
-//   && cp spike/exercise-free-answer-test.swift $O/main.swift && swiftc -I $D -F $D -framework GrapherEmbed -framework GrapherKit -framework GrapherRender \
-//      -Xlinker -rpath -Xlinker $AD $D/MarkdownEngine.o $D/MarkdownEngineLatex.o $D/SwiftMath.o $D/Highlighter.o \
-//      Sources/Support/L.swift Sources/Markdown/MarkdownNoteEditor.swift Sources/Markdown/LatexCompat.swift Sources/Markdown/GrapherBlocks.swift \
+//   D=build/dev/Build/Products/Debug; AD=$(cd $D && pwd); O=/tmp/ex-free; mkdir -p $O && cp -R $D/Highlighter_Highlighter.bundle $D/RaTeX_RaTeX.bundle $O/ \
+//   && cp spike/exercise-free-answer-test.swift $O/main.swift && swiftc -I $D -I $D/include -F $D -framework GrapherEmbed -framework GrapherKit -framework GrapherRender \
+//      -Xlinker -rpath -Xlinker $AD $D/MarkdownEngine.o $D/MarkdownEngineRaTeX.o $D/RaTeX.o $D/libratex_ffi.a $D/Highlighter.o \
+//      Sources/Support/L.swift Sources/Markdown/MarkdownNoteEditor.swift Sources/Markdown/GrapherBlocks.swift \
 //      Sources/Markdown/TableEditMenu.swift Sources/Markdown/FencedBlocks.swift Sources/Markdown/AnimBlocks.swift Sources/Anim/*.swift \
 //      Sources/Window/AI/AgentMarkdownView.swift Sources/Window/AI/AgentMarkdownBlocksView.swift \
 //      Sources/Window/AI/AgentRowView.swift Sources/Store/*.swift Sources/App/Exercise.swift \

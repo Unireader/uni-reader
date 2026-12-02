@@ -67,6 +67,10 @@
    `cd android && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.xvan.unireader.local.WorkspaceCreateTest`，`TrashTest` 同理。
    安卓的改动已推送（安卓仓库 `9d901df`；`cae44d0` 是之前就改好的 Gradle 9.8.0 / JDK 27，单独一次提交），打成 0.3.19（`30f3b45`，tag `2026-11-13-1`）。
 
+0c. **安卓公式也换 RaTeX**（用户 2026-12-02 定：Mac 先换、安卓后续）：安卓现在是 Markwon 的 ext-latex（JLaTeXMath），
+   不认 `\xlongequal` 等；RaTeX 的 Release 里有 `ratex-android-release.aar`（JNI + Canvas）。换掉后 Mac 与安卓显示一致，
+   给 Agent 的公式规则（`MCPTools.mathWriting`）里「别写 `\xlongequal`」那句也可以删。Mac 侧做法与回归见 `docs/agents/BUILD-DETAILS.md`「RaTeX」。
+
 0d. **日程平板界面**（`SCHEDULE-PLAN.md §9`）：今天的待办、打勾；重复事项、到点提醒、所有工作区合在一起看都还没做。
 
 1. **安卓模式2：标签页共存，换文档不再重置**（2026-09-07 用户定方向，**方案待写 → `ANDROID-MODE2-PLAN.md`**）。
