@@ -16,6 +16,11 @@ func check(_ label: String, _ ok: Bool, _ detail: @autoclosure () -> String = ""
     if ok { print("✅ \(label)") } else { failures += 1; print("❌ \(label) \(detail())") }
 }
 
+// ⓪ 补符号（`LatexCompat.extraSymbols`）之前：`\because` 整条渲染失败。登记是全局、一次性的，**必须在第一次调 `rewrite` 之前测**；
+// 字号用 17（下面登记后用 18）：成功的结果会存进磁盘缓存，同一个键第二次跑会直接命中、测不出「之前失败」
+let becauseFormula = #"\int \frac{1}{x}\,dx = \ln|x|+C \qquad \left(\because\,(\ln x)'=\frac{1}{x}\right)"#   // 用户 2026-12-02
+check("before extraSymbols: \\because fails", SwiftMathBridge().render(latex: becauseFormula, fontSize: 17, theme: .default) == nil)
+
 // ① 替换结果
 let cases: [(String, String)] = [
     (#"e^{-x}\big[(a) - 2(b)\big]"#, #"e^{-x}[(a) - 2(b)]"#),
@@ -96,5 +101,18 @@ for f in alreadyFine {
           "before=\(before == nil ? "nil" : "ok") after=\(after == nil ? "nil" : "ok")")
 }
 
-print(failures == 0 ? "\n全部通过（\(cases.count + samples.count + alreadyFine.count) 项）" : "\n❌ \(failures) 项失败")
+// ④ 补上的符号（`LatexCompat.extraSymbols`，上面 ① 调 `rewrite` 时已登记）：`rewrite` 不改字，登记之后整条能渲染
+let symbolSamples = [becauseFormula, #"\therefore\ a=b"#, #"\because a>0,\ \therefore \sqrt{a^2}=a"#]
+for f in symbolSamples {
+    check("rewrite keeps: \(f)", LatexCompat.rewrite(f) == f)
+    let r = bridge.render(latex: LatexCompat.rewrite(f), fontSize: 18, theme: theme)
+    check("renders with extraSymbols: \(f)", r != nil)
+    // 看样张：LATEX_SAMPLE_DIR=<目录> 时把图存成 PNG（字形对不对要人眼看）
+    if let dir = ProcessInfo.processInfo.environment["LATEX_SAMPLE_DIR"], let img = r?.image,
+       let tiff = img.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("symbol-\(symbolSamples.firstIndex(of: f)!).png"))
+    }
+}
+
+print(failures == 0 ? "\n全部通过（\(1 + cases.count + samples.count + alreadyFine.count + 2 * symbolSamples.count) 项）" : "\n❌ \(failures) 项失败")
 exit(failures == 0 ? 0 : 1)

@@ -31,7 +31,7 @@ enum LatexCheck {
     }
 
     static let unsupportedCommands = ["boxed", "overset", "underset", "stackrel", "xrightarrow", "xleftarrow",
-                                      "overbrace", "underbrace", "mathop", "limits", "because", "therefore"]
+                                      "overbrace", "underbrace", "mathop", "limits"]
     static let unsupportedEnvironments = ["array", "align", "align*", "gather", "gather*", "split"]
 
     private static func renders(_ latex: String) -> Bool {
@@ -91,7 +91,7 @@ enum LatexCheck {
         if bad.count > shown.count { s += "\n… and \(bad.count - shown.count) more" }
         s += "\nThe text was saved as written. Rewrite these formulas now with supported commands (see the math rules: "
             + "no \\boxed, \\overset, \\underset, \\stackrel, \\xrightarrow, \\overbrace, \\underbrace, \\mathop, \\limits, "
-            + "\\because, \\therefore, or array / align / gather / split environments; check that braces match), "
+            + "or array / align / gather / split environments; check that braces match), "
             + "using the same tool that wrote them."
         return s
     }

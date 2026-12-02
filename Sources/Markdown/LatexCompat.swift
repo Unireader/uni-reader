@@ -1,4 +1,5 @@
 import Foundation
+import SwiftMath   // 只为 `MTMathAtomFactory.add(latexSymbol:)`（补符号，见 `extraSymbols`）；SwiftMath 是引擎 MarkdownEngineLatex 带进来的
 
 /// SwiftMath（公式排版库）不认的 LaTeX 写法，交给它之前换成**意思相同**、它认的写法。
 ///
@@ -10,9 +11,11 @@ import Foundation
 /// 结构上的一处：多列 `aligned` 写的分段函数换成两列 `cases`（`piecewise`，显示与原意一致）。
 ///
 /// 逐个扫命令而不用正则：`\\`（换行）要当一个整体跳过，正则分不清 `\\dots`（换行 + 文字 dots）和 `\dots`。
+/// 另有一类是 SwiftMath **缺符号**、又没有同义命令可换（`\because` ∵）：字体里有字形，就直接登记进 SwiftMath 的符号表（`extraSymbols`）。
 /// 测试：`spike/latex-compat-test.swift`（替换结果 + 换完能不能渲染）。
 enum LatexCompat {
     static func rewrite(_ latex: String) -> String {
+        _ = extraSymbols   // 先于第一次排版登记（`rewrite` 在每次交给 SwiftMath 之前都会调）
         guard latex.contains("\\") else { return latex }
         let u = Array(piecewise(latex).unicodeScalars)
         var out = String.UnicodeScalarView()
@@ -106,6 +109,24 @@ enum LatexCompat {
         }
         return String(out)
     }
+
+    // MARK: - 补符号
+
+    /// SwiftMath 符号表里没有、字体（Latin Modern Math）里有字形的符号，登记一次（Swift 的 `static let` 保证只跑一次、线程安全）。
+    ///
+    /// 起因（用户 2026-12-02）：`\left(\because\,(\ln x)'=\frac{1}{x}\right)` 整条显示成源码。`∵` `∴` 没有同义命令可换，
+    /// 公式里直接写字符也不行（SwiftMath 解析时丢掉非 ASCII 字符），所以不走上面的换写法，而是用 SwiftMath 的公开接口补进符号表。
+    /// 类型同 amssymb：两个都是关系符（`\mathrel`，左右留关系符的间距）。
+    /// 以前把这两个归为「只能近似」、写进给 Agent 的禁用名单——其实字体里有字形，显示与 LaTeX 一致，2026-12-02 起从名单里删掉。
+    /// （`MTMathAtom(type:value:)` 不公开，所以拿 `=` 的原子——公开工厂出的关系符——改字。）
+    static let extraSymbols: Void = {
+        for (name, glyph) in [("because", "\u{2235}"), ("therefore", "\u{2234}")] {   // ∵ ∴
+            guard let atom = MTMathAtomFactory.atom(forCharacter: "=") else { continue }
+            atom.type = .relation
+            atom.nucleus = glyph
+            MTMathAtomFactory.add(latexSymbol: name, value: atom)
+        }
+    }()
 
     // MARK: - 分段函数
 
