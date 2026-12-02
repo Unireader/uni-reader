@@ -33,6 +33,7 @@ final class MarkdownEditorHost: NSView {
         MarkdownLook.applyCompact(engine)
         MarkdownLook.applySystem(engine, appearance: NSApp.effectiveAppearance, fontSize: size, background: .textBackgroundColor)
         editor = MarkdownEditorView(engine: engine)
+        MarkdownLook.track(editor)   // 中英文自动间距跟设置走
         editor.placeholder = placeholder
         editor.images = NoteMarkdownLinks.noteImages(engine: engine, baseURL: nil, wiki: wiki)
         editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true)

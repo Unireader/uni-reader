@@ -44,6 +44,50 @@ enum MarkdownLook {
         }
     }
 
+    // MARK: 中英文自动间距
+
+    /// 汉字和英文字母、数字直接挨着时显示上隔开 1/4 字宽（引擎 v0.11.0 `cjkLatinSpacing`，只改显示、正文不变）。
+    /// 设置 › 阅读 › Markdown 的开关（用户 2026-12-02 定：设置里加开关、默认开），笔记 / 批注编辑框 / 气泡 / Agent 回复一起生效。
+    static let cjkSpacingKey = "markdownCJKSpacing"
+    static var cjkSpacing: Bool { UserDefaults.standard.object(forKey: cjkSpacingKey) as? Bool ?? true }
+    /// 开关变了、各视图已经换好之后发：气泡据此按新高度重排（`ReaderCardView`）；Agent 回复、编辑区自己会重排。
+    static let cjkSpacingChanged = Notification.Name("UniReader.markdownCJKSpacingChanged")
+
+    @MainActor private static let editors = NSHashTable<MarkdownEditorView>.weakObjects()
+    @MainActor private static let statics = NSHashTable<MarkdownStaticView>.weakObjects()
+    @MainActor private static var appliedCJK: Bool?
+
+    /// 建好视图就登记：按当前设置设好，开关变了当场跟着换。
+    @MainActor static func track(_ v: MarkdownEditorView) {
+        watchDefaults()
+        v.cjkLatinSpacing = cjkSpacing
+        editors.add(v)
+    }
+
+    @MainActor static func track(_ v: MarkdownStaticView) {
+        watchDefaults()
+        v.cjkLatinSpacing = cjkSpacing
+        statics.add(v)
+    }
+
+    @MainActor private static func watchDefaults() { _ = defaultsObserver }
+    @MainActor private static let defaultsObserver: NSObjectProtocol = {
+        appliedCJK = cjkSpacing
+        return NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
+                                                      queue: .main) { _ in
+            MainActor.assumeIsolated { applyCJKIfChanged() }
+        }
+    }()
+
+    @MainActor private static func applyCJKIfChanged() {
+        let on = cjkSpacing
+        guard on != appliedCJK else { return }
+        appliedCJK = on
+        for v in editors.allObjects { v.cjkLatinSpacing = on }
+        for v in statics.allObjects { v.cjkLatinSpacing = on }
+        NotificationCenter.default.post(name: cjkSpacingChanged, object: nil)
+    }
+
     /// 批注气泡：永远是纸白底（夜间也是），字色钉死，不跟系统外观走。
     static func applyPaper(_ e: MDEngine, fontSize: CGFloat) {
         e.setTheme(dark: false, baseSize: Float(fontSize))

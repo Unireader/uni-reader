@@ -555,6 +555,8 @@
 "Caption… (Markdown)" = "说明…（支持 Markdown）";
 "Note bubble text size" = "气泡正文字号";
 "Note editor text size" = "编辑框字号";
+"Space between Chinese and Latin text" = "中英文之间自动留空";
+"Where Chinese characters touch Latin letters or digits, leave a quarter-width gap on screen, like Word's “adjust space between Asian and Latin text”. Only the display changes: the note text and what you copy stay as written. Applies to notes, the note editor, note bubbles and Agent replies." = "汉字和英文字母、数字直接挨着时，显示上隔开四分之一个字宽，同 Word「自动调整中文与西文的间距」。只改显示，笔记正文和复制出来的字不变。笔记、批注编辑框、气泡和 Agent 回复都生效。";
 "Note bubble min width" = "气泡最小宽度";
 "Note bubble max width" = "气泡最大宽度";
 "Text size and widths apply to expanded text and image notes on the page; a short note shrinks to its content between the min and max width. Editor size applies to the note editor. Follow page zoom off: bubbles keep a fixed size on screen; on: they scale with the page, like on the tablet." = "字号和宽度作用于页面上展开的文字/图片笔记；短笔记按内容收窄，落在最小与最大宽度之间。编辑框字号作用于笔记编辑器。跟随页面缩放关：气泡在屏幕上保持固定大小；开：随页面一起缩放（与平板端一致）。";

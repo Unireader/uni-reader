@@ -10,14 +10,14 @@
 //   （2026-11-12：Agent 正文改为按段显示，命令换成 `AgentMarkdownBlocksView.swift`、去掉已删的 `AgentMarkdownBlocks.swift`；
 //    补了 `NoteLinkCompleter` 桩——笔记编辑框接上 `[[` 选择框后这里编不过。）
 //
-// 盯的事：
-//  1. 三种样子：没写过只有「添加笔记」；写过 = 标题 + 渲染的笔记 +「编辑笔记」；编辑 = 标题 + 输入框 +「完成」；
-//  2. 边写边存：打字后不立刻存，停手 0.8 秒存一次；同一段话不重复存；
-//  3. 收起时存：「完成」/ Esc / 换题（`show` 换了 id）/ 离开窗口（切标签拆视图）/ 失去焦点都先存下，存的是**原来那道题**的 id；
-//  4. 正在写时库里的笔记变了（自己刚存的回推、Agent 改了）不动输入框里的字；
-//  5. 排版：看得见的子视图从上到下不重叠，`height(forWidth:)` 与 `layout()` 一致。
-// 另出样张：$O/look-note-light.png（写过的笔记）、$O/look-note-editing-dark.png（编辑中）。
-// ⚠️ 离屏截图画不出引擎排的公式图（位置留出来了、图是空的），解析那块同样如此；公式要在真 App 里看。
+// 盯的事（2026-12-02 改成所见即所得、写入即保存之后）：
+//  1. 一种样子：「笔记」标题 + 引擎编辑区（`MarkdownEditorView`）；没有「添加笔记」/「编辑笔记」/「完成」按钮；
+//  2. 写入即保存：打字后不立刻存，停手 0.8 秒存一次；同一段话不重复存；只写了空白 = 没变，不存；
+//  3. 换题（`show` 换了 id）/ `commit()` / 离开窗口（切标签拆视图）/ Esc 都先存下，存的是**原来那道题**的 id；Esc 还通知练习页拿回焦点；
+//  4. 同一道题库里的笔记变了：本地有没存的输入就不动；没有就换上库里的（Agent 改了能看到）；自己存的回推不重设；
+//  5. 排版：标题与编辑区不重叠，编辑区随内容长高（72~360），`height(forWidth:)` 与 `layout()` 一致。
+// 另出样张：$O/look-note-light.png（写过的笔记）、$O/look-note-dark.png（深色、七行）。
+// ⚠️ 离屏截图画不出引擎排的公式图（位置留出来了、图是空的）；公式要在真 App 里看。
 
 import AppKit
 import MarkdownEngineNative
@@ -108,17 +108,16 @@ func snapshot(_ v: NSView, _ name: String) {
 @MainActor
 func all(_ v: NSView) -> [NSView] { v.subviews + v.subviews.flatMap(all) }
 @MainActor
-func button(_ v: NSView, _ title: String) -> NSButton? {
-    all(v).compactMap { $0 as? NSButton }.first { $0.title == title && !$0.isHidden }
-}
-/// 输入框（直接子视图里那个滚动视图的文本视图；渲染笔记的引擎里也有一个文本视图，别拿错）。
-@MainActor
-func textView(_ v: NSView) -> NSTextView? {
-    v.subviews.compactMap { ($0 as? NSScrollView)?.documentView as? NSTextView }.first
-}
+func visibleButtons(_ v: NSView) -> [NSButton] { all(v).compactMap { $0 as? NSButton }.filter { !$0.isHidden } }
 @MainActor
 func visibleTitle(_ v: NSView) -> Bool {
     v.subviews.contains { ($0 as? NSTextField)?.stringValue == "Notes" && !$0.isHidden }
+}
+/// 在编辑区末尾打字（走引擎的 `replace`，同真实输入一样会触发 `onTextChange`）。
+@MainActor
+func type(_ v: ExerciseNoteView, _ s: String) {
+    let n = (v.editor.text as NSString).length
+    v.editor.replace(NSRange(location: n, length: 0), with: s)
 }
 
 /// 把整块排一遍：宽 560，高按 `height(forWidth:)`。
@@ -129,15 +128,15 @@ func relayout(_ v: ExerciseNoteView) {
     v.layoutSubtreeIfNeeded()
 }
 
-/// 看得见的直接子视图从上到下不重叠（同一行的按钮除外——这里一行只有一个）。
+/// 看得见的直接子视图从上到下不重叠。
 @MainActor
 func noOverlap(_ v: NSView) -> Bool {
-    let fs = v.subviews.filter { !$0.isHidden && $0.frame.height > 0 }
-        .filter { ($0 as? NSTextField)?.textColor != .placeholderTextColor }   // 占位字本来就叠在输入框里
-        .map(\.frame).sorted { $0.minY < $1.minY }
+    let fs = v.subviews.filter { !$0.isHidden && $0.frame.height > 0 }.map(\.frame).sorted { $0.minY < $1.minY }
     for (a, b) in zip(fs, fs.dropFirst()) where b.minY < a.maxY - 0.5 { return false }
     return true
 }
+@MainActor
+func editorBox(_ v: ExerciseNoteView) -> NSRect { v.editor.enclosingScrollView?.frame ?? .zero }
 
 MainActor.assumeIsolated {
     _ = NSApplication.shared
@@ -151,91 +150,85 @@ MainActor.assumeIsolated {
     v.onEndEditing = { ended += 1 }
     let win = host(v, width: 600, height: 700)
 
-    print("— 三种样子")
+    print("— 一种样子")
     v.show(note: "", exerciseId: "e1")
     relayout(v)
-    check(button(v, "Add a Note") != nil && !visibleTitle(v) && textView(v)?.enclosingScrollView?.isHidden == true,
-          "没写过：只有「添加笔记」，没有标题、没有输入框")
-    check(abs(v.height(forWidth: 560) - (button(v, "Add a Note")?.frame.height ?? 0)) < 1, "没写过：高度就是那一个按钮")
-    v.show(note: "**易错**：$f'(x)=2x$\n\n- 链式法则", exerciseId: "e1")
+    check(visibleTitle(v) && visibleButtons(v).isEmpty, "没写过：标题 + 编辑区，没有任何按钮")
+    check(v.editor.text.isEmpty && abs(editorBox(v).height - ExerciseNoteView.minEditorHeight) < 1,
+          "没写过：空编辑区，高 \(Int(editorBox(v).height))（最矮 72）")
+    v.show(note: "**易错**：$f'(x)=2x$\n\n- 链式法则", exerciseId: "e2")
     pump(1.5)   // 公式是引擎异步排的
     relayout(v)
-    pump(0.5)
-    check(visibleTitle(v) && button(v, "Edit Note") != nil && button(v, "Add a Note") == nil, "写过：标题 +「编辑笔记」")
-    check(v.height(forWidth: 560) > 60, "写过：渲染的笔记占了高度（\(Int(v.height(forWidth: 560)))）")
-    check(noOverlap(v), "写过：子视图不重叠")
+    pump(0.3)
+    check(v.editor.text == "**易错**：$f'(x)=2x$\n\n- 链式法则" && visibleButtons(v).isEmpty, "写过：编辑区里就是笔记，没有按钮")
+    check(noOverlap(v), "写过：标题与编辑区不重叠")
+    check(v.editor.engine.isEditable, "编辑区可以直接写（所见即所得）")
     snapshot(v, "look-note-light.png")
 
-    print("— 编辑与边写边存")
-    button(v, "Edit Note")?.performClick(nil)
-    relayout(v)
-    let tv = textView(v)
-    check(v.isEditing && tv?.enclosingScrollView?.isHidden == false && button(v, "Done") != nil, "点「编辑笔记」→ 输入框 +「完成」")
-    check(tv?.string == "**易错**：$f'(x)=2x$\n\n- 链式法则", "输入框里是原来的笔记")
-    check(win.firstResponder === tv, "输入框拿到焦点")
-    check(button(v, "Edit Note") == nil && visibleTitle(v) && noOverlap(v), "编辑中：没有「编辑笔记」，标题还在，不重叠")
-    tv?.setSelectedRange(NSRange(location: (tv!.string as NSString).length, length: 0))
-    tv?.insertText("\n- 别漏负号", replacementRange: tv!.selectedRange())
+    print("— 写入即保存")
+    win.makeFirstResponder(v.editor)
+    type(v, "\n- 别漏负号")
     check(saves.isEmpty, "刚打完字不立刻存")
     pump(1.2)
-    check(saves.count == 1 && saves.last?.0 == "e1" && saves.last?.1.hasSuffix("- 别漏负号") == true, "停手 0.8 秒存一次（e1）")
+    check(saves.count == 1 && saves.last?.0 == "e2" && saves.last?.1.hasSuffix("- 别漏负号") == true, "停手 0.8 秒存一次（e2）")
     pump(1.0)
     check(saves.count == 1, "没再改就不再存")
-    v.show(note: "库里回推的", exerciseId: "e1")
-    check(tv?.string.hasSuffix("- 别漏负号") == true && v.isEditing, "正在写时库里变了：输入框里的字不动")
-
-    print("— 收起时存")
-    tv?.insertText("！", replacementRange: tv!.selectedRange())
-    button(v, "Done")?.performClick(nil)
-    relayout(v)
-    check(saves.count == 2 && saves.last?.1.hasSuffix("别漏负号！") == true && !v.isEditing && ended == 1,
-          "「完成」→ 立刻存下、收起、通知练习页拿回焦点")
-    check(button(v, "Edit Note") != nil && tv?.enclosingScrollView?.isHidden == true, "收起后回到「编辑笔记」")
+    v.show(note: saves.last!.1, exerciseId: "e2")
+    check(v.editor.text.hasSuffix("- 别漏负号"), "自己存的那一版回推：编辑区不重设")
+    type(v, "！")
+    v.show(note: "Agent 改的", exerciseId: "e2")
+    check(v.editor.text.hasSuffix("别漏负号！"), "正在写（没存）时库里变了：以本地为准")
     pump(1.2)
-    check(saves.count == 2, "收起后不会再迟到地存一次")
+    check(saves.count == 2 && saves.last?.1.hasSuffix("别漏负号！") == true, "停手后照样存下本地这一版")
+    v.show(note: "Agent 改的", exerciseId: "e2")
+    check(v.editor.text == "Agent 改的" && v.savedText == "Agent 改的", "没有没存的输入时库里变了：换上库里的")
+    type(v, "   ")
+    pump(1.2)
+    check(saves.count == 2, "只多了空白 = 没变，不存")
 
-    button(v, "Edit Note")?.performClick(nil)
-    _ = tv?.delegate?.textView?(tv!, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
-    check(!v.isEditing && saves.count == 2 && ended == 2, "Esc 收起；没改过不存")
-
-    button(v, "Edit Note")?.performClick(nil)
-    tv?.insertText(" 换题前写的", replacementRange: tv!.selectedRange())
-    v.show(note: "", exerciseId: "e2")
+    print("— 换题 / 收起 / Esc 时存")
+    type(v, "，换题前写的")
+    v.show(note: "", exerciseId: "e3")
     relayout(v)
-    check(saves.count == 3 && saves.last?.0 == "e1" && saves.last?.1.hasSuffix("换题前写的") == true,
+    check(saves.count == 3 && saves.last?.0 == "e2" && saves.last?.1.hasSuffix("换题前写的") == true,
           "写着就换题：先按**原来那道题**存下")
-    check(!v.isEditing && v.exerciseId == "e2" && button(v, "Add a Note") != nil, "换到没笔记的 e2：只有「添加笔记」")
-
-    button(v, "Add a Note")?.performClick(nil)
-    check(v.isEditing && tv?.string == "", "e2 添加笔记：空输入框")
-    tv?.insertText("   ", replacementRange: tv!.selectedRange())
+    check(v.exerciseId == "e3" && v.editor.text.isEmpty, "换到没笔记的 e3：空编辑区")
+    pump(1.2)
+    check(saves.count == 3, "换题后不会迟到地再存一次")
+    type(v, "e3 的笔记")
     v.commit()
-    check(saves.count == 3, "只写了空白 = 和原来（空）一样，不存")
-
-    button(v, "Add a Note")?.performClick(nil)
-    tv?.insertText("e2 的笔记", replacementRange: tv!.selectedRange())
-    win.makeFirstResponder(win.contentView)
-    check(saves.count == 4 && saves.last! == ("e2", "e2 的笔记") && v.isEditing, "点到别处（输入框失去焦点）→ 先存下，输入框照旧开着")
-    tv?.insertText("，切标签前", replacementRange: NSRange(location: (tv!.string as NSString).length, length: 0))
+    check(saves.count == 4 && saves.last! == ("e3", "e3 的笔记"), "commit()（藏起来前）→ 立刻存下")
+    type(v, "，按 Esc")
+    let esc = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: win.windowNumber,
+                               context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+    check(v.editor.keyInterceptor?(esc) == true, "Esc 被接下")
+    check(saves.count == 5 && saves.last! == ("e3", "e3 的笔记，按 Esc") && ended == 1, "Esc → 存下 + 通知练习页拿回焦点")
+    type(v, "，切标签前")
     v.removeFromSuperview()
-    check(saves.count == 5 && saves.last! == ("e2", "e2 的笔记，切标签前") && !v.isEditing, "离开窗口（切走标签拆视图）→ 先存下、收起")
+    check(saves.count == 6 && saves.last! == ("e3", "e3 的笔记，按 Esc，切标签前"), "离开窗口（切走标签拆视图）→ 先存下")
 
     print("— 排版 / 样张")
     let d = ExerciseNoteView()
-    let dw = host(d, width: 600, height: 400, dark: true)
+    let dw = host(d, width: 600, height: 600, dark: true)
     d.appearance = NSAppearance(named: .darkAqua)   // 样张按视图自己的外观铺底色（窗口的外观它读不到）
-    d.show(note: "旧笔记", exerciseId: "e3")
-    button(d, "Edit Note")?.performClick(nil)
-    textView(d)?.string = "第一行\n第二行 $\\frac{1}{2}$\n第三行\n第四行\n第五行\n第六行\n第七行"
-    textView(d)?.didChangeText()
+    d.show(note: "第一行\n\n第二行 $\\frac{1}{2}$\n\n第三行\n\n第四行\n\n第五行\n\n第六行\n\n第七行", exerciseId: "e4")
+    pump(0.5)
+    relayout(d)
     pump(0.3)
     relayout(d)
-    check(noOverlap(d), "编辑中（深色、七行）：子视图不重叠")
-    let sv = textView(d)?.enclosingScrollView
-    check((sv?.frame.height ?? 0) > 96 && (sv?.frame.height ?? 0) <= 320, "输入框随内容长高（\(Int(sv?.frame.height ?? 0))，96~320）")
+    check(noOverlap(d), "深色、七行：不重叠")
+    let h7 = editorBox(d).height
+    check(h7 > ExerciseNoteView.minEditorHeight && h7 <= ExerciseNoteView.maxEditorHeight, "编辑区随内容长高（\(Int(h7))，72~360）")
     let bottom = d.subviews.filter { !$0.isHidden }.map(\.frame.maxY).max() ?? 0
     check(abs(bottom - d.height(forWidth: 560)) < 1, "`height(forWidth:)` = 最下面那个子视图的下沿")
-    snapshot(d, "look-note-editing-dark.png")
+    snapshot(d, "look-note-dark.png")
+    var grew = false
+    d.onHeightChange = { grew = true }
+    type(d, String(repeating: "\n\n再一行", count: 30))
+    pump(0.3)
+    relayout(d)
+    check(grew && abs(editorBox(d).height - ExerciseNoteView.maxEditorHeight) < 1,
+          "写很多：通知练习页重摆，编辑区停在最高 360（框内滚）")
     d.commit()
     _ = dw
 }

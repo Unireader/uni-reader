@@ -1,127 +1,155 @@
 import AppKit
+import MarkdownEngineNative
 
 /// 题目笔记（`EXERCISE-PLAN.md §12.1`）：练习页上**判完才出现**（同解析，用户 2026-10-27 定——重做错题时笔记先把答案剧透了），
 /// 摆在解析下面。
-/// - 没写过：只有一个「添加笔记」按钮。
-/// - 写过：「笔记」标题 + 渲染好的笔记（Markdown + `$…$`，Markdown 引擎只读渲染，红线 ② 那一处例外）+「编辑笔记」。
-/// - 编辑：多行输入框（随内容长高到 320 点）+「完成」。**边写边存**：停手一会儿就存一次，「完成」/ ⌘Return / Esc 收起时、
-///   输入框失去焦点时、换题或切走标签时都先存下，写了一半的不丢。
+///
+/// 2026-12-02 改成**所见即所得、写入即保存**（用户：「练习题的 Notes 也需要开所见即所得」「移除保存按钮，写入即保存」）：
+/// - 「笔记」标题 + 一个 Markdown 引擎的编辑区（同整页笔记的 `MarkdownEditorView`：边写边按排版显示，公式 `$…$`、列表、加粗当场画出来），
+///   随时点进去就能写；没写过时框里是提示文字。原来的「添加笔记」/「编辑笔记」/「完成」三个按钮和「渲染 ↔ 纯文字输入框」两种样子都去掉了。
+/// - **写入即保存**：停手 0.8 秒存一次；换题、这一块藏起来（「再做一次」）、切走标签 / 关窗、退出 App 时都先存下，写了一半的不丢。
+/// - Esc：存下并把键盘焦点还给练习页（← → / Return 下一题）。
+/// - 编辑区随内容长高（72~360 点），再多就框内滚。
 /// 排版同作答区：按 frame 手摆，`height(forWidth:)` 与 `layout()` 走同一个 `arrange`。
 @MainActor
-final class ExerciseNoteView: NSView, NSTextViewDelegate {
+final class ExerciseNoteView: NSView {
     /// 高度变了（练习页整列重摆）。
     var onHeightChange: () -> Void = {}
     /// 存这道题的笔记（原文，去首尾空白和「没变不写」由执行层做）。
     var onSave: (_ exerciseId: String, _ text: String) -> Void = { _, _ in }
-    /// 收起了输入框（练习页把键盘焦点拿回去：← → / Return 下一题）。
+    /// 按了 Esc（练习页把键盘焦点拿回去：← → / Return 下一题）。
     var onEndEditing: () -> Void = {}
 
+    static let fontSize: CGFloat = 14
+    static let minEditorHeight: CGFloat = 72
+    static let maxEditorHeight: CGFloat = 360
+    /// 停手多久存一次。
+    static let saveDelay: TimeInterval = 0.8
+
     private let title = NSTextField(labelWithString: L("Notes"))
-    private let rendered = AgentMarkdownView(text: "", fontSize: 14, documentId: "exercise-note")
-    private let editButton = NSButton()
-    private let textScroll = NSScrollView()
-    private let textView = NSTextView()
-    private let placeholder = NSTextField(labelWithString: L("Write a note for this question. Use $…$ for formulas."))
-    private let doneButton = NSButton()
-    private var textHeight: CGFloat = 96
+    /// 编辑区（离屏测试直接驱动它）。
+    let editor: MarkdownEditorView
+    private let scroll: NSScrollView
+    /// 编辑区上次排出来的高度（已夹在 72~360 里），变了才通知练习页重摆。
+    private var editorHeight: CGFloat = 72
 
     /// 显示的是哪道题的笔记。
     private(set) var exerciseId = ""
-    /// 库里的笔记（渲染的就是它）。
-    private var note = ""
-    private var renderedText = ""
-    /// 输入框开着。
-    private(set) var isEditing = false
-    /// 最近一次交出去存的（同一段话不重复存）。
-    private var savedText = ""
+    /// 最近一次交出去存的（= 库里应有的；同一段话不重复存）。
+    private(set) var savedText = ""
     private var pendingSave: DispatchWorkItem?
-    /// 停手多久存一次。
-    private static let saveDelay: TimeInterval = 0.8
+    private var quitObserver: NSObjectProtocol?
 
     init() {
+        MarkdownLook.installStrings()
+        let size = Self.fontSize
+        let engine = MDEngine(dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
+                              baseSize: Float(size))
+        // 小框：文字与边框之间留 8pt；标题 / 列表用批注的小尺度（同批注编辑框 `MarkdownEditorHost`）
+        engine.setPage(top: 8, left: 8, bottom: 8, right: 8, maxWidth: 0)
+        MarkdownLook.applyCompact(engine)
+        MarkdownLook.applySystem(engine, appearance: NSApp.effectiveAppearance, fontSize: size, background: .textBackgroundColor)
+        editor = MarkdownEditorView(engine: engine)
+        MarkdownLook.track(editor)   // 中英文自动间距跟设置走
+        editor.placeholder = L("Write a note for this question. Use $…$ for formulas.")
+        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true)
+        editor.onAppearanceChange = { view in
+            MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: size,
+                                     background: .textBackgroundColor)
+            view.refresh()
+        }
+        scroll = editor.makeScrollView()
+        // 系统文本框的样子：凹边框（标准控件属性，不自己画）；底色由引擎按 textBackgroundColor 填
+        scroll.borderType = .bezelBorder
         super.init(frame: .zero)
         title.font = .preferredFont(forTextStyle: .headline)
         title.textColor = .labelColor
-        rendered.onHeightChange = { [weak self] in self?.heightMayChange() }
-        setup(editButton, symbol: "square.and.pencil", title: L("Add a Note"), action: #selector(beginEditing))
-        setup(doneButton, symbol: nil, title: L("Done"), action: #selector(finishEditing))
-        doneButton.keyEquivalent = "\r"
-        doneButton.keyEquivalentModifierMask = .command
-        textScroll.hasVerticalScroller = true
-        textScroll.borderType = .bezelBorder
-        textScroll.autohidesScrollers = true
-        textView.isRichText = false
-        textView.allowsUndo = true
-        textView.font = .systemFont(ofSize: 14)
-        textView.textColor = .labelColor
-        textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.isAutomaticDashSubstitutionEnabled = false
-        textView.isAutomaticTextReplacementEnabled = false
-        textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = false
-        textView.autoresizingMask = [.width]
-        textView.textContainer?.widthTracksTextView = true
-        textView.textContainerInset = NSSize(width: 4, height: 6)
-        textView.delegate = self
-        textScroll.documentView = textView
-        placeholder.font = .systemFont(ofSize: 14)
-        placeholder.textColor = .placeholderTextColor
-        for v in [title, rendered, editButton, textScroll, placeholder, doneButton] as [NSView] { addSubview(v) }
-        refreshControls()
+        editor.onTextChange = { [weak self] _ in self?.scheduleSave() }
+        editor.onLayout = { [weak self] in self?.editorDidLayout() }
+        // ⌘ 点链接：网址交给系统；`[[…]]` 这里没有工作区可跳，不动（同原来的只读渲染）
+        editor.onLinkClick = { link in
+            if link.kind == .url, let url = URL(string: link.target), url.scheme != nil { NSWorkspace.shared.open(url) }
+            return true
+        }
+        editor.keyInterceptor = { [weak self] event in
+            // Esc：存下、把焦点还给练习页
+            guard event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+                  let self else { return false }
+            self.flush()
+            self.onEndEditing()
+            return true
+        }
+        quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                                              object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flush() }
+        }
+        for v in [title, scroll] as [NSView] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    override var isFlipped: Bool { true }
-
-    private func setup(_ b: NSButton, symbol: String?, title: String, action: Selector) {
-        b.bezelStyle = .push
-        b.title = title
-        if let symbol { b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil); b.imagePosition = .imageLeading }
-        b.target = self
-        b.action = action
-        b.contentTintColor = .labelColor
+    deinit {
+        if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
     }
+
+    override var isFlipped: Bool { true }
 
     // MARK: - 显示
 
-    /// 显示这道题的笔记。换了题而输入框还开着：先把上一题写的存下、收起。
-    /// 同一道题、正在写：库里的变了（自己刚存的，或 Agent 改的）也不动输入框里的字。
+    /// 显示这道题的笔记。换了题：先把上一题写的存下，再换上这一题的。
+    /// 同一道题：库里的变了（自己刚存的回推，或 Agent 改了）——本地还有没存的输入就以本地为准，不动；没有才换上库里的。
     func show(note: String, exerciseId id: String) {
-        if id != exerciseId { commit() }
-        exerciseId = id
-        self.note = note
-        guard !isEditing else { return }
-        if note != renderedText { renderedText = note; rendered.update(text: note) }
-        refreshControls()
+        if id != exerciseId {
+            flush()
+            exerciseId = id
+            savedText = note
+            editor.setText(note)
+            heightMayChange()
+            return
+        }
+        guard note != savedText else { return }          // 自己刚存的那一版回推
+        guard currentText == savedText else { return }   // 正在写、还没存：以本地为准
+        savedText = note
+        editor.setText(note)
         heightMayChange()
     }
 
-    /// 输入框开着就存下并收起（换题 / 这一块要藏起来 / 切走标签前调）。
-    func commit() {
-        guard isEditing else { return }
-        flush()
-        isEditing = false
-        note = savedText
-        if note != renderedText { renderedText = note; rendered.update(text: note) }
-        refreshControls()
-        heightMayChange()
-    }
+    /// 写着的先存下（换题 / 这一块要藏起来 / 切走标签前调）。
+    func commit() { flush() }
 
     /// 切走标签（整个练习页被拆掉）/ 关窗：写着的先存下。
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { commit() }
+        if newWindow == nil { flush() }
         super.viewWillMove(toWindow: newWindow)
     }
 
-    private func refreshControls() {
-        let has = !note.isEmpty
-        title.isHidden = !(isEditing || has)
-        rendered.isHidden = isEditing || !has
-        editButton.isHidden = isEditing
-        editButton.title = has ? L("Edit Note") : L("Add a Note")
-        textScroll.isHidden = !isEditing
-        doneButton.isHidden = !isEditing
-        placeholder.isHidden = !isEditing || !textView.string.isEmpty
+    /// 编辑区里的字，去掉首尾空白（存的就是这个）。
+    private var currentText: String { editor.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    // MARK: - 存
+
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.flush() }
+        pendingSave = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDelay, execute: w)
+    }
+
+    /// 写着的交出去存（和上次存的一样就不交）。
+    private func flush() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        let t = currentText
+        guard !exerciseId.isEmpty, t != savedText else { return }
+        savedText = t
+        onSave(exerciseId, t)
+    }
+
+    // MARK: - 排版
+
+    /// 编辑区排完一次（打字、换题、公式图到了）：高度变了就让练习页重摆。
+    private func editorDidLayout() {
+        let h = Self.clampEditor(editor.engine.docHeight)
+        if abs(h - editorHeight) > 0.5 { heightMayChange() }
     }
 
     private func heightMayChange() {
@@ -129,67 +157,15 @@ final class ExerciseNoteView: NSView, NSTextViewDelegate {
         onHeightChange()
     }
 
-    // MARK: - 编辑
-
-    @objc private func beginEditing() {
-        guard !isEditing, !exerciseId.isEmpty else { return }
-        isEditing = true
-        savedText = note
-        textView.string = note
-        textView.undoManager?.removeAllActions()
-        fitTextHeight()
-        refreshControls()
-        heightMayChange()
-        window?.makeFirstResponder(textView)
-        textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+    private static func clampEditor(_ docHeight: CGFloat) -> CGFloat {
+        min(maxEditorHeight, max(minEditorHeight, ceil(docHeight) + 2))   // + 凹边框上下各 1
     }
 
-    @objc private func finishEditing() {
-        guard isEditing else { return }
-        commit()
-        onEndEditing()
+    /// 按宽度 `w` 量编辑区要多高：引擎按编辑区里实际的宽（去掉凹边框左右各 1）排一次。
+    private func measureEditor(width w: CGFloat) -> CGFloat {
+        editor.engine.layout(width: max(40, w - 2))
+        return Self.clampEditor(editor.engine.docHeight)
     }
-
-    /// 写着的交出去存（和上次存的一样就不交）。
-    private func flush() {
-        pendingSave?.cancel()
-        pendingSave = nil
-        let t = textView.string.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isEditing, !exerciseId.isEmpty, t != savedText else { return }
-        savedText = t
-        onSave(exerciseId, t)
-    }
-
-    func textDidChange(_ notification: Notification) {
-        placeholder.isHidden = !textView.string.isEmpty
-        fitTextHeight()
-        pendingSave?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.flush() }
-        pendingSave = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDelay, execute: w)
-    }
-
-    /// 点到别处（输入框不再是焦点）：先存下，输入框照旧开着。
-    func textDidEndEditing(_ notification: Notification) { flush() }
-
-    /// Esc 收起（字已经存了，没有「取消」——要改回去用 ⌘Z）。
-    func textView(_ textView: NSTextView, doCommandBy sel: Selector) -> Bool {
-        if sel == #selector(NSResponder.cancelOperation(_:)) || sel == #selector(NSTextView.complete(_:)) {
-            finishEditing()
-            return true
-        }
-        return false
-    }
-
-    /// 输入框随内容长高：约四行起步，最多 320，超出框内滚。
-    private func fitTextHeight() {
-        guard let lm = textView.layoutManager, let tc = textView.textContainer else { return }
-        lm.ensureLayout(for: tc)
-        let h = min(320, max(96, lm.usedRect(for: tc).height + 14))
-        if abs(h - textHeight) > 0.5 { textHeight = h; heightMayChange() }
-    }
-
-    // MARK: - 排版
 
     func height(forWidth w: CGFloat) -> CGFloat { arrange(width: w, apply: false) }
 
@@ -199,27 +175,15 @@ final class ExerciseNoteView: NSView, NSTextViewDelegate {
     }
 
     private func arrange(width w: CGFloat, apply: Bool) -> CGFloat {
-        func put(_ v: NSView, _ r: NSRect) { if apply { v.frame = r } }
         var y: CGFloat = 0
-        if !title.isHidden {
-            put(title, NSRect(x: 0, y: y, width: w, height: 20))
-            y += 26
+        if apply { title.frame = NSRect(x: 0, y: y, width: w, height: 20) }
+        y += 26
+        let h = measureEditor(width: w)
+        if apply {
+            editorHeight = h
+            scroll.frame = NSRect(x: 0, y: y, width: w, height: h)
         }
-        if !rendered.isHidden {
-            let h = rendered.intrinsicContentSize.height
-            put(rendered, NSRect(x: 0, y: y, width: w, height: h))
-            y += h + 10
-        }
-        if !textScroll.isHidden {
-            put(textScroll, NSRect(x: 0, y: y, width: w, height: textHeight))
-            put(placeholder, NSRect(x: 9, y: y + 7, width: max(0, w - 18), height: 20))
-            y += textHeight + 10
-        }
-        for b in [editButton, doneButton] where !b.isHidden {
-            b.sizeToFit()
-            put(b, NSRect(x: 0, y: y, width: max(b === doneButton ? 96 : 0, b.frame.width), height: b.frame.height))
-            y += b.frame.height
-        }
+        y += h
         return y
     }
 }

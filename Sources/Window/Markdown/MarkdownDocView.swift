@@ -96,6 +96,7 @@ final class MarkdownDocView: NSView {
         // 服务器镜像里的笔记只读（`MARKDOWN-NOTES-PLAN.md §11`）：能选能复制、能点链接，不能改
         if workspace.isMirrorSource(ref.sourceID) { engine.setEditable(false) }
         editor = MarkdownEditorView(engine: engine)
+        MarkdownLook.track(editor)   // 中英文自动间距跟设置走
         editor.placeholder = L("Write in Markdown. Type [[ to link a note, a book page or an annotation.")
         editor.images = NoteMarkdownLinks.noteImages(engine: engine, baseURL: workspace.noteURL(ref)?.deletingLastPathComponent(),
                                                 wiki: workspace.wiki)

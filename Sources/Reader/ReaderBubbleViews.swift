@@ -14,6 +14,7 @@ enum BubbleMarkdown {
         MarkdownLook.installStrings()
         let v = MarkdownStaticView(dark: false, baseSize: 12)
         v.acceptsMouse = false   // 点击、拖动、光标形状都归卡片
+        MarkdownLook.track(v)    // 中英文自动间距跟设置走（开关变了卡片按新高度重排，见 `ReaderCardView`）
         MarkdownLook.applyCompact(v.engine)
         MarkdownLook.applyPaper(v.engine, fontSize: 12)
         v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false)
@@ -103,8 +104,13 @@ class ReaderCardView: NSView {
         layer?.addSublayer(background)
         // 卡片永远是纸白底深字：外观钉死浅色（正文引擎跟着这个 appearance 走）
         appearance = NSAppearance(named: .aqua)
+        // 设置里「中英文之间自动留空」变了：正文已经换好，卡片按新高度重排（选择器式观察，卡片释放时系统自己摘掉）
+        NotificationCenter.default.addObserver(self, selector: #selector(markdownLookChanged),
+                                               name: MarkdownLook.cjkSpacingChanged, object: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
+
+    @objc private func markdownLookChanged() { relayout() }
 
     /// 子类算好大小后调：定位（自动规则 / 摆过的卡片 / 推开图钉）并摆放自己。
     func placeCard(w: CGFloat, h: CGFloat) {

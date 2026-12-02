@@ -553,6 +553,8 @@
 "Caption… (Markdown)" = "Caption… (Markdown)";
 "Note bubble text size" = "Note bubble text size";
 "Note editor text size" = "Note editor text size";
+"Space between Chinese and Latin text" = "Space between Chinese and Latin text";
+"Where Chinese characters touch Latin letters or digits, leave a quarter-width gap on screen, like Word's “adjust space between Asian and Latin text”. Only the display changes: the note text and what you copy stay as written. Applies to notes, the note editor, note bubbles and Agent replies." = "Where Chinese characters touch Latin letters or digits, leave a quarter-width gap on screen, like Word's “adjust space between Asian and Latin text”. Only the display changes: the note text and what you copy stay as written. Applies to notes, the note editor, note bubbles and Agent replies.";
 "Note bubble min width" = "Note bubble min width";
 "Note bubble max width" = "Note bubble max width";
 "Text size and widths apply to expanded text and image notes on the page; a short note shrinks to its content between the min and max width. Editor size applies to the note editor. Follow page zoom off: bubbles keep a fixed size on screen; on: they scale with the page, like on the tablet." = "Text size and widths apply to expanded text and image notes on the page; a short note shrinks to its content between the min and max width. Editor size applies to the note editor. Follow page zoom off: bubbles keep a fixed size on screen; on: they scale with the page, like on the tablet.";

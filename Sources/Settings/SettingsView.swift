@@ -74,6 +74,8 @@ struct SettingsView: View {
     @AppStorage(NoteBubble.editorFontSizeKey) private var editorFontSize = Int(NoteBubble.defaultEditorFont)
     @AppStorage(NoteBubble.minWidthKey) private var bubbleMinWidth = Int(NoteBubble.fixedMinWidth)
     @AppStorage(NoteBubble.maxWidthKey) private var bubbleMaxWidth = Int(NoteBubble.fixedMaxWidth)
+    /// 中英文自动间距（`MarkdownLook.cjkSpacingKey`，默认开；各 Markdown 视图听 UserDefaults 变化当场换）。
+    @AppStorage(MarkdownLook.cjkSpacingKey) private var cjkSpacing = true
     /// 搜索切换命中时是否播放高亮闪烁动画（阅读区 `ReaderSurface` 读同一个键）。
     @AppStorage("matchPulseEnabled") private var matchPulseEnabled = true
     /// 框选文字再框到已选中区域时：true=合并（保留原有，只新增没框过的部分）、false=反选（重叠部分
@@ -417,6 +419,14 @@ struct SettingsView: View {
                 Text(L("Notes"))
             } footer: {
                 Text(L("Text size and widths apply to expanded text and image notes on the page; a short note shrinks to its content between the min and max width. Editor size applies to the note editor. Follow page zoom off: bubbles keep a fixed size on screen; on: they scale with the page, like on the tablet."))
+            }
+
+            Section {
+                Toggle(L("Space between Chinese and Latin text"), isOn: $cjkSpacing)
+            } header: {
+                Text("Markdown")
+            } footer: {
+                Text(L("Where Chinese characters touch Latin letters or digits, leave a quarter-width gap on screen, like Word's “adjust space between Asian and Latin text”. Only the display changes: the note text and what you copy stay as written. Applies to notes, the note editor, note bubbles and Agent replies."))
             }
 
             Section {
