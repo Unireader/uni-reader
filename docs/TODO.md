@@ -9,7 +9,7 @@
 > 「交接速览归档」一节，原文未改。用户同日裁决**所有「待验证」条目一律移除**（「目前没有什么问题，有问题会说的」），
 > 本文件从此**不挂验收类条目**——落地即算完，真出了问题按 bug 记进「已知欠账」。
 
-- **Markdown 引擎换成自家的 markdown-engine-native（2026-12-02，现钉 v0.6.0：v0.5.1 修了有属性的笔记上面多出一个只有「+」的空属性栏；v0.6.0 加了脚注、引用式链接、行内 / 整段 HTML 的显示）**：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
+- **Markdown 引擎换成自家的 markdown-engine-native（2026-12-02，现钉 v0.8.1：v0.5.1 修了有属性的笔记上面多出一个只有「+」的空属性栏；v0.6.0 加了脚注、引用式链接、行内 / 整段 HTML 的显示；v0.7.0 加了按标题折叠（⌘⌥[ / ⌘⌥]、标题左边的 ▾），修了回车后光标不动；v0.8.x 粘贴网页内容转 Markdown、粘贴 / 拖入图片——图片存笔记所在源根的 `attachments/`、正文写 `![[文件名]]`）**：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
   显示与编辑全部换掉，原来的 `swift-markdown-engine` fork、RaTeX Swift 包、HighlighterSwift 都去掉了。引擎以 Swift 包 `MarkdownEngineNative`
   本地路径引用（`scripts/build-mdcore.sh` 检出钉住的 tag + 编预编译库，**编译前先跑**），UniReader 的接法见 `docs/agents/BUILD-DETAILS.md`
   「markdown-engine-native」、坑见 `docs/agents/PITFALLS.md`「换引擎之后」。引擎由用户另开的会话 `markdown-engine-native-db` 维护，缺什么直接发消息给它。

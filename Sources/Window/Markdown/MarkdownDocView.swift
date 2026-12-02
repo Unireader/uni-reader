@@ -184,6 +184,11 @@ final class MarkdownDocView: NSView {
         }
         editor.onSelectionChange = { [weak self] in self?.links.selectionChanged() }
         editor.onPropertiesCollapsedChange = { collapsed in Self.propertiesExpanded = !collapsed }
+        // 粘贴 / 拖进来的图片（引擎 v0.8.1，用户 2026-12-02 定）：存进笔记所在源根下的 `attachments/`，正文写 `![[文件名]]`
+        // （同 Agent 插图）。只读笔记（服务器镜像）不设：图片不插入。
+        if !workspace.isMirrorSource(ref.sourceID) {
+            editor.onPasteImageMarkdown = { [weak self] image in self?.storePastedImage(image) }
+        }
         editor.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
         editor.onLinkClick = { [weak self] link in
             guard let self else { return false }
@@ -407,6 +412,24 @@ final class MarkdownDocView: NSView {
             setSearchQuery(highlight)
         }
         window?.makeFirstResponder(editor)
+    }
+
+    /// 一张粘贴 / 拖进来的图 → 存进附件目录，返回要插入的 `![[文件名]]`；存不进去 = nil（不插入）。
+    /// 截图、浏览器里复制的图：名字用这篇笔记的名字；Finder 里的图片文件：名字用原文件名。
+    private func storePastedImage(_ image: MDPastedImage) -> String? {
+        let data: Data?
+        let base: String
+        if let url = image.fileURL {
+            data = try? Data(contentsOf: url)
+            base = url.deletingPathExtension().lastPathComponent
+        } else {
+            data = image.data
+            base = ref.title
+        }
+        guard let data, let name = workspace.saveNoteAttachment(data, baseName: base, ext: image.fileExtension, for: ref) else {
+            return nil
+        }
+        return "![[\(name)]]"
     }
 
     private func save() {

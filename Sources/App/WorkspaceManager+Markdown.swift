@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// 工作区里的 Markdown 笔记：源（内建 + 引用）、扫描、读写、导入（`MARKDOWN-NOTES-PLAN.md §4/§8`）。
 ///
@@ -502,6 +503,32 @@ extension WorkspaceManager {
             lastError = "\(error)"
             return nil
         }
+    }
+
+    /// 编辑区里粘贴 / 拖进来的图片（引擎 v0.8.0 的粘贴图片回调；用户 2026-12-02 定）存到哪：
+    /// **笔记所在源根下的 `attachments/`**——和 Agent 往笔记里插图（MCP `add_markdown_image`）同一处，正文写 `![[文件名]]`、按文件名全库找。
+    /// 文件名 = 名字前 40 字 + 内容哈希前 8 位（不会重名，同一张图粘两次复用同一个文件）；写进新文件后重扫，让 `![[…]]` 当场认得它。
+    /// 服务器镜像、引用目录不在这台电脑上 = nil（不插入）。返回文件名。
+    func saveNoteAttachment(_ data: Data, baseName: String, ext: String, for ref: NoteRef) -> String? {
+        guard !data.isEmpty, let root = try? agentWritableRoot(ref.sourceID, verb: "changed").1 else { return nil }
+        let dir = root.appendingPathComponent("attachments", isDirectory: true)
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined().prefix(8)
+        let base = MarkdownImport.safeFileName(String(baseName.trimmingCharacters(in: .whitespaces).prefix(40)))
+        let e = ext.isEmpty ? "png" : ext.lowercased()
+        let name = "\(base.isEmpty ? "image" : base)-\(hash).\(e)"
+        let url = dir.appendingPathComponent(name)
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: url.path) {
+            do {
+                try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                try data.write(to: url, options: .atomic)
+            } catch {
+                wsLog("[MD] 粘贴的图片存不进 \(dir.path)：\(error.localizedDescription)")
+                return nil
+            }
+            refreshNotes()   // 附件进 `[[…]]` 索引（`addFile`），编辑器里的 `![[…]]` 才找得到它（同步，返回时已经认得）
+        }
+        return name
     }
 
     /// Agent 要写某个源之前的共同检查：源在、不是服务器镜像、引用目录在这台电脑上。返回源与它的根目录。
