@@ -9,6 +9,86 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.3.43</title>
+      <pubDate>Wed, 02 Dec 2026 13:18:07 +0000</pubDate>
+      <sparkle:version>85</sparkle:version>
+      <sparkle:shortVersionString>0.3.43</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description xml:lang="zh"><![CDATA[
+<h3>中文</h3>
+<h4>Markdown 显示与编辑</h4>
+<ul>
+<li>笔记、批注、气泡、Agent 回复、习题和日程里的 Markdown 换成了新的排版引擎。</li>
+<li>笔记顶部的属性改用新的属性面板：可以收起 / 展开、点「+」加一项、删掉一项、就地改值。</li>
+<li>标题可以折叠：鼠标移到标题上点左边的 ▾，或按 ⌘⌥[ / ⌘⌥]；右键菜单里有「折叠全部标题 / 展开全部标题」。</li>
+<li>从网页、Word、Pages 复制的内容，粘贴进笔记时转成 Markdown（标题、加粗、链接、列表、表格）；⌥⇧⌘V 粘贴纯文字。</li>
+<li>在笔记里粘贴截图、或从访达拖入图片：图片存进笔记所在目录根下的 attachments 文件夹，正文写成 <code>![[文件名]]</code>。</li>
+<li>单独一行写 <code>![[笔记名]]</code> 或 <code>![[笔记名#标题]]</code>，会在这里显示那篇笔记（或那一节）的内容；⌘ 点它跳到那篇。</li>
+<li>新支持脚注、引用式链接、HTML（如 <code>&lt;u&gt;</code>、<code>&lt;sup&gt;</code>、<code>&lt;details&gt;</code>、表格），按显示效果画。</li>
+<li><code>#标签</code> 显示成小标签；<code>%%注释%%</code> 不显示；文字下一行写 <code>===</code> 是一级标题、写 <code>---</code> 是二级标题（注意：文字下一行紧跟 <code>---</code> 以前显示成分隔线，现在是标题；前面空一行的 <code>---</code> 仍是分隔线）。</li>
+<li>宽表格可以左右滑动，不再挤成一两个字一列。跨两行的 <code>==高亮==</code> 底色不再叠成深色。</li>
+<li>公式支持 <code>\because</code> ∵、<code>\therefore</code> ∴、<code>\xlongequal</code>、<code>\overset{…}{=}</code>、cases、align、否定箭头等（KaTeX 兼容写法）。</li>
+<li>设置 › 阅读新增「中英文之间自动留空」（默认开）：汉字和英文字母、数字挨着时，显示上隔开一点，不改正文。</li>
+</ul>
+<h4>快速打开（⌘P）</h4>
+<ul>
+<li>结果按类别分组：最佳匹配、PDF、Markdown 笔记、画板、习题、目录、正文；每组先列 5 条，点「显示更多」看全部。</li>
+<li>输入框右边新增四个按钮：文件名（⌘1）、正文（⌘2）、目录（⌘3）、习题（⌘4），只在那一类里搜，再按一次回到全部。</li>
+<li>新增正文搜索：搜 PDF 每页的文字、笔记正文和批注；打开 PDF 的结果会跳到那一页并高亮搜索词，打开笔记的结果会停到那一段。</li>
+<li>搜书名时不再被一整屏目录项淹没；不打书名号、括号也能搜到。</li>
+<li>可以写 <code>kind:pdf</code>、<code>kind:笔记</code>、<code>kind:画板</code> 只看一种格式，写 <code>name:…</code> 只比名字。</li>
+<li>⌘↑ / ⌘↓ 在组之间跳；Esc 先清空输入，再按一次收起。</li>
+</ul>
+<h4>习题</h4>
+<ul>
+<li>题目笔记改成边写边排版，公式、列表当场显示；去掉了「添加笔记」「编辑笔记」「完成」按钮，写了就自动保存。</li>
+</ul>
+<h4>侧栏</h4>
+<ul>
+<li>切换标签时，侧栏自动定位到这一项（展开所在分组 / 目录、选中、滚到能看见的位置）；不想要可以在 设置 › 通用 › 侧边栏 关掉。随时也可以用「视图 › 在侧栏中定位当前标签」（⇧⌘J）手动定位。</li>
+<li>侧栏偶尔出现行叠在一起、中间空出一块：减少了出现的机会，出现时会自动重新排好。</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.43">在 GitHub 查看完整更新 →</a></p>
+      ]]></description>
+      <description xml:lang="en"><![CDATA[
+<h3>English</h3>
+<h4>Markdown display and editing</h4>
+<ul>
+<li>Markdown in notes, annotations, note bubbles, Agent replies, exercises and the schedule now uses a new layout engine.</li>
+<li>Note properties at the top use the new properties panel: collapse / expand it, add a property with “+”, delete one, or edit values in place.</li>
+<li>Headings can be folded: hover a heading and click the ▾ to its left, or press ⌘⌥[ / ⌘⌥]; the context menu has Fold All Headings / Unfold All Headings.</li>
+<li>Content copied from web pages, Word or Pages is converted to Markdown when pasted into a note (headings, bold, links, lists, tables); ⌥⇧⌘V pastes plain text.</li>
+<li>Paste a screenshot or drag an image from Finder into a note: the image is saved in the attachments folder at the root of the note’s folder, and the note gets <code>![[file name]]</code>.</li>
+<li>A line with only <code>![[note name]]</code> or <code>![[note name#heading]]</code> shows that note (or that section) in place; ⌘-click it to go to the note.</li>
+<li>Footnotes, reference-style links and HTML (such as <code>&lt;u&gt;</code>, <code>&lt;sup&gt;</code>, <code>&lt;details&gt;</code> and tables) are now displayed as formatted.</li>
+<li><code>#tags</code> show as small tags; <code>%%comments%%</code> are hidden; a line of <code>===</code> or <code>---</code> under text makes it a heading (note: <code>---</code> right under text used to show as a divider and is now a level-2 heading; <code>---</code> after a blank line is still a divider).</li>
+<li>Wide tables scroll sideways instead of squeezing every column to a character or two. <code>==Highlights==</code> spanning two lines no longer darken where they overlap.</li>
+<li>Formulas support <code>\because</code> ∵, <code>\therefore</code> ∴, <code>\xlongequal</code>, <code>\overset{…}{=}</code>, cases, align, negated arrows and more (KaTeX-compatible).</li>
+<li>Settings › Reading adds Space between Chinese and Latin text (on by default): leaves a small gap on screen where Chinese characters touch Latin letters or digits, without changing the text.</li>
+</ul>
+<h4>Quick Open (⌘P)</h4>
+<ul>
+<li>Results are grouped: Top Hit, PDF, Markdown Notes, Boards, Exercises, Contents and In Text; each group shows 5 items first, with Show More for the rest.</li>
+<li>Four new buttons next to the search field — File Names (⌘1), Text (⌘2), Contents (⌘3), Exercises (⌘4) — search only that kind; press again to go back to everything.</li>
+<li>New full-text search: the text of every PDF page, note text and annotations; opening a PDF result jumps to that page and highlights the words, opening a note result goes to that paragraph.</li>
+<li>Searching for a book title no longer fills the list with its contents entries, and titles match without typing their brackets or quotation marks.</li>
+<li>Type <code>kind:pdf</code>, <code>kind:note</code> or <code>kind:board</code> to see one format only, or <code>name:…</code> to match names only.</li>
+<li>⌘↑ / ⌘↓ jump between groups; Esc clears the search first and closes on the second press.</li>
+</ul>
+<h4>Exercises</h4>
+<ul>
+<li>Question notes are now edited with formatting shown as you type (formulas, lists); the Add a Note, Edit Note and Done buttons are gone and notes save automatically.</li>
+</ul>
+<h4>Sidebar</h4>
+<ul>
+<li>When you switch tabs, the sidebar reveals the current item (expands its group or folder, selects it and scrolls it into view); turn this off in Settings › General › Sidebar. View › Reveal Current Tab in Sidebar (⇧⌘J) still does it by hand.</li>
+<li>Rows in the sidebar occasionally overlapping, with a gap elsewhere: this happens less often, and the sidebar now lays itself out again when it does.</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.43">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/Unireader/uni-reader/releases/download/v0.3.43/UniReader-0.3.43.zip" length="41663199" type="application/octet-stream" sparkle:edSignature="vMEPpj4KVkieXruWJYrBbWyvoOgvuNjIT7HGNzbrlsTZV+0Zdvvs7A93o9xgahD1CERNakhyXlSuDSqA3mDAAg==" />
+    </item>
+    <item>
       <title>v0.3.42</title>
       <pubDate>Wed, 02 Dec 2026 00:04:42 +0000</pubDate>
       <sparkle:version>84</sparkle:version>
