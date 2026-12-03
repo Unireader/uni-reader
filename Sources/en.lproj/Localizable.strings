@@ -1711,3 +1711,6 @@
 /* 笔记阅读背景：纸色 + 底纹（2026-12-03，MARKDOWN-NOTES-PLAN.md §27；纸色 / 底纹 / 纯色 / 点阵 / 小格沿用草稿纸的键） */
 "Note Background" = "Note Background";
 "Applies to note tabs and note windows. The pattern sits under the text and scrolls with it." = "Applies to note tabs and note windows. The pattern sits under the text and scrolls with it.";
+
+/* Image tab (2026-12-03) */
+"Image not found" = "Image not found";

@@ -9,6 +9,7 @@ struct NavPlace {
         case exercises(ExerciseScope)
         case schedule
         case web(String)
+        case image(NoteRef)
     }
     let target: Target
     /// 当时在哪个标签里：还开着就切回它，关了就按 `target` 重新打开。
@@ -40,6 +41,7 @@ extension TabsModel {
         if let scope = tab.exerciseScope { return NavPlace(target: .exercises(scope), tabID: tab.id) }
         if tab.showsSchedule { return NavPlace(target: .schedule, tabID: tab.id) }
         if let id = tab.webDocID { return NavPlace(target: .web(id), tabID: tab.id) }
+        if let ref = tab.imageRef { return NavPlace(target: .image(ref), tabID: tab.id) }
         return nil
     }
 
@@ -93,6 +95,8 @@ extension TabsModel {
                 if let id = scope.documentId { return workspace.document(id: id) == nil }
                 return false
             case .web(let id): return workspace.webDoc(id: id) == nil
+            case .image(let ref):
+                return !(workspace.noteFileURL(ref).map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
             case .markdown, .board, .schedule:
                 return false
             }
@@ -116,6 +120,7 @@ extension TabsModel {
             case .exercises(let scope): tab = openExercises(scope)
             case .schedule: tab = openSchedule()
             case .web(let id): tab = openWebDoc(id)
+            case .image(let ref): tab = openImage(ref)
             }
         }
         if let mark = place.mark, tab.docID != nil { tab.session.revisit(mark) }

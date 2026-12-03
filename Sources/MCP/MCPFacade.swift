@@ -347,6 +347,11 @@ final class MCPFacade {
             o["document_id"] = NSNull()
             o["title"] = tab.tabTitle
             o["web_id"] = wid
+        } else if let ref = tab.imageRef {
+            o["content_type"] = "image"
+            o["document_id"] = NSNull()
+            o["title"] = tab.tabTitle
+            o["note_ref"] = ref.key
         } else {
             o["content_type"] = "empty"
             o["document_id"] = NSNull()
@@ -656,6 +661,14 @@ final class MCPFacade {
             o["document_id"] = NSNull()
             o["title"] = tab.tabTitle
             o["web_id"] = wid
+            return o
+        }
+        // 图片标签：只报是哪一张（笔记源里的路径，同 `note_ref`）
+        if let ref = tab.imageRef {
+            o["content_type"] = "image"
+            o["document_id"] = NSNull()
+            o["title"] = tab.tabTitle
+            o["note_ref"] = ref.key
             return o
         }
         guard let docId = tab.docID else {

@@ -27,6 +27,8 @@ final class ReaderPaneController: NSViewController {
     /// 日程标签（v26，`SCHEDULE-PLAN.md §4`）：整个窗格是它。
     private var schedView: ScheduleTabView?
     private var webView: WebDocView?
+    /// 图片标签：整个窗格是它（换一张就重建）。
+    private(set) var imageView: ImageTabView?
     /// `webView` 属于哪个标签（`DocTabModel.id`）。
     private var webViewTab: UUID?
     /// 切走的网页标签：`WKWebView` 藏起来留着（按标签 id），切回来直接显示，不重新载入、不重跑页面脚本
@@ -334,6 +336,19 @@ final class ReaderPaneController: NSViewController {
             parkWebView()
         }
         pruneParkedWebViews()
+        // 图片标签：换一张就重建
+        if let ref = tab.imageRef {
+            if imageView?.ref != ref {
+                imageView?.removeFromSuperview()
+                let v = ImageTabView(ref: ref, url: workspace.noteFileURL(ref))
+                view.addSubview(v, positioned: .below, relativeTo: placeholder)
+                imageView = v
+                view.needsLayout = true
+            }
+        } else if imageView != nil {
+            imageView?.removeFromSuperview()
+            imageView = nil
+        }
         // Markdown 笔记标签（v15）：换一篇就重建（旧那份离开窗口时自己补存）。
         // 🔴 **不能在这里早退**——后面还有查找条 / 角标 / 浮层要刷，早退一次就是一个
         // 「开了笔记之后它们不更新」的 bug（当年是底部标签栏，2026-11-28 已删）。
@@ -361,7 +376,8 @@ final class ReaderPaneController: NSViewController {
                 mdView?.removeFromSuperview()
                 mdView = nil
             }
-            if s.isBoard || tab.boardID != nil || tab.exerciseScope != nil || tab.showsSchedule || tab.webDocID != nil {
+            if s.isBoard || tab.boardID != nil || tab.exerciseScope != nil || tab.showsSchedule || tab.webDocID != nil
+                || tab.imageRef != nil {
                 // 画板笔记（v16）：整个窗格就是那张纸（`syncScratchPad` 装）；习题（v20）：整个窗格是 `exView`。
                 // 都没有阅读区，也不要占位提示
                 readerView?.removeFromSuperview(); readerView = nil
@@ -624,6 +640,10 @@ final class ReaderPaneController: NSViewController {
         if let wv = webView {
             wv.frame = NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height)
             wv.topInset = si.top
+        }
+        if let iv = imageView {
+            iv.frame = NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height)
+            iv.topInset = si.top
         }
         if let pad = scratchPad {
             pad.frame = NSRect(x: 0, y: 0, width: max(0, b.width - panel), height: b.height)   // 给右侧 Inspector 让位

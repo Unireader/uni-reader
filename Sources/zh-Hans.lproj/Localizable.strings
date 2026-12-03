@@ -1713,3 +1713,6 @@
 /* 笔记阅读背景：纸色 + 底纹（2026-12-03，MARKDOWN-NOTES-PLAN.md §27；纸色 / 底纹 / 纯色 / 点阵 / 小格沿用草稿纸的键） */
 "Note Background" = "笔记背景";
 "Applies to note tabs and note windows. The pattern sits under the text and scrolls with it." = "用在笔记标签页和笔记小窗；底纹在文字下面，跟着正文滚动。";
+
+/* 图片标签（2026-12-03：笔记目录里的图片直接开成标签，不再弹快速查看） */
+"Image not found" = "找不到这张图片";

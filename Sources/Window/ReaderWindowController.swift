@@ -463,6 +463,9 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         if let ref = tab.noteRef {
             title = ref.title
             subtitle = MarkdownDocView.displayPath(ref, in: workspace)
+        } else if let ref = tab.imageRef {
+            title = ref.fileName
+            subtitle = MarkdownDocView.displayPath(ref, in: workspace)
         } else if let wid = tab.webDocID {
             let name = workspace.webDocs.first(where: { $0.id == wid })?.title ?? s.title
             let page = tab.webPageTitle.flatMap { $0.webId == wid ? $0.title : nil }?
@@ -587,9 +590,16 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         DispatchQueue.main.async { [weak self] in self?.sidebarVC?.revealActiveRow() }   // 展开后下一拍再滚过去
     }
     @objc func toggleReferenceWindow(_ sender: Any?) { toggleReference() }
-    @objc func zoomInReader(_ sender: Any?) { readerPane?.readerView?.commandZoom(factor: 1.25) }
-    @objc func zoomOutReader(_ sender: Any?) { readerPane?.readerView?.commandZoom(factor: 1 / 1.25) }
-    @objc func zoomReaderToFitWidth(_ sender: Any?) { readerPane?.readerView?.commandZoomFit() }
+    @objc func zoomInReader(_ sender: Any?) {
+        if let iv = readerPane?.imageView { iv.zoom(factor: 1.25) } else { readerPane?.readerView?.commandZoom(factor: 1.25) }
+    }
+    @objc func zoomOutReader(_ sender: Any?) {
+        if let iv = readerPane?.imageView { iv.zoom(factor: 1 / 1.25) } else { readerPane?.readerView?.commandZoom(factor: 1 / 1.25) }
+    }
+    /// 图片标签里 = 缩到整张放得下。
+    @objc func zoomReaderToFitWidth(_ sender: Any?) {
+        if let iv = readerPane?.imageView { iv.zoomToFit() } else { readerPane?.readerView?.commandZoomFit() }
+    }
     @objc func addBookmarkHere(_ sender: Any?) { if session.documentId != nil { session.beginBookmarkAtCurrent() } }
     /// 返回 / 前进（2026-11-13 起跨标签的历史，`TabsModel+Navigation`）：网页标签里先走网页自己的历史。
     @objc func navigateBack(_ sender: Any?) { readerPane?.navigate(back: true) }
@@ -1789,7 +1799,7 @@ extension ReaderWindowController: NSMenuItemValidation {
         case #selector(goToPage(_:)), #selector(addBookmarkHere(_:)):
             return s.pdf != nil   // 空标签 / Markdown 笔记没有「第几页」可言
         case #selector(zoomInReader(_:)), #selector(zoomOutReader(_:)), #selector(zoomReaderToFitWidth(_:)):
-            return readerPane?.readerView != nil
+            return readerPane?.readerView != nil || readerPane?.imageView != nil
         case #selector(renameCurrentNote(_:)):
             return tabs.tab.noteRef != nil
         case #selector(toggleAgentPanel(_:)):

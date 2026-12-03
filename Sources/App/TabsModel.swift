@@ -172,6 +172,20 @@ final class TabsModel: ObservableObject {
         var isOn: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
     }
 
+    /// 侧栏单击一张图片（笔记目录里的图片）：与同目录的笔记共用一个标签（同一个「笔记」开关）。
+    @discardableResult
+    func openImageShared(_ ref: NoteRef, independent: Bool = false) -> DocTabModel {
+        let dir = (ref.relPath as NSString).deletingLastPathComponent
+        return openShared(.markdown, group: "\(ref.sourceID):\(dir)", independent: independent,
+                          existing: { $0.imageRef == ref }, load: { $0.openImage(ref) })
+    }
+
+    /// 打开一张图片：已经有标签开着它就切过去，当前标签空着就就地开，否则新开一个（同网页）。
+    @discardableResult
+    func openImage(_ ref: NoteRef) -> DocTabModel {
+        place(existing: { $0.imageRef == ref }, load: { $0.openImage(ref) })
+    }
+
     /// 打开日程（v26，`SCHEDULE-PLAN.md §4`）：一个工作区至多一个日程标签——开着就切过去（带上要去的地方），
     /// 当前标签空着就就地开，否则新开一个。
     @discardableResult
@@ -375,6 +389,8 @@ final class TabsModel: ObservableObject {
         case schedule
         /// 网页（`WEB-DOC-PLAN.md`）。
         case web(String)
+        /// 图片（笔记目录里的图片文件）。
+        case image(NoteRef)
 
         static let separateExercisePrefix = "exs:"
 
@@ -386,6 +402,7 @@ final class TabsModel: ObservableObject {
             case .exercises(let scope): return scope.rowID
             case .schedule: return ScheduleFocus.rowID
             case .web(let id): return LibWebDoc.rowPrefix + id
+            case .image(let ref): return "img:" + ref.key
             }
         }
 
@@ -411,6 +428,9 @@ final class TabsModel: ObservableObject {
             } else if key.hasPrefix("md:"),
                       let ref = NoteRef(key: String(key.dropFirst(3))) {
                 self = .markdown(ref)
+            } else if key.hasPrefix("img:"),
+                      let ref = NoteRef(key: String(key.dropFirst(4))) {
+                self = .image(ref)
             } else {
                 return nil
             }
@@ -423,6 +443,7 @@ final class TabsModel: ObservableObject {
         if let scope = tab.exerciseScope { return .exercises(scope) }
         if tab.showsSchedule { return .schedule }
         if let id = tab.webDocID { return .web(id) }
+        if let ref = tab.imageRef { return .image(ref) }
         if let id = tab.docID { return .pdf(id) }
         return nil
     }
@@ -431,7 +452,8 @@ final class TabsModel: ObservableObject {
     private func shareSlot(_ item: StoredTab) -> (ShareKind, String)? {
         switch item {
         case .pdf(let id): return (.pdf, workspace.document(id: id)?.group ?? "")
-        case .markdown(let ref): return (.markdown, "\(ref.sourceID):\((ref.relPath as NSString).deletingLastPathComponent)")
+        case .markdown(let ref), .image(let ref):
+            return (.markdown, "\(ref.sourceID):\((ref.relPath as NSString).deletingLastPathComponent)")
         case .exercises: return (.exercise, "")
         default: return nil
         }
@@ -445,6 +467,7 @@ final class TabsModel: ObservableObject {
         case .exercises(let scope): return scope.documentId.map { workspace.document(id: $0) != nil } ?? true
         case .schedule: return true
         case .web(let id): return workspace.webDoc(id: id) != nil
+        case .image(let ref): return workspace.noteFileURL(ref).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         }
     }
 
@@ -521,6 +544,7 @@ final class TabsModel: ObservableObject {
             case .exercises(let scope): target.openExercises(scope)
             case .schedule: target.openSchedule()   // 存下的组里至多一个（`openSchedule` 保证）
             case .web(let id): target.openWebDoc(id, recordOpen: false)
+            case .image(let ref): target.openImage(ref)
             }
             // 还原共用标记（设置里对应的开关关着就不标）；老存档没有记录 → 每个目录第一个算共用
             if let (kind, group) = shareSlot(item), kind.isOn {

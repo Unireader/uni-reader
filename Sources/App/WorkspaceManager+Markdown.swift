@@ -109,6 +109,10 @@ extension WorkspaceManager {
     // MARK: - 扫描
 
     func noteRootURL(_ source: NoteRoot) -> URL? { source.rootURL(workspace: folder) }
+    /// 笔记源里某个文件（笔记 / 图片）的完整路径；源已移除时 nil。
+    func noteFileURL(_ ref: NoteRef) -> URL? {
+        noteSource(id: ref.sourceID).flatMap { noteRootURL($0) }?.appendingPathComponent(ref.relPath)
+    }
 
     /// 这个源现在读的是服务器镜像（只读）？
     func isMirrorSource(_ sourceID: String) -> Bool {

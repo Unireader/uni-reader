@@ -874,12 +874,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     /// 选中的恰好一行、又不是当前标签开着的 → 打开它（同侧栏单击）。
     private func openSelected(byClick: Bool = false, independent: Bool = false) {
-        // 图片：单击才弹快速查看（键盘上下移过去不弹，同访达）；面板开着时跟着换图
-        let images = selectedImageURLs()
-        if !images.isEmpty {
-            if byClick { showQuickLook() } else { refreshQuickLook() }
-            return
-        }
+        // 图片：开成标签（2026-12-03 用户定，同笔记）；快速查看面板开着时跟着换图（空格仍可开关面板）
+        if !selectedImageURLs().isEmpty { refreshQuickLook() }
         // 多选期间不动当前打开的文档；恰选一篇才联动
         let ids = selectedRowIDs()
         guard ids.count == 1, let id = ids.first else { return }
@@ -894,11 +890,13 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             tabs.openExercises(scope, newTab: independent)
         } else if id.hasPrefix("md:"), let ref = NoteRef(key: String(id.dropFirst(3))) {
             tabs.openMarkdownShared(ref, independent: independent)
+        } else if id.hasPrefix("img:"), let ref = NoteRef(key: String(id.dropFirst(4))) {
+            tabs.openImageShared(ref, independent: independent)
         } else if id.hasPrefix(BoardNote.rowPrefix) {
             if let bid = UUID(uuidString: String(id.dropFirst(BoardNote.rowPrefix.count))) { tabs.openBoard(bid) }
         } else if id.hasPrefix(LibWebDoc.rowPrefix) {
             tabs.openWebDoc(String(id.dropFirst(LibWebDoc.rowPrefix.count)))
-        } else if !id.hasPrefix("md:") {
+        } else if !id.hasPrefix("md:"), !id.hasPrefix("img:") {
             _ = tabs.openDocShared(id, independent: independent)
         }
         syncingSelection = false
@@ -1123,6 +1121,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         case .md(let note):
             buildNoteMenu(menu, note: note)
         case .image(let ref):
+            menu.addItem(ClosureMenuItem(L("Open in New Tab")) { [weak self] in self?.tabs.openImageShared(ref, independent: true) })
             menu.addItem(ClosureMenuItem(L("Quick Look")) { [weak self] in
                 guard let self else { return }
                 let row = self.outline.row(forItem: n)
@@ -2235,12 +2234,10 @@ private final class DocRowCell: NSTableCellView {
     }
 }
 
-// MARK: - 图片：系统快速查看（用户 2026-11-17：侧栏展示笔记目录里的图片）
+// MARK: - 图片：系统快速查看（用户 2026-11-17：侧栏展示笔记目录里的图片；2026-12-03 起单击开成标签，快速查看只留空格 / 右键）
 
 extension SidebarViewController: QLPreviewPanelDataSource, QLPreviewPanelDelegate {
-    func imageURL(_ ref: NoteRef) -> URL? {
-        workspace.noteSource(id: ref.sourceID).flatMap { workspace.noteRootURL($0) }?.appendingPathComponent(ref.relPath)
-    }
+    func imageURL(_ ref: NoteRef) -> URL? { workspace.noteFileURL(ref) }
 
     /// 选中的图片（按行序）。
     func selectedImageURLs() -> [URL] {
