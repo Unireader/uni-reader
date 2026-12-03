@@ -224,6 +224,16 @@ enum MainMenu {
         // 夜间：全 App 一份（`nightMode` 偏好），不用哪扇窗口认领
         m.addItem(item(L("Night Mode"), #selector(MenuActions.toggleNightMode(_:)),
                        target: MenuActions.shared, shortcut: .nightMode))
+        // 笔记阅读背景：全 App 一份（`MarkdownLook.readingTintKey` / `readingPatternKey`，同设置 › 阅读 › 笔记背景），
+        // 用在整页笔记和笔记小窗；勾选状态见 `MenuActions.validateMenuItem`
+        let (bgItem, bg) = container(L("Note Background"))
+        bg.addItem(item(L("Paper Color"), #selector(MenuActions.toggleReadingTint(_:)), mods: [], target: MenuActions.shared))
+        bg.addItem(.separator())
+        for p in MarkdownLook.ReadingPattern.allCases {
+            bg.addItem(item(p.title, #selector(MenuActions.setReadingPattern(_:)), mods: [],
+                            target: MenuActions.shared, represented: p.rawValue))
+        }
+        m.addItem(bgItem)
         m.addItem(send(L("Canvas Mode"), #selector(R.toggleCanvasMode(_:)), shortcut: .canvasMode))
         // 扫描页对齐（`SCAN-ALIGN-PLAN.md`）：按文件记、不常切，不配默认快捷键。勾选状态见 `ReaderWindowController.validateMenuItem`。
         m.addItem(send(L("Align Scanned Pages"), #selector(R.toggleScanAlign(_:))))
@@ -313,6 +323,16 @@ final class MenuActions: NSObject {
         d.set(!d.bool(forKey: "nightMode"), forKey: "nightMode")
     }
 
+    /// 笔记背景：纸色开 ⇄ 关、换图案（`MarkdownLook`，各笔记编辑区听 UserDefaults 当场换）。
+    @objc func toggleReadingTint(_ sender: Any?) {
+        UserDefaults.standard.set(!MarkdownLook.readingTint, forKey: MarkdownLook.readingTintKey)
+    }
+
+    @objc func setReadingPattern(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String else { return }
+        UserDefaults.standard.set(raw, forKey: MarkdownLook.readingPatternKey)
+    }
+
     /// 框选截图工具开 ⇄ 关（同笔架上那一格，`PenRackNSView.togglePointer`）。
     @objc func toggleSnipTool(_ sender: Any?) {
         app.pointerTool = app.pointerTool == .snip ? .textSelect : .snip
@@ -395,6 +415,12 @@ extension MenuActions: NSMenuItemValidation {
             return true
         case #selector(toggleNightMode(_:)):
             menuItem.state = UserDefaults.standard.bool(forKey: "nightMode") ? .on : .off
+            return true
+        case #selector(toggleReadingTint(_:)):
+            menuItem.state = MarkdownLook.readingTint ? .on : .off
+            return true
+        case #selector(setReadingPattern(_:)):
+            menuItem.state = (menuItem.representedObject as? String) == MarkdownLook.readingPattern.rawValue ? .on : .off
             return true
         case #selector(toggleSnipTool(_:)):
             menuItem.state = app.pointerTool == .snip ? .on : .off

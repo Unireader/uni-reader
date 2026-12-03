@@ -1709,3 +1709,7 @@
 "“Keep Offline” is turned off for them." = "会同时取消它们的「保持离线」。";
 "Couldn’t remove the file of “%@”" = "没能移除「%@」的文件";
 "Some files weren’t removed" = "有的文件没有移除";
+
+/* 笔记阅读背景：纸色 + 底纹（2026-12-03，MARKDOWN-NOTES-PLAN.md §27；纸色 / 底纹 / 纯色 / 点阵 / 小格沿用草稿纸的键） */
+"Note Background" = "笔记背景";
+"Applies to note tabs and note windows. The pattern sits under the text and scrolls with it." = "用在笔记标签页和笔记小窗；底纹在文字下面，跟着正文滚动。";

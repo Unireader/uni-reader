@@ -93,11 +93,13 @@ final class MarkdownDocView: NSView {
         // 页边 24；标签页里的整页阅读居中、最宽 760（笔记小窗 `showsHeader == false` 不限宽，直接按视口折行）
         engine.setPage(top: Self.inset, left: Self.inset, bottom: Self.inset, right: Self.inset,
                        maxWidth: showsHeader ? Self.readingWidth : 0)
-        MarkdownLook.applySystem(engine, appearance: appearance, fontSize: size, background: .textBackgroundColor)
+        // 底色 = 阅读背景的纸色或系统文本底色（设置 › 阅读 › Markdown，`MarkdownLook.noteBackground`）
+        MarkdownLook.applySystem(engine, appearance: appearance, fontSize: size, background: MarkdownLook.noteBackground)
         // 服务器镜像里的笔记只读（`MARKDOWN-NOTES-PLAN.md §11`）：能选能复制、能点链接，不能改
         if workspace.isMirrorSource(ref.sourceID) { engine.setEditable(false) }
         editor = MarkdownEditorView(engine: engine)
         MarkdownLook.track(editor)   // 中英文自动间距跟设置走
+        MarkdownLook.trackReading(editor)   // 阅读背景（纸色 / 方格 / 点阵）跟设置走，整页笔记和笔记小窗都在这里
         editor.placeholder = L("Write in Markdown. Type [[ to link a note, a book page or an annotation.")
         editor.images = NoteMarkdownLinks.noteImages(engine: engine, baseURL: workspace.noteURL(ref)?.deletingLastPathComponent(),
                                                 wiki: workspace.wiki)
@@ -207,7 +209,7 @@ final class MarkdownDocView: NSView {
         }
         editor.onAppearanceChange = { [weak self] view in
             MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: self?.fontSize ?? Self.fontSize,
-                                     background: .textBackgroundColor)
+                                     background: MarkdownLook.noteBackground)
             view.refresh()
         }
         // 设置 →「编辑框字号」改了：当场换字号（原来的 SwiftUI 编辑器经 @AppStorage 自动跟着变）
@@ -217,7 +219,7 @@ final class MarkdownDocView: NSView {
                     guard let self, Self.fontSize != self.fontSize else { return }
                     self.fontSize = Self.fontSize
                     MarkdownLook.applySystem(self.editor.engine, appearance: self.editor.effectiveAppearance,
-                                             fontSize: self.fontSize, background: .textBackgroundColor)
+                                             fontSize: self.fontSize, background: MarkdownLook.noteBackground)
                     self.editor.refresh()
                 }
             })

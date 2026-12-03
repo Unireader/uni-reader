@@ -73,9 +73,13 @@ enum MarkdownLook {
     @MainActor private static func watchDefaults() { _ = defaultsObserver }
     @MainActor private static let defaultsObserver: NSObjectProtocol = {
         appliedCJK = cjkSpacing
+        appliedReading = readingKey
         return NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
                                                       queue: .main) { _ in
-            MainActor.assumeIsolated { applyCJKIfChanged() }
+            MainActor.assumeIsolated {
+                applyCJKIfChanged()
+                applyReadingIfChanged()
+            }
         }
     }()
 
@@ -86,6 +90,105 @@ enum MarkdownLook {
         for v in editors.allObjects { v.cjkLatinSpacing = on }
         for v in statics.allObjects { v.cjkLatinSpacing = on }
         NotificationCenter.default.post(name: cjkSpacingChanged, object: nil)
+    }
+
+    // MARK: 笔记阅读背景
+
+    /// 整页笔记 / 笔记小窗的阅读背景（用户 2026-12-03 定：纸色、方格、点阵；只用在这两处；全局一个设置，`MARKDOWN-NOTES-PLAN.md §27`）。
+    /// 底色和图案分开设、可以搭配：纸色 = 引擎的 `.background` 换成米黄（深色外观是暖深灰）；
+    /// 图案画在底色上、文字下面（引擎的 `onDrawBackground`，视图坐标），跟着正文一起滚。代码块、表格、引用框照旧盖着自己的底色。
+    static let readingTintKey = "markdownReadingTint"
+    static let readingPatternKey = "markdownReadingPattern"
+
+    /// 底纹（叫法和顺序同草稿纸的 `ScratchPattern`：纯色 / 点阵 / 小格）。
+    enum ReadingPattern: String, CaseIterable {
+        case none, dots, grid
+        var title: String {
+            switch self {
+            case .none: return L("Plain")
+            case .dots: return L("Dots")
+            case .grid: return L("Grid")
+            }
+        }
+    }
+
+    static var readingTint: Bool { UserDefaults.standard.bool(forKey: readingTintKey) }
+    static var readingPattern: ReadingPattern {
+        ReadingPattern(rawValue: UserDefaults.standard.string(forKey: readingPatternKey) ?? "") ?? .none
+    }
+
+    /// 纸色：浅色接近「图书」App 的米黄，深色是暖深灰；字色照旧用 `labelColor`，两种外观都看得清。
+    static let paperTint = NSColor(name: "UniReader.notePaper") { a in
+        a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.165, green: 0.153, blue: 0.137, alpha: 1)
+            : NSColor(srgbRed: 0.973, green: 0.945, blue: 0.886, alpha: 1)
+    }
+
+    /// 笔记编辑区该用的底色（给 `applySystem(background:)`）。
+    static var noteBackground: NSColor { readingTint ? paperTint : .textBackgroundColor }
+
+    /// 方格 / 点阵的间距（pt）。从文档左上角起算，跟着正文滚。
+    static let readingGridSpacing: CGFloat = 24
+
+    /// 在 `rect`（视图坐标，原点在文档左上角）里铺图案。在视图的 `draw` 里调用，系统颜色按视图外观取。
+    static func drawReadingPattern(_ pattern: ReadingPattern, in ctx: CGContext, rect: CGRect) {
+        guard pattern != .none, rect.width > 0, rect.height > 0 else { return }
+        let s = readingGridSpacing
+        let x0 = (rect.minX / s).rounded(.down) * s, y0 = (rect.minY / s).rounded(.down) * s
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        switch pattern {
+        case .none:
+            return
+        case .grid:
+            // 一条路径一次描完：交叉点不会叠深
+            let path = CGMutablePath()
+            var x = x0
+            while x <= rect.maxX { path.move(to: CGPoint(x: x, y: rect.minY)); path.addLine(to: CGPoint(x: x, y: rect.maxY)); x += s }
+            var y = y0
+            while y <= rect.maxY { path.move(to: CGPoint(x: rect.minX, y: y)); path.addLine(to: CGPoint(x: rect.maxX, y: y)); y += s }
+            ctx.addPath(path)
+            ctx.setLineWidth(1)
+            ctx.setStrokeColor(NSColor.labelColor.withAlphaComponent(0.07).cgColor)
+            ctx.strokePath()
+        case .dots:
+            let r: CGFloat = 1
+            let path = CGMutablePath()
+            var y = y0
+            while y <= rect.maxY + r {
+                var x = x0
+                while x <= rect.maxX + r { path.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)); x += s }
+                y += s
+            }
+            ctx.addPath(path)
+            ctx.setFillColor(NSColor.labelColor.withAlphaComponent(0.2).cgColor)
+            ctx.fillPath()
+        }
+    }
+
+    @MainActor private static let readingEditors = NSHashTable<MarkdownEditorView>.weakObjects()
+    @MainActor private static var appliedReading: String?
+    private static var readingKey: String { "\(readingTint)|\(readingPattern.rawValue)" }
+
+    /// 整页笔记 / 笔记小窗的编辑区建好就登记：接上图案；设置变了当场换底色、重画。
+    /// 底色由各自的 `applySystem(background: noteBackground)` 设（外观变了它们自己会重设）。
+    @MainActor static func trackReading(_ v: MarkdownEditorView) {
+        watchDefaults()
+        v.onDrawBackground = { ctx, rect in drawReadingPattern(readingPattern, in: ctx, rect: rect) }
+        readingEditors.add(v)
+    }
+
+    @MainActor private static func applyReadingIfChanged() {
+        let key = readingKey
+        guard key != appliedReading else { return }
+        appliedReading = key
+        for v in readingEditors.allObjects {
+            v.effectiveAppearance.performAsCurrentDrawingAppearance {
+                v.engine.setThemeColor(.background, noteBackground)
+            }
+            v.refresh()
+            v.needsDisplay = true
+        }
     }
 
     /// 批注气泡：永远是纸白底（夜间也是），字色钉死，不跟系统外观走。

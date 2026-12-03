@@ -540,3 +540,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 **待用户实测**：Mac 引用一个目录、关掉工作区让它同步 → 平板打开同一个服务器工作区（老缓存也行：第一次同步会采用服务器的引用目录列表），
 停一会儿（开着时服务器笔记有动静会拉；或关掉再开）→ 抽屉「笔记」里多一组「名字 ↗（服务器镜像，只读）」→ 点开一篇：没有编辑键、顶上写「服务器镜像 · 只读」，
 `[[链接]]`、图片正常；Mac 上改这篇、再同步 → 平板上跟着变。
+
+
+## 27. 笔记阅读背景：纸色 + 底纹（2026-12-03）
+
+用户：「我们可以给 md 阅读做一下背景支持，做一下格子等样式，避免阅读疲劳」。用户定：样式只要纸色、方格、点阵（不做对齐文字行的横线）；
+只用在整页笔记和笔记小窗（Agent 回复、习题、PDF 上的笔记卡片保持原样）；全局一个设置。
+
+- **设置**：设置 › 阅读 ›「笔记背景」：「纸色」开关 +「底纹」（纯色 / 点阵 / 小格），键 `markdownReadingTint` / `markdownReadingPattern`，默认都关；
+  显示菜单「笔记背景」子菜单随手切换（`MenuActions.toggleReadingTint` / `setReadingPattern`）。叫法、顺序沿用草稿纸的纸样（`ScratchPattern`）。
+- **纸色**：引擎的 `.background` 主题色换成米黄（浅色 sRGB 0.973 / 0.945 / 0.886，接近「图书」App；深色是暖深灰 0.165 / 0.153 / 0.137），
+  字色照旧 `labelColor`。`MarkdownDocView` 三处 `applySystem(background:)`（建好时、换外观、换字号）都用 `MarkdownLook.noteBackground`。
+- **底纹**：画在底色上、文字下面，用引擎的画背景回调（`MarkdownEditorView.onDrawBackground`，视图坐标、原点在文档左上角），所以跟着正文一起滚；
+  间距 24 pt，小格是 1 pt 线、`labelColor` 7% 透明度，一条路径一次描完（交叉点不叠深）；点阵是半径 1 pt 的点、20% 透明度。
+  代码块、表格、引用框照旧盖着自己的底色。编辑区高度至少是可见高度（引擎 `relayout`），短笔记也铺满到窗口底。
+- **当场生效**：`MarkdownLook.trackReading` 登记整页笔记和笔记小窗的编辑区（两处都是 `MarkdownDocView`），UserDefaults 变了就换底色、重画。
+- 引擎两个视图都是 `final`，App 插不进去画，这个回调是 2026-12-03 请引擎会话加的（v0.27.0，调用前后引擎自己 save / restore 绘图状态）。
+- 离屏测试 `spike/note-reading-background-test.swift`（40 项）：浅色 / 深色 × 纸色开关 × 三种底纹，查空白处底色、小格线和点阵落在格点上、代码块盖住底纹。🔴 读像素要读原始值（窗口设成 sRGB）：`cacheDisplay` 出的位图标的是 calibratedRGB（gamma 1.8），用 `colorAt` 再换成 sRGB 会整体偏亮（30 读成 40）。

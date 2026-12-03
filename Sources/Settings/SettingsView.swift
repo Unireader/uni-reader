@@ -78,6 +78,9 @@ struct SettingsView: View {
     @AppStorage(SidebarViewController.autoRevealKey) private var sidebarAutoReveal = true
     /// 中英文自动间距（`MarkdownLook.cjkSpacingKey`，默认开；各 Markdown 视图听 UserDefaults 变化当场换）。
     @AppStorage(MarkdownLook.cjkSpacingKey) private var cjkSpacing = true
+    /// 笔记阅读背景（`MarkdownLook.readingTintKey` / `readingPatternKey`，整页笔记和笔记小窗听 UserDefaults 变化当场换）。
+    @AppStorage(MarkdownLook.readingTintKey) private var readingTint = false
+    @AppStorage(MarkdownLook.readingPatternKey) private var readingPattern = MarkdownLook.ReadingPattern.none.rawValue
     /// 搜索切换命中时是否播放高亮闪烁动画（阅读区 `ReaderSurface` 读同一个键）。
     @AppStorage("matchPulseEnabled") private var matchPulseEnabled = true
     /// 框选文字再框到已选中区域时：true=合并（保留原有，只新增没框过的部分）、false=反选（重叠部分
@@ -437,6 +440,19 @@ struct SettingsView: View {
                 Text("Markdown")
             } footer: {
                 Text(L("Where Chinese characters touch Latin letters or digits, leave a quarter-width gap on screen, like Word's “adjust space between Asian and Latin text”. Only the display changes: the note text and what you copy stay as written. Applies to notes, the note editor, note bubbles and Agent replies."))
+            }
+
+            Section {
+                Toggle(L("Paper Color"), isOn: $readingTint)
+                Picker(L("Pattern"), selection: $readingPattern) {
+                    ForEach(MarkdownLook.ReadingPattern.allCases, id: \.rawValue) { p in
+                        Text(p.title).tag(p.rawValue)
+                    }
+                }
+            } header: {
+                Text(L("Note Background"))
+            } footer: {
+                Text(L("Applies to note tabs and note windows. The pattern sits under the text and scrolls with it."))
             }
 
             Section {
