@@ -1209,6 +1209,8 @@
 "Done %d of %d" = "已做 %d 题，共 %d 题";
 "Copy Name" = "复制名称";
 "Reference in Agent" = "在 Agent 中引用";
+/* 文字笔记右键「在 Agent 中引用」：引用名里的那一条（2026-12-03，ACP-AGENT-PLAN.md §25） */
+"Note “%@”" = "批注「%@」";
 "Quick Open…" = "快速打开…";
 "Search PDFs, notes, boards, exercises and contents" = "搜索 PDF、笔记、画板、习题和目录";
 "No Results" = "没有找到";

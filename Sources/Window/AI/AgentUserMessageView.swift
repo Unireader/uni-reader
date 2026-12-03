@@ -203,6 +203,7 @@ final class AgentUserMessageView: NSView {
             case .board?, .boards?: return "scribble.variable"
             case .exercises?: return "checklist"
             case .exercise?: return "questionmark.square"
+            case .annotation?: return "text.bubble"
             case .command?, nil: return "link"
             }
         case .viewingDocument, .viewingNote, .viewingExercises: return "eye"

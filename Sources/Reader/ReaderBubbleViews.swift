@@ -248,6 +248,8 @@ final class NoteBubbleNSView: ReaderCardView {
     private var editIconSize: CGFloat = 0
     var onEdit: (() -> Void)?
     var onCopyLink: (() -> Void)?
+    /// 右键「在 Agent 中引用」那一项（阅读区给，`ReaderView.referenceInAgentItem`）；nil = 不放。
+    var referenceItem: (() -> NSMenuItem?)?
     /// 正文里的 `[[…]]` 被点中（参数 = 目标 md 笔记 id）。由阅读区接到标签上。
     var onOpenNote: ((String) -> Void)?
 
@@ -353,6 +355,7 @@ final class NoteBubbleNSView: ReaderCardView {
     override func menu(for event: NSEvent) -> NSMenu? {
         guard interactive else { return nil }
         let menu = NSMenu()
+        menu.autoenablesItems = false   // 「在 Agent 中引用」用不了时要灰着
         if hasEdit { menu.addItem(ClosureMenuItem(L("Edit…")) { [weak self] in self?.onEdit?() }) }
         let t = text
         menu.addItem(ClosureMenuItem(L("Copy Note Text")) {
@@ -360,6 +363,7 @@ final class NoteBubbleNSView: ReaderCardView {
             NSPasteboard.general.setString(t, forType: .string)
         })
         if let onCopyLink { menu.addItem(ClosureMenuItem(L("Copy Link"), action: onCopyLink)) }
+        if let item = referenceItem?() { menu.addItem(item) }
         if card != nil {
             menu.addItem(.separator())
             menu.addItem(ClosureMenuItem(L("Reset Card Size and Position")) { [weak self] in self?.onReset?() })

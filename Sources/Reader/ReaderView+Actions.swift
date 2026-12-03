@@ -144,12 +144,32 @@ extension ReaderView {
 
     func linkMenu(note id: UUID) -> NSMenu {
         let m = NSMenu()
+        m.autoenablesItems = false   // 「在 Agent 中引用」用不了时要灰着
         m.addItem(ClosureMenuItem(L("Copy Link")) { [weak self] in self?.copyLinkToPasteboard(note: id) })
+        m.addItem(referenceInAgentItem(note: id))
         // 选区批注的图钉手动拖过：能放回选区末端的自动位置
         if session.textNotes.first(where: { $0.id == id })?.pin != nil {
             m.addItem(ClosureMenuItem(L("Put Pin Back")) { [weak self] in self?.resetPin(id) })
         }
         return m
+    }
+
+    /// 文字笔记右键（图钉 / 气泡卡片）的「在 Agent 中引用」：Agent 用不了（关着 / 没开工作区）时灰掉，同侧栏（`ACP-AGENT-PLAN.md §25`）。
+    func referenceInAgentItem(note id: UUID) -> NSMenuItem {
+        let item = ClosureMenuItem(L("Reference in Agent")) { [weak self] in self?.referenceNoteInAgent(id) }
+        item.isEnabled = AgentPanelModel.shared.canAttach(from: session.windowID)
+        return item
+    }
+
+    /// 这条文字笔记插进这扇窗 Agent 输入框的光标处（`@书名 · 第 N 页 · 批注「…」`，`AgentMention.annotation`），
+    /// 发送时照 `@` 选的一样附上说明；Inspector 切到 Agent 页。
+    func referenceNoteInAgent(_ id: UUID) {
+        guard let docId = session.documentId, let n = session.textNotes.first(where: { $0.id == id }) else { return }
+        let m = AgentMention.annotation(n, documentId: docId, in: workspace)
+        guard !AgentPanelModel.shared.reference([m], from: session.windowID) else { return }
+        let a = NSAlert()
+        a.messageText = String(format: L("%@ is not available."), AgentPanelModel.shared.agentName(for: session.windowID))
+        if let win = window { a.beginSheetModal(for: win) } else { a.runModal() }
     }
 
     /// 图钉放回自动位置（清掉 `TextNote.pin`）。进撤销栈。

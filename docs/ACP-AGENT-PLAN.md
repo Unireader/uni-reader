@@ -29,7 +29,7 @@
 - `agent_turn`（v25）：对话记录，一轮一行、只追加、进搜索（来源 `conv:<id>`）；MCP `list_conversations` / `read_conversation`（§22）。
 - 当前库 schema 版本 29（`LibraryStore.schemaVersion`）。三张表的同步指纹见 `MirrorFp.specs`。
 
-**功能清单（各自哪一节）**：Markdown 正文渲染（§7、§19）、`@` 选文件（§8）、上下文占用 / 压缩 / 粘贴图片（§9）、消息排队（§10）、侧栏「在 Agent 中引用」（§11）、多 Agent 并行（§13，最多 6 段，后台对话没有视图）、`/` 命令候选（§14）、引用习题与 Agent 看得到 / 打得开练习题（§15、§16）、工具调用展开（§20）、输入框点哪都能输入（§23）、标签右键重命名 / 关闭（§24，名字只在内存里）。
+**功能清单（各自哪一节）**：Markdown 正文渲染（§7、§19）、`@` 选文件（§8）、上下文占用 / 压缩 / 粘贴图片（§9）、消息排队（§10）、侧栏「在 Agent 中引用」（§11）、多 Agent 并行（§13，最多 6 段，后台对话没有视图）、`/` 命令候选（§14）、引用习题与 Agent 看得到 / 打得开练习题（§15、§16）、工具调用展开（§20）、输入框点哪都能输入（§23）、标签右键重命名 / 关闭（§24，名字只在内存里）、阅读区文字笔记右键「在 Agent 中引用」（§25）。
 
 **文档结构**：§0–§6 与 §12、§13、§21、§22（设计、拍板、数据契约）留在本文件；§7–§11、§14–§20、§23、§24 是按日期追加的功能实现记录，已挪到 [records/ACP-AGENT-PLAN.md](records/ACP-AGENT-PLAN.md)，本文件里只留各节标题和指向。
 
@@ -428,3 +428,16 @@ session_id（那段对话在原 Agent 里的 id，只对同一家有意义）, c
 
 > 本节全文已挪到 [records/ACP-AGENT-PLAN.md §24](records/ACP-AGENT-PLAN.md)；现状见文首「现状摘要」。
 
+
+## 25. 阅读区文字笔记右键「在 Agent 中引用」（2026-12-03）
+
+用户：「pdf 文字笔记 右键补上 在agent 中引用」。
+
+- **入口**：图钉右键（`ReaderView.linkMenu(note:)`）和展开的气泡卡片右键（`NoteBubbleNSView.menu(for:)`），都排在「复制链接」后面；
+  Agent 用不了（关着 / 没开工作区）时灰掉，同侧栏（§11）。两个菜单因此关了 `autoenablesItems`。悬停才显示的笔记卡片没有右键菜单，走图钉。
+- **引用什么**：`AgentMention.annotation`（新种类 `.annotation`）。名字「书名 · 第 N 页 · 批注「开头几个字」」——开头取选中的原文，
+  点批注没有原文就取正文的纯文字，超过 12 个字截断，同一页几条也分得开；位置 = 同「复制链接」的 `unireader://open?…&note=` 链接。
+  照 §8 只给位置不给内容：说明里告诉 Agent 用 `list_annotations`（document_id、kinds `["note"]`、pages）按笔记 id 找到这一条，
+  看页面用 `render_page`，用户要求时才用 `update_annotations` 改。
+- **回放**：`AgentSentContext.guessKind` 认链接里的 `note=` → 文字笔记（排在 `doc=` 前面；Agent 推回来的 `<resource_link>` 里 `&` 写成 `&amp;`，
+  所以认 `note=` 而不是 `&note=`）；气泡下一行的图标是 `text.bubble`。`spike/agent-sent-context-test.swift` 加了这两种情况（共 21 项）。

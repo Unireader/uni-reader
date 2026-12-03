@@ -118,6 +118,7 @@ extension ReaderView {
                     let m = bubbleMetrics(pageWidth: pr.width)
                     b.onEdit = n.display == .hover ? nil : { [weak self] in self?.openNoteEditor(id) }
                     b.onCopyLink = { [weak self] in self?.copyLinkToPasteboard(note: id) }
+                    b.referenceItem = { [weak self] in self?.referenceInAgentItem(note: id) }
                     b.onCommit = { [weak self] card, zone in self?.commitCard(id, card: card, zone: zone) }
                     b.onReset = { [weak self] in self?.commitCard(id, card: nil, zone: nil) }
                     b.update(text: n.text, documentId: n.id.uuidString, metrics: m, pageRect: pr,

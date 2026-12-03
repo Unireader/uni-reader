@@ -45,6 +45,8 @@ print("— @ 引用：原样的 resource_link 与 Agent 转成的文字")
 let r1 = C.reference(name: "计网.pdf", uri: "file:///Users/x/408.unrd/PDFs/ABC.pdf", mimeType: "application/pdf", description: "PDF in the UniReader library (document_id D).")
 check(r1.kind == .reference(.pdf) && r1.name == "计网.pdf" && r1.detail.hasPrefix("PDF in"), "resource_link：mime 认出 PDF，悬停看说明")
 check(C.reference(name: "x", uri: "unireader://open?ws=a&ex=E1", mimeType: nil, description: nil).kind == .reference(.exercise), "unireader 链接带 ex= → 一道题")
+check(C.reference(name: "x", uri: "unireader://open?ws=a&doc=D1&page=94&note=N1", mimeType: nil, description: nil).kind == .reference(.annotation), "unireader 链接带 note= → 一条文字笔记（不是 PDF）")
+check(C.references(echo: #"<resource_link uri="unireader://open?ws=%2FU&amp;doc=D1&amp;page=94&amp;note=N1" name="高数 · 第 94 页 · 批注「一般形式」" />"#).first?.kind == .reference(.annotation), "回放标签里 &amp;note= 也认成文字笔记")
 check(C.reference(name: "思修/", uri: "file:///a/思修/", mimeType: "inode/directory", description: nil).kind == .reference(.folder), "目录")
 let tag = #"<resource_link uri="unireader://open?ws=%2FU&amp;doc=4810&amp;ex=E1" name="2027计算机网络 · Page 22 · No. 11" />"#
 let t1 = C.references(echo: tag)

@@ -189,6 +189,39 @@ extension AgentMention {
                 + "(exercise_id \(e.id)); to take the user to it, open_exercises (exercise_id \(e.id)).")
     }
 
+    /// PDF 页上的一条文字笔记（§25，阅读区图钉 / 气泡卡片右键）。名字 =「书名 · 第 94 页 · 批注「开头几个字」」：
+    /// 同一页几条也分得开（开头取选中的原文；点批注没有原文，取正文的纯文字）；
+    /// 位置 = 打开到这条笔记并展开气泡的 `unireader://open?note=` 链接（同右键「复制链接」）。
+    /// 🔴 同 §8 不给内容：正文 / 引文让 Agent 按页经 list_annotations 自己读（名字里那几个字只为让人分得清）。
+    static func annotation(_ n: TextNote, documentId d: String, in ws: WorkspaceManager) -> AgentMention {
+        let title = ws.document(id: d)?.title ?? d
+        let page = PageNo.external(n.page)
+        let head = snippet(n.quote.isEmpty ? NoteMarkdown.plain(n.text) : n.quote)
+        let what = head.isEmpty ? L("Note") : String(format: L("Note “%@”"), head)
+        var link = workspaceLink(ws)
+        link.documentId = d
+        link.page = page
+        link.noteId = n.id
+        let id = n.id.uuidString
+        let quoted = !n.quote.isEmpty
+        return AgentMention(
+            kind: .annotation, id: id,
+            name: [title, String(format: L("Page %d"), page), what].joined(separator: " · "),
+            detail: "", uri: link.absoluteString,
+            info: "One text note (文字笔记, a note the user pinned on a PDF page) in UniReader: page \(page) of \"\(title)\" "
+                + "(document_id \(d))" + (quoted ? ", attached to a passage the user selected" : "") + "; note id \(id). "
+                + "Read its text" + (quoted ? " and the quoted passage" : "")
+                + " with list_annotations (document_id \(d), kinds [\"note\"], pages \"\(page)\") — it is the note with id \(id). "
+                + "To look at the page, render_page (document_id \(d), page \(page)); "
+                + "change the note with update_annotations only when the user asks.")
+    }
+
+    /// 名字里用的开头几个字：空白并成一个空格，超过 `limit` 个字截断加「…」。
+    private static func snippet(_ s: String, limit: Int = 12) -> String {
+        let t = s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        return t.count > limit ? String(t.prefix(limit)) + "…" : t
+    }
+
     /// 工作区本身的 `unireader://` 链接（没有文件位置可给时的 uri）。
     private static func workspaceLink(_ ws: WorkspaceManager) -> DeepLink {
         var link = DeepLink()

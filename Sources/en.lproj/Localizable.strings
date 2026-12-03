@@ -1207,6 +1207,8 @@
 "Done %d of %d" = "Done %d of %d";
 "Copy Name" = "Copy Name";
 "Reference in Agent" = "Reference in Agent";
+/* 文字笔记右键「在 Agent 中引用」：引用名里的那一条（2026-12-03，ACP-AGENT-PLAN.md §25） */
+"Note “%@”" = "Note “%@”";
 "Quick Open…" = "Quick Open…";
 "Search PDFs, notes, boards, exercises and contents" = "Search PDFs, notes, boards, exercises and contents";
 "No Results" = "No Results";

@@ -141,6 +141,7 @@ struct AgentSentContext: Equatable {
         if u.hasPrefix("unireader://") {
             if u.contains("ex=") { return .exercise }
             if u.contains("md=") { return .note }
+            if u.contains("note=") { return .annotation }   // 一条文字笔记（链接里也带 doc=，先认它；回放的标签里 & 是 &amp;）
             if u.contains("doc=") { return .pdf }
             return nil
         }
