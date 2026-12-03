@@ -30,8 +30,11 @@ final class MarkdownDocView: NSView {
     private var observers: [NSObjectProtocol] = []
     /// 已经落盘的那一版。与 `box.text` 相同 = 没有待存的改动。
     private var savedText: String
-    /// 顶部让开工具栏的高度（由窗格设）。
+    /// 顶部让开工具栏的高度（由窗格设）。滚动视图铺满整个视图、正文能滚到工具栏下面（同 PDF 阅读区，用户 2026-12-03），
+    /// 这段高度做成滚动视图的顶部内边距：最顶上那一行停在工具栏下沿，往上滚时从玻璃后面透过去（`layout`）。
     var topInset: CGFloat = 0 { didSet { if topInset != oldValue { needsLayout = true } } }
+    /// 滚动视图上现在用着的顶部内边距（`layout` 换内边距时据此保持看的位置不变）。
+    private var appliedTopInset: CGFloat = 0
     /// 点了正文里的 `[[…]]`：参数是目标笔记的 `NoteRef.key`。
     var onOpenNote: (String) -> Void = { _ in }
     /// 工具栏搜索的命中数 / 当前项变了，让阅读窗格刷新查找状态条。
@@ -109,6 +112,11 @@ final class MarkdownDocView: NSView {
         editor.propertiesCollapsed = !Self.propertiesExpanded
         editor.showsEmptyPropertiesBar = showsHeader && !workspace.isMirrorSource(ref.sourceID)
         scroll = editor.makeScrollView()
+        // 顶部内边距自己管（`layout`，= 工具栏高度）：系统自动算的那份不认我们给的 topInset。
+        // 滚到最顶时正文上方、工具栏底下那一段不归编辑区画，由滚动视图铺底色：跟笔记背景同色（`MarkdownLook.noteBackground`，设置变了它跟着换）
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.drawsBackground = true
+        scroll.backgroundColor = MarkdownLook.noteBackground
         editor.setText(text)
         super.init(frame: .zero)
         Self.all.add(self)
@@ -136,7 +144,9 @@ final class MarkdownDocView: NSView {
                 self.editor.setText(text)   // 整篇换掉（撤销历史清空、引擎包会滚回顶部）；光标与滚动位置尽量留在原处
                 let n = (text as NSString).length
                 self.editor.select(NSRange(location: min(sel.location, n), length: 0), scrollToVisible: false)
-                clip.scroll(to: NSPoint(x: 0, y: min(y, max(0, self.editor.frame.height - clip.bounds.height))))
+                // 范围 [−顶部内边距, 内容高 − clip 高]：最顶上是负的内边距（正文能滚到工具栏下面，见 `layout`）
+                let inset = self.appliedTopInset
+                clip.scroll(to: NSPoint(x: 0, y: max(-inset, min(y, self.editor.frame.height - clip.bounds.height))))
                 self.scroll.reflectScrolledClipView(clip)
             }
             .store(in: &bag)
@@ -227,9 +237,11 @@ final class MarkdownDocView: NSView {
         editor.onLayout = { [weak self] in
             guard let self, !restored, self.editor.frame.height > 0 else { return }
             restored = true
+            // 记的是「正文顶部往下滚了多少」（同改成内边距之前的口径），换回 clip 的原点要减掉现在的顶部内边距
             guard let y = ScrollMemory.shared.offsets[self.documentId], y > 0 else { return }
             let clip = self.scroll.contentView
-            clip.scroll(to: NSPoint(x: 0, y: min(y, max(0, self.editor.frame.height - clip.bounds.height))))
+            let inset = self.appliedTopInset
+            clip.scroll(to: NSPoint(x: 0, y: max(-inset, min(y - inset, self.editor.frame.height - clip.bounds.height))))
             self.scroll.reflectScrolledClipView(clip)
         }
         // 笔记增删 / 改名 / 书库变了：`[[…]]` 全部重问（断链当场接上）
@@ -474,7 +486,7 @@ final class MarkdownDocView: NSView {
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         if newWindow == nil { links.close() }   // 候选列表是子窗口，别留在原窗口上
         if newWindow == nil, window != nil, scroll.contentView.bounds.height > 0 {
-            let y = scroll.contentView.bounds.origin.y
+            let y = scroll.contentView.bounds.origin.y + appliedTopInset   // 从正文顶部算起（见 `configureEditor` 里的恢复）
             ScrollMemory.shared.offsets[documentId] = y
             // 改过名的话（`noteMoved`），下次重建用的是新名字的身份：两份都记，切回来才找得到
             let live = "md-\(ref.key)"
@@ -490,8 +502,15 @@ final class MarkdownDocView: NSView {
 
     override func layout() {
         super.layout()
-        let b = bounds
-        scroll.frame = NSRect(x: 0, y: topInset, width: b.width, height: max(0, b.height - topInset))
+        scroll.frame = bounds
+        guard topInset != appliedTopInset else { return }
+        // 内边距从 a 换成 b：clip 原点同时挪 a − b，工具栏下沿那一行还是原来那一行（在最顶上的仍停在最顶上）
+        let clip = scroll.contentView
+        let y = clip.bounds.origin.y - (topInset - appliedTopInset)
+        scroll.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
+        appliedTopInset = topInset
+        clip.scroll(to: NSPoint(x: 0, y: max(-topInset, y)))
+        scroll.reflectScrolledClipView(clip)
     }
 
     override var isFlipped: Bool { true }

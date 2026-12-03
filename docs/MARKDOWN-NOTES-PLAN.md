@@ -557,3 +557,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 - **当场生效**：`MarkdownLook.trackReading` 登记整页笔记和笔记小窗的编辑区（两处都是 `MarkdownDocView`），UserDefaults 变了就换底色、重画。
 - 引擎两个视图都是 `final`，App 插不进去画，这个回调是 2026-12-03 请引擎会话加的（v0.27.0，调用前后引擎自己 save / restore 绘图状态）。
 - 离屏测试 `spike/note-reading-background-test.swift`（40 项）：浅色 / 深色 × 纸色开关 × 三种底纹，查空白处底色、小格线和点阵落在格点上、代码块盖住底纹。🔴 读像素要读原始值（窗口设成 sRGB）：`cacheDisplay` 出的位图标的是 calibratedRGB（gamma 1.8），用 `colorAt` 再换成 sRGB 会整体偏亮（30 读成 40）。
+
+
+## 28. 整页笔记的正文滚到工具栏下面（2026-12-03，引擎 v0.27.1）
+
+用户：「md 文档滚动也需要能够滚动到 titlebar 下面」（同 PDF 阅读区）。
+
+- `MarkdownDocView` 的滚动视图铺满整个视图，`automaticallyAdjustsContentInsets = false`，工具栏高度（窗格给的 `topInset`）做成 `contentInsets.top`：
+  打开时第一行停在工具栏下沿，往上滚从玻璃后面透过去。内边距变了（显示 / 隐藏标签栏）clip 原点跟着挪，工具栏下沿那一行不变，在最顶上的仍在最顶上。
+- 滚到最顶时正文上方、工具栏底下那一段不归编辑区画，滚动视图铺底色（`drawsBackground`），颜色 = `MarkdownLook.noteBackground`，笔记背景设置变了跟着换（§27）。
+- 滚动位置记忆（`ScrollMemory`）记「从正文顶部往下滚了多少」= clip 原点 + 顶部内边距，同改之前的口径，旧记录照样用。外部改了正文后恢复位置的范围是 [−顶部内边距, 内容高 − clip 高]。
+- 引擎 v0.27.1 起编辑视图认滚动视图的内边距（2026-12-03 请引擎会话改的）：最小高度 = clip 高 − 上下内边距（短笔记不再多滚 52pt）、
+  `scrollTo(position:)`（目录跳转、⌘P 正文命中）和 `setText` 后的位置扣掉上内边距、翻页按扣掉内边距的高度、拖选拖进工具栏那段也会往上滚。
+- 笔记小窗（`NoteWindowController`）没开全尺寸内容，正文本来就从标题栏下面开始，`topInset` 为 0，不受影响。

@@ -186,6 +186,8 @@ enum MarkdownLook {
             v.effectiveAppearance.performAsCurrentDrawingAppearance {
                 v.engine.setThemeColor(.background, noteBackground)
             }
+            // 正文滚到工具栏下面时，正文上方那一段由滚动视图铺底色（`MarkdownDocView`），跟着换
+            if let sv = v.enclosingScrollView, sv.drawsBackground { sv.backgroundColor = noteBackground }
             v.refresh()
             v.needsDisplay = true
         }
