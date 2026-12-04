@@ -1,0 +1,46 @@
+snippet	latex
+0A20335B-16	x^3+x^2\sim o(x^2)
+14A04894-02	\ln(e^{a_n}+e^{\ln a_n})=
+14B8D019-04	\lambda_1^3-2\lambda_1^2-\lambda_1-3
+14B8D019-03	AA^*=|A|E
+16DBCC61-04	\begin{cases}x=0&f(x)=\frac{1}{2}\\x<0&f(x)=x\\x>0&f(x)=1\end{cases}
+1D27390B-00	\begin{bmatrix}x_1\\x_2\\x_3\end{bmatrix}
+2E4E0EC8-04	\ln\frac{n+f(\frac{1}{n})}{n}+
+3217EE3D-13	[\frac{4}{\pi}\arctan\frac{n}{n+1}-1]
+39D7102D-01	A^{-1}\begin{bmatrix}1\\k\\1\end{bmatrix}=\lambda\begin{bmatrix}1\\k\\1\end{bmatrix}
+3DEA69D0-16	\Rightarrow\lambda^2-\lambda-2\Rightarrow(\lambda+1)(\lambda-2)
+412F9B1D-10	\cos x_{n+1}-\cos x_n=x_{n+1}
+455B98B1-06	(E-A)x=0\text{有非零解}
+49926D05-04	\begin{vmatrix}\lambda-2&0&0\\0&\lambda-2&-1\\0&0&\lambda-1\end{vmatrix}
+5236ACFE-08	\frac{1}{3}\ln(x^2+1)-1
+5629DBED-16	\sin x\sim x-\frac{x^3}{3!}+o(x^3)
+585D1E6F-27	\frac{1}{2\cos^2\frac{\pi}{4}x}dx
+7A771363-00	f(-x)=x^2\tan x\,e^{\cos x}
+7A771363-01	f(-x)=-f(x)
+7E0570E6-00	\frac{\alpha(x)}{\beta(x)}=1
+7E5D11B8-13	\frac{f(1+\Delta x)-f(1)}{\Delta x}
+88A58EA6-03	\mu=\frac{|A|}{\lambda}
+8FC1D63C-02	\lim_{x\to0}f(x)=f(0)
+9148E74E-33	x(3x\sin\frac{1}{x}-\cos\frac{1}{x}
+979AF49F-05	(x+1)f(x)dx
+979AF49F-01	\frac{\frac{2k-1}{2}}{n^2}+\frac{1}{n}
+97DC30CB-06	f'(tx)=tf'(x)
+A5D5896E-07	x\cdot[x-\ln(1+x)]
+BF70DA80-06	y'=2xe^{x^2}\int_0^xe^{-t^2}dt
+BF70DA80-15	+4x^2e^{x^2}\int_0^xe^{-t^2}dt
+C5B9E180-15	\int_1^{\infty}\frac{e^{(p-1)t}}{t^q}
+C5F1F727-14	(\lambda-2)[(\lambda-1)(\lambda+6)-8]
+C5F1F727-13	(\lambda-2)\begin{vmatrix}\lambda-1&-4\\-2&\lambda+6\end{vmatrix}
+CAF79E29-16	\frac{\ln x}{x^p(1-x)^{1-p}}
+CDBCFA29-02	\frac{1}{x^2}\int_0^{x^3}g(u)du.x\neq0
+DD8C9A15-00	\int_1^{+\infty}(e^{-\cos\frac{1}{x}}-e^{-1})x^kdx
+DD8C9A15-17	e^{-1}(e^{\frac{1}{2x^2}}-1)
+E111E345-17	\frac{t}{2}+\frac{\sin2t}{4}
+E379EFD8-02	=x-\frac{1}{2}x^2
+E5D27BEC-08	(1-b)x+\frac{b}{2}x^2
+E7CF0A27-05	\frac{(\sin x-x)+x+xf(x)}{x^3}
+FD2ED9ED-03	x_{n+1}-x_n=e^{x_n}-1-x_n
+FD2ED9ED-05	\frac{e^{x_n+1}-1}{x_n}
+738A0B38-06	[\frac{\arcsin x-x}{x}
+E17B8FC0-03	a_1-a_2+2a_3
+64EDEA3E-03	\lambda\Rightarrow P^{-1}\alpha

@@ -43,6 +43,7 @@
 - **`BINARY-INK-PLAN.md`** — 笔迹点集二进制（schema v18，`points` / `points_at` 两列；payload 不再存点，开库后台整理老行）；改笔迹读写 / 落库前先读。
 - `PACKED-POINTS-PLAN.md` — 安卓笔迹点集连续存储（`PackedPts`：一条笔迹一个 `FloatArray`，对外仍是 `List<Pt3>`；只改安卓内存表示，跨端格式不动）。
 - `PALM-REJECTION-PLAN.md` — 安卓防误触重做：Pad 6 芯片 + 小米系统已拦住写字时的手掌，App 只补「先放手掌」那一下；`getSize` 能区分手指 / 手掌；已实现（§7），提笔后约 460ms 手指没反应是芯片扣的、App 改不了。
+- `HANDWRITING-MATH-PLAN.md` — 手写公式识别调研 + 用户草稿实测（2026-12-04，先记录不做）：§5.2 实测成绩（TexTeller / Uni-MuMER / PP-FormulaNet）；§7 手写入口——Markdown 手写块、PDF 手写笔记（草稿纸子类）。
 
 ## 笔记、内容与学习
 
