@@ -94,6 +94,39 @@ struct QuickOpenItem: Equatable {
         return out
     }
 
+    /// 目录项、单道题的原料（`heavyInput` 在主线程取，`heavyItems` 可在后台建）。相等 = 建出来的条目也一样，可以复用上次的。
+    struct HeavyInput: Equatable {
+        struct TOC: Equatable {
+            var documentId: String
+            var bookTitle: String
+            var entries: [TOCEntry]
+            static func == (a: TOC, b: TOC) -> Bool {
+                a.documentId == b.documentId && a.bookTitle == b.bookTitle && Self.same(a.entries, b.entries)
+            }
+            /// 目录树比内容（`TOCEntry.id` 每次解析都是新的，不算）。
+            private static func same(_ a: [TOCEntry], _ b: [TOCEntry]) -> Bool {
+                a.count == b.count && zip(a, b).allSatisfy {
+                    $0.label == $1.label && $0.pageIndex == $1.pageIndex && $0.frac == $1.frac && same($0.children, $1.children)
+                }
+            }
+        }
+        struct Question: Equatable {
+            var exercise: Exercise
+            var bookTitle: String
+            var scope: ExerciseScope
+        }
+        var tocs: [TOC] = []
+        var exercises: [Question] = []
+    }
+
+    /// 目录项（按书库顺序）在前、单道题在后。不碰 App 状态，可在后台跑。
+    static func heavyItems(_ input: HeavyInput) -> [QuickOpenItem] {
+        var out: [QuickOpenItem] = []
+        for t in input.tocs { out += tocItems(t.entries, documentId: t.documentId, bookTitle: t.bookTitle) }
+        for q in input.exercises { out.append(exercise(q.exercise, bookTitle: q.bookTitle, scope: q.scope)) }
+        return out
+    }
+
     /// 压成一行（换行、连续空白 → 一个空格）。
     static func oneLine(_ s: String) -> String {
         s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
@@ -102,10 +135,11 @@ struct QuickOpenItem: Equatable {
 
 @MainActor
 extension QuickOpenItem {
-    /// 这个工作区里能打开的全部：PDF、笔记、画板按「上次打开」混排（没打开过的排后面），
-    /// 习题各组跟在后面、按侧栏的先后（全部 / 错题本 / 收藏 / 每本书 → 章节）；
-    /// 再后面是目录项（`toc`：每篇文档当前能拿到的目录）和单道题——这两类只在输入后（或选了目录 / 习题范围时）出现。
-    static func all(in ws: WorkspaceManager, toc: [String: [TOCEntry]] = [:]) -> [QuickOpenItem] {
+    /// 这个工作区里能打开的文件和习题组：PDF、笔记、画板按「上次打开」混排（没打开过的排后面），
+    /// 习题各组跟在后面、按侧栏的先后（全部 / 错题本 / 收藏 / 每本书 → 章节）。
+    /// 目录项和单道题（数量大，只在输入后或选了目录 / 习题范围时出现）不在这里：主线程上 `heavyInput` 取原料，
+    /// 后台 `heavyItems` 建条目（2026-12-04：每次弹出都在主线程建几千条，采样里一次 ⌘P 卡半秒以上）。
+    static func all(in ws: WorkspaceManager) -> [QuickOpenItem] {
         var recent: [(Date, QuickOpenItem)] = []
         for d in ws.documents {
             let detail = d.group.isEmpty ? "PDF" : "PDF · " + d.group
@@ -152,26 +186,25 @@ extension QuickOpenItem {
             }
             out.append(item)
         }
-        // 目录项：按书库顺序
-        for d in ws.documents {
-            if let t = toc[d.id], !t.isEmpty { out += tocItems(t, documentId: d.id, bookTitle: d.title) }
-        }
-        out += exerciseItems(in: ws)
         return out
     }
 
-    /// 单道题：每本书的题（`exercises(in: .document)` 有按库版本的缓存）+ 不关联 PDF 的题（按分组）。
-    static func exerciseItems(in ws: WorkspaceManager) -> [QuickOpenItem] {
-        var out: [QuickOpenItem] = []
+    /// 目录项、单道题的原料（只取数，不建条目）：目录按书库顺序（`toc`：每篇文档当前能拿到的目录）；
+    /// 题 = 每本书的题（`exercises(in: .document)` 有按库版本的缓存）+ 不关联 PDF 的题（按分组）。
+    static func heavyInput(in ws: WorkspaceManager, toc: [String: [TOCEntry]]) -> HeavyInput {
+        var input = HeavyInput()
+        for d in ws.documents {
+            if let t = toc[d.id], !t.isEmpty { input.tocs.append(.init(documentId: d.id, bookTitle: d.title, entries: t)) }
+        }
         for d in ws.documents {
             let scope = ExerciseScope.document(d.id)
-            for e in ws.exercises(in: scope) { out.append(exercise(e, bookTitle: d.title, scope: scope)) }
+            for e in ws.exercises(in: scope) { input.exercises.append(.init(exercise: e, bookTitle: d.title, scope: scope)) }
         }
         for e in ws.exercises(in: .document(ExerciseScope.looseId)) {
             let scope = ExerciseScope.chapter(ExerciseScope.looseId, e.group.map { [$0] } ?? [])
-            out.append(exercise(e, bookTitle: e.group ?? L("Ungrouped Exercises"), scope: scope))
+            input.exercises.append(.init(exercise: e, bookTitle: e.group ?? L("Ungrouped Exercises"), scope: scope))
         }
-        return out
+        return input
     }
 
     /// 正文命中（搜索索引 `SearchIndex.keyword` 的结果）→ 一行；书 / 笔记已经不在的跳过。

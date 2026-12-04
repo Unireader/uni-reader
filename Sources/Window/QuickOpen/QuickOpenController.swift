@@ -50,14 +50,46 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
     private let table = ClickTableView()
     private let emptyLabel = NSTextField(labelWithString: L("No Results"))
     private weak var reader: ReaderWindowController?
+    /// = `light` + `heavy`。
     private var all: [QuickOpenItem] = []
-    /// 与 `all` 一一对应的已规整可搜内容（弹出 / 目录到位时算一遍，打字时只比字符串）。
+    /// 与 `all` 一一对应的已规整可搜内容（弹出后 / 目录到位时算一遍，打字时只比字符串）。
     private var allFields: [QuickOpenMatch.Fields] = []
+    /// 文件和习题组（少，主线程上弹出后的下一拍算；规整结果按条目记在 `fieldsMemo`）。
+    private var light: [QuickOpenItem] = []
+    private var lightFields: [QuickOpenMatch.Fields] = []
+    /// 目录项和单道题（几千条，后台建；按工作区记在 `heavyCache`）。
+    private var heavy: [QuickOpenItem] = []
+    private var heavyFields: [QuickOpenMatch.Fields] = []
+    private var fieldsMemo: [FieldsKey: QuickOpenMatch.Fields] = [:]
+    private var heavyCache: [ObjectIdentifier: HeavyCache] = [:]
+    /// 每次弹出 / 重取 +1：晚到的后台结果对不上就只进缓存、不动界面。
+    private var loadGeneration = 0
     private(set) var rows: [Row] = []
     /// 当前搜索范围（nil = 全部）。每次弹出回到全部。
     private(set) var mode: Mode?
     /// 点过「显示更多」的组。换范围 / 重新弹出时清掉。
     private var expanded: Set<Section> = []
+
+    private struct FieldsKey: Hashable {
+        var kind: QuickOpenMatch.Kind
+        var name: String
+        var context: String
+        var keys: [String]
+        var aliases: [String]
+        var pinyin: Bool
+        var fuzzy: Bool
+        var needsOwnHit: Bool
+        init(_ i: QuickOpenItem) {
+            kind = i.kind; name = i.matchName ?? i.title; context = i.context; keys = i.keys; aliases = i.aliases
+            pinyin = i.pinyin; fuzzy = i.fuzzy; needsOwnHit = i.needsOwnHit
+        }
+    }
+
+    private struct HeavyCache {
+        var input: QuickOpenItem.HeavyInput
+        var items: [QuickOpenItem]
+        var fields: [QuickOpenMatch.Fields]
+    }
 
     // 正文（搜索索引）
     private var contentItems: [QuickOpenItem] = []
@@ -207,7 +239,11 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         resetContent()
         indexKicked = false
         syncModeUI()
-        reload(keepSelection: false)
+        // 弹出时不算条目：先空着把面板摆出来，下一拍再取（`reload`）
+        loadGeneration += 1
+        all = []; allFields = []; light = []; lightFields = []; heavy = []; heavyFields = []
+        rows = []
+        table.reloadData()
         // 顶边：窗口顶往下约六分之一（至少让开工具栏），左右居中；放不进屏幕就往里挪
         let wf = win.frame
         let w = min(Self.width, max(360, wf.width - 48))
@@ -225,6 +261,11 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(field)
         refreshShadow()
+        let gen = loadGeneration
+        DispatchQueue.main.async { [weak self, weak c] in
+            guard let self, let c, self.panel.isVisible, self.reader === c, self.loadGeneration == gen else { return }
+            self.reload(keepSelection: true)
+        }
     }
 
     /// 收起，焦点交还给原来那扇阅读窗。
@@ -306,17 +347,52 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
 
     // MARK: 过滤 / 排版
 
-    /// 重取工作区里的全部条目（含目录项、单道题）。PDF 自带目录在后台解析，到位后再进来一次（保住当前选中的那条）。
+    /// 重取工作区里的全部条目。文件和习题组当场取（规整结果按条目记住）；目录项和单道题主线程只取原料，
+    /// 条目在后台建、按工作区缓存：有缓存先用缓存，后台对一遍原料，变了才重建、换上（2026-12-04，`QUICK-OPEN-PLAN.md §9`）。
+    /// PDF 自带目录在后台解析，到位后再进来一次（保住当前选中的那条）。
     private func reload(keepSelection: Bool) {
         guard let c = reader else { return }
         let ws = c.workspace
+        loadGeneration += 1
+        let gen = loadGeneration
+        light = QuickOpenItem.all(in: ws)
+        if fieldsMemo.count > 20_000 { fieldsMemo = [:] }
+        lightFields = light.map { item in
+            let key = FieldsKey(item)
+            if let f = fieldsMemo[key] { return f }
+            let f = item.fields
+            fieldsMemo[key] = f
+            return f
+        }
         let toc = QuickOpenTOCCache.shared.entries(in: ws) { [weak self, weak c] in
             guard let self, let c, self.panel.isVisible, self.reader === c else { return }
             self.reload(keepSelection: true)
         }
-        all = QuickOpenItem.all(in: ws, toc: toc)
-        allFields = all.map(\.fields)
+        let input = QuickOpenItem.heavyInput(in: ws, toc: toc)
+        let wsKey = ObjectIdentifier(ws)
+        let cached = heavyCache[wsKey]
+        if let cached { heavy = cached.items; heavyFields = cached.fields }
+        combine()
         refilter(keepSelection: keepSelection)
+        Task.detached(priority: .userInitiated) { [weak self, weak c] in
+            if let cached, cached.input == input { return }
+            let items = QuickOpenItem.heavyItems(input)
+            let fields = items.map(\.fields)
+            await MainActor.run {
+                guard let self else { return }
+                self.heavyCache[wsKey] = HeavyCache(input: input, items: items, fields: fields)
+                guard let c, self.loadGeneration == gen, self.panel.isVisible, self.reader === c else { return }
+                self.heavy = items
+                self.heavyFields = fields
+                self.combine()
+                self.refilter(keepSelection: true)
+            }
+        }
+    }
+
+    private func combine() {
+        all = light + heavy
+        allFields = lightFields + heavyFields
     }
 
     private func refilter(keepSelection: Bool = false) {
