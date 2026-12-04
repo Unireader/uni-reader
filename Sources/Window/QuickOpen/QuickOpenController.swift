@@ -428,12 +428,35 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         }
         rows = groups.flatMap { g in [Row.header(g.section, total: g.total, shown: g.items.count)] + g.items.map(Row.item) }
         table.reloadData()
+        // 先定结果区的高再滚：弹出时结果区高 0（条目下一拍才取），在 0 高里「滚到可见」会把整列推下去，组头吸顶盖住第一行
+        resize()
         let row = prev.flatMap { p in rows.firstIndex(of: .item(p)) } ?? rows.firstIndex { $0.item != nil }
         if let row {
             table.selectRowIndexes([row], byExtendingSelection: false)
-            table.scrollRowToVisible(row)
+            reveal(row)
+        } else {
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
         }
-        resize()
+    }
+
+    /// 把这一行滚进可见区。组头吸顶（分组行），顶上总压着一个组头高：往上滚时给它让出位置，
+    /// 组里第一行就连组头一起露出来；`scrollRowToVisible` 不知道吸顶的组头，会把行停在组头底下。
+    private func reveal(_ row: Int) {
+        let r = table.rect(ofRow: row)
+        let clip = scroll.contentView
+        var origin = clip.bounds.origin
+        if !rows[..<row].contains(where: { $0.item != nil }) {
+            origin.y = 0   // 第一组的第一行：滚到最顶（连表格样式自带的上边距）
+        } else if r.minY - Self.headerHeight < origin.y {
+            origin.y = max(0, r.minY - Self.headerHeight)
+        } else if r.maxY > origin.y + clip.bounds.height {
+            origin.y = r.maxY - clip.bounds.height
+        } else {
+            return
+        }
+        clip.scroll(to: origin)
+        scroll.reflectScrolledClipView(clip)
     }
 
     /// 没输入（或只写了 `kind:`）：最近打开的文件、习题各组；选了目录范围 = 当前这本书的目录。
@@ -619,7 +642,7 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
 
     private func select(_ row: Int) {
         table.selectRowIndexes([row], byExtendingSelection: false)
-        table.scrollRowToVisible(row)
+        reveal(row)
     }
 
     /// ↑ / ↓：在结果行之间循环移动（跳过组头）。
