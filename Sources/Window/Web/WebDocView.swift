@@ -85,7 +85,8 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         // 🔴 顶上那层模糊（WebKit 自己的 `NSScrollPocket`）取色就是这个颜色，默认 = 网页底色：白底网页会把模糊层、
         // 连带工具栏都带成浅色，深色外观下顶上那一条的字就看不见了（2026-11-28 用户报，离屏实测取色跟着它走）。
         // 钉成窗口底色（随系统深浅外观变），与 PDF 阅读区页外空白同色；网页拉过头回弹时露出的也是它。
-        web.underPageBackgroundColor = .windowBackgroundColor
+        // 这里还没进窗口，先设一次；进窗口 / 显示出来 / 外观变了都会重设（`syncUnderPageColor`）。
+        syncUnderPageColor()
 
         tools.home.target = self
         tools.home.action = #selector(goHome)
@@ -134,10 +135,31 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
 
     override var isFlipped: Bool { true }
 
-    /// 系统深浅外观切换：动态色 WebKit 可能只在设置时取一次，重设一遍让顶上模糊层跟上。
+    /// 🔴 顶上模糊层的颜色要按**本视图的外观**解析成定值再交给 WebKit：直接给动态色 `.windowBackgroundColor`，
+    /// WebKit 在设的那一刻按「当前绘制外观」取值——init 时还没进窗口，深色下也取成浅色，第一次打开网页
+    /// 模糊层是白的、玻璃工具栏跟着变浅；外观没变所以 `viewDidChangeEffectiveAppearance` 也不来，切走再切回才好
+    /// （2026-12-04 用户报）。所以进窗口、显示出来、外观变了都重新解析一遍。
+    private func syncUnderPageColor() {
+        var c = NSColor.windowBackgroundColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            if let cg = NSColor.windowBackgroundColor.usingColorSpace(.sRGB)?.cgColor, let fixed = NSColor(cgColor: cg) { c = fixed }
+        }
+        web.underPageBackgroundColor = c
+    }
+
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
-        web.underPageBackgroundColor = .windowBackgroundColor
+        syncUnderPageColor()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { syncUnderPageColor() }
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        syncUnderPageColor()
     }
 
     /// 网页列表变了（改名 / 重新导入 / 同步拉到新版 / 文件下完了）：标题跟上，清单变了就重新载入。
@@ -213,8 +235,36 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     }
 
     /// 页面标题报给标签（工具栏上显示；网页名 / 副标题由窗口那边拼）。
+    /// 🔴 页面标题报给标签（工具栏大标题用它）。换页时 WebKit 会先把标题清空、新页解析到 `<title>` 才填上，
+    /// 中间那一下要是也报上去，工具栏就先退成网页名、副标题消失，再换回来——大标题 / 副标题闪一下（2026-12-04 用户报）。
+    /// 所以加载中的空标题不报；拿到的标题按页记下来（`rememberedTitle`），下次打开在页面报上来之前先用它。
     private func updateTitle() {
-        onPageTitle?(web.title ?? "")
+        let t = (web.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty, web.isLoading { return }
+        if !t.isEmpty, let u = web.url, u.scheme == Self.scheme {
+            Self.rememberTitle(t, webId: webId, path: String(u.path.drop(while: { $0 == "/" })))
+        }
+        onPageTitle?(t)
+    }
+
+    private static func titlesKey(_ id: String) -> String { "web.titles." + id.uppercased() }
+
+    /// 下次打开这份网页时会停在哪一页（本机记忆；没有 = 首页）。
+    static func lastPath(webId: String) -> String? { UserDefaults.standard.string(forKey: lastPathKey(webId)) }
+
+    /// 这一页上次显示过的 HTML 标题（本机记忆，不同步）：标签刚开、页面还没报标题时，工具栏先用它，
+    /// 免得先显示网页名、等页面载入后再换成页面标题。
+    static func rememberedTitle(webId: String, path: String) -> String? {
+        (UserDefaults.standard.dictionary(forKey: titlesKey(webId)) as? [String: String])?[path]
+    }
+
+    private static func rememberTitle(_ title: String, webId: String, path: String) {
+        let key = titlesKey(webId)
+        var d = (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
+        guard d[path] != title else { return }
+        if d.count >= 300 { d.removeAll() }   // 只是个提示用的缓存，攒多了整个清掉重记
+        d[path] = title
+        UserDefaults.standard.set(d, forKey: key)
     }
 
     /// 返回 / 前进（`ReaderPaneController.navigate`：菜单 ⌘[ ⌘]、工具栏「返回」、鼠标侧键）：网页自己还能后退 / 前进就走一步，

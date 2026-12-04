@@ -242,6 +242,11 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         win.contentViewController = splitVC
         observeToolbarStates()
         observeAgentPreload()
+        // 🔴 工具栏刚建好时各按钮是默认状态（AI 按钮显示、缩放组可用…）：窗口画出来之前就按本标签刷成最终状态。
+        // 不刷的话要等下一次会话变化才刷，那时窗口已经上屏，藏起 AI 按钮让相邻的玻璃按钮当场融合变形
+        //（2026-12-04 用户报：后台网页标签第一次切过去，日志里晚一秒才出现「AI 按钮 isHidden → true」）。
+        // 放在 `buildPanes` 之后：刷新要读 Inspector 的状态。
+        refreshToolbarStates()
         if frameRestored { wsLog("后台标签建界面：\(tabs.tab.tabTitle)") }
     }
 
@@ -455,9 +460,12 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         let tab = tabs.tab
         // 各种标签的名字都只在工具栏上显示一处（2026-11-28 用户：「不同 tab 打开后的统一…全部统一到 toolbar」）：
         //  · 笔记：标题 = 笔记名，副标题 = 路径（标签里原来那条标题区去掉了）；
-        //  · 网页：标题 = 那一页的 HTML 标题（没有就用网页名），副标题 = 网页名（与标题相同就不重复）；
-        //  · PDF：副标题 = 页码；其余照会话标题。
+        //  · 网页：标题 = 那一页的 HTML 标题（没有就用网页名），副标题 = 网页名（与标题相同时写「网页」）；
+        //  · PDF：副标题 = 页码；其余照会话标题，会话标题为空时用标签名。
         // 只在真变了时写（标题 / 副标题在 Tahoe 上画在工具栏里，写一次可能让工具栏重排）；写了记一行 `[TB]`
+        // 🔴 同一个标签的副标题**有就一直有**、标题不先显示一个临时值再换（2026-12-04 用户报：从 PDF 切到网页，
+        // 先只有大标题、过一会儿才冒出副标题，工具栏跟着重排、玻璃按钮变形）。网页标题没报上来之前用上次记下的
+        // （`WebDocView.rememberedTitle`）。
         let title: String
         let subtitle: String
         if let ref = tab.noteRef {
@@ -468,12 +476,15 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             subtitle = MarkdownDocView.displayPath(ref, in: workspace)
         } else if let wid = tab.webDocID {
             let name = workspace.webDocs.first(where: { $0.id == wid })?.title ?? s.title
-            let page = tab.webPageTitle.flatMap { $0.webId == wid ? $0.title : nil }?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let reported = tab.webPageTitle.flatMap { $0.webId == wid ? $0.title : nil }
+            let remembered = reported == nil
+                ? (WebDocView.lastPath(webId: wid) ?? workspace.webDocs.first(where: { $0.id == wid })?.entry).flatMap { WebDocView.rememberedTitle(webId: wid, path: $0) }
+                : nil
+            let page = (reported ?? remembered ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             title = page.isEmpty ? name : page
-            subtitle = page.isEmpty || page == name ? "" : name
+            subtitle = title == name ? L("Web Page") : name
         } else {
-            title = s.title.isEmpty ? L("Library") : s.title
+            title = !s.title.isEmpty ? s.title : tab.isEmptyTab ? L("Library") : tab.tabTitle
             subtitle = s.pdf.map { "\(s.currentPageIndex + 1)/\($0.pageCount)" } ?? ""
         }
         if let w = window, w.title != title || w.subtitle != subtitle {
