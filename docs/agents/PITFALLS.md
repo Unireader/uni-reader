@@ -378,6 +378,25 @@
 - `WKWebView`（macOS 26）设了 `obscuredContentInsets` 顶部就自己挂一层 `NSScrollPocket`；它的取色 = `underPageBackgroundColor`，
   默认等于网页底色——白底网页会把模糊层连工具栏带成浅色，深色外观下顶上的字看不见（Safari 不会这样）。
   钉成 `.windowBackgroundColor` 并在外观切换时重设（`WebDocView`，2026-11-28 离屏实测取色跟着它走）。
+  ⚠️ 动态色要按视图自己的外观解析成定值再给（init 时还没进窗口，直接给会被解析成浅色；2026-12-04 修）。
+  **但这只管模糊层，管不住另一种变白**：WebKit 还会在顶部挂一块**不透明的** `WKColorExtensionView`，取网页顶边吸顶元素的颜色
+  （比如白底按钮条），网页滚到那里工具栏整条变白（Safari 里同样会跟着网页顶栏变色，是 WebKit 有意的行为）。公开接口关不掉；
+  私有的 `_setOverrideTopScrollEdgeEffectColor:` / `_setShouldSuppressTopColorExtensionView:` 存在（macOS 27 实测有，
+  网上说的 `_setEnableSystemBackgroundColorExtensionsForEdges:` 本机没有）。2026-12-05 用户决定不处理、保持现状。
+  别用「网页不伸到工具栏后面」来躲它（试过：白色没了但内容不再滚到玻璃后面，用户否决「好丑」）。
+- **标签栏胶囊下面那条边**（2026-12-05 排查，用户决定不做、保持现状，「Finder 也没有」）：现状是网页 / 习题 / 日程 / 画板有、PDF / 笔记没有。
+  - 实测几何（`window.contentLayoutRect` 上沿 88 时）：工具栏 0–52，系统标签栏 52–80，标签栏所在的标题栏附件高 36pt（52–88），
+    那 8pt 边是**标签栏附件自己的下半截**。各标签让开的高度都是这个可用区上沿，几何上一样。
+  - 有没有「边」看的是工具栏底下那层模糊是软边还是硬边：PDF / 笔记是我们滚动视图自己的 `NSScrollPocket`（软边，内容透上去，看不出边）；
+    习题 / 日程顶上是不滚动的标题栏 / 纯色条，由系统标题栏背景画（有边）；网页是 WebKit 的模糊层，它会按网页内容打开私有的
+    「实色硬边」（`NSScrollPocket.style = 2` + `prefersSolidColorHardPocket`，有边）。
+  - **公开接口做不到 Safari 那种「有边 + 内容滚到后面」**：系统标签栏能从 `window.titlebarAccessoryViewControllers` 拿到，
+    给它设 `preferredScrollEdgeEffectStyle = .hard`（macOS 26.1+）设得进去但不生效，滚动视图的模糊层读出来始终是软边；
+    自己另挂一个 `.hard` 附件会被排在标签栏**上面**并多占 36pt。AppKit 的 `NSScrollView` 没有公开的边缘效果样式（SwiftUI 才有）。
+  - 私有路线（给模糊层设 `prefersSolidColorHardPocket = true` + `style = 2`）能出边，但硬边是实色底，**内容滚到工具栏后面就看不见了**，
+    用户不要。给窗格顶上盖材质 / 不透明视图的路线 2026-12-03 也改崩过（网页发白、阅读区黑屏）。三条路都走过，别再重走。
+  - 排查办法：读 `NSScrollPocket` 的 `style` / `prefersSolidColorHardPocket`（只读 KVC）就能判断软硬，不用截图；
+    演示程序（原生标签 + 滚动视图 / 网页 / 不滚动三个标签）当时写在 `spike/scroll-edge-demo.swift`，没入库、已删，需要时照这个思路重写。
 
 ## 平板上行 / 画板（主线程积压）
 
