@@ -1716,3 +1716,8 @@
 
 /* 图片标签（2026-12-03：笔记目录里的图片直接开成标签，不再弹快速查看） */
 "Image not found" = "找不到这张图片";
+
+/* 设置 › 通用 › 标签页（2026-12-05） */
+"Always Show Tab Bar" = "始终显示标签页栏";
+"Tabs" = "标签页";
+"Show the tab bar even when a window has only one tab." = "窗口里只有一个标签时也显示标签页栏。";

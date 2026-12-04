@@ -1714,3 +1714,8 @@
 
 /* Image tab (2026-12-03) */
 "Image not found" = "Image not found";
+
+/* 设置 › 通用 › 标签页（2026-12-05） */
+"Always Show Tab Bar" = "Always Show Tab Bar";
+"Tabs" = "Tabs";
+"Show the tab bar even when a window has only one tab." = "Show the tab bar even when a window has only one tab.";

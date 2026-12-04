@@ -126,6 +126,11 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         tabs.noteWindowObject(win)
 
         bindTitle()
+        // 设置 ›「始终显示标签页栏」切换（后台标签也挂：每扇管自己那一组，见 `tabBarPreferenceMaybeChanged`）
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.tabBarPreferenceMaybeChanged() }
+            .store(in: &bag)
         observeDeletePrompt()
         observeMenuCommands()
         decideInitialContent(launchDocId: launchDocId)
@@ -196,6 +201,38 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         readerPane?.prepareToShow()
         inspectorVC.prepareToShow()
         if let previous, previous !== self, let snap = previous.chromeSnapshot() { adoptChrome(snap) }
+        applyTabBarPreferenceOnce()
+    }
+
+    // MARK: - 始终显示标签页栏（设置 › 通用，2026-12-05）
+
+    /// 设置项的键（`SettingsView` 用同一把）。
+    static let alwaysShowTabBarKey = "alwaysShowTabBar"
+    private var tabBarPreferenceApplied = false
+    private var lastAlwaysShowTabBar: Bool?
+
+    /// 窗口第一次上屏时按设置把标签页栏打开（只做一次：之后用户在「显示」菜单里手动收起，不再给他翻回来）。
+    /// 只用系统动作 `toggleTabBar`。系统自己会在同一个 `tabbingIdentifier`（一个工作区）的窗口间沿用最后一次的显示状态，
+    /// 但只记在内存里、重启就忘（`spike/tabbar-always-probe.swift` 实测），所以每扇窗口上屏时补一次。
+    private func applyTabBarPreferenceOnce() {
+        guard !tabBarPreferenceApplied, let win = window, let g = win.tabGroup else { return }
+        tabBarPreferenceApplied = true
+        lastAlwaysShowTabBar = UserDefaults.standard.bool(forKey: Self.alwaysShowTabBarKey)
+        if lastAlwaysShowTabBar == true, !g.isTabBarVisible { (g.selectedWindow ?? win).toggleTabBar(nil) }
+    }
+
+    /// 设置项被切换：打开 → 收着的标签页栏都打开；关掉 → 只有一个标签的窗口收起（多个标签时系统本来就显示）。
+    /// 挂在 `UserDefaults.didChangeNotification` 上，值真变了才动；每扇窗口管自己那一组，同组第二扇看到状态已对就不动。
+    private func tabBarPreferenceMaybeChanged() {
+        let on = UserDefaults.standard.bool(forKey: Self.alwaysShowTabBarKey)
+        guard tabBarPreferenceApplied, on != lastAlwaysShowTabBar else { return }
+        lastAlwaysShowTabBar = on
+        guard let win = window, let g = win.tabGroup else { return }
+        if on, !g.isTabBarVisible {
+            (g.selectedWindow ?? win).toggleTabBar(nil)
+        } else if !on, g.isTabBarVisible, g.windows.count == 1 {
+            (g.selectedWindow ?? win).toggleTabBar(nil)
+        }
     }
 
     /// 照另一个标签摆侧栏 / Inspector（一个标签 = 一扇窗口，各扇各有一份；同 Safari / Xcode，
@@ -705,6 +742,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         // 这扇成了眼下在用的标签：「返回」历史记下离开的上一个标签；冷启动恢复时只记了要开哪篇的，到这时才真装，
         // 平板跟随也随之拉过来（`bringToFront`）
         realizeChrome()   // 兜底：正常是切标签时 `tabWillShow` 已经建过（重复调用是空操作）
+        applyTabBarPreferenceOnce()
         workspace.readers.cameToFront(self)
         tabs.bringToFront()
         AIPanelDock.shared.setHost(window)

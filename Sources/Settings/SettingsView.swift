@@ -49,6 +49,8 @@ struct SettingsView: View {
     @AppStorage("shareTab.pdf") private var shareTabPDF = true
     @AppStorage("shareTab.exercise") private var shareTabExercise = true
     @AppStorage("shareTab.markdown") private var shareTabMarkdown = true
+    /// 只有一个标签时也显示标签页栏（`ReaderWindowController.alwaysShowTabBarKey`，各阅读窗听 UserDefaults 变化当场开合）。
+    @AppStorage(ReaderWindowController.alwaysShowTabBarKey) private var alwaysShowTabBar = false
     @AppStorage("scrollInterp") private var scrollInterp = true      // true=时间戳插值 / false=纯低通
     @AppStorage("autoStartServer") private var autoStartServer = false
     @AppStorage("ocrEngine") private var ocrEngine = OCRBackend.off   // 取值见 `OCRBackend`；键与 `PaddleOCR.engineKey` 一致
@@ -185,6 +187,14 @@ struct SettingsView: View {
                 Text(L("Appearance"))
             } footer: {
                 Text(L("When on, Night Mode follows the system appearance automatically."))
+            }
+
+            Section {
+                Toggle(L("Always Show Tab Bar"), isOn: $alwaysShowTabBar)
+            } header: {
+                Text(L("Tabs"))
+            } footer: {
+                Text(L("Show the tab bar even when a window has only one tab."))
             }
 
             Section {
