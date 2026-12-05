@@ -50,7 +50,7 @@
   名字只在自己工作区里有意义，做成全局单例会把 A 工作区的 `[[极限]]` 连到 B 工作区同名那篇去；
   `FencedBlocks.swift` = ```grapher / ```anim 的自定义块（`NoteCustomBlocks`：报高度、编辑区盖可操作视图、只读处画静态图）+ `FencedBlockScan`；
   `LatexCheck.swift` = MCP 写入后检查公式（`MDEngine.mathError`）。表格右键菜单、代码着色、frontmatter 属性面板都在引擎包里。
-- `Sources/Anim/` — 笔记里 ```anim 分步演示块（`ANIM-BLOCK-PLAN.md`）：`AnimText`（解析 + 写法全文 `AnimReference`）→ `AnimEngine`（逐步状态，纯函数）→ `AnimLayout`（物件 + 稳定 id）→ `AnimPainter`（按 id 插值绘制、`AnimSnapshot` 出图）；`AnimBlockView` 是编辑区里的实时视图。前三个只依赖 Foundation / CoreText，测试 `spike/anim-test.swift`，出图目检 `spike/anim-look.swift`。编辑区的接入（引擎包的自定义块 `NoteCustomBlocks` / `AnimBlockProvider`）在 `Sources/Markdown/FencedBlocks.swift`，与 grapher 块共用
+- `Sources/Anim/` — 笔记里 ```anim 分步演示块（`ANIM-BLOCK-PLAN.md`）：`AnimText`（解析 + 写法全文 `AnimReference`）→ `AnimEngine`（逐步状态，纯函数）→ `AnimLayout`（物件 + 稳定 id）→ `AnimPainter`（按 id 插值绘制、`AnimSnapshot` 出图）；`AnimBlockView` 是编辑区里的实时视图。前三个只依赖 Foundation / CoreText，测试 `spike/anim-test.swift`，出图目检 `SampleSheetsTests.testAnimExamples`（界面测试）。编辑区的接入（引擎包的自定义块 `NoteCustomBlocks` / `AnimBlockProvider`）在 `Sources/Markdown/FencedBlocks.swift`，与 grapher 块共用
 - Markdown 笔记（`MARKDOWN-NOTES-PLAN.md`）：纯逻辑在 `Sources/App/` —— `NoteTree`（`NoteRoot` 两种源 /
   `NoteRef` = 源+相对路径 = **笔记的身份** / `NoteFolder` 多级树 / `NoteIndex` 按名字解析）+
   `MarkdownLink`（**只扫描不改写**：保护区、`[[…]]` 目标名、图片引用、frontmatter 别名）+

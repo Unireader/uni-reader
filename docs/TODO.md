@@ -13,8 +13,8 @@
   显示与编辑全部换掉，原来的 `swift-markdown-engine` fork、RaTeX Swift 包、HighlighterSwift 都去掉了。引擎以 Swift 包 `MarkdownEngineNative`
   本地路径引用（`scripts/build-mdcore.sh` 检出钉住的 tag + 编预编译库，**编译前先跑**），UniReader 的接法见 `docs/agents/BUILD-DETAILS.md`
   「markdown-engine-native」、坑见 `docs/agents/PITFALLS.md`「换引擎之后」。引擎由用户另开的会话 `markdown-engine-native-db` 维护，缺什么直接发消息给它。
-  离屏样张 `spike/markdown-engine-look.swift`；五个界面 spike（agent-flat-row / agent-tool-output / agent-user-bubble / exercise-note /
-  exercise-free-answer）改了编译命令后全过；只测旧引擎的 9 个 spike（latex-* / markdown-relayout-cost / table-edit-menu / note-link-complete /
+  离屏样张 `Tests/UniReaderTests/SampleSheetsTests.swift`（`testMarkdownEngineLooks`）；五个界面测试（AgentFlatRow / AgentToolOutput / AgentUserBubble / ExerciseNote /
+  ExerciseFreeAnswer，2026-12-05 迁进界面测试 `scripts/uitest.sh`）全过；只测旧引擎的 9 个 spike（latex-* / markdown-relayout-cost / table-edit-menu / note-link-complete /
   agent-table-link）已删。
   frontmatter 用引擎画的属性面板（2026-12-02 用户定），原来整页笔记顶上的「属性」栏 `NotePropertiesView` 已删；
   它有的收起 / 展开（状态沿用原来的全局键 `noteProperties.expanded`）、「+」加一项（没有 frontmatter 时显示空栏）、每行删除、就地改值

@@ -1,4 +1,4 @@
-# 停等 / 回退 N 步 / 选择重传 三场景对比（用户 2026-11-13 实测认可的样例）。出图：build/spike/anim-look-bin spike/anim-compare.anim（见 spike/anim-look.swift）
+# 停等 / 回退 N 步 / 选择重传 三场景对比（用户 2026-11-13 实测认可的样例）。出图：界面测试 `SampleSheetsTests.testAnimExamples` 连同写法示例一起画（`scripts/uitest.sh --samples <目录>`）
 title 可靠传输三种方案：帧 1 丢失时各怎么办
 scene 停等协议
   lanes 发送方 接收方

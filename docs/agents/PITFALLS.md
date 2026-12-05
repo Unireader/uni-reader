@@ -335,7 +335,7 @@
   只有它自己一个视图、正文点开才装上——之后 40 条 1.3ms、200 条 15ms。同时贴着底往下说时从顶上摘视图
   （`AgentTranscriptView.trimTop`：超过 `AgentTranscript.liveBudget` 才摘，只摘视口顶两屏以外的，最后 `initialBudget`
   那段不动，没贴底不摘）。新加条目类型照此办。正文长高（固有高度变）只要 0.1ms，不是问题；转圈放不放在 stack 里
-  也几乎没差别。离屏验证 `Tests/UniReaderTests/AgentFlatRowTests.swift`（65 项：与原版逐个子视图对位置、展开收起、放进对话记录不被拉伸、性能对比 + 样张）、
+  也几乎没差别。界面测试 `Tests/UniReaderTests/AgentFlatRowTests.swift`（与原版逐个子视图对位置、展开收起、放进对话记录不被拉伸、性能对比 + 样张）、
   `AgentTranscriptTests.testTrimsTheTopWhileStuckToTheBottom`。
 - **流式来的工具输出只换正文文字，别整条重建**（2026-11-10 采样：Kimi 导习题时 UniReader 一直占 80% 以上 CPU）：
   Kimi 生成工具调用的参数（`import_exercises` 一次几十道题）时，每出一段就推一次带全文的 `tool_call_update`；

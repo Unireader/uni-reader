@@ -27,7 +27,7 @@
 - 安卓模式2 / 网页阅读器 / PDF 页面上的演示批注：未做；模式2 不显示笔记正文里的 anim（§11）。
 - Agent 面板：anim 块显示第 0 步静态图（§4.2）。
 
-**测试**：`spike/anim-test.swift`（§17 记 505 项）、`anim-vectors.swift` + `anim-vectors.txt`（§17 记 224 组）、`anim-look.swift`（出图目检）、`anim-compare.anim`（用户认可的三场景样例）。
+**测试**：`spike/anim-test.swift`（§17 记 505 项）、`anim-vectors.swift` + `anim-vectors.txt`（§17 记 224 组）、界面测试 `SampleSheetsTests.testAnimExamples`（出图目检，示例不许有错；`scripts/uitest.sh --samples <目录>`）、`anim-compare.anim`（用户认可的三场景样例）。
 
 **未实测（状态保留原样）**：§7 A1、§13、§14、§16.4、§17.8 都写着「待用户实测」；§0 三条默认（只放笔记里 / 安卓先只显示文字 / 不做 HTML 通道）原写「待用户确认」，其中安卓一条已被 §11 超过。
 

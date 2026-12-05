@@ -460,9 +460,15 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 > - `ink-payload-fast` 的两条「至少快几倍」只在优化编译下比（调试编译下比快慢没有意义）：`swift test -c release --filter InkPayloadFastTimingTests`，`check.sh`（第 52 项）要带上这一步。
 > - 转换脚本的漏洞：7 个 spike 自带的 `eq` / `throwsInvalid` 自己加减计数、不走 `check`，机械转换后失败不会让测试变红；上一批迁的 `BackupRetentionTests` 也是这样。都改成走 `check`，转换脚本加了检查（再遇到直接拒绝转换）。
 > - 还在用脚本的两个改了编译路径、实跑过：`web-scroll-test`（23 项）、`web-ink-vectors`（生成的向量与仓库里那份逐字节相同）。
-> - **暂时编不过、等第 51 项的**：界面 / 图层测试 `live-ink-box`、`scratch-tiles`、`exercise-free-answer`（本来就编不过），以及因为它们编的 App 视图文件现在要 `import UniCore`（用到 `L()`）而编不过的
->   `agent-plan-view`、`agent-queue-view`、`agent-tool-output`、`agent-user-bubble`、`agent-flat-row`、`exercise-note`、`note-reading-background`、`search-results-card`，样张工具 `anim-look`、`markdown-engine-look`、`workspaces-welcome-look`。
->   这类脚本单独 `swiftc` 编不进包里的模块，只能进 hosted 测试目标（决策 2）——第 51 项提到本项之后紧接着做。
+> - 当时暂时编不过的界面 / 图层测试和样张工具（`live-ink-box`、`scratch-tiles`、`exercise-free-answer`，以及编的 App 视图要 `import UniCore` 的
+>   `agent-plan-view`、`agent-queue-view`、`agent-tool-output`、`agent-user-bubble`、`agent-flat-row`、`exercise-note`、`note-reading-background`、`search-results-card`、
+>   `anim-look`、`markdown-engine-look`、`workspaces-welcome-look`）由紧接着的第 51 项迁进界面测试，见下一条。
+>
+> **第三批（第 51 项，2026-12-05）**：界面测试目标 `Tests/UniReaderTests`（XCTest，`bash scripts/uitest.sh`，宿主是另起包名的副本，写法与坑见 `docs/SELFTEST.md`「界面测试」）。
+> 迁入 14 个离屏界面 / 图层 spike（替身全换成真类型；`live-ink-box` 不再 `sed` 截源码、`scratch-tiles` 不再抄 `QuietLayer`；有基线的断言条数逐个一致），
+> 测复制品的 `agent-transcript` / `agent-permission-card` 先从 `AgentChatNSView` 拆出 `AgentTranscriptView`、`AgentPermissionCardsView` 再改测真视图（临时改坏真代码，测试当场红），
+> 过期的 `agent-flat-row` 正文换成真的 `AgentToolOutputView` 后迁入，三个样张工具合成 `SampleSheetsTests`（每次出图、断言画得出来）。
+> 实测 Swift Testing 的 `@MainActor` 测试里转主循环时主队列的活执行不了，界面测试因此用 XCTest（模块测试照旧 Swift Testing）。
 > - 其余不在本批：`text-search`（要 `PageGeometry`、`ScanAlign`、PDFKit）→ 第 49 项；`ai-thread-store`（编着要删的 `AIProvider`）→ 第 57 项删完网页 AI 再迁；工具 `ink-cross`（要 `InkRenderCG`）→ 第 70 项；
 >   `page-buckets-cost`、`workspace-open-profile` → 第 90 项；`mcp-server-test` 仍是已知编不过（§2.3 第 7 条）。
 
@@ -472,11 +478,11 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 - 其余纯逻辑的约 50 个（`exercise`、`schedule`、`agent-*`、`trash`、`web-doc`、`toc-*`、`ink-*`、`markdown-*`、`knowledge-links`、`ocr-*`、`scan-align`、`page-layout`、`deep-link`、`nav-history`、`jump-history`、`quick-open-match`、`mcp-*`、`search`、`workspace-stats`、`anim-test`…）随 §2.3 的切分逐批进 `UniCoreTests` / `UniAnimTests`。
 - 写死 `== 28` 的 4 个：P0-0 已改成 `== LibraryStore.schemaVersion`。
 - 编不过的 2 个：`mcp-server-test`（§2.3 第 7 条修根因）、`search-test`（缺 `SyncWire` / `SyncVecWire`，进包后由模块依赖解决）。
-- 测的是复制品：`agent-transcript-test`、`agent-permission-card-test`——先从 `AgentChatNSView.swift:470-860` 拆出 `AgentTranscriptView`、`AgentPermissionCardsView`（WF 一·C），再改测真代码（hosted 测试目标，决策 2）。`scratch-tiles-test` 抄了一份 `QuietLayer`，同样改用真的。
+- ~~测的是复制品：`agent-transcript-test`、`agent-permission-card-test`——先从 `AgentChatNSView.swift:470-860` 拆出 `AgentTranscriptView`、`AgentPermissionCardsView`（WF 一·C），再改测真代码（hosted 测试目标，决策 2）。`scratch-tiles-test` 抄了一份 `QuietLayer`，同样改用真的。~~ 第 51 项做了。
 - 用替身顶真类型的：`text-search-test`（假 `PageGeometry`）、`search-results-card-test`（假 `TOCEntry.chapterLabel`）、`toc-review-test`（假 `TOCEntry`）、`page-disk-cache-test`（假 `PadLog`）、`mcp-server-test`（假 `MCPTools`）——真类型进包后删替身。
 - 用 `sed` 截源码的：`follower-step-test`、`live-ink-box-test`——§2.3 第 8、9 条做完后直接编真文件。
 - 过期的：`agent-flat-row-test`（编译命令过期、正文还是 `NSTextField`，WF 一·F12 / A11）修好再迁；`markdown-properties-test` 测死代码，连代码一起删。
-- 离屏界面 / 图层测试约 14 个（其中 6 个要 `build/dev` 的引擎产物）：进 hosted 测试目标，或暂留脚本（决策 2）。
+- ~~离屏界面 / 图层测试约 14 个（其中 6 个要 `build/dev` 的引擎产物）：进 hosted 测试目标，或暂留脚本（决策 2）。~~ 第 51 项做了。
 - **跨端向量文件原地不动**：`spike/anim-vectors.txt`（安卓 `AnimVectorsTest`）、`ink-blob-vectors.txt`（`InkPointsBlobTest`）、`sync-wire-vectors.txt`（`SyncWireTest`）、`mirror-fp-vectors.txt`、`mirror-checkout-vector.json`（安卓 `MirrorStore.kt`）、`web-ink-vectors.txt`（`server/web/test/inkmath.test`）、`wire-vectors-swift.txt` + `wire.js`（`wire-cross-test.js`）、`ocr-wordbox-vector.jsonl`。包里的测试按 `#filePath` 往上找 `spike/` 读它们；生成器（`anim-vectors.swift`、`web-ink-vectors.swift`，`mirror-fp` / `sync-wire` / `wire-codec` 的写向量模式）改成测试里带开关的用例或保留脚本。要挪到统一目录（如 `Tests/Vectors/`）必须同时改安卓与网页测试，留到安卓那一轮。
 
 ## 2.5 清单与一条命令

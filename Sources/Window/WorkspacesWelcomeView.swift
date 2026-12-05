@@ -2,7 +2,7 @@ import AppKit
 import UniCore
 
 /// 启动页「工作区」的视图（纯 AppKit，不碰 App 的单例：数据由 `WorkspacesViewController` 喂进来，
-/// 离屏样张 `spike/workspaces-welcome-look.swift` 直接编本文件出图自查）。
+/// 离屏样张见界面测试 `SampleSheetsTests.testWorkspacesWelcome`）。
 ///
 /// 版式照 macOS 的欢迎窗（Xcode 那种）：左边 App 图标 + 名字 + 版本 + 三个大号标准按钮；右边是侧栏材质上的分段列表
 /// （「本机」一段 + 每台服务器一段，用户 2026-10-29 选的「一个列表分段」）。只用标准控件与系统材质（红线③），
