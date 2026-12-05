@@ -63,6 +63,8 @@ final class PageInkLayer: QuietLayer {
         let px = Int(bounds.width * bounds.height * contentsScale * contentsScale)
         if paintBox != nil { Probe.hit("ink.live.draw"); Probe.hit("ink.live.px", px) }
         else { Probe.hit("ink.layer.draw"); Probe.hit("ink.layer.px", px) }
+        let t0 = Probe.enabled ? CACurrentMediaTime() : 0
+        defer { if Probe.enabled, paintBox == nil { Probe.hit("ink.layer.us", Int((CACurrentMediaTime() - t0) * 1_000_000)) } }
         yDown(ctx)
         if let box = paintBox {
             ctx.translateBy(x: -box.minX, y: -box.minY)

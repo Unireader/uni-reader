@@ -133,7 +133,7 @@ extension ReaderView {
         session.$strokes
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.refreshInk()
+                Probe.time("ink.refresh") { self?.refreshInk() }   // 自测：会话笔迹变了 → 整页层刷新花多少
                 self?.refreshCanvasMargin()
             }
             .store(in: &bag)

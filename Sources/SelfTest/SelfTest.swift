@@ -86,6 +86,7 @@ final class SelfTest {
             Case(key: "marks", title: "标记层与拖选（滚动停下 / 拖选不重画标记层位图）", body: caseMarks),
             Case(key: "frame", title: "拖动窗口（停手才存位置）", body: caseWindowFrame),
             Case(key: "thumbs", title: "缩略图（用现成页高；只改高度不重报行高）", body: caseThumbs),
+            Case(key: "scrollInk", title: "连续滚过写满字的页（主线程画笔迹花多少）", body: caseScrollInk),
             Case(key: "wheelZoom", title: "⌘+滚轮缩放（缩放中不拆页、不在主线程画笔迹、不排队出图）", body: caseWheelZoom),
             Case(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", body: caseExercise),
             Case(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", body: caseSearch),
@@ -608,6 +609,98 @@ final class SelfTest {
         insp.show(tab: .info)
         x.c.setInspector(open: false)
         await sleep(0.7)
+    }
+
+    struct ScrollRun {
+        var counts: [String: Int]
+        var meter: MainBusyMeter
+        /// 每一帧画完后数：视口里有笔迹、整页层却还是空的页（= 页出来了笔迹还没到）。
+        var lateInkFrames: Int
+    }
+
+    /// 从 `from` 页顶连续往下滚 `frames` 帧，每帧滚视口高的 `step`（16ms 一帧 ≈ 触控板快速滑动）。
+    /// `active`：当前台窗口（实化范围比视口多一屏）还是后台窗口（只实化看得见的页）。自测窗口本身不是前台窗口，这里直接设。
+    private func scrollRun(_ x: Ctx, from: Int, frames: Int, step: CGFloat, active: Bool) async throws -> ScrollRun {
+        let rv = try x.rv()
+        ReaderPaneController.treatAsKeyWindowForSelfTest = active
+        rv.isActiveWindow = active || (x.c.window?.isKeyWindow ?? false)
+        defer {
+            ReaderPaneController.treatAsKeyWindowForSelfTest = false
+            rv.isActiveWindow = x.c.window?.isKeyWindow ?? false
+        }
+        guard await goto(x, page: from) else { throw Failure("跳不到第 \(from + 1) 页") }
+        await sleep(1.0)   // 停手补渲 + 笔迹按页窗口装好
+        _ = Probe.take()
+        let meter = MainBusyMeter()
+        meter.start()
+        var late = 0
+        for _ in 0..<frames {
+            var o = rv.clipView.bounds.origin
+            o.y += rv.clipView.bounds.height * step
+            rv.scrollClip(to: o)
+            await sleep(0.016)
+            let vis = rv.clipView.bounds
+            let lateNow = rv.groups.filter { i, g in
+                !g.ink.strokes.isEmpty && g.ink.contents == nil && rv.pageFrame(i).intersects(vis)
+            }
+            if !lateNow.isEmpty {
+                late += 1
+                if late <= 4 {
+                    for (i, g) in lateNow {
+                        metric("    晚到：p\(i + 1) 笔迹 \(g.ink.strokes.count) 笔，后台出图中=\(g.ink.isRenderingInBackground)，"
+                               + "needsDisplay=\(g.ink.needsDisplay())，图层 \(Int(g.ink.bounds.width))×\(Int(g.ink.bounds.height))，"
+                               + "页框 y=\(Int(rv.pageFrame(i).minY))…\(Int(rv.pageFrame(i).maxY))，视口 y=\(Int(vis.minY))…\(Int(vis.maxY))")
+                    }
+                }
+            }
+        }
+        meter.stop()
+        return ScrollRun(counts: Probe.take(), meter: meter, lateInkFrames: late)
+    }
+
+    private func caseScrollInk(_ x: Ctx) async throws {
+        let s = x.s
+        let first = 120, pages = 20, perPage = 150
+        // 20 页各写满 150 笔（每笔 60 点，横着一行行写），一次加进会话 → 落库
+        var all: [InkStroke] = []
+        for p in first..<(first + pages) {
+            for k in 0..<perPage {
+                let y0 = 0.06 + Double(k / 5) * 0.03, x0 = 0.08 + Double(k % 5) * 0.17
+                let pts = (0..<60).map { i -> InkPoint in
+                    let t = Double(i) / 59
+                    return InkPoint(x0 + 0.15 * t, y0 + 0.008 * sin(t * 25), 0.4 + 0.3 * t)
+                }
+                all.append(InkStroke(page: p, color: .defaultInk, width: 2.5, type: .ballpoint, points: pts,
+                                     layerId: s.activeLayerID ?? InkLayer.defaultID))
+            }
+        }
+        s.strokes.append(contentsOf: all)
+        let saved = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }
+        check(saved, "\(pages) 页各写 \(perPage) 笔（共 \(all.count) 笔）落库")
+        let frames = 150, step: CGFloat = 0.12
+        metric("滚 \(frames) 帧，每帧视口高的 \(Int(step * 100))%")
+        func line(_ name: String, _ r: ScrollRun) -> String {
+            let c = r.counts, n = c["ink.layer.draw"] ?? 0, us = c["ink.layer.us"] ?? 0
+            return "\(name)：建页 \(c["realize.add"] ?? 0)，主线程画笔迹 \(n) 次共 \(us / 1000)ms；"
+                + "主线程共忙 \(Int(r.meter.busy * 1000))ms、最长一拍 \(Int(r.meter.longest * 1000))ms；笔迹晚到 \(r.lateInkFrames) 帧"
+                + "（按页装笔迹 \((c["ink.window.us"] ?? 0) / 1000)ms、整页层刷新 \((c["ink.refresh.us"] ?? 0) / 1000)ms）"
+        }
+        // 前台窗口：新进来的页在视口外就建好了 → 后台画；滚到时应已画好
+        let ink = try await scrollRun(x, from: first, frames: frames, step: step, active: true)
+        let plain = try await scrollRun(x, from: 20, frames: frames, step: step, active: true)
+        metric(line("前台窗口 · 写满字的页", ink))
+        metric(line("前台窗口 · 没写字的页", plain))
+        check((ink.counts["ink.layer.draw"] ?? 0) == 0, "前台窗口滚动：新进来的页不在主线程画笔迹（画了 \(ink.counts["ink.layer.draw"] ?? 0) 次）")
+        check(ink.lateInkFrames == 0, "前台窗口滚动：没有「页出来了笔迹还没到」的帧（\(ink.lateInkFrames) 帧）")
+        // 后台窗口（跟着平板翻页的那种）：只实化看得见的页 → 进视口才建，照旧当场画，笔迹不晚到
+        let bg = try await scrollRun(x, from: first, frames: frames, step: step, active: false)
+        metric(line("后台窗口 · 写满字的页", bg))
+        check(bg.lateInkFrames == 0, "后台窗口滚动：进视口才建的页当场画，笔迹不晚到（\(bg.lateInkFrames) 帧）")
+        // 摆回：删掉这批笔迹
+        let ids = Set(all.map(\.id))
+        s.strokes.removeAll { ids.contains($0.id) }
+        _ = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }
+        _ = await goto(x, page: 0)
     }
 
     /// ⌘+滚轮一段：`steps` 下，每下乘 `factor`，16ms 一下（≈ 触控板连续滚），以视口中心为锚。

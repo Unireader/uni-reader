@@ -498,7 +498,7 @@ final class ReaderPaneController: NSViewController {
             penRack = nil
         }
         if let r = readerView {
-            r.isActiveWindow = chrome.isKeyWindow
+            r.isActiveWindow = chrome.isKeyWindow || Self.treatAsKeyWindowForSelfTest
             r.interpEnabled = UserDefaults.standard.object(forKey: "scrollInterp") as? Bool ?? true
         }
 
@@ -814,4 +814,14 @@ final class PopoverCloseRelay: NSObject, NSPopoverDelegate {
     private let onClose: () -> Void
     init(_ onClose: @escaping () -> Void) { self.onClose = onClose }
     func popoverDidClose(_ notification: Notification) { onClose() }
+}
+
+// MARK: - 自测（`Sources/SelfTest/`）
+extension ReaderPaneController {
+    #if DEBUG
+    /// 自测窗口不抢前台、当不了真正的前台窗口；要量「前台窗口」的行为（实化范围多一屏）时把它当作前台窗口。只许自测改。
+    static var treatAsKeyWindowForSelfTest = false
+    #else
+    static let treatAsKeyWindowForSelfTest = false
+    #endif
 }

@@ -19,6 +19,15 @@ enum Probe {
         lock.unlock()
     }
 
+    /// 给一段代码计时：打开时记次数（`key`）与累计微秒（`key.us`）；平时直接跑 `body`。
+    @inline(__always) @discardableResult
+    static func time<T>(_ key: String, _ body: () throws -> T) rethrows -> T {
+        guard enabled else { return try body() }
+        let t0 = CFAbsoluteTimeGetCurrent()
+        defer { hit(key); hit(key + ".us", Int((CFAbsoluteTimeGetCurrent() - t0) * 1_000_000)) }
+        return try body()
+    }
+
     /// 记一行细节（自测失败时打出来看「为什么来了这一次」）。文字只在打开时才拼，平时零开销。最多留 200 行。
     static func note(_ text: @autoclosure () -> String) {
         guard enabled else { return }

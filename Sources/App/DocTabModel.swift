@@ -279,7 +279,7 @@ final class DocTabModel: ObservableObject, Identifiable {
             .sink { [weak self] range in
                 MainActor.assumeIsolated {
                     guard let self, !self.closed else { return }
-                    self.ensureInkWindow(realized: range)
+                    Probe.time("ink.window") { self.ensureInkWindow(realized: range) }   // 自测：按页装卸笔迹在主线程上花多少
                 }
             }
             .store(in: &bag)
