@@ -7,7 +7,7 @@ import AppKit
 /// 一份库就是全部心血；PDF 几十 GB 且 App 从不修改它，`Images/` 与 `Notes/` 是普通文件。
 /// 要整份留档有现成的「离线镜像」。
 ///
-/// 快照走 `checkpointTruncate()` + `VACUUM INTO`（理由见 `LibraryStore` 那两个方法的注释：
+/// 快照走 `LibraryStore.snapshotInto`（`VACUUM INTO`，WAL 下在单独的只读连接上跑；理由见 `LibraryStore` 那几个方法的注释：
 /// 一个读事务里生成、天生一致、顺带压缩、不必停写；`cp` 那三个文件不是原子的）。
 /// 写入是「临时名 → `rename`」：半截文件不能被当成一份有效备份。
 final class BackupService {
@@ -89,8 +89,7 @@ final class BackupService {
             let target = dir.appendingPathComponent(BackupFile.name(at: now))
             guard !fm.fileExists(atPath: target.path) else { return .skippedThrottled }   // 同一秒里来过了
             let tmp = dir.appendingPathComponent(".\(UUID().uuidString).tmp")
-            store.checkpointTruncate()
-            try store.vacuumInto(tmp.path)
+            try store.snapshotInto(tmp.path)   // WAL 下走只读连接，不挡主线程读写（见方法注释）
             try fm.moveItem(at: tmp, to: target)
             wsLog("[BACKUP] \(folder.lastPathComponent) → \(target.lastPathComponent)")
             prune(in: folder, now: now)

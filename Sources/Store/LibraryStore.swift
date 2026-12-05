@@ -64,6 +64,25 @@ final class LibraryStore {
         try db.run("VACUUM INTO ?", [.text(path)])
     }
 
+    /// 定时备份用的快照：同 `vacuumInto`，但 **WAL 下另开一条只读连接跑**。
+    ///
+    /// 🔴 为什么（2026-12-05 性能排查）：`SQLiteDB` 每条语句从头到尾持着自己的锁，`VACUUM INTO` 是一条语句，
+    /// 库大、在慢卷上要跑好几秒——在本连接上跑，这几秒里主线程上的每次读写（落笔存库、换文档装载）都在等它，
+    /// 而第一次定时备份正好在打开工作区 8 秒后。只读连接读的是 WAL 下的一致快照（已提交的内容），不挡写，
+    /// 也就不用先 `wal_checkpoint(TRUNCATE)`。
+    /// 不是 WAL（FAT32 / exFAT 上建不起来）时退回原来的做法：回滚日志模式下读者会挡写，另开连接反而会让主线程的写在
+    /// 3 秒后报 busy 失败。
+    func snapshotInto(_ path: String) throws {
+        let mode = (try? db.query("PRAGMA journal_mode"))?.first?["journal_mode"] as? String
+        if mode?.lowercased() == "wal", let ro = try? SQLiteDB(readOnlyPath: fileURL.path) {
+            defer { ro.close() }
+            try ro.run("VACUUM INTO ?", [.text(path)])
+            return
+        }
+        checkpointTruncate()
+        try vacuumInto(path)
+    }
+
     /// 本库里**参与同步的全部行**（离线镜像三方合并的一个输入，见 `MirrorStore.snapshot`）。
     /// 走这里而不是把 `db` 开放出去：这个类的约定是「所有读写走 DAO」，
     /// 为一个功能破例交出连接，下一个功能就会照着做。

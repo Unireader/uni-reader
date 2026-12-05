@@ -58,6 +58,19 @@ final class SQLiteDB {
         try exec("PRAGMA foreign_keys=ON;")
     }
 
+    /// 只读连接（备份快照用，见 `LibraryStore.snapshotInto`）：不建库、不动 `journal_mode`（WAL 写在库文件里，读连接照用）。
+    /// 和写连接是两个句柄、两把锁：在它上面跑的长语句不挡写连接上的读写（WAL 下读不挡写）。
+    init(readOnlyPath path: String) throws {
+        var handle: OpaquePointer?
+        guard sqlite3_open_v2(path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let handle else {
+            let msg = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "open failed"
+            sqlite3_close(handle)
+            throw SQLiteError.open(msg)
+        }
+        db = handle
+        sqlite3_busy_timeout(db, 3000)
+    }
+
     deinit { close() }
 
     /// **显式**关闭连接（幂等）。关闭后所有读写抛 `.exec("database is closed")`
