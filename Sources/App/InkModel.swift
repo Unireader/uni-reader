@@ -136,6 +136,21 @@ extension InkStroke {
         return CGRect(x: CGFloat(minX), y: CGFloat(minY), width: CGFloat(maxX - minX), height: CGFloat(maxY - minY))
     }
 
+    /// 写库专用：同 `toNote`，但 JSON 里的点集直接编成 `[]`（点只存二进制列）。
+    /// `LibraryStore.upsertNote` 写库前本来就会把 JSON 点摘成 `[]`（`inkPayloadForWrite`），字节一样；
+    /// 省掉的是先把整笔点集编成 JSON 再扔掉的那一遍（框选移动 / 擦除一次改几百笔时很可观，2026-12-05）。
+    /// 剪贴板等要完整 JSON 的地方照旧用 `toNote`。
+    func toStoreNote(documentId: String, now: Date = .now) -> LibNote? {
+        guard !points.isEmpty else { return nil }
+        let payload = InkStrokePayload(color: color, width: width, type: type, points: [], layerId: layerId, padId: padId)
+        guard let data = try? JSONEncoder().encode(payload) else { return nil }
+        let scratch = padId != nil
+        return LibNote(id: id.uuidString, documentId: documentId,
+                       kind: scratch ? Self.scratchNoteKind : Self.noteKind,
+                       page: scratch ? 0 : page, anchor: normalizedBounds, payload: data,
+                       createdAt: now, updatedAt: now, points: InkPointsBlob.encode(points))
+    }
+
     /// 序列化为一条 ink 笔记（挂逻辑文档，全版本共用）。空笔画返回 nil（不落库）。
     /// 草稿纸笔迹（`padId != nil`）落 kind=4，`page` 固定 0（画布不属于任何一页），
     /// `anchor` 是**画布坐标**包围盒（可负，只作检索/调试用，没有页内语义）。
@@ -146,7 +161,7 @@ extension InkStroke {
                                        padId: padId)
         guard let data = try? JSONEncoder().encode(payload) else { return nil }
         let scratch = padId != nil
-        // JSON 点照旧写（兼容模式）；已清理时由 `LibraryStore.upsertNote` 摘掉。二进制总是写（v18）。
+        // 带完整 JSON 点（剪贴板等要用）；写库时 `LibraryStore.upsertNote` 会摘成 `[]`，写库请用 `toStoreNote`。二进制总是写（v18）。
         return LibNote(id: id.uuidString, documentId: documentId,
                        kind: scratch ? Self.scratchNoteKind : Self.noteKind,
                        page: scratch ? 0 : page, anchor: normalizedBounds, payload: data,

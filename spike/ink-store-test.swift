@@ -90,5 +90,28 @@ check(after.count == 2 && after.contains(a.id) && after.contains(c.id) && !after
 let afterRows = InkStroke.decodeAll(try store.inkRows(documentId: doc.id, kind: InkStroke.noteKind))
 check(afterRows.map(\.id) == [a.id, c.id], "inkRows 排序 = 页 → 落库时间（a 页0 在前，c 页1 在后）")
 
+// 9) 写库专用 toStoreNote（2026-12-05）：JSON 点直接编 []，写进库的内容与「toNote 编完整 JSON → upsertNote 摘点」一样
+let w = InkStroke(page: 2, color: color, width: 3, type: .fountain,
+                  points: (0..<50).map { SIMD3(Float($0) / 50, 0.4, 0.6) })
+try store.upsertNote(w.toNote(documentId: doc.id)!)
+let viaFull = try store.notes(documentId: doc.id).first { $0.id == w.id.uuidString }!
+try store.deleteNote(id: w.id.uuidString)
+try store.upsertNote(w.toStoreNote(documentId: doc.id)!)
+let viaStore = try store.notes(documentId: doc.id).first { $0.id == w.id.uuidString }!
+// 按内容比（JSONEncoder 每次输出的键顺序不固定，原写法本来就这样，字节比较没有意义）
+let jFull = try JSONSerialization.jsonObject(with: viaFull.payload) as? NSDictionary
+let jStore = try JSONSerialization.jsonObject(with: viaStore.payload) as? NSDictionary
+check(jFull != nil && jFull == jStore, "toStoreNote 写进库的 payload 与原写法内容一致（\(jStore?.allKeys.count ?? 0) 个键，points 为空）")
+check(viaFull.points == viaStore.points, "二进制点集一致")
+check(InkStroke(note: viaStore)?.points == w.points, "读回来点集不变")
+// 10) 一批增删一个事务（writeNotesBatch）：都写上 / 都删掉
+let batch = (0..<30).map { k in InkStroke(page: 3, color: color, width: 2, points: [SIMD3(Float(k) / 30, 0.5, 0.5)]) }
+store.writeNotesBatch(upserts: batch.compactMap { $0.toStoreNote(documentId: doc.id) }, deleteIds: [w.id.uuidString])
+let ids3 = Set(try store.notes(documentId: doc.id, page: 3).map(\.id))
+check(ids3 == Set(batch.map(\.id.uuidString)), "一批 30 笔都写上了")
+check(try store.notes(documentId: doc.id).first { $0.id == w.id.uuidString } == nil, "同一批里的删除也生效")
+store.writeNotesBatch(upserts: [], deleteIds: batch.map(\.id.uuidString))
+check(try store.notes(documentId: doc.id, page: 3).isEmpty, "一批删掉 30 笔")
+
 print("\n\(pass) passed, \(fail) failed")
 exit(fail == 0 ? 0 : 1)

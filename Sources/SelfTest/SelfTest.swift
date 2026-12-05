@@ -80,6 +80,7 @@ final class SelfTest {
         [
             Case(key: "ink", title: "平板写字（每个笔点不惊动整扇窗口；正在写的那一笔只画外框）", body: caseInk),
             Case(key: "inkHandoff", title: "按手写节奏连写（收笔交接时这一笔一直在屏幕上）", body: caseInkHandoff),
+            Case(key: "inkBatch", title: "一次改一大批笔迹（框选移动 / 擦除：落库对账在主线程花多久）", body: caseInkBatch),
             Case(key: "inspector", title: "Inspector（收起时不刷新；翻页只改进度；「今天」页不跟着写字查库）", body: caseInspector),
             Case(key: "tiles", title: "放大后平移（贴片盖得住就不重新出图）", body: caseTiles),
             Case(key: "marks", title: "标记层与拖选（滚动停下 / 拖选不重画标记层位图）", body: caseMarks),
@@ -381,6 +382,47 @@ final class SelfTest {
         _ = rv.commandWheel(factor: 1 / rv.zoom, docPoint: NSPoint(x: b.midX, y: b.midY))
         _ = await wait(5) { !rv.isZooming }
         await sleep(0.6)
+    }
+
+    private func caseInkBatch(_ x: Ctx) async throws {
+        _ = await goto(x, page: 90)
+        let s = x.s, page = s.currentPageIndex, n = 200
+        func stroke(_ k: Int, dx: Double = 0) -> InkStroke {
+            let y0 = 0.05 + Double(k % 40) * 0.022, x0 = 0.05 + Double(k / 40) * 0.18 + dx
+            let pts = (0..<80).map { i -> InkPoint in
+                let t = Double(i) / 79
+                return InkPoint(x0 + 0.15 * t, y0 + 0.006 * sin(t * 20), 0.5)
+            }
+            return InkStroke(page: page, color: .defaultInk, width: 2, type: .ballpoint, points: pts,
+                             layerId: s.activeLayerID ?? InkLayer.defaultID)
+        }
+        let dbBefore = (try? x.ws.store?.inkCount(documentId: x.docId)) ?? 0
+        let batch = (0..<n).map { stroke($0) }
+        func measure(_ label: String, expectRows: Int, _ change: () -> Void) async {
+            _ = Probe.take()
+            change()
+            await sleep(0.6)
+            let c = Probe.take()
+            let us = c["persistInk.us"] ?? 0, rows = c["persistInk.rows"] ?? 0
+            check(rows == expectRows, "\(label)：写了 \(rows) 条（应为 \(expectRows)）")
+            metric(String(format: "%@：落库对账主线程 %.1fms（%d 条，每条 %.0fµs）", label, Double(us) / 1000, rows,
+                          Double(us) / Double(max(1, rows))))
+        }
+        await measure("一次加 \(n) 笔", expectRows: n) { s.strokes.append(contentsOf: batch) }
+        let ids = Set(batch.map(\.id))
+        await measure("这 \(n) 笔整体挪一下", expectRows: n) {
+            s.strokes = s.strokes.map { st in
+                guard ids.contains(st.id) else { return st }
+                var m = st
+                m.points = st.points.map { InkPoint(Double($0.x) + 0.01, Double($0.y), Double($0.z)) }
+                return m
+            }
+        }
+        let dbMid = (try? x.ws.store?.inkCount(documentId: x.docId)) ?? 0
+        check(dbMid == dbBefore + n, "库里多了 \(n) 笔（\(dbMid - dbBefore)）")
+        await measure("这 \(n) 笔一起删掉", expectRows: n) { s.strokes.removeAll { ids.contains($0.id) } }
+        let dbAfter = (try? x.ws.store?.inkCount(documentId: x.docId)) ?? 0
+        check(dbAfter == dbBefore, "删完库里回到原样（\(dbAfter) / \(dbBefore)）")
     }
 
     private func caseInspector(_ x: Ctx) async throws {

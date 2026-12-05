@@ -1052,6 +1052,18 @@ final class LibraryStore {
             for n in upserts { try upsertNote(n) }
         }
     }
+    /// 一批笔记的增删，尽量在一个事务里（`SQLiteDB.exclusiveTransaction`）；单条失败照旧跳过、不连累别的条目
+    /// （与原来逐条 `try?` 一致）。连接上已有别人开着的事务、或提交失败 → 退回逐条写，宁可慢也不丢。
+    func writeNotesBatch(upserts: [LibNote], deleteIds: [String]) {
+        let done = (try? db.exclusiveTransaction {
+            for n in upserts { try? upsertNote(n) }
+            for id in deleteIds { try? deleteNote(id: id) }
+        }) ?? false
+        guard !done else { return }
+        for n in upserts { try? upsertNote(n) }
+        for id in deleteIds { try? deleteNote(id: id) }
+    }
+
     func notes(documentId: String, page: Int) throws -> [LibNote] {
         try db.query("SELECT * FROM note WHERE document_id=? AND page=? ORDER BY created_at ASC",
                      [.text(documentId), .int(Int64(page))]).map(noteRow)

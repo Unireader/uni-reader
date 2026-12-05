@@ -181,6 +181,20 @@ final class SQLiteDB {
     }
 
     /// 事务包裹；body 抛错则回滚。
+    /// 整段持着本连接的锁跑一个短事务：期间别的线程的语句都等着，插不进这个事务。
+    /// 返回 false = 没开成（这条连接上已经有别人开着的事务——锁只按语句粒度，事务可能横跨别的线程），
+    /// 调用方退回逐条写，别丢数据。body 里的单条失败由调用方自己 `try?` 吞掉；COMMIT 失败则回滚并抛出。
+    /// 用在主线程上的小批量写（落库对账一次几十上百行，`LibraryStore.writeNotesBatch`）：一次提交代替上百次。
+    func exclusiveTransaction(_ body: () throws -> Void) throws -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let db = try handle()
+        guard sqlite3_get_autocommit(db) != 0 else { return false }
+        try exec("BEGIN;")
+        do { try body(); try exec("COMMIT;") }
+        catch { try? exec("ROLLBACK;"); throw error }
+        return true
+    }
+
     func transaction(_ body: () throws -> Void) throws {
         try exec("BEGIN;")
         do { try body(); try exec("COMMIT;") }

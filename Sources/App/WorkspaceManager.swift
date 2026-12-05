@@ -830,8 +830,15 @@ final class WorkspaceManager: ObservableObject {
 
     /// 落库/更新一条手写笔画（笔画完成时调用）。空笔画自动跳过。
     func saveInkStroke(documentId: String, _ stroke: InkStroke) {
-        guard let store, let note = stroke.toNote(documentId: documentId) else { return }
+        guard let store, let note = stroke.toStoreNote(documentId: documentId) else { return }
         try? store.upsertNote(note)
+    }
+
+    /// 一批笔迹（页内 / 草稿纸）的增删一次写：框选移动、擦除、粘贴一次改几十上百笔时，一个事务代替逐条提交（`LibraryStore.writeNotesBatch`）。
+    func saveInkBatch(documentId: String, upserts: [InkStroke], deletes: [UUID]) {
+        guard let store else { return }
+        store.writeNotesBatch(upserts: upserts.compactMap { $0.toStoreNote(documentId: documentId) },
+                              deleteIds: deletes.map(\.uuidString))
     }
 
     /// 删除一条手写笔画（擦除时调用；note.id == stroke.id）。草稿纸笔迹同走这里（同在 note 表）。
