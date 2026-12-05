@@ -17,8 +17,12 @@ extension MCPTools {
             outputSchema: MCPSchema.object([
                 "window_id": MCPSchema.string("window id"), "session_id": MCPSchema.string("tab / session id"),
                 "workspace": workspaceDTOSchema,
-                "content_type": MCPSchema.enumeration(["empty", "pdf", "markdown", "exercises", "schedule"], "kind of content in the active tab"),
-                "document_id": MCPSchema.nullable(MCPSchema.string("library document id; null for Markdown or an empty tab")), "title": MCPSchema.string("title"),
+                // 枚举取 `TabContent.Kind`、键与 `MCPFacade.currentView` 一一对应（自测 `mcpSchemas` 每种标签逐键校验）
+                "content_type": MCPSchema.enumeration(TabContent.Kind.allCases.map(\.rawValue), "kind of content in the active tab"),
+                "document_id": MCPSchema.nullable(MCPSchema.string("library document id: the PDF, or the book of an exercise group; null otherwise")), "title": MCPSchema.string("title"),
+                "board_id": MCPSchema.string("board tab: board id (render_board shows it)"),
+                "web_id": MCPSchema.string("web page tab: web page id (read_web_page reads it)"),
+                "note_ref": MCPSchema.string("image tab: the image file in a note source"),
                 "page": MCPSchema.integer("page at the top of the viewport, 1-based"), "frac": MCPSchema.number("position inside that page, 0 top … 1 bottom"),
                 "link": MCPSchema.string("unireader:// link that reopens exactly this position"),
                 "page_count": MCPSchema.integer("pages"), "zoom": MCPSchema.number("zoom relative to fit-width"),
@@ -65,6 +69,15 @@ extension MCPTools {
                 lines.append("session_id \(v["session_id"] ?? "") · window_id \(v["window_id"] ?? "")")
                 if let link = v["link"] as? String { lines.append("link \(link)") }
                 lines.append("render_exercise shows a question as printed; open_exercises moves to another question or group.")
+            } else if let kind = TabContent.Kind(rawValue: (v["content_type"] as? String) ?? ""), [.board, .web, .image].contains(kind) {
+                // 画板 / 网页 / 图片：只报是哪一份（键同 `get_state` 的标签，共用那一行的写法）
+                lines.append("Active tab: " + describeTab(v))
+                lines.append("session_id \(v["session_id"] ?? "") · window_id \(v["window_id"] ?? "")")
+                switch kind {
+                case .board: lines.append("render_board shows the board as an image (to read the handwriting).")
+                case .web: lines.append("read_web_page reads the web page.")
+                default: break
+                }
             } else if let title = v["title"] as? String {
                 lines.append("“\(title)” — page \(v["page"] ?? 1)/\(v["page_count"] ?? 0) (\(String(format: "%.0f", ((v["frac"] as? Double) ?? 0) * 100))% down the page) · zoom \(String(format: "%.2f", (v["zoom"] as? Double) ?? 1))")
                 if let ch = v["chapter"] as? String { lines.append("Chapter: \(ch)") }

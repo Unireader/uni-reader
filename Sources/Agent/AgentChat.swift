@@ -55,6 +55,13 @@ struct AgentReaderContext: Equatable {
     /// 日程页选中的那一件（id、标题）。
     var scheduleItemId: String? = nil
     var scheduleItemTitle = ""
+    /// 活动标签是画板 / 网页 / 图片时：种类、标题、id（画板 board_id、网页 web_id、图片 note_ref）。与上面几样互斥。
+    struct OtherTab: Equatable {
+        var kind: TabContent.Kind
+        var title: String
+        var id: String
+    }
+    var otherTab: OtherTab? = nil
 
     /// Agent 的工作目录 = 工作区包所在的目录（用户 2026-09-18 定）。
     var cwd: URL { workspaceFolder.deletingLastPathComponent() }
@@ -106,6 +113,18 @@ struct AgentReaderContext: Equatable {
             if let windowId { s += ", window_id \(windowId.uuidString)" }
             lines.append(s + ".")
             lines.append(Self.noteKinds + " The current tab is a PDF, so \"note\" (笔记) without a kind means a text note on this document.")
+        } else if let t = otherTab {
+            let s: String
+            switch t.kind {
+            case .board: s = AgentSentContext.Marker.board + " (画板笔记) \"\(t.title)\" (board_id \(t.id)); render_board shows it as an image (read the handwriting), open_board shows it to the user"
+            case .web: s = AgentSentContext.Marker.web + " (网页课件) \"\(t.title)\" (web_id \(t.id)); read_web_page reads it, update_web_page changes it"
+            default: s = AgentSentContext.Marker.image + " \"\(t.title)\" (note_ref \(t.id)), an image file in a note source"
+            }
+            var line = s
+            if let tabId { line += ", reader tab session_id \(tabId.uuidString)" }
+            if let windowId { line += ", window_id \(windowId.uuidString)" }
+            lines.append(line + ".")
+            lines.append(Self.noteKinds + " If the user says \"note\" (笔记) without a kind, ask which one.")
         } else {
             lines.append("No document is open in the reader right now.")
             lines.append(Self.noteKinds + " If the user says \"note\" (笔记) without a kind, ask which one.")

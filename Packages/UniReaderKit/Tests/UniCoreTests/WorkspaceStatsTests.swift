@@ -28,55 +28,13 @@ import Testing
             catch { check(false, "\(msg)（报的不是 MCPInvalidParams：\(error)）", sourceLocation: sourceLocation) }
         }
 
-        // MARK: - schema 校验（JSON Schema 子集：object / array / string / integer / boolean / anyOf / enum）
+        // MARK: - schema 校验（`MCPSchemaCheck`）
 
-        func validate(_ v: Any, _ s: MCPObject, _ path: String) -> [String] {
-            if let any = s["anyOf"] as? [MCPObject] {
-                return any.contains { validate(v, $0, path).isEmpty } ? [] : ["\(path): 不符合 anyOf"]
-            }
-            switch s["type"] as? String {
-            case "object":
-                guard let o = v as? MCPObject else { return ["\(path): 应是 object，得到 \(type(of: v))"] }
-                let props = s["properties"] as? [String: MCPObject] ?? [:]
-                var errs: [String] = []
-                for (k, x) in o {
-                    guard let ps = props[k] else { errs.append("\(path).\(k): schema 没声明"); continue }
-                    errs += validate(x, ps, "\(path).\(k)")
-                }
-                for r in s["required"] as? [String] ?? [] where o[r] == nil { errs.append("\(path).\(r): 缺 required") }
-                return errs
-            case "array":
-                guard let a = v as? [Any] else { return ["\(path): 应是 array，得到 \(type(of: v))"] }
-                let item = s["items"] as? MCPObject ?? [:]
-                return a.enumerated().flatMap { validate($1, item, "\(path)[\($0)]") }
-            case "string":
-                guard let str = v as? String else { return ["\(path): 应是 string，得到 \(type(of: v))"] }
-                if let e = s["enum"] as? [String], !e.contains(str) { return ["\(path): \(str) 不在 enum 里"] }
-                return []
-            case "integer":
-                return (v is Int && !(v is Bool)) ? [] : ["\(path): 应是 integer，得到 \(type(of: v))"]
-            case "boolean":
-                return v is Bool ? [] : ["\(path): 应是 boolean，得到 \(type(of: v))"]
-            default:
-                return ["\(path): schema 缺 type"]
-            }
-        }
+        func validate(_ v: Any, _ s: MCPObject, _ path: String) -> [String] { MCPSchemaCheck.errors(v, against: s, path: path) }
 
         func schemaOK(_ o: MCPObject, _ msg: String) {
             let errs = validate(o, MCPStats.outputSchema, "$")
             check(errs.isEmpty && JSONSerialization.isValidJSONObject(o), msg + (errs.isEmpty ? "" : "：\n      " + errs.joined(separator: "\n      ")))
-        }
-
-        /// schema 里每个对象都是 additionalProperties:false、每个属性都带 type/anyOf（写漏了 Kimi 也会拒）。
-        func schemaWellFormed(_ s: MCPObject, _ path: String) -> [String] {
-            var errs: [String] = []
-            if s["type"] == nil && s["anyOf"] == nil { errs.append("\(path): 缺 type") }
-            if s["type"] as? String == "object" {
-                if s["additionalProperties"] as? Bool != false { errs.append("\(path): 没写 additionalProperties:false") }
-                for (k, p) in s["properties"] as? [String: MCPObject] ?? [:] { errs += schemaWellFormed(p, "\(path).\(k)") }
-            }
-            if let item = s["items"] as? MCPObject { errs += schemaWellFormed(item, "\(path)[]") }
-            return errs
         }
 
         // MARK: - 本地日
@@ -137,7 +95,7 @@ import Testing
             check(!validate(["workspace": "x", "bogus": 1] as MCPObject, MCPStats.outputSchema, "$").isEmpty
                   && !validate(["library": ["documents": 1, "extra": 2]] as MCPObject, MCPStats.outputSchema, "$").isEmpty,
                   "校验器本身：顶层 / 嵌套多一个没声明的键都抓得出来")
-            let errs = schemaWellFormed(MCPStats.outputSchema, "$")
+            let errs = MCPSchemaCheck.malformed(MCPStats.outputSchema)
             check(errs.isEmpty, "outputSchema 每层都 additionalProperties:false、都有 type" + (errs.isEmpty ? "" : "：\(errs)"))
         }
 

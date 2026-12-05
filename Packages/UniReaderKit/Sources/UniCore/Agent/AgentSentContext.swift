@@ -50,6 +50,10 @@ public struct AgentSentContext: Equatable {
         public static let save = "The user wants to save this conversation as a handoff context"
         public static let memory = "Workspace memories"
         public static let schedule = "Current tab: Schedule"
+        /// 画板 / 网页 / 图片标签（2026-12-06，清理方案 P0-11：原来对这三种写「No document is open」）。同日程，不在气泡里显示。
+        public static let board = "Current tab: Board"
+        public static let web = "Current tab: Web page"
+        public static let image = "Current tab: Image"
     }
 
     // MARK: - 隐藏上下文块

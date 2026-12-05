@@ -119,13 +119,20 @@ final class AgentPanelModel: ObservableObject {
                                      windowId: c.windowId, tabId: tab.id, documentId: tab.docID,
                                      docTitle: s.title, page: s.currentPageIndex,
                                      pageCount: s.pdf?.pageCount ?? 0, markdown: markdown)
-        if let scope = tab.exerciseScope { ctx.exercise = exerciseTab(scope, in: c.workspace) }
-        if tab.showsSchedule {
+        // 按 `DocTabModel.content` 分支（PDF / Markdown 已在上面）：同 MCP 的 `get_current_view`
+        switch tab.content {
+        case .exercises(let scope)?:
+            ctx.exercise = exerciseTab(scope, in: c.workspace)
+        case .schedule?:
             ctx.scheduleDay = tab.scheduleShownDay.isEmpty ? ScheduleDay.today() : tab.scheduleShownDay
             if let id = tab.scheduleSelectedItem, let m = c.workspace.scheduleItem(id: id) {
                 ctx.scheduleItemId = m.id
                 ctx.scheduleItemTitle = m.title
             }
+        case .board(let id)?: ctx.otherTab = .init(kind: .board, title: tab.tabTitle, id: id.uuidString)
+        case .web(let id)?: ctx.otherTab = .init(kind: .web, title: tab.tabTitle, id: id)
+        case .image(let ref)?: ctx.otherTab = .init(kind: .image, title: tab.tabTitle, id: ref.key)
+        case .pdf?, .markdown?, nil: break
         }
         return ctx
     }

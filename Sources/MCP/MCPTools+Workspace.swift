@@ -7,7 +7,7 @@ extension MCPTools {
         MCPTool(
             name: "get_state",
             title: "Current UniReader state",
-            description: "What the user has open right now: every reader window, its workspace and tabs (PDF document or Markdown note), which tab and window are active, and whether the tablet service is running. Call this first.",
+            description: "What the user has open right now: every reader window, its workspace and tabs (a PDF, Markdown note, board, exercises, the schedule, a web page or an image), which tab and window are active, and whether the tablet service is running. Call this first.",
             inputSchema: MCPSchema.object([:]),
             outputSchema: MCPSchema.object([
                 "app": MCPSchema.object(["version": MCPSchema.string("UniReader version"), "pid": MCPSchema.integer("process id"),
@@ -20,15 +20,15 @@ extension MCPTools {
                     "workspace": workspaceDTOSchema,
                     "tabs": MCPSchema.array(of: MCPSchema.object([
                         "session_id": MCPSchema.string("tab / session id"), "is_active": MCPSchema.boolean("the visible tab"),
-                        "content_type": MCPSchema.enumeration(["empty", "pdf", "markdown", "board", "exercises", "schedule"], "kind of content in this tab"),
+                        // 🔴 枚举取 `TabContent.Kind`、键与 `MCPFacade.tabDTO` 一一对应：schema 是 additionalProperties:false，
+                        // 严格校验的客户端（Kimi）多一个没声明的键就判整次调用失败（自测 `mcpSchemas` 每种标签逐键校验）
+                        "content_type": MCPSchema.enumeration(TabContent.Kind.allCases.map(\.rawValue), "kind of content in this tab"),
                         "document_id": MCPSchema.nullable(MCPSchema.string("library document id; null unless a PDF")),
-                        "title": MCPSchema.string("PDF, Markdown note, board or exercise group title"), "page": MCPSchema.integer("current page, 1-based"),
+                        "title": MCPSchema.string("title of the PDF, note, board, exercise group, web page or image"), "page": MCPSchema.integer("current page, 1-based"),
                         "board_id": MCPSchema.string("board tabs: board id (render_board / open_board)"),
-                        "exercises": MCPSchema.object([
-                            "list": MCPSchema.enumeration(["all", "mistakes", "starred"], "which list"),
-                            "document_id": MCPSchema.string("the book, if one"),
-                            "chapter": MCPSchema.array(of: MCPSchema.string("level"), "chapter path, if one"),
-                        ], description: "exercise tabs: which group (details with get_current_view)"),
+                        "web_id": MCPSchema.string("web page tabs: web page id (read_web_page / open_web_page)"),
+                        "note_ref": MCPSchema.string("image tabs: the image file in a note source"),
+                        "exercises": exerciseScopeSchema("exercise tabs: which group (details with get_current_view)"),
                         "page_count": MCPSchema.integer("pages"), "zoom": MCPSchema.number("zoom relative to fit-width"),
                         "canvas_mode": MCPSchema.boolean("canvas mode on"), "file_missing": MCPSchema.boolean("PDF file could not be found"),
                         "markdown": markdownDTOSchema(includeText: false)])),

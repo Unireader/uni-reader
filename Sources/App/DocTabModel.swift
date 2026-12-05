@@ -82,6 +82,18 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 本标签显示的**图片**（笔记目录里的图片文件，2026-12-03 用户定：不再弹快速查看，直接开成标签）：源 + 源内相对路径。
     /// 与上面几种互斥，同网页的做法（开之前 `select(nil)`），会话里 `pdf == nil`、所有按 PDF 记账的地方看到的是空标签。
     @Published private(set) var imageRef: NoteRef?
+
+    /// 这个标签在显示什么（由上面 7 个互斥的属性算出；清理方案 T1 的第一步，MCP 与 Agent 上下文按它分支，P0-11）。nil = 空标签。
+    var content: TabContent? {
+        if let d = docID { return .pdf(documentID: d) }
+        if let r = noteRef { return .markdown(r) }
+        if let b = boardID { return .board(b) }
+        if let e = exerciseScope { return .exercises(e) }
+        if showsSchedule { return .schedule }
+        if let w = webDocID { return .web(w) }
+        if let r = imageRef { return .image(r) }
+        return nil
+    }
     /// 网页标签里正在显示的那一页的 HTML 标题（`WebDocView` 报上来，带上网页 id：换了别的网页就不算数）。
     /// 工具栏的窗口标题用它（`ReaderWindowController.refreshTitle`，2026-11-28 用户定：网页标题用 HTML 的）。
     @Published var webPageTitle: (webId: String, title: String)?

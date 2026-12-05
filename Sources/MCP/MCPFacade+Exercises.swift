@@ -299,6 +299,7 @@ extension MCPFacade {
         }
     }
 
+    /// 一组题的 DTO。键与 `MCPTools.exerciseScopeSchema` 一一对应，改一边改另一边（自测 `mcpSchemas` 校验）。
     static func scopeDTO(_ scope: ExerciseScope) -> MCPObject {
         var o: MCPObject = [:]
         switch scope {

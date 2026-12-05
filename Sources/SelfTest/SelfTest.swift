@@ -103,6 +103,8 @@ final class SelfTest {
             // 会新开一个画板标签，放最后（别的用例都在 PDF 那个标签上做）
             Case(key: "boardBatch", title: "画板一次改一大批笔迹（一次对账一个事务）", body: caseBoardBatch),
             Case(key: "mdEmbed", title: "Markdown 自动保存（只有嵌了存的那篇的笔记才重画嵌入）", body: caseMarkdownEmbed),
+            // 会新开几个标签（各是一扇窗口），用完关掉
+            Case(key: "mcpSchemas", title: "MCP「现在开着什么」（每种标签的 get_state / get_current_view 都符合声明的结构；Agent 认得出是什么标签）", body: caseMCPSchemas),
             // 会关掉工作区（换了库文件），必须放在最后
             Case(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", body: caseBackupRestore),
         ]
@@ -1217,6 +1219,68 @@ final class SelfTest {
         let libDir = reopened.fileURL.deletingLastPathComponent()
         let left = try FileManager.default.contentsOfDirectory(atPath: libDir.path).filter { $0.contains(".restoring-") }
         check(left.isEmpty, "没留下换库用的临时文件（\(left.count) 个）")
+    }
+
+    /// 清理方案 P0-11：严格校验的客户端（Kimi）发现结构化结果里多一个没声明的键、或枚举外的值，就判整次调用失败。
+    /// 原来网页 / 图片标签的 `content_type` 不在枚举里、`web_id` / `note_ref` 没声明，不关联 PDF 的习题组多一个 `group`，
+    /// 画板在 `get_current_view` 里报成 empty；Agent 面板给 Agent 的上下文对画板 / 网页 / 图片写「No document is open」。
+    private func caseMCPSchemas(_ x: Ctx) async throws {
+        guard let delegate = AppDelegate.shared else { throw Failure("没有 AppDelegate") }
+        let ws = x.ws
+        guard let stateSchema = MCPTools.getState(app.mcp).outputSchema, let viewSchema = MCPTools.getCurrentView().outputSchema else {
+            throw Failure("get_state / get_current_view 没有 outputSchema")
+        }
+        let bad = MCPSchemaCheck.malformed(stateSchema) + MCPSchemaCheck.malformed(viewSchema)
+        check(bad.isEmpty, "两份 outputSchema 本身写得对" + (bad.isEmpty ? "" : "：\(bad.prefix(5))"))
+
+        // 每种内容各备一份
+        let note = try ws.createNote(title: "自测-MCP-笔记")
+        let board = try ws.createBoard(title: "自测-MCP-画板")
+        let web = try ws.createWebDoc(title: "自测-MCP-网页", files: ["index.html": Data("<p>自测</p>".utf8)], entry: "index.html")
+        guard let noteURL = ws.noteURL(note) else { throw Failure("笔记没有文件") }
+        let png = noteURL.deletingLastPathComponent().appendingPathComponent("自测-MCP-图片.png")
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        try rep?.representation(using: .png, properties: [:])?.write(to: png)
+        let dir = (note.relPath as NSString).deletingLastPathComponent
+        let image = NoteRef(sourceID: note.sourceID, relPath: dir.isEmpty ? png.lastPathComponent : dir + "/" + png.lastPathComponent)
+        let input = ExerciseInput(page: nil, type: "single", number: "1", section: nil, stem: "1 + 1 = ?",
+                                  options: [(key: "A", text: "2"), (key: "B", text: "3")], answer: "A", answerSource: "book",
+                                  explanation: nil, region: nil, figure: nil)
+        _ = try ws.importExercises(documentId: nil, group: "自测MCP", [try ExerciseImport.validate(input, seq: 0).get()], source: "selftest")
+        let group = ExerciseScope.chapter(ExerciseScope.looseId, ["自测MCP"])   // 不关联 PDF 的一组
+
+        let opens: [(kind: String, open: () throws -> DocTabModel)] = [
+            ("pdf", { x.c.tabs.open(x.docId) }),
+            ("markdown", { x.c.tabs.openMarkdown(note) }),
+            ("board", { x.c.tabs.openBoard(board.id) }),
+            ("exercises", { x.c.tabs.openExercises(group, newTab: true) }),
+            ("schedule", { x.c.tabs.openSchedule() }),
+            ("web", { x.c.tabs.openWebDoc(web.id) }),
+            ("image", { x.c.tabs.openImage(image) }),
+        ]
+        func detail(_ e: [String]) -> String { e.isEmpty ? "" : "：" + e.prefix(4).joined(separator: "；") }
+        for (kind, open) in opens {
+            let tab = try open()
+            await sleep(0.3)
+            guard let c = delegate.readerWindowControllers.first(where: { $0.tabs.tab === tab }) else {
+                check(false, "\(kind) 标签没开出来"); continue
+            }
+            defer { if c !== x.c { c.window?.close() } }
+            let state = MCPFacade.shared.state(mcp: app.mcp)
+            var e = MCPSchemaCheck.errors(state, against: stateSchema)
+            check(e.isEmpty, "\(kind) 标签：get_state 符合声明的结构" + detail(e))
+            let dto = ((state["windows"] as? [MCPObject]) ?? []).flatMap { ($0["tabs"] as? [MCPObject]) ?? [] }
+                .first { $0["session_id"] as? String == tab.id.uuidString }
+            check(dto?["content_type"] as? String == kind, "\(kind) 标签：get_state 报的是 \(dto?["content_type"] ?? "（没找到这个标签）")")
+            let view = try MCPFacade.shared.currentView(windowId: c.windowId.uuidString)
+            e = MCPSchemaCheck.errors(view, against: viewSchema)
+            check(e.isEmpty, "\(kind) 标签：get_current_view 符合声明的结构" + detail(e))
+            check(view["content_type"] as? String == kind, "\(kind) 标签：get_current_view 报的是 \(view["content_type"] ?? "nil")")
+            let prompt = AgentPanelModel.context(of: c)?.promptText ?? ""
+            check(!prompt.isEmpty && !prompt.contains("No document is open"), "\(kind) 标签：发给 Agent 的上下文说得出开着什么")
+        }
+        try? FileManager.default.removeItem(at: png)
     }
 
     private func caseMarkdownEmbed(_ x: Ctx) async throws {

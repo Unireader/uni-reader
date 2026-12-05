@@ -55,6 +55,17 @@ extension MCPTools {
         ]
     }
 
+    /// 一组题（`MCPFacade.scopeDTO` 的输出，键一一对应）：`get_state` 的习题标签、`get_current_view` / `open_exercises` 的 `scope` 共用这一份
+    /// （原来 `get_state` 另写了一份、漏了 `group`，不关联 PDF 的习题组一开着，严格校验的客户端整次调用失败，P0-11）。
+    static func exerciseScopeSchema(_ description: String? = nil) -> MCPObject {
+        MCPSchema.object([
+            "list": MCPSchema.enumeration(["all", "mistakes", "starred"], "all questions, the mistakes (错题本) or the starred ones (收藏)"),
+            "document_id": MCPSchema.string("only this book"),
+            "group": MCPSchema.string("only this group of questions not tied to a PDF (\"\" = the ones in no group)"),
+            "chapter": MCPSchema.array(of: MCPSchema.string("level"), "only this chapter and its sub-sections (inside the book or the group)"),
+        ], description: description)
+    }
+
     /// 习题标签此刻的样子（`get_current_view` 的 `exercises`、`open_exercises` 的返回，`EXERCISE-PLAN.md §27`）。
     static var exerciseTabProperties: [String: MCPObject] {
         let onScreen = MCPSchema.object([
@@ -72,12 +83,7 @@ extension MCPTools {
         current["on_screen"] = onScreen
         return [
             "group": MCPSchema.string("the group of questions open, as named in the sidebar"),
-            "scope": MCPSchema.object([
-                "list": MCPSchema.enumeration(["all", "mistakes", "starred"], "all questions, the mistakes (错题本) or the starred ones (收藏)"),
-                "document_id": MCPSchema.string("only this book"),
-                "group": MCPSchema.string("only this group of questions not tied to a PDF (\"\" = the ones in no group)"),
-                "chapter": MCPSchema.array(of: MCPSchema.string("level"), "only this chapter and its sub-sections (inside the book or the group)"),
-            ]),
+            "scope": exerciseScopeSchema(),
             "view": MCPSchema.enumeration(["practice", "list"], "one question at a time, or the list of them"),
             "filter": MCPSchema.enumeration(["all", "not_done", "last_wrong"], "all questions, only the ones not done yet, or only the ones wrong last time (a redo round)"),
             "tag": MCPSchema.string("only questions with this tag"),

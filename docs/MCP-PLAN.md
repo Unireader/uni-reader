@@ -360,6 +360,11 @@ NWListener(127.0.0.1 或 0.0.0.0 : port) ──serial queue "mcp.net"──▶ �
 markdown 对象含 ref、来源、相对路径、链接与文件是否存在，不把正文塞进状态列表。get_current_view 遇到
 Markdown 活动标签时返回编辑器的实时正文（包括尚未自动保存的改动）；目前不提供 Markdown 写入工具。（2026-12-01 核对更正：已有 `edit_markdown` / `update_markdown` / `create_markdown` 等写入工具，见 §19、§30、§31。）
 
+2026-12-06（清理方案 P0-11）：`content_type` 的取值以 `TabContent.Kind` 为准（empty / pdf / markdown / board / exercises / schedule / web / image），
+`get_state` 与 `get_current_view` 的 schema 枚举都取 `Kind.allCases`、DTO 都按 `DocTabModel.content` 分支；画板 / 网页 / 图片标签各带
+`board_id` / `web_id` / `note_ref`。schema 是 `additionalProperties: false`，严格校验的客户端（Kimi）多一个没声明的键就判整次调用失败——
+自测 `mcpSchemas` 每种标签各开一个、逐键校验（`MCPSchemaCheck`）。
+
 ### 7.2 `list_workspaces`（批 1）
 
 入参：无。出参 `workspaces: [{id, name, path, mirror_path?, is_open, window_ids: []}]`。

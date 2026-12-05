@@ -149,19 +149,26 @@ enum MCPTools {
 
     // MARK: - 共用的文本拼装
 
+    /// `get_state` 文字结果里一个标签的一行（按 `content_type`；原来只认 PDF 和 Markdown，别的都写成 empty tab，P0-11）。
     static func describeTab(_ t: MCPObject) -> String {
-        if let note = t["markdown"] as? MCPObject {
-            let title = (note["title"] as? String) ?? "?"
-            let ref = (note["ref"] as? String) ?? "?"
+        let title = (t["title"] as? String) ?? "?"
+        switch TabContent.Kind(rawValue: (t["content_type"] as? String) ?? "") ?? .empty {
+        case .markdown:
+            let note = (t["markdown"] as? MCPObject) ?? [:]
             let missing = (note["file_missing"] as? Bool) == true ? " · FILE MISSING" : ""
-            return "\(title) — Markdown note\(missing) · note_ref \(ref)"
+            return "\((note["title"] as? String) ?? title) — Markdown note\(missing) · note_ref \((note["ref"] as? String) ?? "?")"
+        case .pdf:
+            let page = (t["page"] as? Int) ?? 0
+            let count = (t["page_count"] as? Int) ?? 0
+            let missing = (t["file_missing"] as? Bool) == true ? " · FILE MISSING" : ""
+            return "\(title) — page \(page)/\(count)\(missing) · document_id \((t["document_id"] as? String) ?? "?")"
+        case .board: return "\(title) — board · board_id \((t["board_id"] as? String) ?? "?")"
+        case .exercises: return "\(title) — exercises (get_current_view for the question showing)"
+        case .schedule: return "\(title) — schedule (list_schedule reads it)"
+        case .web: return "\(title) — web page · web_id \((t["web_id"] as? String) ?? "?")"
+        case .image: return "\(title) — image · note_ref \((t["note_ref"] as? String) ?? "?")"
+        case .empty: return "(empty tab)"
         }
-        guard let doc = t["document_id"] as? String else { return "(empty tab)" }
-        let title = (t["title"] as? String) ?? doc
-        let page = (t["page"] as? Int) ?? 0
-        let count = (t["page_count"] as? Int) ?? 0
-        let missing = (t["file_missing"] as? Bool) == true ? " · FILE MISSING" : ""
-        return "\(title) — page \(page)/\(count)\(missing) · document_id \(doc)"
     }
 
     static func describeDocument(_ d: MCPObject) -> String {

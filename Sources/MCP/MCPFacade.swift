@@ -314,11 +314,14 @@ final class MCPFacade {
         return o
     }
 
+    /// `get_state` 里的一个标签。按 `DocTabModel.content` 分支，键与 `MCPTools.getState` 的 schema 一一对应（自测 `mcpSchemas` 逐键校验）。
     private func tabDTO(_ c: ReaderWindowController, _ tab: DocTabModel) -> MCPObject {
         let s = tab.session
-        var o: MCPObject = ["session_id": tab.id.uuidString, "is_active": tab.isActive]
-        if let d = tab.docID {
-            o["content_type"] = "pdf"
+        let content = tab.content
+        var o: MCPObject = ["session_id": tab.id.uuidString, "is_active": tab.isActive,
+                            "content_type": TabContent.kind(of: content).rawValue, "document_id": NSNull()]
+        switch content {
+        case .pdf(let d)?:
             o["document_id"] = d
             o["title"] = tab.tabTitle
             o["page"] = PageNo.external(s.currentPageIndex)
@@ -326,39 +329,25 @@ final class MCPFacade {
             o["zoom"] = Double(s.readZoom)
             o["canvas_mode"] = s.canvasMode
             o["file_missing"] = tab.missingDoc != nil
-        } else if let ref = tab.noteRef {
-            o["content_type"] = "markdown"
-            o["document_id"] = NSNull()
+        case .markdown(let ref)?:
             o["title"] = ref.title
             o["markdown"] = markdownDTO(c.workspace, ref, includeText: false)
-        } else if let bid = tab.boardID {
-            // 画板 / 习题标签原先报成 empty（2026-11-12 补上）
-            o["content_type"] = "board"
-            o["document_id"] = NSNull()
+        case .board(let bid)?:
             o["title"] = tab.tabTitle
             o["board_id"] = bid.uuidString
-        } else if let scope = tab.exerciseScope {
-            o["content_type"] = "exercises"
-            o["document_id"] = NSNull()
+        case .exercises(let scope)?:
             o["title"] = tab.tabTitle
             o["exercises"] = Self.scopeDTO(scope)
-        } else if tab.showsSchedule {
-            o["content_type"] = "schedule"
-            o["document_id"] = NSNull()
+        case .schedule?:
             o["title"] = tab.tabTitle
-        } else if let wid = tab.webDocID {
-            o["content_type"] = "web"
-            o["document_id"] = NSNull()
+        case .web(let wid)?:
             o["title"] = tab.tabTitle
             o["web_id"] = wid
-        } else if let ref = tab.imageRef {
-            o["content_type"] = "image"
-            o["document_id"] = NSNull()
+        case .image(let ref)?:
             o["title"] = tab.tabTitle
             o["note_ref"] = ref.key
-        } else {
-            o["content_type"] = "empty"
-            o["document_id"] = NSNull()
+        case nil:
+            break
         }
         return o
     }
@@ -609,58 +598,54 @@ final class MCPFacade {
         }
         let tab = c.tabs.tab
         let s = tab.session
+        let content = tab.content
         var o: MCPObject = ["window_id": c.windowId.uuidString,
                             "session_id": tab.id.uuidString,
-                            "workspace": workspaceDTO(c.workspace)]
-        if let ref = tab.noteRef {
-            o["content_type"] = "markdown"
-            o["document_id"] = NSNull()
+                            "workspace": workspaceDTO(c.workspace),
+                            "content_type": TabContent.kind(of: content).rawValue,
+                            "document_id": NSNull()]
+        // 按 `DocTabModel.content` 分支，键与 `MCPTools.getCurrentView` 的 schema 一一对应（自测 `mcpSchemas` 逐键校验）
+        let docId: String
+        switch content {
+        case .markdown(let ref)?:
             o["title"] = ref.title
             o["link"] = link(c.workspace, markdown: ref.key)
             o["markdown"] = markdownDTO(c.workspace, ref, includeText: true)
             return o
-        }
-        // 习题标签（2026-11-12，`EXERCISE-PLAN.md §27`）：哪一组、第几题、屏幕上显示的作答
-        if let scope = tab.exerciseScope {
-            o["content_type"] = "exercises"
+        case .exercises(let scope)?:
+            // 习题标签（2026-11-12，`EXERCISE-PLAN.md §27`）：哪一组、第几题、屏幕上显示的作答
             o["document_id"] = scope.documentId ?? NSNull()
             o["title"] = tab.tabTitle
             let state = exerciseTabState(c.workspace, scope: scope)
             if let id = (state["current"] as? MCPObject)?["id"] as? String { o["link"] = link(c.workspace, exercise: id) }
             o["exercises"] = state
             return o
-        }
-        // 日程标签（v26，`SCHEDULE-PLAN.md §6`）：看的是哪一天、选中了哪一件
-        if tab.showsSchedule {
-            o["content_type"] = "schedule"
-            o["document_id"] = NSNull()
+        case .schedule?:
+            // 日程标签（v26，`SCHEDULE-PLAN.md §6`）：看的是哪一天、选中了哪一件
             o["title"] = tab.tabTitle
             o["schedule"] = ["day": tab.scheduleShownDay.isEmpty ? ScheduleDay.today() : tab.scheduleShownDay,
                              "item_id": tab.scheduleSelectedItem ?? NSNull()] as MCPObject
             return o
-        }
-        // 网页标签（`WEB-DOC-PLAN.md`）：只报是哪一份
-        if let wid = tab.webDocID {
-            o["content_type"] = "web"
-            o["document_id"] = NSNull()
+        case .board(let bid)?:
+            // 画板标签：只报是哪一块（看内容用 render_board）。原来没有这一支，报成 empty（P0-11）
+            o["title"] = tab.tabTitle
+            o["board_id"] = bid.uuidString
+            return o
+        case .web(let wid)?:
+            // 网页标签（`WEB-DOC-PLAN.md`）：只报是哪一份
             o["title"] = tab.tabTitle
             o["web_id"] = wid
             return o
-        }
-        // 图片标签：只报是哪一张（笔记源里的路径，同 `note_ref`）
-        if let ref = tab.imageRef {
-            o["content_type"] = "image"
-            o["document_id"] = NSNull()
+        case .image(let ref)?:
+            // 图片标签：只报是哪一张（笔记源里的路径，同 `note_ref`）
             o["title"] = tab.tabTitle
             o["note_ref"] = ref.key
             return o
-        }
-        guard let docId = tab.docID else {
-            o["content_type"] = "empty"
-            o["document_id"] = NSNull()
+        case nil:
             return o
+        case .pdf(let d)?:
+            docId = d
         }
-        o["content_type"] = "pdf"
         o["document_id"] = docId
         o["title"] = tab.tabTitle
         let page = PageNo.external(s.scrollAnchor?.page ?? s.currentPageIndex)
