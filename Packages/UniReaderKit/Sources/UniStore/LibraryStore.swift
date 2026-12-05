@@ -17,7 +17,8 @@ public enum LibraryStoreError: Error, Equatable, LocalizedError {
 }
 
 /// 一个工作区的持久层：`<工作区>/UniReader/library.sqlite`（自有 schema，跨平台可读）。
-/// 单一真相源；所有读写走这里。非线程安全，请在主线程使用（`storedID` 那张小表自带锁：笔迹窄查在后台线程跑）。
+/// 单一真相源；所有读写走这里。连接自带锁（每条语句、每个事务都整段原子，见 `SQLiteDB`），界面那条连接由主线程用；
+/// 读笔迹之类的短查询可以在后台线程跑。**长时间的后台活别占这条连接**：用 `openBackgroundConnection()` 开自己的。
 public final class LibraryStore {
     private let db: SQLiteDB
     public let fileURL: URL
@@ -60,6 +61,11 @@ public final class LibraryStore {
     /// **显式**关闭底层连接（幂等）；之后所有读写自动退化成 no-op。
     /// 为什么不能只靠 ARC/`deinit`：见 `SQLiteDB.close()`（可移动硬盘弹不出去）。
     public func close() { db.close() }
+
+    /// 同一个库的另一条连接，给长时间的后台活用（整理笔迹 `InkCompaction`、离线副本合并）：
+    /// 它们每批一个短事务，界面那条连接只在两批之间等一下写锁，不会被持锁几秒（`SQLiteDB` 的规矩）。
+    /// 调用方负责 `close()`；关工作区时要先让后台活停下（可移动硬盘上只要还有连接开着就弹不出去）。
+    public func openBackgroundConnection() throws -> SQLiteDB { try SQLiteDB(path: fileURL.path) }
 
     // MARK: - 整库操作（离线镜像用，`MirrorBuilder`）
 
@@ -1077,20 +1083,12 @@ public final class LibraryStore {
             for n in upserts { try upsertNote(n) }
         }
     }
-    /// 一批笔记的增删一个事务写（`batchWrite`：单条失败跳过、不连累别的；开不了事务就逐条写，宁可慢也不丢）。
-    public func writeNotesBatch(upserts: [LibNote], deleteIds: [String]) {
-        batchWrite {
+    /// 一批笔记的增删一个事务写（一次落盘）。单条失败跳过、不连累别的；事务开不了 / 提交不了就抛出。
+    public func writeNotesBatch(upserts: [LibNote], deleteIds: [String]) throws {
+        try db.transaction {
             for n in upserts { try? upsertNote(n) }
             for id in deleteIds { try? deleteNote(id: id) }
         }
-    }
-
-    /// 一批逐条容错的写放进一个事务（一次落盘）。连接上已经有别的事务在进行（另一条线程 BEGIN 了、还没提交）就不另开，
-    /// 逐条照写——写进它那个事务里，随它提交（`SQLiteDB.exclusiveTransaction`）。事务本身失败（提交不了）也退回逐条写。
-    /// `body` 里每条都 `try?`：一条写不进不连累别的（与原来逐条提交时一样）。
-    private func batchWrite(_ body: () -> Void) {
-        if (try? db.exclusiveTransaction(body)) == true { return }
-        body()
     }
 
     public func notes(documentId: String, page: Int) throws -> [LibNote] {
@@ -1449,70 +1447,11 @@ public final class LibraryStore {
     public func deleteBoardItem(id: String) throws { try db.run("DELETE FROM board_item WHERE id=?", [.text(id)]) }
 
     /// 一批画板条目的增删一个事务写（同 `writeNotesBatch`）。
-    public func writeBoardItemsBatch(upserts: [LibBoardItem], deleteIds: [String]) {
-        batchWrite {
+    public func writeBoardItemsBatch(upserts: [LibBoardItem], deleteIds: [String]) throws {
+        try db.transaction {
             for i in upserts { try? upsertBoardItem(i) }
             for id in deleteIds { try? deleteBoardItem(id: id) }
         }
-    }
-
-    // MARK: - 笔迹点集二进制（v18，`BINARY-INK-PLAN.md`）
-
-    /// 装笔迹的两张表与各自的笔迹 kind
-    private static let inkTables: [(table: String, kinds: String)] = [("note", "2,4"), ("board_item", "1")]
-
-    /// 打开工作区时的整理（§5，用户 2026-09-26 定：**默认就清掉 JSON 点，不要兼容模式、不要备份**）：
-    /// 找出「二进制缺失 / 过期，或 payload 里还带 JSON 点」的笔迹行，一行一次写好——
-    ///  · 二进制有效（`points_at == updated_at`）→ 以二进制为准，只摘 JSON 点；
-    ///  · 否则以 JSON 点为准（旧版 App 写的 / 改过的 / v17 的老行）→ 编成二进制，同时摘 JSON 点。
-    /// `updated_at` 不动（`points_at` 仍等于它）；payload 变了，离线镜像两边各自整理完字节相同。
-    /// 按 id 翻页（解不出点的行不会让它原地打转），每批一个事务；写时再核一次 `updated_at`
-    /// （批与批之间主线程改过这一行就跳过，下次打开再整理）。后台线程调，返回整理了几行。
-    /// `jsonPoints` = 从 payload 读 JSON 点（App 层传带 `JSONDecoder` 兜底的那版，默认只用字节快读——存储层不依赖 App 层）。
-    @discardableResult
-    public func compactInkPoints(batch: Int = 400,
-                          jsonPoints: (Data) -> [SIMD3<Float>]? = { InkPayloadFast.splitPoints($0)?.points }) -> Int {
-        var total = 0
-        for (table, kinds) in Self.inkTables {
-            var after = ""
-            while true {
-                // LIKE 在 BLOB 上按文本比；`[` 不是 LIKE 的通配符。两端写 JSON 都是紧凑形态（`"points":[[`）
-                let rows = (try? db.query("""
-                SELECT id, payload, updated_at, points, points_at IS updated_at FROM \(table)
-                WHERE kind IN (\(kinds)) AND id > ?
-                  AND (points IS NULL OR points_at IS NOT updated_at OR payload LIKE '%"points":[[%')
-                ORDER BY id LIMIT ?
-                """, [.text(after), .int(Int64(batch))]) { r -> (String, Data, String, Data, Bool) in
-                    (r.text(0), r.blob(1), r.text(2), r.blob(3), r.int64(4) != 0)
-                }) ?? []
-                guard let last = rows.last else { break }
-                after = last.0
-                let fills = rows.compactMap { row -> (id: String, blob: Data, payload: Data, up: String)? in
-                    let (id, payload, up, blob, valid) = row
-                    if valid, !blob.isEmpty, InkPointsBlob.decode(blob) != nil {
-                        guard let s = InkPayloadFast.stripPoints(payload), s.hadPoints else { return nil }
-                        return (id, blob, s.rest, up)
-                    }
-                    guard let pts = jsonPoints(payload), !pts.isEmpty else { return nil }
-                    return (id, InkPointsBlob.encode(pts), InkPayloadFast.stripPoints(payload)?.rest ?? payload, up)
-                }
-                guard !fills.isEmpty else { continue }
-                do {
-                    try db.transaction {
-                        for f in fills {
-                            try db.run("""
-                            UPDATE \(table) SET points=?, points_at=updated_at, payload=? WHERE id=? AND updated_at=?
-                            """, [.blob(f.blob), .blob(f.payload), .text(f.id), .text(f.up)])
-                        }
-                    }
-                    total += fills.count
-                } catch {
-                    NSLog("[InkBlob] 整理 \(table) 一批失败：\(error)")
-                    break
-                }
-            }
-        }
-        return total
     }
 
     // 分页画板的页（board_page，v17；`BOARD-NOTE-PLAN.md §9`）

@@ -94,6 +94,7 @@ final class SelfTest {
             Case(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", body: caseSearch),
             Case(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录）", body: caseImport),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
+            Case(key: "inkCompaction", title: "打开时整理笔迹（在自己的连接上跑，期间主线程写库不卡）", body: caseInkCompaction),
             // 会新开一个画板标签，放最后（别的用例都在 PDF 那个标签上做）
             Case(key: "boardBatch", title: "画板一次改一大批笔迹（一次对账一个事务）", body: caseBoardBatch),
             Case(key: "mdEmbed", title: "Markdown 自动保存（只有嵌了存的那篇的笔记才重画嵌入）", body: caseMarkdownEmbed),
@@ -967,6 +968,55 @@ final class SelfTest {
                                               points: [InkPoint(0, 0, 0.5), InkPoint(30, 30, 0.5)], padId: b.id))
         }
         await measure("全部删掉", expectRows: n + 1, inDB: 0) { s.scratchStrokes.removeAll() }
+    }
+
+    /// 打开工作区时的笔迹整理（`InkCompaction`，清理方案 P0-1）：塞一万行旧版格式（没有二进制、payload 带 JSON 点）的笔迹，
+    /// 像打开工作区那样起整理；整理期间主线程不停写库并计时；做完核对全部转好。
+    /// 塞的行挂在文档最后一页、做完删掉（冒烟之后跑，免得翻页时把一万笔读出来）。
+    private func caseInkCompaction(_ x: Ctx) async throws {
+        guard let store = x.ws.store else { throw Failure("工作区没开着") }
+        let n = 10_000, page = x.pageCount - 1
+        let payload = Data(#"{"points":[[0.25,0.5,1],[0.75,0.125,0.5]],"w":1}"#.utf8)
+        let stamp = "2026-01-01T00:00:00.000Z"
+        try store.withMirrorDB { db in
+            try db.transaction {
+                for i in 0..<n {
+                    try db.run("""
+                    INSERT INTO note(id,document_id,kind,page,anchor_x,anchor_y,anchor_w,anchor_h,payload,created_at,updated_at)
+                    VALUES(?,?,2,?,0,0,0,0,?,?,?)
+                    """, [.text(String(format: "selftest-legacy-%05d", i)), .text(x.docId), .int(Int64(page)),
+                          .blob(payload), .text(stamp), .text(stamp)])
+                }
+            }
+        }
+        defer {
+            try? store.withMirrorDB { try $0.run("DELETE FROM note WHERE id LIKE 'selftest-legacy-%'") }
+            try? store.withMirrorDB { try $0.run("DELETE FROM meta WHERE key='selftest_compaction_tick'") }
+        }
+        func left() -> Int {
+            ((try? store.withMirrorDB { db in
+                try db.query("SELECT COUNT(*) FROM note WHERE id LIKE 'selftest-legacy-%' AND points IS NULL") { Int($0.int64(0)) }
+            })?.first) ?? -1
+        }
+
+        x.ws.startInkPointsCompaction()
+        guard let task = x.ws.inkCompaction else { throw Failure("整理没起来") }
+        final class Flag { var done = false }
+        let finished = Flag()
+        Task { @MainActor in await task.value; finished.done = true }
+        var writes = 0, worst = 0.0
+        while !finished.done && writes < 5000 {
+            let t0 = CFAbsoluteTimeGetCurrent()
+            try store.setMeta("selftest_compaction_tick", "\(writes)")
+            worst = max(worst, CFAbsoluteTimeGetCurrent() - t0)
+            writes += 1
+            await sleep(0.002)
+        }
+        await task.value
+
+        check(left() == 0, "\(n) 行旧格式笔迹全部转好（还剩 \(left()) 行）")
+        check(writes > 0 && worst < 0.1,
+              "整理期间主线程写库 \(writes) 次，最慢一次 \(Int(worst * 1000))ms（应 < 100ms；后台每批一个短事务，主线程只在两批之间等一下）")
     }
 
     /// 还原的完整流程（`BackupService.restore`，清理方案 P0-6）：留还原点 → 备份拷到库旁边并核对 → 关连接 → 原子替换。

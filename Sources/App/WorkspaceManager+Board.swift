@@ -107,7 +107,7 @@ extension WorkspaceManager {
         Probe.hit("board.strokeBatch")                        // 画板笔迹落库一次（一个事务）
         Probe.hit("board.strokeRows", upserts.count + deletes.count)
         let now = Date.now
-        store.writeBoardItemsBatch(
+        try? store.writeBoardItemsBatch(   // 失败处理随清理方案 P0-3
             upserts: upserts.compactMap { $0.stroke.toBoardItem(boardId: boardId.uuidString, createdAt: now, now: now, page: $0.page) },
             deleteIds: deletes.map(\.uuidString))
     }

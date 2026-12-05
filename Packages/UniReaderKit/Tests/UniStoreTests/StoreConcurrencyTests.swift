@@ -76,8 +76,8 @@ import Testing
         check((try! store.notes(documentId: doc.id)).count == 40, "写进去的 40 条一条不少")
 
         print("② 事务与并发读同时进行")
-        // 合并（MirrorApply）就是「一个大事务写着，界面还在渲染」这个形状。
-        // 锁是**按语句**粒度的：读得到事务里未提交的中间态是认了的，但绝不许崩、不许死锁。
+        // 「一个事务写着，别的线程还在读」：事务整段持锁（清理方案 P0-1），读的线程排在事务后面，
+        // 读不到未提交的中间态；绝不许崩、不许死锁。（长事务不该放在界面那条连接上，见 `SQLiteDB` 的规矩。）
         var txErr: String?
         let g2 = DispatchGroup()
         DispatchQueue.global(qos: .userInitiated).async(group: g2) {

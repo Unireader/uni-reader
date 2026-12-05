@@ -10,7 +10,7 @@
 - **数据**（§2）：`note` 与 `board_item` 各有 `points BLOB`（`u8 版本=1` + n × `f32 x/y/z` 小端，n = (长度−1)/12）和 `points_at TEXT`（写 `points` 那一刻这一行的 `updated_at`）。payload（JSON）仍存颜色 / 线宽 / 笔型 / 图层 / `padId` / `page`，其中 `points` 键保留但一律写 `[]`。坐标系不变（页内归一化 / 草稿纸画布坐标 / 分页画板页内坐标）。
 - **读的优先级**（§3，Mac 与安卓逐字同一份）：① `points` 非空且 `points_at == updated_at`（原始字符串相等）→ 用二进制；② payload 里有非空 `points` → 用 JSON；③ 二进制非空 → 用二进制；④ 空笔迹。过期判定靠 `points_at` 与 `updated_at` 不等（旧版 App 只改 payload 点并刷新 `updated_at`）。
 - **写**（§4）：每次写笔迹 = 写 `points` + `points_at = updated_at`，并把 payload 里的 `points` 摘成 `[]`；摘除集中在存储层一处（Mac `LibraryStore.inkPayloadForWrite`，安卓同名），上层仍产出带点的完整 JSON（剪贴板 `InkClipboard` 要带点）。
-- **打开工作区时后台整理**（§5）：Mac `WorkspaceManager.startInkPointsCompaction` → `LibraryStore.compactInkPoints`（按 id 翻页、每批一个事务、可重入，`updated_at` 不动）；安卓 `compactInkPointsStep`（一批一个 `StoreQueue` 任务，落笔可插队）。⚠️ 整理后没更新的旧版 App 打开该工作区笔迹为空（用户已知并接受）。
+- **打开工作区时后台整理**（§5）：Mac `WorkspaceManager.startInkPointsCompaction` → `InkCompaction.run`（在自己的连接上跑，按 id 翻页、每批一个短事务、可重入、关工作区时下一批之前停下，`updated_at` 不动；2026-12-05 起，清理方案 P0-1）；安卓 `compactInkPointsStep`（一批一个 `StoreQueue` 任务，落笔可插队）。⚠️ 整理后没更新的旧版 App 打开该工作区笔迹为空（用户已知并接受）。
 - **代码落点**：Mac 编解码 `Sources/Store/InkPointsBlob.swift`；`Sources/Store/InkPayloadFast.swift`（快速解析 + `stripPoints`，点类型 `SIMD3<Float>` = `InkPoint`）；读取分流 `InkStrokePayload.read`（`Sources/App/InkModel.swift`）；笔迹 / 画板行的窄读法在 `LibraryStore.inkRows`。安卓 `android/app/src/main/java/com/xvan/unireader/local/store/InkPointsBlob.kt`、`InkPayload.readStroke(blob, blobValid)`；安卓不用 SQL 的 `json_*`（API 26 不保证有 JSON1）。
 - **离线镜像 / 回收站**（§6）：新两列不进指纹；整理改了 payload（摘点），两边各自整理后字节相同，三方合并不冲突；回收站快照 `SELECT *` 带新列。
 - **作废 / 别加回来**（§10）：第一轮的兼容模式（`meta.ink_points_compat`）、手动清理入口、清理前强制备份，用户已否决并删除。
@@ -54,7 +54,7 @@
 - 否则 → 以 JSON 点为准，编成二进制并摘掉。
 
 `updated_at` 不动（`points_at` 仍等于它）。按 id 翻页、每批一个事务、写时再核一次 `updated_at`；可中断、可重入。
-Mac 走后台线程（`WorkspaceManager.startInkPointsCompaction`），安卓一批一个 `StoreQueue` 任务（`compactInkPointsStep`，用户落笔可以插队）。
+Mac 走后台线程、用自己的连接（`WorkspaceManager.startInkPointsCompaction` → `InkCompaction.run`，不占界面那条连接），安卓一批一个 `StoreQueue` 任务（`compactInkPointsStep`，用户落笔可以插队）。
 
 ⚠️ 代价（用户已知并接受）：整理后，**没更新的旧版 App 打开这个工作区，笔迹是空的**。
 
@@ -80,7 +80,7 @@ Mac 走后台线程（`WorkspaceManager.startInkPointsCompaction`），安卓一
 
 - **Mac**：编解码 `Sources/Store/InkPointsBlob.swift`；`InkPayloadFast` 从 `InkModel.swift` 挪到 `Sources/Store/InkPayloadFast.swift`
   （存储层的整理要用，而存储层不依赖 App 层；点类型写 `SIMD3<Float>` = `InkPoint`），加了 `stripPoints`。
-  整理 `LibraryStore.compactInkPoints`（JSON 点读取由 App 层传入带 `JSONDecoder` 兜底的 `InkStroke.jsonPoints`）。
+  整理 `InkCompaction.run`（`Packages/UniReaderKit/Sources/UniStore/InkCompaction.swift`；JSON 点读取由 App 层传入带 `JSONDecoder` 兜底的 `InkStroke.jsonPoints`）。
 - **安卓模式1**：`local/store/InkPointsBlob.kt`、`InkPayload.readStroke(blob, blobValid)` / `jsonPoints` / `stripPoints`、`Schema` v18、
   `LibraryStore.compactInkPointsStep`；`ReaderActivity.attachWorkspace` 之后开始。本端不用 SQL 的 `json_*`（API 26 不保证有 JSON1）。
 - **第一轮做过又删掉的**（用户改了主意，别再加回来）：兼容模式（`meta.ink_points_compat`）、只补二进制不动 payload 的迁移、

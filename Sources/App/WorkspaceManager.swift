@@ -236,19 +236,27 @@ final class WorkspaceManager: ObservableObject {
     }
 
     /// 后台整理笔迹行：点集转二进制、payload 里的 JSON 点摘掉（用户定：默认就做，不留兼容副本、不备份）。
-    /// 可中断、可重入：关工作区后库退化成 no-op，这一轮自然停下，下次打开接着整理。
-    private func startInkPointsCompaction() {
+    /// 在自己的连接上跑（`InkCompaction`），不占界面那条；`teardown()` 让它在下一批之前停下、关掉连接，下次打开接着整理。
+    /// 打开工作区时调；自测 `inkCompaction` 也直接调它、等 `inkCompaction` 做完再核对。
+    func startInkPointsCompaction() {
         guard let store else { return }
-        let box = StoreBox(store: store)
+        inkCompaction?.cancel()
+        let db: SQLiteDB
+        do { db = try store.openBackgroundConnection() } catch {
+            wsLog("笔迹转二进制：开不了后台连接，这次不整理：\(error)")
+            return
+        }
         let name = folder?.lastPathComponent ?? "?"
-        DispatchQueue.global(qos: .utility).async {
+        inkCompaction = Task.detached(priority: .utility) {
+            defer { db.close() }
             let t0 = CFAbsoluteTimeGetCurrent()
-            let n = box.store.compactInkPoints(jsonPoints: InkStroke.jsonPoints(payload:))
+            let n = InkCompaction.run(db, jsonPoints: InkStroke.jsonPoints(payload:), isCancelled: { Task.isCancelled })
             if n > 0 {
                 wsLog("笔迹转二进制：\(name) 整理了 \(n) 行，\(Int((CFAbsoluteTimeGetCurrent() - t0) * 1000))ms")
             }
         }
     }
+    private(set) var inkCompaction: Task<Void, Never>?
 
     /// **彻底放手这个工作区**：关掉 SQLite 连接并置空 `store`，之后所有读写自动退化成 no-op。
     /// 由 `WorkspaceRegistry.maybeTeardown` 在「本工作区已无窗口 + 关窗时的最后一次写库已落地」时调用。
@@ -258,6 +266,8 @@ final class WorkspaceManager: ObservableObject {
     /// （用户 2026-08-05 报：必须退出整个 app 才能弹）。所以关闭必须是一个显式动作，而不是 ARC 的副产品。
     func teardown() {
         guard store != nil else { return }
+        inkCompaction?.cancel()   // 后台整理在下一批之前停下、关掉自己的连接
+        inkCompaction = nil
         flushBookkeeping()   // 排队里的进度/打开集先落地，再关连接（否则那几条写就丢了）
         store?.close()
         store = nil
@@ -276,7 +286,7 @@ final class WorkspaceManager: ObservableObject {
     /// 排队中的进度写涉及哪些文档（主线程维护；`progress(documentId:)` 据此决定要不要先排空）。
     private var pendingProgressDocs: [String: Int] = [:]
 
-    /// `DispatchQueue.async` 的闭包是 `@Sendable`，`LibraryStore` 没标 Sendable（它靠 `SQLiteDB` 的语句级锁跨线程）——
+    /// `DispatchQueue.async` 的闭包是 `@Sendable`，`LibraryStore` 没标 Sendable（跨线程靠的是 `SQLiteDB` 自带的锁）——
     /// 装个盒子过编译器，语义不变。
     private struct StoreBox: @unchecked Sendable { let store: LibraryStore }
     private func bookkeep(_ work: @escaping (LibraryStore) -> Void) {
@@ -857,8 +867,8 @@ final class WorkspaceManager: ObservableObject {
     /// 空笔画跳过（不落库）。
     func saveInkBatch(documentId: String, upserts: [InkStroke], deletes: [UUID]) {
         guard let store else { return }
-        store.writeNotesBatch(upserts: upserts.compactMap { $0.toStoreNote(documentId: documentId) },
-                              deleteIds: deletes.map(\.uuidString))
+        try? store.writeNotesBatch(upserts: upserts.compactMap { $0.toStoreNote(documentId: documentId) },
+                                   deleteIds: deletes.map(\.uuidString))   // 失败处理随清理方案 P0-3
     }
 
 

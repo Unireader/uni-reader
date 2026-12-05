@@ -196,7 +196,11 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 
 下面按严重程度排：数据丢失 / 损坏 → 崩溃 → 线程错误 → 用户看得见的功能坏掉。
 
-### P0-1 同一条 SQLite 连接上的事务不排他：后台事务回滚会带走主线程的写
+### ~~P0-1 同一条 SQLite 连接上的事务不排他：后台事务回滚会带走主线程的写~~ ✅ 2026-12-05（`TransactionIsolationTests` 修前 4 条全失败、修后全过；`InkCompactionTests`；自测 `inkCompaction`）
+
+**做法与结果**：`SQLiteDB.transaction` 从 BEGIN 到 COMMIT 持连接的锁、写事务改 `BEGIN IMMEDIATE`；删掉 `exclusiveTransaction` 和 `batchWrite` 「并进别人事务」的分支，`writeNotesBatch` / `writeBoardItemsBatch` 改成普通事务并抛错（调用方暂时 `try?`，P0-3 处理）；整理笔迹挪成 `InkCompaction`，在 `LibraryStore.openBackgroundConnection()` 开的连接上跑、可取消（关工作区时停）。规矩写进 `SQLite.swift` 类型说明、`PITFALLS.md`「工作区库」与 `AGENTS.md` 速记。
+与原改法的差别：「`transaction` 里断言在主线程」挪到 P0-2——离线副本合并是最后一个在后台线程用界面那条连接开事务的地方，P0-2 把它挪到自己的连接后再加断言；在那之前，合并期间界面那条连接被持锁（合并大的工作区时界面可能停顿一下，分支上未发布）。
+
 
 - 用户看到的：打开服务器工作区那一刻（后台在整理笔迹、主线程在拉服务器改动），刚写的笔迹 / 批注可能没进库，或者一边报「已在事务中」失败；界面上没有任何提示。
 - 根因：`SQLiteDB.transaction` 不持锁（锁只按单条语句）；`batchWrite` 发现别人开着事务，就把自己的写并进去（注释原话「写进它那个事务里，随它提交」），那个事务一回滚就一起丢。★

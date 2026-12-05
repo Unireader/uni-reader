@@ -101,7 +101,7 @@ try! raw.run("""
 INSERT INTO note(id,document_id,kind,page,anchor_x,anchor_y,anchor_w,anchor_h,payload,created_at,updated_at,points,points_at)
 VALUES(?,?,2,4,0,0,0,0,?,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',?,'2026-01-01T00:00:00Z')
 """, [.text(n4.id), .text(docId), .blob(n4.payload), .blob(n4.points!)])
-let n = store.compactInkPoints()
+let n = InkCompaction.run(raw)
 check(n == 3, "整理了 3 行（老行 + ③ 被旧版改过的 + 兼容模式留下的），实际 \(n)")
 let rl = row("note", legacy.id)
 check((rl["points"] as? Data).flatMap(InkPointsBlob.decode).map(bits) == bits(pts), "老行的二进制 = 原 JSON 点")
@@ -112,7 +112,7 @@ check((row("note", n4.id)["points"] as? Data) == n4.points, "兼容模式留下�
 check(InkStroke(row: try! store.inkRows(documentId: docId, kind: 2).first { $0.id == s1.id.uuidString }!)!.points[0]
       == InkPoint(0.3, 0.4, 0.5), "③ 那行整理后读的是旧版改过的点")
 check(try! store.inkRows(documentId: docId, kind: 2).allSatisfy { $0.pointsValid }, "整理后所有行二进制有效")
-check(store.compactInkPoints() == 0, "再跑一次整理 0 行（可重入）")
+check(InkCompaction.run(raw) == 0, "再跑一次整理 0 行（可重入）")
 let all = try! store.inkRows(documentId: docId, kind: 2).compactMap(InkStroke.init(row:))
 check(all.count == 3 && all.filter { $0.id.uuidString != s1.id.uuidString }.allSatisfy { bits($0.points) == bits(pts) },
       "整理后读回完整")

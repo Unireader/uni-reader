@@ -22,20 +22,18 @@ public enum SQLiteError: Error, CustomStringConvertible {
 
 /// 极简 SQLite 封装（系统 libsqlite3，无第三方依赖）。
 ///
-/// 🔴 **每条语句在实例自己的锁里跑**（2026-09-01 加）。原先这里写着「非线程安全，只在主线程用」，
-/// 而离线镜像功能从一开始就在后台线程上用主线程那条连接（建镜像、干跑、合并写入都是）。
-/// 后果不是"偶尔读到旧数据"，是**连接自己的 lookaside 分配器被写坏**，然后在之后某一次
-/// 毫不相干的 `prepare` 上崩掉——用户实测拿到的就是这个：主线程渲染侧栏右键菜单时
-/// `EXC_BAD_ACCESS in sqlite3DbMallocRawNNTyped`，堆栈里连第二个碰 SQLite 的线程都没有
-/// （因为写坏它的那次早就跑完了）。
+/// **连接与事务的规矩**（清理方案 P0-1，2026-12-05；`docs/agents/PITFALLS.md`「工作区库」）：
+/// - 一个实例 = 一条连接，自带一把锁。**每条语句、每个事务都在锁里整段跑完**：事务从 BEGIN 到 COMMIT
+///   一直持锁，别的线程的语句和事务排在它后面，既插不进它的事务、也不会被它回滚带走。
+/// - 写事务一律 `BEGIN IMMEDIATE`：一开始就拿库的写锁。两条连接同时要写时在 `busy_timeout` 里排队，
+///   不会出现「事务里先读后写、读完对方提交了 → 这边再写时 SQLite 直接报忙」。
+/// - **长时间的后台活不占界面那条连接**：整理笔迹、离线副本合并之类开自己的连接（`LibraryStore.openBackgroundConnection`），
+///   每批一个短事务。否则界面那条连接被持锁几秒，主线程一读库就卡住。
 ///
-/// 锁**按语句粒度**，不覆盖整个事务：覆盖事务的话，合并期间主线程一渲染就得等到 COMMIT，
-/// 几秒的界面冻结换掉一个崩溃不划算。代价是别的线程能读到事务里未提交的中间态——
-/// 这里的并发读者只有界面显示，认。
-///
-/// 这不是"可以随便跨线程用"的许可：想同时**写**同一个库仍然违反
-/// `WorkspaceRegistry` 那条「同一路径同一实例」红线，锁只保证不炸，保证不了语义。
-public final class SQLiteDB {
+/// 来历：2026-09-01 前这里写着「非线程安全，只在主线程用」，离线镜像却在后台线程上用主线程那条连接，
+/// 连接自己的分配器被写坏，之后在毫不相干的 `prepare` 上崩（`EXC_BAD_ACCESS in sqlite3DbMallocRawNNTyped`），
+/// 于是加了锁——但当时只按单条语句加：别的线程的写会落进正在进行的事务、随它回滚（P0-1 修掉的就是这个）。
+public final class SQLiteDB: @unchecked Sendable {
     private var db: OpaquePointer?
     private let lock = NSRecursiveLock()
 
@@ -195,23 +193,12 @@ public final class SQLiteDB {
         return out
     }
 
-    /// 事务包裹；body 抛错则回滚。
-    /// 整段持着本连接的锁跑一个短事务：期间别的线程的语句都等着，插不进这个事务。
-    /// 返回 false = 没开成（这条连接上已经有别人开着的事务——锁只按语句粒度，事务可能横跨别的线程），
-    /// 调用方退回逐条写，别丢数据。body 里的单条失败由调用方自己 `try?` 吞掉；COMMIT 失败则回滚并抛出。
-    /// 用在主线程上的小批量写（落库对账一次几十上百行，`LibraryStore.writeNotesBatch`）：一次提交代替上百次。
-    public func exclusiveTransaction(_ body: () throws -> Void) throws -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        let db = try handle()
-        guard sqlite3_get_autocommit(db) != 0 else { return false }
-        try exec("BEGIN;")
-        do { try body(); try exec("COMMIT;") }
-        catch { try? exec("ROLLBACK;"); throw error }
-        return true
-    }
-
+    /// 写事务：`body` 抛错或提交失败就回滚并抛出。整段持着本连接的锁（见类型说明）：
+    /// 别的线程在此期间的语句和事务都排在后面。`body` 里只用本连接，别在里面等别的线程碰这条连接（会互相等死）；
+    /// 同一线程上嵌套调用由 SQLite 报「已在事务中」。
     public func transaction(_ body: () throws -> Void) throws {
-        try exec("BEGIN;")
+        lock.lock(); defer { lock.unlock() }
+        try exec("BEGIN IMMEDIATE;")
         do { try body(); try exec("COMMIT;") }
         catch { try? exec("ROLLBACK;"); throw error }
     }
