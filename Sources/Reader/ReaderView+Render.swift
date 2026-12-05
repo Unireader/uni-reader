@@ -251,6 +251,21 @@ extension ReaderView {
         for i in Self.centerOutOrder(center: session.currentPageIndex, bounds: visPages) {
             guard let page = pdf.page(at: i) else { continue }
             let pf = pageFrame(i)
+            // 已挂着的贴片还盖得住「视口 ∩ 页」（四周再留 5% 的余地）、清晰度也对：不换。
+            // 🔴 原来要求归一化矩形完全相等，平移超过 1/64 页就整块重渲（外扩的那 15% 等于白算），
+            // 每次停手都占着唯一的渲染队列、新露出来的页的基图排在它后面（2026-12-05 性能排查）
+            if let t = tiles[i], imagesNight == nightLive, !staleTiles.contains(i) {
+                let core = vis.insetBy(dx: -vis.width * 0.05, dy: -vis.height * 0.05).intersection(pf)
+                if !core.isNull, core.width > 0.5, core.height > 0.5 {
+                    let cn = CGRect(x: (core.minX - pf.minX) / pf.width, y: (core.minY - pf.minY) / pf.height,
+                                    width: core.width / pf.width, height: core.height / pf.height)
+                    let px = Int((t.normRect.width * pageW * scale).rounded())
+                    if t.normRect.insetBy(dx: -0.0005, dy: -0.0005).contains(cn), abs(t.image.width - px) <= 2 {
+                        wanted.insert(tileKey(page: i, normRect: t.normRect))
+                        continue
+                    }
+                }
+            }
             // 视口 ∩ 页（文档坐标），四周外扩 15%，折成页内归一化并量化到 1/64（缓存友好）
             let r = vis.insetBy(dx: -vis.width * 0.15, dy: -vis.height * 0.15).intersection(pf)
             guard !r.isNull, r.width > 0.5, r.height > 0.5 else { continue }
