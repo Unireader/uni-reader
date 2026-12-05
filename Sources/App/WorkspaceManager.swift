@@ -513,9 +513,28 @@ final class WorkspaceManager: ObservableObject {
 
     /// location 的实际绝对路径：工作区内副本 / 与工作区同盘的外部文件都存相对路径（随文件夹或整块
     /// 移动硬盘一起移动仍有效）；其余外部文件存绝对路径。
-    func resolvedPath(_ loc: LibLocation) -> String {
+    func resolvedPath(_ loc: LibLocation) -> String { Self.resolvedPath(loc, folder: folder) }
+
+    /// 同上，工作区文件夹由调用方给（任意线程可调）。
+    nonisolated static func resolvedPath(_ loc: LibLocation, folder: URL?) -> String {
         guard (loc.inWorkspace || loc.isRelative), let folder else { return loc.path }
         return folder.appendingPathComponent(loc.path).standardizedFileURL.path
+    }
+
+    /// 文档的文件下落（**只探测、不写库**——`openTarget` 会刷 lastOpened，这里不用它）：
+    /// 工作区里的副本优先，第一个在盘上的位置；都不在 → 第一个位置（`exists` 为假）。
+    func fileInfo(documentId: String) -> DocumentFileInfo {
+        Self.fileInfo(store: store, folder: folder, documentId: documentId)
+    }
+
+    /// 同上，不碰工作区实例（任意线程可调）：搜索索引在自己的线程上用（`SearchPDFFileLookup`）。
+    nonisolated static func fileInfo(store: LibraryStore?, folder: URL?, documentId: String) -> DocumentFileInfo {
+        var locs = (try? store?.locations(documentId: documentId)) ?? []
+        locs.sort { $0.inWorkspace && !$1.inWorkspace }
+        let hit = locs.first { FileManager.default.fileExists(atPath: resolvedPath($0, folder: folder)) }
+        guard let l = hit ?? locs.first else { return DocumentFileInfo(path: nil, exists: false, inWorkspace: false, hash: "") }
+        let hash = (try? store?.variant(id: l.variantId))??.contentHash ?? ""
+        return DocumentFileInfo(path: resolvedPath(l, folder: folder), exists: hit != nil, inWorkspace: l.inWorkspace, hash: hash)
     }
 
     /// 外部（非拷入工作区）文件入库前的路径归一化：与工作区文件夹同属一块**可移动卷**（移动硬盘等）
@@ -1097,4 +1116,12 @@ final class WorkspaceManager: ObservableObject {
     func deleteAIThread(id: UUID) {
         try? store?.deleteNote(id: id.uuidString)
     }
+}
+
+/// 一篇文档的文件下落（`WorkspaceManager.fileInfo`）：路径、在不在盘上、是不是工作区里的副本、内容指纹。
+struct DocumentFileInfo: Sendable {
+    var path: String?
+    var exists: Bool
+    var inWorkspace: Bool
+    var hash: String
 }

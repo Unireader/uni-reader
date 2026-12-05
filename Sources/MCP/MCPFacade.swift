@@ -366,26 +366,6 @@ final class MCPFacade {
          "tabs": [tabDTO(c, c.tabs.tab)]]
     }
 
-    /// 文档的文件下落（**只探测、不写库**——`openTarget` 会刷 lastOpened，这里不用它，同 `refDocIndex` 的理由）。
-    struct FileInfo { var path: String?; var exists: Bool; var inWorkspace: Bool; var hash: String }
-
-    func fileInfo(_ ws: WorkspaceManager, documentId: String) -> FileInfo {
-        var locs = ws.locations(documentId: documentId)
-        locs.sort { $0.inWorkspace && !$1.inWorkspace }
-        for l in locs {
-            let abs = ws.resolvedPath(l)
-            if FileManager.default.fileExists(atPath: abs) {
-                let hash = (try? ws.store?.variant(id: l.variantId))??.contentHash ?? ""
-                return FileInfo(path: abs, exists: true, inWorkspace: l.inWorkspace, hash: hash)
-            }
-        }
-        if let l = locs.first {
-            let hash = (try? ws.store?.variant(id: l.variantId))??.contentHash ?? ""
-            return FileInfo(path: ws.resolvedPath(l), exists: false, inWorkspace: l.inWorkspace, hash: hash)
-        }
-        return FileInfo(path: nil, exists: false, inWorkspace: false, hash: "")
-    }
-
     /// 哪些标签正显示这篇（跨所有窗口）。
     func sessionsShowing(_ documentId: String) -> [DocTabModel] {
         controllers.map(\.tabs.tab).filter { $0.docID == documentId }
@@ -408,7 +388,7 @@ final class MCPFacade {
     }
 
     func documentDTO(_ ws: WorkspaceManager, _ d: LibDocument) -> MCPObject {
-        let f = fileInfo(ws, documentId: d.id)
+        let f = ws.fileInfo(documentId: d.id)
         return ["id": d.id,
                 "link": link(ws, doc: d.id),
                 "title": d.title,
@@ -594,7 +574,7 @@ final class MCPFacade {
         guard let doc = ws.document(id: id) else {
             throw MCPToolError("document '\(id)' not found in workspace '\(ws.name)'")
         }
-        let f = fileInfo(ws, documentId: id)
+        let f = ws.fileInfo(documentId: id)
         guard let p = f.path, f.exists else {
             throw MCPToolError("document '\(doc.title)' has no readable file (\(f.path ?? "no path")); re-link it in UniReader")
         }
@@ -889,7 +869,7 @@ final class MCPFacade {
         else { throw MCPToolError("document '\(id)' not found in any open workspace; call list_documents") }
         guard let doc = ws.document(id: id) else { throw MCPToolError("document '\(id)' not found in workspace '\(ws.name)'") }
         let session = sessionsShowing(id).first?.session
-        let f = fileInfo(ws, documentId: id)
+        let f = ws.fileInfo(documentId: id)
         let hash = session?.contentHash.isEmpty == false ? session!.contentHash : f.hash
         let pageCount = session?.pdf?.pageCount ?? doc.pageCount
         return WriteTarget(id: id, title: doc.title, ws: ws, session: session,

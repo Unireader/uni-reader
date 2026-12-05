@@ -1,0 +1,53 @@
+# 代码清理清单（2026-12-05 起，边做性能优化边记）
+
+用户 2026-12-05 要求：做性能优化时顺手记下**冗余 / 没用的代码、过长的文件和函数、补丁式写法**，性能这轮做完后统一清理，
+目标是 Clean Code + 高质量测试，并把整个项目（功能需求、已知的坑等）梳理到完整、前后一致、每条都能验证。
+**这一份只记、先不动**（除非当场改的就是那段代码，且改法不扩大范围）；清理时逐条处理，做完的划掉并写上提交号。
+
+每条：位置 → 问题 → 打算怎么改。
+
+## 一、重复代码
+
+1. **「内存快照 ↔ 库」对账写了五六遍**：`DocTabModel` 的 `persistInk` / `persistInkLayers` / `persistTextNotes` /
+   `persistScratchStrokes` / 画板那几个，都是「按 id 比快照 → 变了的写、没了的删 → 重建快照」，每处各写一遍，
+   批量 / 单条的分支（2026-12-05 加的事务）也在 `persistInk` 和 `persistScratchStrokes` 各抄了一份。
+   → 抽一个通用的对账函数（输入当前列表 + 上次快照，输出变了的 / 没了的），各处只留「怎么写库」。
+2. **「后台对一遍搜索索引」两处各写一遍**：`QuickOpenController`（⌘P）与 `NoteLinkCompleter`（`[[` 补全）都是
+   `indexKicked` 标记 + `SearchSources.all` + `Task { index.refresh(…) }`。→ 收进 `SearchIndex` / `SearchSources` 一个函数。
+
+## 二、补丁式写法 / 层次不对
+
+1. **侧栏靠工作区的 `objectWillChange` 整棵重建**（`SidebarViewController.queueReload`）：工作区任何一个 `@Published`
+   变了都整棵重建，分不出是哪一段变了；已经陆续在打补丁——同一拍并成一次、不在最前面的标签只攒着、日程行 / 下载进度 /
+   「已做」数各自就地改（2026-12-05 加的 `refreshExerciseDoneRows` 也是其中一个，为它把 `SidebarNode.kind` 改成了可写）。
+   → 按段订阅（书库 / 笔记 / 画板 / 网页 / 习题各自的发布者），每段只重建自己、按节点身份比对增删；做完后那几处就地改的特例都能删。
+2. **工作区的变化通知两套并存**：有的状态是 `@Published`（经 `objectWillChange` 广播给所有订阅者），有的是 `didSet` 发
+   `NotificationCenter` 通知（`.exerciseDoneDidChange`、`.scheduleDidChange`、`.exercisesDidChange`），还有 `exerciseDone`
+   这种 2026-12-05 起刻意不发 `objectWillChange` 的。→ 定一条规矩（高频 / 只有少数人关心的走专门的发布者，像 `DocSession` 的 `@Quiet`），全工程统一。
+3. **`SearchSources.all` 在主线程读全部 Agent 对话**（`recentAgentConversations(limit: 1_000_000)`，每次 ⌘P / `[[` / Agent 搜索都读）：
+   同 2026-12-05 已挪走的「逐本书查文件位置」，该留到索引线程上读；`1_000_000` 这个凑出来的「不限条数」也该换成真的不限。
+
+## 三、过长的文件（> 1500 行，2026-12-05 统计）
+
+| 文件 | 行数 | 打算怎么拆 |
+|---|---|---|
+| `Sources/Store/LibraryStore.swift` | 2410 | 按表拆扩展（文档 / 笔记笔迹 / 习题 / 日程 / Agent…），建表与迁移单独一份 |
+| `Sources/Window/Sidebar/SidebarViewController.swift` | 2356 | 建树（纯数据，可测）/ 行视图 / 拖拽排序 / 右键菜单各一份 |
+| `Sources/Window/ReaderWindowController.swift` | 1893 | 待看 |
+| `Sources/Window/AI/AgentChatNSView.swift` | 1817 | 待看 |
+| `Sources/Window/Inspector/InspectorViewController.swift` | 1773 | 每个分页（信息 / 目录 / 笔记 / 关联 / 今天）一个子控制器 |
+| `Sources/App/AppModel.swift` | 1752 | 待看 |
+| `Sources/Reader/Scratch/ScratchPadNSView.swift` | 1726 | 待看 |
+| `Sources/App/DocTabModel.swift` | 1626 | 持久化对账（见一.1）挪出去后再看 |
+| `Sources/App/Exercise.swift` | 1619 | 模型 / 导入校验 / 侧栏分组树 / 范围各一份 |
+
+## 四、测试
+
+1. **没有测试 target**，纯逻辑靠 `spike/*.swift` 脚本；其中 `spike/live-ink-box-test.swift` 用 `sed` 从 `ReaderLayers.swift`
+   截一段源码来编译（改了文件结构就会断）。→ 纯逻辑模块（Store、Sync、InkEdit、Exercise 的分组树、搜索切块…）建正式的测试 target，spike 里能迁的迁过去。
+2. **自测模式**（`Sources/SelfTest/SelfTest.swift`）用例都在一个文件里，会越写越长。→ 每个用例一个文件，共用动作单独一份。
+
+## 五、性能这轮留下的诊断代码（清理时决定留哪些）
+
+1. 收笔交接的诊断：`ReaderView.refreshLive` / `refreshInk` 里的 `Probe`（`live.handoffMissing` 等）与 `PadLog [LIVE]`。
+   交接已改成同一次提交，用户 2026-12-05 确认不闪了；自测 `inkHandoff` 靠这些计数，要留就整理成一处。

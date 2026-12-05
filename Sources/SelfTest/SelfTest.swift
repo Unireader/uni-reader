@@ -87,6 +87,7 @@ final class SelfTest {
             Case(key: "frame", title: "拖动窗口（停手才存位置）", body: caseWindowFrame),
             Case(key: "thumbs", title: "缩略图（用现成页高；只改高度不重报行高）", body: caseThumbs),
             Case(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", body: caseExercise),
+            Case(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", body: caseSearch),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
         ]
     }
@@ -639,6 +640,29 @@ final class SelfTest {
         await sleep(0.3)
         c = Probe.take()
         check(wrongShown, "答错 1 道：已做 4 道，错题本下出现这本书（整棵重建 \(c["sidebar.reload"] ?? 0) 次）")
+    }
+
+    private func caseSearch(_ x: Ctx) async throws {
+        guard let id = SearchSources.indexID(x.ws), let index = try? SearchIndex.shared(workspaceID: id) else {
+            throw Failure("开不了搜索索引")
+        }
+        let books = x.ws.documents.count
+        _ = Probe.take()
+        let t0 = Date()
+        let sources = SearchSources.all(for: x.ws)
+        let listMs = Date().timeIntervalSince(t0) * 1000
+        var c = Probe.take()
+        check((c["search.fileLookup"] ?? 0) == 0, "主线程抄来源清单：不查书的文件位置（查了 \(c["search.fileLookup"] ?? 0) 次，应为 0）")
+        metric("来源 \(sources.count) 个（书 \(books) 本），主线程抄清单 \(String(format: "%.2f", listMs))ms")
+        let t1 = Date()
+        let done = await index.refresh(sources, budget: 60, embedder: nil)
+        c = Probe.take()
+        check(done, "索引对完（\(Self.ms(since: t1))）")
+        check((c["search.fileLookupOnMain"] ?? 0) == 0 && (c["search.fileLookup"] ?? 0) == books,
+              "书的文件位置在索引线程上查：\(c["search.fileLookup"] ?? 0) 次（应为 \(books)，每本一次），主线程上 \(c["search.fileLookupOnMain"] ?? 0) 次")
+        let r = await index.keyword("lazy dog 1233", filter: .init(kinds: ["pdf"]), limit: 5)
+        check(r.hits.contains { $0.owner == x.docId && $0.page == 12 },
+              "搜「lazy dog 1233」命中第 13 页（前几条：\(r.hits.prefix(3).map { "\($0.page.map { $0 + 1 } ?? 0)" }.joined(separator: ", ")) 页）")
     }
 
     private func caseSmoke(_ x: Ctx) async throws {

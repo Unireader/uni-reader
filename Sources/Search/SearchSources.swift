@@ -1,7 +1,30 @@
 import CryptoKit
 import Foundation
 
-/// 一个工作区里要进搜索索引的东西（`SEARCH-PLAN.md §2`）。在主线程上只抄下清单（文档 id / 标题 / 文件位置 / 笔记文件），
+/// 一本书的文件位置与内容指纹，第一次用时才查、查一次记住（同一份来源清单里指纹和读内容用的是同一个结果）。
+/// 在索引的线程上用；加锁是因为闭包标了 `@Sendable`，不保证只在一条线程上调。
+final class SearchPDFFileLookup: @unchecked Sendable {
+    private let store: LibraryStore, folder: URL?, documentId: String
+    private let lock = NSLock()
+    private var cached: (hash: String, path: String?)?
+
+    init(store: LibraryStore, folder: URL?, documentId: String) {
+        self.store = store; self.folder = folder; self.documentId = documentId
+    }
+
+    func get() -> (hash: String, path: String?) {
+        lock.lock(); defer { lock.unlock() }
+        if let cached { return cached }
+        Probe.hit("search.fileLookup")   // 搜索来源查一本书的文件位置一次（应在索引线程上、每份清单每本书最多一次）
+        if Thread.isMainThread { Probe.hit("search.fileLookupOnMain") }
+        let f = WorkspaceManager.fileInfo(store: store, folder: folder, documentId: documentId)
+        let r = (f.hash, f.exists ? f.path : nil)
+        cached = r
+        return r
+    }
+}
+
+/// 一个工作区里要进搜索索引的东西（`SEARCH-PLAN.md §2`）。在主线程上只抄下清单（文档 id / 标题 / 笔记文件），
 /// 指纹和读内容都包进闭包，留给索引在自己的线程上做。
 @MainActor
 enum SearchSources {
@@ -29,12 +52,18 @@ enum SearchSources {
                 }, loadAll: { annotationChunks(store: store, documentId: id, title: title) }))
             }
             guard want("pdf") else { continue }
-            let f = MCPFacade.shared.fileInfo(ws, documentId: d.id)
-            let pages = d.pageCount, hash = f.hash, path = f.exists ? f.path : nil
+            // 文件在哪、内容指纹：查两次库 + 看一次文件在不在，**留到索引的线程上第一次用时再查**（2026-12-05 起）。
+            // 原来在这里当场查，⌘P / `[[` 补全 / Agent 搜索每次都在主线程逐本书查一遍（书多、书在外置盘上时明显）。
+            let pages = d.pageCount
+            let file = SearchPDFFileLookup(store: store, folder: ws.folder, documentId: id)
             out.append(.init(key: "pdf:\(id)", title: title, stamp: {
+                let (hash, path) = file.get()
                 let ocr = (try? store.ocrStamp(contentHash: hash, provider: provider)) ?? ""
                 return "\(hash)|\(provider)|\(ocr)|\(path == nil ? 0 : 1)"
-            }, load: { await pdfChunks(store: store, id: id, title: title, hash: hash, path: path, pageCount: pages) }))
+            }, load: {
+                let (hash, path) = file.get()
+                return await pdfChunks(store: store, id: id, title: title, hash: hash, path: path, pageCount: pages)
+            }))
         }
 
         // Markdown 笔记（内建 Notes/ 与引用目录）
