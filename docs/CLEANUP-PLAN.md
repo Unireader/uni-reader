@@ -82,7 +82,7 @@
 - 验证：`UniCoreTests`（`PersistedList`）：让第 2 条写失败，断言快照里没有它、下一次 `diff()` 仍含它；`UniStoreTests`：关库后写抛 `.closed`，约束冲突抛别的错误。
 - 把握：已核代码；触发需要写失败。来源：AS G1 / B1，DS D.11 / E.16，CN 一.1。
 
-### P0-4 查询中途出错被当成「没有更多行」
+### ~~P0-4 查询中途出错被当成「没有更多行」~~ ✅ 2026-12-05（`SQLiteQueryErrorTests`：修前 2 条失败、修后全过）
 
 - 用户看到的：读库遇到 I/O 错误 / 忙时返回半截结果。最坏的一条路：同步时 `SyncClient.localChanges` 读到半截指纹表，把读不到的行当成「本机删了」推删除；`SyncDeleteGuard` 只在超过 50 行或 20% 时才拦。
 - 根因：两个 `query` 的 `while sqlite3_step(stmt) == SQLITE_ROW` 循环结束后不看返回码。★

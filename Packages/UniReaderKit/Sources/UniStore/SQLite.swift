@@ -130,7 +130,8 @@ public final class SQLiteDB {
         defer { sqlite3_finalize(stmt) }
         var rows: [[String: Any]] = []
         let cols = sqlite3_column_count(stmt)
-        while sqlite3_step(stmt) == SQLITE_ROW {
+        var rc = sqlite3_step(stmt)
+        while rc == SQLITE_ROW {
             var row: [String: Any] = [:]
             for i in 0..<cols {
                 let name = String(cString: sqlite3_column_name(stmt, i))
@@ -146,8 +147,17 @@ public final class SQLiteDB {
                 }
             }
             rows.append(row)
+            rc = sqlite3_step(stmt)
         }
+        try Self.checkDone(rc, stmt)
         return rows
+    }
+
+    /// 一条查询走完了没有：`SQLITE_DONE` = 读完；别的（`SQLITE_BUSY` / I/O 错误 / 库损坏…）= 中途出错，**必须抛出**。
+    /// 原来循环 `while step == SQLITE_ROW` 结束后不看返回码，出错时把已读到的那几行当成全部结果——
+    /// 同步算本机改动时读到半截指纹表，读不到的行会被当成「本机删了」推删除（清理方案 P0-4，`SQLiteQueryErrorTests`）。
+    private static func checkDone(_ rc: Int32, _ stmt: OpaquePointer?) throws {
+        guard rc == SQLITE_DONE else { throw SQLiteError.step(String(cString: sqlite3_errmsg(sqlite3_db_handle(stmt)))) }
     }
 
     /// 按列位置读的一行（只在 `query(_:_:row:)` 的闭包里有效，别把它存起来）。
@@ -176,7 +186,12 @@ public final class SQLiteDB {
         let stmt = try prepare(sql, params)
         defer { sqlite3_finalize(stmt) }
         var out: [T] = []
-        while sqlite3_step(stmt) == SQLITE_ROW { out.append(try row(Row(stmt: stmt))) }
+        var rc = sqlite3_step(stmt)
+        while rc == SQLITE_ROW {
+            out.append(try row(Row(stmt: stmt)))
+            rc = sqlite3_step(stmt)
+        }
+        try Self.checkDone(rc, stmt)
         return out
     }
 
