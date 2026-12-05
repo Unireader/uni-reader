@@ -1,5 +1,5 @@
 // 离屏验证 2026-10-10「Agent 记笔记时整窗卡住」的修复之一：对话记录条目拍平——`AgentRowView` 与 `AgentDisclosureView`
-// 不再套 `NSStackView`，折叠块的正文折着时不进视图树（之二是 `AgentChatNSView.trimTop`，见 `agent-transcript-test.swift`）。
+// 不再套 `NSStackView`，折叠块的正文折着时不进视图树（之二是 `AgentTranscriptView.trimTop`，见 `Tests/UniReaderTests/AgentTranscriptTests.swift`）。
 // 编的是**真代码**（`AgentRowView` / `AgentDisclosureView` / `AgentMarkdownView`），原来的 `NSStackView` 版在下面抄了一份当对照。
 // 依赖已编好的包模块（先按 AGENTS.md 编一次 Debug 包）。运行：
 //

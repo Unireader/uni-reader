@@ -316,7 +316,7 @@
 - 增量重排 + 约束激活顺序（2026-09-21 实测）：Agent 面板的对话记录**不能每次刷新都把整排视图拆下来再装
   回去**——`NSStackView` 每增删一个 arranged subview 都要重建一整串间距 / 对齐约束，而流式回复每个碎片都
   来一次，于是「回答长了就卡」。做法是先算出这排视图应该是什么样，再只动第一处不一样的位置往后那一段
-  （`AgentChatNSView.applyTranscriptViews`），最常见的情况（最后一条又长了一段、就地换文字）一动不动；
+  （`AgentTranscriptView.applyViews`），最常见的情况（最后一条又长了一段、就地换文字）一动不动；
   标题行 / 提示条 / 权限卡片 / 输入区那两个下拉菜单同样「值变了才重建」。🔴 **新建的条目视图必须先进 stack
   再激活宽度约束**：约束两端要有共同祖先，刚建出来的视图还没有父视图，当场激活是 `NSGenericException` +
   「进程 abort」（改对了顺序才不崩；那次一点历史对话就崩）。另外这排视图变了要叫一次滚动条重算（见上一条），
@@ -325,7 +325,7 @@
   面板照常摆位；正文按段显示（`ACP-AGENT-PLAN.md §19`），**露在视口里的**当场按新宽度重排（文字段只重新折行、表格按新宽度重画，
   离屏实测一条 3000 字带 10 张表的回复 2.3ms），**视口外的**停手再排，停手后 `finishResize` 叫每条 `flushNow()` 补齐、重算滚动条；
   仍要 `clipsToBounds`。（中间试过「引擎编辑器 + 50ms 节拍」，用户嫌有延迟，已被按段显示取代。）排滚动条的问题别再猜，`touch ~/Library/Logs/UniReader-agent-scroll.log`
-  开几何打点（`AgentScrollLog`，默认关）。离屏验证 `spike/agent-transcript-test.swift`（42 项：增量结果、
+  开几何打点（`AgentScrollLog`，默认关）。界面测试 `Tests/UniReaderTests/AgentTranscriptTests.swift`（测真视图：增量结果、
   零操作、约束只加一次、约束激活顺序）。
 - **对话记录条目里别套 `NSStackView`，这排视图也别只增不减**（2026-10-10 采样 + 离屏实测）：整个窗口共用一个
   约束引擎，往对话记录里加一条，要重新求解的规模随已有条目数涨（近似平方）。Agent 连着记了几个钟头笔记（每次工具
@@ -333,10 +333,10 @@
   原来工具调用 / 思考过程的折叠块每条套三层 `NSStackView`：仿真 40 条时追加一条 26ms、200 条 630ms；**拍平但仍用约束
   只快不到一倍**，非得让行内小件彻底不进引擎——`AgentRowView` 按 frame 摆、只报固有尺寸，折叠块折着时整条在引擎里
   只有它自己一个视图、正文点开才装上——之后 40 条 1.3ms、200 条 15ms。同时贴着底往下说时从顶上摘视图
-  （`AgentChatNSView.trimTop`：超过 `AgentTranscript.liveBudget` 才摘，只摘视口顶两屏以外的，最后 `initialBudget`
+  （`AgentTranscriptView.trimTop`：超过 `AgentTranscript.liveBudget` 才摘，只摘视口顶两屏以外的，最后 `initialBudget`
   那段不动，没贴底不摘）。新加条目类型照此办。正文长高（固有高度变）只要 0.1ms，不是问题；转圈放不放在 stack 里
   也几乎没差别。离屏验证 `spike/agent-flat-row-test.swift`（65 项：与原版逐个子视图对位置、展开收起、放进对话记录不被拉伸、性能对比 + 样张）、
-  `spike/agent-transcript-test.swift` 第 9 节。
+  `AgentTranscriptTests.testTrimsTheTopWhileStuckToTheBottom`。
 - **流式来的工具输出只换正文文字，别整条重建**（2026-11-10 采样：Kimi 导习题时 UniReader 一直占 80% 以上 CPU）：
   Kimi 生成工具调用的参数（`import_exercises` 一次几十道题）时，每出一段就推一次带全文的 `tool_call_update`；
   原来每推一次就把这条工具调用的视图拆了重建，新建那个最长 4000 字的换行标签要整段量一遍，再加旧视图释放、
@@ -350,7 +350,7 @@
   二十来项待办整片叠在上面的条目上）：box 的内容视图走 autoresizing，里面的约束传不到 box 的高度上，`fittingSize`
   只算出一行字高，内容溢出去盖住别的视图。权限卡片改成内容视图用约束钉在 box 四边；对话记录里的计划条目
   （`Window/AI/AgentPlanView`）干脆按 frame 摆、对外只报高度（宽度变了重算、计划更新就地换内容），box 只当底。
-  离屏验证 `spike/agent-permission-card-test.swift`、`Tests/UniReaderTests/AgentPlanViewTests.swift`（33 项 + 浅 / 深样张）。
+  界面测试 `Tests/UniReaderTests/AgentPermissionCardsTests.swift`、`Tests/UniReaderTests/AgentPlanViewTests.swift`（33 项 + 浅 / 深样张）。
 - **「内容想要多宽」的约束优先级必须低于 250**（2026-10-05 离屏验证抓到）：用户消息气泡按内容收窄时，
   起初用 750 的「正文宽 = 估的宽」+ 常数 10000 表示撑满，结果窗口被撑到 1 万多 pt——窗口保持尺寸只有 500、
   `NSSplitView` 默认保持优先级 250，高过它们的偏好约束会反过来把容器撑宽。现在压在 240，撑满改用相对约束

@@ -69,7 +69,7 @@ enum AgentTranscript {
     static let initialBudget = 4000
     /// 往上翻时每次往前补的一段。
     static let earlierBudget = 3000
-    /// 贴着底往下说的时候，建了视图的那段最多这么重，超了从顶上摘回 `initialBudget`（`AgentChatNSView.trimTop`）。
+    /// 贴着底往下说的时候，建了视图的那段最多这么重，超了从顶上摘回 `initialBudget`（`AgentTranscriptView.trimTop`）。
     /// 取两倍：摘一次能撑好一阵，别每来一条就摘一条。工具调用每条 200，即最多四十来条。
     static let liveBudget = 8000
 

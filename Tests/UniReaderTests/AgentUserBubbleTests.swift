@@ -131,7 +131,7 @@ final class AgentUserBubbleTests: XCTestCase {
 
         // MARK: 2~4. 气泡布局
 
-        /// 一个对话记录的样子：竖排 stack，条目宽 = 面板宽 − 28（同 `AgentChatNSView.refreshTranscript`）。
+        /// 一个对话记录的样子：竖排 stack，条目宽 = 面板宽 − 28（同 `AgentTranscriptView`）。
         /// 按某个宽度排一段正文，返回引擎报回来的高度（拿来比「有没有多折一行」）。
         @MainActor
         func renderedHeight(_ text: String, width: CGFloat, in h: Harness) -> CGFloat {

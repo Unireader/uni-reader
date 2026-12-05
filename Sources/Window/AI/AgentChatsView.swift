@@ -84,7 +84,7 @@ final class AgentChatsView: NSView {
     /// 眼前这段对话滚到哪（切标签时随侧栏 / Inspector 一起从上一个标签抄过来）。
     struct ScrollSpot {
         var chatID: UUID
-        var position: AgentChatNSView.ScrollPosition
+        var position: AgentTranscriptView.ScrollPosition
     }
 
     var scrollSpot: ScrollSpot? {
