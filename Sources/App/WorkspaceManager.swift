@@ -406,21 +406,22 @@ final class WorkspaceManager: ObservableObject {
         return result
     }
 
-    /// 只重读书目（同步拉到别的设备的书 / 版本 / 文件路径之后用；`refresh()` 还会重扫笔记目录，那个贵）。
+    /// 只重读书目：书单、`[[书名]]`、本机有没有文件。**只动了书 / 版本 / 文件位置的写操作都用它**（加书、改名、分组、排序、
+    /// 拷进 / 移出工作区、重新关联文件，以及同步拉来别的设备的书）。`refresh()` 还会重扫笔记目录、重读画板 / 网页 / 习题，
+    /// 那些和书单无关、又贵（2026-12-05 起：原来批量导入时每本书都整库刷新一遍）。
+    /// 删书 / 合并文档会连带笔迹、习题，仍走 `refresh()`。
     func reloadDocumentList() {
         documents = (try? store?.allDocuments()) ?? []
-        wiki.updateDocuments(documents.map { ($0.id, $0.title) })   // 同步拉来的新书也能 `[[书名]]`
+        wiki.updateDocuments(documents.map { ($0.id, $0.title) })   // `[[书名]]` 跟着书库（`KNOWLEDGE-LINKS-PLAN.md`）
         refreshLocalFileFlags()
     }
 
     func refresh() {
-        documents = (try? store?.allDocuments()) ?? []
-        wiki.updateDocuments(documents.map { ($0.id, $0.title) })   // `[[书名]]` 跟着书库（`KNOWLEDGE-LINKS-PLAN.md`）
+        reloadDocumentList()
         refreshNotes()          // 笔记：重扫目录 + 与库对账 + 重建 `[[…]]` 索引
         refreshBoards()
         refreshWebDocs()
         refreshExercises()
-        refreshLocalFileFlags()
     }
 
     /// 「这篇文档在本机有没有可打开的文件」的**缓存**（见 [hasLocalFile]）。
@@ -450,19 +451,19 @@ final class WorkspaceManager: ObservableObject {
         guard let store, !hash.isEmpty else { return nil }
         let stored = externalStorage(for: path)
         let res = try? store.findOrCreate(hash: hash, title: title, pageCount: pageCount, path: stored.path, isRelative: stored.isRelative)
-        refresh()
+        reloadDocumentList()
         return res?.document
     }
 
     /// 导入一个 PDF 文件：后台算 hash → `ingest`。**同一文件已在库里就是同一篇**（按 hash 去重，不重复插行）。
     /// 打开面板 / 拖拽 / MCP `import_pdf` 三处共用；返回 `(文档, 是否新建)`。大文件算 hash 要几秒，调用方等着。
     func importPDF(at url: URL) async -> (document: LibDocument, isNew: Bool)? {
-        let hash = await Task.detached(priority: .userInitiated) {
-            (try? FileHasher.sha256Cached(of: url)) ?? ""
+        // 算 hash 与数页数（要解析整份 PDF）都在后台做
+        let (hash, pageCount) = await Task.detached(priority: .userInitiated) {
+            ((try? FileHasher.sha256Cached(of: url)) ?? "", PDFDocument(url: url)?.pageCount ?? 0)
         }.value
         guard !hash.isEmpty else { return nil }
         let existed = ((try? store?.variant(hash: hash)) ?? nil) != nil
-        let pageCount = PDFDocument(url: url)?.pageCount ?? 0
         guard let doc = ingest(path: url.path, hash: hash,
                                title: url.deletingPathExtension().lastPathComponent, pageCount: pageCount) else { return nil }
         // 服务器工作区加书一律拷进工作区（同离线副本 §7 的规则）：外部路径是本机事实，PDF 得在工作区里才传得上服务器
@@ -474,7 +475,7 @@ final class WorkspaceManager: ObservableObject {
     /// 先归档、成功了才删）——这里只是那条路的最后一步。别从别处直接调它，
     /// 调了就等于把「那一下手滑还有救」这件事在那条路上取消掉。
     func delete(documentId: String) { try? store?.deleteDocument(id: documentId); forgetOpen(documentId); refresh() }
-    func rename(documentId: String, title: String) { try? store?.rename(documentId: documentId, title: title); refresh() }
+    func rename(documentId: String, title: String) { try? store?.rename(documentId: documentId, title: title); reloadDocumentList() }
     func document(id: String) -> LibDocument? { documents.first { $0.id == id } }
 
     // MARK: - 分组（v11：工作区内一级分组）
@@ -491,7 +492,7 @@ final class WorkspaceManager: ObservableObject {
     func setGroup(ids: some Collection<String>, group: String) {
         let g = group.trimmingCharacters(in: .whitespacesAndNewlines)
         for id in ids { try? store?.setGroup(documentId: id, group: g) }
-        refresh()
+        reloadDocumentList()
     }
     // MARK: - 手动排序（侧栏拖拽，2026-09-03）
 
@@ -500,7 +501,7 @@ final class WorkspaceManager: ObservableObject {
     /// 顺带把没排过（0）的也钉住，免得它以后再被 `last_opened_at` 那半条排序规则甩到别处。
     func reorderDocuments(_ orderedIds: [String]) {
         for (i, id) in orderedIds.enumerated() { try? store?.setSortOrder(documentId: id, order: i + 1) }
-        refresh()
+        reloadDocumentList()
     }
 
     /// 整组改名；空串 = 解散该组（文档回未分组）。
@@ -508,7 +509,7 @@ final class WorkspaceManager: ObservableObject {
         let t = to.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !from.isEmpty, t != from else { return }
         try? store?.renameGroup(from: from, to: t)
-        refresh()
+        reloadDocumentList()
     }
 
     /// location 的实际绝对路径：工作区内副本 / 与工作区同盘的外部文件都存相对路径（随文件夹或整块
@@ -728,7 +729,7 @@ final class WorkspaceManager: ObservableObject {
             try FileManager.default.copyItem(at: URL(fileURLWithPath: target.path),
                                              to: folder.appendingPathComponent(rel))
             try store.addLocation(variantId: v.id, path: rel, inWorkspace: true)
-            refresh()
+            reloadDocumentList()
         } catch { lastError = "\(error)" }
     }
 
@@ -740,7 +741,7 @@ final class WorkspaceManager: ObservableObject {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(loc.path))
         }
         try? store.removeLocation(id: loc.id)
-        refresh()
+        reloadDocumentList()
     }
 
     /// 从工作区移出：删掉工作区内副本文件与对应 location（保留外部路径）。
@@ -750,7 +751,7 @@ final class WorkspaceManager: ObservableObject {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(l.path))
             try? store.removeLocation(id: l.id)
         }
-        refresh()
+        reloadDocumentList()
     }
 
     // MARK: - 重定位 / 合并
@@ -764,7 +765,7 @@ final class WorkspaceManager: ObservableObject {
         } else {
             _ = try? store.addVariant(documentId: documentId, hash: hash, pageCount: pageCount, path: stored.path, isRelative: stored.isRelative)
         }
-        refresh()
+        reloadDocumentList()
     }
 
     /// 「关联为同一文档」：把 source 并入 target（多 hash 合并）。
@@ -812,7 +813,7 @@ final class WorkspaceManager: ObservableObject {
             }
             if pageCount > 0 { try? store.setPageCount(documentId: documentId, pageCount: pageCount) }
         }
-        refresh()
+        reloadDocumentList()
     }
 
     // MARK: - 访达 / inspector 数据

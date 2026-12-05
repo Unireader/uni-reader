@@ -88,6 +88,7 @@ final class SelfTest {
             Case(key: "thumbs", title: "缩略图（用现成页高；只改高度不重报行高）", body: caseThumbs),
             Case(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", body: caseExercise),
             Case(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", body: caseSearch),
+            Case(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录）", body: caseImport),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
         ]
     }
@@ -663,6 +664,33 @@ final class SelfTest {
         let r = await index.keyword("lazy dog 1233", filter: .init(kinds: ["pdf"]), limit: 5)
         check(r.hits.contains { $0.owner == x.docId && $0.page == 12 },
               "搜「lazy dog 1233」命中第 13 页（前几条：\(r.hits.prefix(3).map { "\($0.page.map { $0 + 1 } ?? 0)" }.joined(separator: ", ")) 页）")
+    }
+
+    private func caseImport(_ x: Ctx) async throws {
+        let dir = out.appendingPathComponent("data/import", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let n = 12
+        let urls = try (0..<n).map { i -> URL in
+            let u = dir.appendingPathComponent("selftest-import-\(i + 1).pdf")
+            try Fixtures.makeTextPDF(at: u, pages: 3 + i)   // 页数各不相同 → 内容不同、hash 不同
+            return u
+        }
+        let before = x.ws.documents.count
+        _ = Probe.take()
+        let t0 = Date()
+        var pagesOK = true
+        for (i, u) in urls.enumerated() {
+            guard let r = await x.ws.importPDF(at: u) else { pagesOK = false; continue }
+            if !r.isNew || r.document.pageCount != 3 + i { pagesOK = false }
+        }
+        let ms = Self.ms(since: t0)
+        await sleep(0.3)
+        let c = Probe.take()
+        check(x.ws.documents.count == before + n && pagesOK, "导入 \(n) 本：书库 \(before) → \(x.ws.documents.count) 本，都是新书、页数对（\(ms)）")
+        check((c["ws.refreshNotes"] ?? 0) == 0, "导入时重扫笔记目录 \(c["ws.refreshNotes"] ?? 0) 次（应为 0）")
+        metric("侧栏整棵重建 \(c["sidebar.reload"] ?? 0) 次")
+        let again = await x.ws.importPDF(at: urls[0])
+        check(again?.isNew == false && x.ws.documents.count == before + n, "同一份文件再导一次：认出是同一本，不重复加")
     }
 
     private func caseSmoke(_ x: Ctx) async throws {

@@ -20,6 +20,7 @@
 1. **侧栏靠工作区的 `objectWillChange` 整棵重建**（`SidebarViewController.queueReload`）：工作区任何一个 `@Published`
    变了都整棵重建，分不出是哪一段变了；已经陆续在打补丁——同一拍并成一次、不在最前面的标签只攒着、日程行 / 下载进度 /
    「已做」数各自就地改（2026-12-05 加的 `refreshExerciseDoneRows` 也是其中一个，为它把 `SidebarNode.kind` 改成了可写）。
+   一次导入 12 本时侧栏也整棵重建 12 次（自测 `import`）。
    → 按段订阅（书库 / 笔记 / 画板 / 网页 / 习题各自的发布者），每段只重建自己、按节点身份比对增删；做完后那几处就地改的特例都能删。
 2. **工作区的变化通知两套并存**：有的状态是 `@Published`（经 `objectWillChange` 广播给所有订阅者），有的是 `didSet` 发
    `NotificationCenter` 通知（`.exerciseDoneDidChange`、`.scheduleDidChange`、`.exercisesDidChange`），还有 `exerciseDone`

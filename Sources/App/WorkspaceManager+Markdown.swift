@@ -136,6 +136,7 @@ extension WorkspaceManager {
     /// 内建源顺手与 `md_doc` 对账（文件多了就补行、没了就删行）——那张表是**缓存**，以文件为准。
     /// 引用源不落库。
     func refreshNotes() {
+        Probe.hit("ws.refreshNotes")   // 重扫一遍笔记目录（贵：遍历所有笔记源 + 与库对账）
         guard folder != nil else {
             noteTrees = []
             markdownDocs = []
