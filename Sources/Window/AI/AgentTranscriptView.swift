@@ -48,8 +48,8 @@ final class AgentTranscriptView: NSScrollView {
     private let stack = FlippedStackView()
     /// 回答中排在最后的转圈。
     let spinner = NSProgressIndicator()
-    private let makeView: (AgentItem) -> NSView
-    private let updateView: (NSView, AgentItem.Kind, AgentItem.Kind) -> Bool
+    private let makeView: @MainActor (AgentItem) -> NSView
+    private let updateView: @MainActor (NSView, AgentItem.Kind, AgentItem.Kind) -> Bool
 
     /// 上次交过来的全部条目（不论建没建视图）。
     private(set) var items: [AgentItem] = []
@@ -77,8 +77,8 @@ final class AgentTranscriptView: NSScrollView {
     private var purgeWork: DispatchWorkItem?
     private var bag = Set<AnyCancellable>()
 
-    init(makeView: @escaping (AgentItem) -> NSView = AgentItemViews.make,
-         updateView: @escaping (NSView, AgentItem.Kind, AgentItem.Kind) -> Bool = AgentItemViews.update) {
+    init(makeView: @escaping @MainActor (AgentItem) -> NSView = AgentItemViews.make,
+         updateView: @escaping @MainActor (NSView, AgentItem.Kind, AgentItem.Kind) -> Bool = AgentItemViews.update) {
         self.makeView = makeView
         self.updateView = updateView
         super.init(frame: .zero)
