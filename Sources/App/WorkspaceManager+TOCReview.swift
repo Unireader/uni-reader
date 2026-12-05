@@ -25,37 +25,37 @@ extension WorkspaceManager {
     }
 
     /// 新建或修改一项。
-    func saveCustomTOCItem(documentId: String, _ item: CustomTOCItem) {
-        guard let store, let n = item.toNote(documentId: documentId) else { return }
-        try? store.upsertNote(n)
+    func saveCustomTOCItem(documentId: String, _ item: CustomTOCItem) throws {
+        let store = try openStore()
+        guard let n = item.toNote(documentId: documentId) else { return }
+        try store.upsertNote(n)
         postCustomTOCChanged(documentId)
     }
 
-    /// 删掉几项（先进回收站）。成功返回 true。
-    @discardableResult
-    func deleteCustomTOCItems(documentId: String, ids: [UUID]) -> Bool {
-        guard let store, !ids.isEmpty else { return false }
+    /// 删掉几项（先进回收站，归档没做成什么都不删）。
+    func deleteCustomTOCItems(documentId: String, ids: [UUID]) throws {
+        let store = try openStore()
+        guard !ids.isEmpty else { return }
         let title = ids.count == 1
             ? (customTOC(documentId: documentId).first { $0.id == ids[0] }.map { "“\($0.title)”" } ?? L("Contents"))
             : String(format: L("%d contents entries"), ids.count)
         guard Trash.archiveNotes(store: store, documentId: documentId, documentTitle: document(id: documentId)?.title ?? "",
-                                 ids: ids, title: title) != nil else { return false }
-        try? store.replaceNotes(deleteIds: ids.map(\.uuidString), upserts: [])
+                                 ids: ids, title: title) != nil else { throw WorkspaceError.archiveFailed(title: title) }
+        try store.replaceNotes(deleteIds: ids.map(\.uuidString), upserts: [])
         postCustomTOCChanged(documentId)
-        return true
     }
 
     /// 整份替换（Agent 的 `set_toc`、「从 PDF 目录复制」、「清空」都走这里）：旧的先整份进回收站，
     /// 再在一个事务里删旧写新。`items` 为空 = 清空。归档失败就什么都不改，抛错。
     func replaceCustomTOC(documentId: String, items: [CustomTOCItem]) throws {
-        guard let store else { throw NSError(domain: "UniReader", code: 1, userInfo: [NSLocalizedDescriptionKey: "the workspace is not open"]) }
+        let store = try openStore()
         let old = customTOC(documentId: documentId)
         if !old.isEmpty {
             let docTitle = document(id: documentId)?.title ?? ""
+            let title = String(format: L("Contents of “%@”"), docTitle)
             guard Trash.archiveNotes(store: store, documentId: documentId, documentTitle: docTitle, ids: old.map(\.id),
-                                     title: String(format: L("Contents of “%@”"), docTitle)) != nil else {
-                throw NSError(domain: "UniReader", code: 2,
-                              userInfo: [NSLocalizedDescriptionKey: "could not move the old contents to Recently Deleted, so nothing was changed"])
+                                     title: title) != nil else {
+                throw WorkspaceError.archiveFailed(title: title)
             }
         }
         try store.replaceNotes(deleteIds: old.map(\.id.uuidString), upserts: items.compactMap { $0.toNote(documentId: documentId) })
@@ -90,29 +90,37 @@ extension WorkspaceManager {
     }
 
     /// 新建或修改（几条一起，一次通知）。
-    func saveReviewMarks(_ marks: [ReviewMark]) {
-        guard let store, !marks.isEmpty else { return }
-        try? store.replaceNotes(deleteIds: [], upserts: marks.compactMap { $0.toNote(documentId: $0.documentId) })
+    func saveReviewMarks(_ marks: [ReviewMark]) throws {
+        let store = try openStore()
+        guard !marks.isEmpty else { return }
+        try store.replaceNotes(deleteIds: [], upserts: marks.compactMap { $0.toNote(documentId: $0.documentId) })
         postReviewsChanged(Array(Set(marks.map(\.documentId))))
     }
 
-    /// 删掉几条（按文档分批进回收站，再删库）。全部归档成功才删；返回删掉的条数。
+    /// 删掉几条（按文档分批：每本书的先进回收站、成功了才删）。有一批没做成也把别的做完，最后抛出没做成的原因；返回删掉的条数。
     @discardableResult
-    func deleteReviewMarks(_ marks: [ReviewMark]) -> Int {
-        guard let store, !marks.isEmpty else { return 0 }
+    func deleteReviewMarks(_ marks: [ReviewMark]) throws -> Int {
+        let store = try openStore()
+        guard !marks.isEmpty else { return 0 }
         var deleted = 0
         var docs: [String] = []
+        var failure: Error?
         for (docId, group) in Dictionary(grouping: marks, by: \.documentId) {
             let head = group[0].remark.isEmpty ? group[0].tag : group[0].remark
             let title = group.count == 1 ? "“\(String(head.prefix(24)))”"
                 : String(format: L("%d review points"), group.count)
-            guard Trash.archiveNotes(store: store, documentId: docId, documentTitle: document(id: docId)?.title ?? "",
-                                     ids: group.map(\.id), title: title) != nil else { continue }
-            try? store.replaceNotes(deleteIds: group.map(\.id.uuidString), upserts: [])
-            deleted += group.count
-            docs.append(docId)
+            do {
+                guard Trash.archiveNotes(store: store, documentId: docId, documentTitle: document(id: docId)?.title ?? "",
+                                         ids: group.map(\.id), title: title) != nil else { throw WorkspaceError.archiveFailed(title: title) }
+                try store.replaceNotes(deleteIds: group.map(\.id.uuidString), upserts: [])
+                deleted += group.count
+                docs.append(docId)
+            } catch {
+                failure = failure ?? error
+            }
         }
         if !docs.isEmpty { postReviewsChanged(docs) }
+        if let failure { throw failure }
         return deleted
     }
 

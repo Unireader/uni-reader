@@ -107,17 +107,25 @@ final class SearchIndexWindowController: NSWindowController, NSWindowDelegate, N
 
     func reload() {
         let key = AppDelegate.shared?.frontmostReader?.workspace
-        guard let ws = key ?? WorkspaceRegistry.shared.openManagers.first,
-              let id = SearchSources.indexID(ws), let index = try? SearchIndex.shared(workspaceID: id) else {
+        func show(_ message: String) {
             index = nil; groups = []; outline.reloadData()
-            summary.stringValue = L("No workspace is open")
+            summary.stringValue = message
+        }
+        guard let ws = key ?? WorkspaceRegistry.shared.openManagers.first, let id = SearchSources.indexID(ws) else {
+            show(L("No workspace is open"))
             return
         }
-        self.index = index
+        let opened: SearchIndex
+        do { opened = try SearchIndex.shared(workspaceID: id) } catch {
+            // 打不开索引（库文件坏了 / 没权限）：照实说，别说成「没有开着的工作区」
+            show(String(format: L("Couldn’t open the search index: %@"), error.localizedDescription))
+            return
+        }
+        self.index = opened
         window?.title = String(format: L("Search Index — %@"), ws.name)
         Task { @MainActor in
-            let sources = await index.sourceSummaries()
-            let model = await index.vectorModel
+            let sources = await opened.sourceSummaries()
+            let model = await opened.vectorModel
             var gs: [Node] = []
             for k in Self.kinds {
                 let mine = sources.filter { $0.key.hasPrefix(k.prefix) }

@@ -50,7 +50,6 @@ final class WorkspaceManager: ObservableObject {
     @Published var exerciseRevision = 0 {
         didSet { NotificationCenter.default.post(name: .exercisesDidChange, object: self) }
     }
-    @Published var lastError: String?
     /// 笔记源的外部改动监听与它的记账（`WorkspaceManager+Markdown` 的「盯外部改动」一节用；
     /// 扩展里放不了存储属性，故放这里）。🔴 同 `noteTrees`：只许那一节和 `refreshNotes()` 写。
     var noteWatcher: NoteFileWatcher?

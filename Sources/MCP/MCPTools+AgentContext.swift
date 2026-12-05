@@ -136,15 +136,19 @@ extension MCPFacade {
         let ws = try manager(workspacePath: workspacePath)
         if let id, !id.isEmpty {
             let c = try resolveAgentContext(id, in: ws)
-            guard let saved = ws.updateAgentContext(id: c.id, title: title, summary: summary) else {
-                throw MCPToolError(ws.lastError ?? "could not save the agent context")
+            let saved: LibAgentContext?
+            do { saved = try ws.updateAgentContext(id: c.id, title: title, summary: summary) } catch {
+                throw MCPToolError("could not save the agent context: \(error.localizedDescription)")
             }
+            guard let saved else { throw MCPToolError("agent context \(c.id.prefix(8)) is gone; nothing was saved") }
             return ["id": saved.id, "title": saved.title, "created": false]
         }
-        guard let saved = ws.addAgentContext(title: title, summary: summary, agent: agent, sessionId: "") else {
-            throw MCPToolError(ws.lastError ?? "could not save the agent context")
+        do {
+            let saved = try ws.addAgentContext(title: title, summary: summary, agent: agent, sessionId: "")
+            return ["id": saved.id, "title": saved.title, "created": true]
+        } catch {
+            throw MCPToolError("could not save the agent context: \(error.localizedDescription)")
         }
-        return ["id": saved.id, "title": saved.title, "created": true]
     }
 
     /// 完整 id，或至少 8 个字符的前缀（唯一才算）。

@@ -162,11 +162,11 @@ final class InspectorViewController: NSViewController {
         }
         toc.onShiftCustom = { [weak self] id, d in
             guard let self else { return }
-            TOCReviewActions.shiftTOCEntry(self.session, self.workspace, id: id, delta: d)
+            TOCReviewActions.shiftTOCEntry(self.session, self.workspace, id: id, delta: d, window: self.view.window)
         }
         toc.onDeleteCustom = { [weak self] id in
             guard let self else { return }
-            TOCReviewActions.deleteTOCEntry(self.session, self.workspace, id: id)
+            TOCReviewActions.deleteTOCEntry(self.session, self.workspace, id: id, window: self.view.window)
         }
         thumbs.onSelect = { [weak self] p in self?.session.jump(page: p, frac: 0, kind: .list) }
 
@@ -547,7 +547,7 @@ final class InspectorViewController: NSViewController {
         if !overdue.isEmpty {
             rows.append(spacer(4))
             let moveAll = ClosureButton { [weak self] in
-                self?.workspace.moveScheduleItems(ids: overdue.map(\.id), to: today)
+                self?.report { try self?.workspace.moveScheduleItems(ids: overdue.map(\.id), to: today) }
             }
             moveAll.title = L("Move All to Today")
             moveAll.bezelStyle = .push
@@ -561,7 +561,7 @@ final class InspectorViewController: NSViewController {
 
     /// 一件事：勾选框（打勾 = 做完）+ 标题 + 小字（哪天 · 几点 · 计划）；点它 = 到日程里看这一件。
     private func todayCard(_ m: LibScheduleItem, planTitle: String?, today: String) -> NSView {
-        let check = ClosureButton { [weak self] in self?.workspace.setScheduleDone(ids: [m.id], done: !m.isDone) }
+        let check = ClosureButton { [weak self] in self?.report { try self?.workspace.setScheduleDone(ids: [m.id], done: !m.isDone) } }
         check.setButtonType(.switch)
         check.title = ""
         check.state = m.isDone ? .on : .off
@@ -585,16 +585,16 @@ final class InspectorViewController: NSViewController {
             guard let self else { return nil }
             let menu = NSMenu()
             menu.addItem(ClosureMenuItem(m.isDone ? L("Mark as Not Done") : L("Mark as Done")) { [weak self] in
-                self?.workspace.setScheduleDone(ids: [m.id], done: !m.isDone)
+                self?.report { try self?.workspace.setScheduleDone(ids: [m.id], done: !m.isDone) }
             })
             if let tomorrow = ScheduleDay.adding(1, to: today) {
                 menu.addItem(ClosureMenuItem(L("Move to Tomorrow")) { [weak self] in
-                    self?.workspace.moveScheduleItems(ids: [m.id], to: tomorrow)
+                    self?.report { try self?.workspace.moveScheduleItems(ids: [m.id], to: tomorrow) }
                 })
             }
             if m.day != today {
                 menu.addItem(ClosureMenuItem(L("Move to Today")) { [weak self] in
-                    self?.workspace.moveScheduleItems(ids: [m.id], to: today)
+                    self?.report { try self?.workspace.moveScheduleItems(ids: [m.id], to: today) }
                 })
             }
             menu.addItem(.separator())
@@ -609,9 +609,17 @@ final class InspectorViewController: NSViewController {
     @objc private func addTodayItem(_ sender: NSTextField) {
         let t = sender.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        if workspace.addScheduleItems([.init(title: t, day: ScheduleDay.today())], planId: "", agent: "") != nil {
+        do {
+            try workspace.addScheduleItems([.init(title: t, day: ScheduleDay.today())], planId: "", agent: "")
             sender.stringValue = ""
+        } catch {
+            Alerts.report(error, in: view.window)
         }
+    }
+
+    /// 写库没做成：在这扇窗口上说原因（清理方案 P0-7）。
+    private func report(_ body: () throws -> Void) {
+        do { try body() } catch { Alerts.report(error, in: view.window) }
     }
 
     // MARK: 关联页（`KNOWLEDGE-LINKS-PLAN.md §5`）
@@ -1323,7 +1331,7 @@ final class InspectorViewController: NSViewController {
                                  buttons: [iconButton("checkmark.circle.fill", String(format: L("Reviewed — move to period %d"), m.period + step),
                                                       tint: .controlAccentColor) { [weak self] in
                                                guard let self else { return }
-                                               TOCReviewActions.advanceReview(m, self.workspace)
+                                               TOCReviewActions.advanceReview(m, self.workspace, window: self.view.window)
                                            },
                                            iconButton("pencil.circle.fill", L("Edit this review point"), tint: .labelColor) { [weak self] in
                                                guard let self else { return }
@@ -1331,7 +1339,7 @@ final class InspectorViewController: NSViewController {
                                            },
                                            iconButton("xmark.circle.fill", L("Delete this review point")) { [weak self] in
                                                guard let self else { return }
-                                               TOCReviewActions.deleteReview(m, self.workspace)
+                                               TOCReviewActions.deleteReview(m, self.workspace, window: self.view.window)
                                            }])
         card.onTap = { [weak self] in self?.openReview(m) }
         return card

@@ -107,8 +107,13 @@ final class BackupService {
         let all = Self.items(in: workspace).filter { !$0.isRestorePoint }
         let plan = BackupRetention.plan(all.map(\.date), now: now)
         for i in plan.drop {
-            try? FileManager.default.removeItem(at: all[i].url)
-            wsLog("[BACKUP] 稀释掉 \(all[i].url.lastPathComponent)")
+            do {
+                try FileManager.default.removeItem(at: all[i].url)
+                wsLog("[BACKUP] 稀释掉 \(all[i].url.lastPathComponent)")
+            } catch {
+                // 后台整理，没有可以报的窗口：记下来（多留一份备份不丢数据，下次再删）
+                wsLog("[BACKUP] ⚠️ 稀释 \(all[i].url.lastPathComponent) 没删掉：\(error)")
+            }
         }
     }
 

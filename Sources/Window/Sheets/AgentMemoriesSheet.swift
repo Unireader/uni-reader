@@ -182,16 +182,20 @@ final class AgentMemoriesSheetController: StackPanelController, NSTableViewDataS
         selfWriting = true
         defer { selfWriting = false }
         if addingNew {
-            guard workspace.addAgentMemory(content: contentView.string, agent: "") != nil else {
-                report(workspace.lastError ?? L("Could not save the memory."))
+            do { try workspace.addAgentMemory(content: contentView.string, agent: "") } catch {
+                Alerts.report(error, in: view.window)
                 return false
             }
             addingNew = false
             return true
         }
         guard let id = editingId else { return true }
-        guard let saved = workspace.updateAgentMemory(id: id, content: contentView.string) else {
-            report(workspace.lastError ?? L("Could not save the memory."))
+        let saved: LibAgentMemory
+        do {
+            guard let s = try workspace.updateAgentMemory(id: id, content: contentView.string) else { return true }   // 已被删掉：没什么可存
+            saved = s
+        } catch {
+            Alerts.report(error, in: view.window)
             return false
         }
         if let i = memories.firstIndex(where: { $0.id == id }) {
@@ -213,9 +217,8 @@ final class AgentMemoriesSheetController: StackPanelController, NSTableViewDataS
         let go: (NSApplication.ModalResponse) -> Void = { [weak self] r in
             guard let self, r == .alertFirstButtonReturn else { return }
             self.selfWriting = true
-            let ok = self.workspace.trashAgentMemories(ids: sel.map(\.id))
+            do { try self.workspace.trashAgentMemories(ids: sel.map(\.id)) } catch { Alerts.report(error, in: self.view.window) }
             self.selfWriting = false
-            if !ok { self.report(self.workspace.lastError ?? L("Could not delete the memory.")) }
             self.editingId = nil
             self.reload()
         }
@@ -225,13 +228,6 @@ final class AgentMemoriesSheetController: StackPanelController, NSTableViewDataS
     @objc private func close() {
         guard commitEdits() else { return }
         dismiss(nil)
-    }
-
-    private func report(_ message: String) {
-        let a = NSAlert()
-        a.messageText = message
-        a.addButton(withTitle: L("OK"))
-        if let win = view.window { a.beginSheetModal(for: win) } else { a.runModal() }
     }
 
     // MARK: 表格

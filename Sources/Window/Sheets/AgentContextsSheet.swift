@@ -176,10 +176,13 @@ final class AgentContextsSheetController: StackPanelController, NSTableViewDataS
         let title = titleField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { NSSound.beep(); return false }
         selfWriting = true
-        let saved = workspace.updateAgentContext(id: id, title: title, summary: summaryView.string)
-        selfWriting = false
-        guard let saved else {
-            report(workspace.lastError ?? L("Could not save the context."))
+        defer { selfWriting = false }
+        let saved: LibAgentContext
+        do {
+            guard let s = try workspace.updateAgentContext(id: id, title: title, summary: summaryView.string) else { return true }   // 已被删掉
+            saved = s
+        } catch {
+            Alerts.report(error, in: view.window)
             return false
         }
         if let i = contexts.firstIndex(where: { $0.id == id }) {
@@ -208,11 +211,8 @@ final class AgentContextsSheetController: StackPanelController, NSTableViewDataS
         let go: (NSApplication.ModalResponse) -> Void = { [weak self] r in
             guard let self, r == .alertFirstButtonReturn else { return }
             self.selfWriting = true
-            let ok = self.workspace.trashAgentContexts(ids: sel.map(\.id))
+            do { try self.workspace.trashAgentContexts(ids: sel.map(\.id)) } catch { Alerts.report(error, in: self.view.window) }
             self.selfWriting = false
-            if !ok {
-                self.report(self.workspace.lastError ?? L("Could not delete the context."))
-            }
             self.editingId = nil
             self.reload()
         }
@@ -222,13 +222,6 @@ final class AgentContextsSheetController: StackPanelController, NSTableViewDataS
     @objc private func close() {
         guard commitEdits() else { return }
         dismiss(nil)
-    }
-
-    private func report(_ message: String) {
-        let a = NSAlert()
-        a.messageText = message
-        a.addButton(withTitle: L("OK"))
-        if let win = view.window { a.beginSheetModal(for: win) } else { a.runModal() }
     }
 
     // MARK: 表格

@@ -20,7 +20,7 @@ enum TOCReviewActions {
         let level = CustomTOCItem.defaultLevel(page: page, frac: frac, in: s.customTOC)
         TOCReviewSheets.tocEntry(in: window, isNew: true, hint: hint(s, page: page), name: "", level: level) { name, lv in
             let seq = (s.customTOC.map(\.seq).max() ?? -1) + 1
-            ws.saveCustomTOCItem(documentId: docId, CustomTOCItem(page: page, frac: frac, level: lv, title: name, seq: seq))
+            report(in: window) { try ws.saveCustomTOCItem(documentId: docId, CustomTOCItem(page: page, frac: frac, level: lv, title: name, seq: seq)) }
             s.tocShowsPDF = false
         }
     }
@@ -31,23 +31,23 @@ enum TOCReviewActions {
             it.title = name
             it.level = lv
             it.updatedAt = .now
-            ws.saveCustomTOCItem(documentId: docId, it)
+            report(in: window) { try ws.saveCustomTOCItem(documentId: docId, it) }
         }
     }
 
     /// 升一级（delta = -1）/ 降一级（+1）。
-    static func shiftTOCEntry(_ s: DocSession, _ ws: WorkspaceManager, id: UUID, delta: Int) {
+    static func shiftTOCEntry(_ s: DocSession, _ ws: WorkspaceManager, id: UUID, delta: Int, window: NSWindow?) {
         guard let docId = s.documentId, var it = s.customTOC.first(where: { $0.id == id }) else { return }
         let lv = min(max(0, it.level + delta), CustomTOCItem.maxLevel)
         guard lv != it.level else { return }
         it.level = lv
         it.updatedAt = .now
-        ws.saveCustomTOCItem(documentId: docId, it)
+        report(in: window) { try ws.saveCustomTOCItem(documentId: docId, it) }
     }
 
-    static func deleteTOCEntry(_ s: DocSession, _ ws: WorkspaceManager, id: UUID) {
+    static func deleteTOCEntry(_ s: DocSession, _ ws: WorkspaceManager, id: UUID, window: NSWindow?) {
         guard let docId = s.documentId else { return }
-        if !ws.deleteCustomTOCItems(documentId: docId, ids: [id]) { NSSound.beep() }
+        report(in: window) { try ws.deleteCustomTOCItems(documentId: docId, ids: [id]) }
     }
 
     /// 把 PDF 自带目录复制成自建目录（已有自建目录时先确认：旧的进回收站）。
@@ -57,7 +57,7 @@ enum TOCReviewActions {
         guard !items.isEmpty else { return }
         let go = {
             do { try ws.replaceCustomTOC(documentId: docId, items: items); s.tocShowsPDF = false }
-            catch { NSSound.beep() }
+            catch { Alerts.report(error, in: window) }
         }
         guard !s.customTOC.isEmpty else { go(); return }
         confirm(window, L("Replace the custom contents?"),
@@ -70,7 +70,7 @@ enum TOCReviewActions {
         confirm(window, L("Clear the custom contents?"),
                 L("All custom contents entries of this document will be moved to Recently Deleted. The PDF's own contents are not affected."),
                 button: L("Clear")) {
-            do { try ws.replaceCustomTOC(documentId: docId, items: []) } catch { NSSound.beep() }
+            report(in: window) { try ws.replaceCustomTOC(documentId: docId, items: []) }
         }
     }
 
@@ -82,7 +82,7 @@ enum TOCReviewActions {
                                tag: ReviewMark.lastTag, period: ReviewMark.lastPeriod, remark: "") { tag, period, remark in
             ReviewMark.lastTag = tag
             ReviewMark.lastPeriod = period
-            ws.saveReviewMarks([ReviewMark(documentId: docId, page: page, frac: frac, tag: tag, remark: remark, period: period)])
+            report(in: window) { try ws.saveReviewMarks([ReviewMark(documentId: docId, page: page, frac: frac, tag: tag, remark: remark, period: period)]) }
         }
     }
 
@@ -96,19 +96,24 @@ enum TOCReviewActions {
             x.period = period
             x.remark = remark
             x.updatedAt = .now
-            ws.saveReviewMarks([x])
+            report(in: window) { try ws.saveReviewMarks([x]) }
         }
     }
 
     /// 看完：期号后推 k 期（k = `ReviewMark.advanceStep`）。
-    static func advanceReview(_ m: ReviewMark, _ ws: WorkspaceManager) {
+    static func advanceReview(_ m: ReviewMark, _ ws: WorkspaceManager, window: NSWindow?) {
         var x = m
         x.advance(by: ReviewMark.advanceStep)
-        ws.saveReviewMarks([x])
+        report(in: window) { try ws.saveReviewMarks([x]) }
     }
 
-    static func deleteReview(_ m: ReviewMark, _ ws: WorkspaceManager) {
-        if ws.deleteReviewMarks([m]) == 0 { NSSound.beep() }
+    static func deleteReview(_ m: ReviewMark, _ ws: WorkspaceManager, window: NSWindow?) {
+        report(in: window) { try ws.deleteReviewMarks([m]) }
+    }
+
+    /// 写库没做成：在这扇窗口上说原因（清理方案 P0-7；原来只响一声）。
+    private static func report(in window: NSWindow?, _ body: () throws -> Void) {
+        do { try body() } catch { Alerts.report(error, in: window) }
     }
 
     // MARK: 共用

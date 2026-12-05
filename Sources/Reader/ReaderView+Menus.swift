@@ -159,9 +159,9 @@ extension ReaderView {
         vc.view = stack
         pop.contentViewController = vc
         let actions = ButtonActions()
-        actions.bind(done) { [weak pop] in pop?.close(); TOCReviewActions.advanceReview(m, ws) }
+        actions.bind(done) { [weak self, weak pop] in pop?.close(); TOCReviewActions.advanceReview(m, ws, window: self?.window) }
         actions.bind(edit) { [weak self, weak pop] in pop?.close(); TOCReviewActions.editReview(m, ws, window: self?.window) }
-        actions.bind(delete) { [weak pop] in pop?.close(); TOCReviewActions.deleteReview(m, ws) }
+        actions.bind(delete) { [weak self, weak pop] in pop?.close(); TOCReviewActions.deleteReview(m, ws, window: self?.window) }
         objc_setAssociatedObject(pop, &ButtonActions.key, actions, .OBJC_ASSOCIATION_RETAIN)
         pop.show(relativeTo: pin.bounds, of: pin, preferredEdge: .maxX)
     }

@@ -585,9 +585,9 @@ final class AgentChat: ObservableObject {
             items.append(AgentItem(kind: .notice(L("The agent wrote no summary, so no context was saved."), isError: true)))
             return
         }
-        guard let saved = ws.addAgentContext(title: parsed.title, summary: parsed.summary, agent: agentName,
-                                             sessionId: session) else {
-            items.append(AgentItem(kind: .notice(L("Could not save the context."), isError: true)))
+        let saved: LibAgentContext
+        do { saved = try ws.addAgentContext(title: parsed.title, summary: parsed.summary, agent: agentName, sessionId: session) } catch {
+            items.append(AgentItem(kind: .notice(L("Could not save the context.") + " " + error.localizedDescription, isError: true)))
             return
         }
         items.append(AgentItem(kind: .notice(String(format: L("Saved as the context “%@”. In a new chat with any agent, attach it from the Contexts menu to carry on."), saved.title), isError: false)))
@@ -599,7 +599,12 @@ final class AgentChat: ObservableObject {
         let reply = items[(from + 1)...].compactMap { item -> String? in
             if case .agent(let s) = item.kind { return s } else { return nil }
         }.joined(separator: "\n\n")
-        ws.recordAgentTurn(conversationId: session, agent: agentName, sessionId: session, userText: text, replyText: reply)
+        do {
+            try ws.recordAgentTurn(conversationId: session, agent: agentName, sessionId: session, userText: text, replyText: reply)
+        } catch {
+            // 这一轮没记进对话记录：在对话里说一句（不弹框打断），Agent 下次查对话记录时会少这一轮
+            items.append(AgentItem(kind: .notice(L("This exchange wasn’t saved to the chat history.") + " " + error.localizedDescription, isError: true)))
+        }
     }
 
     /// 把一份已存上下文挂到输入框上，随下一句话带过去（同一份已经挂着就不重复挂）。

@@ -1735,3 +1735,5 @@
 "Quit Anyway" = "Quit Anyway";
 "The links in these notes still point to the old name:" = "The links in these notes still point to the old name:";
 "It is open in several editors with different unsaved changes." = "It is open in several editors with different unsaved changes.";
+"This exchange wasn’t saved to the chat history." = "This exchange wasn’t saved to the chat history.";
+"Couldn’t open the search index: %@" = "Couldn’t open the search index: %@";

@@ -39,28 +39,29 @@ extension WorkspaceManager {
 
     // MARK: 写
 
-    /// 建一份计划。返回存下的那份（写不进去 = nil，原因在 `lastError`）。
+    /// 建一份计划。返回存下的那份。
     @discardableResult
-    func addSchedulePlan(title: String, goal: String, agent: String) -> LibSchedulePlan? {
-        guard let store else { return nil }
+    func addSchedulePlan(title: String, goal: String, agent: String) throws -> LibSchedulePlan {
+        let store = try openStore()
         let t = Self.clean(title, max: ScheduleText.titleMax)
-        guard !t.isEmpty else { lastError = L("A plan needs a name."); return nil }
+        guard !t.isEmpty else { throw WorkspaceError.invalid(L("A plan needs a name.")) }
         let now = Date()
         let p = LibSchedulePlan(id: UUID().uuidString, title: t, goal: Self.clean(goal, max: ScheduleText.detailMax),
                                 agent: agent, createdAt: now, updatedAt: now)
-        do { try store.upsertSchedulePlan(p) } catch { lastError = "\(error)"; return nil }
+        try store.upsertSchedulePlan(p)
         scheduleChanged()
         return p
     }
 
-    /// 改计划的名字 / 目标（nil = 不改）。没变就不写。
+    /// 改计划的名字 / 目标（nil = 不改）。没变就不写。返回 nil = 没有这份计划。
     @discardableResult
-    func updateSchedulePlan(id: String, title: String?, goal: String?) -> LibSchedulePlan? {
-        guard let store, var p = schedulePlan(id: id) else { return nil }
+    func updateSchedulePlan(id: String, title: String?, goal: String?) throws -> LibSchedulePlan? {
+        let store = try openStore()
+        guard var p = schedulePlan(id: id) else { return nil }
         var changed = false
         if let title {
             let t = Self.clean(title, max: ScheduleText.titleMax)
-            guard !t.isEmpty else { lastError = L("A plan needs a name."); return nil }
+            guard !t.isEmpty else { throw WorkspaceError.invalid(L("A plan needs a name.")) }
             if t != p.title { p.title = t; changed = true }
         }
         if let goal {
@@ -69,16 +70,16 @@ extension WorkspaceManager {
         }
         guard changed else { return p }
         p.updatedAt = .now
-        do { try store.upsertSchedulePlan(p) } catch { lastError = "\(error)"; return nil }
+        try store.upsertSchedulePlan(p)
         scheduleChanged()
         return p
     }
 
     /// 加几件事（一个事务）。`planId` 空 = 不属于哪份计划。同一天里新加的排在已有的后面，按给的先后。
-    /// 标题空的跳过。返回存下的那些（写不进去 = nil）。
+    /// 标题空的跳过。返回存下的那些。
     @discardableResult
-    func addScheduleItems(_ drafts: [ScheduleDraft], planId: String, agent: String) -> [LibScheduleItem]? {
-        guard let store else { return nil }
+    func addScheduleItems(_ drafts: [ScheduleDraft], planId: String, agent: String) throws -> [LibScheduleItem] {
+        let store = try openStore()
         let now = Date()
         var nextSeq: [String: Int] = [:]
         var out: [LibScheduleItem] = []
@@ -87,7 +88,7 @@ extension WorkspaceManager {
             guard !title.isEmpty else { continue }
             let day = ScheduleDay.isValid(d.day) ? d.day : ""
             let seq: Int
-            if let n = nextSeq[day] { seq = n } else { seq = (try? store.nextScheduleSeq(day: day)) ?? 1 }
+            if let n = nextSeq[day] { seq = n } else { seq = try store.nextScheduleSeq(day: day) }
             nextSeq[day] = seq + 1
             // 同一批里 `created_at` 依次加 1 毫秒：排序的最后一级按它，保住给的先后
             let at = now.addingTimeInterval(Double(i) / 1000)
@@ -97,8 +98,8 @@ extension WorkspaceManager {
                                        durationMin: max(0, min(d.durationMin, 24 * 60)), doneAt: nil, result: "",
                                        seq: seq, agent: agent, createdAt: at, updatedAt: at))
         }
-        guard !out.isEmpty else { lastError = L("Nothing to add: every item needs a title."); return nil }
-        do { try store.upsertScheduleItems(out) } catch { lastError = "\(error)"; return nil }
+        guard !out.isEmpty else { throw WorkspaceError.invalid(L("Nothing to add: every item needs a title.")) }
+        try store.upsertScheduleItems(out)
         scheduleChanged()
         return out
     }
@@ -106,8 +107,8 @@ extension WorkspaceManager {
     /// 写回改过的几件（整行，按 id）。跟库里一样的不写（免得 `updated_at` 白变、同步白传）；
     /// 挪到别的日子的排到那天最后（除非调用方自己给了 `seq`）。返回真改了的那些。
     @discardableResult
-    func updateScheduleItems(_ items: [LibScheduleItem]) -> [LibScheduleItem]? {
-        guard let store else { return nil }
+    func updateScheduleItems(_ items: [LibScheduleItem]) throws -> [LibScheduleItem] {
+        let store = try openStore()
         let now = Date()
         var out: [LibScheduleItem] = []
         var nextSeq: [String: Int] = [:]
@@ -124,7 +125,7 @@ extension WorkspaceManager {
             m.updatedAt = old.updatedAt
             guard m != old else { continue }
             if m.day != old.day, m.seq == old.seq {
-                let n = nextSeq[m.day] ?? ((try? store.nextScheduleSeq(day: m.day)) ?? 1)
+                let n = try nextSeq[m.day] ?? store.nextScheduleSeq(day: m.day)
                 m.seq = n
                 nextSeq[m.day] = n + 1
             }
@@ -132,37 +133,34 @@ extension WorkspaceManager {
             out.append(m)
         }
         guard !out.isEmpty else { return [] }
-        do { try store.upsertScheduleItems(out) } catch { lastError = "\(error)"; return nil }
+        try store.upsertScheduleItems(out)
         scheduleChanged()
         return out
     }
 
     /// 打勾 / 取消打勾。
-    @discardableResult
-    func setScheduleDone(ids: [String], done: Bool) -> Bool {
+    func setScheduleDone(ids: [String], done: Bool) throws {
         let rows = ids.compactMap(scheduleItem(id:)).filter { $0.isDone != done }
-        guard !rows.isEmpty else { return true }
+        guard !rows.isEmpty else { return }
         let now = Date()
-        return updateScheduleItems(rows.map { var m = $0; m.doneAt = done ? now : nil; return m }) != nil
+        try updateScheduleItems(rows.map { var m = $0; m.doneAt = done ? now : nil; return m })
     }
 
-    /// 挪到别的日子（空串 = 不排日期）。定的时间保留。
-    @discardableResult
-    func moveScheduleItems(ids: [String], to day: String) -> Bool {
-        guard day.isEmpty || ScheduleDay.isValid(day) else { return false }
+    /// 挪到别的日子（空串 = 不排日期；不是合法日期的不挪）。定的时间保留。
+    func moveScheduleItems(ids: [String], to day: String) throws {
+        guard day.isEmpty || ScheduleDay.isValid(day) else { return }
         let rows = ids.compactMap(scheduleItem(id:)).filter { $0.day != day }
-        guard !rows.isEmpty else { return true }
-        return updateScheduleItems(rows.map { var m = $0; m.day = day; return m }) != nil
+        guard !rows.isEmpty else { return }
+        try updateScheduleItems(rows.map { var m = $0; m.day = day; return m })
     }
 
     /// 删几份计划（连同名下的事项）和几件事项：**先归档进回收站，成功了才删**（红线⑪）。归档失败 = 一样都不删。
-    @discardableResult
-    func trashSchedule(planIds: [String], itemIds: [String]) -> Bool {
-        guard let store else { return false }
+    func trashSchedule(planIds: [String], itemIds: [String]) throws {
+        let store = try openStore()
         let plans = planIds.compactMap(schedulePlan(id:))
         let planSet = Set(plans.map(\.id))
         let items = itemIds.compactMap(scheduleItem(id:)).filter { !planSet.contains($0.planId) }
-        guard !plans.isEmpty || !items.isEmpty else { return true }
+        guard !plans.isEmpty || !items.isEmpty else { return }
         let title: String
         if plans.count == 1, items.isEmpty {
             title = plans[0].title
@@ -174,15 +172,10 @@ extension WorkspaceManager {
             title = String(format: L("%d schedule items"), items.count + plans.count)
         }
         guard Trash.archiveSchedule(store: store, planIds: plans.map(\.id), itemIds: items.map(\.id), title: title) != nil else {
-            lastError = String(format: L("Could not archive “%@”, so nothing was deleted."), title)
-            return false
+            throw WorkspaceError.archiveFailed(title: title)
         }
-        do { try store.deleteSchedule(planIds: plans.map(\.id), itemIds: items.map(\.id)) } catch {
-            lastError = "\(error)"
-            return false
-        }
+        try store.deleteSchedule(planIds: plans.map(\.id), itemIds: items.map(\.id))
         scheduleChanged()
-        return true
     }
 
     func scheduleChanged() {

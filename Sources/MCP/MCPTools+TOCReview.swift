@@ -310,7 +310,7 @@ extension MCPFacade {
             marks.append(ReviewMark(documentId: t.id, page: it.page - 1, frac: it.y, tag: it.tag,
                                     remark: it.remark, period: it.period))
         }
-        t.ws.saveReviewMarks(marks)
+        do { try t.ws.saveReviewMarks(marks) } catch { throw MCPToolError("could not save the review points: \(error.localizedDescription)") }
         return ["count": marks.count, "reviews": marks.map { reviewDTO(t.ws, $0) }]
     }
 
@@ -354,7 +354,7 @@ extension MCPFacade {
             if !order.contains(m.id) { order.append(m.id) }
         }
         let changed = order.compactMap { byId[$0] }
-        ws.saveReviewMarks(changed)
+        do { try ws.saveReviewMarks(changed) } catch { throw MCPToolError("could not save the review points: \(error.localizedDescription)") }
         return ["count": changed.count, "reviews": changed.map { reviewDTO(ws, $0) }]
     }
 
@@ -362,10 +362,8 @@ extension MCPFacade {
         let ws = try reviewWorkspace(workspacePath)
         var seen = Set<UUID>()
         let picked = try resolveReviews(ws, ids, verb: "deleted").filter { seen.insert($0.id).inserted }
-        let n = ws.deleteReviewMarks(picked)
-        guard n == picked.count else {
-            throw MCPToolError("only \(n) of \(picked.count) could be moved to Recently Deleted; the rest were not deleted")
+        do { return ["count": try ws.deleteReviewMarks(picked)] } catch {
+            throw MCPToolError("some review points could not be moved to Recently Deleted, so those were not deleted: \(error.localizedDescription)")
         }
-        return ["count": n]
     }
 }

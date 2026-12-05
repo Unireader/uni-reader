@@ -349,13 +349,13 @@ extension MCPFacade {
             pid = try resolvePlan(planId, in: ws).id
         } else if let plan {
             guard !plan.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw MCPInvalidParams("plan.title is required") }
-            guard let p = ws.addSchedulePlan(title: plan.title, goal: plan.goal, agent: agent) else {
-                throw MCPToolError(ws.lastError ?? "could not create the plan")
+            do { pid = try ws.addSchedulePlan(title: plan.title, goal: plan.goal, agent: agent).id } catch {
+                throw MCPToolError("could not create the plan: \(error.localizedDescription)")
             }
-            pid = p.id
         }
-        guard let added = ws.addScheduleItems(drafts, planId: pid, agent: agent) else {
-            throw MCPToolError(ws.lastError ?? "could not add the items")
+        let added: [LibScheduleItem]
+        do { added = try ws.addScheduleItems(drafts, planId: pid, agent: agent) } catch {
+            throw MCPToolError("could not add the items: \(error.localizedDescription)")
         }
         return ["plan_id": pid.isEmpty ? NSNull() : pid as Any, "item_ids": added.map(\.id)]
     }
@@ -395,12 +395,17 @@ extension MCPFacade {
             let p = try resolvePlan(id, in: ws)
             let title = o["title"] as? String, goal = o["goal"] as? String
             guard title != nil || goal != nil else { continue }
-            guard let saved = ws.updateSchedulePlan(id: p.id, title: title, goal: goal) else {
-                throw MCPToolError(ws.lastError ?? "could not change the plan")
+            let saved: LibSchedulePlan?
+            do { saved = try ws.updateSchedulePlan(id: p.id, title: title, goal: goal) } catch {
+                throw MCPToolError("could not change the plan: \(error.localizedDescription)")
             }
+            guard let saved else { throw MCPToolError("plan \(p.id.prefix(8)) is gone; nothing was changed") }
             if saved != p { plansUpdated += 1 }
         }
-        guard let written = ws.updateScheduleItems(changed) else { throw MCPToolError(ws.lastError ?? "could not change the items") }
+        let written: [LibScheduleItem]
+        do { written = try ws.updateScheduleItems(changed) } catch {
+            throw MCPToolError("could not change the items: \(error.localizedDescription)")
+        }
         return ["updated": written.count, "unchanged": changed.count - written.count, "plans_updated": plansUpdated]
     }
 
@@ -410,8 +415,8 @@ extension MCPFacade {
         let plans = try planIds.map { try resolvePlan($0, in: ws) }
         let planSet = Set(plans.map(\.id))
         let total = items.filter { !planSet.contains($0.planId) }.count + plans.reduce(0) { $0 + ws.scheduleItems(planId: $1.id).count }
-        guard ws.trashSchedule(planIds: plans.map(\.id), itemIds: items.map(\.id)) else {
-            throw MCPToolError(ws.lastError ?? "could not delete")
+        do { try ws.trashSchedule(planIds: plans.map(\.id), itemIds: items.map(\.id)) } catch {
+            throw MCPToolError("could not delete: \(error.localizedDescription)")
         }
         return ["items": total, "plans": plans.count]
     }

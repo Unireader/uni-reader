@@ -145,7 +145,7 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
         a.addButton(withTitle: L("Cancel"))
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] r in
             guard let self, r == .alertFirstButtonReturn else { return }
-            try? FileManager.default.removeItem(at: item.url)
+            do { try FileManager.default.removeItem(at: item.url) } catch { Alerts.report(error, in: self.view.window) }
             self.reload()
         }
         if let win = view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }

@@ -25,47 +25,46 @@ extension WorkspaceManager {
 
     func agentMemory(id: String) -> LibAgentMemory? { try? store?.agentMemory(id: id) }
 
-    /// 记一条新的。返回存下的那条（写不进去 = nil，原因在 `lastError`）。
+    /// 记一条新的。返回存下的那条。
     @discardableResult
-    func addAgentMemory(content: String, agent: String) -> LibAgentMemory? {
-        guard let store else { return nil }
+    func addAgentMemory(content: String, agent: String) throws -> LibAgentMemory {
+        let store = try openStore()
         let text = Self.cleanMemory(content)
-        guard !text.isEmpty else { lastError = L("A memory can't be empty."); return nil }
+        guard !text.isEmpty else { throw WorkspaceError.invalid(L("A memory can't be empty.")) }
         let now = Date()
         let m = LibAgentMemory(id: UUID().uuidString, content: text, agent: agent, createdAt: now, updatedAt: now)
-        do { try store.upsertAgentMemory(m) } catch { lastError = "\(error)"; return nil }
+        try store.upsertAgentMemory(m)
         agentMemoriesChanged()
         return m
     }
 
     /// 改正文（管理窗口、MCP 带 id 的 `save_memory`）。没变就不写（免得 `updated_at` 白变、同步白传）。
+    /// 返回 nil = 没有这条（已被删掉）。
     @discardableResult
-    func updateAgentMemory(id: String, content: String) -> LibAgentMemory? {
-        guard let store, var m = agentMemory(id: id) else { return nil }
+    func updateAgentMemory(id: String, content: String) throws -> LibAgentMemory? {
+        let store = try openStore()
+        guard var m = agentMemory(id: id) else { return nil }
         let text = Self.cleanMemory(content)
-        guard !text.isEmpty else { lastError = L("A memory can't be empty."); return nil }
+        guard !text.isEmpty else { throw WorkspaceError.invalid(L("A memory can't be empty.")) }
         guard text != m.content else { return m }
         m.content = text
         m.updatedAt = .now
-        do { try store.upsertAgentMemory(m) } catch { lastError = "\(error)"; return nil }
+        try store.upsertAgentMemory(m)
         agentMemoriesChanged()
         return m
     }
 
-    /// 删几条：**先归档进回收站，成功了才删**（红线⑪）。归档失败 = 一条都不删，返回 false。
-    @discardableResult
-    func trashAgentMemories(ids: [String]) -> Bool {
-        guard let store else { return false }
+    /// 删几条：**先归档进回收站，成功了才删**（红线⑪）。归档失败 = 一条都不删，抛 `.archiveFailed`。
+    func trashAgentMemories(ids: [String]) throws {
+        let store = try openStore()
         let rows = ids.compactMap(agentMemory(id:))
-        guard !rows.isEmpty else { return true }
+        guard !rows.isEmpty else { return }
         let title = rows.count == 1 ? Self.memoryTitle(rows[0].content) : String(format: L("%d Agent memories"), rows.count)
         guard Trash.archiveAgentMemories(store: store, ids: rows.map(\.id), title: title) != nil else {
-            lastError = String(format: L("Could not archive “%@”, so nothing was deleted."), title)
-            return false
+            throw WorkspaceError.archiveFailed(title: title)
         }
-        do { try store.deleteAgentMemories(ids: rows.map(\.id)) } catch { lastError = "\(error)"; return false }
+        try store.deleteAgentMemories(ids: rows.map(\.id))
         agentMemoriesChanged()
-        return true
     }
 
     func agentMemoriesChanged() {
@@ -87,15 +86,15 @@ extension WorkspaceManager {
 
     /// 记一轮（Agent 面板一轮正常答完）。两边都空就不记。
     func recordAgentTurn(conversationId: String, agent: String, sessionId: String,
-                         userText: String, replyText: String) {
-        guard let store else { return }
+                         userText: String, replyText: String) throws {
+        let store = try openStore()
         let u = userText.trimmingCharacters(in: .whitespacesAndNewlines)
         let r = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !u.isEmpty || !r.isEmpty else { return }
         let now = Date()
         let t = LibAgentTurn(id: UUID().uuidString, conversationId: conversationId, agent: agent, sessionId: sessionId,
                              userText: u, replyText: r, createdAt: now, updatedAt: now)
-        do { try store.insertAgentTurn(t) } catch { lastError = "\(error)"; return }
+        try store.insertAgentTurn(t)
         NotificationCenter.default.post(name: .agentTurnsDidChange, object: self)
     }
 

@@ -121,12 +121,12 @@ final class ScheduleTabView: NSView, NSTextFieldDelegate {
                                 selectedItem: self.selectedItem, today: self.today, firstWeekday: self.firstWeekday)
             self.reportSelection()
         }
-        list.onToggle = { [weak self] id, done in self?.workspace.setScheduleDone(ids: [id], done: done) }
+        list.onToggle = { [weak self] id, done in self?.report { try self?.workspace.setScheduleDone(ids: [id], done: done) } }
         list.onMove = { [weak self] ids, d in self?.move(ids, to: d) }
         list.onDelete = { [weak self] ids in self?.confirmDelete(itemIds: ids, planIds: []) }
         editor.onChange = { [weak self] m in
             guard let self else { return }
-            if self.workspace.updateScheduleItems([m]) == nil { self.report(self.workspace.lastError) }
+            self.report { try self.workspace.updateScheduleItems([m]) }
             if m.day != self.selectedDay, !m.day.isEmpty { self.selectedDay = m.day; self.month = ScheduleDay.month(of: m.day) }
         }
         editor.onDelete = { [weak self] id in self?.confirmDelete(itemIds: [id], planIds: []) }
@@ -304,8 +304,9 @@ final class ScheduleTabView: NSView, NSTextFieldDelegate {
     @objc private func addFromField() {
         let t = addField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        guard let added = workspace.addScheduleItems([.init(title: t, day: selectedDay)], planId: "", agent: "") else {
-            report(workspace.lastError)
+        let added: [LibScheduleItem]
+        do { added = try workspace.addScheduleItems([.init(title: t, day: selectedDay)], planId: "", agent: "") } catch {
+            Alerts.report(error, in: window)
             return
         }
         addField.stringValue = ""
@@ -319,7 +320,7 @@ final class ScheduleTabView: NSView, NSTextFieldDelegate {
 
     private func move(_ ids: [String], to day: String) {
         editor.commit()
-        if !workspace.moveScheduleItems(ids: ids, to: day) { report(workspace.lastError) }
+        report { try workspace.moveScheduleItems(ids: ids, to: day) }
     }
 
     private func confirmDelete(itemIds: [String], planIds: [String]) {
@@ -340,18 +341,14 @@ final class ScheduleTabView: NSView, NSTextFieldDelegate {
         a.addButton(withTitle: L("Cancel"))
         let go: (NSApplication.ModalResponse) -> Void = { [weak self] r in
             guard let self, r == .alertFirstButtonReturn else { return }
-            if !self.workspace.trashSchedule(planIds: planList.map(\.id), itemIds: items.map(\.id)) {
-                self.report(self.workspace.lastError)
-            }
+            self.report { try self.workspace.trashSchedule(planIds: planList.map(\.id), itemIds: items.map(\.id)) }
         }
         if let win = window { a.beginSheetModal(for: win, completionHandler: go) } else { go(a.runModal()) }
     }
 
-    private func report(_ message: String?) {
-        let a = NSAlert()
-        a.messageText = message ?? L("Could not save the schedule.")
-        a.addButton(withTitle: L("OK"))
-        if let win = window { a.beginSheetModal(for: win) } else { a.runModal() }
+    /// 写库没做成：在这扇窗口上说原因（清理方案 P0-7）。
+    private func report(_ body: () throws -> Void) {
+        do { try body() } catch { Alerts.report(error, in: window) }
     }
 
     // MARK: 请 Agent 安排

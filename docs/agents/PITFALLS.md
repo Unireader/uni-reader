@@ -460,6 +460,12 @@
   （两边各开自己的连接、做完关掉），App 这边只在主线程备好参数、`await` 结果；提示与自动推送在 `MirrorMonitor`（一个工作区一个，
   `CoalescingRunner` 保证同一时刻一趟），侧栏只订阅 `notice`。界面那条连接在后台线程开事务会被记下（`offMainTransactions`），
   自测「全程检查」核对为 0。
+- 🔴 **写操作没做成一律 `throws`，由发起它的那扇窗口用 `Alerts.report` 说原因**（2026-12-05，清理方案 P0-7）：
+  原来失败统一写进 `WorkspaceManager.lastError`，全工程没有一处读它，调用方又普遍丢掉 `@discardableResult` 的返回值——
+  删书归档失败、删题失败、笔记存盘失败（盘满 / 没权限）界面一声不吭，用户以为成了。现在 `lastError` 已删；原因是给用户看的话的用
+  `WorkspaceError`（归档没做成 / 服务器镜像只读 / 输入不合格），库与文件的错误原样往上抛；MCP 把 `localizedDescription` 回给 Agent。
+  笔记自动存盘失败另有窗格顶上的提示条 +「重试」、关窗 / 退出前再问（`MarkdownDocView`）。🔴 别再写 `try?` 吞掉用户操作的写库错误，
+  也别再加「失败了写个属性等人来读」的旁路；后台整理类（备份稀释、图片对账）没有窗口可报，记日志。测试 `WorkspaceFailureTests`、`MarkdownSaveFailureTests`。
 - **偷看没打开的工作区（名字 / 身份 / 连的服务器）一律走 `LibraryStore.peekMeta`**（只读连接、读完当场关；2026-12-05 清理方案 P0-21）。
   别用读写连接偷看：`SQLiteDB(path:)` 会顺手把库切成 WAL，`VACUUM INTO` 出来的库（备份、刚建好的离线副本）放在只读处就打不开、在可写处则被改了文件头。
 - macOS 系统自带的 SQLite 在最后一条连接关掉后**照样留着** `-wal`（清空）和 `-shm`：别拿「有没有这两个文件」判断库有没有人开着、干不干净

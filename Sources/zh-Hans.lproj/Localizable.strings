@@ -1737,3 +1737,5 @@
 "Quit Anyway" = "仍然退出";
 "The links in these notes still point to the old name:" = "这些笔记里的链接还指着旧名字：";
 "It is open in several editors with different unsaved changes." = "它开在几个编辑器里，各有没存的不同改动。";
+"This exchange wasn’t saved to the chat history." = "这一轮没记进对话记录。";
+"Couldn’t open the search index: %@" = "搜索索引打不开：%@";

@@ -204,22 +204,23 @@ extension MCPFacade {
         let ws = try manager(workspacePath: workspacePath)
         if let id, !id.isEmpty {
             let m = try resolveMemory(id, in: ws)
-            guard let saved = ws.updateAgentMemory(id: m.id, content: content) else {
-                throw MCPToolError(ws.lastError ?? "could not save the memory")
+            let saved: LibAgentMemory?
+            do { saved = try ws.updateAgentMemory(id: m.id, content: content) } catch {
+                throw MCPToolError("could not save the memory: \(error.localizedDescription)")
             }
+            guard let saved else { throw MCPToolError("memory \(m.id.prefix(8)) is gone; nothing was saved") }
             return ["id": saved.id, "created": false]
         }
-        guard let saved = ws.addAgentMemory(content: content, agent: agent) else {
-            throw MCPToolError(ws.lastError ?? "could not save the memory")
+        do { return ["id": try ws.addAgentMemory(content: content, agent: agent).id, "created": true] } catch {
+            throw MCPToolError("could not save the memory: \(error.localizedDescription)")
         }
-        return ["id": saved.id, "created": true]
     }
 
     func deleteMemories(ids: [String], workspacePath: String?) throws -> MCPObject {
         let ws = try manager(workspacePath: workspacePath)
         let rows = try ids.map { try resolveMemory($0, in: ws) }
-        guard ws.trashAgentMemories(ids: rows.map(\.id)) else {
-            throw MCPToolError(ws.lastError ?? "could not delete the memories")
+        do { try ws.trashAgentMemories(ids: rows.map(\.id)) } catch {
+            throw MCPToolError("could not delete the memories: \(error.localizedDescription)")
         }
         return ["deleted": rows.count]
     }

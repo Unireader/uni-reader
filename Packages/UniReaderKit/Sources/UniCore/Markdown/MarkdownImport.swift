@@ -92,14 +92,19 @@ public enum MarkdownImport {
     }
 
     /// 先写 `.part` 再原子改名（同 `ImageAssets.write`）：中途断电只会留一个 `.part`，
-    /// 不会留一份写了一半、看着像好的笔记。
+    /// 不会留一份写了一半、看着像好的笔记。换不上去（原文件锁着、没权限）就把 `.part` 删掉再抛错，原文件不动。
     public static func writeAtomically(_ text: String, to url: URL) throws {
         let part = url.appendingPathExtension("part")
         try Data(text.utf8).write(to: part, options: .atomic)
-        if FileManager.default.fileExists(atPath: url.path) {
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: part)
-        } else {
-            try FileManager.default.moveItem(at: part, to: url)
+        do {
+            if FileManager.default.fileExists(atPath: url.path) {
+                _ = try FileManager.default.replaceItemAt(url, withItemAt: part)
+            } else {
+                try FileManager.default.moveItem(at: part, to: url)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: part)   // 收拾自己刚写的那份；删不掉也不掩盖真正的原因
+            throw error
         }
     }
 
