@@ -40,9 +40,10 @@ struct RefDocInfo: Equatable {
 }
 
 /// 一个打开中的 PDF 窗口的运行时状态。每个 reader 窗口一个。
+@MainActor
 final class DocSession: ObservableObject, Identifiable {
     /// 关标签/关窗后会话是否真的释放（笔迹字典、OCR 文本层、撤销栈都跟它走）：看这一行来不来。
-    deinit { wsLog("会话释放 \(title)") }
+    isolated deinit { wsLog("会话释放 \(title)") }
     let id = UUID()
 
     /// **本会话所在窗口的身份**（由 `DocTabModel` 在建标签时写入，之后不变）。
@@ -455,6 +456,8 @@ final class DocSession: ObservableObject, Identifiable {
     /// 上一条记进 `[PROG]` 日志的位置（页 + 页内比例合成的连续进度），用来只记「跳变」的本机滚动。
     private var lastLoggedAnchor: Double = -1
     func emitAnchor(page: Int, frac: Double, origin: String, senderT: Double = 0, centerSpan: Double? = nil) {
+        Probe.hit("anchor.emit")
+        if !Thread.isMainThread { Probe.hit("anchor.offMain") }   // 锚点只许在主线程发（回调进 DocTabModel 存进度、给平板广播；清理方案 P0-9）
         anchorSeq += 1
         let a = ScrollAnchor(page: page, frac: min(max(0, frac), 1), seq: anchorSeq,
                              origin: origin, senderT: senderT, centerSpan: centerSpan)

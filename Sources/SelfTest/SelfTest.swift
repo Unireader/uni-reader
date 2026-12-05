@@ -93,6 +93,7 @@ final class SelfTest {
             Case(key: "wheelZoom", title: "⌘+滚轮缩放（缩放中不拆页、不在主线程画笔迹、不排队出图）", body: caseWheelZoom),
             Case(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", body: caseExercise),
             Case(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", body: caseSearch),
+            Case(key: "findInDoc", title: "在文档里查找（⌘F 的结果在主线程上写进会话、跳过去）", body: caseFindInDoc),
             Case(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录）", body: caseImport),
             Case(key: "persistRetry", title: "写库失败（失败的那条不算已存，下次改动时补写）", body: casePersistRetry),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
@@ -908,6 +909,23 @@ final class SelfTest {
         let r = await index.keyword("lazy dog 1233", filter: .init(kinds: ["pdf"]), limit: 5)
         check(r.hits.contains { $0.owner == x.docId && $0.page == 12 },
               "搜「lazy dog 1233」命中第 13 页（前几条：\(r.hits.prefix(3).map { "\($0.page.map { $0 + 1 } ?? 0)" }.joined(separator: ", ")) 页）")
+    }
+
+    /// ⌘F：结果写进会话、跳到命中处、发锚点（进度落库 + 平板广播）都得在主线程（清理方案 P0-9：原来 `await` 搜完之后
+    /// 在线程池上接着写 `@Published`、调进 `DocTabModel`）。
+    private func caseFindInDoc(_ x: Ctx) async throws {
+        let s = x.s
+        defer { s.clearSearch() }
+        _ = Probe.take()
+        s.searchQuery = "lazy dog 1233"
+        s.scheduleSearch()
+        let t0 = Date()
+        while s.searchMatches.isEmpty || s.isSearching, Date().timeIntervalSince(t0) < 10 { await sleep(0.05) }
+        await sleep(0.1)
+        let c = Probe.take()
+        check(s.searchMatches.contains { $0.page == 12 }, "搜到第 13 页（\(s.searchMatches.count) 处，\(Self.ms(since: t0))）")
+        check((c["anchor.emit"] ?? 0) >= 1, "跳到了命中处（发锚点 \(c["anchor.emit"] ?? 0) 次，至少 1 次）")
+        check((c["anchor.offMain"] ?? 0) == 0, "锚点都在主线程发（后台线程上 \(c["anchor.offMain"] ?? 0) 次，应为 0）")
     }
 
     private func caseImport(_ x: Ctx) async throws {

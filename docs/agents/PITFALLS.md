@@ -202,6 +202,12 @@
 
 ## App / 窗口生命周期
 
+- 🔴 **`AppModel` / `DocSession` 是 `@MainActor`，后台代码不许碰会话**（2026-12-06，清理方案 P0-9）：原来两者都没隔离，`scheduleSearch` 的 `Task {}`
+  不继承主线程，⌘F 的结果在线程池上写 `@Published`、再经 `jump → onAnchorChanged` 进 `DocTabModel` 存进度、给平板广播。🔴 **工程是 Swift 5 模式，
+  编译器不查「后台闭包里调主线程的方法」**——标了 `@MainActor` 编译也照样过，后台队列 / `Task.detached` 里碰会话仍是数据竞争：
+  要在后台干的活只拿值类型或自带锁的对象（如 `PadRenderService`、`TextSearch.Corpus`），回主线程（`await MainActor.run`）再写会话。
+  `LANServer` 在服务队列上调的回调一律声明成 `@Sendable` 类型。自测 `findInDoc` 数后台线程上发的锚点（`anchor.offMain`，应为 0）。
+
 - 退出收缩逻辑用 `AppDelegate.applicationShouldTerminate` 置 `isTerminating` 守卫（窗口在 ⌘Q 时也会走关闭路径）。
 - ~~新开的窗口 ⌘W 关不掉~~（2026-11-14）：2026-11-29 起 ⌘W 就是系统的 `performClose:`（菜单走响应者链，`NATIVE-TABS-PLAN.md §10`），
   新窗口不用再订阅什么；窗口只要带 `.closable` 就能关。

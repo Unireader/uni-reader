@@ -506,6 +506,7 @@ Markdown（`26359a5`：存盘失败挂提示条 +「重试」，关窗 / 退出�
   2. `swift test --package-path server`
   3. 界面测试：`bash scripts/uitest.sh`（hosted 测试目标 `UniReaderTests`，宿主是另起包名的副本；第 51 项建）
   4. MANIFEST 里「保留」且「需要 = 无」的：`node spike/wire-cross-test.js`、`node spike/udp-client-test.js`、`bash spike/server-client-test.sh`、`ocr-local-test`（配 `ocr-stub-server.py`）
+     - ⚠️ 2026-12-06 实测 `udp-client-test.js` 编不过（P0-9 时发现，与 P0-9 无关）：harness 的编译清单缺 `Sources/Server/PageRenderer.swift`（2026-08-13 `PageImageRequest` 加了 `format` 起），补上之后桩 `udp-harness-stubs.swift` 还缺 `PadLog`、`Pairing.fingerprint`。做 MANIFEST 时先修好它再进 `check.sh`。
   5. `scripts/lint-rules.sh`（DOC §2.4 的 grep 规则：`PDFView`、`import SwiftUI` 白名单、`import SwiftData`、`import MLX` 白名单、`tile()` 白名单、`relayouting = true` 只在 `relayout`、`addCursorRect(`、`"paddle"` 字面量、`.ocrRuns` 白名单、`@Quiet` 名单、`schemaVersion == 数字`、浮窗次要色）
   6. `scripts/check-docs.sh`（见第 4 阶段）
   - 选项：`--device`（`android-server-e2e.sh`、`ink-cross/run.sh`，`adb devices` 恰好一台才跑）、`--selftest`（`scripts/selftest.sh`）、`--linux`（服务器远端模式 + `server/scripts/build-linux.sh`；改了 `UniStore` / `UniSync` 必跑）。
