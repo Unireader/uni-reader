@@ -266,12 +266,16 @@ extension ReaderView {
                     }
                 }
             }
-            // 视口 ∩ 页（文档坐标），四周外扩 15%，折成页内归一化并量化到 1/64（缓存友好）
+            // 视口 ∩ 页（文档坐标），四周外扩 15%，折成页内归一化并量化到 1/64（缓存友好）。
+            // 🔴 往外取整（左上往下、右下往上）：四舍五入会把外扩吃掉——放大到 3 倍多时 1/64 页就占视口高的 8% 多，
+            // 贴片边缘离视口只剩一两个百分点，稍一平移又得重出（2026-12-05 自测 `tiles` 一项查出来的）
             let r = vis.insetBy(dx: -vis.width * 0.15, dy: -vis.height * 0.15).intersection(pf)
             guard !r.isNull, r.width > 0.5, r.height > 0.5 else { continue }
-            func q(_ v: CGFloat) -> CGFloat { (v * 64).rounded() / 64 }
-            let norm = CGRect(x: q((r.minX - pf.minX) / pf.width), y: q((r.minY - pf.minY) / pf.height),
-                              width: q(r.width / pf.width), height: q(r.height / pf.height))
+            func lo(_ v: CGFloat) -> CGFloat { (v * 64 + 1e-6).rounded(.down) / 64 }
+            func hi(_ v: CGFloat) -> CGFloat { (v * 64 - 1e-6).rounded(.up) / 64 }
+            let x0 = lo((r.minX - pf.minX) / pf.width), y0 = lo((r.minY - pf.minY) / pf.height)
+            let x1 = hi((r.maxX - pf.minX) / pf.width), y1 = hi((r.maxY - pf.minY) / pf.height)
+            let norm = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
                 .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
             guard norm.width > 0, norm.height > 0 else { continue }
             let key = tileKey(page: i, normRect: norm)
