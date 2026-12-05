@@ -91,7 +91,7 @@
 | 24 | P0-10 笔记里点书 / 书页 / 批注链接没反应（先确认现象） | ✅ `4cfcde9` |
 | 25 | P0-11 MCP 输出结构漏了内容种类（`TabContent` 的第一步） | ✅ `7a64f3c` |
 | 26 | P0-12 日程看过去某天时第二行被截掉 | ✅ `3aabcd4` |
-| 27 | P0-13 开关扫描页对齐后练习页原题图不变 | ⬜ |
+| 27 | P0-13 开关扫描页对齐后练习页原题图不变 | ✅ `d161fbe` |
 | 28 | P0-14 空标签 / 文件找不到时会话还留着上一篇的内容哈希 | ⬜ |
 | 29 | P0-15 浮窗卡片把临时夹取的尺寸写回模型 | ⬜ |
 | 30 | P0-16 同步预览大纲每问一次就换一批条目 | ⬜ |
@@ -349,13 +349,18 @@ T3 里「`AppModel` 标 `@MainActor`、拆 `PadRenderService`」两条已完成�
 **P0-12 结果（2026-12-06，`3aabcd4`）**：按改法做（`ScheduleRows.build` 放在 UniCore，行类型 `ScheduleRow`；`isOverdue` 也在 UniCore 的扩展里，没动 UniStore）。
 SQL 那份过期条件保留（在库里筛），由 `ScheduleRowsTests` 核对与 `isOverdue` 一致。「行高 42」改在界面测试 `ScheduleDayListTests` 里量真表格（改前失败）。
 
-### P0-13 开关「扫描页对齐」后，练习页的原题图还是旧的
+### ~~P0-13 开关「扫描页对齐」后，练习页的原题图还是旧的~~ ✅ 2026-12-06
 
 - 根因：`ExerciseOriginal` 的缓存键 `path#cacheKey#pixelWidth` 不含对齐参数；`ExerciseImageSource.cacheKey` 的注释「对齐变了页图本来就跟着换」只对阅读区按 `displayKey` 的缓存成立；练习页自己拼的键也不含。★
 - 位置：`Sources/Window/Exercise/ExerciseOriginal.swift:46`；`Sources/App/AppModel+Exercise.swift:19-29`；`Sources/Window/Exercise/ExercisePracticeView.swift:579`。
 - 改法：`cacheKey` 带上各段 `align` 的签名（与 `displayKey` 同口径）；练习页直接用 `ExerciseOriginal.source(for:)?.cacheKey`，删掉自己的键（WF 二·D.9）。
 - 验证：`UniCoreTests`：同一题对齐不同 → 键不同；手工：开关对齐后原题图跟着变。
 - 把握：已核代码。来源：WF 二·G.1。
+
+**P0-13 结果（2026-12-06，`d161fbe`）**：按改法做（`PageAlign.cacheSignature` 进 `cacheKey`；练习页用 `source(for:)` 的键）。`ExerciseImageSource` / `PageAlign`
+都在 App 里，测试写成界面测试 `ExerciseOriginalKeyTests`（改前失败）。注意两点：① 开着的练习页在**下一次重画**（换题、点「原题」、切回这个标签）时换图——
+切对齐时没有通知去叫它（`setScanAlignEnabled` 不发变化通知），要即时换得加一条对齐变化的订阅，归 T3「状态变化通知」；
+② 平板 `/exercise.png?id=&w=` 的客户端缓存不含对齐，安卓那轮一起看。
 
 ### P0-14 换成空标签 / 文件找不到时，会话还留着上一篇的内容哈希
 
