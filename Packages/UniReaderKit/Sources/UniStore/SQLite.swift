@@ -10,12 +10,15 @@ private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.sel
 
 public enum SQLiteError: Error, CustomStringConvertible {
     case open(String), prepare(String), step(String), exec(String)
+    /// 连接已经关了（关工作区之后还有人来读写）。单列出来，别和真的写失败混在一起（清理方案 P0-3）。
+    case closed
     public var description: String {
         switch self {
         case .open(let m): return "SQLite open: \(m)"
         case .prepare(let m): return "SQLite prepare: \(m)"
         case .step(let m): return "SQLite step: \(m)"
         case .exec(let m): return "SQLite exec: \(m)"
+        case .closed: return "SQLite: database is closed"
         }
     }
 }
@@ -71,8 +74,7 @@ public final class SQLiteDB: @unchecked Sendable {
 
     deinit { close() }
 
-    /// **显式**关闭连接（幂等）。关闭后所有读写抛 `.exec("database is closed")`
-    /// ——上层一律 `try?`，于是自动退化成 no-op。
+    /// **显式**关闭连接（幂等）。关闭后所有读写抛 `.closed`（与真的读写失败分开，调用方据此决定要不要报给用户）。
     ///
     /// ⚠️ 光有 `deinit` 不够：这个连接的释放最终挂在 SwiftUI 的 `@State` 上，关窗后何时释放没有保证；
     /// 而只要 `library.sqlite` 的 fd 还开着，工作区所在的**可移动硬盘就弹不出去**（Finder 报
@@ -84,9 +86,9 @@ public final class SQLiteDB: @unchecked Sendable {
         sqlite3_close_v2(handle)   // _v2：即便还有未 finalize 的语句也会在其释放后自动收尾
     }
 
-    /// 取仍可用的连接句柄；已关闭则抛错（调用方的 `try?` 会把它变成 no-op）。
+    /// 取仍可用的连接句柄；已关闭则抛 `.closed`。
     private func handle() throws -> OpaquePointer {
-        guard let db else { throw SQLiteError.exec("database is closed") }
+        guard let db else { throw SQLiteError.closed }
         return db
     }
 

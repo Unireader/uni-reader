@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import PDFKit
+import UniCore
 import UniStore
 import UniSync
 
@@ -1041,7 +1042,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     private func resetInkState() {
         session.strokes = []
         session.liveStroke = nil
-        session.persistedStrokes = [:]
+        session.persistedStrokes.clear()
         session.inkLoadGeneration += 1   // 在途的后台读库/解码作废
         session.inkLoading = false
         session.inkLoadedPages = []
@@ -1114,10 +1115,10 @@ final class DocTabModel: ObservableObject, Identifiable {
         var pages = InkWindow.evictable(loaded: session.inkLoadedPages, keep: keep,
                                         pinned: session.inkUndo.referencedPages)
         guard !pages.isEmpty else { return }
-        pages = pages.filter { InkWindow.fullyPersisted(page: $0, strokes: session.strokes, persisted: session.persistedStrokes) }
+        pages = pages.filter { InkWindow.fullyPersisted(page: $0, strokes: session.strokes, persisted: session.persistedStrokes.saved) }
         guard !pages.isEmpty else { return }
         let (kept, removed) = InkWindow.evict(from: session.strokes, pages: pages)
-        for sid in removed { session.persistedStrokes.removeValue(forKey: sid) }
+        for sid in removed { session.persistedStrokes[sid] = nil }
         session.inkLoadedPages.subtract(pages)
         session.strokes = kept
     }
@@ -1139,11 +1140,15 @@ final class DocTabModel: ObservableObject, Identifiable {
         guard let id = session.documentId else { return }
         let t0 = CFAbsoluteTimeGetCurrent()
         let current = session.strokes
-        let diff = SnapshotDiff(current: current, persisted: session.persistedStrokes)
+        let diff = session.persistedStrokes.diff(current)
         let upserts = diff.changed.count, deletes = diff.gone.count
-        // 收一笔 / 擦掉一笔 / 框选移动 / 粘贴：都是一个事务（一次提交）
-        if !diff.isEmpty { workspace.saveInkBatch(documentId: id, upserts: diff.changed, deletes: diff.gone) }
-        session.persistedStrokes = SnapshotDiff.snapshot(current)
+        // 收一笔 / 擦掉一笔 / 框选移动 / 粘贴：都是一个事务（一次提交）；没写成的留在差异里、下次再写
+        if !diff.isEmpty {
+            let ws = workspace
+            commitBatch(&session.persistedStrokes, diff, what: "笔迹") {
+                try ws.saveInkBatch(documentId: id, upserts: diff.changed, deletes: diff.goneIDs)
+            }
+        }
         // 自测：对账 + 写库一共花了多少（微秒）、写了几条
         Probe.hit("persistInk.us", Int((CFAbsoluteTimeGetCurrent() - t0) * 1_000_000))
         Probe.hit("persistInk.rows", diff.count)
@@ -1167,7 +1172,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 加载文档时清空内存图层与对账集（无文档 / 路径失效时用）。
     private func clearInkLayers() {
         session.inkLayers = []
-        session.persistedInkLayers = [:]
+        session.persistedInkLayers.clear()
         session.activeLayerID = nil
     }
 
@@ -1178,13 +1183,14 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 也无法被可见性开关命中，页面上会“凭空”多出/少掉一批笔迹。
     private func loadInkLayers(documentId id: String) {
         let loaded = workspace.inkLayers(documentId: id).sorted { $0.sortOrder < $1.sortOrder }
-        session.persistedInkLayers = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        session.persistedInkLayers.load(loaded)
         session.inkLayers = loaded
         session.activeLayerID = loaded.first?.id
         ensureInkLayers(documentId: id)
     }
 
-    /// 图层自愈：笔迹引用了不存在的图层 → 逐个补建并落库；一层都没有 → 建默认层。
+    /// 图层自愈：笔迹引用了不存在的图层 → 逐个补建；一层都没有 → 建默认层。补建的只放进 `inkLayers`，
+    /// 由对账（`persistInkLayers`）写库——没写成的留在差异里下次再写（清理方案 P0-3），不在这里另写一遍。
     /// 两处调：`loadInkLayers`（此时笔迹多半还在后台解码，只兜得住「一层都没有」）与
     /// `applyLoadedInk`（笔迹到齐，缺失引用这时才看得见）。幂等：没缺的什么都不做。
     private func ensureInkLayers(documentId id: String) {
@@ -1200,11 +1206,9 @@ final class DocTabModel: ObservableObject, Identifiable {
                                  colorKey: InkLayer.rotatingColorKey(existingCount: layers.count),
                                  sortOrder: nextOrder, visible: true)
             layers.append(layer)
-            workspace.saveInkLayer(documentId: id, layer)
             nextOrder += 1
         }
         layers.sort { $0.sortOrder < $1.sortOrder }
-        session.persistedInkLayers = Dictionary(uniqueKeysWithValues: layers.map { ($0.id, $0) })
         session.inkLayers = layers
         if session.activeLayerID == nil { session.activeLayerID = layers.first?.id }
     }
@@ -1212,22 +1216,17 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 内存图层 ↔ 库对账：新增/改名/改色/改可见性/重排序 → upsert；已删除的 → delete。
     private func persistInkLayers() {
         guard let id = session.documentId else { return }
-        let current = session.inkLayers
-        let currentIDs = Set(current.map(\.id))
-        for l in current where session.persistedInkLayers[l.id] != l {
-            workspace.saveInkLayer(documentId: id, l)
-        }
-        for goneID in session.persistedInkLayers.keys where !currentIDs.contains(goneID) {
-            workspace.deleteInkLayer(id: goneID, documentId: id)
-        }
-        session.persistedInkLayers = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let current = session.inkLayers, ws = workspace
+        logPersistFailure("图层", session.persistedInkLayers.write(current,
+            upsert: { try ws.saveInkLayer(documentId: id, $0) },
+            delete: { gone, _ in try ws.deleteInkLayer(id: gone, documentId: id) }))
     }
 
     // MARK: - 文字注解持久化（note kind=0）
 
     /// 加载文档时清空内存文字注解与对账集（无文档 / 路径失效时用）。
     private func clearTextNotes() {
-        session.persistedTextNotes = [:]
+        session.persistedTextNotes.clear()
         session.textNotes = []
     }
 
@@ -1236,7 +1235,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// `persistTextNotes`，若此时快照仍是旧文档，会拿旧快照对账新列表 → 误删旧文档的注解行。
     private func loadTextNotes(documentId id: String) {
         let loaded = workspace.textNotes(documentId: id)
-        session.persistedTextNotes = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        session.persistedTextNotes.load(loaded)
         session.textNotes = loaded
     }
 
@@ -1244,42 +1243,32 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 用值快照比较，故编辑（改文本 / bump updatedAt）也会被识别为“变更”并 upsert。
     private func persistTextNotes() {
         guard let id = session.documentId else { return }
-        let current = session.textNotes
-        let currentIDs = Set(current.map(\.id))
-        for n in current where session.persistedTextNotes[n.id] != n {
-            workspace.saveTextNote(documentId: id, n)
-        }
-        for goneID in session.persistedTextNotes.keys where !currentIDs.contains(goneID) {
-            workspace.deleteTextNote(id: goneID)
-        }
-        session.persistedTextNotes = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let current = session.textNotes, ws = workspace
+        logPersistFailure("文字批注", session.persistedTextNotes.write(current,
+            upsert: { try ws.saveTextNote(documentId: id, $0) },
+            delete: { gone, _ in try ws.deleteTextNote(id: gone) }))
     }
 
     // MARK: - AI 会话绑定持久化（note kind=1）
 
     /// 清空内存 AI 会话与对账集（对账集先于列表赋值，同 loadTextNotes 防切档误删）。
     private func clearAIThreads() {
-        session.persistedAIThreads = [:]
+        session.persistedAIThreads.clear()
         session.aiThreads = []
     }
 
     private func loadAIThreads(documentId id: String) {
         let loaded = workspace.aiThreads(documentId: id)
-        session.persistedAIThreads = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        session.persistedAIThreads.load(loaded)
         session.aiThreads = loaded
     }
 
     private func persistAIThreads() {
         guard let id = session.documentId else { return }
-        let current = session.aiThreads
-        let currentIDs = Set(current.map(\.id))
-        for t in current where session.persistedAIThreads[t.id] != t {
-            workspace.saveAIThread(documentId: id, t)
-        }
-        for goneID in session.persistedAIThreads.keys where !currentIDs.contains(goneID) {
-            workspace.deleteAIThread(id: goneID)
-        }
-        session.persistedAIThreads = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let current = session.aiThreads, ws = workspace
+        logPersistFailure("AI 会话绑定", session.persistedAIThreads.write(current,
+            upsert: { try ws.saveAIThread(documentId: id, $0) },
+            delete: { gone, _ in try ws.deleteAIThread(id: gone) }))
     }
 
     /// 应用 AI 面板发来的落库请求。
@@ -1311,41 +1300,36 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     /// 清空内存高亮与对账集（对账集先于列表赋值，同 loadTextNotes 防切档误删）。
     private func clearHighlights() {
-        session.persistedHighlights = [:]
+        session.persistedHighlights.clear()
         session.highlights = []
     }
 
     private func loadHighlights(documentId id: String) {
         let loaded = workspace.highlights(documentId: id)
-        session.persistedHighlights = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        session.persistedHighlights.load(loaded)
         session.highlights = loaded
     }
 
     /// 内存高亮 ↔ 库对账：新增/改色 upsert；已无的 delete。用值快照比较，改色也识别为“变更”。
     private func persistHighlights() {
         guard let id = session.documentId else { return }
-        let current = session.highlights
-        let currentIDs = Set(current.map(\.id))
-        for h in current where session.persistedHighlights[h.id] != h {
-            workspace.saveHighlight(documentId: id, h)
-        }
-        for goneID in session.persistedHighlights.keys where !currentIDs.contains(goneID) {
-            workspace.deleteHighlight(id: goneID)
-        }
-        session.persistedHighlights = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let current = session.highlights, ws = workspace
+        logPersistFailure("高亮", session.persistedHighlights.write(current,
+            upsert: { try ws.saveHighlight(documentId: id, $0) },
+            delete: { gone, _ in try ws.deleteHighlight(id: gone) }))
     }
 
     // MARK: - 图片笔记持久化（note kind=6，`IMAGE-NOTE-PLAN.md`）
 
     /// 清空内存图片笔记与对账集（对账集先于列表赋值，同 loadTextNotes 防切档误删）。
     private func clearImageNotes() {
-        session.persistedImageNotes = [:]
+        session.persistedImageNotes.clear()
         session.imageNotes = []
     }
 
     private func loadImageNotes(documentId id: String) {
         let loaded = workspace.imageNotes(documentId: id)
-        session.persistedImageNotes = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        session.persistedImageNotes.load(loaded)
         session.imageNotes = loaded
     }
 
@@ -1353,15 +1337,10 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 删那条时把它指向的 sha 一并交给 `deleteImageNote` —— 最后一条引用没了，那张图当场进待删除。
     private func persistImageNotes() {
         guard let id = session.documentId else { return }
-        let current = session.imageNotes
-        let currentIDs = Set(current.map(\.id))
-        for n in current where session.persistedImageNotes[n.id] != n {
-            workspace.saveImageNote(documentId: id, n)
-        }
-        for (goneID, old) in session.persistedImageNotes where !currentIDs.contains(goneID) {
-            workspace.deleteImageNote(id: goneID, image: old.image)
-        }
-        session.persistedImageNotes = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let current = session.imageNotes, ws = workspace
+        logPersistFailure("图片笔记", session.persistedImageNotes.write(current,
+            upsert: { try ws.saveImageNote(documentId: id, $0) },
+            delete: { gone, old in try ws.deleteImageNote(id: gone, image: old.image) }))
     }
 
     // MARK: - 书签持久化（note kind=5，`REQUIREMENTS.md §1.9`）
@@ -1369,13 +1348,13 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 清空内存书签与对账集（对账集先于列表赋值，同 `clearHighlights` 防切档误删）。
     private func clearBookmarks() {
         session.bookmarkDraft = nil
-        session.persistedBookmarks = [:]
+        session.persistedBookmarks.clear()
         session.bookmarks = []
     }
 
     private func loadBookmarks(documentId id: String) {
         let loaded = workspace.bookmarks(documentId: id)   // 已按 Bookmark.before 排好
-        session.persistedBookmarks = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
+        session.persistedBookmarks.load(loaded)
         session.bookmarks = loaded
         // 打点（`touch ~/Library/Logs/UniReader-ws.log` 才写盘）：页右缘那枚旗标只画在**书签自己
         // 那一页**上，所以「看不到」时第一件要分清的事就是「库里有没有、在第几页」。
@@ -1387,15 +1366,10 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 内存书签 ↔ 库对账：新增/改名 upsert；已无的 delete。用值快照比较，改名也识别为「变更」。
     private func persistBookmarks() {
         guard let id = session.documentId else { return }
-        let current = session.bookmarks
-        let currentIDs = Set(current.map(\.id))
-        for b in current where session.persistedBookmarks[b.id] != b {
-            workspace.saveBookmark(documentId: id, b)
-        }
-        for goneID in session.persistedBookmarks.keys where !currentIDs.contains(goneID) {
-            workspace.deleteBookmark(id: goneID)
-        }
-        session.persistedBookmarks = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let current = session.bookmarks, ws = workspace
+        logPersistFailure("书签", session.persistedBookmarks.write(current,
+            upsert: { try ws.saveBookmark(documentId: id, $0) },
+            delete: { gone, _ in try ws.deleteBookmark(id: gone) }))
     }
 
     // MARK: - 草稿纸持久化（scratch_pad 表 + note kind=4，v8）
@@ -1406,8 +1380,8 @@ final class DocTabModel: ObservableObject, Identifiable {
     func clearScratch() {
         session.openPadID = nil
         session.scratchLive = nil
-        session.persistedScratchPads = [:]
-        session.persistedScratchStrokes = [:]
+        session.persistedScratchPads.clear()
+        session.persistedScratchStrokes.clear()
         session.scratchPads = []
         session.scratchStrokes = []
     }
@@ -1418,8 +1392,8 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.openPadID = nil
         session.scratchLive = nil
         let pads = workspace.scratchPads(documentId: id)
-        session.persistedScratchPads = Dictionary(uniqueKeysWithValues: pads.map { ($0.id, $0) })
-        session.persistedScratchStrokes = [:]
+        session.persistedScratchPads.load(pads)
+        session.persistedScratchStrokes.clear()
         session.scratchPads = pads
         session.scratchStrokes = []
         // 纸上笔迹（kind=4）在后台读 + 解码（账本 `草稿纸 29ms` 全是它）：同页内笔迹一个套路——
@@ -1449,25 +1423,22 @@ final class DocTabModel: ObservableObject, Identifiable {
     private func persistScratchPads() {
         if session.isBoard { persistBoardRow(); return }   // 画板：那张「纸」就是画板本身
         guard let id = session.documentId else { return }
-        let current = session.scratchPads
-        let currentIDs = Set(current.map(\.id))
-        for p in current where session.persistedScratchPads[p.id] != p {
-            workspace.saveScratchPad(documentId: id, p)
-        }
-        for goneID in session.persistedScratchPads.keys where !currentIDs.contains(goneID) {
-            workspace.deleteScratchPad(id: goneID)
-        }
-        session.persistedScratchPads = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let current = session.scratchPads, ws = workspace
+        logPersistFailure("草稿纸", session.persistedScratchPads.write(current,
+            upsert: { try ws.saveScratchPad(documentId: id, $0) },
+            delete: { gone, _ in try ws.deleteScratchPad(id: gone) }))
     }
 
     /// 内存草稿纸笔迹 ↔ 库对账（与 `persistInk` 同套路，只是走 kind=4）。
     private func persistScratchStrokes() {
         if session.isBoard { persistBoardStrokes(); return }   // 画板：写 board_item kind=1
         guard let id = session.documentId else { return }
-        let current = session.scratchStrokes
-        let diff = SnapshotDiff(current: current, persisted: session.persistedScratchStrokes)
-        if !diff.isEmpty { workspace.saveInkBatch(documentId: id, upserts: diff.changed, deletes: diff.gone) }
-        session.persistedScratchStrokes = SnapshotDiff.snapshot(current)
+        let diff = session.persistedScratchStrokes.diff(session.scratchStrokes)
+        guard !diff.isEmpty else { return }
+        let ws = workspace
+        commitBatch(&session.persistedScratchStrokes, diff, what: "草稿纸笔迹") {
+            try ws.saveInkBatch(documentId: id, upserts: diff.changed, deletes: diff.goneIDs)
+        }
     }
 }
 
@@ -1531,44 +1502,44 @@ extension DocTabModel {
 
         if kinds.contains(.text) {
             let loaded = workspace.textNotes(documentId: docId)
-            if dictionary(loaded) != session.persistedTextNotes, dictionary(session.textNotes) == session.persistedTextNotes {
-                session.persistedTextNotes = dictionary(loaded)
+            if !session.persistedTextNotes.isClean(loaded), session.persistedTextNotes.isClean(session.textNotes) {
+                session.persistedTextNotes.load(loaded)
                 session.textNotes = loaded
             }
         }
         if kinds.contains(.ai) {
             let loaded = workspace.aiThreads(documentId: docId)
-            if dictionary(loaded) != session.persistedAIThreads, dictionary(session.aiThreads) == session.persistedAIThreads {
-                session.persistedAIThreads = dictionary(loaded)
+            if !session.persistedAIThreads.isClean(loaded), session.persistedAIThreads.isClean(session.aiThreads) {
+                session.persistedAIThreads.load(loaded)
                 session.aiThreads = loaded
             }
         }
         if kinds.contains(.highlight) {
             let loaded = workspace.highlights(documentId: docId)
-            if dictionary(loaded) != session.persistedHighlights, dictionary(session.highlights) == session.persistedHighlights {
-                session.persistedHighlights = dictionary(loaded)
+            if !session.persistedHighlights.isClean(loaded), session.persistedHighlights.isClean(session.highlights) {
+                session.persistedHighlights.load(loaded)
                 session.highlights = loaded
             }
         }
         if kinds.contains(.image) {
             let loaded = workspace.imageNotes(documentId: docId)
-            if dictionary(loaded) != session.persistedImageNotes, dictionary(session.imageNotes) == session.persistedImageNotes {
-                session.persistedImageNotes = dictionary(loaded)
+            if !session.persistedImageNotes.isClean(loaded), session.persistedImageNotes.isClean(session.imageNotes) {
+                session.persistedImageNotes.load(loaded)
                 session.imageNotes = loaded
             }
         }
         if kinds.contains(.bookmark) {
             let loaded = workspace.bookmarks(documentId: docId)
-            if dictionary(loaded) != session.persistedBookmarks, dictionary(session.bookmarks) == session.persistedBookmarks {
-                session.persistedBookmarks = dictionary(loaded)
+            if !session.persistedBookmarks.isClean(loaded), session.persistedBookmarks.isClean(session.bookmarks) {
+                session.persistedBookmarks.load(loaded)
                 session.bookmarks = loaded
             }
         }
         if kinds.contains(.layers) {
             let loaded = workspace.inkLayers(documentId: docId).sorted { $0.sortOrder < $1.sortOrder }
-            if dictionary(loaded) != session.persistedInkLayers, dictionary(session.inkLayers) == session.persistedInkLayers {
+            if !session.persistedInkLayers.isClean(loaded), session.persistedInkLayers.isClean(session.inkLayers) {
                 let active = session.activeLayerID
-                session.persistedInkLayers = dictionary(loaded)
+                session.persistedInkLayers.load(loaded)
                 session.inkLayers = loaded
                 session.activeLayerID = loaded.contains { $0.id == active } ? active : loaded.first?.id
             }
@@ -1580,10 +1551,6 @@ extension DocTabModel {
         if kinds.contains(.customTOC) { loadCustomTOC(documentId: docId) }
         if kinds.contains(.review) { loadReviewMarks(documentId: docId) }   // 整个工作区的回顾列表由 `applyRemoteRows` 发通知刷
         if !inkPages.isEmpty || !inkDeletes.isEmpty { applyRemoteInk(documentId: docId, pages: inkPages, deletes: inkDeletes) }
-    }
-
-    private func dictionary<T: Identifiable>(_ items: [T]) -> [T.ID: T] where T.ID == UUID {
-        Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
     }
 
     /// 笔迹是按页窗口装载的（`session.strokes` 只是已装载页）：只重读**已装载**的、被改到的页，
@@ -1605,7 +1572,7 @@ extension DocTabModel {
         let clean = session.strokes.filter { touched.contains($0.page) && session.persistedStrokes[$0.id] == $0 }
         let cleanIDs = Set(clean.map(\.id))
         let rest = session.strokes.filter { !cleanIDs.contains($0.id) && !deletes.contains($0.id) }
-        for sid in cleanIDs.union(deletes) { session.persistedStrokes.removeValue(forKey: sid) }
+        for sid in cleanIDs.union(deletes) { session.persistedStrokes[sid] = nil }
         let (merged, added) = InkWindow.merge(existing: rest, loaded: fresh, pages: touched)
         for s in added { session.persistedStrokes[s.id] = s }
         guard merged != session.strokes else { return }

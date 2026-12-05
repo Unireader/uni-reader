@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniSync
 
 /// 画板笔记标签（`BOARD-NOTE-PLAN.md §3.1~3.2`）：装载 / 离开 / 增量对账落库。
@@ -40,7 +41,7 @@ extension DocTabModel {
         let pages = workspace.boardPages(id: b.id)
         let token = UUID()
         boardLoadToken = token
-        session.persistedBoardPages = Dictionary(uniqueKeysWithValues: pages.map { ($0.id, $0) })
+        session.persistedBoardPages.load(pages)
         session.boardPages = pages
         session.scratchUndo.reset()
         session.inkUndo.reset()
@@ -48,9 +49,9 @@ extension DocTabModel {
         // 🔴 对账快照先于数组赋值（同 `clearScratch` 的纪律）：否则订阅拿旧快照对账新数组，会把
         // 刚读出来的东西当成「新增」再写一遍，或把上一篇的东西当成「已删」删库。
         session.persistedBoard = b
-        session.persistedScratchPads = [b.id: b.asPad]
-        session.persistedScratchStrokes = [:]
-        session.persistedBoardImages = [:]
+        session.persistedScratchPads.load([b.asPad])
+        session.persistedScratchStrokes.clear()
+        session.persistedBoardImages.clear()
         session.boardScrollAnchor = nil   // 上一篇的同步位置别补发给平板（这一篇的等画板视图摆好再报）
         session.board = b
         session.title = b.displayName
@@ -125,9 +126,9 @@ extension DocTabModel {
         session.persistedBoard = nil
         session.board = nil
         session.boardScrollAnchor = nil
-        session.persistedBoardPages = [:]
+        session.persistedBoardPages.clear()
         session.boardPages = []
-        session.persistedBoardImages = [:]
+        session.persistedBoardImages.clear()
         session.boardImages = []
         clearScratch()
         session.scratchUndo.reset()
@@ -139,11 +140,11 @@ extension DocTabModel {
         // 已经不在库里了：别再落库（对账会把它当新增写回去），直接清状态。
         session.persistedBoard = nil
         session.board = nil
-        session.persistedBoardPages = [:]
+        session.persistedBoardPages.clear()
         session.boardPages = []
         boardID = nil
         staged = false
-        session.persistedBoardImages = [:]
+        session.persistedBoardImages.clear()
         session.boardImages = []
         clearScratch()
         session.scratchUndo.reset()
@@ -175,49 +176,43 @@ extension DocSession {
         b.absorb(pad)
         guard b != persistedBoard else { return false }
         board = b
-        ws.saveBoard(b)
-        persistedBoard = b
+        do {
+            try ws.saveBoard(b)
+            persistedBoard = b
+        } catch {
+            logPersistFailure("画板", count: 1, error)   // 快照不动：下次改动时再写
+        }
         return true
     }
 
     /// 画板笔迹 ↔ `board_item` kind=1（同 `persistScratchStrokes` 的套路，一次对账一个事务）。
     func persistBoardStrokes(_ ws: WorkspaceManager) {
         guard let bid = board?.id else { return }
-        let current = scratchStrokes
-        let diff = SnapshotDiff(current: current, persisted: persistedScratchStrokes)
-        if !diff.isEmpty {
-            // 分页画板：按第一个点归页、存页内坐标（`BOARD-NOTE-PLAN.md §9.1`）
-            ws.saveBoardStrokes(boardId: bid, upserts: diff.changed.map { ($0, boardPageRef(index: boardPageIndex(of: $0))) },
-                                deletes: diff.gone)
+        let diff = persistedScratchStrokes.diff(scratchStrokes)
+        guard !diff.isEmpty else { return }
+        // 分页画板：按第一个点归页、存页内坐标（`BOARD-NOTE-PLAN.md §9.1`）
+        let upserts = diff.changed.map { ($0, boardPageRef(index: boardPageIndex(of: $0))) }
+        commitBatch(&persistedScratchStrokes, diff, what: "画板笔迹") {
+            try ws.saveBoardStrokes(boardId: bid, upserts: upserts, deletes: diff.goneIDs)
         }
-        persistedScratchStrokes = SnapshotDiff.snapshot(current)
     }
 
     /// 分页画板的页 ↔ `board_page`（v17）。删掉的页：它上面的条目在页操作里已经从数组摘掉，由另外两个对账删行。
     func persistBoardPages(_ ws: WorkspaceManager) {
         guard let bid = board?.id else { return }
         let current = boardPages
-        let currentIDs = Set(current.map(\.id))
-        for p in current where persistedBoardPages[p.id] != p {
-            ws.saveBoardPage(boardId: bid, p)
-        }
-        for goneID in persistedBoardPages.keys where !currentIDs.contains(goneID) {
-            ws.deleteBoardPage(id: goneID)
-        }
-        persistedBoardPages = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        logPersistFailure("画板页", persistedBoardPages.write(current,
+            upsert: { try ws.saveBoardPage(boardId: bid, $0) },
+            delete: { gone, _ in try ws.deleteBoardPage(id: gone) }))
     }
 
     /// 画板图片 ↔ `board_item` kind=2；删的那张要对账图片引用（最后一处引用没了 → 进待删除）。
     func persistBoardImages(_ ws: WorkspaceManager) {
         guard let bid = board?.id else { return }
         let current = boardImages
-        let currentIDs = Set(current.map(\.id))
-        for im in current where persistedBoardImages[im.id] != im {
-            ws.saveBoardImage(boardId: bid, im, page: boardPageRef(index: boardPageIndex(of: im)))
-        }
-        for (goneID, old) in persistedBoardImages where !currentIDs.contains(goneID) {
-            ws.deleteBoardImage(id: goneID, image: old.image)
-        }
-        persistedBoardImages = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let pageOf = Dictionary(current.map { ($0.id, boardPageRef(index: boardPageIndex(of: $0))) }, uniquingKeysWith: { a, _ in a })
+        logPersistFailure("画板图片", persistedBoardImages.write(current,
+            upsert: { im in try ws.saveBoardImage(boardId: bid, im, page: pageOf[im.id] ?? nil) },
+            delete: { gone, old in try ws.deleteBoardImage(id: gone, image: old.image) }))
     }
 }

@@ -120,12 +120,8 @@ extension DocSession {
         for im in boardImages {
             if let v = f(boardPageIndex(of: im)) { images.append(moved(im, v)) }
         }
-        for (id, st) in persistedScratchStrokes {
-            if let v = f(boardPageIndex(of: st)) { persistedScratchStrokes[id] = moved(st, v) }
-        }
-        for (id, im) in persistedBoardImages {
-            if let v = f(boardPageIndex(of: im)) { persistedBoardImages[id] = moved(im, v) }
-        }
+        persistedScratchStrokes.transform { st in f(boardPageIndex(of: st)).map { moved(st, $0) } }
+        persistedBoardImages.transform { im in f(boardPageIndex(of: im)).map { moved(im, $0) } }
         scratchStrokes = strokes
         boardImages = images
     }

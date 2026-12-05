@@ -258,6 +258,12 @@ final class WorkspaceManager: ObservableObject {
     }
     private(set) var inkCompaction: Task<Void, Never>?
 
+    /// 开着的库；工作区已经关了就抛 `.closed`（写的一方据此不把这次当成写成了，清理方案 P0-3）。
+    func openStore() throws -> LibraryStore {
+        guard let store else { throw SQLiteError.closed }
+        return store
+    }
+
     /// **彻底放手这个工作区**：关掉 SQLite 连接并置空 `store`，之后所有读写自动退化成 no-op。
     /// 由 `WorkspaceRegistry.maybeTeardown` 在「本工作区已无窗口 + 关窗时的最后一次写库已落地」时调用。
     ///
@@ -864,11 +870,16 @@ final class WorkspaceManager: ObservableObject {
     // `LibraryStore.inkRows` + `InkStroke.decodeAll`（本类是 @MainActor，读几千行不该占主线程）。
 
     /// 笔迹（页内 / 草稿纸）的增删一个事务写：收一笔、擦掉一笔是一条，框选移动 / 擦除 / 粘贴一次几十上百条（`LibraryStore.writeNotesBatch`）。
-    /// 空笔画跳过（不落库）。
-    func saveInkBatch(documentId: String, upserts: [InkStroke], deletes: [UUID]) {
-        guard let store else { return }
-        try? store.writeNotesBatch(upserts: upserts.compactMap { $0.toStoreNote(documentId: documentId) },
-                                   deleteIds: deletes.map(\.uuidString))   // 失败处理随清理方案 P0-3
+    /// 空笔画跳过（不落库）。返回没写成的笔画 id → 原因（单条被拒）；整批没写成就抛出（调用方都留着下次再写，清理方案 P0-3）。
+    func saveInkBatch(documentId: String, upserts: [InkStroke], deletes: [UUID]) throws -> [UUID: Error] {
+        let failed = try openStore().writeNotesBatch(upserts: upserts.compactMap { $0.toStoreNote(documentId: documentId) },
+                                                     deleteIds: deletes.map(\.uuidString))
+        return Self.byUUID(failed)
+    }
+
+    /// 库里的 id 串 → 模型的 UUID（解不出的丢掉：模型里的条目 id 都是 UUID）。
+    static func byUUID(_ failed: [String: Error]) -> [UUID: Error] {
+        Dictionary(failed.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } }, uniquingKeysWith: { a, _ in a })
     }
 
 
@@ -880,13 +891,13 @@ final class WorkspaceManager: ObservableObject {
     }
 
     /// 落库/更新一张草稿纸（新建/改名/改底色）。
-    func saveScratchPad(documentId: String, _ pad: ScratchPad) {
-        try? store?.upsertScratchPad(pad.toRow(documentId: documentId))
+    func saveScratchPad(documentId: String, _ pad: ScratchPad) throws {
+        try openStore().upsertScratchPad(pad.toRow(documentId: documentId))
     }
 
     /// 删除一张草稿纸（纸上的笔迹由调用方同时从 `scratchStrokes` 移除，走对账删除）。
-    func deleteScratchPad(id: UUID) {
-        try? store?.deleteScratchPad(id: id.uuidString)
+    func deleteScratchPad(id: UUID) throws {
+        try openStore().deleteScratchPad(id: id.uuidString)
     }
 
     /// 读取某文档全部草稿纸上的笔迹（含所有纸；点集是画布坐标）。用 `saveInkBatch` 写。
@@ -906,16 +917,16 @@ final class WorkspaceManager: ObservableObject {
     }
 
     /// 落库/更新一个图层（新建/改名/改色/改可见性/重排序时调用）。
-    func saveInkLayer(documentId: String, _ layer: InkLayer) {
-        try? store?.upsertInkLayer(LibInkLayer(id: layer.id.uuidString, documentId: documentId,
-                                                name: layer.name, colorKey: layer.colorKey,
-                                                sortOrder: layer.sortOrder, visible: layer.visible,
-                                                createdAt: .now))
+    func saveInkLayer(documentId: String, _ layer: InkLayer) throws {
+        try openStore().upsertInkLayer(LibInkLayer(id: layer.id.uuidString, documentId: documentId,
+                                                   name: layer.name, colorKey: layer.colorKey,
+                                                   sortOrder: layer.sortOrder, visible: layer.visible,
+                                                   createdAt: .now))
     }
 
     /// 删除一个图层（连同其笔迹一起清除时，调用方需先自行删掉引用它的 strokes）。
-    func deleteInkLayer(id: UUID, documentId: String) {
-        try? store?.deleteInkLayer(id: id.uuidString, documentId: documentId)
+    func deleteInkLayer(id: UUID, documentId: String) throws {
+        try openStore().deleteInkLayer(id: id.uuidString, documentId: documentId)
     }
 
     // MARK: - 笔记类型持久化（工作区级，meta key=note_types，JSON 数组；通用不落库）
@@ -945,14 +956,15 @@ final class WorkspaceManager: ObservableObject {
     }
 
     /// 落库/更新一条文字注解（新建或编辑时调用）。
-    func saveTextNote(documentId: String, _ note: TextNote) {
-        guard let store, let n = note.toNote(documentId: documentId) else { return }
-        try? store.upsertNote(n)
+    func saveTextNote(documentId: String, _ note: TextNote) throws {
+        let store = try openStore()
+        guard let n = note.toNote(documentId: documentId) else { return }
+        try store.upsertNote(n)
     }
 
     /// 删除一条文字注解（note.id == TextNote.id）。
-    func deleteTextNote(id: UUID) {
-        try? store?.deleteNote(id: id.uuidString)
+    func deleteTextNote(id: UUID) throws {
+        try openStore().deleteNote(id: id.uuidString)
     }
 
     // MARK: - 文字高亮持久化（note kind=3；挂逻辑文档，全版本共用）
@@ -965,14 +977,15 @@ final class WorkspaceManager: ObservableObject {
     }
 
     /// 落库/更新一条高亮（新建或改色时调用）。
-    func saveHighlight(documentId: String, _ h: Highlight) {
-        guard let store, let n = h.toNote(documentId: documentId) else { return }
-        try? store.upsertNote(n)
+    func saveHighlight(documentId: String, _ h: Highlight) throws {
+        let store = try openStore()
+        guard let n = h.toNote(documentId: documentId) else { return }
+        try store.upsertNote(n)
     }
 
     /// 删除一条高亮（note.id == Highlight.id）。
-    func deleteHighlight(id: UUID) {
-        try? store?.deleteNote(id: id.uuidString)
+    func deleteHighlight(id: UUID) throws {
+        try openStore().deleteNote(id: id.uuidString)
     }
 
     // MARK: - 书签持久化（note kind=5；挂逻辑文档，全版本共用。`REQUIREMENTS.md §1.9`）
@@ -986,14 +999,15 @@ final class WorkspaceManager: ObservableObject {
     }
 
     /// 落库/更新一条书签（新建或改名时调用）。
-    func saveBookmark(documentId: String, _ b: Bookmark) {
-        guard let store, let n = b.toNote(documentId: documentId) else { return }
-        try? store.upsertNote(n)
+    func saveBookmark(documentId: String, _ b: Bookmark) throws {
+        let store = try openStore()
+        guard let n = b.toNote(documentId: documentId) else { return }
+        try store.upsertNote(n)
     }
 
     /// 删除一条书签（note.id == Bookmark.id）。
-    func deleteBookmark(id: UUID) {
-        try? store?.deleteNote(id: id.uuidString)
+    func deleteBookmark(id: UUID) throws {
+        try openStore().deleteNote(id: id.uuidString)
     }
 
     // MARK: - 图片笔记（note kind=6）+ 图片本体（image 表 / Images/，`IMAGE-NOTE-PLAN.md`）
@@ -1007,16 +1021,18 @@ final class WorkspaceManager: ObservableObject {
 
     /// 落库/更新一条图片笔记。写完对账它指向的那张图：撤销删除把笔记加回来 = 引用回来，
     /// 那张图得当场脱离待删除（方案 §3 触发时机 ③）。
-    func saveImageNote(documentId: String, _ n: ImageNote) {
-        guard let store, let row = n.toNote(documentId: documentId) else { return }
-        try? store.upsertNote(row)
+    /// 图片引用对账失败不算这条没写成：打开工作区时会整体再对一遍（`reconcileAndPurgeImages`）。
+    func saveImageNote(documentId: String, _ n: ImageNote) throws {
+        let store = try openStore()
+        guard let row = n.toNote(documentId: documentId) else { return }
+        try store.upsertNote(row)
         try? store.reconcileImageOrphans(only: [n.image])
     }
 
-    /// 删除一条图片笔记，并对账它指向的那张图（最后一条引用没了 → 进待删除）。
-    func deleteImageNote(id: UUID, image sha: String) {
-        guard let store else { return }
-        try? store.deleteNote(id: id.uuidString)
+    /// 删除一条图片笔记，并对账它指向的那张图（最后一条引用没了 → 进待删除；对账失败同上）。
+    func deleteImageNote(id: UUID, image sha: String) throws {
+        let store = try openStore()
+        try store.deleteNote(id: id.uuidString)
         try? store.reconcileImageOrphans(only: [sha])
     }
 
@@ -1111,14 +1127,15 @@ final class WorkspaceManager: ObservableObject {
     }
 
     /// 落库/更新一条 AI 会话绑定。
-    func saveAIThread(documentId: String, _ t: AIThread) {
-        guard let store, let n = t.toNote(documentId: documentId) else { return }
-        try? store.upsertNote(n)
+    func saveAIThread(documentId: String, _ t: AIThread) throws {
+        let store = try openStore()
+        guard let n = t.toNote(documentId: documentId) else { return }
+        try store.upsertNote(n)
     }
 
     /// 删除一条 AI 会话绑定（note.id == AIThread.id）。**只解绑，不动平台上那个对话。**
-    func deleteAIThread(id: UUID) {
-        try? store?.deleteNote(id: id.uuidString)
+    func deleteAIThread(id: UUID) throws {
+        try openStore().deleteNote(id: id.uuidString)
     }
 }
 

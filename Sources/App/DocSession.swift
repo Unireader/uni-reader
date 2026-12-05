@@ -2,6 +2,7 @@ import Combine
 import CoreGraphics
 import Foundation
 import PDFKit
+import UniCore
 import UniStore
 
 /// 高频状态专用（每个笔点 / 悬停点都写一次）：和 `@Published` 一样能 `$名字` 订阅，但**不发 `objectWillChange`**。
@@ -264,9 +265,9 @@ final class DocSession: ObservableObject, Identifiable {
     /// `AppModel.broadcastCanvas` 读它推给平板。**非 @Published**——同 `readHFrac`，避免跳档时
     /// 把整窗视图树重算一遍（它只是给广播看的一个数，界面自己有 `canvasMarginState`）。
     var canvasMarginLive: Double = CanvasMargin.step
-    /// 已落库的笔画快照（id → 值），用于增量对账（新增/内容变更 upsert、擦除 delete），非 @Published。
-    /// 值快照而非纯 id 集合：框选移动后 id 不变、点集变，纯 id 对账会漏写（仿 `persistedTextNotes`）。
-    var persistedStrokes: [UUID: InkStroke] = [:]
+    /// 已落库的笔画快照（id → 值，只记写成功的，`PersistedList`），用于增量对账（新增/内容变更 upsert、擦除 delete），非 @Published。
+    /// 值快照而非纯 id 集合：框选移动后 id 不变、点集变，纯 id 对账会漏写。
+    var persistedStrokes = PersistedList<InkStroke>()
     /// 笔迹**异步装载**的代次（`DocTabModel.ensureInkWindow`）：每次开文档 +1，后台读库/解码完成回主线程时
     /// 对不上就丢弃——用户在解码期间已经切走/关掉了。非 @Published。
     var inkLoadGeneration = 0
@@ -342,7 +343,7 @@ final class DocSession: ObservableObject, Identifiable {
     /// [visibleStrokesByPage] 的单槽记忆（同一 `inkRev` + 同一 `range` 直接复用）。
     private var strokeBuckets: (rev: UInt64, range: ClosedRange<Int>, out: [Int: [InkStroke]])?
     /// 已落库的图层快照（id → 值），用于增量对账，非 @Published。
-    var persistedInkLayers: [UUID: InkLayer] = [:]
+    var persistedInkLayers = PersistedList<InkLayer>()
     /// 新笔画落在哪一层；不持久化，每次开文档默认第一层（`loadInkLayers` 设置）。
     @Published var activeLayerID: UUID?
 
@@ -381,7 +382,7 @@ final class DocSession: ObservableObject, Identifiable {
     /// 本文档的全部草稿纸（按创建序）。
     @Published var scratchPads: [ScratchPad] = []
     /// 已落库的草稿纸快照（id → 值），增量对账用，非 @Published。
-    var persistedScratchPads: [UUID: ScratchPad] = [:]
+    var persistedScratchPads = PersistedList<ScratchPad>()
     /// 当前打开的草稿纸（nil = 没开，阅读区照常）。开着时笔迹只落在草稿纸上（用户要求）。
     @Published var openPadID: UUID?
     /// **全部**草稿纸上的已完成笔迹（不分纸；点集是画布坐标）。渲染时按 `padId` 过滤一次即可
@@ -392,7 +393,7 @@ final class DocSession: ObservableObject, Identifiable {
     private var padStrokesCache: (rev: Int, pad: UUID, list: [InkStroke])?
     private var padBoundsCache: (rev: Int, pad: UUID, bounds: CGRect?)?
     /// 已落库的草稿纸笔迹快照（id → 值），增量对账用，非 @Published。
-    var persistedScratchStrokes: [UUID: InkStroke] = [:]
+    var persistedScratchStrokes = PersistedList<InkStroke>()
     /// 草稿纸上正在书写的那一笔（与页内的 `liveStroke` 分开，免得两条链路互相看见对方的半成品）。
     @Quiet var scratchLive: InkStroke?
 
@@ -406,12 +407,12 @@ final class DocSession: ObservableObject, Identifiable {
     /// 画板上的图（`board_item` kind=2），按叠放序。
     @Published var boardImages: [BoardImage] = []
     /// 已落库的画板图片快照（id → 值），增量对账用，非 @Published。
-    var persistedBoardImages: [UUID: BoardImage] = [:]
+    var persistedBoardImages = PersistedList<BoardImage>()
     /// 画板落库的对账快照（`board_note` 那一行）。
     var persistedBoard: BoardNote?
     /// 分页画板的页（v17，按顺序；空 = 无限画布）。条目在会话里一律是画布坐标，落库时才按页换成页内坐标。
     @Published var boardPages: [BoardPage] = []
-    var persistedBoardPages: [UUID: BoardPage] = [:]
+    var persistedBoardPages = PersistedList<BoardPage>()
     /// 是不是分页画板。
     var isPagedBoard: Bool { isBoard && !boardPages.isEmpty }
     var boardLayout: BoardLayout { BoardLayout(pages: boardPages) }
@@ -460,7 +461,7 @@ final class DocSession: ObservableObject, Identifiable {
     // 由 ContentView `.onChange` 增量对账落库（新增/编辑 upsert、删除 delete），与手写笔迹同套路。
     @Published var textNotes: [TextNote] = []
     /// 已落库的文字注解快照（id → 值），用于增量对账（检测新增/内容变更/删除），非 @Published。
-    var persistedTextNotes: [UUID: TextNote] = [:]
+    var persistedTextNotes = PersistedList<TextNote>()
     /// 「把这条笔记的气泡展开」的一次性请求（`unireader://open?note=…` 链接，见 `DeepLinkRouter`）。
     /// 气泡开合是阅读区的视图状态（`PageStreamView.expandedNotes`，瞬态不落库），会话够不着，
     /// 只能把 id 放在这里等阅读区来取：视图在就 `onChange` 当场取走，视图还没建（文档刚开）就在
@@ -478,25 +479,25 @@ final class DocSession: ObservableObject, Identifiable {
     // 的 ContentView 应用到这里（面板是 App 级、库是窗口级，跨不过去——同 `broadcastLibrary` 走快照的理由）。
     @Published var aiThreads: [AIThread] = []
     /// 已落库的 AI 会话快照（id → 值），增量对账用，非 @Published。
-    var persistedAIThreads: [UUID: AIThread] = [:]
+    var persistedAIThreads = PersistedList<AIThread>()
 
     // 文字高亮（note kind=3）。同上套路：阅读区铺色 + Inspector 列表，ContentView `.onChange` 增量对账。
     @Published var highlights: [Highlight] = []
     /// 已落库的高亮快照（id → 值），增量对账用，非 @Published。
-    var persistedHighlights: [UUID: Highlight] = [:]
+    var persistedHighlights = PersistedList<Highlight>()
 
     // 图片笔记（note kind=6，`IMAGE-NOTE-PLAN.md`）。同上套路：阅读区图钉/气泡 + Inspector 列表，
     // `DocTabModel` 的 `.onChange` 增量对账落库（落库那一步顺带对账图片本体的待删除状态）。
     @Published var imageNotes: [ImageNote] = []
     /// 已落库的图片笔记快照（id → 值），增量对账用，非 @Published。
-    var persistedImageNotes: [UUID: ImageNote] = [:]
+    var persistedImageNotes = PersistedList<ImageNote>()
 
     // 书签（note kind=5，`REQUIREMENTS.md §1.9`）。同上套路：目录树里与 TOC 合并显示，
     // `DocTabModel` 的 `.onChange` 增量对账落库。列表**恒按 `Bookmark.before` 有序**
     // （读库时排一次，新增/改名后再排一次）——合并算法与三端显示都指望这个不变量。
     @Published var bookmarks: [Bookmark] = []
     /// 已落库的书签快照（id → 值），增量对账用，非 @Published。
-    var persistedBookmarks: [UUID: Bookmark] = [:]
+    var persistedBookmarks = PersistedList<Bookmark>()
 
     /// 待命名的书签（非 nil = 正在弹命名框）。名字必填，所以「加书签」这个动作分两步：
     /// 先记下落点，输入并确认后才真的落进 [bookmarks]。取消 = 什么都不留下。

@@ -48,16 +48,16 @@ extension WorkspaceManager {
     func boardPages(id: UUID) -> [BoardPage] {
         ((try? store?.boardPages(boardId: id.uuidString)) ?? []).compactMap(BoardPage.init(row:))
     }
-    func saveBoardPage(boardId: UUID, _ p: BoardPage) {
-        try? store?.upsertBoardPage(p.toRow(boardId: boardId.uuidString))
+    func saveBoardPage(boardId: UUID, _ p: BoardPage) throws {
+        try openStore().upsertBoardPage(p.toRow(boardId: boardId.uuidString))
     }
-    func deleteBoardPage(id: UUID) {
-        try? store?.deleteBoardPage(id: id.uuidString)
+    func deleteBoardPage(id: UUID) throws {
+        try openStore().deleteBoardPage(id: id.uuidString)
     }
 
     /// 存画板那一行（改名 / 改纸样）。
-    func saveBoard(_ b: BoardNote) {
-        try? store?.upsertBoard(b.row)
+    func saveBoard(_ b: BoardNote) throws {
+        try openStore().upsertBoard(b.row)
         refreshBoards()
     }
 
@@ -65,7 +65,7 @@ extension WorkspaceManager {
         guard var b = board(id: id) else { return }
         b.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         b.updatedAt = .now
-        saveBoard(b)
+        try? saveBoard(b)   // 失败提示随清理方案 P0-7
     }
 
     /// 记「最近打开」（只给 ⌘P 的「最近打开在前」用，侧栏 / 平板的画板列表不按它排；不改 `updated_at`）。
@@ -102,26 +102,30 @@ extension WorkspaceManager {
     }
 
     /// 一批画板笔迹一个事务写（收一笔 / 框选移动 / 擦除 / 粘贴都走这里）。`page` 非 nil = 分页画板：存页内坐标。
-    func saveBoardStrokes(boardId: UUID, upserts: [(stroke: InkStroke, page: (id: UUID, origin: CGPoint)?)], deletes: [UUID]) {
-        guard let store else { return }
+    /// 返回没写成的笔画 id → 原因；整批没写成就抛出（同 `saveInkBatch`）。
+    func saveBoardStrokes(boardId: UUID, upserts: [(stroke: InkStroke, page: (id: UUID, origin: CGPoint)?)],
+                          deletes: [UUID]) throws -> [UUID: Error] {
+        let store = try openStore()
         Probe.hit("board.strokeBatch")                        // 画板笔迹落库一次（一个事务）
         Probe.hit("board.strokeRows", upserts.count + deletes.count)
         let now = Date.now
-        try? store.writeBoardItemsBatch(   // 失败处理随清理方案 P0-3
+        let failed = try store.writeBoardItemsBatch(
             upserts: upserts.compactMap { $0.stroke.toBoardItem(boardId: boardId.uuidString, createdAt: now, now: now, page: $0.page) },
             deleteIds: deletes.map(\.uuidString))
+        return Self.byUUID(failed)
     }
 
-    /// 存一张画板上的图，并对账它指向的那张图（撤销删除 = 引用回来，要当场脱离待删除）。
-    func saveBoardImage(boardId: UUID, _ im: BoardImage, page: (id: UUID, origin: CGPoint)? = nil) {
-        guard let store, let item = im.toItem(boardId: boardId.uuidString, page: page) else { return }
-        try? store.upsertBoardItem(item)
+    /// 存一张画板上的图，并对账它指向的那张图（撤销删除 = 引用回来，要当场脱离待删除；对账失败同 `saveImageNote`）。
+    func saveBoardImage(boardId: UUID, _ im: BoardImage, page: (id: UUID, origin: CGPoint)? = nil) throws {
+        let store = try openStore()
+        guard let item = im.toItem(boardId: boardId.uuidString, page: page) else { return }
+        try store.upsertBoardItem(item)
         try? store.reconcileImageOrphans(only: [im.image])
     }
 
-    func deleteBoardImage(id: UUID, image sha: String) {
-        guard let store else { return }
-        try? store.deleteBoardItem(id: id.uuidString)
+    func deleteBoardImage(id: UUID, image sha: String) throws {
+        let store = try openStore()
+        try store.deleteBoardItem(id: id.uuidString)
         try? store.reconcileImageOrphans(only: [sha])
     }
 }

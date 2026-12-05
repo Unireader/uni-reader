@@ -28,8 +28,8 @@ packages:
   # 别把这里改成指向 ../markdown-engine-native 开发目录（那里有没发布的改动）。
   MarkdownEngineNative:
     path: build/mdcore/src
-  # 纯逻辑模块（`docs/CLEANUP-PLAN.md` 第 1 阶段，2026-12-05 起）：工作区库 `UniStore`、服务器同步 `UniSync`，
-  # 服务器（`server/Package.swift`）也依赖它；单元测试 `swift test --package-path Packages/UniReaderKit`。
+  # 纯逻辑模块（`docs/CLEANUP-PLAN.md` 第 1 阶段，2026-12-05 起）：工作区库 `UniStore`、服务器同步 `UniSync`、App 纯逻辑 `UniCore`，
+  # 服务器（`server/Package.swift`）依赖前两个；单元测试 `swift test --package-path Packages/UniReaderKit`。
   # 它在 Linux 上要 swift-crypto / swift-toolchain-sqlite（只给服务器的 Linux 版用，macOS 上不链接，但 Xcode 解析包时会拉下来）。
   UniReaderKit:
     path: Packages/UniReaderKit
@@ -86,6 +86,8 @@ targets:
         product: UniSync
       - package: UniReaderKit
         product: UniSyncClient
+      - package: UniReaderKit
+        product: UniCore
     settings:
       base:
         PRODUCT_NAME: UniReader

@@ -129,10 +129,10 @@ extension MCPFacade {
         if tabs.isEmpty {
             for c in changed {
                 switch c.kind {
-                case "note": if let n = notes[c.id] { t.ws.saveTextNote(documentId: t.id, n) }
-                case "highlight": if let h = highlights[c.id] { t.ws.saveHighlight(documentId: t.id, h) }
-                case "bookmark": if let b = bookmarks[c.id] { t.ws.saveBookmark(documentId: t.id, b) }
-                default: if let m = images[c.id] { t.ws.saveImageNote(documentId: t.id, m) }
+                case "note": if let n = notes[c.id] { try t.ws.saveTextNote(documentId: t.id, n) }
+                case "highlight": if let h = highlights[c.id] { try t.ws.saveHighlight(documentId: t.id, h) }
+                case "bookmark": if let b = bookmarks[c.id] { try t.ws.saveBookmark(documentId: t.id, b) }
+                default: if let m = images[c.id] { try t.ws.saveImageNote(documentId: t.id, m) }
                 }
             }
         } else {

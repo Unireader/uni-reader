@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import UniCore
 import UniStore
 
 /// 题目草稿纸（`EXERCISE-PLAN.md §29`，用户 2026-11-14 定）：**一道题一张草稿纸**，随时能写、交卷后也能接着写，只跟着这道题。
@@ -75,10 +76,9 @@ final class ExerciseScratchHost {
         }
         // 对账快照先于数组赋值（同 `DocTabModel.loadBoard` 的纪律）
         s.persistedBoard = b
-        s.persistedScratchPads = [b.id: b.asPad]
-        s.persistedScratchStrokes = Dictionary(uniqueKeysWithValues: strokes.filter { st in !seeded.contains { $0.id == st.id } }
-            .map { ($0.id, $0) })
-        s.persistedBoardImages = Dictionary(uniqueKeysWithValues: images.map { ($0.id, $0) })
+        s.persistedScratchPads.load([b.asPad])
+        s.persistedScratchStrokes.load(strokes.filter { st in !seeded.contains { $0.id == st.id } })
+        s.persistedBoardImages.load(images)
         s.board = b
         s.title = b.displayName
         s.scratchPads = [b.asPad]
@@ -121,8 +121,13 @@ final class ExerciseScratchHost {
             guard hasContent, var b = session.board else { return }
             if let pad = session.scratchPads.first { b.absorb(pad) }
             b.updatedAt = .now
-            ws.saveBoard(b)
             session.board = b
+            do {
+                try ws.saveBoard(b)
+            } catch {
+                logPersistFailure("题目草稿纸", count: 1, error)   // 那一行没建成，笔迹也先不写（外键要它），下次改动时再来
+                return
+            }
             session.persistedBoard = b
             rowSaved = true
         } else {

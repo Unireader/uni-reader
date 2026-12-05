@@ -106,11 +106,11 @@ check(viaFull.points == viaStore.points, "二进制点集一致")
 check(InkStroke(note: viaStore)?.points == w.points, "读回来点集不变")
 // 10) 一批增删一个事务（writeNotesBatch）：都写上 / 都删掉
 let batch = (0..<30).map { k in InkStroke(page: 3, color: color, width: 2, points: [SIMD3(Float(k) / 30, 0.5, 0.5)]) }
-try! store.writeNotesBatch(upserts: batch.compactMap { $0.toStoreNote(documentId: doc.id) }, deleteIds: [w.id.uuidString])
+_ = try! store.writeNotesBatch(upserts: batch.compactMap { $0.toStoreNote(documentId: doc.id) }, deleteIds: [w.id.uuidString])
 let ids3 = Set(try store.notes(documentId: doc.id, page: 3).map(\.id))
 check(ids3 == Set(batch.map(\.id.uuidString)), "一批 30 笔都写上了")
 check(try store.notes(documentId: doc.id).first { $0.id == w.id.uuidString } == nil, "同一批里的删除也生效")
-try! store.writeNotesBatch(upserts: [], deleteIds: batch.map(\.id.uuidString))
+_ = try! store.writeNotesBatch(upserts: [], deleteIds: batch.map(\.id.uuidString))
 check(try store.notes(documentId: doc.id, page: 3).isEmpty, "一批删掉 30 笔")
 
 print("\n\(pass) passed, \(fail) failed")

@@ -889,7 +889,7 @@ final class MCPFacade {
             b = made
         } else {
             b = Bookmark(page: idx, frac: f, title: title.trimmingCharacters(in: .whitespacesAndNewlines))
-            t.ws.saveBookmark(documentId: t.id, b)
+            try t.ws.saveBookmark(documentId: t.id, b)
         }
         return ["id": b.id.uuidString, "document_id": t.id, "page": page, "frac": f, "title": b.title,
                 "via": t.session == nil ? "library" : "session"]
@@ -928,7 +928,7 @@ final class MCPFacade {
         if let s = t.session {
             s.inkEdit("Note", kind: .note) { s.textNotes.append(note) }   // 进撤销栈，同界面新建
         } else {
-            t.ws.saveTextNote(documentId: t.id, note)
+            try t.ws.saveTextNote(documentId: t.id, note)
         }
         return ["id": note.id.uuidString, "document_id": t.id, "page": page, "rect": Self.rectArray(anchor),
                 "type": typeId == nil ? NSNull() : (typeName ?? ""), "via": t.session == nil ? "library" : "session"]
@@ -940,7 +940,7 @@ final class MCPFacade {
         guard !rects.isEmpty else { throw MCPToolError("quote not found on page \(page)") }
         let bbox = rects.reduce(CGRect.null) { $0.union($1) }
         let h = Highlight(page: idx, anchor: bbox.isNull ? .zero : bbox, quote: quote, rects: rects, color: color, style: style)
-        if let s = t.session { s.highlights.append(h) } else { t.ws.saveHighlight(documentId: t.id, h) }
+        if let s = t.session { s.highlights.append(h) } else { try t.ws.saveHighlight(documentId: t.id, h) }
         return ["id": h.id.uuidString, "document_id": t.id, "page": page, "rect": Self.rectArray(h.anchor),
                 "color": colorName, "style": style.rawValue, "via": t.session == nil ? "library" : "session"]
     }
@@ -1007,10 +1007,10 @@ final class MCPFacade {
         }
         for it in picked {
             switch it.kind {
-            case "note": t.ws.deleteTextNote(id: it.id)
-            case "highlight": t.ws.deleteHighlight(id: it.id)
-            case "bookmark": t.ws.deleteBookmark(id: it.id)
-            default: t.ws.deleteImageNote(id: it.id, image: it.image ?? "")
+            case "note": try t.ws.deleteTextNote(id: it.id)
+            case "highlight": try t.ws.deleteHighlight(id: it.id)
+            case "bookmark": try t.ws.deleteBookmark(id: it.id)
+            default: try t.ws.deleteImageNote(id: it.id, image: it.image ?? "")
             }
         }
         return ["document_id": t.id, "count": picked.count, "trash_item": title,

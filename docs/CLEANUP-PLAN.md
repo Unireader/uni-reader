@@ -218,7 +218,11 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 - 验证：`UniStoreTests`：同一副本连发两次推送请求，断言第二次被合并、结果与串行一次相同；手工：开 3 个标签 + 离线副本，切走 App，日志里只有一次推送。
 - 把握：隔离违规与 N 份并发已核代码；是否真写坏数据需实跑。来源：WC G5 / D5 / D14，WF 三·G2 / D13，AS G2，DS E.2。
 
-### P0-3 写库失败被吞掉，快照照样更新：改动静默丢失、不会重试
+### ~~P0-3 写库失败被吞掉，快照照样更新：改动静默丢失、不会重试~~ ✅ 2026-12-05（自测 `persistRetry` 修前 4 条全失败、修后全过；`PersistedListTests` 5 条、`WriteFailureTests` 3 条）
+
+**做法与结果**：建 `UniCore` 模块，`SnapshotDiff` 挪进去，新加 `PersistedList`（`load` / `clear` / `diff` / `commit(diff, failed:)` / `write(upsert:delete:)`）；`SQLiteError.closed` 单列；`writeNotesBatch` / `writeBoardItemsBatch` 返回没写成的 id → 原因；`WorkspaceManager` 里对账用的写函数（笔迹 / 图层 / 批注 / 高亮 / 书签 / 图片笔记 / 草稿纸 / 画板行 · 页 · 图 · 笔迹）改成抛错，库关了抛 `.closed`；会话的 11 个 `persisted*` 改成 `PersistedList`，`DocTabModel` / 画板 / 题目草稿纸的对账只记写成功的，没写成的留到下次并记 `[PERSIST]` 日志（`Sources/App/PersistResult.swift`）。图层自愈不再自己另写一遍库，交给对账。MCP 直接写库的几处改成把错误报给 Agent（原来报成功）。用户看得见的出错提示随 P0-7。
+留给 T2：远端行分类、`applyRemote` 六段合一、每类「怎么写库」的小协议、删 `WorkspaceManager` 的薄包装。
+
 
 - 用户看到的：盘满、卷被拔、约束冲突时，笔迹 / 批注 / 书签没进库，界面照常；之后对账再也比不出差异，下次打开就没了。
 - 根因：`DocTabModel.persist*` 写完无条件 `persisted* = current`；写库函数内部 `try?`（App 层 66 处 `try? store.<写>`，`WorkspaceManager.swift` 占 37 处）；`writeNotesBatch` / `writeBoardItemsBatch` 逐条 `try?`；`SQLiteDB.close()` 的设计就是「关了以后抛错，上层一律 `try?`」，于是「库已关」和真失败分不开。★

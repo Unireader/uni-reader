@@ -1083,12 +1083,21 @@ public final class LibraryStore {
             for n in upserts { try upsertNote(n) }
         }
     }
-    /// 一批笔记的增删一个事务写（一次落盘）。单条失败跳过、不连累别的；事务开不了 / 提交不了就抛出。
-    public func writeNotesBatch(upserts: [LibNote], deleteIds: [String]) throws {
+    /// 一批笔记的增删一个事务写（一次落盘）。单条失败不连累别的，返回没写成的 id → 原因（调用方留着下次再写，清理方案 P0-3）；
+    /// 事务开不了 / 提交不了就抛出（这一批都没写成）。
+    public func writeNotesBatch(upserts: [LibNote], deleteIds: [String]) throws -> [String: Error] {
+        try batch(upserts: upserts, deleteIds: deleteIds, upsert: upsertNote, delete: { try deleteNote(id: $0) })
+    }
+
+    /// 一个事务里逐条写，记下写不成的那几条。
+    private func batch<Row: Identifiable>(upserts: [Row], deleteIds: [String], upsert: (Row) throws -> Void,
+                                          delete: (String) throws -> Void) throws -> [String: Error] where Row.ID == String {
+        var failed: [String: Error] = [:]
         try db.transaction {
-            for n in upserts { try? upsertNote(n) }
-            for id in deleteIds { try? deleteNote(id: id) }
+            for r in upserts { do { try upsert(r) } catch { failed[r.id] = error } }
+            for id in deleteIds { do { try delete(id) } catch { failed[id] = error } }
         }
+        return failed
     }
 
     public func notes(documentId: String, page: Int) throws -> [LibNote] {
@@ -1446,12 +1455,9 @@ public final class LibraryStore {
     }
     public func deleteBoardItem(id: String) throws { try db.run("DELETE FROM board_item WHERE id=?", [.text(id)]) }
 
-    /// 一批画板条目的增删一个事务写（同 `writeNotesBatch`）。
-    public func writeBoardItemsBatch(upserts: [LibBoardItem], deleteIds: [String]) throws {
-        try db.transaction {
-            for i in upserts { try? upsertBoardItem(i) }
-            for id in deleteIds { try? deleteBoardItem(id: id) }
-        }
+    /// 一批画板条目的增删一个事务写（同 `writeNotesBatch`，返回没写成的 id → 原因）。
+    public func writeBoardItemsBatch(upserts: [LibBoardItem], deleteIds: [String]) throws -> [String: Error] {
+        try batch(upserts: upserts, deleteIds: deleteIds, upsert: upsertBoardItem, delete: { try deleteBoardItem(id: $0) })
     }
 
     // 分页画板的页（board_page，v17；`BOARD-NOTE-PLAN.md §9`）

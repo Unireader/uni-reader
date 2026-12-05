@@ -93,6 +93,7 @@ final class SelfTest {
             Case(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", body: caseExercise),
             Case(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", body: caseSearch),
             Case(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录）", body: caseImport),
+            Case(key: "persistRetry", title: "写库失败（失败的那条不算已存，下次改动时补写）", body: casePersistRetry),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
             Case(key: "inkCompaction", title: "打开时整理笔迹（在自己的连接上跑，期间主线程写库不卡）", body: caseInkCompaction),
             // 会新开一个画板标签，放最后（别的用例都在 PDF 那个标签上做）
@@ -640,7 +641,7 @@ final class SelfTest {
                              layerId: s.activeLayerID ?? InkLayer.defaultID)
         }
         s.strokes.append(contentsOf: filler)
-        _ = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }
+        _ = await wait(10) { s.persistedStrokes.isClean(s.strokes) }
         await sleep(1.0)
         _ = Probe.take()
         let meter = MainBusyMeter()
@@ -684,7 +685,7 @@ final class SelfTest {
         await sleep(0.5)
         let ids = Set(filler.map(\.id))
         s.strokes.removeAll { ids.contains($0.id) }
-        _ = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }
+        _ = await wait(10) { s.persistedStrokes.isClean(s.strokes) }
     }
 
     struct ScrollRun {
@@ -751,7 +752,7 @@ final class SelfTest {
             }
         }
         s.strokes.append(contentsOf: all)
-        let saved = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }
+        let saved = await wait(10) { s.persistedStrokes.isClean(s.strokes) }
         check(saved, "\(pages) 页各写 \(perPage) 笔（共 \(all.count) 笔）落库")
         let frames = 150, step: CGFloat = 0.12
         metric("滚 \(frames) 帧，每帧视口高的 \(Int(step * 100))%")
@@ -775,7 +776,7 @@ final class SelfTest {
         // 摆回：删掉这批笔迹
         let ids = Set(all.map(\.id))
         s.strokes.removeAll { ids.contains($0.id) }
-        _ = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }
+        _ = await wait(10) { s.persistedStrokes.isClean(s.strokes) }
         _ = await goto(x, page: 0)
     }
 
@@ -945,7 +946,7 @@ final class SelfTest {
             let t0 = Date()
             change()
             // 落库是订阅里跳一拍才做的：等内存和「已落库」快照对上（只看条数不够：挪动前后条数一样）
-            let ok = await wait(3) { SnapshotDiff(current: s.scratchStrokes, persisted: s.persistedScratchStrokes).isEmpty } && rows() == inDB
+            let ok = await wait(3) { s.persistedScratchStrokes.isClean(s.scratchStrokes) } && rows() == inDB
             let c = Probe.take()
             check(ok && (c["board.strokeBatch"] ?? 0) == 1 && (c["board.strokeRows"] ?? 0) == expectRows,
                   "\(label)：一个事务写了 \(c["board.strokeRows"] ?? 0) 条（应为 \(expectRows)，事务 \(c["board.strokeBatch"] ?? 0) 次），库里 \(rows()) 条（\(Self.ms(since: t0))）")
@@ -968,6 +969,66 @@ final class SelfTest {
                                               points: [InkPoint(0, 0, 0.5), InkPoint(30, 30, 0.5)], padId: b.id))
         }
         await measure("全部删掉", expectRows: n + 1, inDB: 0) { s.scratchStrokes.removeAll() }
+    }
+
+    /// 写库失败时不能把那条当成已存（清理方案 P0-3）：用一个临时触发器让库拒收某一行，
+    /// 核对 ① 被拒的那条不在「已落库」快照里（原来照样记进去，之后再也比不出差异、永远不补写）；
+    /// ② 去掉触发器后下一次改动把它补写进库。文字批注（逐条写）与笔迹（一批一个事务）两条路各走一遍。
+    private func casePersistRetry(_ x: Ctx) async throws {
+        guard let store = x.ws.store else { throw Failure("工作区没开着") }
+        let s = x.s
+        func refuse(_ id: UUID) throws {
+            try store.withMirrorDB { try $0.run("""
+            CREATE TEMP TRIGGER selftest_refuse BEFORE INSERT ON note WHEN NEW.id = '\(id.uuidString)'
+            BEGIN SELECT RAISE(ABORT, 'selftest: write refused'); END
+            """) }
+        }
+        func allow() { try? store.withMirrorDB { try $0.run("DROP TRIGGER IF EXISTS temp.selftest_refuse") } }
+        defer { allow() }
+        func inDB(_ id: UUID) -> Bool {
+            ((try? store.withMirrorDB { db in
+                try db.query("SELECT COUNT(*) FROM note WHERE id=?", [.text(id.uuidString)]) { $0.int64(0) }
+            })?.first ?? 0) > 0
+        }
+
+        // 文字批注：逐条写
+        let refused = TextNote(page: 0, anchor: CGRect(x: 0.1, y: 0.1, width: 0.1, height: 0.02), quote: "", text: "被拒的批注", rects: [])
+        try refuse(refused.id)
+        s.textNotes.append(refused)
+        await sleep(0.4)
+        check(!inDB(refused.id) && s.persistedTextNotes[refused.id] == nil,
+              "批注被库拒收：不算已存（库里 \(inDB(refused.id) ? "有" : "没有")，已存快照里 \(s.persistedTextNotes[refused.id] == nil ? "没有" : "有")）")
+        allow()
+        let next = TextNote(page: 0, anchor: CGRect(x: 0.1, y: 0.2, width: 0.1, height: 0.02), quote: "", text: "下一条", rects: [])
+        s.textNotes.append(next)
+        let retried = await wait(3) { inDB(refused.id) && inDB(next.id) }
+        check(retried, "下一次改动时补写：被拒那条 \(inDB(refused.id) ? "已进库" : "仍没进库")，新的一条 \(inDB(next.id) ? "已进库" : "没进库")")
+        s.textNotes.removeAll { $0.id == refused.id || $0.id == next.id }
+        _ = await wait(3) { !inDB(refused.id) && !inDB(next.id) }
+
+        // 笔迹：一批一个事务，其中一笔被拒
+        _ = await goto(x, page: 10)
+        let page = s.currentPageIndex
+        func stroke(_ k: Int) -> InkStroke {
+            InkStroke(page: page, color: .defaultInk, width: 2, type: .ballpoint,
+                      points: (0..<20).map { InkPoint(0.1 + Double($0) * 0.01, 0.1 + Double(k) * 0.05, 0.5) },
+                      layerId: s.activeLayerID ?? InkLayer.defaultID)
+        }
+        let batch = (0..<3).map(stroke)
+        try refuse(batch[1].id)
+        s.strokes.append(contentsOf: batch)
+        await sleep(0.4)
+        let landed = batch.filter { inDB($0.id) }.count
+        check(landed == 2 && s.persistedStrokes[batch[1].id] == nil,
+              "一批三笔其中一笔被拒：另外两笔进库（\(landed) 笔），被拒的不算已存（快照里 \(s.persistedStrokes[batch[1].id] == nil ? "没有" : "有")）")
+        allow()
+        let extra = stroke(3)
+        s.strokes.append(extra)
+        let inkRetried = await wait(3) { inDB(batch[1].id) && inDB(extra.id) }
+        check(inkRetried, "下一笔落库时补写被拒的那笔（\(inDB(batch[1].id) ? "已进库" : "仍没进库")）")
+        let mine = Set(batch.map(\.id) + [extra.id])
+        s.strokes.removeAll { mine.contains($0.id) }
+        _ = await wait(3) { mine.allSatisfy { !inDB($0) } }
     }
 
     /// 打开工作区时的笔迹整理（`InkCompaction`，清理方案 P0-1）：塞一万行旧版格式（没有二进制、payload 带 JSON 点）的笔迹，
