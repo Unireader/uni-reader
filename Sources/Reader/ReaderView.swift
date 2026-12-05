@@ -583,6 +583,7 @@ final class ReaderView: NSView {
             if let t = tiles[i] { g.setTile(t.normRect, image: t.image) }
             configureInkLayer(g.ink, strokes: strokes[i] ?? [], background: isZooming)
             configureInkLayer(g.live, strokes: live.flatMap { $0.page == i ? [$0] : nil } ?? [])
+            g.layoutLive()
             docView.layer?.addSublayer(g)
             groups[i] = g
         }
@@ -640,7 +641,9 @@ final class ReaderView: NSView {
             let want: [InkStroke] = live.flatMap { $0.page == i ? [$0] : nil } ?? []
             if want.isEmpty && g.live.strokes.isEmpty { continue }
             g.live.strokes = want
-            let scale = inkContentsScale(for: g.live.bounds.size)
+            g.layoutLive()   // 图层只占这一笔的外框（见 `PageLayerGroup.layoutLive`）
+            // 密度按整层（= 已落笔迹层）算：按这一小块算会比落笔后清楚，收笔那一下看得出变糊
+            let scale = inkContentsScale(for: g.ink.bounds.size)
             if abs(g.live.contentsScale - scale) > 0.01 { g.live.contentsScale = scale }
             if want.isEmpty { g.live.contents = nil } else { g.live.setNeedsDisplay() }
         }
@@ -659,7 +662,7 @@ final class ReaderView: NSView {
                 if abs(g.ink.targetScale - s) > 0.01 { g.ink.redrawInBackground(scale: s) }
             }
             if !g.live.strokes.isEmpty {
-                let s = inkContentsScale(for: g.live.bounds.size)
+                let s = inkContentsScale(for: g.ink.bounds.size)   // 正在写那层只占这一笔的外框，密度按整层算
                 if abs(g.live.targetScale - s) > 0.01 { g.live.redraw(scale: s) }
             }
         }

@@ -37,6 +37,10 @@ class QuietLayer: CALayer {
 final class PageInkLayer: QuietLayer {
     var strokes: [InkStroke] = []
     var margin: CGFloat = 0
+    /// 只画整层里的一块（正在写的那一笔用，见 `PageLayerGroup.layoutLive`）：这块在整层（页 + 页边）里的位置。
+    /// nil = 图层就是整层。非 nil 时图层的 frame 只有这一块，`fullSize` 是整层的尺寸（坐标换算按它）。
+    var paintBox: CGRect?
+    var fullSize: CGSize = .zero
     /// 缩放 / 平板拖动中的快速描边（整页分组绘制）。只有「正在写的那一笔」之外的场合才可能用到，
     /// 默认关：AppKit 版缩放时不重画，快速路径主要留给以后的实时路径。
     var fast = false
@@ -56,7 +60,12 @@ final class PageInkLayer: QuietLayer {
     override func draw(in ctx: CGContext) {
         guard !strokes.isEmpty else { return }
         yDown(ctx)
-        Self.paint(strokes, in: ctx, size: bounds.size, margin: margin, fast: fast)
+        if let box = paintBox {
+            ctx.translateBy(x: -box.minX, y: -box.minY)
+            Self.paint(strokes, in: ctx, size: fullSize, margin: margin, fast: fast)
+        } else {
+            Self.paint(strokes, in: ctx, size: bounds.size, margin: margin, fast: fast)
+        }
     }
 
     /// 当场重画（下一次提交时画）：落笔、擦除、换页这些要立刻看到的。
@@ -157,6 +166,8 @@ final class PageLayerGroup: QuietLayer {
 
     /// 这一组当前服务的页号（复用池里取出来时改）。
     var pageIndex = -1
+    /// 整层（页 + 两侧页边）在本组里的矩形：笔迹层的 frame；正在写的那一笔按它换算坐标。
+    private var wideRect: CGRect = .zero
     /// 挂着的贴片的归一化矩形（与贴片图同生死；判断「已是这块」用）。
     var tileNorm: CGRect?
 
@@ -194,9 +205,46 @@ final class PageLayerGroup: QuietLayer {
             // （缩放中它走后台出图；这里一标记，下次提交照样当场画一遍）
             if !ink.strokes.isEmpty { ink.setNeedsDisplay() }
         }
-        live.frame = wide
+        wideRect = wide
         live.margin = margin
+        layoutLive()
         if let n = tileNorm { placeTile(n) }
+    }
+
+    /// 正在写的那一笔：图层只占这一笔的外框（往外取整到 32pt 的格，写字时不必每个点都换尺寸）。
+    ///
+    /// 🔴 为什么（2026-12-05 性能排查）：原来这层是整页大小，平板每来一个笔点（约 125Hz）就清空重画一整页的位图
+    /// （放大后最多约 1600 万像素 ≈ 64MB），写字时主线程和内存带宽全耗在清空上。画法不变，只是位图小了。
+    /// 位图密度照旧按整页算（`ReaderView.refreshLive`），落笔后与已落的笔迹一样清晰。
+    func layoutLive() {
+        live.fullSize = wideRect.size
+        guard let st = live.strokes.first, !st.points.isEmpty, wideRect.width > live.margin * 2 + 1 else {
+            live.paintBox = nil
+            if live.frame != wideRect { live.frame = wideRect }
+            return
+        }
+        let pw = wideRect.width - live.margin * 2, ph = wideRect.height
+        var x0 = CGFloat.infinity, y0 = CGFloat.infinity, x1 = -CGFloat.infinity, y1 = -CGFloat.infinity
+        for p in st.points {
+            let x = CGFloat(p.x) * pw + live.margin, y = CGFloat(p.y) * ph
+            x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+        }
+        // 外扩：最粗的笔型（钢笔）满压 ≈ 0.3 + 1.3 × 线宽，半宽之外再留几点余量
+        let pad = CGFloat(st.width) * 1.5 + 4, grid: CGFloat = 32
+        let box = CGRect(x: ((x0 - pad) / grid).rounded(.down) * grid, y: ((y0 - pad) / grid).rounded(.down) * grid,
+                         width: 0, height: 0)
+        let full = CGRect(x: box.minX, y: box.minY,
+                          width: ((x1 + pad) / grid).rounded(.up) * grid - box.minX,
+                          height: ((y1 + pad) / grid).rounded(.up) * grid - box.minY)
+            .intersection(CGRect(origin: .zero, size: wideRect.size))
+        guard !full.isNull, full.width >= 1, full.height >= 1 else {
+            live.paintBox = nil
+            if live.frame != wideRect { live.frame = wideRect }
+            return
+        }
+        live.paintBox = full
+        let f = full.offsetBy(dx: wideRect.minX, dy: wideRect.minY)
+        if live.frame != f { live.frame = f }
     }
 
     func placeTile(_ n: CGRect) {
@@ -219,6 +267,7 @@ final class PageLayerGroup: QuietLayer {
         ink.clear(scale: ink.contentsScale)   // 连同后台还在画的那张一起作废
         live.strokes = []
         live.contents = nil
+        live.paintBox = nil
         marks.contents = nil
         marks.marks = []
         marks.matchRects = []
