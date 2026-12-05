@@ -3,6 +3,24 @@ import CoreGraphics
 import Foundation
 import PDFKit
 
+/// 高频状态专用（每个笔点 / 悬停点都写一次）：和 `@Published` 一样能 `$名字` 订阅，但**不发 `objectWillChange`**。
+///
+/// 🔴 为什么要有它（2026-12-05 性能排查）：会话的 `objectWillChange` 经 `DocTabModel` → `TabsModel` 一路转发，
+/// 挂在上面的有阅读窗格整体刷新、窗口标题、侧栏选中、Inspector、工具栏浮窗——平板写字时每个笔点（约 125Hz）
+/// 都把它们全跑一遍。用到这几个值的只有阅读区 / 草稿纸各自订阅 `$名字` 的那几处，别处不需要被惊动。
+/// 与 `@Published` 的差别：值**存好之后**才发（`@Published` 在存之前发）；订阅方一律跳一拍再读会话，两者等价。
+@propertyWrapper
+struct Quiet<Value> {
+    private let subject: CurrentValueSubject<Value, Never>
+    init(wrappedValue: Value) { subject = CurrentValueSubject(wrappedValue) }
+    var wrappedValue: Value {
+        get { subject.value }
+        nonmutating set { subject.send(newValue) }
+    }
+    /// 订阅时先给一次当前值（同 `Published.Publisher`）。
+    var projectedValue: AnyPublisher<Value, Never> { subject.eraseToAnyPublisher() }
+}
+
 /// 滚动锚点：文档位置（页 + 页内比例），与视口大小/缩放无关。`origin` 标识来源以防回环。
 struct ScrollAnchor: Equatable {
     var page: Int
@@ -309,7 +327,8 @@ final class DocSession: ObservableObject, Identifiable {
 
     // 实时手写：已完成笔画 + 正在书写的一笔。
     @Published var strokes: [InkStroke] = [] { didSet { inkRev &+= 1 } }
-    @Published var liveStroke: InkStroke?
+    /// 正在写的这一笔：每个笔点都写，所以用 `@Quiet`（不惊动整扇窗口，见 `Quiet`）。
+    @Quiet var liveStroke: InkStroke?
 
     // 笔迹图层（挂逻辑文档，全版本共用）：按 sortOrder 升序维护。
     @Published var inkLayers: [InkLayer] = [] { didSet { inkRev &+= 1 } }
@@ -374,7 +393,7 @@ final class DocSession: ObservableObject, Identifiable {
     /// 已落库的草稿纸笔迹快照（id → 值），增量对账用，非 @Published。
     var persistedScratchStrokes: [UUID: InkStroke] = [:]
     /// 草稿纸上正在书写的那一笔（与页内的 `liveStroke` 分开，免得两条链路互相看见对方的半成品）。
-    @Published var scratchLive: InkStroke?
+    @Quiet var scratchLive: InkStroke?
 
     // MARK: 画板笔记（board_note / board_item，v16，`BOARD-NOTE-PLAN.md`）
     //
@@ -483,13 +502,13 @@ final class DocSession: ObservableObject, Identifiable {
     @Published var bookmarkDraft: BookmarkDraft?
 
     // 平板笔悬停位置（nil = 无悬停 / 已落笔）。
-    @Published var hover: HoverPoint?
+    @Quiet var hover: HoverPoint?
 
     // 环形选笔盘（nil = 未呼出）。长按触发，判定全程 Mac 端处理。
-    @Published var radial: RadialState?
+    @Quiet var radial: RadialState?
 
     // 长按进度环（nil = 无）：落笔起计，Mac 在笔尖处 300ms 起显示、1s 填满，随后展开成 radial。
-    @Published var pressRing: PressRing?
+    @Quiet var pressRing: PressRing?
 
     // 滚动锚点（跨视口同步）。
     //

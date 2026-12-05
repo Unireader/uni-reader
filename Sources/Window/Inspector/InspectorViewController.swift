@@ -40,6 +40,14 @@ final class InspectorViewController: NSViewController {
     private var sessionBag = Set<AnyCancellable>()
     private weak var boundSession: DocSession?
     private var refreshQueued = false
+    /// 看不见时（收起 / 不是最前面的标签 / 还没进窗口）攒下的刷新，露面时补（`flushIfShowing`）。
+    private var refreshDeferred = false
+    /// 「今天」页要重读日程（只看日程通知 / 工作区变化 / 切到这一页；会话的变化与它无关，翻页写字都不该查库）。
+    private var todayDirty = true
+    /// 笔迹按页汇总过时了（写了笔、换了文档），下次笔迹分区露面时再查。
+    private var inkSummariesStale = true
+    /// 信息页「进度」那一格：翻页只改它的文字，不整列重建。
+    private weak var progressValue: NSTextField?
     private var lastSignature = ""
     private var inkSummaries: [InkPageSummary] = []
     private var inkLoadToken = 0
@@ -208,7 +216,7 @@ final class InspectorViewController: NSViewController {
             .store(in: &bag)
         workspace.objectWillChange
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.queueRefresh() }
+            .sink { [weak self] in self?.todayDirty = true; self?.queueRefresh() }
             .store(in: &bag)
         // 索引里笔记 / 批注的链接变了（别处建好了、批注存了）：关联页重取（内容没变不重建，不会闪）
         NotificationCenter.default.publisher(for: .searchIndexLinksChanged)
@@ -239,15 +247,17 @@ final class InspectorViewController: NSViewController {
         NotificationCenter.default.publisher(for: .scheduleDidChange, object: workspace)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self, self.tab == .today else { return }
-                self.refreshToday()
+                guard let self else { return }
+                self.todayDirty = true
+                if self.tab == .today { self.queueRefresh() }
             }
             .store(in: &bag)
         NotificationCenter.default.publisher(for: .NSCalendarDayChanged)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self, self.tab == .today else { return }
-                self.refreshToday()
+                guard let self else { return }
+                self.todayDirty = true
+                if self.tab == .today { self.queueRefresh() }
             }
             .store(in: &bag)
         // 设置里开 / 关 Agent：分段加 / 减最后那段；关掉时对话已被模型结束，视图一并丢掉
@@ -307,21 +317,48 @@ final class InspectorViewController: NSViewController {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.queueRefresh() }
             .store(in: &sessionBag)
-        // 笔迹按页汇总：每写一笔 `inkRev` 都变，歇 0.3s 再查（连着写字时前面的请求作废）
+        // 笔迹按页汇总：每写一笔 `inkRev` 都变，歇 0.3s 再查（连着写字时前面的请求作废）。
+        // 只在笔迹分区看得见时查：这条是整篇 `json_extract` 汇总，和主线程共用一把库锁，别的页签开着时白查还挡写库
         s.$strokes
+            .dropFirst()
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in self?.loadInkSummaries() }
+            .sink { [weak self] _ in self?.inkSummariesStale = true; self?.loadInkSummariesIfShown() }
             .store(in: &sessionBag)
-        loadInkSummaries()
+        inkSummariesStale = true
+        inkSummaries = []
     }
 
     private func queueRefresh() {
+        guard isShowing else { refreshDeferred = true; return }
         guard !refreshQueued else { return }
         refreshQueued = true
         DispatchQueue.main.async { [weak self] in
-            self?.refreshQueued = false
-            self?.refresh()
+            guard let self else { return }
+            self.refreshQueued = false
+            guard self.isShowing else { self.refreshDeferred = true; return }
+            self.refresh()
         }
+    }
+
+    /// 看得见：在窗口里、是它那组里正显示着的标签、Inspector 没收起。
+    /// 看不见时会话 / 工作区一有变化就重建是白干（2026-12-05：收起的、后台标签里的 Inspector 照样每翻一页重建信息页、
+    /// 「今天」页每次查三遍库），只记一笔，露面时补（`prepareToShow` / 展开 / `viewWillAppear`）。
+    private var isShowing: Bool {
+        guard let win = view.window, win.isSelectedTab else { return false }
+        if let split = parent as? NSSplitViewController, split.splitViewItem(for: self)?.isCollapsed == true { return false }
+        return true
+    }
+
+    /// 露面了：攒下的刷新补一次。
+    func flushIfShowing() {
+        guard refreshDeferred, isShowing else { return }
+        refreshDeferred = false
+        refresh()
+    }
+
+    override func viewWillAppear() {
+        super.viewWillAppear()
+        flushIfShowing()
     }
 
     // MARK: 切页
@@ -380,6 +417,7 @@ final class InspectorViewController: NSViewController {
     private func applyTab() {
         linksShown = 0   // 列表被别的页占过：回到关联页必须重建
         todayShown = ""  // 同上：回到「今天」页必须重建
+        todayDirty = true
         sectionControl.isHidden = tab != .notes
         sectionControl.selectedSegment = sections.firstIndex(of: notesSection) ?? 0
         lastSignature = ""
@@ -432,12 +470,18 @@ final class InspectorViewController: NSViewController {
         case .info:
             guard let doc else { return }
             if locationsDoc != doc.id { reloadLocations(doc.id) }
-            let sig = "info|\(doc.id)|\(doc.title)|\(s.currentPageIndex)|\(locations.map { "\($0.id)\($0.isValid)" })"
-            guard sig != lastSignature else { return }
+            // 签名不含页码：翻页只改「进度」那一格的文字（原来每翻一页整列拆掉重建）
+            let sig = "info|\(doc.id)|\(doc.title)|\(doc.pageCount)|\(locations.map { "\($0.id)\($0.isValid)" })"
+            guard sig != lastSignature else {
+                let text = progressText(doc)
+                if let v = progressValue, v.stringValue != text { v.stringValue = text }
+                return
+            }
             lastSignature = sig
             rebuild(infoRows(doc))
         case .notes:
             guard doc != nil else { return }
+            loadInkSummariesIfShown()
             let sig = notesSignature()
             guard sig != lastSignature else { return }
             lastSignature = sig
@@ -445,6 +489,8 @@ final class InspectorViewController: NSViewController {
         case .links:
             refreshLinks()
         case .today:
+            // 会话变化（翻页、平板写字）也会走到这里：日程没变就不查库
+            guard todayDirty else { return }
             refreshToday()
         }
     }
@@ -457,6 +503,7 @@ final class InspectorViewController: NSViewController {
     private weak var todayAddField: NSTextField?
 
     private func refreshToday() {
+        todayDirty = false
         guard workspace.store != nil else {
             todayShown = ""
             rebuild([hint(L("Open a workspace to see its schedule."))])
@@ -739,7 +786,10 @@ final class InspectorViewController: NSViewController {
     }
 
     /// 切到这个标签、窗口画出来之前（`ReaderWindowController.tabWillShow`）：Agent 对话把不在前面时攒下的补上。
-    func prepareToShow() { agentView?.catchUp() }
+    func prepareToShow() {
+        agentView?.catchUp()
+        flushIfShowing()
+    }
 
     /// Agent 页开着时，对话记录滚到哪（切标签时抄给下一个标签，见 `ReaderWindowController.ChromeSnapshot`）。
     var agentScrollSpot: AgentChatsView.ScrollSpot? { tab == .agent ? agentView?.scrollSpot : nil }
@@ -838,7 +888,14 @@ final class InspectorViewController: NSViewController {
         locations = workspace.locations(documentId: id)
     }
 
+    /// 笔迹分区正显示着、汇总又过时了才查。
+    private func loadInkSummariesIfShown() {
+        guard inkSummariesStale, isShowing, tab == .notes, notesSection == .ink else { return }
+        loadInkSummaries()
+    }
+
     private func loadInkSummaries() {
+        inkSummariesStale = false
         inkLoadToken += 1
         let token = inkLoadToken
         let store = session.store, doc = documentId
@@ -854,13 +911,19 @@ final class InspectorViewController: NSViewController {
 
     // MARK: 信息页
 
-    private func infoRows(_ doc: LibDocument) -> [NSView] {
-        var out: [NSView] = [sectionTitle(L("Document"))]
+    private func progressText(_ doc: LibDocument) -> String {
         let cur = min(session.currentPageIndex + 1, max(1, doc.pageCount))
         let pct = doc.pageCount > 0 ? Int((Double(cur) / Double(doc.pageCount) * 100).rounded()) : 0
+        return "\(cur) / \(doc.pageCount) · \(pct)%"
+    }
+
+    private func infoRows(_ doc: LibDocument) -> [NSView] {
+        var out: [NSView] = [sectionTitle(L("Document"))]
         out.append(kvRow(L("Title"), doc.title))
         out.append(kvRow(L("Pages"), "\(doc.pageCount)"))
-        out.append(kvRow(L("Progress"), "\(cur) / \(doc.pageCount) · \(pct)%"))
+        let progress = kvRow(L("Progress"), progressText(doc))
+        progressValue = (progress as? NSStackView)?.arrangedSubviews.last as? NSTextField
+        out.append(progress)
         out.append(kvRow(L("Added"), doc.addedAt.formatted(date: .abbreviated, time: .shortened)))
         out.append(kvRow(L("Last Opened"), doc.lastOpenedAt.formatted(date: .abbreviated, time: .shortened)))
         out.append(spacer(14))

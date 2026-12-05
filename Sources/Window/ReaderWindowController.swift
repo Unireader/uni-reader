@@ -431,6 +431,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                     self.chrome.inspectorOpen = !item.isCollapsed
                     // 不是经 `setInspector` 收起的（比如拖到最窄被系统收起）：加宽过的那份不再还
                     if item.isCollapsed { self.widenedForInspector = nil }
+                    else { self.inspectorVCStore?.flushIfShowing() }   // 收起时攒下的刷新补上
                     self.refreshToolbarStates()
                 }
             },
