@@ -593,7 +593,7 @@ final class ReaderView: NSView {
             g.image.contents = images[i]
             if let t = tiles[i] { g.setTile(t.normRect, image: t.image) }
             // 缩放中、或离视口还远的页（前台窗口的实化范围比视口多出一屏）：笔迹在后台画好再换上，滚到它之前有半屏的时间画完。
-            // 当场画一整页（几百万像素）连同交给显卡，在主线程上每页要几十毫秒——2026-12-05 自测 `scrollInk`：
+            // 当场画一整页（几百万像素）在主线程上每页要几十毫秒——2026-12-05 自测 `scrollInk`：
             // 连续滚过写满字的页，主线程最长一拍 91ms。马上要露面的页照旧当场画，别让页出来了笔迹晚到。
             configureInkLayer(g.ink, strokes: strokes[i] ?? [], background: zooming || !pageFrame(i).intersects(soon))
             configureInkLayer(g.live, strokes: live.flatMap { $0.page == i ? [$0] : nil } ?? [])
@@ -620,12 +620,17 @@ final class ReaderView: NSView {
     }
 
     /// - background: 在后台画好再换上（缩放中新露出来的页、视口外提前实化的页：当场画会掉帧）。落笔 / 擦除这些要立刻看到的走默认的当场画。
+    /// 已经画着的笔迹后面只多了几笔（收笔、平板上行一笔）、清晰度没变 → 只补画这几笔（`PageInkLayer.append`）。
     func configureInkLayer(_ l: PageInkLayer, strokes: [InkStroke], background: Bool = false) {
         let scale = inkContentsScale(for: l.bounds.size)
-        var dirty = false
-        if l.strokes != strokes { l.strokes = strokes; dirty = true }
-        if abs(l.targetScale - scale) > 0.01 { dirty = true }
-        guard dirty else { return }
+        let sameScale = abs(l.targetScale - scale) <= 0.01
+        guard l.strokes != strokes || !sameScale else { return }
+        let old = l.strokes
+        if !background, sameScale, l.paintBox == nil, !old.isEmpty, strokes.count > old.count, strokes.starts(with: old) {
+            l.append(Array(strokes[old.count...]), scale: scale)
+            return
+        }
+        l.strokes = strokes
         if strokes.isEmpty {
             l.clear(scale: scale)
         } else if background {

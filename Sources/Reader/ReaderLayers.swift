@@ -57,14 +57,14 @@ final class PageInkLayer: QuietLayer {
         return q
     }()
 
+    /// 只剩「正在写的那一笔」（`paintBox` 非 nil）走这里：外框那么大的小图层，现画最省事。
+    /// 整页层不走这里——一律画成位图再换上（`redraw` / `append` / `redrawInBackground`），见 `redraw` 的说明。
     override func draw(in ctx: CGContext) {
         guard !strokes.isEmpty else { return }
         // 自测：画了几次、每次多少像素（正在写的那一笔只占外框，见 `PageLayerGroup.layoutLive`）
         let px = Int(bounds.width * bounds.height * contentsScale * contentsScale)
         if paintBox != nil { Probe.hit("ink.live.draw"); Probe.hit("ink.live.px", px) }
-        else { Probe.hit("ink.layer.draw"); Probe.hit("ink.layer.px", px) }
-        let t0 = Probe.enabled ? CACurrentMediaTime() : 0
-        defer { if Probe.enabled, paintBox == nil { Probe.hit("ink.layer.us", Int((CACurrentMediaTime() - t0) * 1_000_000)) } }
+        else { Probe.hit("ink.layer.draw"); Probe.hit("ink.layer.px", px) }   // 整页层不该走到这里（自测会数到）
         yDown(ctx)
         if let box = paintBox {
             ctx.translateBy(x: -box.minX, y: -box.minY)
@@ -77,11 +77,59 @@ final class PageInkLayer: QuietLayer {
     /// 后台正在画一张、还没换上（此刻屏幕上是旧内容）。诊断用（`[LIVE]` 日志）。
     var isRenderingInBackground: Bool { pending != nil }
 
-    /// 当场重画（下一次提交时画）：落笔、擦除、换页这些要立刻看到的。
+    /// 当场重画（这一次提交就换上）：擦除、框选移动、换页这些要立刻看到的。
+    ///
+    /// 整页层在主线程上画成位图再换上，**不走 `setNeedsDisplay` → `draw(in:)`**：收笔补画（`append`）要拿屏幕上那张
+    /// 接着画，系统现画出来的内容读不回来。整页重画本身两条路一样贵（写满 150 笔的页约 80ms；现画那条路把真正的
+    /// 光栅化推到了提交时，`draw(in:)` 里只量得到 23ms——2026-12-05 自测 `inkFullPage` / `scrollInk` 对照，见 PITFALLS）。
+    /// 正在写的那一笔（`paintBox`）是外框大小的小图层，照旧现画。
     func redraw(scale: CGFloat) {
+        guard paintBox == nil else {
+            targetScale = scale
+            if abs(contentsScale - scale) > 0.01 { contentsScale = scale }
+            setNeedsDisplay()
+            return
+        }
+        pending?.cancel()
+        pending = nil
         targetScale = scale
-        if abs(contentsScale - scale) > 0.01 { contentsScale = scale }
-        setNeedsDisplay()
+        let img = Probe.time("ink.layer.render") {   // 自测：整页层在主线程上整页画一次（次数 / 微秒）
+            Self.renderImage(strokes, size: bounds.size, margin: margin, scale: scale, fast: fast)
+        }
+        if Probe.enabled { Probe.hit("ink.layer.px", Int(bounds.width * bounds.height * scale * scale)) }
+        contentsScale = scale
+        contents = img
+    }
+
+    /// 收笔：在已经画着的笔迹后面只多了 `added` 这几笔 → 拿屏幕上那张整页位图，只把这几笔补画上去，同一次提交换上
+    /// （2026-12-05，用户选的方案）。和整页重画的像素一样：笔迹按先后叠着画，新的本来就画在最上面。
+    /// 屏幕上那张不能直接用（后台出图还在路上 / 清晰度变了 / 不是位图）就整页重画。
+    func append(_ added: [InkStroke], scale: CGFloat) {
+        let old = strokes
+        strokes = old + added
+        let w = Int((bounds.width * scale).rounded(.up)), h = Int((bounds.height * scale).rounded(.up))
+        guard paintBox == nil, pending == nil, abs(targetScale - scale) <= 0.01, abs(contentsScale - scale) <= 0.01,
+              let raw = contents, CFGetTypeID(raw as CFTypeRef) == CGImage.typeID else {
+            redraw(scale: scale)
+            return
+        }
+        let shown = raw as! CGImage   // 上一行已按类型核对
+        guard shown.width == w, shown.height == h, let ctx = Self.bitmap(width: w, height: h) else {
+            redraw(scale: scale)
+            return
+        }
+        let img: CGImage? = Probe.time("ink.layer.append") {   // 自测：收笔补画一次（次数 / 微秒）
+            ctx.setBlendMode(.copy)
+            ctx.interpolationQuality = .none
+            ctx.draw(shown, in: CGRect(x: 0, y: 0, width: w, height: h))   // 原样拷过来（同格式，逐字节相同）
+            ctx.setBlendMode(.normal)
+            ctx.interpolationQuality = .default
+            Self.yDownScaled(ctx, height: h, scale: scale)
+            Self.paint(added, in: ctx, size: bounds.size, margin: margin, fast: fast)
+            return ctx.makeImage()
+        }
+        guard let img else { redraw(scale: scale); return }   // 做不出位图就整页重画，别把屏幕上的换成空的
+        contents = img
     }
 
     /// 没有笔迹了：后台在画的作废，不留位图（别走 `setNeedsDisplay`，那会分配一整页的空白位图）。
@@ -143,19 +191,29 @@ final class PageInkLayer: QuietLayer {
         }
     }
 
-    /// 后台出图：与 `draw(in:)` 同一份画法，位图 = 图层尺寸 × `scale`，sRGB（同窗口色彩空间，红线 5）。
+    /// 整页位图：与 `draw(in:)` 同一份画法，位图 = 图层尺寸 × `scale`，sRGB（同窗口色彩空间，红线 5）。
+    /// 当场重画（`redraw`）与后台出图（`redrawInBackground`）共用。没有笔迹 → nil。
     private static func renderImage(_ strokes: [InkStroke], size: CGSize, margin: CGFloat,
                                     scale: CGFloat, fast: Bool) -> CGImage? {
         let w = Int((size.width * scale).rounded(.up)), h = Int((size.height * scale).rounded(.up))
-        guard !strokes.isEmpty, w > 0, h > 0,
-              let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-                                      | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-        ctx.translateBy(x: 0, y: CGFloat(h))
-        ctx.scaleBy(x: scale, y: -scale)
+        guard !strokes.isEmpty, let ctx = bitmap(width: w, height: h) else { return nil }
+        yDownScaled(ctx, height: h, scale: scale)
         paint(strokes, in: ctx, size: size, margin: margin, fast: fast)
         return ctx.makeImage()
+    }
+
+    /// 一张空的整页位图（premultiplied BGRA，sRGB）。
+    private static func bitmap(width w: Int, height h: Int) -> CGContext? {
+        guard w > 0, h > 0 else { return nil }
+        return CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                         space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                         bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+    }
+
+    /// 位图上下文换成「左上原点、y 向下、单位 = 文档点」（`paint` 要的坐标）。
+    private static func yDownScaled(_ ctx: CGContext, height h: Int, scale: CGFloat) {
+        ctx.translateBy(x: 0, y: CGFloat(h))
+        ctx.scaleBy(x: scale, y: -scale)
     }
 }
 
@@ -307,3 +365,19 @@ final class PageLayerGroup: QuietLayer {
 final class QuietShapeLayer: CAShapeLayer {
     override func action(forKey event: String) -> CAAction? { nil }
 }
+
+#if DEBUG
+// MARK: - 自测用的访问口（`Sources/SelfTest/`）
+extension PageInkLayer {
+    /// 屏幕上这张整页位图与「此刻整页重画一遍」是否逐字节相同（核对收笔补画画出来的和整页重画一样）。
+    /// 不是位图 / 尺寸不同 → false。
+    func selfTestMatchesFullRender() -> Bool {
+        guard let raw = contents, CFGetTypeID(raw as CFTypeRef) == CGImage.typeID else { return false }
+        let shown = raw as! CGImage
+        guard let full = Self.renderImage(strokes, size: bounds.size, margin: margin, scale: contentsScale, fast: fast),
+              full.width == shown.width, full.height == shown.height, full.bytesPerRow == shown.bytesPerRow,
+              let a = shown.dataProvider?.data, let b = full.dataProvider?.data else { return false }
+        return CFDataGetLength(a) == CFDataGetLength(b) && memcmp(CFDataGetBytePtr(a), CFDataGetBytePtr(b), CFDataGetLength(a)) == 0
+    }
+}
+#endif

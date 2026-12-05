@@ -187,6 +187,9 @@ final class SelfTest {
         return cond()
     }
 
+    /// 整页笔迹层在主线程上整页画了几次（画成位图 `ink.layer.render` + 万一走了现画那条路 `ink.layer.draw`）。
+    private static func fullRenders(_ c: [String: Int]) -> Int { (c["ink.layer.render"] ?? 0) + (c["ink.layer.draw"] ?? 0) }
+
     private static func ms(since t: Date) -> String { "\(Int(Date().timeIntervalSince(t) * 1000))ms" }
 
     nonisolated static func footprintMB() -> Int {
@@ -305,6 +308,7 @@ final class SelfTest {
         let s = x.s
         let page = s.currentPageIndex
         let before = s.strokes.count
+        let pageBefore = s.strokes.filter { $0.page == page }.count
         let dbBefore = (try? x.ws.store?.inkCount(documentId: x.docId)) ?? 0
         let strokes = 8
         _ = Probe.take()
@@ -336,7 +340,10 @@ final class SelfTest {
         check(rv.groups.values.allSatisfy { $0.live.strokes.isEmpty && $0.live.contents == nil }, "收笔后「正在写」那层清空")
         metric(String(format: "主线程：%d 个笔点共忙 %.0fms（每点 %.2fms），最长一拍 %.1fms，%d 拍",
                       points, meter.busy * 1000, meter.busy * 1000 / Double(max(1, points)), meter.longest * 1000, meter.turns))
-        metric("整页笔迹层当场重画 \(c["ink.layer.draw"] ?? 0) 次（收笔时整页重画，第 2 条后一半，还没改）")
+        // 这一页原本没有笔迹时，第一笔整页画一次（没有可以补画的底图）
+        let firstOnBlank = pageBefore == 0 ? 1 : 0
+        check(Self.fullRenders(c) <= firstOnBlank && (c["ink.layer.append"] ?? 0) >= strokes - firstOnBlank,
+              "收笔只补画新的一笔：补画 \(c["ink.layer.append"] ?? 0) 次，整页重画 \(Self.fullRenders(c)) 次（应 ≤ \(firstOnBlank)）")
     }
 
     /// 用户 2026-12-05 报「写几笔就有一笔闪一下」：按真实节奏连写，每一拍画完后核对屏幕上该有的笔都在。
@@ -381,7 +388,8 @@ final class SelfTest {
             let c = Probe.take()
             let tag = String(format: "%.1f 倍", rv.zoom)
             check(watch.missing == 0, "\(tag)：\(watch.turns) 拍里，已收笔却不在整页层的情况 \(watch.missing) 次" + (watch.firstMissing.map { "（首次：\($0)）" } ?? ""))
-            check(watch.liveBlank == 0, "\(tag)：正在写却没有内容的拍 \(watch.liveBlank) 次")
+            check(watch.liveBlank == 0, "\(tag)：正在写的那一笔画出来后又没了的拍 \(watch.liveBlank) 次" + (watch.firstLiveBlank.map { "（首次：\($0)）" } ?? ""))
+            metric("\(tag)：新一笔头一帧晚到 \(watch.liveFirstFrameLate) 拍（屏幕上原来就没有它，不是闪；改动前后都有）")
             check(watch.inkPending == 0, "\(tag)：整页层在后台出图（屏幕上是旧图）的拍 \(watch.inkPending) 次")
             check((c["live.handoffMissing"] ?? 0) == 0, "\(tag)：换笔 / 清空时上一笔不在整页层 \(c["live.handoffMissing"] ?? 0) 次")
             check((c["ink.strokeGone"] ?? 0) == 0, "\(tag)：有笔从整页层里消失 \(c["ink.strokeGone"] ?? 0) 次")
@@ -636,11 +644,20 @@ final class SelfTest {
         let points = await drawStrokes(x, count: 8)
         meter.stop()
         let c = Probe.take()
-        let n = c["ink.layer.draw"] ?? 0, us = c["ink.layer.us"] ?? 0
-        metric("页上已有 150 笔，再写 8 笔（\(points) 个笔点）：整页层当场重画 \(n) 次，共 \(us / 1000)ms（每次 \(us / max(1, n) / 1000)ms、"
-               + "\((c["ink.layer.px"] ?? 0) / max(1, n) / 1000)K 像素）")
+        let n = Self.fullRenders(c), us = c["ink.layer.render.us"] ?? 0
+        let na = c["ink.layer.append"] ?? 0, ua = c["ink.layer.append.us"] ?? 0
+        metric("页上已有 150 笔，再写 8 笔（\(points) 个笔点）：收笔补画 \(na) 次共 \(ua / 1000)ms（每次 \(ua / max(1, na) / 1000)ms）；"
+               + "整页重画 \(n) 次共 \(us / 1000)ms")
         metric("主线程共忙 \(Int(meter.busy * 1000))ms、最长一拍 \(Int(meter.longest * 1000))ms；落库对账 \((c["persistInk.us"] ?? 0) / 1000)ms、"
                + "整页层刷新 \((c["ink.refresh.us"] ?? 0) / 1000)ms")
+        check(n == 0 && na >= 8, "写满字的页上收笔：只补画新的一笔（补画 \(na) 次），不整页重画（\(n) 次）")
+        if let g = try x.rv().groups[page] {
+            let want = s.visibleStrokesByPage(in: page...page)[page] ?? []
+            check(g.ink.strokes == want, "整页层上的笔迹就是会话里这一页的（\(g.ink.strokes.count) / \(want.count) 笔）")
+            check(g.ink.selfTestMatchesFullRender(), "补画了 8 笔之后，屏幕上的整页位图与整页重画一遍逐字节相同")
+        } else {
+            check(false, "这一页的图层组不在")
+        }
         let ids = Set(filler.map(\.id))
         s.strokes.removeAll { ids.contains($0.id) }
         _ = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }
@@ -715,7 +732,7 @@ final class SelfTest {
         let frames = 150, step: CGFloat = 0.12
         metric("滚 \(frames) 帧，每帧视口高的 \(Int(step * 100))%")
         func line(_ name: String, _ r: ScrollRun) -> String {
-            let c = r.counts, n = c["ink.layer.draw"] ?? 0, us = c["ink.layer.us"] ?? 0
+            let c = r.counts, n = Self.fullRenders(c), us = c["ink.layer.render.us"] ?? 0
             return "\(name)：建页 \(c["realize.add"] ?? 0)，主线程画笔迹 \(n) 次共 \(us / 1000)ms；"
                 + "主线程共忙 \(Int(r.meter.busy * 1000))ms、最长一拍 \(Int(r.meter.longest * 1000))ms；笔迹晚到 \(r.lateInkFrames) 帧"
                 + "（按页装笔迹 \((c["ink.window.us"] ?? 0) / 1000)ms、整页层刷新 \((c["ink.refresh.us"] ?? 0) / 1000)ms）"
@@ -725,7 +742,7 @@ final class SelfTest {
         let plain = try await scrollRun(x, from: 20, frames: frames, step: step, active: true)
         metric(line("前台窗口 · 写满字的页", ink))
         metric(line("前台窗口 · 没写字的页", plain))
-        check((ink.counts["ink.layer.draw"] ?? 0) == 0, "前台窗口滚动：新进来的页不在主线程画笔迹（画了 \(ink.counts["ink.layer.draw"] ?? 0) 次）")
+        check(Self.fullRenders(ink.counts) == 0, "前台窗口滚动：新进来的页不在主线程画笔迹（画了 \(Self.fullRenders(ink.counts)) 次）")
         check(ink.lateInkFrames == 0, "前台窗口滚动：没有「页出来了笔迹还没到」的帧（\(ink.lateInkFrames) 帧）")
         // 后台窗口（跟着平板翻页的那种）：只实化看得见的页 → 进视口才建，照旧当场画，笔迹不晚到
         let bg = try await scrollRun(x, from: first, frames: frames, step: step, active: false)
@@ -775,7 +792,7 @@ final class SelfTest {
         let zoomedOut = rv.zoom
         func line(_ name: String, _ r: (counts: [String: Int], meter: MainBusyMeter)) -> String {
             let c = r.counts
-            return "\(name)：拆页 \(c["realize.drop"] ?? 0)、建页 \(c["realize.add"] ?? 0)、主线程画笔迹 \(c["ink.layer.draw"] ?? 0) 次、"
+            return "\(name)：拆页 \(c["realize.drop"] ?? 0)、建页 \(c["realize.add"] ?? 0)、主线程画笔迹 \(Self.fullRenders(c)) 次、"
                 + "排队出图 \(c["base.request"] ?? 0) 次；主线程最长一拍 \(Int(r.meter.longest * 1000))ms、共忙 \(Int(r.meter.busy * 1000))ms"
         }
         metric(String(format: "倍率 %.2f → %.2f → %.2f", z0, zoomedIn, zoomedOut))
@@ -784,7 +801,7 @@ final class SelfTest {
         for (name, r) in [("放大", zin), ("缩小", zout)] {
             let c = r.counts
             check((c["realize.drop"] ?? 0) == 0, "\(name)途中不拆页（拆了 \(c["realize.drop"] ?? 0) 页）")
-            check((c["ink.layer.draw"] ?? 0) == 0, "\(name)途中不在主线程画笔迹（画了 \(c["ink.layer.draw"] ?? 0) 次）")
+            check(Self.fullRenders(c) == 0, "\(name)途中不在主线程画笔迹（画了 \(Self.fullRenders(c)) 次）")
             check((c["base.request"] ?? 0) == 0, "\(name)途中不排队出图（排了 \(c["base.request"] ?? 0) 次）")
         }
         // 停手后：补渲一次，倍率回报给会话，看得见的页都有页图、笔迹层按新倍率画好
@@ -983,7 +1000,13 @@ final class HandoffWatch {
     private let page: Int
     private var observer: CFRunLoopObserver?
     private(set) var turns = 0, missing = 0, liveBlank = 0, inkPending = 0
+    /// 新一笔头一帧晚到的拍数：「正在写」那层刚换成这一笔、这一拍还没画上（交接后那层是空的，晚一帧才出现）。
+    /// 不是闪：屏幕上原来就没有它。改动前后都有（2026-12-05 对照：收笔补画之前的版本 12 遍里 2 次），只报不判。
+    private(set) var liveFirstFrameLate = 0
     private(set) var firstMissing: String?
+    private(set) var firstLiveBlank: String?
+    /// 在「正在写」那层上画出来过的笔（之后再没内容 = 画出来又没了，才是闪）。
+    private var shownOnLive: Set<UUID> = []
 
     init(rv: ReaderView, page: Int) {
         self.rv = rv
@@ -1021,7 +1044,20 @@ final class HandoffWatch {
         }
         if !g.ink.strokes.isEmpty && g.ink.contents == nil { missing += 1 }
         if g.ink.isRenderingInBackground { inkPending += 1 }
-        if let live = s.liveStroke, live.page == page, g.live.strokes.first?.id == live.id, g.live.contents == nil { liveBlank += 1 }
+        if let live = s.liveStroke, live.page == page, g.live.strokes.first?.id == live.id {
+            if g.live.contents != nil { shownOnLive.insert(live.id) }
+            else if !shownOnLive.contains(live.id) { liveFirstFrameLate += 1 }
+        }
+        if let live = s.liveStroke, live.page == page, g.live.strokes.first?.id == live.id, g.live.contents == nil,
+           shownOnLive.contains(live.id) {
+            liveBlank += 1
+            if firstLiveBlank == nil {
+                let f = g.live.frame
+                firstLiveBlank = "第 \(turns) 拍：这一笔 \(live.points.count) 点（层上那份 \(g.live.strokes.first?.points.count ?? 0) 点），"
+                    + "层 \(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))，等着重画=\(g.live.needsDisplay())，"
+                    + "密度 \(String(format: "%.2f", g.live.contentsScale))，挂在组上=\(g.live.superlayer === g)，组在文档里=\(g.superlayer != nil)"
+            }
+        }
     }
 }
 
