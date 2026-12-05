@@ -1052,16 +1052,20 @@ final class LibraryStore {
             for n in upserts { try upsertNote(n) }
         }
     }
-    /// 一批笔记的增删，尽量在一个事务里（`SQLiteDB.exclusiveTransaction`）；单条失败照旧跳过、不连累别的条目
-    /// （与原来逐条 `try?` 一致）。连接上已有别人开着的事务、或提交失败 → 退回逐条写，宁可慢也不丢。
+    /// 一批笔记的增删一个事务写（`batchWrite`：单条失败跳过、不连累别的；开不了事务就逐条写，宁可慢也不丢）。
     func writeNotesBatch(upserts: [LibNote], deleteIds: [String]) {
-        let done = (try? db.exclusiveTransaction {
+        batchWrite {
             for n in upserts { try? upsertNote(n) }
             for id in deleteIds { try? deleteNote(id: id) }
-        }) ?? false
-        guard !done else { return }
-        for n in upserts { try? upsertNote(n) }
-        for id in deleteIds { try? deleteNote(id: id) }
+        }
+    }
+
+    /// 一批逐条容错的写放进一个事务（一次落盘）。连接上已经有别的事务在进行（另一条线程 BEGIN 了、还没提交）就不另开，
+    /// 逐条照写——写进它那个事务里，随它提交（`SQLiteDB.exclusiveTransaction`）。事务本身失败（提交不了）也退回逐条写。
+    /// `body` 里每条都 `try?`：一条写不进不连累别的（与原来逐条提交时一样）。
+    private func batchWrite(_ body: () -> Void) {
+        if (try? db.exclusiveTransaction(body)) == true { return }
+        body()
     }
 
     func notes(documentId: String, page: Int) throws -> [LibNote] {
@@ -1418,6 +1422,14 @@ final class LibraryStore {
               i.points.map { .blob($0) } ?? .null, i.points == nil ? .null : .text(up)])
     }
     func deleteBoardItem(id: String) throws { try db.run("DELETE FROM board_item WHERE id=?", [.text(id)]) }
+
+    /// 一批画板条目的增删一个事务写（同 `writeNotesBatch`）。
+    func writeBoardItemsBatch(upserts: [LibBoardItem], deleteIds: [String]) {
+        batchWrite {
+            for i in upserts { try? upsertBoardItem(i) }
+            for id in deleteIds { try? deleteBoardItem(id: id) }
+        }
+    }
 
     // MARK: - 笔迹点集二进制（v18，`BINARY-INK-PLAN.md`）
 

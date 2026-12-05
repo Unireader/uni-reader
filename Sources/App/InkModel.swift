@@ -253,11 +253,10 @@ extension InkStroke {
             let ox = Double(page.origin.x), oy = Double(page.origin.y)
             s.points = points.map { InkPoint($0.dx - ox, $0.dy - oy, $0.dz) }
         }
-        let payload = InkStrokePayload(color: color, width: width, type: type,
-                                       points: s.points.map { [$0.x, $0.y, $0.z] }, layerId: layerId,
+        // 点集只写二进制列（分页画板 = 页内坐标）；payload 里的 `points` 留空——写库时本来也会摘掉（同 `toStoreNote`）
+        let payload = InkStrokePayload(color: color, width: width, type: type, points: [], layerId: layerId,
                                        padId: nil, page: page?.id.uuidString)
         guard let data = try? JSONEncoder().encode(payload) else { return nil }
-        // 二进制与 JSON 点同一个坐标系（分页画板 = 页内坐标）
         return LibBoardItem(id: id.uuidString, boardId: boardId, kind: Self.boardItemKind,
                             rect: s.normalizedBounds, payload: data, createdAt: createdAt, updatedAt: now,
                             points: InkPointsBlob.encode(s.points))

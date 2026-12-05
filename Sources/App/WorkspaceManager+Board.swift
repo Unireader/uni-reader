@@ -100,10 +100,15 @@ extension WorkspaceManager {
         return (strokes, images)
     }
 
-    /// `page` 非 nil = 分页画板：存页内坐标。
-    func saveBoardStroke(boardId: UUID, _ st: InkStroke, page: (id: UUID, origin: CGPoint)? = nil) {
-        guard let item = st.toBoardItem(boardId: boardId.uuidString, createdAt: .now, page: page) else { return }
-        try? store?.upsertBoardItem(item)
+    /// 一批画板笔迹一个事务写（收一笔 / 框选移动 / 擦除 / 粘贴都走这里）。`page` 非 nil = 分页画板：存页内坐标。
+    func saveBoardStrokes(boardId: UUID, upserts: [(stroke: InkStroke, page: (id: UUID, origin: CGPoint)?)], deletes: [UUID]) {
+        guard let store else { return }
+        Probe.hit("board.strokeBatch")                        // 画板笔迹落库一次（一个事务）
+        Probe.hit("board.strokeRows", upserts.count + deletes.count)
+        let now = Date.now
+        store.writeBoardItemsBatch(
+            upserts: upserts.compactMap { $0.stroke.toBoardItem(boardId: boardId.uuidString, createdAt: now, now: now, page: $0.page) },
+            deleteIds: deletes.map(\.uuidString))
     }
 
     /// 存一张画板上的图，并对账它指向的那张图（撤销删除 = 引用回来，要当场脱离待删除）。
@@ -111,10 +116,6 @@ extension WorkspaceManager {
         guard let store, let item = im.toItem(boardId: boardId.uuidString, page: page) else { return }
         try? store.upsertBoardItem(item)
         try? store.reconcileImageOrphans(only: [im.image])
-    }
-
-    func deleteBoardItem(id: UUID) {
-        try? store?.deleteBoardItem(id: id.uuidString)
     }
 
     func deleteBoardImage(id: UUID, image sha: String) {

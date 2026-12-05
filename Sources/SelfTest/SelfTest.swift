@@ -91,6 +91,8 @@ final class SelfTest {
             Case(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", body: caseSearch),
             Case(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录）", body: caseImport),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
+            // 会新开一个画板标签，放最后（别的用例都在 PDF 那个标签上做）
+            Case(key: "boardBatch", title: "画板一次改一大批笔迹（一次对账一个事务）", body: caseBoardBatch),
         ]
     }
 
@@ -753,6 +755,50 @@ final class SelfTest {
         metric("侧栏整棵重建 \(c["sidebar.reload"] ?? 0) 次")
         let again = await x.ws.importPDF(at: urls[0])
         check(again?.isNew == false && x.ws.documents.count == before + n, "同一份文件再导一次：认出是同一本，不重复加")
+    }
+
+    private func caseBoardBatch(_ x: Ctx) async throws {
+        guard let b = x.ws.createBoard(title: "自测画板"), let delegate = AppDelegate.shared else { throw Failure("建不了画板") }
+        let (bc, tab) = try delegate.showBoard(b.id, in: x.ws, activate: false)
+        defer { if bc !== x.c { bc.window?.close() } }
+        let s = tab.session
+        guard await wait(5, { s.isBoard && s.board?.id == b.id }) else { throw Failure("画板没开出来") }
+        await sleep(0.5)
+        let n = 150
+        let batch = (0..<n).map { k -> InkStroke in
+            let x0 = Double(k % 15) * 60, y0 = Double(k / 15) * 40
+            let pts = (0..<40).map { i in InkPoint(x0 + Double(i), y0 + 5 * sin(Double(i) / 4), 0.5) }
+            return InkStroke(page: 0, color: .defaultInk, width: 2, type: .ballpoint, points: pts, padId: b.id)
+        }
+        func rows() -> Int { ((try? x.ws.store?.boardItems(boardId: b.id.uuidString)) ?? []).filter { $0.kind == InkStroke.boardItemKind }.count }
+        func measure(_ label: String, expectRows: Int, inDB: Int, _ change: () -> Void) async {
+            _ = Probe.take()
+            let t0 = Date()
+            change()
+            // 落库是订阅里跳一拍才做的：等内存和「已落库」快照对上（只看条数不够：挪动前后条数一样）
+            let ok = await wait(3) { SnapshotDiff(current: s.scratchStrokes, persisted: s.persistedScratchStrokes).isEmpty } && rows() == inDB
+            let c = Probe.take()
+            check(ok && (c["board.strokeBatch"] ?? 0) == 1 && (c["board.strokeRows"] ?? 0) == expectRows,
+                  "\(label)：一个事务写了 \(c["board.strokeRows"] ?? 0) 条（应为 \(expectRows)，事务 \(c["board.strokeBatch"] ?? 0) 次），库里 \(rows()) 条（\(Self.ms(since: t0))）")
+        }
+        await measure("一次加 \(n) 笔", expectRows: n, inDB: n) { s.scratchStrokes.append(contentsOf: batch) }
+        let ids = Set(batch.map(\.id))
+        await measure("整体挪一下", expectRows: n, inDB: n) {
+            s.scratchStrokes = s.scratchStrokes.map { st in
+                guard ids.contains(st.id) else { return st }
+                var m = st
+                m.points = st.points.map { InkPoint(Double($0.x) + 7, Double($0.y), Double($0.z)) }
+                return m
+            }
+        }
+        let moved = ((try? x.ws.store?.boardItems(boardId: b.id.uuidString)) ?? []).compactMap { InkStroke(boardItem: $0, padId: b.id) }
+        let want = Dictionary(uniqueKeysWithValues: s.scratchStrokes.map { ($0.id, $0.points) })
+        check(moved.count == n && moved.allSatisfy { want[$0.id] == $0.points }, "库里读回的点就是挪过之后的（\(moved.count) 笔逐点相同）")
+        await measure("收一笔", expectRows: 1, inDB: n + 1) {
+            s.scratchStrokes.append(InkStroke(page: 0, color: .defaultInk, width: 2, type: .ballpoint,
+                                              points: [InkPoint(0, 0, 0.5), InkPoint(30, 30, 0.5)], padId: b.id))
+        }
+        await measure("全部删掉", expectRows: n + 1, inDB: 0) { s.scratchStrokes.removeAll() }
     }
 
     private func caseSmoke(_ x: Ctx) async throws {

@@ -851,23 +851,14 @@ final class WorkspaceManager: ObservableObject {
     // 开文档读笔迹**不经这里**：`DocTabModel.loadInk` 直接拿 `store` 到后台线程调
     // `LibraryStore.inkRows` + `InkStroke.decodeAll`（本类是 @MainActor，读几千行不该占主线程）。
 
-    /// 落库/更新一条手写笔画（笔画完成时调用）。空笔画自动跳过。
-    func saveInkStroke(documentId: String, _ stroke: InkStroke) {
-        guard let store, let note = stroke.toStoreNote(documentId: documentId) else { return }
-        try? store.upsertNote(note)
-    }
-
-    /// 一批笔迹（页内 / 草稿纸）的增删一次写：框选移动、擦除、粘贴一次改几十上百笔时，一个事务代替逐条提交（`LibraryStore.writeNotesBatch`）。
+    /// 笔迹（页内 / 草稿纸）的增删一个事务写：收一笔、擦掉一笔是一条，框选移动 / 擦除 / 粘贴一次几十上百条（`LibraryStore.writeNotesBatch`）。
+    /// 空笔画跳过（不落库）。
     func saveInkBatch(documentId: String, upserts: [InkStroke], deletes: [UUID]) {
         guard let store else { return }
         store.writeNotesBatch(upserts: upserts.compactMap { $0.toStoreNote(documentId: documentId) },
                               deleteIds: deletes.map(\.uuidString))
     }
 
-    /// 删除一条手写笔画（擦除时调用；note.id == stroke.id）。草稿纸笔迹同走这里（同在 note 表）。
-    func deleteInkStroke(id: UUID) {
-        try? store?.deleteNote(id: id.uuidString)
-    }
 
     // MARK: - 草稿纸持久化（scratch_pad 表 + note kind=4，v8；挂逻辑文档，全版本共用）
 
@@ -886,7 +877,7 @@ final class WorkspaceManager: ObservableObject {
         try? store?.deleteScratchPad(id: id.uuidString)
     }
 
-    /// 读取某文档全部草稿纸上的笔迹（含所有纸；点集是画布坐标）。用 `saveInkStroke`/`deleteInkStroke` 写。
+    /// 读取某文档全部草稿纸上的笔迹（含所有纸；点集是画布坐标）。用 `saveInkBatch` 写。
     func scratchStrokes(documentId: String) -> [InkStroke] {
         ((try? store?.inkRows(documentId: documentId, kind: InkStroke.scratchNoteKind)) ?? [])
             .compactMap(InkStroke.init(row:))

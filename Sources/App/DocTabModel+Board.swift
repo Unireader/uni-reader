@@ -179,19 +179,17 @@ extension DocSession {
         return true
     }
 
-    /// 画板笔迹 ↔ `board_item` kind=1（同 `persistScratchStrokes` 的套路）。
+    /// 画板笔迹 ↔ `board_item` kind=1（同 `persistScratchStrokes` 的套路，一次对账一个事务）。
     func persistBoardStrokes(_ ws: WorkspaceManager) {
         guard let bid = board?.id else { return }
         let current = scratchStrokes
-        let currentIDs = Set(current.map(\.id))
-        for st in current where persistedScratchStrokes[st.id] != st {
+        let diff = SnapshotDiff(current: current, persisted: persistedScratchStrokes)
+        if !diff.isEmpty {
             // 分页画板：按第一个点归页、存页内坐标（`BOARD-NOTE-PLAN.md §9.1`）
-            ws.saveBoardStroke(boardId: bid, st, page: boardPageRef(index: boardPageIndex(of: st)))
+            ws.saveBoardStrokes(boardId: bid, upserts: diff.changed.map { ($0, boardPageRef(index: boardPageIndex(of: $0))) },
+                                deletes: diff.gone)
         }
-        for goneID in persistedScratchStrokes.keys where !currentIDs.contains(goneID) {
-            ws.deleteBoardItem(id: goneID)
-        }
-        persistedScratchStrokes = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        persistedScratchStrokes = SnapshotDiff.snapshot(current)
     }
 
     /// 分页画板的页 ↔ `board_page`（v17）。删掉的页：它上面的条目在页操作里已经从数组摘掉，由另外两个对账删行。

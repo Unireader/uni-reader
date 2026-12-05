@@ -61,7 +61,7 @@ let docId = try! store.findOrCreate(hash: "h1", title: "Doc", pageCount: 40, pat
 let pts: [InkPoint] = [InkPoint(0.1, 0.2, 0.5), InkPoint(0.123456789, 0.987654321, 0.75), InkPoint(1.5, -0.25, 1)]
 
 print("② 新写的行")
-check(store.meta("schema_version") == "18", "schema_version = 18")
+check((Int(store.meta("schema_version") ?? "") ?? 0) >= 18, "schema_version ≥ 18（\(store.meta("schema_version") ?? "?")）")
 let s1 = InkStroke(page: 3, color: .defaultInk, width: 2.5, points: pts)
 check(jsonPointCount(s1.toNote(documentId: docId)!.payload) == 3, "toNote 产出的 JSON 仍带点（剪贴板等别处要用）")
 try! store.upsertNote(s1.toNote(documentId: docId)!)

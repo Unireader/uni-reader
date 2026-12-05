@@ -1137,20 +1137,14 @@ final class DocTabModel: ObservableObject, Identifiable {
         guard let id = session.documentId else { return }
         let t0 = CFAbsoluteTimeGetCurrent()
         let current = session.strokes
-        let currentIDs = Set(current.map(\.id))
-        let changed = current.filter { session.persistedStrokes[$0.id] != $0 }
-        let gone = session.persistedStrokes.keys.filter { !currentIDs.contains($0) }
-        let upserts = changed.count, deletes = gone.count
-        if upserts + deletes == 1 {   // 收一笔 / 擦掉一笔：单条写（本来就是一次提交）
-            if let st = changed.first { workspace.saveInkStroke(documentId: id, st) }
-            if let g = gone.first { workspace.deleteInkStroke(id: g) }
-        } else if upserts + deletes > 1 {   // 框选移动 / 擦除 / 粘贴：一个事务
-            workspace.saveInkBatch(documentId: id, upserts: changed, deletes: Array(gone))
-        }
-        session.persistedStrokes = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let diff = SnapshotDiff(current: current, persisted: session.persistedStrokes)
+        let upserts = diff.changed.count, deletes = diff.gone.count
+        // 收一笔 / 擦掉一笔 / 框选移动 / 粘贴：都是一个事务（一次提交）
+        if !diff.isEmpty { workspace.saveInkBatch(documentId: id, upserts: diff.changed, deletes: diff.gone) }
+        session.persistedStrokes = SnapshotDiff.snapshot(current)
         // 自测：对账 + 写库一共花了多少（微秒）、写了几条
         Probe.hit("persistInk.us", Int((CFAbsoluteTimeGetCurrent() - t0) * 1_000_000))
-        Probe.hit("persistInk.rows", upserts + deletes)
+        Probe.hit("persistInk.rows", diff.count)
         // 每收一笔主线程要花的账（`PadLog`，默认关；开关见 UniReaderApp.swift）。
         // 三段各自的量纲不同，要分开看：
         // - **派发**＝ `strokes` 变了到这里开跑（现在是 Combine 订阅跳一拍，见 `on()`）；
@@ -1469,16 +1463,9 @@ final class DocTabModel: ObservableObject, Identifiable {
         if session.isBoard { persistBoardStrokes(); return }   // 画板：写 board_item kind=1
         guard let id = session.documentId else { return }
         let current = session.scratchStrokes
-        let currentIDs = Set(current.map(\.id))
-        let changed = current.filter { session.persistedScratchStrokes[$0.id] != $0 }
-        let gone = session.persistedScratchStrokes.keys.filter { !currentIDs.contains($0) }
-        if changed.count + gone.count == 1 {   // 同 `persistInk`：单条照旧，多条一个事务
-            if let st = changed.first { workspace.saveInkStroke(documentId: id, st) }
-            if let g = gone.first { workspace.deleteInkStroke(id: g) }
-        } else if changed.count + gone.count > 1 {
-            workspace.saveInkBatch(documentId: id, upserts: changed, deletes: Array(gone))
-        }
-        session.persistedScratchStrokes = Dictionary(uniqueKeysWithValues: current.map { ($0.id, $0) })
+        let diff = SnapshotDiff(current: current, persisted: session.persistedScratchStrokes)
+        if !diff.isEmpty { workspace.saveInkBatch(documentId: id, upserts: diff.changed, deletes: diff.gone) }
+        session.persistedScratchStrokes = SnapshotDiff.snapshot(current)
     }
 }
 
