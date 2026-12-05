@@ -530,6 +530,10 @@ T10 存储层（第 1 阶段已开头）→ T2 `PersistedList`（P0-3 已开头�
 
 # 6. 需要用户拍板的事
 
+> **2026-12-05 用户已定**：1 删；6 去掉；7 **接上**（frontmatter `aliases:` 进解析索引，配测试）；8 管（侧栏 / 弹窗 / 浮窗统一 `labelColor`）；
+> 9 去掉自绘投影、改用系统面板外观；10 高亮进撤销栈；11 文档改成 1 秒（跟代码）。
+> 其余（2、3、4、5、12、13、14、15、16、17、18、19、20）按下面的建议执行。
+
 1. **网页 AI 模块**：整块删 / 继续保留。建议：删（git 能找回）；「内置形态」与 `PageSnip` 挪位置无论如何都做。
 2. **AppKit 视图 / 图层测试放哪**：Xcode hosted 测试目标 `UniReaderTests`（`-derivedDataPath build/dev`，`check.sh` 调用） / 继续留脚本。建议：hosted 目标。
 3. **包的位置**：`Packages/UniReaderKit` 并 `git mv` 文件 / 仓库根放 `Package.swift`、目标指向原 `Sources/` 目录（xcodegen 要排除这些目录）。建议：前者，边界清楚、`Sources/` 只剩 App。
