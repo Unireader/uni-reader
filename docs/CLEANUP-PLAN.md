@@ -89,7 +89,7 @@
 | 22 | P0-8 光标区域是空矩形时 App 直接退出 | ✅ `8336519` |
 | 23 | P0-9 全文搜索在并发线程上写会话 | ✅ `82c7f45`、`03e8138`、`249e716` |
 | 24 | P0-10 笔记里点书 / 书页 / 批注链接没反应（先确认现象） | ✅ `4cfcde9` |
-| 25 | P0-11 MCP 输出结构漏了内容种类（`TabContent` 的第一步） | ⬜ |
+| 25 | P0-11 MCP 输出结构漏了内容种类（`TabContent` 的第一步） | ✅ `7a64f3c` |
 | 26 | P0-12 日程看过去某天时第二行被截掉 | ⬜ |
 | 27 | P0-13 开关扫描页对齐后练习页原题图不变 | ⬜ |
 | 28 | P0-14 空标签 / 文件找不到时会话还留着上一篇的内容哈希 | ⬜ |
@@ -324,7 +324,7 @@ T3 里「`AppModel` 标 `@MainActor`、拆 `PadRenderService`」两条已完成�
 按改法做：`NoteLinkClick`（UniCore）解析，点击处交出 `LinkTarget`，删 `linkID` 与 `.openMarkdownNote` 通知，窗格 `openLink(_:)` 一处打开。
 测试 `NoteLinkClickTests`（模块）+ `NoteLinkOpenTests`（界面，真工作区索引）。「手工 M 条覆盖两种点法」由这两组自动测试代替。
 
-### P0-11 MCP `get_state` / `get_current_view` 的输出 schema 漏了内容种类，严格校验的客户端整次调用失败
+### ~~P0-11 MCP `get_state` / `get_current_view` 的输出 schema 漏了内容种类，严格校验的客户端整次调用失败~~ ✅ 2026-12-06
 
 - 用户看到的：开着网页、图片标签（`get_current_view` 还包括画板）或不关联 PDF 的习题组时，Kimi 这类严格校验的 Agent 第一问 `get_state` 就失败；画板标签在 `get_current_view` 里报成 `empty`；Agent 面板发给 Agent 的上下文对画板 / 网页 / 图片标签写「No document is open」。
 - 根因：「标签在显示什么」有三份实现（`MCPFacade.tabDTO`、`MCPFacade.currentView`、`AgentPanelModel.context(of:)`），schema 枚举手写，与输出各走各的；`get_state` 里习题对象的 schema 另写一份、漏了 `group`。★
@@ -332,6 +332,11 @@ T3 里「`AppModel` 标 `@MainActor`、拆 `PadRenderService`」两条已完成�
 - 改法：先加 `DocTabModel.content: TabContent`（由现有 7 个属性算出的只读值，T1 的第一步），两个 DTO、Agent 上下文和 schema 的 `content_type` 枚举（取 `TabContent.Kind.allCases`）都从它生成；习题组用 `scopeDTO` 旁边的一份 `scopeDTOSchema`。
 - 验证：`UniCoreTests` 加一个通用的「结构化结果逐键对 outputSchema 校验」函数（从 `spike/workspace-stats-test.swift` 抽出来，DOC §2.4），对每种 `TabContent` 造一个结果跑一遍；改前网页 / 图片 / 画板 / 分组习题失败。
 - 把握：已核代码。来源：MS G1 / G2 / G3 / G4 / B1 / B23。
+
+**P0-11 结果（2026-12-06，`7a64f3c`）**：按改法做。`TabContent`（UniCore）+ `DocTabModel.content`；两个 DTO、Agent 上下文、两份 schema 的枚举都从它来；
+`MCPTools.exerciseScopeSchema` 一份。校验函数放进了 UniCore（`MCPSchemaCheck`，自测与模块测试共用），而不是只在 `UniCoreTests` 里——
+「每种 `TabContent` 造一个结果」要真开标签、走真 `MCPFacade`，所以写成自测 `mcpSchemas`（改前 9 条失败，改后 38 条全过）。
+顺带：两个工具的文字结果原来也把这几种标签写成 empty tab / 按 PDF 写页码，一并改了。T1 里 `DocTabModel` 只存 `content`、`StoredTab` / `NavPlace` 改用它等仍归 T1。
 
 ### P0-12 日程：看过去某天时，没做完的事项第二行被截掉
 
