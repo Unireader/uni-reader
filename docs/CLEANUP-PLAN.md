@@ -3,7 +3,7 @@
 用户 2026-12-05 要求：Clean Code、不乱打补丁、高质量测试；功能需求、已知的坑等各方面完整、自洽、可检测。
 本方案合并了九份只读摸底报告（全文在 `docs/records/cleanup-audit-2026-12/`，每条都有文件:行号与 grep 证据），按阶段排好先后。
 **已定**：测试用独立的 Swift 模块（加 `public`，App 与服务器都依赖它，推翻 `server/Package.swift` 注释与 `SERVER-MODE-PLAN.md §9` 的旧规矩）；
-安卓子仓库这一轮不在范围内（跨端契约改动时记下安卓要跟着改的地方）。做完的条目在这里划掉并写提交号；进度另记在 `docs/CLEANUP-NOTES.md`。
+安卓子仓库这一轮不在范围内（跨端契约改动时记下安卓要跟着改的地方）。进度只记在下面的「进度总表」：做完一项改一行、写提交号，正文标题同时划掉。
 
 报告的行号以 `6275f2c` 为准；之后的提交（`d987960` 改过 `Sources/Reader/ReaderLayers.swift`、`ReaderView*.swift`、`Sources/SelfTest/SelfTest.swift`）会让行号后移，动手前重新 `grep`。
 
@@ -41,6 +41,141 @@
 8. 第 4 阶段文档：每个主题做完当场改对应文档，第 4 阶段只做收尾和检查脚本。
 
 先建 `UniStore` 的理由：存储层几条数据丢失问题的正经修法都要改 `SQLiteDB` / `LibraryStore` 的接口（写入返回结果、事务模型），先在单文件 spike 里写一套测试、搬模块时再重写一遍是白费功夫。`UniStore` 这一步以搬文件和加 `public` 为主，风险可控。
+
+## 进度总表（按这个顺序一项一项做）
+
+状态：✅ 做完　▶ 正在做　⬜ 没做　⏸ 动手前要先和用户确认。每项的问题、位置、改法、怎么验，写在后面同编号的正文里。
+**每一项的做法**：①先写一条改之前必定失败的测试并跑出失败 → ②按正文改法修 → ③模块测试、App 编译、自测全过（动了 `UniStore` / `UniSync` 再加服务器测试与 Linux 交叉编译）→ ④单独提交，回来把这一行改成 ✅ 并写提交号。
+正文里写成「手工：」的验证，凡是能度量的（功能、位置、闪烁、快慢、内存），做到那一项时改成自测用例或模块测试；只有纯观感才留给用户看（测试分工）。
+做的途中发现新问题：先记进本表（编号接着往下排），不在当前这一项里顺手扩大范围。
+
+**甲、打底**
+
+| # | 项 | 状态 |
+|---|---|---|
+| 1 | 顺手修：页框变了时整页笔迹层不再走回系统现画（RD G1 / D7 / G10） | ✅ `d987960` |
+| 2 | 顺手修：安卓端到端脚本跑插桩测试不再卸载平板上的 App（DOC 发现 2） | ✅ `ad552c6` |
+| 3 | 本方案 + 九份摸底报告；记下用户拍板的决定（§6） | ✅ `5d5036c`、`2acfabe` |
+| 4 | P0-0 摸底：88 个 spike 的基线 | ✅ `3756da9` |
+| 5 | 建模块 `UniStore` / `UniSync` / `UniSyncClient`，App 与服务器都改为依赖它（§2.2） | ✅ `02be5e4` |
+| 6 | 存储层 17 个 spike 迁成模块测试（§2.4） | ✅ `4ef5d24` |
+| 7 | 测试分工写进规矩（`AGENTS.md`、`docs/SELFTEST.md`） | ✅ `614f81e` |
+
+**乙、第 0 阶段·存储层**
+
+| # | 项 | 状态 |
+|---|---|---|
+| 8 | P0-4 查询读到一半出错必须抛出 | ✅ `aed374b` |
+| 9 | P0-5 结构版本只升不降；升级整体在一个事务里 | ✅ `eb4fbbf` |
+| 10 | P0-6 还原备份失败时原库不动；自测 `backupRestore` 验完整流程 | ✅ `aba68c6`、`ed6e92b` |
+| 11 | P0-1 后台事务回滚连带丢失主线程的写入 | ▶ |
+| 12 | P0-3 写库失败被吞掉、快照照样更新（T2 的第一步；`UniCore` 模块在这一项建起来，先放 `SnapshotDiff` / `PersistedList`） | ⬜ |
+| 13 | P0-2 离线副本在后台线程用了主线程对象；每个标签窗口各推一份 | ⬜ |
+| 14 | P0-19 「变回本地工作区」留下客户端私有的 meta 键 | ⬜ |
+| 15 | P0-21 偷看工作区库：只读打开、当场关 | ⬜ |
+| 16 | P0-35 同一批里既删文档又更新被摘下的题（先写测试确认） | ⬜ |
+| 17 | P0-22 「每天一份」备份在夏令时结束那周少一天 | ⬜ |
+| 18 | P0-37 文件哈希缓存键只精确到秒（`FileHasher` 并入 `UniStore`） | ⬜ |
+| 19 | P0-20 服务器回收站删文档时多归档一份题（正经修法是表之间的关系只写一份，T10 的这一小块提前做） | ⬜ |
+
+**丙、第 0 阶段·其余**（每修一条，就把被测的纯逻辑挪进 `UniCore`）
+
+| # | 项 | 状态 |
+|---|---|---|
+| 20 | `UniCore` 第一批：迁现在编不过的约 33 个 spike（编存储 + App 纯逻辑的，§2.3 / §2.4） | ⬜ |
+| 21 | P0-7 失败了不告诉用户（删掉 `lastError` 这条旁路） | ⬜ |
+| 22 | P0-8 光标区域是空矩形时 App 直接退出 | ⬜ |
+| 23 | P0-9 全文搜索在并发线程上写会话 | ⬜ |
+| 24 | P0-10 笔记里点书 / 书页 / 批注链接没反应（先确认现象） | ⬜ |
+| 25 | P0-11 MCP 输出结构漏了内容种类（`TabContent` 的第一步） | ⬜ |
+| 26 | P0-12 日程看过去某天时第二行被截掉 | ⬜ |
+| 27 | P0-13 开关扫描页对齐后练习页原题图不变 | ⬜ |
+| 28 | P0-14 空标签 / 文件找不到时会话还留着上一篇的内容哈希 | ⬜ |
+| 29 | P0-15 浮窗卡片把临时夹取的尺寸写回模型 | ⬜ |
+| 30 | P0-16 同步预览大纲每问一次就换一批条目 | ⬜ |
+| 31 | P0-17 材质底上的次要色（决策 8：浮窗、侧栏、sheet、弹出框一起改） | ⬜ |
+| 32 | P0-18 坏数据用新值兜底（`?? UUID()`、时间变「现在」） | ⬜ |
+| 33 | P0-23 写死中文的界面文字 | ⬜ |
+| 34 | P0-26 「清除最近」永远可点；菜单动作的隐式解包 | ⬜ |
+| 35 | P0-27 只增不减的缓存与订阅 | ⬜ |
+| 36 | P0-28 按下标存选择 | ⬜ |
+| 37 | P0-29 界面小毛病四条 | ⬜ |
+| 38 | P0-30 主线程上的慢文件读写 | ⬜ |
+| 39 | P0-31 性能这轮留下的缺口（参考窗夜间切换那半随 T15） | ⬜ |
+| 40 | P0-33 编码失败写成空、报错显示原始错误 | ⬜ |
+| 41 | P0-34 服务器补下载图片后一直显示缺图（先实测确认） | ⬜ |
+| 42 | P0-38 Anim 静态图倍率取错屏幕（`kit` 后跟制表符那半改报错文字，随安卓那一轮） | ⬜ |
+| 43 | P0-39 局域网服务查询串不解码 | ⬜ |
+| 44 | P0-40 「从服务器打开」关面板后下载不停（决策 20：关面板即取消） | ⬜ |
+| 45 | P0-41 习题草稿纸靠手动 `acquire` / `release` | ⬜ |
+| 46 | P0-42 高亮进撤销栈（决策 10） | ⬜ |
+| 47 | P0-43 去掉自绘投影、改用系统面板外观（决策 9；外观由用户看） | ⬜ |
+
+P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起做（见下面己、戊）。
+
+**丁、第 1 阶段其余**
+
+| # | 项 | 状态 |
+|---|---|---|
+| 48 | 切断其余反向依赖（§2.3 共 13 条，随 `UniCore` 各批做） | ⬜ |
+| 49 | 其余纯逻辑 spike 迁进 `UniCoreTests`（§2.4） | ⬜ |
+| 50 | 建 `UniAnim` 模块，`anim-test` 迁入，向量照过 | ⬜ |
+| 51 | 界面测试目标 `UniReaderTests`（决策 2）：离屏视图 / 图层测试迁入；测复制品的改测真代码 | ⬜ |
+| 52 | `spike/MANIFEST.tsv` + `scripts/check.sh` + `scripts/lint-rules.sh`（§2.5） | ⬜ |
+| 53 | 每次推送都跑的 CI（决策 15；只加文件，推不推由用户定） | ⬜ |
+| 54 | 自测模式整理（§2.6：拆文件、`ProbeKey`、带种子的随机数、每个用例收拾自己的现场） | ⬜ |
+| 55 | 收紧 `public`：只留 App / 服务器真正用到的 | ⬜ |
+
+**戊、第 2 阶段·删死代码与按决定增删**（§3）
+
+| # | 项 | 状态 |
+|---|---|---|
+| 56 | §3.1 表里可以直接删的（分批，每批编译 + 全部测试） | ⬜ |
+| 57 | 网页 AI 整块删（决策 1） | ⬜ |
+| 58 | 去掉旧版升级兼容：打开集、v1 标签存档、`exs:` 前缀、老最近列表（决策 6；发布说明写明最低从哪一版升级） | ⬜ |
+| 59 | 接上 frontmatter `aliases:`（决策 7）；旧引擎的别名表补丁先写测试再删 | ⬜ |
+| 60 | 给将来留的口子、只给 spike 用的函数（决策 12） | ⬜ |
+| 61 | 诊断代码整理 + P0-32 `OpenTrace` 只留分段计时（决策 13） | ⬜ |
+| 62 | 删 18 个作废 spike | ⬜ |
+
+**己、第 3 阶段·按主题重构**（先后见 §4.0）
+
+| # | 项 | 状态 |
+|---|---|---|
+| 63 | T10 存储层结构 | ⬜ |
+| 64 | T2 `PersistedList` 推广到全部标注、画板、草稿纸 | ⬜ |
+| 65 | T1 标签内容只用 `TabContent` | ⬜ |
+| 66 | T3 状态变化通知的规矩 | ⬜ |
+| 67 | T4 编辑菜单与单键走响应者链、其余定向调用（先写演示程序定落点，§7 第 1 条） | ⬜ |
+| 68 | T5 侧栏按段增量更新 | ⬜ |
+| 69 | T6 工作区一级的事只做一次 | ⬜ |
+| 70 | T7 笔迹几何共用（含 P0-25、P0-36） | ⬜ |
+| 71 | T13 习题模型与界面 | ⬜ |
+| 72 | T8 MCP（含 P0-24；`open_schedule` 改 `.navigate`，决策 14） | ⬜ |
+| 73 | T11 Markdown 文本扫描只有一份规则 | ⬜ |
+| 74 | T12 OCR 与页面文字只有一份规则 | ⬜ |
+| 75 | T9 设置项的键与默认值只定义一次 | ⬜ |
+| 76 | T14 界面公共件 | ⬜ |
+| 77 | T17 发布脚本 | ⬜ |
+| 78 | T15 页图出图（红线⑧） | ⏸ |
+| 79 | T16 Anim：只做不改输出的部分（决策 16） | ⬜ |
+| 80 | T18 拆仍然超长的文件与函数 | ⬜ |
+
+**庚、第 4 阶段·文档**（§5；每个主题做完当场改对应文档，这里只做收尾和检查脚本）
+
+| # | 项 | 状态 |
+|---|---|---|
+| 81 | 各文档「待用户实测」清单逐条改成自动测试；只剩观感的登记进 `docs/MANUAL-CHECKS.md` | ⬜ |
+| 82 | `REQUIREMENTS.md §9` 需求清单与验证（决策 19：全收；决策 11：长按切笔写 1 秒） | ⬜ |
+| 83 | `PITFALLS.md` 整理 | ⬜ |
+| 84 | `TODO.md` 整理 | ⬜ |
+| 85 | `STRUCTURE.md` 补全（含「包与模块」一节、按目录的文件清单） | ⬜ |
+| 86 | 代码注释走样 | ⬜ |
+| 87 | 交叉引用、方案文档现状摘要、`AGENTS.md`、`server/AGENTS.md` | ⬜ |
+| 88 | `scripts/check-docs.sh` | ⬜ |
+
+**不在本轮（只记着）**：安卓子仓库 `android/AGENTS.md` 的插桩测试命令（CN 五.0）；局域网取图要令牌（决策 17，安卓要跟着改）；`Mirror*` 改中性名（决策 18）；
+Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）；`TODO.md`「性能欠账」各条（用户 2026-09-07 定「先记录，不做」，含 2026-12-05 记下的后台窗口滚动时整页画笔迹约 80ms 一页）。
 
 ---
 
@@ -204,8 +339,8 @@
 ### P0-17 跳转历史 / 参考窗浮窗在材质底上用次要色（红线④）
 
 - 位置：`Sources/Window/Floating/RefCard.swift:67`；`JumpHistoryCard.swift:94,97,100,117,121,295-296`。同目录 `SearchResultsCard.swift:9` 已按红线改过，两张卡片外观不一致。
-- 改法：颜色一律 `labelColor`，层级用字号 / 字重；无边框按钮设 `contentTintColor`。侧栏与 sheet 算不算材质底见决策 8，不在这一条里。
-- 验证：lint 规则：`Sources/Window/Floating/` 里不许出现 `secondaryLabelColor` / `tertiaryLabelColor`；请用户看一眼。
+- 改法：颜色一律 `labelColor`，层级用字号 / 字重；无边框按钮设 `contentTintColor`。**决策 8 已定：侧栏、sheet、弹出框也按材质底处理**，一起改；「不可用」用控件自己的 `isEnabled`，不用次要色表示。
+- 验证：lint 规则：`Sources/Window/` 与 `Sources/Reader/` 里不许出现 `secondaryLabelColor` / `tertiaryLabelColor`（确有非材质底的例外走白名单、写明理由）；观感请用户看一眼。
 - 把握：已核代码。来源：WF 三·G3。
 
 ### 次要的正确性问题（按主题顺手修，同样配测试或手工步骤）
@@ -236,6 +371,8 @@
 | P0-39 | 局域网服务查询串不做百分号解码 | `LANServer.swift:375-385` | `URLComponents` 解析；测试 `splitQuery`（DS F.6） | DS G.8 |
 | P0-40 | 「从服务器打开」的 `Task` 没保存，关面板后下载继续、完成后还会打开工作区 | `ServerSheets.swift:126-147` | 默认关面板即取消（决策 20 一并确认） | WF 三·G11 |
 | P0-41 | `ExerciseScratchHost` 靠手动 `acquire` / `release`，漏一次就一直挂在静态字典里 | `ExerciseScratch.swift:35-53` | 由持有者析构时释放 | AS G9 |
+| P0-42 | 高亮的增删改不进撤销栈（批注进），⌘Z 撤不回刚铺的高亮 | `ReaderView+Actions.swift:263-292`（对比 `:80,98,103` 批注包在 `session.inkEdit` 里）；`InkUndo.swift`、`DocSession+InkUndo.swift` 里没有高亮 | 决策 10：高亮的四种改动都走撤销栈；自测：铺高亮 → 撤销 → 重做，断言高亮列表与库里的行 | RD G9，决策 10 |
+| P0-43 | 自绘投影（`NSShadow`）与「界面扁平、不仿系统样式」的规矩冲突 | `FloatingCardView.swift:45`、`RefCard.swift:243`、`RadialMenuNSView.swift:25,119`、`PenRackNSView.swift:73`、`ScratchPadNSView.swift:1470`、`ScratchCanvasNSLayers.swift:344`、`WebDocView.swift:477`、`ExerciseScratchPane.swift:101` | 决策 9：改用系统面板外观（`NSVisualEffectView` 等），做不到就去掉投影；lint 规则禁 `NSShadow(`；外观由用户看 | RD G11，决策 9 |
 
 ---
 
@@ -374,11 +511,11 @@
 | `AnimBlockView.swift:61-79`；`AnimPainter.swift:314-315,334`；`AnimText.swift:36`；`AnimBlocks.swift:20,28,37-39`；`FencedBlocks.swift:80,84,89-90,101-102` | `setSource` / `deactivate`、宽度三件、`isRange`、`blank`、`FencedBlockScan` 没用的字段 | 零调用；安卓侧无对应或自用，不影响向量 | AM A.1-A.6 |
 | `spike/` 18 个作废项 | `appkit-reader-spike(.copy)`、`atomic-commit-probe`、`legacy-scroller-probe`、`scroll-x-probe`、`scroll-api-probe`、`swiftui-api-probe`、`swiftui-glass-spike`、`reader-zoom-probe`、`window-colorspace-probe`、`scroll-follow-sim`、`scroll-follow-interp-sim`、`esrgan-look`、`docres-look.py`、`markdown-properties-test`、`pen-test.html`、`udp-pad-sim.py` / `.swift` | SwiftUI / PDFView 时代、调研结束、被测对象不在；引用它们的文档行同改 | DOC §8，RD A17 |
 
-## 3.2 删之前要用户拍板
+## 3.2 用户已拍板的（2026-12-05，见 §6）
 
-- **网页 AI 整个模块**（决策 1）：`Sources/AI/AIPanel*`、`AIWebView`、`AIProvider`、`ConsultPanelNSView`、`AIPanelWindowController`（`AuxWindows.swift:87-457`）；窗口 / 菜单 / Inspector 入口（WC A11 列全了行号）；阅读区入口 `ReaderView+Snip.swift:10,90-93,180-209,256-292`、`ReaderView+Menus.swift:47-53,70-77`（RD A15）；`AIPanelDock.swift`、`DocTabModel.swift:353-358,1283-1306`（AS A12）；`Sources/Resources/ai-adapters.js`、`scripts/ai-mem.sh`、`spike/ai-adapter-test.html`、`SettingsView.swift:224-227`（AM A.8）。`AIThread`（库里 note kind=1）不随之删：库里有数据，MCP / 回收站在读。保留的话至少在 `STRUCTURE.md` 列为「停用中」。
-- **「打开集」与旧格式兼容**（决策 6）：`WorkspaceManager.swift:60-62,215-216,293-338` + `DocTabModel.swift:383,482,616` + `TabsModel.restoreTabs` 第三条分支，唯一用途是从没有 v2 标签记录的版本升级，每换一次文档还多一次 WAL 写（AS A10）；v1 标签存档 `TabsModel.swift:493,518-523`、`exs:` 前缀 `:395,410-412`、老最近列表迁移 `WorkspaceRegistry.swift:67,428-436,448-474`（AS A11）。
-- **frontmatter 别名**（决策 7）：`MarkdownLink.swift:307-343` 没人调，App 从没把它放进解析索引。另：旧引擎的别名表补丁（`NoteTree.swift:245-256,289-298,336,372-374`、`WorkspaceManager+Markdown.swift:285-303`，每次 `refreshNotes()` 读全部笔记正文，AL D2）——先写「带别名的链接不靠别名表也能解析」的测试，过了就删（这条不需要拍板）。
+- **网页 AI 整个模块**（决策 1）：`Sources/AI/AIPanel*`、`AIWebView`、`AIProvider`、`ConsultPanelNSView`、`AIPanelWindowController`（`AuxWindows.swift:87-457`）；窗口 / 菜单 / Inspector 入口（WC A11 列全了行号）；阅读区入口 `ReaderView+Snip.swift:10,90-93,180-209,256-292`、`ReaderView+Menus.swift:47-53,70-77`（RD A15）；`AIPanelDock.swift`、`DocTabModel.swift:353-358,1283-1306`（AS A12）；`Sources/Resources/ai-adapters.js`、`scripts/ai-mem.sh`、`spike/ai-adapter-test.html`、`SettingsView.swift:224-227`（AM A.8）。`AIThread`（库里 note kind=1）不随之删：库里有数据，MCP / 回收站在读。**决策 1 已定：整块删。**
+- **「打开集」与旧格式兼容**（决策 6，**已定去掉**）：`WorkspaceManager.swift:60-62,215-216,293-338` + `DocTabModel.swift:383,482,616` + `TabsModel.restoreTabs` 第三条分支，唯一用途是从没有 v2 标签记录的版本升级，每换一次文档还多一次 WAL 写（AS A10）；v1 标签存档 `TabsModel.swift:493,518-523`、`exs:` 前缀 `:395,410-412`、老最近列表迁移 `WorkspaceRegistry.swift:67,428-436,448-474`（AS A11）。
+- **frontmatter 别名**（决策 7，**已定接上**）：`MarkdownLink.swift:307-343` 没人调，App 从没把它放进解析索引——接进 `NoteIndex` 的解析，测试：带 `aliases:` 的笔记能被 `[[别名]]` 解析到、改名联动不改别名。另：旧引擎的别名表补丁（`NoteTree.swift:245-256,289-298,336,372-374`、`WorkspaceManager+Markdown.swift:285-303`，每次 `refreshNotes()` 读全部笔记正文，AL D2）——先写「带别名的链接不靠别名表也能解析」的测试，过了就删（这条不需要拍板）。
 - **给将来留的口子**（决策 12）：Inspector 打开时加宽窗口（`ReaderWindowController.swift:449,465-466,702-703,711-743`，WC A2）；阅读区右侧叠放面板让位 `panelInset`（`ReaderView.swift:50`、`ReaderPaneController.swift:617-623`、`ReaderView+Overlay.swift:359`、`ReaderView+Canvas.swift:26-28`、`ReaderClipView`，RD A10）；图片标签「同名图片被替换后刷新」（`ImageTabView.swift:59-60`，WF 一·A14）。
 - **只有 spike 在调的函数**（决策 12）：`ScheduleText.links/sorted`、`ScheduleDay.week(of:)`、`ExerciseTag.parse`、`ScratchViewport.toScreen`、`InkUndoStack.canUndo/canRedo`（AL A13）；`LibraryStore.linkVariant/renameMarkdownDoc/allAgentTurns/trashSummary`、`WebAssets.storedHashes`、`ServerClient.vectorPage`（DS A.6-A.8，spike 改测真正在用的路径）。
 - **诊断代码**（决策 13）：CN 六.1 的收笔交接 `Probe` / `PadLog [LIVE]`；`AgentScrollLog`（`AgentChatNSView.swift:6-22,751-763`）；侧栏行错位核对与整棵重建兜底（`SidebarViewController.swift:48-49,516-603` 与各处 `scheduleAudit`，WC A12 / D12）；`logFrame` 与工具栏 `[TB]` 日志（`ReaderWindowController.swift:354-362,546,1288,1309,1326,1333,1347,1785-1789`）；`ScrollerLog`（`ReaderView.swift:14-23,306-348`）；`search.fileLookup` 计数（`SearchSources.swift:18-19`，自测在读）；`OpenTrace` 的完成判定（P0-32）。
@@ -594,5 +731,5 @@ T10 存储层（第 1 阶段已开头）→ T2 `PersistedList`（P0-3 已开头�
 6. **`import SwiftUI` 白名单**：DOC 把 `AuxWindows.swift` 列进白名单，但红线②写的是只在 `Sources/Settings/`。`AuxWindows.swift:62` 用 `NSHostingController` 承载设置页。建议把 `SettingsWindowController` 挪进 `Sources/Settings/`（T9），白名单只剩一个目录。
 7. **`relayouting` 的规矩与代码**：PITFALLS 写「别自己开关 `relayouting`」，`ReaderView.swift:435-436` 首次落位仍手动开关。需要看一眼是有意还是漏改（`d987960` 改过 `relayout` 收尾，可能已影响这里）。
 8. **要实跑才能定的**：P0-8（卡片能否小于 `2e`）、P0-16（会不会崩）、P0-25（旋转页，需带 `/Rotate 90` 的 PDF）、P0-29 图层面板 `.gap`、P0-34（服务器补下载图片后缺图）、P0-35（先写测试）、AL D2 别名表能否删（先写测试）、WF 一·A7 U+2028、WF 一·D6 拖分栏是否发 `viewWillStartLiveResize`、WF 一·D7 用户滚动通知是否覆盖滚轮、RD D5 0.3 秒窗口里还来哪些通知、RD D10 浮层 z 序、WF 二·D.8 `tabWillShow` 时视图是否已在窗口里。
-9. **行号漂移**：报告基于 `6275f2c`，HEAD 已到 `ad552c6`；`d987960` 改了 `ReaderLayers.swift`、`ReaderView*.swift`、`SelfTest.swift`（+20 行），引用这些文件的行号动手前重新 `grep` 一次。
+9. **行号漂移**：报告基于 `6275f2c`，之后的提交（见进度总表）挪过文件、改过行；`d987960` 改了 `ReaderLayers.swift`、`ReaderView*.swift`、`SelfTest.swift`（+20 行），引用这些文件的行号动手前重新 `grep` 一次。
 10. **网页 AI 去留的说法不一**：STRUCTURE / TODO 写「代码原样留着」（用户当时定的），多份报告建议删。按决策 1 执行，未定之前不动入口代码，只删「内置形态」这一确定走不到的分支。
