@@ -90,7 +90,7 @@
 | 23 | P0-9 全文搜索在并发线程上写会话 | ✅ `82c7f45`、`03e8138`、`249e716` |
 | 24 | P0-10 笔记里点书 / 书页 / 批注链接没反应（先确认现象） | ✅ `4cfcde9` |
 | 25 | P0-11 MCP 输出结构漏了内容种类（`TabContent` 的第一步） | ✅ `7a64f3c` |
-| 26 | P0-12 日程看过去某天时第二行被截掉 | ⬜ |
+| 26 | P0-12 日程看过去某天时第二行被截掉 | ✅ `3aabcd4` |
 | 27 | P0-13 开关扫描页对齐后练习页原题图不变 | ⬜ |
 | 28 | P0-14 空标签 / 文件找不到时会话还留着上一篇的内容哈希 | ⬜ |
 | 29 | P0-15 浮窗卡片把临时夹取的尺寸写回模型 | ⬜ |
@@ -338,13 +338,16 @@ T3 里「`AppModel` 标 `@MainActor`、拆 `PadRenderService`」两条已完成�
 「每种 `TabContent` 造一个结果」要真开标签、走真 `MCPFacade`，所以写成自测 `mcpSchemas`（改前 9 条失败，改后 38 条全过）。
 顺带：两个工具的文字结果原来也把这几种标签写成 empty tab / 按 PDF 写页码，一并改了。T1 里 `DocTabModel` 只存 `content`、`StoredTab` / `NavPlace` 改用它等仍归 T1。
 
-### P0-12 日程：看过去某天时，没做完的事项第二行被截掉
+### ~~P0-12 日程：看过去某天时，没做完的事项第二行被截掉~~ ✅ 2026-12-06
 
 - 根因：`heightOfRow` 按 `showDay` 算小字，`viewFor` 按 `showDay || overdue`，口径不同。★
 - 位置：`Sources/Window/Schedule/ScheduleDayList.swift:94-101` 与 `:129-134`。
 - 改法：抽 `ScheduleDayRows.build(...)`，每行带好小字，行高和建行都用它；过期规则用一份 `LibScheduleItem.isOverdue(today:)`（替掉 `:131` 与 SQL 的重复，WF 三·B12）。
 - 验证：`UniCoreTests`：过去某天、没做完、没有时间 / 时长 / 计划的事项，小字非空、行高 42；`isOverdue` 与 `overdueScheduleItems` 对同一批数据一致。
 - 把握：已核代码。来源：WF 三·G1 / F4 / F5。
+
+**P0-12 结果（2026-12-06，`3aabcd4`）**：按改法做（`ScheduleRows.build` 放在 UniCore，行类型 `ScheduleRow`；`isOverdue` 也在 UniCore 的扩展里，没动 UniStore）。
+SQL 那份过期条件保留（在库里筛），由 `ScheduleRowsTests` 核对与 `isOverdue` 一致。「行高 42」改在界面测试 `ScheduleDayListTests` 里量真表格（改前失败）。
 
 ### P0-13 开关「扫描页对齐」后，练习页的原题图还是旧的
 
