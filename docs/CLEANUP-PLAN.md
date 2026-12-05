@@ -88,7 +88,7 @@
 | 21 | P0-7 失败了不告诉用户（删掉 `lastError` 这条旁路） | ✅ `3614003`、`26359a5`、`b892901`、`149bb42` |
 | 22 | P0-8 光标区域是空矩形时 App 直接退出 | ✅ `8336519` |
 | 23 | P0-9 全文搜索在并发线程上写会话 | ✅ `82c7f45`、`03e8138`、`249e716` |
-| 24 | P0-10 笔记里点书 / 书页 / 批注链接没反应（先确认现象） | ⬜ |
+| 24 | P0-10 笔记里点书 / 书页 / 批注链接没反应（先确认现象） | ✅ `4cfcde9` |
 | 25 | P0-11 MCP 输出结构漏了内容种类（`TabContent` 的第一步） | ⬜ |
 | 26 | P0-12 日程看过去某天时第二行被截掉 | ⬜ |
 | 27 | P0-13 开关扫描页对齐后练习页原题图不变 | ⬜ |
@@ -311,7 +311,7 @@ Markdown（`26359a5`：存盘失败挂提示条 +「重试」，关窗 / 退出�
 没用方案里的 `dispatchPrecondition`：改之前它会让自测宿主崩溃、给用户弹崩溃报告。🔴 工程是 Swift 5 模式，编译器不查后台闭包里调主线程方法（PITFALLS 已记）。
 T3 里「`AppModel` 标 `@MainActor`、拆 `PadRenderService`」两条已完成；「`DocSession` 直接持 `weak var workspace`、删掉工作区快照」与「平板画板开关这类请求改直接调用」仍归 T3。
 
-### P0-10 笔记里点书 / 书页 / 批注链接没有反应
+### ~~P0-10 笔记里点书 / 书页 / 批注链接没有反应~~ ✅ 2026-12-06
 
 - 用户看到的：整页笔记里 ⌘ 点 `[[某本书#page=3]]`、批注气泡里点 `[[某本书]]` 或指向批注的链接，什么都不发生（笔记之间的 `[[笔记]]` 正常）。
 - 根因：`WorkspaceWikiIndex.linkID` 把目标编码成 `pdf:<id>#<页>` / `pdf:<id>@<批注>`，两个接收方却按「文件里写的那一串」用 `workspace.linkTarget` 去认，而 `NoteIndex.target` / `note(key:)` 不认 `pdf:` 开头的串，返回 nil。★（全工程没有解析 `pdf:` 的代码）
@@ -319,6 +319,10 @@ T3 里「`AppModel` 标 `@MainActor`、拆 `PadRenderService`」两条已完成�
 - 改法：`openNoteLink` 直接交出解析好的 `LinkTarget`（`onOpenNote: (LinkTarget) -> Void`），接收方调 `tabs.openMarkdown` / `DeepLinkRouter.open`；删掉 `linkID` 和「拼串再拆串」；气泡那条不再发 `.openMarkdownNote` 通知，由窗格传闭包直连（T4）。
 - 验证：先花一分钟手工确认现象；`UniCoreTests`：`[[笔记]]`、`[[书名]]`、`[[书名#page=12]]`、`[[批注别名]]`、`[文字](某篇.md)` 各自解析成哪个 `LinkTarget`（AM F.2）；手工 M 条覆盖两种点法。
 - 把握：已核代码，很可能是真故障。来源：AM G.1 / D.2 / E.7。
+
+**P0-10 结果（2026-12-06，`4cfcde9`）**：读代码确认是真故障（接收方拿 `pdf:…` 串去 `linkTarget` 认，必然 nil；`[[笔记]]` 拼的是 `NoteRef.key`，碰巧认得）。
+按改法做：`NoteLinkClick`（UniCore）解析，点击处交出 `LinkTarget`，删 `linkID` 与 `.openMarkdownNote` 通知，窗格 `openLink(_:)` 一处打开。
+测试 `NoteLinkClickTests`（模块）+ `NoteLinkOpenTests`（界面，真工作区索引）。「手工 M 条覆盖两种点法」由这两组自动测试代替。
 
 ### P0-11 MCP `get_state` / `get_current_view` 的输出 schema 漏了内容种类，严格校验的客户端整次调用失败
 
