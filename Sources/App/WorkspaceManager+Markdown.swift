@@ -319,9 +319,7 @@ extension WorkspaceManager {
     /// 按「一串东西」找笔记。认三种写法，按这个顺序：
     ///  ① `<源 id>:<源内相对路径>`（`NoteRef.key`，我们自己拼链接时用）；
     ///  ② 库里那行的 UUID（`unireader://…&md=<uuid>`）；
-    ///  ③ 🔴 **笔记名字**——引擎点 `[[…]]` 回调给的就是文件里写的那个名字。
-    ///     因为我们不往文件里写 id，`styleWikiLink` 里 `.link = linkID ?? nodeName` 取的永远是后者；
-    ///     不认这一种，点链接就会静悄悄什么都不发生（2026-09-20 用户连报两次）。
+    ///  ③ 🔴 **笔记名字**——文件里写的 `[[…]]` 那一串（不往文件里写 id）；不认这一种，按名字找就静悄悄什么都不发生（2026-09-20 用户连报两次）。
     func note(key: String) -> NoteItem? {
         if let r = NoteRef(key: key), let hit = note(ref: r) { return hit }
         if let hit = allNotes.first(where: { $0.rowID == key }) { return hit }

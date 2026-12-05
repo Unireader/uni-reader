@@ -44,7 +44,7 @@
   `MarkdownLook.swift` = 外观（系统颜色、气泡纸白钉死、批注小尺度标题与列表缩进）、菜单文字走 App 的本地化、
   焦点判断 `markdownEditorHasFocus()` / `markdownTextHasFocus()`（编辑区不是 `NSText`）；
   `MarkdownNoteEditor.swift` = 编辑框字号、打开弹窗把光标放进去；
-  `WorkspaceWikiIndex.swift`（v15）= `[[…]]` 在不在 / 显示什么（`wikiInfo`，书页显示 `p.N`）、点了换成打开用的 id（`linkID`）、
+  `WorkspaceWikiIndex.swift`（v15）= `[[…]]` 在不在 / 显示什么（`wikiInfo`，书页显示 `p.N`）、点了解析成 `LinkTarget` 直接交给打开它的地方（`NoteMarkdownLinks.openNoteLink`，规则在 `UniCore/Markdown/NoteLinkClick`；2026-12-06 清理方案 P0-10 删掉了拼串再拆的 `linkID`）、
   附件文件（`fileURL`）；同文件的 `NoteMarkdownLinks` = 图片找法（先笔记目录再附件）与点链接（`openNoteLink`）。
   🔴 **一个工作区一个**（`WorkspaceManager.wiki`，`refreshNotes()` 里换快照，换了发 `.workspaceWikiIndexChanged` 让开着的编辑区重问）——
   名字只在自己工作区里有意义，做成全局单例会把 A 工作区的 `[[极限]]` 连到 B 工作区同名那篇去；

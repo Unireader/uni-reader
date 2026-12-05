@@ -807,8 +807,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 extension Notification.Name {
     /// 咨询 AI / Agent 的独立窗口显示、隐藏或关闭了（阅读窗口工具栏两枚开关据此刷按下态）。
     static let auxPanelVisibilityChanged = Notification.Name("com.xvan.UniReader.auxPanelVisibilityChanged")
-    /// 打开某篇 Markdown 笔记（`userInfo["id"]`）。气泡里点 `[[…]]` 走这条。
-    static let openMarkdownNote = Notification.Name("com.xvan.UniReader.openMarkdownNote")
     static let openWorkspaceRequested = Notification.Name("com.xvan.UniReader.openWorkspaceRequested")
     /// 有卷挂上了 —— 可能就是那块源盘插回来了，提示条该重算一次
     static let volumeDidMount = Notification.Name("com.xvan.UniReader.volumeDidMount")

@@ -42,8 +42,8 @@ final class MarkdownDocView: NSView {
     var topInset: CGFloat = 0 { didSet { if topInset != oldValue { needsLayout = true } } }
     /// 滚动视图上现在用着的顶部内边距（`layout` 换内边距时据此保持看的位置不变）。
     private var appliedTopInset: CGFloat = 0
-    /// 点了正文里的 `[[…]]`：参数是目标笔记的 `NoteRef.key`。
-    var onOpenNote: (String) -> Void = { _ in }
+    /// 点了正文里指向本工作区的链接（`[[…]]` / 相对路径）：笔记 / 书 / 书页 / 批注，已解析好（`NoteLinkClick`）。
+    var onOpenNote: (LinkTarget) -> Void = { _ in }
     /// 工具栏搜索的命中数 / 当前项变了，让阅读窗格刷新查找状态条。
     var onSearchStateChange: () -> Void = {}
 
@@ -225,7 +225,7 @@ final class MarkdownDocView: NSView {
         editor.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
         editor.onLinkClick = { [weak self] link in
             guard let self else { return false }
-            return NoteMarkdownLinks.openNoteLink(link, wiki: self.workspace.wiki) { [weak self] id in self?.openNote(id) }
+            return NoteMarkdownLinks.openNoteLink(link, wiki: self.workspace.wiki) { [weak self] t in self?.openNote(t) }
         }
         editor.onAppearanceChange = { [weak self] view in
             MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: self?.fontSize ?? Self.fontSize,
@@ -556,9 +556,9 @@ final class MarkdownDocView: NSView {
         }
     }
 
-    private func openNote(_ id: String) {
+    private func openNote(_ target: LinkTarget) {
         save()                       // 跳走之前先落盘，别把这一篇最后几个字留在内存里
-        onOpenNote(id)
+        onOpenNote(target)
     }
 
     /// 工具栏副标题上的路径（`ReaderWindowController.refreshTitle`）：引用源在路径前面标上它叫什么，一眼能看出这篇是外部目录里的；

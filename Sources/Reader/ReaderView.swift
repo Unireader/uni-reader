@@ -167,6 +167,8 @@ final class ReaderView: NSView {
     var currentSheet: NSWindow?
     /// 拖进阅读区的**非图片**文件（PDF）交给窗口层入库。图片自己收成图片笔记。
     var onDropFiles: ([URL]) -> Void = { _ in }
+    /// 批注气泡正文里点了指向本工作区的链接（笔记 / 书 / 书页 / 批注）：由所在窗格打开（`ReaderPaneController.openLink`）。
+    var onOpenLink: (LinkTarget) -> Void = { _ in }
 
     // MARK: 生命周期
 

@@ -291,9 +291,9 @@ final class ReaderPaneController: NSViewController {
                                         itemId: f?.itemId ?? (f == nil ? tab.scheduleSelectedItem : nil))
                 if let f, f.day == nil, f.itemId != nil { v.focus(f) }
                 v.agentWindow = { [weak self] in self?.session.windowID }
-                v.onOpenLink = { [weak self] target in
-                    guard let self, let t = self.workspace.linkTarget(target) else { return }
-                    if case .note(let ref) = t { self.tabs.openMarkdown(ref) } else { DeepLinkRouter.open(t, in: self.workspace) }
+                v.onOpenLink = { [weak self] raw in
+                    guard let self, let t = self.workspace.linkTarget(raw) else { return }
+                    self.openLink(t)
                 }
                 let tabRef = tab
                 v.onSelectionChange = { [weak tabRef] day, item in
@@ -362,12 +362,7 @@ final class ReaderPaneController: NSViewController {
                 mdView?.flush()
                 mdView?.removeFromSuperview()
                 let v = MarkdownDocView(ref: ref, workspace: workspace)
-                // 引擎回调给的是文件里写的那一串（不是 NoteRef.key），统一交给 `linkTarget` 认：笔记就在本窗口开，
-                // 书 / 书页 / 批注走 `DeepLinkRouter.open`（`KNOWLEDGE-LINKS-PLAN.md`）
-                v.onOpenNote = { [weak self] target in
-                    guard let self, let t = self.workspace.linkTarget(target) else { return }
-                    if case .note(let ref) = t { self.tabs.openMarkdown(ref) } else { DeepLinkRouter.open(t, in: self.workspace) }
-                }
+                v.onOpenNote = { [weak self] t in self?.openLink(t) }
                 v.onSearchStateChange = { [weak self] in self?.queueRefresh() }
                 view.addSubview(v, positioned: .below, relativeTo: placeholder)
                 mdView = v
@@ -454,6 +449,7 @@ final class ReaderPaneController: NSViewController {
                 readerView?.removeFromSuperview()
                 let r = ReaderView(session: s, app: app, workspace: workspace, docKey: key)
                 r.onDropFiles = { [weak self] urls in self?.onIngest(urls) }
+                r.onOpenLink = { [weak self] t in self?.openLink(t) }
                 view.addSubview(r, positioned: .below, relativeTo: placeholder)
                 readerView = r
                 view.needsLayout = true
@@ -687,6 +683,13 @@ final class ReaderPaneController: NSViewController {
             bookmarkSheet = nil
             view.window?.endSheet(sheet)
         }
+    }
+
+    // MARK: 打开链接（笔记 / 日程 / 批注气泡里点的）
+
+    /// 指向本工作区的链接：笔记在本窗口的标签里开，书 / 书页 / 批注走 `DeepLinkRouter.open`（`KNOWLEDGE-LINKS-PLAN.md`）。
+    func openLink(_ t: LinkTarget) {
+        if case .note(let ref) = t { tabs.openMarkdown(ref) } else { DeepLinkRouter.open(t, in: workspace) }
     }
 
     // MARK: 跳转到指定页（⌃G）

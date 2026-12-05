@@ -251,8 +251,8 @@ final class NoteBubbleNSView: ReaderCardView {
     var onCopyLink: (() -> Void)?
     /// 右键「在 Agent 中引用」那一项（阅读区给，`ReaderView.referenceInAgentItem`）；nil = 不放。
     var referenceItem: (() -> NSMenuItem?)?
-    /// 正文里的 `[[…]]` 被点中（参数 = 目标 md 笔记 id）。由阅读区接到标签上。
-    var onOpenNote: ((String) -> Void)?
+    /// 正文里指向本工作区的链接被点中（笔记 / 书 / 书页 / 批注，已解析好）。由阅读区交给窗格（`ReaderView.onOpenLink`）。
+    var onOpenNote: ((LinkTarget) -> Void)?
 
     private let scroll = BubbleScrollView()
     private let body = FlippedView()
@@ -348,9 +348,9 @@ final class NoteBubbleNSView: ReaderCardView {
     }
 
     override func clicked(at p: CGPoint, event: NSEvent) {
-        // 正文不吃鼠标：链接由卡片的单击去开。`[[…]]` 指本工作区的笔记 / 书页 / 批注（`WorkspaceWikiIndex.linkID`）。
+        // 正文不吃鼠标：链接由卡片的单击去开。`[[…]]` 指本工作区的笔记 / 书页 / 批注（`NoteLinkClick`）。
         guard let link = BubbleMarkdown.link(in: textView, event: event) else { return }
-        _ = NoteMarkdownLinks.openNoteLink(link, wiki: wiki) { [weak self] id in self?.onOpenNote?(id) }
+        _ = NoteMarkdownLinks.openNoteLink(link, wiki: wiki) { [weak self] t in self?.onOpenNote?(t) }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {

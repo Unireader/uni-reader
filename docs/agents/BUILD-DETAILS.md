@@ -55,7 +55,7 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
     cargo 一律离线，依赖缺了按报错在 `build/mdcore/src` 里跑一次 `scripts/fetch-deps.sh`（联网，交给用户）。
   - **UniReader 这边的接法**（代码在 `Sources/Markdown/`）：`MarkdownLook`（系统颜色 / 气泡纸白钉死、批注的小尺度标题与缩进、
     菜单文字先走 App 的 `Localizable.strings`）、`NoteMarkdownLinks`（`WorkspaceWikiIndex.swift`：图片先按笔记目录再按附件找法、
-    链接 `[[…]]` → `linkID` 交给阅读窗格）、`NoteCustomBlocks`（`FencedBlocks.swift`：```grapher / ```anim 的高度、可操作视图、静态图）、
+    链接 `[[…]]` → 解析好的 `LinkTarget` 交给阅读窗格 / 小窗，规则在 `NoteLinkClick`）、`NoteCustomBlocks`（`FencedBlocks.swift`：```grapher / ```anim 的高度、可操作视图、静态图）、
     `WorkspaceWikiIndex.wikiInfo`（`[[…]]` 在不在 / 显示 `p.N` / 悬停书名）、`LatexCheck`（`MDEngine.mathError`）。
     粘贴 / 拖进来的图片（v0.8.1 `onPasteImageMarkdown`，用户 2026-12-02 定）：只有整页笔记 `MarkdownDocView` 接（服务器镜像不接），
     存进笔记所在源根下的 `attachments/`、正文写 `![[文件名]]`（`WorkspaceManager.saveNoteAttachment`，同 MCP `add_markdown_image` 的位置与写法）；

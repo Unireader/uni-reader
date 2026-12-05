@@ -3,11 +3,10 @@ import MarkdownEngineNative
 import UniCore
 
 /// 笔记里的 `[[…]]` 指向什么、`![[…]]` 附件是哪个文件。方案见 `MARKDOWN-NOTES-PLAN.md §3`。
-/// Markdown 引擎（markdown-engine-native）排版时问 `wikiInfo`（在不在、显示什么、悬停提示），点链接时用 `linkID`
-/// 换成各处打开用的 id，图片按 `fileURL` 找（`NoteMarkdownLinks.noteImages`）。
+/// Markdown 引擎（markdown-engine-native）排版时问 `wikiInfo`（在不在、显示什么、悬停提示），点链接时用 `target(for:)`
+/// 解析成 `LinkTarget` 直接交给打开它的地方（`NoteMarkdownLinks.openNoteLink`），图片按 `fileURL` 找（`NoteMarkdownLinks.noteImages`）。
 ///
-/// 🔴 **按名字解析，不写 id**（2026-09-20 用户定「不要改 `[[]]`」）：引擎只显示、不改正文；
-/// `linkID` 给出的 `NoteRef.key`（`<源 id>:<相对路径>`）**只活在内存里**，永远不会落到文件上。
+/// 🔴 **按名字解析，不写 id**（2026-09-20 用户定「不要改 `[[]]`」）：引擎只显示、不改正文；解析结果只活在内存里，永远不会落到文件上。
 ///
 /// **一个工作区一个实例**（`WorkspaceManager.wiki`）：名字只在自己工作区里有意义，
 /// 做成全局单例的话 A 工作区的 `[[极限]]` 会连到 B 工作区那篇同名的去。
@@ -94,18 +93,6 @@ extension WorkspaceWikiIndex {
             return MDWikiInfo(exists: true)
         }
     }
-
-    /// 点了 `[[目标]]`：换成各处打开用的 id（笔记 = `NoteRef.key`；书 `pdf:<id>#-1`、书页 `pdf:<id>#<0 起页码>`、
-    /// 批注 `pdf:<id>@<批注 id>`），由阅读窗格认（`onOpenNote`）。解析不到 = nil。
-    func linkID(for target: String) -> String? {
-        switch self.target(for: target) {
-        case .note(let ref)?: return ref.key
-        case .document(let d, let p?)?: return "pdf:\(d)#\(p)"
-        case .document(let d, nil)?: return "pdf:\(d)#-1"
-        case .annotation(let d, let a, _)?: return "pdf:\(d)@\(a)"
-        case nil: return nil
-        }
-    }
 }
 
 /// 笔记里的图片与链接（编辑区、气泡共用）。
@@ -125,28 +112,24 @@ enum NoteMarkdownLinks {
         return loader
     }
 
-    /// 笔记正文里点了链接（编辑区 ⌘ 点、只读处直接点）：
-    ///  · `[[…]]` → 本工作区的笔记 / 书 / 书页 / 批注（`WorkspaceWikiIndex.linkID`），交给 `openNote`；
-    ///  · 带 scheme 的地址（http、unireader://…）→ 交给系统（unireader:// 由本 App 自己接）；
-    ///  · 相对路径（`[文字](某篇.md)`）→ 按笔记名试一次。
+    /// 笔记正文里点了链接（编辑区 ⌘ 点、只读处直接点、批注气泡里点），解析规则在 `NoteLinkClick`（UniCore，有测试）：
+    ///  · `[[…]]` / 相对路径（`[文字](某篇.md)`）→ 本工作区的笔记 / 书 / 书页 / 批注，**解析好的 `LinkTarget`** 交给 `open`；
+    ///  · 带 scheme 的地址（http、unireader://…）→ 交给系统（unireader:// 由本 App 自己接）。
     /// 返回 true = 接手了；false = 让引擎包按默认处理（找不到就响一声）。
-    static func openNoteLink(_ link: MDEngine.Link, wiki: WorkspaceWikiIndex?, openNote: (String) -> Void) -> Bool {
-        switch link.kind {
-        case .wiki:
-            guard let id = wiki?.linkID(for: link.target) else { return false }
-            openNote(id)
-            return true
-        case .url:
-            if let url = URL(string: link.target), url.scheme != nil {
-                NSWorkspace.shared.open(url)
-                return true
-            }
-            var name = link.target.removingPercentEncoding ?? link.target
-            if name.lowercased().hasSuffix(".md") { name.removeLast(3) }
-            guard let id = wiki?.linkID(for: name) else { return false }
-            openNote(id)
-            return true
+    static func openNoteLink(_ link: MDEngine.Link, wiki: WorkspaceWikiIndex?, open: (LinkTarget) -> Void) -> Bool {
+        openLink(kind: link.kind == .wiki ? .wiki : .url, target: link.target, wiki: wiki, open: open)
+    }
+
+    /// 同上，拆开传（界面测试直接调：引擎的 `Link` 在包外造不出来）。
+    static func openLink(kind: KnowledgeLinks.Occurrence.Kind, target: String, wiki: WorkspaceWikiIndex?,
+                         open: (LinkTarget) -> Void) -> Bool {
+        guard let wiki else { return false }
+        switch NoteLinkClick.resolve(kind: kind, target: target, { wiki.target(for: $0) }) {
+        case .target(let t)?: open(t)
+        case .external(let url)?: NSWorkspace.shared.open(url)
+        case nil: return false
         }
+        return true
     }
 }
 

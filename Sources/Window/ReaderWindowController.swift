@@ -569,15 +569,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     }
 
     private func observeMenuCommands() {
-        // 批注气泡里点的 `[[…]]`（收件人是气泡所在的窗口）：笔记在本窗口开；书 / 书页 / 批注走 `DeepLinkRouter.open`
-        //（`KNOWLEDGE-LINKS-PLAN.md`）
-        NotificationCenter.default.publisher(for: .openMarkdownNote, object: window)
-            .sink { [weak self] note in
-                guard let self, let key = note.userInfo?["id"] as? String, let t = self.workspace.linkTarget(key) else { return }
-                if case .note(let ref) = t { self.tabs.openMarkdown(ref) } else { DeepLinkRouter.open(t, in: self.workspace) }
-            }
-            .store(in: &bag)
-
         // 平板请求打开工作区里尚未打开的文档 → 在它跟随的那扇窗口里开新标签
         app.$padOpenDocRequest
             .compactMap { $0 }
