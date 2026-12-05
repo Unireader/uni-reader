@@ -86,6 +86,7 @@ final class SelfTest {
             Case(key: "marks", title: "标记层与拖选（滚动停下 / 拖选不重画标记层位图）", body: caseMarks),
             Case(key: "frame", title: "拖动窗口（停手才存位置）", body: caseWindowFrame),
             Case(key: "thumbs", title: "缩略图（用现成页高；只改高度不重报行高）", body: caseThumbs),
+            Case(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", body: caseExercise),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
         ]
     }
@@ -602,6 +603,42 @@ final class SelfTest {
         insp.show(tab: .info)
         x.c.setInspector(open: false)
         await sleep(0.7)
+    }
+
+    private func caseExercise(_ x: Ctx) async throws {
+        guard let sb = x.c.selfTestSidebar else { throw Failure("侧栏不在") }
+        let drafts = (0..<6).map { i in
+            ExerciseDraft(page: i, seq: i, kind: .single, number: "\(i + 1)", section: "",
+                          payload: ExercisePayload(stem: "自测题 \(i + 1)",
+                                                   options: [ExerciseOption(key: "A", text: "甲"), ExerciseOption(key: "B", text: "乙")],
+                                                   answer: ["A"], answerSource: "book"))
+        }
+        let writes = try x.ws.importExercises(documentId: x.docId, drafts, source: "selftest")
+        check(writes.count == 6, "导入 6 道选择题（写了 \(writes.count) 道）")
+        let all = ExerciseScope.all.rowID, book = ExerciseScope.document(x.docId).rowID
+        let shown = await wait(3) { sb.selfTestExerciseDone(rowID: all) == .some(0) }
+        check(shown, "侧栏出现习题段，「全部」那一行已做 0 道")
+        await sleep(0.3)
+        _ = Probe.take()
+        var followed = true
+        for (k, w) in writes.prefix(3).enumerated() {
+            x.ws.recordExerciseAttempt(id: w.id, kind: .single, response: ExerciseResponse(keys: ["A"]), correct: true, elapsedMs: 1000)
+            if !(await wait(2) { sb.selfTestExerciseDone(rowID: all) == .some(k + 1) }) { followed = false }
+        }
+        await sleep(0.3)
+        var c = Probe.take()
+        check(followed && sb.selfTestExerciseDone(rowID: book) == .some(3),
+              "答对 3 道新题：「全部」和这本书那一行都跟到已做 3 道")
+        check((c["sidebar.reload"] ?? 0) == 0, "答对 3 道新题：侧栏整棵重建 \(c["sidebar.reload"] ?? 0) 次（应为 0）")
+        metric("就地改了 \(c["sidebar.exerciseRows"] ?? 0) 行次的「已做 / 共」")
+        // 答错：错题本那一支多了一道（行的结构变了），照旧整棵重建
+        x.ws.recordExerciseAttempt(id: writes[3].id, kind: .single, response: ExerciseResponse(keys: ["B"]), correct: false, elapsedMs: 1000)
+        let wrongShown = await wait(2) {
+            sb.selfTestExerciseDone(rowID: all) == .some(4) && sb.selfTestExerciseDone(rowID: ExerciseScope.wrongDocument(x.docId).rowID) != nil
+        }
+        await sleep(0.3)
+        c = Probe.take()
+        check(wrongShown, "答错 1 道：已做 4 道，错题本下出现这本书（整棵重建 \(c["sidebar.reload"] ?? 0) 次）")
     }
 
     private func caseSmoke(_ x: Ctx) async throws {

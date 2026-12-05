@@ -122,6 +122,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.syncSelectionFromTabs() }
             .store(in: &bag)
+        // 答对一道新题：只是习题那几行行尾的「已做」变了，就地改（`exerciseDone` 不是 `@Published`，不发 `objectWillChange`）
+        NotificationCenter.default.publisher(for: .exerciseDoneDidChange, object: workspace)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshExerciseDoneRows() }
+            .store(in: &bag)
         // 日程变了（打勾 / 加 / Agent 排计划）：只重画「日程」那一行的「做完 / 今天几件」，不重建列表
         NotificationCenter.default.publisher(for: .scheduleDidChange, object: workspace)
             .receive(on: DispatchQueue.main)
@@ -335,6 +340,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private func reload(_ reason: String = "") {
         // 拖拽排序进行中别重建（行在手上，节点换掉了会乱）：记一笔，拖完再建（`draggingSession(endedAt:)`）
         if draggingRows { reloadAfterDrag = true; return }
+        Probe.hit("sidebar.reload")   // 侧栏整棵重建一次
         // 整树重建前记下滚动位置：新节点先是全收起的，收起那一下内容变矮、位置被压回顶上；
         // 展开完再放回去（用户 2026-10-31：Agent 改习题时侧栏不要跳回顶上）
         let scrolledTo = scroll.contentView.bounds.origin
@@ -634,6 +640,36 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private func reloadScheduleRow() {
         guard let node = roots.first(where: { if case .schedule = $0.kind { return true } else { return false } }) else { return }
         outline.reloadItem(node)
+    }
+
+    /// 「每组做过几道」变了（答对 / 不判的作答，`WorkspaceManager.refreshExerciseDone`）：就地改习题段里数变了的那几行。
+    /// 行的结构（哪几行、题数、名字）和现在显示的对不上——同一拍里题目本身也变了——就交给整棵重建（它读的是最新的数）。
+    /// 2026-12-05 起：原来 `exerciseDone` 是 `@Published`，每答一道新题侧栏整棵重建一遍（`reloadData` + 逐个展开 + 恢复滚动位置）。
+    private func refreshExerciseDoneRows() {
+        guard isFrontTab else { reloadDeferred = true; return }
+        guard !draggingRows,
+              let sec = roots.first(where: { if case .exerciseSection = $0.kind { return true } else { return false } }) else {
+            queueReload()
+            return
+        }
+        let groups = workspace.exerciseGroups().map { $0.withDone(workspace.exerciseDone) }
+        var changed: [SidebarNode] = []
+        func walk(_ nodes: [SidebarNode], _ gs: [ExerciseGroupNode]) -> Bool {
+            guard nodes.count == gs.count else { return false }
+            for (n, g) in zip(nodes, gs) {
+                guard case .exercise(let scope, let title, let count, let done) = n.kind,
+                      scope == g.scope, title == g.title, count == g.count else { return false }
+                if done != g.done {
+                    n.kind = .exercise(scope, title: title, count: count, done: g.done)
+                    changed.append(n)
+                }
+                guard walk(n.children, g.children) else { return false }
+            }
+            return true
+        }
+        guard walk(sec.children, groups) else { queueReload(); return }
+        Probe.hit("sidebar.exerciseRows", changed.count)   // 就地改了几行「已做 / 共」
+        for n in changed { outline.reloadItem(n, reloadChildren: false) }
     }
 
     // MARK: 行视图
@@ -2131,7 +2167,8 @@ final class SidebarNode: NSObject {
         /// 日程（v26，`SCHEDULE-PLAN.md §4`）：最上面一行，点了打开日程标签。
         case schedule
     }
-    let kind: Kind
+    /// 只在「已做」的数就地更新时改（`refreshExerciseDoneRows`），其余一律整棵重建换新节点。
+    fileprivate(set) var kind: Kind
     var children: [SidebarNode] = []
 
     init(kind: Kind) { self.kind = kind }
@@ -2300,3 +2337,20 @@ extension SidebarViewController: QLPreviewPanelDataSource, QLPreviewPanelDelegat
         }
     }
 }
+
+#if DEBUG
+// MARK: - 自测用的访问口（`Sources/SelfTest/`，只在 Debug 包里有）
+extension SidebarViewController {
+    /// 习题段里某一行（`ExerciseScope.rowID`）此刻显示的「已做」；没这一行 → nil。
+    func selfTestExerciseDone(rowID: String) -> Int?? {
+        func find(_ nodes: [SidebarNode]) -> Int?? {
+            for n in nodes {
+                if case .exercise(let scope, _, _, let done) = n.kind, scope.rowID == rowID { return .some(done) }
+                if let r = find(n.children) { return r }
+            }
+            return nil
+        }
+        return find(roots)
+    }
+}
+#endif

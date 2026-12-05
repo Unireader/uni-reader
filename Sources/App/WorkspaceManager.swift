@@ -37,8 +37,11 @@ final class WorkspaceManager: ObservableObject {
     /// `@MainActor` 的工作区实例，靠它知道「平板开着的那组题 / 抽屉分组」该重发了。
     /// 每组题做过几道（侧栏行尾「已做 / 共」，`EXERCISE-PLAN.md §16`）。和 `exerciseSummary` 分开放：
     /// 每答一道新题它就变，但不该让开着的习题标签重读（不碰 `exerciseRevision`）。🔴 只许 `refreshExerciseDone()` 写。
-    /// 变了发 `.exerciseDoneDidChange`（object = 本工作区）：平板抽屉的「已做 / 共」跟着重发（`exGroups` 尾部）。
-    @Published var exerciseDone = ExerciseDoneSummary() {
+    /// 变了发 `.exerciseDoneDidChange`（object = 本工作区）：平板抽屉的「已做 / 共」跟着重发（`exGroups` 尾部），
+    /// 侧栏就地改那几行（`SidebarViewController.refreshExerciseDoneRows`）。
+    /// 🔴 **不是 `@Published`**（2026-12-05）：每答对一道新题它就变，挂在 `objectWillChange` 上 = 每个窗口的侧栏整棵重建、
+    /// Inspector 跟着刷新一遍。要知道它变了就听那条通知。
+    var exerciseDone = ExerciseDoneSummary() {
         didSet { NotificationCenter.default.post(name: .exerciseDoneDidChange, object: self) }
     }
     @Published var exerciseRevision = 0 {
