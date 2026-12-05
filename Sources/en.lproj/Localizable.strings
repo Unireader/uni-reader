@@ -1720,3 +1720,5 @@
 "Tabs" = "Tabs";
 "Show the tab bar even when a window has only one tab." = "Show the tab bar even when a window has only one tab.";
 "This workspace was saved by a newer version of UniReader (format %d; this version understands up to %d). Update UniReader to open it." = "This workspace was saved by a newer version of UniReader (format %d; this version understands up to %d). Update UniReader to open it.";
+"The restore didn’t finish (%@). The current library was not changed, and a restore point was saved as %@. UniReader will quit now — open the workspace again to continue." = "The restore didn’t finish (%@). The current library was not changed, and a restore point was saved as %@. UniReader will quit now — open the workspace again to continue.";
+"That file is not a UniReader library." = "That file is not a UniReader library.";

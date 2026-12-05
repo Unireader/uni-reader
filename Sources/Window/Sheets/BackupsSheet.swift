@@ -168,7 +168,11 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
             do { try BackupService.shared.restore(item, into: self.workspace) }
             catch {
                 let e = NSAlert(error: error)
-                if let win = self.view.window { e.beginSheetModal(for: win) } else { e.runModal() }
+                // 连接已经关了才失败（工作区已不能用）：看完提示就退出，重开即可（原库没动）
+                let quitAfter: Bool
+                if case BackupService.RestoreError.swapFailed = error { quitAfter = true } else { quitAfter = false }
+                let done: (NSApplication.ModalResponse) -> Void = { _ in if quitAfter { NSApp.terminate(nil) } }
+                if let win = self.view.window { e.beginSheetModal(for: win, completionHandler: done) } else { done(e.runModal()) }
             }
         }
         if let win = view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }

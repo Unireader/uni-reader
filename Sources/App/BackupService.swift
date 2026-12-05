@@ -177,16 +177,23 @@ final class BackupService {
     enum RestoreError: LocalizedError {
         case noWorkspace
         case missing
+        /// 连接已经关了、换文件却没换成：原来的库没动（还原点也在），只能退出重开。
+        case swapFailed(restorePoint: String, reason: String)
 
         var errorDescription: String? {
             switch self {
             case .noWorkspace: return L("This workspace is not open.")
             case .missing: return L("That backup file is gone.")
+            case .swapFailed(let point, let reason):
+                return String(format: L("The restore didn’t finish (%@). The current library was not changed, and a restore point was saved as %@. UniReader will quit now — open the workspace again to continue."), reason, point)
             }
         }
     }
 
-    /// 还原：先留还原点 → 关连接 → 换文件 → 退出 App（方案 §3.4）。
+    /// 还原：先留还原点 → 把备份拷到库旁边并核对 → 关连接 → 原子替换 → 退出 App（方案 §3.4）。
+    /// **会失败的都在关连接之前**（清理方案 P0-6，`LibraryFileSwap`）：拷不过去 / 不是工作区库 / 版本比本版本新，
+    /// 都在连接还开着时报错，原库不动、App 照常可用。原来是「关连接 → 删库（失败被吞）→ 拷备份」，
+    /// 删不掉就拷不进去、App 卡在关了连接的状态；拷失败工作库就没了。
     ///
     /// 🔴 **退出而不是原地重开**：库连接、打开的标签页、笔迹的按页窗口、笔架、草稿纸、Agent 面板
     /// 全挂在「当前这个 store 实例」上，原地换库等于要求每一处都正确地丢弃并重建状态。
@@ -204,18 +211,25 @@ final class BackupService {
         store.checkpointTruncate()
         if !fm.fileExists(atPath: point.path) { try store.vacuumInto(point.path) }
 
-        // ② 关连接（之后这个 manager 的所有写都退化成 no-op）
+        // ② 备份拷到库旁边并核对（失败就抛出：原库不动、连接还开着）
         let dbURL = store.fileURL
+        let staged = try LibraryFileSwap.stage(item.url, besides: dbURL)
+
+        // ③ 合并 WAL、关连接（之后这个 manager 的所有写都退化成 no-op；`-wal` 里不再有没落盘的东西）
+        store.checkpointTruncate()
         manager.teardown()
 
-        // ③ 换文件。`-wal` / `-shm` 必须一起删：留着的话 SQLite 会拿旧 WAL 去「恢复」新库。
-        for side in ["", "-wal", "-shm"] {
-            try? fm.removeItem(atPath: dbURL.path + side)
+        // ④ 原子替换（同一块盘上的改名）；万一失败，原库仍在原处
+        do {
+            try LibraryFileSwap.commit(staged: staged, into: dbURL)
+        } catch {
+            LibraryFileSwap.discard(staged)
+            wsLog("[BACKUP] 还原没换成 \(folder.lastPathComponent)：\(error)；原库没动，还原点 \(point.lastPathComponent)")
+            throw RestoreError.swapFailed(restorePoint: point.lastPathComponent, reason: error.localizedDescription)
         }
-        try fm.copyItem(at: item.url, to: dbURL)
         wsLog("[BACKUP] 已还原 \(folder.lastPathComponent) ← \(item.url.lastPathComponent)，还原点 \(point.lastPathComponent)")
 
-        // ④ 退出
+        // ⑤ 退出
         NSApp.terminate(nil)
     }
 }

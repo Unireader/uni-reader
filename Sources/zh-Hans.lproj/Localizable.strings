@@ -1722,3 +1722,5 @@
 "Tabs" = "标签页";
 "Show the tab bar even when a window has only one tab." = "窗口里只有一个标签时也显示标签页栏。";
 "This workspace was saved by a newer version of UniReader (format %d; this version understands up to %d). Update UniReader to open it." = "这个工作区是更新版本的 UniReader 存的（数据格式 %d，这个版本只认识到 %d）。请先升级 UniReader 再打开。";
+"The restore didn’t finish (%@). The current library was not changed, and a restore point was saved as %@. UniReader will quit now — open the workspace again to continue." = "还原没有完成（%@）。当前的库没有改动，还原点已存为 %@。UniReader 现在会退出，重新打开工作区即可继续。";
+"That file is not a UniReader library." = "这个文件不是 UniReader 的资料库。";
