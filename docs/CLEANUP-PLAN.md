@@ -86,7 +86,7 @@
 | 20 | `UniCore` 第一批：挪了 `Sources/Store` 之后编不过的 spike 里编存储 + App 纯逻辑的 23 个，加上挪文件时牵连的 4 个，共 27 个迁进 `UniCoreTests`，用到的 App 文件挪进 `UniCore`（§2.3 第 8 条与第 11 条前一半一起做）；其余的去处见 §2.4 进度 | ✅ `342715c` |
 | 51 | 界面测试目标 `UniReaderTests`（决策 2）：离屏视图 / 图层测试迁入；测复制品的改测真代码（第 20 项后有 14 个界面 / 样张脚本单独编不过了，提前到这里做，见 §2.4 第三批）：①测试目标 + 隔离脚本 `scripts/uitest.sh` ②其余 9 个离屏测试（界面测试改用 XCTest）③`AgentTranscriptView` / `AgentPermissionCardsView` 拆出、改测真视图，`agent-flat-row` 修好迁入 ④三个样张工具合成 `SampleSheetsTests` | ✅ `67d65a3`、`cf7a7e6`、`5ae2012`、`0125c99`、`cd144a8` |
 | 21 | P0-7 失败了不告诉用户（删掉 `lastError` 这条旁路） | ✅ `3614003`、`26359a5`、`b892901`、`149bb42` |
-| 22 | P0-8 光标区域是空矩形时 App 直接退出 | ⬜ |
+| 22 | P0-8 光标区域是空矩形时 App 直接退出 | ✅ `8336519` |
 | 23 | P0-9 全文搜索在并发线程上写会话 | ⬜ |
 | 24 | P0-10 笔记里点书 / 书页 / 批注链接没反应（先确认现象） | ⬜ |
 | 25 | P0-11 MCP 输出结构漏了内容种类（`TabContent` 的第一步） | ⬜ |
@@ -282,7 +282,7 @@ Markdown（`26359a5`：存盘失败挂提示条 +「重试」，关窗 / 退出�
 `MarkdownSaveFailureTests`（提示条 / 重试 / 关窗询问 / 各操作的原因），模块测试 `MarkdownAtomicWriteTests`。
 「把工作区设成只读」那条手工检查已由这些自动测试代替。新发现记为第 91 项（P0-45）：存盘失败后同一个标签切到别的内容时没存上的正文还会丢。
 
-### P0-8 批注卡片的光标区域可能是 `CGRect.null`，会让 App 直接退出
+### ~~P0-8 批注卡片的光标区域可能是 `CGRect.null`，会让 App 直接退出~~ ✅ 2026-12-05
 
 - 用户看到的：卡片尺寸还没定或很窄时进 `resetCursorRects`，AppKit 抛异常、App 退出（PITFALLS「光标区域」记过 2026-11-14 同类崩溃）。
 - 根因：`b.insetBy(dx: e, dy: e)` 在宽或高小于 `2e` 时是 `.null`，没过滤就交给 `addCursorRect`。★
@@ -290,6 +290,10 @@ Markdown（`26359a5`：存盘失败挂提示条 +「重试」，关窗 / 退出�
 - 改法：一个 `addSafeCursorRect`（过滤非有限 / 空矩形，Debug 版断言），13 处全换；`scripts/lint-rules.sh` 禁止直接调 `addCursorRect(`。
 - 验证：`UniCoreTests` 测过滤函数（`.null`、`.infinite`、零宽）；lint 规则。
 - 把握：缺陷已核代码；可交互时卡片能否小于 `2e` 需实跑。来源：RD G6，DOC §2.4。
+
+**P0-8 结果（2026-12-05，`8336519`）**：`CursorRect.usable`（UniCore）+ `NSView.addSafeCursorRect`（唯一调 `addCursorRect` 处），13 处全换，原题区域那份自写过滤删掉；
+`scripts/lint-rules.sh` 先建出来、放这一条 `cursor-rect`（第 52 项往里加其余规则）。**没加「Debug 版断言」**：卡片 / 选框窄到放不下抓手、视图还没尺寸是正常情形，
+断言会让 Debug 包在正常操作里停下，所以只跳过那一块。测试 `CursorRectTests`；改之前 lint 报 13 处。
 
 ### P0-9 全文搜索的结果在并发线程上写会话，再调进主线程的标签
 
