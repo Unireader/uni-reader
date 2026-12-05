@@ -52,8 +52,10 @@ extension ReaderView {
 
     // MARK: 标记层
 
-    /// 按会话数据重画已实化各页的标记层。数据量小（只看实化窗口里的页），整批重算就行。
-    /// - pages: 只重画这几页（nil = 全部）。实化范围变了只补新进来的页，见 `updateRealized`。
+    /// 按会话数据重算已实化各页的标记层。数据量小（只看实化窗口里的页），整批重算就行；
+    /// **位图只在这一页的内容或倍率真变了时重画**（2026-12-05：原来每次滚动停下、拖选的每个鼠标事件都把带标记的页
+    /// 整页重画一遍，位图最大约 64MB）。选区在单独的矢量层上，只换路径。
+    /// - pages: 只重算这几页（nil = 全部）。实化范围变了只补新进来的页，见 `updateRealized`。
     func refreshMarks(pages only: Set<Int>? = nil) {
         guard didSetup, !groups.isEmpty else { return }
         let range = realized
@@ -68,6 +70,9 @@ extension ReaderView {
         }
         let types = session.noteTypes
         let showOCR = session.showOCRBlocks
+        let pt = 1 / max(0.0001, zoom)
+        let selColor = NSColor.controlAccentColor.withAlphaComponent(0.35).cgColor
+        let look = effectiveAppearance.name.rawValue
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (i, g) in groups where only?.contains(i) ?? true {
@@ -83,20 +88,50 @@ extension ReaderView {
                 marks.append(.init(rects: n.rects, style: n.style, color: base.cgColor,
                                    fillOpacity: ReaderMarkColors.noteFillOpacity))
             }
-            l.marks = marks
-            l.matchRects = matches[i] ?? []
-            l.activeMatchRects = active?.page == i ? active?.rects ?? [] : []
-            l.matchPulse = active?.page == i ? matchPulseT : 1
-            l.selectionRects = selection?.rects[i] ?? []
-            l.ocrBlocks = showOCR ? (session.ocrVisibleRuns(page: i) ?? []) : []
-            l.ocrGroups = showOCR && session.ocrBlockGrouped ? session.ocrGroups(page: i) : []
-            l.ocrWatermarks = showOCR ? session.ocrWatermarkRuns(page: i) : []
-            l.pt = 1 / max(0.0001, zoom)
+            let matchRects = matches[i] ?? []
+            let activeRects = active?.page == i ? active?.rects ?? [] : []
+            let pulse = active?.page == i ? matchPulseT : 1
+            let ocrBlocks = showOCR ? (session.ocrVisibleRuns(page: i) ?? []) : []
+            let ocrGroups = showOCR && session.ocrBlockGrouped ? session.ocrGroups(page: i) : []
+            let ocrWatermarks = showOCR ? session.ocrWatermarkRuns(page: i) : []
             let scale = inkContentsScale(for: l.bounds.size)
-            if abs(l.contentsScale - scale) > 0.01 { l.contentsScale = scale }
-            if l.isEmpty { l.contents = nil } else { l.setNeedsDisplay() }
+            var dirty = false
+            if l.marks != marks { l.marks = marks; dirty = true }
+            if l.matchRects != matchRects { l.matchRects = matchRects; dirty = true }
+            if l.activeMatchRects != activeRects { l.activeMatchRects = activeRects; dirty = true }
+            if l.matchPulse != pulse { l.matchPulse = pulse; dirty = true }
+            if l.ocrBlocks != ocrBlocks { l.ocrBlocks = ocrBlocks; dirty = true }
+            if l.ocrGroups != ocrGroups { l.ocrGroups = ocrGroups; dirty = true }
+            if l.ocrWatermarks != ocrWatermarks { l.ocrWatermarks = ocrWatermarks; dirty = true }
+            if abs(l.pt - pt) > 1e-9 { l.pt = pt; dirty = true }
+            if l.appearanceKey != look { l.appearanceKey = look; dirty = true }
+            if abs(l.contentsScale - scale) > 0.01 { l.contentsScale = scale; dirty = true }
+            if l.isEmpty {
+                if l.contents != nil { l.contents = nil }
+            } else if dirty || l.contents == nil {
+                l.setNeedsDisplay()
+            }
+            applySelection(g, rects: selection?.rects[i] ?? [], pt: pt, color: selColor)
         }
         CATransaction.commit()
+    }
+
+    /// 选区那层矢量路径：行框外扩（横 1pt、竖 0.5pt，屏幕点）、圆角 2pt——与原来标记层里的画法同一组数。
+    private func applySelection(_ g: PageLayerGroup, rects: [CGRect], pt: CGFloat, color: CGColor) {
+        let l = g.selection
+        if l.fillColor != color { l.fillColor = color }
+        guard !rects.isEmpty else {
+            if l.path != nil { l.path = nil }
+            return
+        }
+        let s = l.bounds.size
+        let path = CGMutablePath()
+        for r in rects {
+            let px = CGRect(x: r.minX * s.width, y: r.minY * s.height, width: r.width * s.width, height: r.height * s.height)
+                .insetBy(dx: -pt, dy: -0.5 * pt)
+            path.addRoundedRect(in: px, cornerWidth: min(2 * pt, px.width / 2), cornerHeight: min(2 * pt, px.height / 2))
+        }
+        l.path = path
     }
 
     /// 选区变了：镜像给 MCP，重画标记。

@@ -1,13 +1,14 @@
 import AppKit
 import QuartzCore
 
-/// 一页的**标记层**（在页图之上、笔迹之下）：文字高亮、文字批注的标记、搜索命中、当前选区、OCR 调试块。
+/// 一页的**标记层**（在页图之上、笔迹之下）：文字高亮、文字批注的标记、搜索命中、OCR 调试块。
+/// 当前选区不在这里（2026-12-05 起是 `PageLayerGroup.selection` 那层矢量图层：拖选时每个鼠标事件都在变，别为它重画整页位图）。
 /// 画法与 SwiftUI 版 `PageCellView` 各层逐项一致（铺色 / 画线 / 画框三种画法、命中圆角 4pt、选区圆角 2pt……）。
 ///
 /// 图层在**文档坐标**里（页宽 = fit 宽），滚动视图缩放时整体拉伸；那些「固定屏幕点」的量（外扩 1pt、线宽 1.5pt）
 /// 用 `pt`（= 1 / 缩放倍率，一个屏幕点折成多少文档单位）换算，缩放停下后按新倍率重画一次。
 final class PageMarksLayer: QuietLayer {
-    struct Mark {
+    struct Mark: Equatable {
         var rects: [CGRect]          // 页内归一化行框
         var style: HighlightStyle
         var color: CGColor           // 基色（不含透明度）
@@ -19,17 +20,17 @@ final class PageMarksLayer: QuietLayer {
     var activeMatchRects: [CGRect] = []
     /// 当前命中切换闪烁：0 = 刚切换（最亮最大）… 1 = 落定。
     var matchPulse: CGFloat = 1
-    var selectionRects: [CGRect] = []
-    var selectionColor: CGColor = NSColor.controlAccentColor.withAlphaComponent(0.35).cgColor
     /// OCR 调试上色（设置里的「显示识别块」）。
     var ocrBlocks: [TextRun] = []
     var ocrGroups: [Int] = []
     var ocrWatermarks: [TextRun] = []
     /// 一个屏幕点折成多少文档单位（= 1 / 缩放倍率）。
     var pt: CGFloat = 1
+    /// 上次画的时候是哪套外观（命中的黄 / 橙是系统动态色，深浅色切换要重画）。
+    var appearanceKey = ""
 
     var isEmpty: Bool {
-        marks.isEmpty && matchRects.isEmpty && activeMatchRects.isEmpty && selectionRects.isEmpty
+        marks.isEmpty && matchRects.isEmpty && activeMatchRects.isEmpty
             && ocrBlocks.isEmpty && ocrWatermarks.isEmpty
     }
 
@@ -129,9 +130,6 @@ final class PageMarksLayer: QuietLayer {
                 let g = px(r).insetBy(dx: (-1 - grow) * pt, dy: (-0.5 - grow * 0.4) * pt)
                 fillRound(g, radius: (4 + grow * 0.5) * pt, color: NSColor.systemOrange.withAlphaComponent(opacity).cgColor)
             }
-        }
-        for r in selectionRects {
-            fillRound(px(r).insetBy(dx: -pt, dy: -0.5 * pt), radius: 2 * pt, color: selectionColor)
         }
     }
 

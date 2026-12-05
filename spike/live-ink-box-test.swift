@@ -1,7 +1,7 @@
 // 正在写的那一笔只占外框（`PageLayerGroup.layoutLive`，2026-12-05）回归测试：
 // 小图层（paintBox）画出来的像素必须和整层画法在同一块里**逐像素一致**，四种笔型、有无画板页边都要对。运行
-// （`ReaderLayers.swift` 里的标记层拖着半个阅读区编不进来：只截出 QuietLayer / PageInkLayer / PageLayerGroup，标记层用下面的空壳）：
-//   { echo 'import AppKit'; sed -n '/^class QuietLayer/,/^final class QuietShapeLayer/p' Sources/Reader/ReaderLayers.swift | sed '$d'; } > /tmp/layers.swift && \
+// （`ReaderLayers.swift` 里的标记层拖着半个阅读区编不进来：从 QuietLayer 截到文件尾，标记层用下面的空壳）：
+//   { echo 'import AppKit'; sed -n '/^class QuietLayer/,$p' Sources/Reader/ReaderLayers.swift; } > /tmp/layers.swift && \
 //   cp spike/live-ink-box-test.swift /tmp/main.swift && \
 //   swiftc Sources/Store/*.swift Sources/Support/L.swift Sources/App/InkModel.swift Sources/App/PenPreset.swift \
 //     Sources/App/InkLayerModel.swift Sources/App/NoteTypeModel.swift Sources/Reader/InkRenderCG.swift \
@@ -14,7 +14,7 @@ setvbuf(stdout, nil, _IONBF, 0)
 /// 标记层的空壳（`PageLayerGroup.place` / `reset` 只碰这几个属性）。
 final class PageMarksLayer: QuietLayer {
     var isEmpty: Bool { true }
-    var marks: [Int] = [], matchRects: [Int] = [], activeMatchRects: [Int] = [], selectionRects: [Int] = []
+    var marks: [Int] = [], matchRects: [Int] = [], activeMatchRects: [Int] = []
     var ocrBlocks: [Int] = [], ocrGroups: [Int] = [], ocrWatermarks: [Int] = []
 }
 var pass = 0, fail = 0
