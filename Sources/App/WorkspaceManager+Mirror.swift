@@ -1,5 +1,6 @@
 import Foundation
 import UniStore
+import UniSync
 
 /// 离线镜像在**窗口层**的入口（方案 `OFFLINE-MIRROR-PLAN.md`）。
 ///
@@ -150,18 +151,29 @@ extension WorkspaceManager {
             try MirrorSync.apply(plan: plan, mirror: mirror, source: source, progress: progress)
         }.value
         if let store { Self.logProgressChanges(before, store, side: isMirror ? "本工作区（副本）" : "本工作区（源）") }
-        afterMirrorMerge(with: other)
+        afterMirrorMerge(with: other, plan: plan)
         return r
     }
 
-    /// 合并写过两边的库之后：本工作区和对面（若也在本进程开着）的界面跟上。
-    func afterMirrorMerge(with other: URL) {
+    /// 合并写过两边的库之后：本工作区和对面（若也在本进程开着）各按**写进自己库里的那些行**跟上——同服务器同步拉到行之后
+    /// 那一套 `applyRemoteRows`：列表重读、开着的文档 / 画板按库重读（清理方案 P0-44：原来只刷新列表，开着的文档里
+    /// 合并删掉的批注还显示着、一改又被对账写回库）。图片引用另外对账一遍。
+    func afterMirrorMerge(with other: URL, plan: MirrorDiff.Plan) {
+        let mine: MirrorDiff.Side = isMirror ? .mirror : .source
+        let theirs: MirrorDiff.Side = mine == .mirror ? .source : .mirror
         let opened = WorkspaceRegistry.shared.openManager(at: other)
-        for w in [self, opened].compactMap({ $0 }) where w.store != nil {
-            w.refresh()
+        for (w, side) in [(self, mine), (opened, theirs)] {
+            guard let w, w.store != nil else { continue }
+            w.applyRemoteRows(Self.changedRows(plan.changes(to: side)))
             w.reconcileAndPurgeImages()      // 合并后图片的引用可能变了：对账 + 清缓存（`imageInfo`）
-            w.agentMemoriesChanged()         // 管理窗口 / 日程页重读
-            w.scheduleChanged()
+        }
+    }
+
+    /// 合并写进一边库里的行，换成「库里这些行变了」的形态（`applyRemoteRows` 收的，服务器拉取也是它）。
+    static func changedRows(_ changes: [MirrorDiff.Change]) -> [SyncWire.PulledRow] {
+        changes.map { c in
+            SyncWire.PulledRow(table: c.table, rowId: c.rowId, rev: 0, deleted: c.op == .delete,
+                               row: c.row.map(SyncWire.row(fromSQLite:)))
         }
     }
 

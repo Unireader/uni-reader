@@ -465,7 +465,7 @@ A 同步完源盘变了，B 再同步时会把 A 的改动当作 "theirs 侧新�
 - 镜像与源是**两个不同路径 = 两个 `WorkspaceManager` 实例**，天然可同时开着。
   同步时两边都由 `MirrorSync` **各开自己的连接**、做完关掉（2026-12-05 清理方案 P0-2 起；原先是「源若正开着就借它那条连接」，
   结果合并在后台线程上占着界面那条连接）。「同一路径同一实例」守的是内存快照只有一份（`REQUIREMENTS.md §8.1` 的更正），
-  合并不带快照，合并完由 `WorkspaceManager.afterMirrorMerge` 让开着的那边界面跟上。
+  合并不带快照，合并完由 `WorkspaceManager.afterMirrorMerge` 把写进各边库里的行交给 `applyRemoteRows`（同服务器同步拉到行之后那一套）：列表重读、开着的文档 / 画板按库重读（P0-44）。
   提示条与源 → 副本的自动推送在工作区一级的 `MirrorMonitor`（一个工作区一个，不论开着几个标签；原先每个侧栏各跑一份）。
 - 镜像位置（**2026-09-01 用户拍板：不让用户选，App 自己处理**）：固定
   `~/Library/Application Support/UniReader/Mirrors/<工作区名>.unrd`，与安卓同一条思路。

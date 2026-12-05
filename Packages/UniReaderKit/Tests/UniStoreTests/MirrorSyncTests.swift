@@ -42,14 +42,14 @@ import Testing
         defer { fx.cleanUp() }
         try fx.ui.upsertNote(fx.note("S1"))
         let first = try MirrorSync.autoPush(source: fx.source, mirror: fx.mirror)
-        #expect(first.pushed && first.pendingToSource == 0)
+        #expect(first.applied != nil && first.pendingToSource == 0)
         #expect(try fx.mirrorNoteIds().contains("S1"), "源这边新加的推到了副本")
         try fx.ui.upsertNote(fx.note("S2"))   // 界面那条连接照常能写
         let again = try MirrorSync.autoPush(source: fx.source, mirror: fx.mirror)
         let ids = try fx.mirrorNoteIds()
-        #expect(again.pushed && ids.isSuperset(of: ["S1", "S2"]))
+        #expect(again.applied != nil && ids.isSuperset(of: ["S1", "S2"]))
         let idle = try MirrorSync.autoPush(source: fx.source, mirror: fx.mirror)
-        #expect(!idle.pushed && idle.pendingToSource == 0, "两边一致时什么都不做")
+        #expect(idle.applied == nil && idle.pendingToSource == 0, "两边一致时什么都不做")
     }
 
     @Test func changesWrittenOfflineWaitForConfirmation() throws {
@@ -59,7 +59,7 @@ import Testing
         try m.upsertNote(fx.note("M1"))
         m.close()
         let r = try MirrorSync.autoPush(source: fx.source, mirror: fx.mirror)
-        #expect(!r.pushed && r.pendingToSource == 1, "副本 → 源要人工确认，不自动推")
+        #expect(r.applied == nil && r.pendingToSource == 1, "副本 → 源要人工确认，不自动推")
         let dry = try MirrorSync.dryRun(mirror: fx.mirror, source: fx.source)
         _ = try MirrorSync.apply(plan: dry.plan, mirror: fx.mirror, source: fx.source)
         #expect(try fx.ui.notes(documentId: fx.docId).contains { $0.id == "M1" }, "确认后合并回源，开着的那条连接读得到")

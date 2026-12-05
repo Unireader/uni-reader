@@ -96,6 +96,7 @@ final class SelfTest {
             Case(key: "persistRetry", title: "写库失败（失败的那条不算已存，下次改动时补写）", body: casePersistRetry),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
             Case(key: "mirrorPush", title: "离线副本（开着三个标签，切到后台只推一次）", body: caseMirrorPush),
+            Case(key: "mirrorMerge", title: "离线副本合并回来（开着的文档跟着库重读，删掉的批注不会被写回去）", body: caseMirrorMerge),
             Case(key: "inkCompaction", title: "打开时整理笔迹（在自己的连接上跑，期间主线程写库不卡）", body: caseInkCompaction),
             // 会新开一个画板标签，放最后（别的用例都在 PDF 那个标签上做）
             Case(key: "boardBatch", title: "画板一次改一大批笔迹（一次对账一个事务）", body: caseBoardBatch),
@@ -1078,6 +1079,45 @@ final class SelfTest {
         let pushes = Probe.take()["mirror.autoPush"] ?? 0
         check(pushed, "源这边新加的书签推到了副本")
         check(pushes == 1, "开着 \(1 + extra.count) 个标签，切到后台推了 \(pushes) 次（应为 1）")
+    }
+
+    /// 离线副本合并回源之后，开着的文档要按库重读（清理方案 P0-44）：副本上删了批注 N、加了批注 M，合并回来后
+    /// 眼前这篇里 N 没了、M 出来了；接着改别的批注，N 也不会被对账写回库（原来内存里还留着 N，一改就复活）。
+    private func caseMirrorMerge(_ x: Ctx) async throws {
+        guard let folder = x.ws.folder else { throw Failure("工作区没开着") }
+        let s = x.s
+        let n = TextNote(page: 0, anchor: CGRect(x: 0.2, y: 0.2, width: 0.1, height: 0.02), quote: "", text: "副本上会被删掉的", rects: [])
+        s.textNotes.append(n)
+        func inDB(_ id: UUID) -> Bool { x.ws.textNotes(documentId: x.docId).contains { $0.id == id } }
+        guard await wait(3, { inDB(n.id) }) else { throw Failure("批注没落库") }
+
+        let mirror = out.appendingPathComponent("data/selftest-merge-mirror.unrd")
+        try? FileManager.default.removeItem(at: mirror)
+        _ = try await x.ws.makeMirror(to: mirror, documentsWithPDF: [])
+        await x.ws.mirrorMonitor.idle()
+        defer {
+            WorkspaceRegistry.shared.setMirror(nil, forSource: folder, id: x.ws.workspaceId)
+            try? FileManager.default.removeItem(at: mirror)
+        }
+        // 副本上：删 N、加 M
+        let m = TextNote(page: 0, anchor: CGRect(x: 0.2, y: 0.3, width: 0.1, height: 0.02), quote: "", text: "副本上新加的", rects: [])
+        do {
+            let ms = try LibraryStore(workspaceFolder: mirror)
+            defer { ms.close() }
+            try ms.deleteNote(id: n.id.uuidString)
+            if let row = m.toNote(documentId: x.docId) { try ms.upsertNote(row) }
+        }
+        let dry = try await x.ws.mirrorDryRun(with: mirror)
+        _ = try await x.ws.mirrorApply(with: mirror, plan: dry.plan)
+        defer { s.textNotes.removeAll { $0.id == m.id || $0.id == n.id } }
+
+        let shown = Set(s.textNotes.map(\.id))
+        check(!shown.contains(n.id) && shown.contains(m.id),
+              "合并回来后眼前这篇：副本上删的那条\(shown.contains(n.id) ? "还显示着" : "没了")，新加的那条\(shown.contains(m.id) ? "出来了" : "没出来")")
+        // 接着改眼前的每一条批注：对账不能把 N 写回库
+        s.textNotes = s.textNotes.map { var t = $0; t.text += "（改）"; return t }
+        await sleep(0.5)
+        check(!inDB(n.id), "改了别的批注之后，副本上删掉的那条没有被写回库（库里\(inDB(n.id) ? "又有了" : "没有")）")
     }
 
     /// 打开工作区时的笔迹整理（`InkCompaction`，清理方案 P0-1）：塞一万行旧版格式（没有二进制、payload 带 JSON 点）的笔迹，

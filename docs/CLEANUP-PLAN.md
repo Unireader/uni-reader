@@ -76,8 +76,8 @@
 | 16 | P0-35 同一批里既删文档又更新被摘下的题（先写测试确认） | ✅ `1fd05fa` |
 | 17 | P0-22 「每天一份」备份在夏令时结束那周少一天 | ✅ `8d5a09d` |
 | 18 | P0-37 文件哈希缓存键只精确到秒（`FileHasher` 并入 `UniStore`） | ✅ `dc9c6c8` |
-| 19 | P0-20 服务器回收站删文档时多归档一份题（正经修法是表之间的关系只写一份，T10 的这一小块提前做） | ▶ |
-| 89 | P0-44 离线副本合并后，开着的文档不按库重读（服务器同步有 `applyRemote`，副本合并只刷新工作区列表）：合并删掉的批注还显示着、一改又写回库（P0-2 时发现，先写自测确认） | ⬜ |
+| 19 | P0-20 服务器回收站删文档时多归档一份题（正经修法是表之间的关系只写一份，T10 的这一小块提前做） | ✅ `4cae69f` |
+| 89 | P0-44 离线副本合并后，开着的文档不按库重读（服务器同步有 `applyRemote`，副本合并只刷新工作区列表）：合并删掉的批注还显示着、一改又写回库（P0-2 时发现，先写自测确认） | ▶ |
 
 **丙、第 0 阶段·其余**（每修一条，就把被测的纯逻辑挪进 `UniCore`）
 
@@ -386,7 +386,7 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 | P0-41 | `ExerciseScratchHost` 靠手动 `acquire` / `release`，漏一次就一直挂在静态字典里 | `ExerciseScratch.swift:35-53` | 由持有者析构时释放 | AS G9 |
 | P0-42 | 高亮的增删改不进撤销栈（批注进），⌘Z 撤不回刚铺的高亮 | `ReaderView+Actions.swift:263-292`（对比 `:80,98,103` 批注包在 `session.inkEdit` 里）；`InkUndo.swift`、`DocSession+InkUndo.swift` 里没有高亮 | 决策 10：高亮的四种改动都走撤销栈；自测：铺高亮 → 撤销 → 重做，断言高亮列表与库里的行 | RD G9，决策 10 |
 | P0-43 | 自绘投影（`NSShadow`）与「界面扁平、不仿系统样式」的规矩冲突 | `FloatingCardView.swift:45`、`RefCard.swift:243`、`RadialMenuNSView.swift:25,119`、`PenRackNSView.swift:73`、`ScratchPadNSView.swift:1470`、`ScratchCanvasNSLayers.swift:344`、`WebDocView.swift:477`、`ExerciseScratchPane.swift:101` | 决策 9：改用系统面板外观（`NSVisualEffectView` 等），做不到就去掉投影；lint 规则禁 `NSShadow(`；外观由用户看 | RD G11，决策 9 |
-| P0-44 | 离线副本合并写过库之后，开着的文档的批注 / 高亮 / 书签 / 笔迹不重读：合并删掉的还显示着、用户一改就写回库；合并加进来的要重开才看得到 | `WorkspaceManager+Mirror.swift` 的 `afterMirrorMerge` 只调 `refresh()`；对照服务器同步 `ServerSyncCoordinator.pullWhileOpen` → `applyRemoteRows` → `DocTabModel.applyRemote` | 先写自测（开着文档时合并一份删了某条批注的副本，断言内存里也没了）；改法：合并结果带出改到的行，交给同一条 `applyRemote`（T2 合一时一并） | P0-2 时发现 |
+| ~~P0-44~~ ✅ | 离线副本合并写过库之后，开着的文档的批注 / 高亮 / 书签 / 笔迹不重读：合并删掉的还显示着、用户一改就写回库；合并加进来的要重开才看得到 | `WorkspaceManager+Mirror.swift` 的 `afterMirrorMerge` 只调 `refresh()`；对照服务器同步 `ServerSyncCoordinator.pullWhileOpen` → `applyRemoteRows` → `DocTabModel.applyRemote` | 先写自测（开着文档时合并一份删了某条批注的副本，断言内存里也没了）；改法：合并结果带出改到的行，交给同一条 `applyRemote`（T2 合一时一并）。**结果**：确认是真的（删掉的还显示着、改别的批注时被写回库）；`afterMirrorMerge` 把计划里写进各边的行交给 `applyRemoteRows`（自动推送也返回推了的那份计划）；自测 `mirrorMerge` 修前 2 条失败 | P0-2 时发现 |
 
 ---
 

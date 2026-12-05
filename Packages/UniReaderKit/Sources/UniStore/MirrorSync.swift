@@ -105,12 +105,13 @@ public enum MirrorSync {
     ///
     /// 只在整份 plan **全是「推给副本」且零冲突**时才动手，理由见 `MirrorDiff.Plan.isCleanPushToMirror`
     /// ——一句话：只应用一半会让收尾的基线重算抹掉另一半的证据，下一轮就变成静默删数据。
-    /// 返回推了没有、还剩多少条要人工确认（副本 → 源那个方向）。失败抛出：调用方记日志、下次再来（合并本身可重入）。
-    public static func autoPush(source: URL, mirror: URL) throws -> (pushed: Bool, pendingToSource: Int) {
+    /// 返回推了的话推的是哪份计划（开着的副本要按它让界面跟上）、还剩多少条要人工确认（副本 → 源那个方向）。
+    /// 失败抛出：调用方记日志、下次再来（合并本身可重入）。
+    public static func autoPush(source: URL, mirror: URL) throws -> (applied: MirrorDiff.Plan?, pendingToSource: Int) {
         let plan = try dryRun(mirror: mirror, source: source).plan
-        guard plan.isCleanPushToMirror else { return (false, plan.pendingToSource) }
+        guard plan.isCleanPushToMirror else { return (nil, plan.pendingToSource) }
         _ = try apply(plan: plan, mirror: mirror, source: source)
-        return (true, 0)
+        return (plan, 0)
     }
 
     // MARK: - 找副本 / 找源盘（判据都是 `workspace_id`，不是路径也不是名字）
