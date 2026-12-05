@@ -12,27 +12,21 @@ extension AppModel {
     /// 发平板正在看的那篇。`force`：内容没变也发（接入 / 换会话 / 换篇时，平板那边可能是空的）。
     func broadcastMarkdownNote(force: Bool = false) {
         guard server.hasClients else { return }
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in self?.broadcastMarkdownNote(force: force) }
+        guard let s = padSession, s.showsMarkdown, let ref = s.markdownRef, let ws = padWorkspace else {
+            padMarkdownSent = ""
             return
         }
-        MainActor.assumeIsolated {
-            guard let s = padSession, s.showsMarkdown, let ref = s.markdownRef, let ws = padWorkspace else {
-                padMarkdownSent = ""
-                return
-            }
-            let text = MarkdownDocView.editors(showing: ref, in: ws).first?.currentText ?? ws.noteBody(ref) ?? ""
-            let images = markdownImages(text, ws: ws)
-            let sig = ref.key + "\u{1}" + text + "\u{1}" + images.map { $0.target + "=" + $0.sha }.joined(separator: ",")
-            guard force || sig != padMarkdownSent else { return }
-            padMarkdownSent = sig
-            // 先把这几张图登记给 `/image`（只认登记过的 sha，不拿请求里的字符串拼路径）
-            var files: [String: URL] = [:]
-            for im in images { files[im.sha] = im.url }
-            padRender.setNoteImageFiles(files)
-            server.broadcast(["type": "mdNote", "key": ref.key, "title": ref.title, "text": text,
-                              "images": images.map { ["target": $0.target, "sha": $0.sha] }])
-        }
+        let text = MarkdownDocView.editors(showing: ref, in: ws).first?.currentText ?? ws.noteBody(ref) ?? ""
+        let images = markdownImages(text, ws: ws)
+        let sig = ref.key + "\u{1}" + text + "\u{1}" + images.map { $0.target + "=" + $0.sha }.joined(separator: ",")
+        guard force || sig != padMarkdownSent else { return }
+        padMarkdownSent = sig
+        // 先把这几张图登记给 `/image`（只认登记过的 sha，不拿请求里的字符串拼路径）
+        var files: [String: URL] = [:]
+        for im in images { files[im.sha] = im.url }
+        padRender.setNoteImageFiles(files)
+        server.broadcast(["type": "mdNote", "key": ref.key, "title": ref.title, "text": text,
+                          "images": images.map { ["target": $0.target, "sha": $0.sha] }])
     }
 
     /// 某篇笔记存盘 / 被外部改了：是平板正在看的那篇就重发（内容没变不发）。
@@ -44,7 +38,7 @@ extension AppModel {
 
     /// 正文里 `![[目标]]` 能解析到的图片附件：(收拾过的目标, 文件, 内容 sha)。目标的收拾规则同 `MarkdownLink.linkTarget`，
     /// 平板按同一规则从正文里取、拿它查表。代码块 / 行内代码里的不算。
-    @MainActor private func markdownImages(_ text: String, ws: WorkspaceManager) -> [(target: String, url: URL, sha: String)] {
+    private func markdownImages(_ text: String, ws: WorkspaceManager) -> [(target: String, url: URL, sha: String)] {
         let ns = text as NSString
         let guarded = MarkdownLink.protectedRanges(text)
         var out: [(String, URL, String)] = []

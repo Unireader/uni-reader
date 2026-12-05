@@ -53,15 +53,15 @@ final class LANServer: ObservableObject {
     /// 收到平板已鉴权消息（如手写笔画）的回调，在主线程调用。
     var onMessage: (([String: Any]) -> Void)?
     /// 按页号渲染页图（方案 B：平板按需取任意页图）。在服务 queue 上调用，须自带缓存/线程安全。
-    var pageProvider: ((PageImageRequest) -> Data?)?
+    var pageProvider: (@Sendable (PageImageRequest) -> Data?)?
     /// 参考窗要的文档元信息 JSON（库文档 id → 页尺寸表/页数/进度）。同样在服务 queue 上调用。
-    var docMetaProvider: ((String) -> Data?)?
+    var docMetaProvider: (@Sendable (String) -> Data?)?
     /// 画板笔记上的图（`/image?h=<sha>`，`PROTOCOL.md §4.8`）：sha → 图片文件。同样在服务 queue 上调用，
     /// 只认 App 这边登记过的 sha（不拿请求里的字符串拼路径）。
-    var imageProvider: ((String) -> URL?)?
+    var imageProvider: (@Sendable (String) -> URL?)?
     /// 习题的原题图（`/exercise.png?id=<题 id>&w=<像素宽>`，`PROTOCOL.md §4.9`）：JPEG 字节。服务 queue 上调用，
     /// 只认 App 这边登记过的题（平板开着那组里的）。
-    var exerciseImageProvider: ((String, Int) -> Data?)?
+    var exerciseImageProvider: (@Sendable (String, Int) -> Data?)?
 
     /// 一次页图请求（`/page.png` 的 query 解析结果）。
     struct PageImageRequest {
@@ -701,7 +701,7 @@ final class LANServer: ObservableObject {
 
     /// 某一路积压到 [mirrorQueueCap] 被迫作废追加队列时的回调：请真源重发一份全量镜像。
     /// 在 queue 上调用；接线方（`AppModel`）自己跳回主线程。
-    var onMirrorDesync: (() -> Void)?
+    var onMirrorDesync: (@Sendable () -> Void)?
 
     // MARK: - 客户端集合（统一在 queue 上改动）
 

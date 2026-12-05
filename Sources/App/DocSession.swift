@@ -86,8 +86,8 @@ final class DocSession: ObservableObject, Identifiable {
     // MARK: 所属工作区的快照（`ContentView.syncWorkspaceSnapshot` 注入，主线程写）
     //
     // `AppModel` 是 App 级单例、`WorkspaceManager` 是窗口级（多工作区并存），要把「平板跟随的这个
-    // 窗口所在工作区」的书库广播给平板，只能由会话捎带。**存快照而不是持 `WorkspaceManager` 引用**：
-    // 那个类是 `@MainActor`，而 `AppModel` 不是，直接引用会在每个 broadcast 里撞上 actor 隔离。
+    // 窗口所在工作区」的书库广播给平板，由会话捎带。当初存快照而不持 `WorkspaceManager` 引用，是因为 `AppModel` 不是 `@MainActor`、
+    // 碰不得那个类；2026-12-06 起两边都是 `@MainActor`，换成直接持 `weak var workspace`、删掉快照在清理方案 T3。
     var workspaceName = ""
     var workspaceFolder: URL?
     var libraryDocs: [LibDocument] = []

@@ -22,6 +22,7 @@ enum EraserMode: String, CaseIterable {
 
 /// App 级单例：持有唯一的 `LANServer`，管理所有打开中的 `DocSession`。
 /// 平板显示的会话 = 平板手动选中的（padSelectedSessionID），否则跟随最后激活窗口（activeSessionID）。
+@MainActor
 final class AppModel: ObservableObject {
     let server = LANServer()
     /// 服务 queue 上取图的那一半（页图 / 参考文档 / 画板与笔记的图 / 习题原题图），主线程只往里注入。
@@ -336,7 +337,7 @@ final class AppModel: ObservableObject {
         server.imageProvider = { sha in render.imageFile(sha: sha) }
         server.exerciseImageProvider = { id, width in render.exerciseImage(id: id, pixelWidth: width) }
         // 习题的平板同步：盯 `ExerciseDeck.changed` 与各工作区的习题变化（`AppModel+Exercise`）
-        DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.startExerciseSync() } }
+        DispatchQueue.main.async { [weak self] in self?.startExerciseSync() }
 
         // 方案 B：平板本地滚动 → 落为平板当前会话的锚点（origin=pad），驱动 Mac PDFView 跟随。
         server.onScroll = { [weak self] page, frac, t in
@@ -440,7 +441,7 @@ final class AppModel: ObservableObject {
         case "mode":
             if let m = obj["mode"] as? String { padMode = m }
         // 平板请求切画板模式（C→S 只有 on 有意义）。这里**不直接改 session**——开关要逐文档落库，
-        // 而 `WorkspaceManager` 是 @MainActor、AppModel 够不着；照 `padOpenDocRequest` 的老路子
+        // 当初 `AppModel` 不是 @MainActor、够不着 `WorkspaceManager`（2026-12-06 起已是；改成直接调用在清理方案 T3 ③）；照 `padOpenDocRequest` 的老路子
         // 发个请求，由那个窗口的 ContentView 认领（它知道 selectedDocID，也拿得到 workspace）。
         case "canvas":
             if let on = obj["on"] as? Bool {
