@@ -84,7 +84,7 @@
 | # | 项 | 状态 |
 |---|---|---|
 | 20 | `UniCore` 第一批：挪了 `Sources/Store` 之后编不过的 spike 里编存储 + App 纯逻辑的 23 个，加上挪文件时牵连的 4 个，共 27 个迁进 `UniCoreTests`，用到的 App 文件挪进 `UniCore`（§2.3 第 8 条与第 11 条前一半一起做）；其余的去处见 §2.4 进度 | ✅ `342715c` |
-| 51 | 界面测试目标 `UniReaderTests`（决策 2）：离屏视图 / 图层测试迁入；测复制品的改测真代码（第 20 项后有 14 个界面 / 样张脚本单独编不过了，提前到这里做，见 §2.4）。分四步：①测试目标 + 隔离脚本 `scripts/uitest.sh`（宿主用另起包名的副本，同自测）+ 先迁两个；②其余编不过的界面 / 图层测试；③`agent-transcript` / `agent-permission-card` 改测真代码（先拆视图）、`agent-flat-row` 修好再迁；④三个样张工具改成带开关才出图的用例 | ▶ |
+| 51 | 界面测试目标 `UniReaderTests`（决策 2）：离屏视图 / 图层测试迁入；测复制品的改测真代码（第 20 项后有 14 个界面 / 样张脚本单独编不过了，提前到这里做，见 §2.4 第三批）：①测试目标 + 隔离脚本 `scripts/uitest.sh` ②其余 9 个离屏测试（界面测试改用 XCTest）③`AgentTranscriptView` / `AgentPermissionCardsView` 拆出、改测真视图，`agent-flat-row` 修好迁入 ④三个样张工具合成 `SampleSheetsTests` | ✅ `67d65a3`、`cf7a7e6`、`5ae2012`、`0125c99`、`cd144a8` |
 | 21 | P0-7 失败了不告诉用户（删掉 `lastError` 这条旁路） | ⬜ |
 | 22 | P0-8 光标区域是空矩形时 App 直接退出 | ⬜ |
 | 23 | P0-9 全文搜索在并发线程上写会话 | ⬜ |
