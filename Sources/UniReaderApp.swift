@@ -714,6 +714,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // 有没存上的笔记（存盘失败过）先问一句（清理方案 P0-7）；用户取消就不退
+        guard MarkdownDocView.confirmQuit() else { return .terminateCancel }
         // 每个工作区的打开集（全部标签的顺序 + 选中的那个）在置位之前存一次：置位之后 `persist` 不再写，
         // 免得下面逐扇结清时越存越短（`NATIVE-TABS-PLAN.md §4`）。
         var seenWS = Set<ObjectIdentifier>()

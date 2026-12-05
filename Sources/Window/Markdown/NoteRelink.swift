@@ -13,18 +13,25 @@ import UniCore
 enum NoteRelink {
     /// 界面上改一篇笔记的名字（侧栏右键「重命名…」与编辑区顶上的标题共用这一份）：
     /// 开着它的编辑器先存盘 → 改文件名 → 各窗口里开着它的标签 / 小窗跟过去 → 别的笔记里指向旧名字的 `[[…]]` 联动改。
-    /// 失败返回 nil，原因在 `workspace.lastError`。
+    /// 改名本身没做成抛错；联动改链接有没改成的，在 `window` 上列出来（`reportFailures`）。
     @discardableResult
-    static func renameFromUI(_ ref: NoteRef, to name: String, in ws: WorkspaceManager) -> NoteRef? {
+    static func renameFromUI(_ ref: NoteRef, to name: String, in ws: WorkspaceManager, window: NSWindow?) throws -> NoteRef {
         // 开着它的编辑器先存盘（挪走之后旧路径上没文件，自动保存就不存了）
         MarkdownDocView.flushEditors(showing: ref, in: ws)
         let before = ws.wiki.snapshot()
-        guard let newRef = ws.renameNote(ref, to: name) else { return nil }
+        let newRef = try ws.renameNote(ref, to: name)
         guard newRef != ref else { return newRef }
         // 所有窗口里开着它的标签 / 小窗都跟过去（原先只换了本窗口的标签，别的窗口那份和小窗会被关掉）
         ReaderWindowController.noteMoved(from: ref, to: newRef, in: ws)
-        Task { @MainActor in _ = await run(ws, before: before, moved: [ref: newRef]) }
+        Task { @MainActor [weak window] in reportFailures(await run(ws, before: before, moved: [ref: newRef]), in: window) }
         return newRef
+    }
+
+    /// 联动改链接没改成的那几篇告诉用户（MCP 那条路把同一份写进结果回给 Agent，见 `MCPTools.relink`）：不然链接悄悄断了。
+    static func reportFailures(_ report: Report, in window: NSWindow?) {
+        guard !report.failed.isEmpty else { return }
+        let lines = report.failed.map { String(format: L("“%@”: %@"), $0.ref.title, $0.reason.localized) }
+        Alerts.report(message: L("The links in these notes still point to the old name:") + "\n" + lines.joined(separator: "\n"), in: window)
     }
 
     struct Report {
@@ -33,8 +40,28 @@ enum NoteRelink {
         /// 按新名字也指不到它、没改的（按理不会有）。
         var unresolved: [(ref: NoteRef, names: [String])] = []
         /// 想改但没改成的：同一篇开在几个编辑器里、各有不同的未存输入，或写盘失败。
-        var failed: [(ref: NoteRef, reason: String)] = []
+        var failed: [(ref: NoteRef, reason: FailReason)] = []
         var linkCount: Int { notes.reduce(0) { $0 + $1.changes.count } }
+    }
+
+    /// 一篇没改成的原因：界面上说本地化的话（`localized`），MCP 回给 Agent 的是英文（`english`，同 `NoteAgentError` 的惯例）。
+    enum FailReason {
+        case conflictingEdits
+        case saveFailed(String)
+
+        var localized: String {
+            switch self {
+            case .conflictingEdits: return L("It is open in several editors with different unsaved changes.")
+            case .saveFailed(let why): return why
+            }
+        }
+
+        var english: String {
+            switch self {
+            case .conflictingEdits: return "open in several editors with different unsaved edits"
+            case .saveFailed(let why): return "could not save: \(why)"
+            }
+        }
     }
 
     /// `before`：动文件之前的索引快照（`ws.wiki.snapshot()`）；`moved`：旧位置 → 新位置。调用前文件已挪好、`refreshNotes()` 已做。
@@ -70,15 +97,15 @@ enum NoteRelink {
             let editors = MarkdownDocView.editors(showing: ref, in: ws)
             let texts = Set(editors.map(\.currentText))
             guard texts.count <= 1 else {
-                report.failed.append((ref, "open in several editors with different unsaved edits"))
+                report.failed.append((ref, .conflictingEdits))
                 continue
             }
             guard let current = texts.first ?? ws.noteBody(ref),
                   let r = NoteIndex.relinked(current, before: before, after: after, moved: moved) else { continue }
             if !r.unresolved.isEmpty { report.unresolved.append((ref, r.unresolved)) }
             guard !r.changes.isEmpty else { continue }
-            guard ws.saveNoteBody(ref, text: r.text) else {
-                report.failed.append((ref, ws.lastError ?? "could not save"))
+            do { try ws.saveNoteBody(ref, text: r.text) } catch {
+                report.failed.append((ref, .saveFailed(error.localizedDescription)))
                 continue
             }
             for e in editors { e.applySavedText(r.text) }

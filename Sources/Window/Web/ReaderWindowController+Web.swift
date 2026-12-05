@@ -37,7 +37,7 @@ extension ReaderWindowController {
                 self?.tabs.openWebDoc(doc.id)
             } catch {
                 win.endSheet(sheet)
-                self?.presentError(error.localizedDescription)
+                Alerts.report(error, in: self?.window)
             }
         }
     }

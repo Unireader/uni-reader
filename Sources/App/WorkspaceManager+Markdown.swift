@@ -121,11 +121,17 @@ extension WorkspaceManager {
         noteSource(id: sourceID)?.mirrorURL(workspace: folder) != nil
     }
 
-    /// 镜像里的笔记不许改：返回 true 时调用方不要写（并已把原因放进 `lastError`）。
-    private func rejectMirrorWrite(_ sourceID: String) -> Bool {
-        guard isMirrorSource(sourceID) else { return false }
-        lastError = L("This folder is a read-only copy from the server. Edit it on a Mac that has the folder.")
-        return true
+    /// 镜像里的笔记不许改：要写之前先过这一道。
+    private func requireWritable(_ sourceID: String) throws {
+        if isMirrorSource(sourceID) { throw WorkspaceError.readOnlyMirror }
+    }
+
+    /// 笔记源与它在这台电脑上的根目录；源不在（被移除了）抛错。
+    private func noteRoot(_ sourceID: String) throws -> URL {
+        guard let src = noteSource(id: sourceID), let root = noteRootURL(src) else {
+            throw WorkspaceError.invalid(L("That folder is not on this Mac."))
+        }
+        return root
     }
 
     func noteURL(_ ref: NoteRef) -> URL? {
@@ -337,31 +343,30 @@ extension WorkspaceManager {
         noteURL(ref).flatMap { MarkdownImport.readText($0) }
     }
 
-    /// 存正文。**只写文件**——内建源顺手打一下 `updated_at`（引用源没有库行）。
-    @discardableResult
-    func saveNoteBody(_ ref: NoteRef, text: String) -> Bool {
-        guard !rejectMirrorWrite(ref.sourceID), let url = noteURL(ref) else { return false }
+    /// 存正文。**只写文件**——内建源顺手打一下 `updated_at`（引用源没有库行）。写不进去（盘满、没权限）抛错，
+    /// 编辑区据此留着没存的正文、在窗格顶上提示并给「重试」（`MarkdownDocView`）。
+    func saveNoteBody(_ ref: NoteRef, text: String) throws {
+        try requireWritable(ref.sourceID)
+        guard let url = noteURL(ref) else { throw WorkspaceError.invalid(L("That folder is not on this Mac.")) }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
             // 记下自己写的内容：稍后这次写入的文件事件回来，内容一样就知道不是外部改的
             selfWrittenNotes[NoteFileWatcher.canonicalPath(url)] = text
             try MarkdownImport.writeAtomically(text, to: url)
-            // 🔴 **不调 `refreshNotes()`**：这里只有正文变了，而自动保存是打字时每 0.8 秒一次
-            //    ——重扫一遍目录 + 侧栏整棵树重建，代价完全不对等。
-            if ref.sourceID == NoteRoot.workspaceID,
-               let row = markdownDocs.first(where: { $0.relPath == ref.relPath }) {
-                try? store?.touchMarkdownDoc(id: row.id)
-            }
-            // 同一篇可能同时开在标签页和笔记小窗里：告诉其余编辑器换成这一版
-            NotificationCenter.default.post(name: .markdownNoteSavedInApp, object: self,
-                                            userInfo: ["key": ref.key, "text": text])
-            return true
         } catch {
-            lastError = "\(error)"
             wsLog("[MD] 存正文失败 \(ref.key): \(error)")
-            return false
+            throw error
         }
+        // 🔴 **不调 `refreshNotes()`**：这里只有正文变了，而自动保存是打字时每 0.8 秒一次
+        //    ——重扫一遍目录 + 侧栏整棵树重建，代价完全不对等。
+        if ref.sourceID == NoteRoot.workspaceID,
+           let row = markdownDocs.first(where: { $0.relPath == ref.relPath }) {
+            try? store?.touchMarkdownDoc(id: row.id)   // 只是「最近修改」的排序依据；正文已经落盘
+        }
+        // 同一篇可能同时开在标签页和笔记小窗里：告诉其余编辑器换成这一版
+        NotificationCenter.default.post(name: .markdownNoteSavedInApp, object: self,
+                                        userInfo: ["key": ref.key, "text": text])
     }
 
     func noteWasOpened(_ ref: NoteRef) {
@@ -373,26 +378,19 @@ extension WorkspaceManager {
     // MARK: - 增删改
 
     /// 新建一篇空笔记（默认落在内建源根目录；`subdir` 给相对源根的子目录）。
-    @discardableResult
-    func createNote(title: String, in sourceID: String = NoteRoot.workspaceID,
-                    folder subdir: String = "") -> NoteRef? {
-        guard !rejectMirrorWrite(sourceID), let src = noteSource(id: sourceID), let root = noteRootURL(src) else { return nil }
+    func createNote(title: String, in sourceID: String = NoteRoot.workspaceID, folder subdir: String = "") throws -> NoteRef {
+        try requireWritable(sourceID)
+        let root = try noteRoot(sourceID)
         let clean = title.trimmed.nonEmpty ?? L("Untitled Note")
         var used = Set(allNotes.filter { $0.ref.sourceID == sourceID }.map { $0.ref.relPath.lowercased() })
         let rel = MarkdownImport.availablePath(
             [subdir.trimmed.nonEmpty, MarkdownImport.safeFileName(clean) + ".md"]
                 .compactMap { $0 }.joined(separator: "/"), used: &used)
-        do {
-            let url = root.appendingPathComponent(rel)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try MarkdownImport.writeAtomically("", to: url)
-            refreshNotes()
-            return NoteRef(sourceID: sourceID, relPath: rel)
-        } catch {
-            lastError = "\(error)"
-            return nil
-        }
+        let url = root.appendingPathComponent(rel)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try MarkdownImport.writeAtomically("", to: url)
+        refreshNotes()
+        return NoteRef(sourceID: sourceID, relPath: rel)
     }
 
     /// Agent 建 / 改名笔记时的错误（MCP `create_markdown` / `rename_markdown` 把 `message` 原样回给 Agent，所以是英文）。
@@ -406,11 +404,10 @@ extension WorkspaceManager {
     /// 目录不在就建（`folder` 相对源根，多级可以）；引用目录的根必须在这台电脑上（不在时 `noteRootURL` 给的是别台电脑的路径，
     /// 别在本机凭空建出一串目录）。只写这一个新文件，别的一概不碰（红线 9）。
     func createNote(named title: String, text: String, in sourceID: String, folder: String) throws -> NoteRef {
-        lastError = nil
         guard let src = noteSource(id: sourceID), let root = noteRootURL(src) else {
             throw NoteAgentError(message: "note source '\(sourceID)' not found; see sources in list_markdown_notes")
         }
-        guard !rejectMirrorWrite(sourceID) else {
+        guard !isMirrorSource(sourceID) else {
             throw NoteAgentError(message: "\(src.name) is a read-only copy from the server here; the note can only be created on a Mac that has this folder")
         }
         // 文件名与目录的规则（纯函数，`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift` 测它）
@@ -435,7 +432,6 @@ extension WorkspaceManager {
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try MarkdownImport.writeAtomically(text, to: url)
         } catch {
-            lastError = "\(error)"
             throw NoteAgentError(message: "could not write the note: \(error.localizedDescription)")
         }
         refreshNotes()
@@ -443,20 +439,19 @@ extension WorkspaceManager {
     }
 
     /// 新建一个空文件夹（`parent` 给相对源根的上级目录，空 = 源根）。撞名加 ` 2`、` 3`（同 Finder「新建文件夹」）。
-    /// 返回新目录相对源根的路径；失败 = nil（原因在 `lastError`）。
+    /// 返回新目录相对源根的路径。
     ///
     /// 空目录本来就会进侧栏的树（`refreshNotes` 把子目录清单一起交给 `NoteFolder.build`），所以建完重扫一遍就出来了。
     /// ⚠️ 同步（离线镜像 / 服务器）只认文件：空文件夹不会出现在别的设备上，放进第一篇笔记之后才跟过去。
     @discardableResult
-    func createNoteFolder(named name: String, in sourceID: String = NoteRoot.workspaceID,
-                          parent: String = "") -> String? {
-        lastError = nil   // 调用方拿 nil 时看它说原因，别留着上一回的
-        guard !rejectMirrorWrite(sourceID), let src = noteSource(id: sourceID), let root = noteRootURL(src) else { return nil }
+    func createNoteFolder(named name: String, in sourceID: String = NoteRoot.workspaceID, parent: String = "") throws -> String {
+        try requireWritable(sourceID)
+        let root = try noteRoot(sourceID)
+        guard let src = noteSource(id: sourceID) else { throw WorkspaceError.invalid(L("That folder is not on this Mac.")) }
         let base = MarkdownImport.safeFileName(name.trimmed.nonEmpty ?? L("Untitled Folder"))
         // 点开头的目录扫描时一律跳过（`walkDirs`），`trash` 也是——建了也看不见，直接拒绝
         guard !base.hasPrefix("."), base.lowercased() != "trash" else {
-            lastError = L("Folder names can’t start with a dot or be “trash”.")
-            return nil
+            throw WorkspaceError.invalid(L("Folder names can’t start with a dot or be “trash”."))
         }
         let dirRel = parent.trimmed
         let dir = dirRel.isEmpty ? root : root.appendingPathComponent(dirRel, isDirectory: true)
@@ -464,8 +459,7 @@ extension WorkspaceManager {
         // 上级得在：引用目录在这台电脑上不在时 `noteRootURL` 给的是别台电脑的路径，别顺手在本机建出一串目录来。
         // 内建 `Notes/` 一篇笔记都没有时可能还没建出来，那个例外
         guard NoteRoot.directoryExists(dir.path) || (src.kind == .workspace && dirRel.isEmpty) else {
-            lastError = L("That folder is not on this Mac.")
-            return nil
+            throw WorkspaceError.invalid(L("That folder is not on this Mac."))
         }
         // 同级里已有的名字（文件和目录都算，不分大小写——APFS 默认不分）
         let used = Set(((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).map { $0.lowercased() })
@@ -473,24 +467,20 @@ extension WorkspaceManager {
         var n = 2
         while used.contains(pick.lowercased()) { pick = "\(base) \(n)"; n += 1 }
         let rel = dirRel.isEmpty ? pick : dirRel + "/" + pick
-        do {
-            try fm.createDirectory(at: root.appendingPathComponent(rel, isDirectory: true), withIntermediateDirectories: true)
-            refreshNotes()
-            return rel
-        } catch {
-            lastError = "\(error)"
-            return nil
-        }
+        try fm.createDirectory(at: root.appendingPathComponent(rel, isDirectory: true), withIntermediateDirectories: true)
+        refreshNotes()
+        return rel
     }
 
     /// 改名 = **改文件名**（标题就是文件名，Obsidian 的惯例）。
     ///
     /// 指向它的 `[[旧名字]]` 由调用方改完之后联动改成新名字（`NoteRelink`，用户 2026-11-17 定；此前是断链不修）。
     /// 调用方：改之前 `MarkdownDocView.flushEditors`、改完 `ReaderWindowController.noteMoved`（见 `moveNote` 的注释）。
-    @discardableResult
-    func renameNote(_ ref: NoteRef, to title: String) -> NoteRef? {
-        guard !rejectMirrorWrite(ref.sourceID), let url = noteURL(ref), let clean = title.trimmed.nonEmpty,
-              let root = noteSource(id: ref.sourceID).flatMap({ noteRootURL($0) }) else { return nil }
+    func renameNote(_ ref: NoteRef, to title: String) throws -> NoteRef {
+        try requireWritable(ref.sourceID)
+        let root = try noteRoot(ref.sourceID)
+        guard let clean = title.trimmed.nonEmpty else { return ref }   // 名字清空 = 不改
+        let url = root.appendingPathComponent(ref.relPath)
         let ext = url.pathExtension.nonEmpty ?? "md"
         let newRel = [ref.folder.nonEmpty, MarkdownImport.safeFileName(clean) + "." + ext]
             .compactMap { $0 }.joined(separator: "/")
@@ -498,18 +488,12 @@ extension WorkspaceManager {
         let dst = root.appendingPathComponent(newRel)
         // 只改大小写（`abc` → `ABC`）：APFS 默认不分大小写，`fileExists` 认的是它自己，不算撞名（`moveItem` 改得了）
         guard newRel.lowercased() == ref.relPath.lowercased() || !FileManager.default.fileExists(atPath: dst.path) else {
-            lastError = L("A note with that name already exists in this folder.")
-            return nil
+            throw WorkspaceError.invalid(L("A note with that name already exists in this folder."))
         }
-        do {
-            try FileManager.default.moveItem(at: url, to: dst)
-            remapNoteOrder(source: ref.sourceID) { $0 == ref.relPath ? newRel : nil }   // 侧栏里还在原来的位置
-            refreshNotes()
-            return NoteRef(sourceID: ref.sourceID, relPath: newRel)
-        } catch {
-            lastError = "\(error)"
-            return nil
-        }
+        try FileManager.default.moveItem(at: url, to: dst)
+        remapNoteOrder(source: ref.sourceID) { $0 == ref.relPath ? newRel : nil }   // 侧栏里还在原来的位置
+        refreshNotes()
+        return NoteRef(sourceID: ref.sourceID, relPath: newRel)
     }
 
     /// 编辑区里粘贴 / 拖进来的图片（引擎 v0.8.0 的粘贴图片回调；用户 2026-12-02 定）存到哪：
@@ -543,7 +527,7 @@ extension WorkspaceManager {
         guard let src = noteSource(id: sourceID), let root = noteRootURL(src) else {
             throw NoteAgentError(message: "note source '\(sourceID)' not found; see sources in list_markdown_notes")
         }
-        guard !rejectMirrorWrite(sourceID) else {
+        guard !isMirrorSource(sourceID) else {
             throw NoteAgentError(message: "\(src.name) is a read-only copy from the server here; notes can only be \(verb) on a Mac that has this folder")
         }
         guard src.kind == .workspace || NoteRoot.directoryExists(root.path) else {
@@ -564,7 +548,6 @@ extension WorkspaceManager {
     /// 挪走之后它们的自动保存见旧路径上没文件，按规矩不存，最后那几个字就丢了；改完把标签 / 小窗换到新位置
     /// （`ReaderWindowController.noteMoved`），不然它们发现那篇「没了」就关掉。
     func moveNote(_ ref: NoteRef, title: String?, folder: String?, toSource: String? = nil) throws -> NoteRef {
-        lastError = nil
         let (src, root) = try agentWritableRoot(ref.sourceID, verb: "renamed or moved")
         let fm = FileManager.default
         let url = root.appendingPathComponent(ref.relPath)
@@ -612,7 +595,6 @@ extension WorkspaceManager {
         } catch let e as NoteAgentError {
             throw e
         } catch {
-            lastError = "\(error)"
             throw NoteAgentError(message: "could not move the note: \(error.localizedDescription)")
         }
         wsLog("[MD] Agent 改名 \(ref.key) → \(targetID):\(rel)")
@@ -627,7 +609,6 @@ extension WorkspaceManager {
     /// 返回新目录与每篇笔记的新旧位置（调用方据此让开着的标签 / 小窗跟过去，同 `moveNote` 的两件事——存盘要在调之前做）。
     func moveNoteFolder(sourceID: String, folder: String, name: String?, parent: String?) throws
         -> (folder: String, moves: [(from: NoteRef, to: NoteRef)]) {
-        lastError = nil
         let (src, root) = try agentWritableRoot(sourceID, verb: "moved")
         let old = folder.split(separator: "/").map(String.init).filter { !$0.isEmpty }.joined(separator: "/")
         let fm = FileManager.default
@@ -651,7 +632,6 @@ extension WorkspaceManager {
             try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.moveItem(at: root.appendingPathComponent(old), to: dst)
         } catch {
-            lastError = "\(error)"
             throw NoteAgentError(message: "could not move the folder: \(error.localizedDescription)")
         }
         func remap(_ p: String) -> String? {
@@ -665,14 +645,9 @@ extension WorkspaceManager {
     }
 
     /// 删一篇：**进废纸篓**（不是抹掉）。引用源删的是用户自己目录里的原件，调用方必须先问清楚。
-    func deleteNote(_ ref: NoteRef) {
-        guard !rejectMirrorWrite(ref.sourceID), let url = noteURL(ref) else { return }
-        do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        } catch {
-            lastError = "\(error)"
-            return
-        }
+    func deleteNote(_ ref: NoteRef) throws {
+        try requireWritable(ref.sourceID)
+        try FileManager.default.trashItem(at: try noteRoot(ref.sourceID).appendingPathComponent(ref.relPath), resultingItemURL: nil)
         remapNoteOrder(source: ref.sourceID, remove: [ref.relPath]) { _ in nil }
         refreshNotes()
     }
@@ -680,7 +655,6 @@ extension WorkspaceManager {
     /// Agent 删一篇（MCP `delete_markdown`，`MARKDOWN-NOTES-PLAN.md §16`）：同界面上的「移到废纸篓…」，进系统废纸篓、Finder 里能放回；
     /// 错误带英文原因。返回它在废纸篓里的位置。调用方先存盘（`flushEditors`），让废纸篓里那份是最新的。
     func trashNoteForAgent(_ ref: NoteRef) throws -> URL? {
-        lastError = nil
         let (src, root) = try agentWritableRoot(ref.sourceID, verb: "deleted")
         let url = root.appendingPathComponent(ref.relPath)
         guard FileManager.default.fileExists(atPath: url.path) else {
@@ -689,7 +663,6 @@ extension WorkspaceManager {
         var out: NSURL?
         do { try FileManager.default.trashItem(at: url, resultingItemURL: &out) }
         catch {
-            lastError = "\(error)"
             throw NoteAgentError(message: "could not move the note to the Trash: \(error.localizedDescription)")
         }
         wsLog("[MD] Agent 删笔记 \(ref.key) → 废纸篓")
@@ -783,7 +756,6 @@ extension WorkspaceManager {
     /// - 引用源列表跟着工作区同步（§10），别的电脑同步之后也不再引用、改看导进来的这份。
     func convertReferenceToImported(id: String) throws
         -> (report: MarkdownImportReport, converted: Bool, moves: [(from: NoteRef, to: NoteRef)]) {
-        lastError = nil
         guard let store else { throw MarkdownError.noWorkspace }
         guard let source = referencedNoteSources.first(where: { $0.id == id }) else { throw MarkdownError.notReferenced }
         guard let root = noteRootURL(source), NoteRoot.directoryExists(root.path) else { throw MarkdownError.referenceNotHere }

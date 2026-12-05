@@ -95,6 +95,11 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if win.isVisible { win.close() }
     }
 
+    /// 有没存上的笔记（存盘失败过）先问一句（同阅读窗口）。
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        MarkdownDocView.askBeforeClosing(sender) { sender.close() }
+    }
+
     func windowWillClose(_ notification: Notification) {
         editor.flush()
         if let win = window { win.parent?.removeChildWindow(win) }

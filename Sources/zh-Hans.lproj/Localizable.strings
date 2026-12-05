@@ -1730,3 +1730,10 @@
 /* 写操作失败的原因（清理方案 P0-7） */
 "This PDF can’t be found on this Mac." = "这台 Mac 上找不到这份 PDF。";
 "Could not read “%@” as a PDF." = "读不出「%@」，它可能不是 PDF。";
+"This note hasn’t been saved: %@" = "这篇笔记没存上：%@";
+"Some notes haven’t been saved" = "有笔记没存上";
+"If you close now, the changes that weren’t saved are lost." = "现在关掉，没存上的改动就没了。";
+"Close Without Saving" = "不存储并关闭";
+"Quit Anyway" = "仍然退出";
+"The links in these notes still point to the old name:" = "这些笔记里的链接还指着旧名字：";
+"It is open in several editors with different unsaved changes." = "它开在几个编辑器里，各有没存的不同改动。";

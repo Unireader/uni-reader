@@ -1082,6 +1082,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private func moveNotes(_ refs: [NoteRef], into target: (source: NoteRoot, folder: NoteFolder)) -> Bool {
         var moved: [NoteRef: NoteRef] = [:]
         let before = workspace.wiki.snapshot()
+        var failures: [String] = []
         for ref in refs {
             // 存盘 → 挪文件 → 标签 / 小窗跟过去（同 `NoteRelink.renameFromUI`）
             MarkdownDocView.flushEditors(showing: ref, in: workspace)
@@ -1091,14 +1092,15 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                     ReaderWindowController.noteMoved(from: ref, to: new, in: workspace)
                     moved[ref] = new
                 }
-            } catch let e as WorkspaceManager.NoteAgentError {
-                workspace.lastError = e.message
             } catch {
-                workspace.lastError = "\(error)"
+                failures.append(String(format: L("“%@”: %@"), ref.title, error.localizedDescription))
             }
         }
+        if !failures.isEmpty { Alerts.report(message: failures.joined(separator: "\n"), in: view.window) }
         guard !moved.isEmpty else { return false }
-        Task { @MainActor [workspace] in _ = await NoteRelink.run(workspace, before: before, moved: moved) }
+        Task { @MainActor [workspace, weak self] in
+            NoteRelink.reportFailures(await NoteRelink.run(workspace, before: before, moved: moved), in: self?.view.window)
+        }
         return true
     }
 
@@ -1195,9 +1197,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let new = ClosureMenuItem(L("New Note Here")) { [weak self] in
                 guard let self else { return }
                 self.expand(source, folder.path)
-                guard let ref = self.workspace.createNote(title: L("Untitled Note"),
-                                                          in: source.id, folder: folder.path) else { return }
-                self.tabs.openMarkdown(ref)
+                do { self.tabs.openMarkdown(try self.workspace.createNote(title: L("Untitled Note"), in: source.id, folder: folder.path)) }
+                catch { Alerts.report(error, in: self.view.window) }
             }
             new.isEnabled = !readOnly
             menu.addItem(new)
@@ -1350,8 +1351,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard !workspace.isMirrorSource(ref.sourceID) else { NSSound.beep(); return }
         textPrompt(title: L("Rename Note"), placeholder: L("Note name"), initial: ref.title) { [weak self] name in
             guard let self else { return }
-            if NoteRelink.renameFromUI(ref, to: name, in: self.workspace) == nil,
-               let e = self.workspace.lastError { self.presentNoteError(e) }
+            do { try NoteRelink.renameFromUI(ref, to: name, in: self.workspace, window: self.view.window) }
+            catch { Alerts.report(error, in: self.view.window) }
         }
     }
 
@@ -1382,7 +1383,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             a.addButton(withTitle: L("Move to Trash"))
             a.addButton(withTitle: L("Cancel"))
             guard a.runModal() == .alertFirstButtonReturn else { return }
-            self.workspace.deleteNote(note.ref)
+            do { try self.workspace.deleteNote(note.ref) } catch { Alerts.report(error, in: self.view.window); return }
             for t in self.workspace.readers.tabs { t.closeMarkdownIfGone() }
         }
         trash.isEnabled = !readOnly
@@ -1423,7 +1424,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         m.addItem(ClosureMenuItem(L("Open in Browser")) { [weak self] in
             guard let self else { return }
             do { try WebDocLocalServer.shared.open(webId: w.id, workspace: self.workspace, path: nil) } catch {
-                self.presentNoteError(error.localizedDescription)
+                Alerts.report(error, in: self.view.window)
             }
         })
         m.addItem(.separator())
@@ -1485,8 +1486,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         // 引用目录在这台电脑上一条路径都不在：新建 / 在访达里显示都没处去
         let here = source.kind != .reference || source.localPath() != nil
         let new = ClosureMenuItem(L("New Note Here")) { [weak self] in
-            guard let self, let ref = self.workspace.createNote(title: L("Untitled Note"), in: source.id) else { return }
-            self.tabs.openMarkdown(ref)
+            guard let self else { return }
+            do { self.tabs.openMarkdown(try self.workspace.createNote(title: L("Untitled Note"), in: source.id)) }
+            catch { Alerts.report(error, in: self.view.window) }
         }
         let readOnly = workspace.isMirrorSource(source.id)      // 服务器镜像：不能往里加
         new.isEnabled = here && !readOnly
@@ -1556,7 +1558,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             }
             ReaderWindowController.presentImportReport(r.report, converted: r.converted)
         } catch {
-            presentNoteError(error.localizedDescription)
+            Alerts.report(error, in: view.window)
         }
     }
 
@@ -1566,11 +1568,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         textPrompt(title: L("New Folder"), placeholder: L("Folder name"), initial: L("Untitled Folder")) { [weak self] name in
             guard let self else { return }
             self.expand(source, parent)
-            guard let rel = self.workspace.createNoteFolder(named: name, in: source.id, parent: parent) else {
-                if let e = self.workspace.lastError { self.presentNoteError(e) }
-                return
+            do {
+                let rel = try self.workspace.createNoteFolder(named: name, in: source.id, parent: parent)
+                wsLog("[MD] 新建文件夹 \(source.id):\(rel)")
+            } catch {
+                Alerts.report(error, in: self.view.window)
             }
-            wsLog("[MD] 新建文件夹 \(source.id):\(rel)")
         }
     }
 
@@ -1631,21 +1634,14 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             guard let self, resp == .OK, let dir = panel.url else { return }
             switch self.workspace.addReferencedNotesLocation(id: source.id, url: dir) {
             case .added, .alreadyThere: break
-            case .insideWorkspace: self.presentNoteError(L("That folder is already inside this workspace."))
+            case .insideWorkspace: Alerts.report(message: L("That folder is already inside this workspace."), in: self.view.window)
             case .usedByOther(let name):
-                self.presentNoteError(String(format: L("That folder is already referenced as “%@”."), name))
+                Alerts.report(message: String(format: L("That folder is already referenced as “%@”."), name), in: self.view.window)
             }
         }
         if let win = view.window { panel.beginSheetModal(for: win, completionHandler: done) } else { done(panel.runModal()) }
     }
 
-    private func presentNoteError(_ text: String) {
-        let a = NSAlert()
-        a.messageText = L("Could not complete that")
-        a.informativeText = text
-        a.addButton(withTitle: L("OK"))
-        a.runModal()
-    }
 
     /// 右键的作用对象：被点者在选中集内 → 整个选中集；否则仅被点者（macOS 惯例）。
     private func targets(for id: String) -> Set<String> {

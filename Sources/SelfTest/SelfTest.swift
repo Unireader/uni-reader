@@ -1212,12 +1212,12 @@ final class SelfTest {
         await sleep(1.0)   // 等笔记标签装好（编辑器订阅存盘通知）
         _ = Probe.take()
         for k in 1...5 {   // 在丙里「打字」：自动保存 5 次
-            x.ws.saveNoteBody(c, text: "丙的正文 \(k)\n")
+            try x.ws.saveNoteBody(c, text: "丙的正文 \(k)\n")
             await sleep(0.1)
         }
         var n = Probe.take()["md.reloadEmbeds"] ?? 0
         check(n == 0, "开着嵌了「甲」的乙，丙存了 5 次：乙重画嵌入 \(n) 次（应为 0）")
-        x.ws.saveNoteBody(a, text: "甲的正文（改过）\n")
+        try x.ws.saveNoteBody(a, text: "甲的正文（改过）\n")
         await sleep(0.3)
         n = Probe.take()["md.reloadEmbeds"] ?? 0
         check(n == 1, "甲存了 1 次：乙重画嵌入 \(n) 次（应为 1）")

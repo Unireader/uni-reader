@@ -140,8 +140,10 @@ final class MCPFacade {
     /// 原子写文件 + 推回所有正显示这篇的编辑器（防它们稍后的自动保存把 Agent 的改动盖回去）。
     func commitMarkdown(_ ws: WorkspaceManager, _ ref: NoteRef, old: String, new: String,
                                 editors: [MarkdownDocView]) throws {
-        guard old == new || ws.saveNoteBody(ref, text: new) else {
-            throw MCPToolError(ws.lastError ?? "failed to save the Markdown note")
+        if old != new {
+            do { try ws.saveNoteBody(ref, text: new) } catch {
+                throw MCPToolError("failed to save the Markdown note: \(error.localizedDescription)")
+            }
         }
         for e in editors { e.applySavedText(new) }
     }

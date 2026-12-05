@@ -272,7 +272,7 @@ extension MCPTools {
              "changes": n.changes.map { ["from": $0.from, "to": $0.to] as MCPObject }] as MCPObject
         }
         if !r.failed.isEmpty {
-            o["relink_failed"] = r.failed.map { ["ref": $0.ref.key, "title": $0.ref.title, "reason": $0.reason] as MCPObject }
+            o["relink_failed"] = r.failed.map { ["ref": $0.ref.key, "title": $0.ref.title, "reason": $0.reason.english] as MCPObject }
         }
         guard !r.notes.isEmpty || !r.failed.isEmpty else { return nil }
         var text = ""
@@ -284,7 +284,7 @@ extension MCPTools {
             if r.notes.count > brokenListMax { text += "\n… and \(r.notes.count - brokenListMax) more" }
         }
         for f in r.failed {
-            text += (text.isEmpty ? "" : "\n") + "Could not rewrite the links in “\(f.ref.title)” (note_ref \(f.ref.key)): \(f.reason)"
+            text += (text.isEmpty ? "" : "\n") + "Could not rewrite the links in “\(f.ref.title)” (note_ref \(f.ref.key)): \(f.reason.english)"
         }
         return text
     }

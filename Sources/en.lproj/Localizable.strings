@@ -1728,3 +1728,10 @@
 /* 写操作失败的原因（清理方案 P0-7） */
 "This PDF can’t be found on this Mac." = "This PDF can’t be found on this Mac.";
 "Could not read “%@” as a PDF." = "Could not read “%@” as a PDF.";
+"This note hasn’t been saved: %@" = "This note hasn’t been saved: %@";
+"Some notes haven’t been saved" = "Some notes haven’t been saved";
+"If you close now, the changes that weren’t saved are lost." = "If you close now, the changes that weren’t saved are lost.";
+"Close Without Saving" = "Close Without Saving";
+"Quit Anyway" = "Quit Anyway";
+"The links in these notes still point to the old name:" = "The links in these notes still point to the old name:";
+"It is open in several editors with different unsaved changes." = "It is open in several editors with different unsaved changes.";

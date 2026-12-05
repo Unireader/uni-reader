@@ -782,6 +782,11 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 关窗结清。次序与迁移前的 `ContentView.onDisappear` **完全一致**（那套次序有讲究，
     /// 全在 `DocTabModel.close()` 里写着）——只是触发点从 SwiftUI 的生命周期换成了
     /// AppKit 的 `windowWillClose`，而后者每扇窗口只发一次、就是关闭那一刻。
+    /// 有没存上的笔记（存盘失败过）先问一句，别关窗就丢字（清理方案 P0-7）。
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        MarkdownDocView.askBeforeClosing(sender) { sender.close() }
+    }
+
     func windowWillClose(_ notification: Notification) { shutdown() }
 
     /// 本窗口的全部结清动作。**两个触发点共用同一份次序**：正常关窗（`windowWillClose`）
@@ -871,11 +876,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     /// 新建一篇空笔记并在当前窗口打开。
     func newMarkdownNote() {
-        guard let ref = workspace.createNote(title: L("Untitled Note")) else {
-            if let e = workspace.lastError { presentError(e) }
-            return
-        }
-        tabs.openMarkdown(ref)
+        do { tabs.openMarkdown(try workspace.createNote(title: L("Untitled Note"))) } catch { Alerts.report(error, in: window) }
     }
 
     /// 「文件 › 新建笔记文件夹…」：在内建 `Notes/` 根目录建一个空文件夹（子目录里建、引用目录里建走侧栏右键）。
@@ -893,9 +894,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         a.window.initialFirstResponder = field
         a.beginSheetModal(for: win) { [weak self] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
-            if self.workspace.createNoteFolder(named: field.stringValue) == nil, let e = self.workspace.lastError {
-                self.presentError(e)
-            }
+            do { try self.workspace.createNoteFolder(named: field.stringValue) } catch { Alerts.report(error, in: win) }
         }
     }
 
@@ -909,7 +908,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         panel.message = L("Choose a notes folder to edit in place. UniReader does not copy or move it.")
         guard panel.runModal() == .OK, let dir = panel.url else { return }
         guard workspace.addReferencedNotesFolder(dir) != nil else {
-            presentError(L("That folder is already inside this workspace."))
+            Alerts.report(message: L("That folder is already inside this workspace."), in: window)
             return
         }
     }
@@ -930,7 +929,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             let report = try workspace.importMarkdown(from: dir)
             Self.presentImportReport(report)
         } catch {
-            presentError(error.localizedDescription)
+            Alerts.report(error, in: window)
         }
     }
 
@@ -973,13 +972,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         a.runModal()
     }
 
-    func presentError(_ text: String) {
-        let a = NSAlert()
-        a.messageText = L("Could not complete that")
-        a.informativeText = text
-        a.addButton(withTitle: L("OK"))
-        a.runModal()
-    }
 
     /// 导入一批 PDF（打开面板 / 拖拽都走这里）：逐个算 hash 入库，选中最后一个。
     func ingest(urls: [URL]) {
@@ -1703,7 +1695,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                     try await ServerSyncCoordinator.shared.detach(ws)
                     self?.refreshToolbarStates()    // 工具栏的工作区图标不跟工作区的变化刷，这里推一次
                 } catch {
-                    self?.presentError(error.localizedDescription)
+                    Alerts.report(error, in: self?.window)
                 }
             }
         }
@@ -1723,7 +1715,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             guard resp == .OK, let url = panel.url, let self else { return }
             // 选到了已有的工作区：不覆盖（保存面板问过「替换」也不行，那是一整库笔记）
             if WorkspaceManager.hasLibrary(url) {
-                self.presentError(ServerExport.Failure.destinationIsWorkspace.localizedDescription)
+                Alerts.report(message: ServerExport.Failure.destinationIsWorkspace.localizedDescription, in: self.window)
                 return
             }
             DispatchQueue.main.async {

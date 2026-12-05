@@ -17,7 +17,8 @@ final class MarkdownDocView: NSView {
     /// 正在编辑的是哪一篇（源 + 源内相对路径）。
     private(set) var ref: NoteRef
     let workspace: WorkspaceManager
-    private let box: TextBox
+    /// 编辑区里此刻的正文（打字 800ms 后自动存盘）。
+    let box: TextBox
     /// 输入 `[[` 时的候选列表（`NoteLinkCompleter`）。
     private let links: NoteLinkCompleter
     /// 编辑区（```grapher / ```anim 块的实时视图由它按引擎留的地方盖上，见 `FencedBlocks.swift`）。
@@ -31,6 +32,11 @@ final class MarkdownDocView: NSView {
     private var observers: [NSObjectProtocol] = []
     /// 已经落盘的那一版。与 `box.text` 相同 = 没有待存的改动。
     private var savedText: String
+    /// 上一次存盘没做成的原因（盘满、没权限……）；存成了清掉。有它时窗格顶上挂着提示条（`failureBar`）。
+    private(set) var saveError: Error?
+    /// 关窗时用户选了「不存储」：没存上的这些不要了，别再存、别再问。
+    private var discardedUnsaved = false
+    private let failureBar = SaveFailureBar()
     /// 顶部让开工具栏的高度（由窗格设）。滚动视图铺满整个视图、正文能滚到工具栏下面（同 PDF 阅读区，用户 2026-12-03），
     /// 这段高度做成滚动视图的顶部内边距：最顶上那一行停在工具栏下沿，往上滚时从玻璃后面透过去（`layout`）。
     var topInset: CGFloat = 0 { didSet { if topInset != oldValue { needsLayout = true } } }
@@ -126,6 +132,9 @@ final class MarkdownDocView: NSView {
         // 2026-11-28 起标签里不再有自己的标题区：笔记名与路径显示在工具栏的窗口标题 / 副标题上（`ReaderWindowController.refreshTitle`，
         // 用户：「md 会有两个标题，加一个路径子标题…全部统一到 toolbar」）；改名走菜单「文件 › 重命名笔记…」/ 侧栏右键。
         addSubview(scroll)
+        failureBar.isHidden = true
+        failureBar.onRetry = { [weak self] in self?.save() }
+        addSubview(failureBar)
 
         box.$text
             .dropFirst()
@@ -470,14 +479,81 @@ final class MarkdownDocView: NSView {
 
     private func save() {
         let text = box.text
-        guard text != savedText, !workspace.isMirrorSource(ref.sourceID) else { return }
+        guard !discardedUnsaved, text != savedText, !workspace.isMirrorSource(ref.sourceID) else { return }
         // 文件已经不在了（被删 / 在 App 外改了名）：别自动存——那会把它在旧路径上凭空建回来。
         guard let url = workspace.noteURL(ref), FileManager.default.fileExists(atPath: url.path) else {
             wsLog("[MD] \(ref.key) 文件已不在，不自动保存")
             return
         }
-        guard workspace.saveNoteBody(ref, text: text) else { return }
-        savedText = text
+        do {
+            try workspace.saveNoteBody(ref, text: text)
+            savedText = text
+            setSaveError(nil)
+        } catch {
+            // 没存上（盘满、没权限）：正文留在编辑器里，窗格顶上说原因、给「重试」；之后再打字也会接着试
+            setSaveError(error)
+        }
+    }
+
+    private func setSaveError(_ error: Error?) {
+        saveError = error
+        if let error { failureBar.show(error) }
+        guard failureBar.isHidden != (error == nil) else { return }
+        failureBar.isHidden = error == nil
+        needsLayout = true
+    }
+
+    /// 存盘失败过、而且编辑器里的正文还没落盘（关窗前要问一句）。
+    var hasUnsavedFailure: Bool { saveError != nil && !discardedUnsaved && box.text != savedText }
+
+    /// 某扇窗口（nil = 所有窗口）里存盘失败、还有没落盘正文的编辑区。
+    static func unsavedAfterFailure(in window: NSWindow?) -> [MarkdownDocView] {
+        all.allObjects.filter { $0.hasUnsavedFailure && (window == nil || $0.window === window) }
+    }
+
+    /// 关窗前（`windowShouldClose`）：有没存上的笔记就以 sheet 问一句——重试 / 取消 / 不存储并关闭。
+    /// 返回 true = 没什么要问的，直接关；false = 已经在问了，用户选了关（或重试都存上了）再调 `close`。
+    static func askBeforeClosing(_ window: NSWindow, close: @escaping () -> Void) -> Bool {
+        for e in all.allObjects where e.window === window { e.save() }   // 还在 800ms 等待里的那几个字当场存一次
+        let pending = unsavedAfterFailure(in: window)
+        guard !pending.isEmpty else { return true }
+        unsavedAlert(pending, destructive: L("Close Without Saving")).beginSheetModal(for: window) { resp in
+            if settle(pending, resp) { close() }
+        }
+        return false
+    }
+
+    /// 退出前（`applicationShouldTerminate`）：同上，当场问（退出时没有哪扇窗口是主角）。返回 true = 可以退。
+    static func confirmQuit() -> Bool {
+        for e in all.allObjects where e.window != nil { e.save() }
+        let pending = unsavedAfterFailure(in: nil)
+        guard !pending.isEmpty else { return true }
+        return settle(pending, unsavedAlert(pending, destructive: L("Quit Anyway")).runModal())
+    }
+
+    private static func unsavedAlert(_ pending: [MarkdownDocView], destructive: String) -> NSAlert {
+        let a = NSAlert()
+        a.messageText = L("Some notes haven’t been saved")
+        let lines = pending.map { String(format: L("“%@”: %@"), $0.ref.title, $0.saveError?.localizedDescription ?? "") }
+        a.informativeText = lines.joined(separator: "\n") + "\n\n" + L("If you close now, the changes that weren’t saved are lost.")
+        a.addButton(withTitle: L("Try Again"))
+        a.addButton(withTitle: L("Cancel"))
+        a.addButton(withTitle: destructive).hasDestructiveAction = true
+        return a
+    }
+
+    /// 用户的选择：重试（都存上了才算可以关）/ 取消 / 不要了。返回 true = 可以关。
+    private static func settle(_ pending: [MarkdownDocView], _ resp: NSApplication.ModalResponse) -> Bool {
+        switch resp {
+        case .alertFirstButtonReturn:
+            for e in pending { e.save() }
+            return pending.allSatisfy { !$0.hasUnsavedFailure }
+        case .alertThirdButtonReturn:
+            for e in pending { e.discardedUnsaved = true }
+            return true
+        default:
+            return false
+        }
     }
 
     private func openNote(_ id: String) {
@@ -515,15 +591,22 @@ final class MarkdownDocView: NSView {
     override func layout() {
         super.layout()
         scroll.frame = bounds
-        guard topInset != appliedTopInset else { return }
+        // 没存上的提示条挂在工具栏下沿，正文再往下让出它的高度
+        let barHeight = failureBar.isHidden ? 0 : failureBar.height(forWidth: bounds.width)
+        failureBar.frame = NSRect(x: 0, y: topInset, width: bounds.width, height: barHeight)
+        let top = topInset + barHeight
+        guard top != appliedTopInset else { return }
         // 内边距从 a 换成 b：clip 原点同时挪 a − b，工具栏下沿那一行还是原来那一行（在最顶上的仍停在最顶上）
         let clip = scroll.contentView
-        let y = clip.bounds.origin.y - (topInset - appliedTopInset)
-        scroll.contentInsets = NSEdgeInsets(top: topInset, left: 0, bottom: 0, right: 0)
-        appliedTopInset = topInset
-        clip.scroll(to: NSPoint(x: 0, y: max(-topInset, y)))
+        let y = clip.bounds.origin.y - (top - appliedTopInset)
+        scroll.contentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0)
+        appliedTopInset = top
+        clip.scroll(to: NSPoint(x: 0, y: max(-top, y)))
         scroll.reflectScrolledClipView(clip)
     }
+
+    /// 测试看：提示条显不显示、写的是什么。
+    var failureMessage: String? { failureBar.isHidden ? nil : failureBar.message }
 
     override var isFlipped: Bool { true }
 }

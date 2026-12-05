@@ -8,32 +8,23 @@ import UniStore
 /// 删书 / 删画板归档失败、恢复失败时界面一声不吭。现在会失败的操作一律 `throws`，原因是给用户看的话；
 /// 发起操作的窗口用 `Alerts.report` 以 sheet 显示。这里在测试宿主的临时家目录里建工作区，用只读目录 / 坏快照造失败。
 final class WorkspaceFailureTests: XCTestCase {
-    private var cleanups: [() -> Void] = []
+    private var temp: TestWorkspaces!
+
+    override func setUp() {
+        super.setUp()
+        temp = MainActor.assumeIsolated { TestWorkspaces() }
+    }
 
     override func tearDown() {
-        for c in cleanups.reversed() { c() }
-        cleanups = []
+        MainActor.assumeIsolated { temp.cleanUp() }
         super.tearDown()
     }
 
-    /// 临时家目录里的一个新工作区。
-    @MainActor private func makeWorkspace() throws -> WorkspaceManager {
-        let folder = URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("ws-failure-\(UInt64.random(in: 0..<1_000_000_000)).\(WorkspaceManager.packageExtension)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let ws = try WorkspaceManager(folder: folder)
-        cleanups.append {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: Trash.folder(in: folder).path)
-            try? FileManager.default.removeItem(at: folder)
-        }
-        return ws
-    }
+    @MainActor private func makeWorkspace() throws -> WorkspaceManager { try temp.make() }
 
     /// 回收站目录建好后设成只读：归档写不进去。
     @MainActor private func lockTrash(_ ws: WorkspaceManager) throws {
-        let dir = Trash.folder(in: try XCTUnwrap(ws.folder))
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        try temp.lock(Trash.folder(in: try XCTUnwrap(ws.folder)))
     }
 
     @MainActor func testTrashDocumentThatCannotBeArchivedThrowsAndKeepsTheBook() throws {
@@ -83,12 +74,8 @@ final class WorkspaceFailureTests: XCTestCase {
         Alerts.report(WorkspaceError.archiveFailed(title: "王道"), in: win)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         let sheet = try XCTUnwrap(win.attachedSheet, "原因以 sheet 挂在发起操作的窗口上（不挡住别的窗口）")
-        let texts = sheet.contentView.map(allTexts) ?? []
+        let texts = sheet.contentView.map(ViewTree.texts) ?? []
         XCTAssertTrue(texts.contains { $0.contains("王道") }, "sheet 上写着原因（\(texts)）")
         win.endSheet(sheet)
-    }
-
-    private func allTexts(_ v: NSView) -> [String] {
-        ((v as? NSTextField).map { [$0.stringValue] } ?? []) + v.subviews.flatMap(allTexts)
     }
 }
