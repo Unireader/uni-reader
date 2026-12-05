@@ -286,7 +286,7 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
 /// 先干跑（**只算不写**）给用户看清「按下去会发生什么」，确认之后才应用。
 /// **干跑与应用用的是同一份 Plan**，不重算——重算就意味着「用户看到的」和「实际做的」可能不是同一件事。
 @MainActor
-final class MirrorSyncController: StackPanelController, NSOutlineViewDataSource, NSOutlineViewDelegate {
+final class MirrorSyncController: StackPanelController {
     enum Side {
         case fromMirror                  // 我是副本，去找源盘
         case fromSource(mirror: URL)     // 我是源盘，副本在本机这个路径
@@ -301,7 +301,8 @@ final class MirrorSyncController: StackPanelController, NSOutlineViewDataSource,
     private var searching = true
     private var sourceURL: URL?
     private var plan: MirrorDiff.Plan?
-    private var lines: [MirrorReport.Line] = []
+    /// 报告的大纲数据源（`MirrorReportOutline`）。
+    private let report = MirrorReportOutline(textWidth: 0)
     private var headlineText = ""
     private var errorText: String?
     private var applying = false
@@ -372,8 +373,9 @@ final class MirrorSyncController: StackPanelController, NSOutlineViewDataSource,
         outline.addTableColumn(col)
         outline.outlineTableColumn = col
         outline.headerView = nil
-        outline.dataSource = self
-        outline.delegate = self
+        report.textWidth = inner - 40
+        outline.dataSource = report
+        outline.delegate = report
         outline.rowSizeStyle = .default
         outline.usesAutomaticRowHeights = true
         let scroll = NSScrollView()
@@ -479,7 +481,7 @@ final class MirrorSyncController: StackPanelController, NSOutlineViewDataSource,
             let dry = try await workspace.mirrorDryRun(with: other)
             guard !Task.isCancelled else { return }
             plan = dry.plan
-            lines = MirrorReport.summary(dry.plan, titles: dry.titles, hashTitles: dry.hashTitles)
+            report.show(MirrorReport.summary(dry.plan, titles: dry.titles, hashTitles: dry.hashTitles).map { ($0.text, $0.detail) })
             headlineText = MirrorReport.headline(dry.plan)
             searching = false
             outline.reloadData()
@@ -540,42 +542,4 @@ final class MirrorSyncController: StackPanelController, NSOutlineViewDataSource,
     }
 
     @objc private func close() { dismiss(self) }
-
-    // 报告：每条一行，有细节的可展开
-
-    private final class LineItem {
-        let text: String
-        let detail: [String]
-        init(_ t: String, _ d: [String]) { text = t; detail = d }
-    }
-    private var items: [LineItem] = []
-
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        if item == nil {
-            items = lines.map { LineItem($0.text, $0.detail) }
-            return items.count
-        }
-        return (item as? LineItem)?.detail.count ?? 0
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        if let li = item as? LineItem { return li.detail[index] as NSString }
-        return items[index]
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        (item as? LineItem).map { !$0.detail.isEmpty } ?? false
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
-        let t: NSTextField
-        if let li = item as? LineItem {
-            t = NSTextField(wrappingLabelWithString: li.text)
-        } else {
-            t = NSTextField(wrappingLabelWithString: (item as? String) ?? "")
-            t.font = .preferredFont(forTextStyle: .callout)
-        }
-        t.preferredMaxLayoutWidth = inner - 40
-        return t
-    }
 }
