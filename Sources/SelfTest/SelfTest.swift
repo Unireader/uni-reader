@@ -658,6 +658,26 @@ final class SelfTest {
         } else {
             check(false, "这一页的图层组不在")
         }
+        // 改窗口宽度（页框跟着变）：整页层按新尺寸重画、不走系统现画；接着写一笔照样只补画
+        guard let win = x.c.window else { throw Failure("窗口不在") }
+        let frame0 = win.frame
+        _ = Probe.take()
+        win.setFrame(NSRect(x: frame0.minX, y: frame0.minY, width: frame0.width - 180, height: frame0.height), display: true)
+        try x.rv().refitNow()
+        await sleep(0.8)
+        var r = Probe.take()
+        if let g = try x.rv().groups[page] {
+            check((r["ink.layer.draw"] ?? 0) == 0 && !g.ink.needsResize && g.ink.selfTestMatchesFullRender(),
+                  "窗口改窄后：整页层按新尺寸重画成位图（走系统现画 \(r["ink.layer.draw"] ?? 0) 次，应为 0），与整页重画逐字节相同")
+        }
+        _ = await drawStrokes(x, count: 1, row0: 12)
+        await sleep(0.3)
+        r = Probe.take()
+        check((r["ink.layer.append"] ?? 0) >= 1 && Self.fullRenders(r) == 0,
+              "改宽度之后再写一笔：只补画（补画 \(r["ink.layer.append"] ?? 0) 次，整页重画 \(Self.fullRenders(r)) 次）")
+        win.setFrame(frame0, display: true)
+        try x.rv().refitNow()
+        await sleep(0.5)
         let ids = Set(filler.map(\.id))
         s.strokes.removeAll { ids.contains($0.id) }
         _ = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }

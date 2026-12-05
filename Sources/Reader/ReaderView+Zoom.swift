@@ -40,16 +40,15 @@ extension ReaderView {
     /// - 也不按它实化 / 摆浮层——2026-12-05 自测 `wheelZoom`：⌘+滚轮每一下都按改了倍率、还没钉回的位置
     ///   把屏幕上的页拆掉再建回来（放大 12 下拆建 35 页、主线程重画 13 次笔迹）。
     ///
-    /// 所以途中的通知只记一笔（`clipBoundsChanged`），钉回之后、同一次提交里按最终几何补一次（`geometryChanged`）。
-    /// 不在这里上报位置、不排停手补渲：调用方各自设 `suppressEmitUntil` / 调 `scheduleSettle`。
+    /// 所以途中的通知一概不理（`clipBoundsChanged`），钉回之后、同一次提交里按最终几何摆一次（`geometryChanged`，
+    /// 含页框变了的笔迹按新尺寸重画）。不在这里上报位置、不排停手补渲：调用方各自设 `suppressEmitUntil` / 调 `scheduleSettle`。
     func relayout(_ body: () -> Void) {
         relayouting = true
-        boundsChangedInRelayout = false
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         body()
         relayouting = false
-        if boundsChangedInRelayout { geometryChanged() }
+        geometryChanged()
         CATransaction.commit()
     }
 

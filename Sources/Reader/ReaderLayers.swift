@@ -46,6 +46,11 @@ final class PageInkLayer: QuietLayer {
     var fast = false
     /// 这层的内容该是哪个清晰度：已经画好的，或后台正在画的（`contentsScale` 要等图落位才换）。
     private(set) var targetScale: CGFloat = 1
+    /// 整页层：这层的内容是按多大的图层画的（已经画好的，或后台正在画的）。页框变了（重排 / 画板页边）它就对不上，
+    /// 由阅读区按新尺寸重画（`needsResize` → `ReaderView.refreshResizedInk`）。`.zero` = 没有内容。
+    private(set) var targetSize: CGSize = .zero
+    /// 整页层的图层尺寸变了、内容还是按旧尺寸画的（拉伸着），要按新尺寸重画。
+    var needsResize: Bool { paintBox == nil && !strokes.isEmpty && targetSize != bounds.size }
     private var pending: Operation?
 
     /// 笔迹后台出图的队列（两路并行：一页最多约 64MB，别让好几页同时攥着）。
@@ -93,6 +98,7 @@ final class PageInkLayer: QuietLayer {
         pending?.cancel()
         pending = nil
         targetScale = scale
+        targetSize = bounds.size
         let img = Probe.time("ink.layer.render") {   // 自测：整页层在主线程上整页画一次（次数 / 微秒）
             Self.renderImage(strokes, size: bounds.size, margin: margin, scale: scale, fast: fast)
         }
@@ -108,7 +114,7 @@ final class PageInkLayer: QuietLayer {
         let old = strokes
         strokes = old + added
         let w = Int((bounds.width * scale).rounded(.up)), h = Int((bounds.height * scale).rounded(.up))
-        guard paintBox == nil, pending == nil, abs(targetScale - scale) <= 0.01, abs(contentsScale - scale) <= 0.01,
+        guard paintBox == nil, pending == nil, !needsResize, abs(targetScale - scale) <= 0.01, abs(contentsScale - scale) <= 0.01,
               let raw = contents, CFGetTypeID(raw as CFTypeRef) == CGImage.typeID else {
             redraw(scale: scale)
             return
@@ -130,6 +136,7 @@ final class PageInkLayer: QuietLayer {
         }
         guard let img else { redraw(scale: scale); return }   // 做不出位图就整页重画，别把屏幕上的换成空的
         contents = img
+        targetSize = bounds.size
     }
 
     /// 没有笔迹了：后台在画的作废，不留位图（别走 `setNeedsDisplay`，那会分配一整页的空白位图）。
@@ -137,6 +144,7 @@ final class PageInkLayer: QuietLayer {
         pending?.cancel()
         pending = nil
         targetScale = scale
+        targetSize = .zero
         if abs(contentsScale - scale) > 0.01 { contentsScale = scale }
         contents = nil
     }
@@ -147,6 +155,7 @@ final class PageInkLayer: QuietLayer {
     func redrawInBackground(scale: CGFloat) {
         pending?.cancel()
         targetScale = scale
+        targetSize = bounds.size
         let strokes = self.strokes, size = bounds.size, margin = self.margin, fast = self.fast
         let op = BlockOperation()
         op.addExecutionBlock { [weak self, weak op] in
@@ -272,11 +281,11 @@ final class PageLayerGroup: QuietLayer {
             selection.path = nil   // 路径按页尺寸算的，等下一次 `refreshMarks` 重算
         }
         if ink.frame != wide || ink.margin != margin {
+            // 只改尺寸：内容先拉伸着，按新尺寸重画由阅读区决定（`ink.needsResize` → `ReaderView.refreshResizedInk`：
+            // 马上要露面的当场画、其余后台画）。别在这里 `setNeedsDisplay`——那会让整页层走回系统现画（`draw(in:)`），
+            // 收笔补画也就拿不到屏幕上那张位图（2026-12-05 清理摸底发现）。
             ink.frame = wide
             ink.margin = margin
-            // 复用池刚取出来的组笔迹是空的：别在这里要求当场画，内容交给随后的 `configureInkLayer`
-            // （缩放中它走后台出图；这里一标记，下次提交照样当场画一遍）
-            if !ink.strokes.isEmpty { ink.setNeedsDisplay() }
         }
         wideRect = wide
         live.margin = margin

@@ -121,8 +121,6 @@ final class ReaderView: NSView {
     /// 🔴 各处 `suppressEmitUntil` 是在**重排做完之后**才设的，挡不住这中间的自发上报，必须有这道门。
     /// 只许 `relayout(_:)` 和首次落位（`setupIfPossible`）开关它。
     var relayouting = false
-    /// `relayout(_:)` 途中来过 clip view 的 bounds 通知（钉回后按最终几何补一次）。
-    var boundsChangedInRelayout = false
 
     // MARK: 缩放
 
@@ -560,6 +558,7 @@ final class ReaderView: NSView {
             refreshMarks(pages: old.map { o in Set(range.filter { !o.contains($0) }) })
             if session.ocrEnabled { session.enqueueOCR(Array(range)) }
         }
+        refreshResizedInk()   // 页框变了的（重排 / 画板页边）整页笔迹按新尺寸重画
         // 顶端页 → 当前页（程序化滚动 / 缩放期间停更，平板与进度依赖它）
         if !follower.isSuppressing, CACurrentMediaTime() >= suppressEmitUntil {
             let page = layout.locate(docY: topDocY).page
@@ -581,9 +580,6 @@ final class ReaderView: NSView {
         let strokes = session.visibleStrokesByPage(in: range)
         let live = session.liveStroke
         let m = marginDoc
-        // 「马上要看到」的范围：视口上下各多半屏（页与页之间有空隙，视口边刚进空隙时下一页就实化了，其实还没露面）
-        let soon = clipView.bounds.insetBy(dx: 0, dy: -clipView.bounds.height / 2)
-        let zooming = isZooming
         for i in range where groups[i] == nil {
             Probe.hit("realize.add")   // 新建（或从池里取）一页的图层组
             let g = pool.popLast() ?? PageLayerGroup()
@@ -592,10 +588,7 @@ final class ReaderView: NSView {
             g.place(frame: pageFrame(i), margin: m)
             g.image.contents = images[i]
             if let t = tiles[i] { g.setTile(t.normRect, image: t.image) }
-            // 缩放中、或离视口还远的页（前台窗口的实化范围比视口多出一屏）：笔迹在后台画好再换上，滚到它之前有半屏的时间画完。
-            // 当场画一整页（几百万像素）在主线程上每页要几十毫秒——2026-12-05 自测 `scrollInk`：
-            // 连续滚过写满字的页，主线程最长一拍 91ms。马上要露面的页照旧当场画，别让页出来了笔迹晚到。
-            configureInkLayer(g.ink, strokes: strokes[i] ?? [], background: zooming || !pageFrame(i).intersects(soon))
+            configureInkLayer(g.ink, strokes: strokes[i] ?? [], background: inkRendersInBackground(page: i))
             configureInkLayer(g.live, strokes: live.flatMap { $0.page == i ? [$0] : nil } ?? [])
             g.layoutLive(scale: g.live.contentsScale)
             docView.layer?.addSublayer(g)
@@ -619,14 +612,32 @@ final class ReaderView: NSView {
         return max(1, min(want, cap))
     }
 
+    /// 这一页的整页笔迹该不该放后台画好再换上：缩放中，或离视口还远（视口上下各多半屏之外——前台窗口的实化范围比视口多一屏，
+    /// 滚到它之前有半屏的时间画完）。当场画一整页（几百万像素）在主线程上每页要几十毫秒（2026-12-05 自测 `scrollInk`：
+    /// 连续滚过写满字的页，主线程最长一拍 91ms）。马上要露面的页当场画，别让页出来了笔迹晚到。
+    /// 只看「马上要看到」而不是「在视口里」：页与页之间有空隙，视口边刚进空隙时下一页就实化了，其实还没露面（放后台会晚到）。
+    func inkRendersInBackground(page i: Int) -> Bool {
+        if isZooming { return true }
+        let soon = clipView.bounds.insetBy(dx: 0, dy: -clipView.bounds.height / 2)
+        return !pageFrame(i).intersects(soon)
+    }
+
+    /// 页框变了（重排 / 换基准 / 画板页边）、整页笔迹层还是按旧尺寸画的：按新尺寸重画，规矩同 `realize`（`inkRendersInBackground`）。
+    /// 每次算完实化范围都过一遍（`updateRealized` 末尾），没变的页只比一下尺寸。
+    func refreshResizedInk() {
+        for (i, g) in groups where g.ink.needsResize {
+            configureInkLayer(g.ink, strokes: g.ink.strokes, background: inkRendersInBackground(page: i))
+        }
+    }
+
     /// - background: 在后台画好再换上（缩放中新露出来的页、视口外提前实化的页：当场画会掉帧）。落笔 / 擦除这些要立刻看到的走默认的当场画。
     /// 已经画着的笔迹后面只多了几笔（收笔、平板上行一笔）、清晰度没变 → 只补画这几笔（`PageInkLayer.append`）。
     func configureInkLayer(_ l: PageInkLayer, strokes: [InkStroke], background: Bool = false) {
         let scale = inkContentsScale(for: l.bounds.size)
         let sameScale = abs(l.targetScale - scale) <= 0.01
-        guard l.strokes != strokes || !sameScale else { return }
+        guard l.strokes != strokes || !sameScale || l.needsResize else { return }
         let old = l.strokes
-        if !background, sameScale, l.paintBox == nil, !old.isEmpty, strokes.count > old.count, strokes.starts(with: old) {
+        if !background, sameScale, !l.needsResize, l.paintBox == nil, !old.isEmpty, strokes.count > old.count, strokes.starts(with: old) {
             l.append(Array(strokes[old.count...]), scale: scale)
             return
         }

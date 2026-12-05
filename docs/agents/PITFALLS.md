@@ -291,7 +291,8 @@
   挡不住这中间的自发上报，所以有 `ReaderView.relayouting` 这道门。
   2026-12-05 补：那些中途的通知**也不能拿去实化 / 摆浮层**——自测 `wheelZoom` 量到 ⌘+滚轮每一下都按半成品位置
   把屏幕上的页拆掉再建回来（放大 12 下拆建 35 页、主线程重画 13 次笔迹）。现在统一走 `ReaderView.relayout { }`：
-  途中的通知只记一笔，钉回之后、同一次提交里按最终几何补一次（`geometryChanged`）。**新增任何「重排 + 钉回」都用它**，别自己开关 `relayouting`。
+  途中的通知不理，钉回之后、同一次提交里按最终几何摆一次（`geometryChanged`，含页框变了的笔迹按新尺寸重画）。**新增任何「重排 + 钉回」都用它**
+  （画板页边变宽 / 变窄也是，`applyCanvasMargin`），别自己开关 `relayouting`。
   查阅读进度的问题别再猜，`touch ~/Library/Logs/UniReader-progress.log` 开 `ProgressLog`（`[PROG]`，
   覆盖全部会改 `document.read_*` 的路径，含离线镜像合并那条）。
 - 缩放中逐帧走的路径（`updateRealized` / 浮层摆放）只许挪位置，别重设内容（2026-10-07 采样）：图钉的 `draw(_:)`

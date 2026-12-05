@@ -15,23 +15,24 @@ extension ReaderView {
         let widthChanged = abs(newMarginDoc - oldMarginDoc) > 0.25
         guard recenter || widthChanged || abs(clamped - canvasMarginState) > 0.0001 else { return }
         let b = clipView.bounds
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
         canvasMarginState = clamped
         if recenter || widthChanged {
-            layoutDocument()
-            let x: CGFloat
-            if recenter {
-                // 页面中线对齐视口中线（可见区扣掉右侧 AI 面板）
-                let ci = scrollView.contentInsets
-                let visW = (clipView.frame.width - ci.left - ci.right) / max(0.0001, zoom)
-                x = newMarginDoc + fitBasis / 2 - visW / 2 - ci.left / max(0.0001, zoom)
-            } else {
-                x = b.minX + (newMarginDoc - oldMarginDoc)   // 零位移：页在文档里右移多少，视口跟着右移多少
+            // 「重排 + 钉回」：文档变宽 / 变窄、视口跟着横移，途中的位置不作数（`relayout`）
+            relayout {
+                layoutDocument()
+                let x: CGFloat
+                if recenter {
+                    // 页面中线对齐视口中线（可见区扣掉右侧 AI 面板）
+                    let ci = scrollView.contentInsets
+                    let visW = (clipView.frame.width - ci.left - ci.right) / max(0.0001, zoom)
+                    x = newMarginDoc + fitBasis / 2 - visW / 2 - ci.left / max(0.0001, zoom)
+                } else {
+                    x = b.minX + (newMarginDoc - oldMarginDoc)   // 零位移：页在文档里右移多少，视口跟着右移多少
+                }
+                scrollClip(to: NSPoint(x: x, y: b.minY))
             }
-            scrollClip(to: NSPoint(x: x, y: b.minY))
+            scheduleSettle()
         }
-        CATransaction.commit()
         // 镜像平板：Mac 是页边宽度的唯一真源（PROTOCOL.md `canvas`），只在本窗口恰是 padSession 时广播
         session.canvasMarginLive = newEffective
         if session.id == app.padSession?.id { app.broadcastCanvas() }

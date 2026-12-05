@@ -8,10 +8,9 @@ extension ReaderView {
 
     // MARK: 本机滚动
 
-    /// clip view 的 bounds 变了（滚动 / 缩放 / 程序化定位）。「重排 + 钉回」途中的只记一笔（`relayout(_:)`）。
+    /// clip view 的 bounds 变了（滚动 / 缩放 / 程序化定位）。「重排 + 钉回」途中的不理，由 `relayout(_:)` 收尾时摆一次。
     @objc func clipBoundsChanged(_ note: Notification) {
-        guard didSetup, !tornDown else { return }
-        if relayouting { boundsChangedInRelayout = true; return }
+        guard didSetup, !tornDown, !relayouting else { return }
         geometryChanged()
         maybeEmit()
         scheduleSettle()
