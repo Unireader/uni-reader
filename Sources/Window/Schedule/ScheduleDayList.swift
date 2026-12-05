@@ -8,11 +8,8 @@ import UniStore
 /// 键盘：空格打勾、Delete 删除。
 @MainActor
 final class ScheduleDayList: NSView, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
-    enum Row {
-        case header(String)
-        case item(LibScheduleItem, showDay: Bool)
-        case empty(String)
-    }
+    /// 行由 `ScheduleRows.build` 建好（UniCore，有测试）：每行带着小字写不写日子，行高和格子都只看它。
+    typealias Row = ScheduleRow
 
     var onSelect: (LibScheduleItem?) -> Void = { _ in }
     var onToggle: (_ id: String, _ done: Bool) -> Void = { _, _ in }
@@ -98,7 +95,7 @@ final class ScheduleDayList: NSView, NSTableViewDataSource, NSTableViewDelegate,
         case .header: return 26
         case .empty: return 34
         case .item(let m, let showDay):
-            return ScheduleFormat.subtitle(m, planTitle: planTitles[m.planId], showDay: showDay, today: today).isEmpty ? 30 : 42
+            return subtitle(m, showDay: showDay).isEmpty ? 30 : 42
         }
     }
 
@@ -130,11 +127,15 @@ final class ScheduleDayList: NSView, NSTableViewDataSource, NSTableViewDelegate,
             return v
         case .item(let m, let showDay):
             let cell = (tableView.makeView(withIdentifier: ScheduleItemCell.id, owner: nil) as? ScheduleItemCell) ?? ScheduleItemCell()
-            let overdue = !m.isDone && !m.day.isEmpty && m.day < today
-            cell.set(m, subtitle: ScheduleFormat.subtitle(m, planTitle: planTitles[m.planId], showDay: showDay || overdue, today: today))
+            cell.set(m, subtitle: subtitle(m, showDay: showDay))
             cell.onToggle = { [weak self] done in self?.onToggle(m.id, done) }
             return cell
         }
+    }
+
+    /// 一行的小字：行高与格子共用这一处（原来两边各算一次、口径不同，P0-12）。
+    private func subtitle(_ m: LibScheduleItem, showDay: Bool) -> String {
+        ScheduleFormat.subtitle(m, planTitle: planTitles[m.planId], showDay: showDay, today: today)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {

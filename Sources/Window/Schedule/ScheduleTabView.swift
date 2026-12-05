@@ -232,26 +232,10 @@ final class ScheduleTabView: NSView, NSTextFieldDelegate {
     }
 
     private func listRows() -> [ScheduleDayList.Row] {
-        var rows: [ScheduleDayList.Row] = []
-        let dayItems = gridItems[selectedDay] ?? workspace.scheduleItems(from: selectedDay, to: selectedDay)
-        if dayItems.isEmpty {
-            rows.append(.empty(L("Nothing planned for this day.")))
-        } else {
-            rows += dayItems.map { .item($0, showDay: false) }
-        }
-        if selectedDay == today {
-            let overdue = workspace.overdueScheduleItems(before: today)
-            if !overdue.isEmpty {
-                rows.append(.header(String(format: L("Overdue (%d)"), overdue.count)))
-                rows += overdue.map { .item($0, showDay: true) }
-            }
-        }
-        let undated = workspace.undatedScheduleItems
-        if !undated.isEmpty {
-            rows.append(.header(String(format: L("No Date (%d)"), undated.count)))
-            rows += undated.map { .item($0, showDay: false) }
-        }
-        return rows
+        ScheduleRows.build(day: selectedDay, today: today,
+                           dayItems: gridItems[selectedDay] ?? workspace.scheduleItems(from: selectedDay, to: selectedDay),
+                           overdue: selectedDay == today ? workspace.overdueScheduleItems(before: today) : [],
+                           undated: workspace.undatedScheduleItems)
     }
 
     private func showEditor() {
