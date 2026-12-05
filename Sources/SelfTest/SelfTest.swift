@@ -86,6 +86,7 @@ final class SelfTest {
             Case(key: "marks", title: "标记层与拖选（滚动停下 / 拖选不重画标记层位图）", body: caseMarks),
             Case(key: "frame", title: "拖动窗口（停手才存位置）", body: caseWindowFrame),
             Case(key: "thumbs", title: "缩略图（用现成页高；只改高度不重报行高）", body: caseThumbs),
+            Case(key: "inkFullPage", title: "在写满字的页上接着写（收笔时整页重画花多少，只量不判）", body: caseInkFullPage),
             Case(key: "scrollInk", title: "连续滚过写满字的页（主线程画笔迹花多少）", body: caseScrollInk),
             Case(key: "wheelZoom", title: "⌘+滚轮缩放（缩放中不拆页、不在主线程画笔迹、不排队出图）", body: caseWheelZoom),
             Case(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", body: caseExercise),
@@ -610,6 +611,39 @@ final class SelfTest {
         insp.show(tab: .info)
         x.c.setInspector(open: false)
         await sleep(0.7)
+    }
+
+    private func caseInkFullPage(_ x: Ctx) async throws {
+        let s = x.s
+        guard await goto(x, page: 60) else { throw Failure("跳不到第 61 页") }
+        let page = s.currentPageIndex
+        // 这一页先写满 150 笔（同 scrollInk 的笔迹），再按平板节奏写 8 笔
+        let filler = (0..<150).map { k -> InkStroke in
+            let y0 = 0.06 + Double(k / 5) * 0.03, x0 = 0.08 + Double(k % 5) * 0.17
+            let pts = (0..<60).map { i -> InkPoint in
+                let t = Double(i) / 59
+                return InkPoint(x0 + 0.15 * t, y0 + 0.008 * sin(t * 25), 0.4 + 0.3 * t)
+            }
+            return InkStroke(page: page, color: .defaultInk, width: 2.5, type: .ballpoint, points: pts,
+                             layerId: s.activeLayerID ?? InkLayer.defaultID)
+        }
+        s.strokes.append(contentsOf: filler)
+        _ = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }
+        await sleep(1.0)
+        _ = Probe.take()
+        let meter = MainBusyMeter()
+        meter.start()
+        let points = await drawStrokes(x, count: 8)
+        meter.stop()
+        let c = Probe.take()
+        let n = c["ink.layer.draw"] ?? 0, us = c["ink.layer.us"] ?? 0
+        metric("页上已有 150 笔，再写 8 笔（\(points) 个笔点）：整页层当场重画 \(n) 次，共 \(us / 1000)ms（每次 \(us / max(1, n) / 1000)ms、"
+               + "\((c["ink.layer.px"] ?? 0) / max(1, n) / 1000)K 像素）")
+        metric("主线程共忙 \(Int(meter.busy * 1000))ms、最长一拍 \(Int(meter.longest * 1000))ms；落库对账 \((c["persistInk.us"] ?? 0) / 1000)ms、"
+               + "整页层刷新 \((c["ink.refresh.us"] ?? 0) / 1000)ms")
+        let ids = Set(filler.map(\.id))
+        s.strokes.removeAll { ids.contains($0.id) }
+        _ = await wait(10) { SnapshotDiff(current: s.strokes, persisted: s.persistedStrokes).isEmpty }
     }
 
     struct ScrollRun {
