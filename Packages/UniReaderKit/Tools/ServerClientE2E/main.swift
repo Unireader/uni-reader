@@ -25,7 +25,7 @@ let root = URL(fileURLWithPath: env["WORK_DIR"] ?? NSTemporaryDirectory()).appen
 try fm.createDirectory(at: root, withIntermediateDirectories: true)
 
 func t(_ m: Int) -> String { String(format: "2026-10-29T11:%02d:00.000Z", m) }
-func sha(_ d: Data) -> String { ImageAssets.sha256(d) }
+func sha(_ d: Data) -> String { ContentHash.sha256Hex(d) }
 func randomData(_ n: Int) -> Data { Data((0..<n).map { _ in UInt8.random(in: 0...255) }) }
 func noteCount(_ folder: URL, id: String) throws -> Int {
     let s = try LibraryStore(workspaceFolder: folder); defer { s.close() }
@@ -164,7 +164,7 @@ webStoreA.close()
 try await ServerSyncIO.closedRound(folder: a, client: client, wid: wid)
 try await ServerSyncIO.closedRound(folder: b, client: client, wid: wid)
 check(webEntries.allSatisfy { WebAssets.exists(in: b, sha256: $0.h) }, "网页：B 同步后课件的文件都下来了")
-check(webEntries.allSatisfy { (try? WebAssets.sha256Hex(fileAt: WebAssets.url(in: b, sha256: $0.h))) == $0.h }, "网页：下来的文件哈希对得上")
+check(webEntries.allSatisfy { (try? ContentHash.sha256Hex(fileAt: WebAssets.url(in: b, sha256: $0.h))) == $0.h }, "网页：下来的文件哈希对得上")
 do {
     let sb = try LibraryStore(workspaceFolder: b)
     check((try sb.webKVValue(webId: webId, key: "progress")) == "{\"ch\":1}", "网页：页面存的数据跟过来了")

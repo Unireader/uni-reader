@@ -129,7 +129,7 @@ enum Seed {
     @discardableResult
     static func addPDF(_ d: Fixture.Device, doc: String, bytes: String) throws -> String {
         let data = Data(bytes.utf8)
-        let hash = ServerCrypto.sha256Hex(data)
+        let hash = ContentHash.sha256Hex(data)
         let rel = "PDFs/\(UUID().uuidString).pdf"
         let url = d.folder.appendingPathComponent(rel)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

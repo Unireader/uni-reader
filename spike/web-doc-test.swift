@@ -78,7 +78,7 @@ check(Set(entries.map(\.p)) == ["index.html", "style.css", "img/same.css", "img/
 check(WebAssets.storedHashes(in: ws).count == 3, "同内容的两个文件只存一份")
 let png = entries.first { $0.p == "img/a.png" }!
 check(png.n == 3000 && WebAssets.exists(in: ws, sha256: png.h), "文件进了 Web/<sha>")
-check((try? WebAssets.sha256Hex(fileAt: WebAssets.url(in: ws, sha256: png.h))) == png.h, "文件名就是内容哈希")
+check((try? ContentHash.sha256Hex(fileAt: WebAssets.url(in: ws, sha256: png.h))) == png.h, "文件名就是内容哈希")
 check((try? WebAssets.read(WebAssets.url(in: ws, sha256: png.h), range: 10...19))?.count == 10, "按段读")
 do {
     let empty = tmp.appendingPathComponent("empty"); try fm.createDirectory(at: empty, withIntermediateDirectories: true)
@@ -93,7 +93,7 @@ do {
 } catch let e as WebAssets.ImportError { check(e == .noHTML, "没有 html 报 .noHTML") } catch { check(false, "错误类型不对") }
 
 let wroteSha = try! WebAssets.write(Data("<p>agent</p>".utf8), to: ws)
-check(WebAssets.exists(in: ws, sha256: wroteSha) && (try? WebAssets.sha256Hex(fileAt: WebAssets.url(in: ws, sha256: wroteSha))) == wroteSha,
+check(WebAssets.exists(in: ws, sha256: wroteSha) && (try? ContentHash.sha256Hex(fileAt: WebAssets.url(in: ws, sha256: wroteSha))) == wroteSha,
       "内存里的字节按内容哈希落盘（Agent 写文件那条路）")
 check((try? WebAssets.write(Data("<p>agent</p>".utf8), to: ws)) == wroteSha, "同样的字节再写一次：同一个哈希、不重复存")
 try? fm.removeItem(at: WebAssets.url(in: ws, sha256: wroteSha))

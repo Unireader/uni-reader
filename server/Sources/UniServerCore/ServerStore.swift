@@ -75,14 +75,14 @@ public final class ServerStore: @unchecked Sendable {
                             createdAt: ISO.string(now), lastSeenAt: nil, revoked: false)
         try db.run("INSERT INTO device(id,name,token_hash,created_at) VALUES(?,?,?,?)",
                    [.text(device.id), .text(device.name),
-                    .text(ServerCrypto.sha256Hex(Data(token.utf8))), .text(device.createdAt)])
+                    .text(ContentHash.sha256Hex(Data(token.utf8))), .text(device.createdAt)])
         return (device, token)
     }
 
     /// 认令牌。不认识 / 已吊销 = nil。顺带记「上次见到」（一分钟内不重复写）。
     public func authenticate(token: String, now: Date = .now) -> Device? {
         guard !token.isEmpty else { return nil }
-        let hash = ServerCrypto.sha256Hex(Data(token.utf8))
+        let hash = ContentHash.sha256Hex(Data(token.utf8))
         guard let row = (try? db.query("SELECT * FROM device WHERE token_hash=?", [.text(hash)]))?.first
         else { return nil }
         var d = Self.device(row)

@@ -494,7 +494,7 @@ Markdown 活动标签时返回编辑器的实时正文（包括尚未自动保�
 | `add_bookmark` | `document_id?, page, frac?, title` | 开着 → `session.bookmarks.append`；没开 → `workspace.saveBookmark` | `title` 必填（`Bookmark.validTitle`，用户 2026-09-02 拍板） |
 | `add_note` | `document_id?, page, text, quote?, rect?, type?` | 同上两条路（`textNotes` / `saveTextNote`） | 锚点：给了 `quote` 就在该页 `findString` 取行框；给 `rect` 直接用；都没有 → 页左上 `[0.05,0.05,0.9,0.02]` 一条横条。`source` 见 §9.2 |
 | `add_highlight` | `document_id?, page, quote, color?, style?` | 同上（`highlights` / `saveHighlight`） | `quote` 在该页找不到 → 失败，不猜；`style` = fill / underline / box（2026-09-16 加，缺省 fill） |
-| `import_pdf` | `path, workspace?, group?, open?: bool = false` | §5.4 拆出的导入函数（`FileHasher.sha256Cached` 后台算 hash → `workspace.ingest`）；`open=true` 再开标签 | **同一文件已在库里就是同一篇**（`findOrCreate` 按 hash 去重），不会重复插行；大文件算 hash 要几秒，工具等它算完再应答。同一批给 `open_document` 加 `path` 参数 = `import_pdf(open: true)` |
+| `import_pdf` | `path, workspace?, group?, open?: bool = false` | §5.4 拆出的导入函数（`FileHashCache` 后台算 hash → `workspace.ingest`）；`open=true` 再开标签 | **同一文件已在库里就是同一篇**（`findOrCreate` 按 hash 去重），不会重复插行；大文件算 hash 要几秒，工具等它算完再应答。同一批给 `open_document` 加 `path` 参数 = `import_pdf(open: true)` |
 | `create_workspace` | `path` | `WorkspaceManager.createWorkspace(at:)` + 开窗 | 路径必须以 `.unrd` 结尾 |
 | `run_ocr` | `document_id?, pages` | `session.enqueueOCR`（文档必须开着，OCR 走会话的队列） | 立即返回 `{queued: n}`；Agent 之后再 `read_pages` |
 

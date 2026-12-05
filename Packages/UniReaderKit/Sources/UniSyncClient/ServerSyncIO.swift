@@ -213,7 +213,7 @@ public enum ServerSyncIO {
                 try? FileManager.default.removeItem(at: tmp)
                 try await client.downloadWebFile(wid, sha: sha, to: tmp)
                 // 下完核一下哈希再改名（文件名就是哈希，错的不能顶着这个名字）
-                if (try? WebAssets.sha256Hex(fileAt: tmp)) == sha {
+                if (try? ContentHash.sha256Hex(fileAt: tmp)) == sha {
                     try? FileManager.default.moveItem(at: tmp, to: WebAssets.url(in: folder, sha256: sha))
                 } else {
                     try? FileManager.default.removeItem(at: tmp)

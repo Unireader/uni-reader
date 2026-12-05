@@ -84,7 +84,7 @@ extension HostedWorkspace {
             try? FileManager.default.removeItem(at: tmp)
             throw ServerError.badRequest("不接受这个路径：\(path)")
         }
-        let sha = try SyncNotes.sha256Hex(fileAt: tmp)
+        let sha = try ContentHash.sha256Hex(fileAt: tmp)
         lock.lock(); defer { lock.unlock() }
         do { try checkOpen() } catch { try? FileManager.default.removeItem(at: tmp); throw error }
         let fm = FileManager.default
@@ -154,7 +154,7 @@ extension HostedWorkspace {
                 seen.insert(item.rel)
                 guard let url = Self.resolveInside(folder, item.rel) else { continue }
                 if let row = known[item.rel], !row.deleted, row.size == item.size, row.mtime == item.mtime { continue }
-                let sha = try SyncNotes.sha256Hex(fileAt: url)
+                let sha = try ContentHash.sha256Hex(fileAt: url)
                 if let row = known[item.rel], !row.deleted, row.sha256 == sha {
                     // 内容没变，只是时间戳动了：更新时间戳，不涨修订号
                     try db.run("UPDATE srv_note SET size=?, mtime=? WHERE path=?",

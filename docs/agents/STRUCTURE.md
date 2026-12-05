@@ -119,4 +119,5 @@
   - 知识关联 `App/KnowledgeLinks`（只从正文链接认关系）；画板 `App/BoardModel` + `AppModel+Board` + `WorkspaceManager+Board`；草稿纸 `App/ScratchPadModel` + `AppModel+Scratch`；
     统计 `Store/StatsStore` + `MCP/MCPStats`（MCP `workspace_stats`，`MCP-PLAN.md §38`）。
   - `Sources/Support/` — `Keychain`（本机密钥唯一下落）、`L`（本地化 helper，UI 文案一律走它）、`VolumeScope`（路径是否在某个卷上，卷弹出时撤离工作区用）；
-    `Sources/Services/FileHasher`；`App/MemoryDiag`（进程真实内存汇总）。`Sources/Models/`、`Sources/Views/` 目前是空目录。
+    `App/MemoryDiag`（进程真实内存汇总）。`Sources/Models/`、`Sources/Views/` 目前是空目录。
+    内容哈希（SHA-256）只有一份：`UniStore` 的 `ContentHash`；PDF 指纹的本机缓存 `FileHashCache`（原 `Sources/Services/FileHasher`，2026-12-05 并入）。

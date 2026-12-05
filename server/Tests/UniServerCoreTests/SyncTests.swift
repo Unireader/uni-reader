@@ -388,7 +388,7 @@ final class SyncTests: XCTestCase {
         let mac = try f.makeDevice("mac")
         let ws = try f.upload(mac)
         let bytes = Data("png-bytes".utf8)
-        let sha = ServerCrypto.sha256Hex(bytes)
+        let sha = ContentHash.sha256Hex(bytes)
         try FileManager.default.createDirectory(at: ImageAssets.folder(in: mac.folder), withIntermediateDirectories: true)
         try bytes.write(to: ImageAssets.url(in: mac.folder, sha256: sha, ext: "png"))
         try mac.db { try $0.run("INSERT INTO image(sha256,ext,width,height,bytes,created_at) VALUES(?,'png',1,1,9,?)",

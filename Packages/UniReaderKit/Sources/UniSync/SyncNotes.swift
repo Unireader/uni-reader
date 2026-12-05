@@ -1,10 +1,5 @@
 import Foundation
 import UniStore
-#if canImport(CryptoKit)
-import CryptoKit
-#else
-import Crypto
-#endif
 
 /// `Notes/` 里文件的同步（Markdown 正文 + 附件）——App 与服务器共用的那一半
 /// （方案 `SERVER-MODE-PLAN.md §4.4 / §13.12`，线格式 `PROTOCOL.md §9.5`）。
@@ -121,14 +116,6 @@ public enum SyncNotes {
         roots.flatMap { name in
             scan(dir: folder.appendingPathComponent(name, isDirectory: true), relPrefix: name + "/")
         }
-    }
-
-    public static func sha256Hex(fileAt url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     // MARK: - 冲突副本

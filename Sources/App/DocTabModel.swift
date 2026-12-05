@@ -778,12 +778,12 @@ final class DocTabModel: ObservableObject, Identifiable {
         }
     }
 
-    /// 同路径内容校验：文件仍在但可能已被原地替换。后台重算 hash（FileHasher 缓存键含 mtime，
+    /// 同路径内容校验：文件仍在但可能已被原地替换。后台重算 hash（`FileHashCache` 的键含大小、inode、带小数的修改时间，
     /// 内容变必重算），与入库版本不符 → 弹窗请用户选「关联为新版本 / 仍打开」。
     private func verifyContentHash(documentId: String, openedPath: String, storedHash: String) {
         guard !storedHash.isEmpty else { return }
         Task.detached(priority: .utility) { [weak self] in
-            guard let actual = try? FileHasher.sha256Cached(of: URL(fileURLWithPath: openedPath)),
+            guard let actual = try? FileHashCache.shared.sha256(of: URL(fileURLWithPath: openedPath)),
                   !actual.isEmpty, actual != storedHash else { return }
             // 内层再捕一次 weak self：直接沿用外层那个 `weak var self` 会跨并发边界引用一个 var
             // （Swift 6 语言模式下是错误）。
@@ -843,7 +843,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         isHashing = true
         Task {
             let hash = await Task.detached(priority: .userInitiated) {
-                (try? FileHasher.sha256Cached(of: url)) ?? ""
+                (try? FileHashCache.shared.sha256(of: url)) ?? ""
             }.value
             let pageCount = PDFDocument(url: url)?.pageCount ?? 0
             workspace.relocate(documentId: doc.id, path: url.path, hash: hash, pageCount: pageCount)

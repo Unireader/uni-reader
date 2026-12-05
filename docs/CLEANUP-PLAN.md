@@ -74,8 +74,8 @@
 | 14 | P0-19 「变回本地工作区」留下客户端私有的 meta 键 | ✅ `e9eb3e0` |
 | 15 | P0-21 偷看工作区库：只读打开、当场关 | ✅ `9b48e53` |
 | 16 | P0-35 同一批里既删文档又更新被摘下的题（先写测试确认） | ✅ `1fd05fa` |
-| 17 | P0-22 「每天一份」备份在夏令时结束那周少一天 | ▶ |
-| 18 | P0-37 文件哈希缓存键只精确到秒（`FileHasher` 并入 `UniStore`） | ⬜ |
+| 17 | P0-22 「每天一份」备份在夏令时结束那周少一天 | ✅ `8d5a09d` |
+| 18 | P0-37 文件哈希缓存键只精确到秒（`FileHasher` 并入 `UniStore`） | ▶ |
 | 19 | P0-20 服务器回收站删文档时多归档一份题（正经修法是表之间的关系只写一份，T10 的这一小块提前做） | ⬜ |
 | 89 | P0-44 离线副本合并后，开着的文档不按库重读（服务器同步有 `applyRemote`，副本合并只刷新工作区列表）：合并删掉的批注还显示着、一改又写回库（P0-2 时发现，先写自测确认） | ⬜ |
 
@@ -379,7 +379,7 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 | P0-34 | 服务器同步在工作区开着时补下载图片，`imageInfoCache` 连「没有」也缓存、不清，图一直显示缺失 | `WorkspaceManager.swift:73`、`ServerSyncIO.swift:155-166` | 按库的写计数作键（同 `attemptStatsCache`）；需实跑确认 | AS D13 |
 | ~~P0-35~~ ✅ | 同一批里既删文档又更新被摘下的题时，题与作答被当孤儿跳过，之后不会再被拉到 | `Sources/Store/MirrorApply.swift:127-136,169-173` | 先写测试确认再改。**结果**：确认是真的，而且比报告说的重——离线副本合并完基线按副本重算，副本里那些作答下一轮被静默删掉。`MirrorApply.write` 把指着已删的书的题摘下来照写、作答照写；服务器存进去的跟推上来的不一样时回 `keptServer` 并带回去。`DetachedExerciseMergeTests` 2 条修前失败，服务器 `testExerciseOfADeletedBookIsDetachedNotSkipped`；安卓 `MirrorApply.kt` 同处要跟着改 | DS G.12 |
 | P0-36 | 缺页面尺寸时的兜底纵横比 1.4 与 1.4142 两套 | `PageLayout.swift:21-22`、`InkClipboard.swift:114`、`ScratchPadModel.swift:89` | 一个常量 | AL G10 / B20 |
-| P0-37 | 文件哈希缓存键用整秒的修改时间，同一秒内改过、大小没变的文件拿到旧哈希（认错同一本书） | `Sources/Services/FileHasher.swift:39` | 纳秒精度或加 inode；随 `sha256` 并入 `UniStore` | AM G.8 |
+| ~~P0-37~~ ✅ | 文件哈希缓存键用整秒的修改时间，同一秒内改过、大小没变的文件拿到旧哈希（认错同一本书） | `Sources/Services/FileHasher.swift:39` | 纳秒精度或加 inode；随 `sha256` 并入 `UniStore`。**结果**：键 = 路径 + 大小 + inode + 带小数的修改时间（`FileHashCache`，并入 `UniStore`）；SHA-256 收成一份 `ContentHash`（App `FileHasher`、服务器 `ServerCrypto`、`WebAssets`、`SyncNotes`、`ImageAssets` 五份删掉）；`Sources/Services/` 没了。`FileHashCacheTests` 两条修前失败 | AM G.8 |
 | P0-38 | Anim：静态图倍率取 `NSScreen.main`（外接屏时糊或白费内存）；`kit` 后面跟制表符的行被当成普通行 | `AnimBlocks.swift:29`、`GrapherBlocks.swift:37`、`AnimKits.swift:19,24-26,45-47` | 用窗口的 `backingScaleFactor`；分词规则统一（跨端：安卓同一处要一起改，报错文字进向量） | AM G.7 / G.9 |
 | P0-39 | 局域网服务查询串不做百分号解码 | `LANServer.swift:375-385` | `URLComponents` 解析；测试 `splitQuery`（DS F.6） | DS G.8 |
 | P0-40 | 「从服务器打开」的 `Task` 没保存，关面板后下载继续、完成后还会打开工作区 | `ServerSheets.swift:126-147` | 默认关面板即取消（决策 20 一并确认） | WF 三·G11 |

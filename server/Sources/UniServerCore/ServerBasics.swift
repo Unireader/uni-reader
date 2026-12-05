@@ -1,9 +1,4 @@
 import Foundation
-#if canImport(CryptoKit)
-import CryptoKit
-#else
-import Crypto
-#endif
 
 /// 服务器数据目录的布局（方案 `SERVER-MODE-PLAN.md §3.1`）。
 ///
@@ -91,21 +86,6 @@ public enum ServerError: Error, Equatable, CustomStringConvertible {
 
 /// 哈希与随机串。
 enum ServerCrypto {
-    static func sha256Hex(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
-    /// 文件的 SHA-256（分块读，与 App 的 `FileHasher.sha256(of:)` 同一口径：整个文件、小写十六进制）。
-    static func sha256Hex(fileAt url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let chunk = try handle.read(upToCount: 4 * 1024 * 1024), !chunk.isEmpty {
-            hasher.update(data: chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-
     static func randomHex(bytes n: Int) -> String {
         var g = SystemRandomNumberGenerator()
         return (0..<n).map { _ in String(format: "%02x", UInt8.random(in: 0...255, using: &g)) }.joined()

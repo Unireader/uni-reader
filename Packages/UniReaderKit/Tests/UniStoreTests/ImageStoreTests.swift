@@ -44,7 +44,7 @@ import Testing
         let pngData = encode(solid(40, 30, gray: 0.2), .png)
         let p1 = ImageAssets.prepare(pngData)!
         check(p1.ext == "png" && p1.width == 40 && p1.height == 30, "png 原样：ext/尺寸对")
-        check(p1.data == pngData && p1.sha256 == ImageAssets.sha256(pngData), "png 原样：字节与 hash 都是原文件的")
+        check(p1.data == pngData && p1.sha256 == ContentHash.sha256Hex(pngData), "png 原样：字节与 hash 都是原文件的")
         check(p1.sha256.count == 64 && p1.sha256 == p1.sha256.lowercased(), "sha256 是 64 位小写十六进制")
 
         let jpgData = encode(solid(50, 20, gray: 0.5), .jpeg)

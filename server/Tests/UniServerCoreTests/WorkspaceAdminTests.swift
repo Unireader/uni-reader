@@ -85,7 +85,7 @@ final class WorkspaceAdminTests: XCTestCase {
         XCTAssertThrowsError(try ws.pullRows(since: 0)) { XCTAssertEqual($0 as? ServerError, .unknownWorkspace(id)) }
         let tmp = f.root.appendingPathComponent("late.pdf")
         try pdf.write(to: tmp)
-        XCTAssertThrowsError(try ws.storePDF(contentHash: ServerCrypto.sha256Hex(pdf), from: tmp))
+        XCTAssertThrowsError(try ws.storePDF(contentHash: ContentHash.sha256Hex(pdf), from: tmp))
         XCTAssertFalse(fm.fileExists(atPath: f.paths.workspaceFolder(id).path), "迟到的写入没有在原处建出空壳")
         XCTAssertThrowsError(try f.host.delete(id, device: "x"), "删过的再删一次：没有这个工作区")
 

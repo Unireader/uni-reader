@@ -36,7 +36,7 @@ extension HostedWorkspace {
     /// → 有对应的 variant 就补 location。服务器已有同一份内容就直接丢掉临时文件。
     public func storePDF(contentHash: String, from tmp: URL) throws {
         guard ServerCrypto.isSHA256Hex(contentHash) else { throw ServerError.badRequest("内容哈希格式不对") }
-        guard try ServerCrypto.sha256Hex(fileAt: tmp) == contentHash else {
+        guard try ContentHash.sha256Hex(fileAt: tmp) == contentHash else {
             try? FileManager.default.removeItem(at: tmp)
             throw ServerError.badContentHash
         }
@@ -83,7 +83,7 @@ extension HostedWorkspace {
     /// 收下一张上传的图片。行（`image` 表）随后经推送进来，那时要求文件已经在（`SyncWire.Outcome.missingFile`）。
     public func storeImage(sha256: String, ext: String, from tmp: URL) throws {
         guard ServerCrypto.isSHA256Hex(sha256), Self.isSafeExt(ext) else { throw ServerError.badRequest("图片名不对") }
-        guard try ServerCrypto.sha256Hex(fileAt: tmp) == sha256 else {
+        guard try ContentHash.sha256Hex(fileAt: tmp) == sha256 else {
             try? FileManager.default.removeItem(at: tmp)
             throw ServerError.badContentHash
         }
@@ -107,7 +107,7 @@ extension HostedWorkspace {
     /// 收下一个上传的网页文件（核对哈希）。`web_doc` 行随后经推送进来；行不要求文件已在（清单里文件多，传一半断了行照样收）。
     public func storeWebFile(sha256: String, from tmp: URL) throws {
         guard ServerCrypto.isSHA256Hex(sha256) else { throw ServerError.badRequest("网页文件名不对") }
-        guard try ServerCrypto.sha256Hex(fileAt: tmp) == sha256 else {
+        guard try ContentHash.sha256Hex(fileAt: tmp) == sha256 else {
             try? FileManager.default.removeItem(at: tmp)
             throw ServerError.badContentHash
         }

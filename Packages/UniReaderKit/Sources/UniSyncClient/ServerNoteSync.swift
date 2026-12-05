@@ -259,7 +259,7 @@ public enum ServerNoteSync {
                     let size = (attrs[.size] as? NSNumber)?.int64Value ?? -1
                     let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
                     if let B = ctx.base[path], B.rev == S.rev, B.size == size, B.mtime == mtime { continue }
-                    if try SyncNotes.sha256Hex(fileAt: url) == S.sha256 {
+                    if try ContentHash.sha256Hex(fileAt: url) == S.sha256 {
                         ctx.base[path] = Base(rev: S.rev, sha: S.sha256, size: size, mtime: mtime)
                         continue
                     }
@@ -304,7 +304,7 @@ public enum ServerNoteSync {
         /// 内容哈希：基线里记着的（大小, 修改时间）没变就直接用基线的，不读文件。
         public func sha(of url: URL, item: SyncNotes.Item, cached: Base?) throws -> String {
             if let c = cached, c.size == item.size, c.mtime == item.mtime { return c.sha }
-            return try SyncNotes.sha256Hex(fileAt: url)
+            return try ContentHash.sha256Hex(fileAt: url)
         }
 
         public func attrs(_ url: URL) -> (size: Int64, mtime: Double) {
@@ -332,7 +332,7 @@ public enum ServerNoteSync {
             let tmp = tempURL(near: url)
             defer { try? fm.removeItem(at: tmp) }
             let rev = try await client.downloadNote(wid, path: path, to: tmp)
-            let sha = try SyncNotes.sha256Hex(fileAt: tmp)
+            let sha = try ContentHash.sha256Hex(fileAt: tmp)
             try install(tmp, at: url)
             let a = attrs(url)
             base[path] = Base(rev: rev, sha: sha, size: a.size, mtime: a.mtime)
@@ -382,7 +382,7 @@ public enum ServerNoteSync {
             let tmp = tempURL(near: url)
             defer { try? fm.removeItem(at: tmp) }
             let rev = try await client.downloadNote(wid, path: path, to: tmp)
-            let sha = try SyncNotes.sha256Hex(fileAt: tmp)
+            let sha = try ContentHash.sha256Hex(fileAt: tmp)
 
             let copyPath = SyncNotes.conflictPath(for: path, device: client.deviceName, date: Date()) { cand in
                 taken[cand] != nil || base[cand] != nil || fm.fileExists(atPath: tree.url(cand).path)
@@ -398,7 +398,7 @@ public enum ServerNoteSync {
 
             let ca = attrs(copyURL)
             let item = SyncNotes.Item(rel: copyPath, size: ca.size, mtime: ca.mtime)
-            try await push(tree, copyPath, base: 0, item: item, sha: try SyncNotes.sha256Hex(fileAt: copyURL))
+            try await push(tree, copyPath, base: 0, item: item, sha: try ContentHash.sha256Hex(fileAt: copyURL))
         }
 
         /// 单个文件的错误：网络 / 认证 / 服务器出错与取消往外抛（整轮放弃）；其余记下来，继续下一个。

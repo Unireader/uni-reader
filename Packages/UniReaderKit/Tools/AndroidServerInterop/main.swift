@@ -43,7 +43,7 @@ case "seed":
     try store.withMirrorDB { db in
         try db.run("INSERT INTO document(id,title,page_count,added_at,last_opened_at) VALUES('MD1','Mac 的书',1,?,?)", [.text(t0), .text(t0)])
         try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('MV1','MD1',?,1,?)",
-                   [.text(ImageAssets.sha256(pdf)), .text(t0)])
+                   [.text(ContentHash.sha256Hex(pdf)), .text(t0)])
         try db.run("INSERT INTO location(id,variant_id,path,in_workspace) VALUES('ML1','MV1','PDFs/mac.pdf',1)")
         try db.run("""
         INSERT INTO note(id,document_id,kind,page,anchor_x,anchor_y,anchor_w,anchor_h,payload,created_at,updated_at)
@@ -86,7 +86,7 @@ case "verify":
     if let hash {
         let dst = root.appendingPathComponent("a.pdf")
         try await client.downloadPDF(aws.id, hash: hash, to: dst)
-        check(ImageAssets.sha256(try Data(contentsOf: dst)) == hash, "PDF 下得下来，哈希对得上")
+        check(ContentHash.sha256Hex(try Data(contentsOf: dst)) == hash, "PDF 下得下来，哈希对得上")
     }
 
 default:

@@ -107,7 +107,7 @@ final class HTTPTests: XCTestCase {
         try lib.setWorkspaceName("HTTP 测试")
         try lib.ensureWorkspaceId()
         let pdf = Data("fake pdf bytes".utf8)
-        let pdfHash = ServerCrypto.sha256Hex(pdf)
+        let pdfHash = ContentHash.sha256Hex(pdf)
         try FileManager.default.createDirectory(at: local.appendingPathComponent("PDFs"), withIntermediateDirectories: true)
         try pdf.write(to: local.appendingPathComponent("PDFs/book.pdf"))
         try lib.withMirrorDB { db in
@@ -226,7 +226,7 @@ final class HTTPTests: XCTestCase {
         lib.close()
         let ws = try host.install(uploaded: dir)
         let data = Data("0123456789".utf8)
-        let hash = ServerCrypto.sha256Hex(data)
+        let hash = ContentHash.sha256Hex(data)
         let uri = "/v1/workspaces/\(ws.id)/pdf/\(hash)"
 
         try await app().test(.router) { client in
@@ -261,7 +261,7 @@ final class HTTPTests: XCTestCase {
             }
 
             // 内容和声明的哈希对不上 → 422，半截文件作废
-            let other = ServerCrypto.sha256Hex(Data("别的".utf8))
+            let other = ContentHash.sha256Hex(Data("别的".utf8))
             r = try await self.put(client, "/v1/workspaces/\(ws.id)/pdf/\(other)", token, data, from: 0, to: 10, total: 10)
             XCTAssertEqual(r.status, .unprocessableContent)
             try await client.execute(uri: "/v1/workspaces/\(ws.id)/pdf/\(other)", method: .head, headers: self.auth(token)) {
@@ -363,7 +363,7 @@ final class HTTPTests: XCTestCase {
         let dir = try host.newUploadFolder()
         let lib = try LibraryStore(workspaceFolder: dir)
         try lib.ensureWorkspaceId()
-        let pdf = Data("fake pdf".utf8), hash = ServerCrypto.sha256Hex(pdf)
+        let pdf = Data("fake pdf".utf8), hash = ContentHash.sha256Hex(pdf)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("PDFs"), withIntermediateDirectories: true)
         try pdf.write(to: dir.appendingPathComponent("PDFs/book.pdf"))
         try lib.withMirrorDB { db in
@@ -517,7 +517,7 @@ final class HTTPTests: XCTestCase {
                 let list = try JSONDecoder().decode(SyncNotes.ListResponse.self, from: Data(r.body.readableBytesView))
                 XCTAssertEqual(list.files.map(\.path), [name])
                 XCTAssertEqual(list.files.first?.rev, r2)
-                XCTAssertEqual(list.files.first?.sha256, ServerCrypto.sha256Hex(Data("第二版".utf8)))
+                XCTAssertEqual(list.files.first?.sha256, ContentHash.sha256Hex(Data("第二版".utf8)))
             }
             // 删除：基线不对 409；对了 200 并留墓碑；之后下载 404
             try await client.execute(uri: "/v1/workspaces/\(id)/note?path=\(enc)&base=\(r1)", method: .delete,

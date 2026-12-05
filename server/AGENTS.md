@@ -146,6 +146,7 @@ HTTP 层只用 `UniServerCore` 的 public 接口（字节进、字节出：`push
    `CryptoKit`（Linux 用 `Crypto`）、`CoreGraphics`（Linux 上 `CGRect` 由 Foundation 给）、`ImageAssets` 的解图 / 转码（Linux 上不编）、
    `MirrorBuilder.availableCapacity`。🔴 **改了 `UniStore` / `UniSync` 要再跑一次 `scripts/build-linux.sh`**——
    macOS 上编译通过不代表 Linux 能过（Linux 的 Foundation 缺的键 / 方法只有交叉编译才报）。
+   刚在模块里**新加了文件**时，增量编译偶尔报「找不到新文件里的类型」（2026-12-05 加 `ContentHash.swift` 时碰到），原样再跑一次就过——别当成代码问题去改。
 
 ## 同步要点（细节在方案 §4 与 §13）
 

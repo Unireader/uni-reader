@@ -53,7 +53,7 @@ final class VariantSupersedeTests: XCTestCase {
     private func overwrite(_ d: Fixture.Device, rel: String, bytes: String) throws -> String {
         let data = Data(bytes.utf8)
         try data.write(to: d.folder.appendingPathComponent(rel))
-        return ServerCrypto.sha256Hex(data)
+        return ContentHash.sha256Hex(data)
     }
 
     /// 2026-11-02 之后的「关联为新版本」（`WorkspaceManager.rekeyLocation` 的步骤）。[dropOld] = false 就是之前的老做法：只挪路径。

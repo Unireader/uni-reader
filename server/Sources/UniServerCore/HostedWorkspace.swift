@@ -155,7 +155,7 @@ public final class HostedWorkspace: @unchecked Sendable {
             var ok = false
             if let p = row["path"] as? String, let url = resolveInside(folder, p),
                FileManager.default.fileExists(atPath: url.path), let want = row["content_hash"] as? String {
-                if hashOf[url.path] == nil { hashOf[url.path] = (try? ServerCrypto.sha256Hex(fileAt: url)) ?? "" }
+                if hashOf[url.path] == nil { hashOf[url.path] = (try? ContentHash.sha256Hex(fileAt: url)) ?? "" }
                 ok = hashOf[url.path] == want
             }
             if !ok {

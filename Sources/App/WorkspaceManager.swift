@@ -490,7 +490,7 @@ final class WorkspaceManager: ObservableObject {
     func importPDF(at url: URL) async -> (document: LibDocument, isNew: Bool)? {
         // 算 hash 与数页数（要解析整份 PDF）都在后台做
         let (hash, pageCount) = await Task.detached(priority: .userInitiated) {
-            ((try? FileHasher.sha256Cached(of: url)) ?? "", PDFDocument(url: url)?.pageCount ?? 0)
+            ((try? FileHashCache.shared.sha256(of: url)) ?? "", PDFDocument(url: url)?.pageCount ?? 0)
         }.value
         guard !hash.isEmpty else { return nil }
         let existed = ((try? store?.variant(hash: hash)) ?? nil) != nil

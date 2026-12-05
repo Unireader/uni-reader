@@ -1,9 +1,4 @@
 import Foundation
-#if canImport(CryptoKit)
-import CryptoKit
-#else
-import Crypto
-#endif
 
 /// 网页（静态 HTML 课件，`docs/WEB-DOC-PLAN.md`）的**文件层**：`<工作区>/Web/<sha256>`，一个文件一份，按内容寻址。
 ///
@@ -164,17 +159,6 @@ public enum WebAssets {
 
     // MARK: - 写
 
-    /// 流式算一个文件的 SHA-256（小写 hex）。
-    public static func sha256Hex(fileAt url: URL) throws -> String {
-        let fh = try FileHandle(forReadingFrom: url)
-        defer { try? fh.close() }
-        var hasher = SHA256()
-        while let chunk = try fh.read(upToCount: 1 << 20), !chunk.isEmpty {
-            hasher.update(data: chunk)
-        }
-        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-
     /// 把一个文件拷进 `Web/<sha>`（已在就不动）。`.part` 原子写，幂等。
     public static func copy(from src: URL, to workspace: URL, sha256: String) throws {
         let fm = FileManager.default
@@ -197,7 +181,7 @@ public enum WebAssets {
     @discardableResult
     public static func write(_ data: Data, to workspace: URL) throws -> String {
         let fm = FileManager.default
-        let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let sha = ContentHash.sha256Hex(data)
         let dst = url(in: workspace, sha256: sha)
         if fm.fileExists(atPath: dst.path) {
             try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: dst.path)
@@ -274,7 +258,7 @@ public enum WebAssets {
         entries.reserveCapacity(files.count)
         for (i, f) in files.enumerated() {
             progress?(i, files.count)
-            let sha = try sha256Hex(fileAt: f.url)
+            let sha = try ContentHash.sha256Hex(fileAt: f.url)
             try copy(from: f.url, to: workspace, sha256: sha)
             entries.append(Entry(p: f.rel, h: sha, n: f.size))
         }

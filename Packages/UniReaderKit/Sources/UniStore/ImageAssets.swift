@@ -1,9 +1,4 @@
 import Foundation
-#if canImport(CryptoKit)
-import CryptoKit
-#else
-import Crypto
-#endif
 #if canImport(ImageIO)
 import CoreGraphics
 import ImageIO
@@ -42,10 +37,6 @@ public enum ImageAssets {
         folder(in: workspace).appendingPathComponent("\(sha256).\(ext)")
     }
 
-    public static func sha256(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    }
-
     #if canImport(ImageIO)
     // MARK: - 归一化
 
@@ -60,7 +51,7 @@ public enum ImageAssets {
         let (w, h) = pixelSize(src)
         guard w > 0, h > 0 else { return nil }
         if let ext, passthroughExts.contains(ext), max(w, h) <= maxLongEdge {
-            return Prepared(data: data, sha256: sha256(data), ext: ext, width: w, height: h)
+            return Prepared(data: data, sha256: ContentHash.sha256Hex(data), ext: ext, width: w, height: h)
         }
         // 需要转码/缩小：让 ImageIO 直接出一张不超限的缩略（比先整张解出来再缩省内存）
         let opts: [CFString: Any] = [
@@ -71,13 +62,13 @@ public enum ImageAssets {
         ]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary),
               let png = encodePNG(cg) else { return nil }
-        return Prepared(data: png, sha256: sha256(png), ext: "png", width: cg.width, height: cg.height)
+        return Prepared(data: png, sha256: ContentHash.sha256Hex(png), ext: "png", width: cg.width, height: cg.height)
     }
 
     /// PDF 节选那条路拿到的是现成的 `CGImage`，直接编 PNG。
     public static func prepare(_ image: CGImage) -> Prepared? {
         guard let png = encodePNG(image) else { return nil }
-        return Prepared(data: png, sha256: sha256(png), ext: "png", width: image.width, height: image.height)
+        return Prepared(data: png, sha256: ContentHash.sha256Hex(png), ext: "png", width: image.width, height: image.height)
     }
 
     public static func encodePNG(_ image: CGImage) -> Data? {
