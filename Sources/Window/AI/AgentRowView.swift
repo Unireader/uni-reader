@@ -6,7 +6,7 @@ import AppKit
 /// 🔴 **自己按 frame 摆、不进约束引擎，对外只报固有尺寸**（2026-10-10 采样 + 离屏实测）：整个窗口共用一个约束引擎，
 /// 对话记录里每个条目的约束都在里面，条目一多，每来一条新条目要重新求解的规模跟着涨。原来一条工具调用套三层
 /// `NSStackView`，仿真 200 条时追加一条要 600ms 上下，Agent 记笔记时连着来就是整窗卡住；
-/// 换成「拍平但仍用约束」只快了不到一倍，非得让行里的小件彻底不进引擎才行。离屏验证 `spike/agent-flat-row-test.swift`。
+/// 换成「拍平但仍用约束」只快了不到一倍，非得让行里的小件彻底不进引擎才行。离屏验证 `Tests/UniReaderTests/AgentFlatRowTests.swift`。
 /// 只适合内容建好就不变的行（工具调用状态变了是整条重建的）；子视图换了内容要自己 `invalidateIntrinsicContentSize()`。
 final class AgentRowView: NSView {
     private let views: [NSView]
