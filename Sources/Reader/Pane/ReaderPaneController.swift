@@ -258,6 +258,7 @@ final class ReaderPaneController: NSViewController {
     // MARK: 刷新
 
     func refresh() {
+        Probe.hit("pane.refresh")   // 阅读窗格整体刷新一次（自测：平板写字时不该每个笔点都来）
         bindSession()
         let s = session
         // 习题标签（v20）：换一组就重建（练到哪了在 `ExerciseDeck.shared` 里，拆了不丢）

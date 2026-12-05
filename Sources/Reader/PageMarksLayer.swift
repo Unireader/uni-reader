@@ -35,6 +35,7 @@ final class PageMarksLayer: QuietLayer {
     }
 
     override func draw(in ctx: CGContext) {
+        Probe.hit("marks.draw")   // 标记层整页位图重画一次（自测：滚动停下、拖选时不该来）
         guard !isEmpty else { return }
         yDown(ctx)
         let s = bounds.size

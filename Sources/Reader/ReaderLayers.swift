@@ -59,6 +59,10 @@ final class PageInkLayer: QuietLayer {
 
     override func draw(in ctx: CGContext) {
         guard !strokes.isEmpty else { return }
+        // 自测：画了几次、每次多少像素（正在写的那一笔只占外框，见 `PageLayerGroup.layoutLive`）
+        let px = Int(bounds.width * bounds.height * contentsScale * contentsScale)
+        if paintBox != nil { Probe.hit("ink.live.draw"); Probe.hit("ink.live.px", px) }
+        else { Probe.hit("ink.layer.draw"); Probe.hit("ink.layer.px", px) }
         yDown(ctx)
         if let box = paintBox {
             ctx.translateBy(x: -box.minX, y: -box.minY)

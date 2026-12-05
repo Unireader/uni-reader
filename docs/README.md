@@ -21,6 +21,7 @@
 - `TODO.md` — 交接状态速览 + 待办 + 已知欠账，**第一优先**（只留进行中 / 待办）。
 - `HISTORY.md` → `history/<年-月>.md` — 已完成事项归档（TODO 条目做完即迁入）。
 - `REQUIREMENTS.md` — 需求总表；§8 是工作区持久化方案。
+- `SELFTEST.md` — 自测模式（`scripts/selftest.sh`，Debug 包自己跑用例出报告、不动鼠标不碰用户数据）：怎么跑、怎么隔离、加用例。
 - `PROTOCOL.md` — 二进制线格式**唯一契约**（Mac / 安卓字节级一致；JS 版 `spike/wire.js` 只给 node 测试用），改协议先改它；§9 是连接服务器的同步线格式（App ↔ 服务器）。
 
 ## 阅读区与窗口（Mac）

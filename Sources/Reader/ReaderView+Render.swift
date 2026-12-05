@@ -292,6 +292,9 @@ extension ReaderView {
             let sub = CGRect(x: norm.minX * natural.width, y: norm.minY * natural.height,
                              width: norm.width * natural.width, height: norm.height * natural.height)
             let tileScale = (pageW * scale) / max(1, natural.width)
+            Probe.hit("tile.request")   // 高清贴片发出一次出图请求（自测：放大后小幅平移不该来）
+            Probe.note("贴片出图 第\(i)页 要\(norm) \(wantPx)px；原有\(tiles[i].map { "\($0.normRect) \($0.image.width)px" } ?? "无")"
+                       + (staleTiles.contains(i) ? " 参数过时" : "") + (imagesNight != nightLive ? " 夜间切换" : ""))
             PageRenderEngine.shared.request(.init(key: key, page: page, pixelWidth: nil,
                                                   tileRect: sub, tileScale: tileScale, night: nightLive,
                                                   align: align, enhance: enhanceLive)) { [weak self] doneKey, img in

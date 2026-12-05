@@ -1,0 +1,87 @@
+#!/bin/bash
+# UniReader 自测（Debug 包专用，说明见 docs/SELFTEST.md）。在 Mac 上跑：
+#   bash scripts/selftest.sh                  # 编 Debug 包 → 复制成自测副本 → 后台跑全部用例 → 打印报告
+#   bash scripts/selftest.sh --no-build       # 不重新编，直接用 build/dev 里现有的包
+#   bash scripts/selftest.sh --only ink,tiles # 只跑这几项（键见 Sources/SelfTest/SelfTest.swift 的 cases）
+#
+# 不碰用户的东西：
+#   · 副本放在 build/dev/SelfTest/，包名改成 tech.xvanturing.UniReader.selftest —— 偏好设置另存一份，
+#     单实例守卫也认不出它，用户开着的 UniReader 不受影响；链接协议 / 文档类型从副本里删掉，不抢 unireader:// 链接
+#   · open -g 启动（不抢前台）；CFFIXED_USER_HOME 换成临时家目录，工作区 / 缓存 / 日志都在那里
+#   · 模拟输入直接调 App 内部接口，不经过系统事件，鼠标光标不动；会出现一扇窗口，别去点它
+# 兼容系统自带的 /bin/bash 3.2。
+set -u
+cd "$(dirname "$0")/.." || exit 1
+ROOT=$(pwd)
+
+BUILD=1
+ONLY=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-build) BUILD=0 ;;
+        --only) ONLY="${2:-}"; shift ;;
+        *) echo "未知参数：${1}"; exit 64 ;;
+    esac
+    shift
+done
+
+APP="$ROOT/build/dev/Build/Products/Debug/UniReader.app"
+if [ "$BUILD" = 1 ]; then
+    echo "编译 Debug 包（build/dev）…"
+    mkdir -p build/dev
+    if ! xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform=macOS' \
+        -configuration Debug -derivedDataPath build/dev build CODE_SIGNING_ALLOWED=NO > build/dev/selftest-build.log 2>&1; then
+        echo "编译失败（全文 build/dev/selftest-build.log）："
+        grep -E 'error:' build/dev/selftest-build.log | head -20
+        exit 1
+    fi
+fi
+[ -d "$APP" ] || { echo "没有 ${APP}，先编译"; exit 1; }
+
+# 自测副本
+COPY_DIR="$ROOT/build/dev/SelfTest"
+COPY="$COPY_DIR/UniReaderSelfTest.app"
+rm -rf "$COPY_DIR"
+mkdir -p "$COPY_DIR"
+ditto "$APP" "$COPY"
+PL="$COPY/Contents/Info.plist"
+PB=/usr/libexec/PlistBuddy
+"$PB" -c "Set :CFBundleIdentifier tech.xvanturing.UniReader.selftest" "$PL"
+"$PB" -c "Set :CFBundleName UniReaderSelfTest" "$PL" 2>/dev/null || "$PB" -c "Add :CFBundleName string UniReaderSelfTest" "$PL"
+for k in CFBundleURLTypes CFBundleDocumentTypes UTExportedTypeDeclarations UTImportedTypeDeclarations \
+         NSBonjourServices SUFeedURL SUPublicEDKey SUScheduledCheckInterval SUEnableAutomaticChecks; do
+    "$PB" -c "Delete :$k" "$PL" 2>/dev/null
+done
+# 改了 Info.plist：重新做一次临时签名，免得签名与内容对不上
+codesign --force --deep -s - "$COPY" >/dev/null 2>&1
+
+# 输出目录（Mac 本机 /tmp，只留最近 5 次）
+BASE=/tmp/unireader-selftest
+mkdir -p "$BASE"
+ls -dt "$BASE"/run-* 2>/dev/null | tail -n +5 | while IFS= read -r d; do rm -rf "$d"; done
+OUT="$BASE/run-$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$OUT/home/Library/Logs"
+touch "$OUT/home/Library/Logs/UniReader-ws.log"   # 打开工作区 / 窗口那条日志，排查用
+
+LABEL=$(git rev-parse --short HEAD 2>/dev/null || echo "?")
+git diff --quiet 2>/dev/null || LABEL="$LABEL+未提交改动"
+ARGS=(-UniReaderSelfTest "$OUT" -SelfTestLabel "$LABEL")
+[ -n "$ONLY" ] && ARGS+=(-SelfTestOnly "$ONLY")
+
+echo "启动自测副本（后台，不抢前台）…输出在 ${OUT}"
+open -g -n --env "CFFIXED_USER_HOME=$OUT/home" "$COPY" --args "${ARGS[@]}"
+
+# 等它写 done（App 里自带看门狗：7 分钟超时 / 内存超 4GB 就自己退出；这里再多等一会儿兜底）
+i=0
+while [ ! -f "$OUT/done" ] && [ $i -lt 480 ]; do sleep 1; i=$((i + 1)); done
+sleep 1
+
+if [ -f "$OUT/report.txt" ]; then cat "$OUT/report.txt"; else echo "没有报告；进度："; cat "$OUT/progress.log" 2>/dev/null; fi
+VERDICT=$(head -1 "$OUT/done" 2>/dev/null || echo "没等到结束")
+echo ""
+echo "结论：${VERDICT}（全部输出在 ${OUT}）"
+
+# 收拾：还没退出就结束它；LaunchServices 里注销副本
+pkill -f "$COPY/Contents/MacOS/" 2>/dev/null
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$COPY" >/dev/null 2>&1
+[ "$VERDICT" = PASS ]

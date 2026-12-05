@@ -1,0 +1,595 @@
+#if DEBUG
+import AppKit
+import PDFKit
+
+/// 自测模式（Debug 包专用，用法与边界见 `docs/SELFTEST.md`）。
+///
+/// 由 `scripts/selftest.sh` 拉起：它把 Debug 包复制成改了包名的副本（`tech.xvanturing.UniReader.selftest`），
+/// 用 `open -g`（不抢前台）+ `CFFIXED_USER_HOME`（家目录换成临时目录）启动，参数 `-UniReaderSelfTest <输出目录>`。
+/// App 自己：生成测试 PDF → 建临时工作区 → 导入 → 打开 → 逐项跑用例 → 写报告 → 退出。
+///
+/// 🔴 **不碰用户的鼠标和数据**：模拟输入一律直接调内部接口（平板笔迹走 `AppModel.inkBegin/inkAppend/inkEnd`，
+/// 拖选把合成的 `NSEvent` 直接交给阅读区的 `readerMouseDown/Dragged/Up`），不经过系统事件队列，光标不动；
+/// 工作区、偏好设置、日志都在副本自己的包名 / 临时家目录下。不开平板服务、MCP、自动更新（端口与用户开着的那个冲突）。
+@MainActor
+final class SelfTest {
+
+    // MARK: - 启动
+
+    /// 输出目录（`-UniReaderSelfTest <目录>`）；nil = 不是自测启动。
+    private(set) static var outDir: URL?
+    static var isActive: Bool { outDir != nil }
+    /// 报告抬头上的标签（脚本传 git 提交号，`-SelfTestLabel`）。
+    private static var label = ""
+    /// 只跑这几项（`-SelfTestOnly ink,tiles`，用例的键见 `cases`）；nil = 全跑。
+    private static var only: Set<String>?
+
+    /// `applicationWillFinishLaunching` 最前面调：是自测启动就打开计数器并返回真（调用方跳过单实例守卫）。
+    /// 🔴 只许在改过包名的副本里跑：偏好设置按包名存，原包名下跑会改掉用户自己的设置，
+    /// 单实例守卫还会把用户开着的那个关掉。不是副本就直接退出。
+    static func configure() -> Bool {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "-UniReaderSelfTest"), i + 1 < args.count else { return false }
+        guard Bundle.main.bundleIdentifier?.hasSuffix(".selftest") == true else {
+            FileHandle.standardError.write(Data("自测只能在 scripts/selftest.sh 复制出来的副本里跑（包名以 .selftest 结尾）\n".utf8))
+            exit(3)
+        }
+        outDir = URL(fileURLWithPath: args[i + 1], isDirectory: true)
+        func value(_ flag: String) -> String? {
+            guard let k = args.firstIndex(of: flag), k + 1 < args.count else { return nil }
+            return args[k + 1]
+        }
+        label = value("-SelfTestLabel") ?? ""
+        only = value("-SelfTestOnly").map { Set($0.split(separator: ",").map(String.init)) }
+        Probe.enabled = true
+        return true
+    }
+
+    /// `applicationDidFinishLaunching` 里调（代替平时的开服务 / 恢复窗口）。
+    static func start(app: AppModel) {
+        guard let out = outDir else { return }
+        let t = SelfTest(out: out, app: app)
+        running = t
+        Task { @MainActor in await t.run() }
+    }
+    private static var running: SelfTest?
+
+    // MARK: - 跑
+
+    private let out: URL
+    private let app: AppModel
+    private var report: [String] = []
+    private var pass = 0, fail = 0
+    private var progress: FileHandle?
+    private var activity: NSObjectProtocol?
+    private let startedAt = Date()
+
+    private init(out: URL, app: AppModel) {
+        self.out = out
+        self.app = app
+    }
+
+    /// 一项用例：键（`-SelfTestOnly` 用）、标题、本体。
+    private struct Case {
+        let key: String
+        let title: String
+        let body: @MainActor (Ctx) async throws -> Void
+    }
+
+    private var cases: [Case] {
+        [
+            Case(key: "ink", title: "平板写字（每个笔点不惊动整扇窗口；正在写的那一笔只画外框）", body: caseInk),
+            Case(key: "inspector", title: "Inspector（收起时不刷新；翻页只改进度；「今天」页不跟着写字查库）", body: caseInspector),
+            Case(key: "tiles", title: "放大后平移（贴片盖得住就不重新出图）", body: caseTiles),
+            Case(key: "marks", title: "标记层与拖选（滚动停下 / 拖选不重画标记层位图）", body: caseMarks),
+            Case(key: "frame", title: "拖动窗口（停手才存位置）", body: caseWindowFrame),
+            Case(key: "thumbs", title: "缩略图（用现成页高；只改高度不重报行高）", body: caseThumbs),
+            Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
+        ]
+    }
+
+    private func run() async {
+        // 自测窗口多半被用户的窗口挡着：别让系统按「看不见」给它节流（App Nap / 定时器合并）
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "UniReader 自测")
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: out.appendingPathComponent("progress.log").path, contents: nil)
+        progress = try? FileHandle(forWritingTo: out.appendingPathComponent("progress.log"))
+        startWatchdog()
+        say("UniReader 自测 \(Self.label)  \(Date().formatted(date: .numeric, time: .standard))")
+        say("内存起点 \(Self.footprintMB()) MB")
+        do {
+            let ctx = try await setUp()
+            for c in cases where Self.only?.contains(c.key) ?? true {
+                say("")
+                say("【\(c.title)】")
+                do { try await c.body(ctx) } catch { check(false, "执行出错：\(error)") }
+                await sleep(0.3)
+            }
+        } catch {
+            check(false, "准备失败：\(error)")
+        }
+        say("")
+        say("内存终点 \(Self.footprintMB()) MB，用时 \(String(format: "%.1f", Date().timeIntervalSince(startedAt))) 秒")
+        say("结果：\(pass) 通过，\(fail) 失败")
+        finish(aborted: nil)
+    }
+
+    private func finish(aborted: String?) {
+        let text = report.joined(separator: "\n") + "\n"
+        try? text.write(to: out.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
+        let verdict = aborted.map { "ABORT \($0)" } ?? (fail == 0 ? "PASS" : "FAIL")
+        try? (verdict + "\n").write(to: out.appendingPathComponent("done"), atomically: true, encoding: .utf8)
+        let code: Int32 = fail == 0 && aborted == nil ? 0 : 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+        // 正常退出流程卡住时的兜底
+        DispatchQueue.global().asyncAfter(deadline: .now() + 15) { exit(code) }
+    }
+
+    /// 看门狗（后台线程，主线程卡死也管用）：超时或内存超限就写 `done` 退出，别把用户的机器拖住。
+    private func startWatchdog() {
+        let doneURL = out.appendingPathComponent("done")
+        let reportURL = out.appendingPathComponent("report.txt")
+        let started = startedAt
+        let t = DispatchSource.makeTimerSource(queue: .global())
+        t.schedule(deadline: .now() + 2, repeating: 2)
+        t.setEventHandler {
+            let mb = SelfTest.footprintMB()
+            let secs = Date().timeIntervalSince(started)
+            var why: String?
+            if secs > 420 { why = "超时（\(Int(secs)) 秒）" }
+            if mb > 4000 { why = "内存超限（\(mb) MB）" }
+            guard let why else { return }
+            try? "ABORT \(why)\n".write(to: doneURL, atomically: true, encoding: .utf8)
+            if !FileManager.default.fileExists(atPath: reportURL.path) {
+                try? "看门狗中止：\(why)\n（进度见 progress.log）\n".write(to: reportURL, atomically: true, encoding: .utf8)
+            }
+            exit(2)
+        }
+        t.resume()
+        watchdog = t
+    }
+    private var watchdog: DispatchSourceTimer?
+
+    // MARK: - 记录
+
+    private func say(_ line: String) {
+        report.append(line)
+        progress?.write(Data((line + "\n").utf8))
+    }
+
+    private func check(_ ok: Bool, _ msg: String) {
+        if ok { pass += 1 } else { fail += 1 }
+        say("  \(ok ? "✅" : "❌") \(msg)")
+    }
+
+    private func metric(_ msg: String) { say("  · \(msg)") }
+
+    private func sleep(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+
+    /// 等条件成立（每 50ms 看一次），超时返回假。
+    private func wait(_ timeout: Double, _ cond: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if cond() { return true }
+            await sleep(0.05)
+        }
+        return cond()
+    }
+
+    private static func ms(since t: Date) -> String { "\(Int(Date().timeIntervalSince(t) * 1000))ms" }
+
+    nonisolated static func footprintMB() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let kr = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return kr == KERN_SUCCESS ? Int(info.phys_footprint / 1_048_576) : -1
+    }
+
+    struct Failure: Error, CustomStringConvertible {
+        let description: String
+        init(_ s: String) { description = s }
+    }
+
+    // MARK: - 准备
+
+    /// 用例共用的现场。阅读区视图每次现取（窗格可能重建它）。
+    @MainActor struct Ctx {
+        let c: ReaderWindowController
+        let ws: WorkspaceManager
+        let docId: String
+        let pageCount: Int
+        var s: DocSession { c.tabs.tab.session }
+        func rv() throws -> ReaderView {
+            guard let v = c.selfTestReaderView else { throw Failure("阅读区不在") }
+            return v
+        }
+    }
+
+    private func setUp() async throws -> Ctx {
+        let data = out.appendingPathComponent("data", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        let pdfURL = data.appendingPathComponent("selftest-200.pdf")
+        let t0 = Date()
+        try Fixtures.makeTextPDF(at: pdfURL, pages: 200)
+        metric("生成测试 PDF（200 页文字）\(Self.ms(since: t0))")
+
+        let wsPath = data.appendingPathComponent("SelfTest.unrd").path
+        let t1 = Date()
+        let made = try MCPFacade.shared.createWorkspace(path: wsPath, activate: false)
+        guard let wid = made["window_id"] as? String else { throw Failure("建工作区没有返回窗口") }
+        let imp = try await MCPTools.importPDF(path: pdfURL.path, workspacePath: wsPath, group: nil)
+        guard let docId = (imp["document"] as? MCPObject)?["id"] as? String else { throw Failure("导入没有返回文档") }
+        let opened = try MCPFacade.shared.openDocument(documentId: docId, workspacePath: wsPath, windowId: wid,
+                                                        page: 1, activate: false)
+        let c = try MCPFacade.shared.controller(windowId: opened["window_id"] as? String ?? wid)
+        c.window?.setFrame(NSRect(x: 40, y: 60, width: 1280, height: 860), display: true)
+        let ready = await wait(20) {
+            guard let v = c.selfTestReaderView else { return false }
+            return v.didSetup && !v.groups.isEmpty && v.images[v.session.currentPageIndex] != nil
+        }
+        check(ready, "建工作区 → 导入 → 打开，阅读区出了首屏页图（\(Self.ms(since: t1))）")
+        guard ready, let ws = WorkspaceRegistry.shared.openManagers.first(where: { $0.document(id: docId) != nil }) else {
+            throw Failure("阅读区没就绪")
+        }
+        await sleep(0.5)
+        return Ctx(c: c, ws: ws, docId: docId, pageCount: c.tabs.tab.session.pdf?.pageCount ?? 0)
+    }
+
+    // MARK: - 共用动作
+
+    /// 画几笔（每笔 60 点，8ms 一点 ≈ 平板 125Hz），回传笔点数。
+    @discardableResult
+    private func drawStrokes(_ x: Ctx, count: Int, row0: Int = 0) async -> Int {
+        let s = x.s, page = s.currentPageIndex, n = 60
+        var points = 0
+        for k in 0..<count {
+            let y0 = 0.12 + Double((row0 + k) % 16) * 0.05
+            func pt(_ i: Int) -> InkPoint {
+                let t = Double(i) / Double(n - 1)
+                return InkPoint(0.15 + 0.5 * t, y0 + 0.012 * sin(t * 18), 0.4 + 0.3 * t)
+            }
+            app.inkBegin(in: s, page: page, color: .defaultInk, width: 2.5, type: .ballpoint, points: [pt(0)])
+            for i in 1..<n {
+                app.inkAppend([pt(i)], in: s)
+                points += 1
+                await sleep(0.008)
+            }
+            app.inkEnd(in: s)
+            await sleep(0.06)
+        }
+        return points
+    }
+
+    /// 跳到某页并等阅读区报到位。
+    private func goto(_ x: Ctx, page: Int) async -> Bool {
+        x.s.jump(page: page, frac: 0, kind: .toc, label: "自测", origin: "selftest")
+        let ok = await wait(5) { x.s.currentPageIndex == page }
+        await sleep(0.4)
+        return ok
+    }
+
+    /// 竖着滚一段（占视口高的比例），等停手后的补渲跑完。
+    private func pan(_ rv: ReaderView, by frac: CGFloat, settle: Double = 0.35) async {
+        var o = rv.clipView.bounds.origin
+        o.y += rv.clipView.bounds.height * frac
+        rv.scrollClip(to: o)
+        await sleep(settle)
+    }
+
+    private func progressText(_ x: Ctx, page: Int) -> String {
+        let n = x.ws.document(id: x.docId)?.pageCount ?? x.pageCount
+        let cur = min(page + 1, max(1, n))
+        let pct = n > 0 ? Int((Double(cur) / Double(n) * 100).rounded()) : 0
+        return "\(cur) / \(n) · \(pct)%"
+    }
+
+    // MARK: - 用例
+
+    private func caseInk(_ x: Ctx) async throws {
+        let rv = try x.rv()
+        let s = x.s
+        let page = s.currentPageIndex
+        let before = s.strokes.count
+        let dbBefore = (try? x.ws.store?.inkCount(documentId: x.docId)) ?? 0
+        let strokes = 8
+        _ = Probe.take()
+        let meter = MainBusyMeter()
+        meter.start()
+        let points = await drawStrokes(x, count: strokes)
+        meter.stop()
+        let c = Probe.take()
+        await sleep(1.0)   // 等落库对账
+
+        check(s.strokes.count == before + strokes, "\(strokes) 笔都进了会话（\(s.strokes.count - before)）")
+        let dbAfter = (try? x.ws.store?.inkCount(documentId: x.docId)) ?? 0
+        check(dbAfter == dbBefore + strokes, "\(strokes) 笔都落了库（\(dbAfter - dbBefore)）")
+        let limit = strokes * 3
+        for (key, name) in [("pane.refresh", "阅读窗格整体刷新"), ("window.title", "窗口标题刷新"), ("sidebar.sync", "侧栏摆选中")] {
+            let n = c[key] ?? 0
+            check(n <= limit, "\(name) \(n) 次（≤ \(limit)；这期间 \(points) 个笔点）")
+        }
+        check((c["inspector.refresh"] ?? 0) == 0, "Inspector 收起着：刷新 \(c["inspector.refresh"] ?? 0) 次（应为 0）")
+        let draws = c["ink.live.draw"] ?? 0, px = c["ink.live.px"] ?? 0
+        check(draws >= points / 2, "正在写的那一笔跟着画了（\(draws) 次 / \(points) 个点）")
+        if let g = rv.groups[page] {
+            let pagePx = Int(g.ink.bounds.width * g.ink.bounds.height * g.ink.contentsScale * g.ink.contentsScale)
+            let avg = px / max(1, draws)
+            check(avg * 5 < pagePx, "每次只画这一笔的外框：平均 \(avg / 1000)K 像素，整页 \(pagePx / 1000)K 像素")
+        } else {
+            check(false, "当前页的图层组不在")
+        }
+        check(rv.groups.values.allSatisfy { $0.live.strokes.isEmpty && $0.live.contents == nil }, "收笔后「正在写」那层清空")
+        metric(String(format: "主线程：%d 个笔点共忙 %.0fms（每点 %.2fms），最长一拍 %.1fms，%d 拍",
+                      points, meter.busy * 1000, meter.busy * 1000 / Double(max(1, points)), meter.longest * 1000, meter.turns))
+        metric("整页笔迹层当场重画 \(c["ink.layer.draw"] ?? 0) 次（收笔时整页重画，第 2 条后一半，还没改）")
+    }
+
+    private func caseInspector(_ x: Ctx) async throws {
+        let insp = x.c.selfTestInspector
+        x.c.setInspector(open: false)
+        await sleep(0.7)
+        check(x.c.selfTestInspectorCollapsed, "Inspector 收起")
+        _ = Probe.take()
+        for i in 0..<10 { _ = await goto(x, page: 10 + i) }
+        var c = Probe.take()
+        check((c["inspector.refresh"] ?? 0) == 0, "收起时翻 10 页：Inspector 刷新 \(c["inspector.refresh"] ?? 0) 次（应为 0）")
+
+        x.c.setInspector(open: true)
+        insp.show(tab: .info)
+        await sleep(0.8)
+        let cur = x.s.currentPageIndex
+        check(insp.selfTestProgressText == progressText(x, page: cur),
+              "展开后信息页的进度是当前页（\(insp.selfTestProgressText ?? "无") / 应为 \(progressText(x, page: cur))）")
+        _ = Probe.take()
+        _ = await goto(x, page: 40)
+        await sleep(0.3)
+        c = Probe.take()
+        check(insp.selfTestProgressText == progressText(x, page: 40),
+              "翻到第 41 页：进度跟着变（\(insp.selfTestProgressText ?? "无")）")
+        check((c["inspector.rebuild"] ?? 0) == 0, "翻页不整列重建（重建 \(c["inspector.rebuild"] ?? 0) 次）")
+
+        insp.show(tab: .today)
+        await sleep(0.6)
+        _ = Probe.take()
+        await drawStrokes(x, count: 2, row0: 9)
+        await sleep(0.5)
+        c = Probe.take()
+        check((c["inspector.today"] ?? 0) == 0, "「今天」页开着时写字：不查日程（查了 \(c["inspector.today"] ?? 0) 次）")
+        check((c["inspector.inkSummary"] ?? 0) == 0, "不在笔迹分区：写字不查笔迹汇总（查了 \(c["inspector.inkSummary"] ?? 0) 次）")
+        NotificationCenter.default.post(name: .scheduleDidChange, object: x.ws)
+        await sleep(0.5)
+        c = Probe.take()
+        check((c["inspector.today"] ?? 0) >= 1, "日程变了：「今天」页重读（\(c["inspector.today"] ?? 0) 次）")
+
+        insp.show(tab: .info)
+        x.c.setInspector(open: false)
+        await sleep(0.7)
+    }
+
+    private func caseTiles(_ x: Ctx) async throws {
+        let rv = try x.rv()
+        _ = await goto(x, page: 5)
+        for _ in 0..<3 {
+            let b = rv.clipView.bounds
+            _ = rv.commandWheel(factor: 1.5, docPoint: NSPoint(x: b.midX, y: b.midY))
+            await sleep(0.05)
+        }
+        _ = await wait(5) { !rv.isZooming }
+        await sleep(1.0)
+        check(rv.zoom > 2.5, String(format: "放大到 %.2f 倍", rv.zoom))
+        let page = x.s.currentPageIndex
+        // 等贴片是「这一档倍率」的那块（放大途中挂上的上一档那块，平移时被换掉是对的）
+        let hasTile = await wait(8) {
+            guard let t = rv.tiles[page] else { return false }
+            return abs(t.image.width - Int((t.normRect.width * rv.pageW * rv.backingScale).rounded())) <= 2
+        }
+        check(hasTile, "当前页挂上了这一档倍率的高清贴片")
+        await sleep(0.5)
+        _ = Probe.take()
+        _ = Probe.takeNotes()
+        for _ in 0..<8 { await pan(rv, by: 0.01) }
+        var c = Probe.take()
+        check((c["tile.request"] ?? 0) == 0, "小幅平移 8 次（累计 8% 视口高）：贴片出图 \(c["tile.request"] ?? 0) 次（应为 0）")
+        for n in Probe.takeNotes() { metric(n) }
+        await pan(rv, by: 0.6, settle: 0.6)
+        c = Probe.take()
+        check((c["tile.request"] ?? 0) >= 1, "大幅平移（60% 视口高）：重新出图 \(c["tile.request"] ?? 0) 次")
+        let covered = await wait(8) {
+            let vis = rv.clipView.bounds
+            return rv.realized.allSatisfy { i in
+                let pf = rv.pageFrame(i)
+                let core = vis.intersection(pf)
+                guard !core.isNull, core.width > 1, core.height > 1 else { return true }
+                guard let t = rv.tiles[i] else { return false }
+                let cn = CGRect(x: (core.minX - pf.minX) / pf.width, y: (core.minY - pf.minY) / pf.height,
+                                width: core.width / pf.width, height: core.height / pf.height)
+                return t.normRect.insetBy(dx: -0.001, dy: -0.001).contains(cn)
+            }
+        }
+        check(covered, "新贴片盖住了视口里的每一页")
+        let b = rv.clipView.bounds
+        _ = rv.commandWheel(factor: 1 / rv.zoom, docPoint: NSPoint(x: b.midX, y: b.midY))
+        _ = await wait(5) { !rv.isZooming }
+        await sleep(0.8)
+        check(abs(rv.zoom - 1) < 0.05, String(format: "缩回 %.2f 倍", rv.zoom))
+    }
+
+    private func caseMarks(_ x: Ctx) async throws {
+        let rv = try x.rv()
+        _ = await goto(x, page: 30)
+        let p = x.s.currentPageIndex
+        for q in p...min(p + 2, x.pageCount - 1) {
+            let rects = [CGRect(x: 0.1, y: 0.2, width: 0.6, height: 0.018), CGRect(x: 0.1, y: 0.222, width: 0.4, height: 0.018)]
+            x.s.highlights.append(Highlight(page: q, anchor: rects[0].union(rects[1]), quote: "自测", rects: rects,
+                                            color: InkColor(r: 255, g: 214, b: 0, a: 1), style: .fill))
+        }
+        await sleep(0.8)
+        check(rv.groups[p]?.marks.marks.isEmpty == false, "高亮进了标记层")
+        _ = Probe.take()
+        for _ in 0..<6 { await pan(rv, by: 0.01) }
+        var c = Probe.take()
+        check((c["marks.draw"] ?? 0) == 0, "滚动停下 6 次：标记层位图重画 \(c["marks.draw"] ?? 0) 次（应为 0）")
+
+        // 拖选：合成事件直接交给阅读区（不经过系统，光标不动）
+        guard let win = rv.window else { throw Failure("阅读区不在窗口里") }
+        let pf = rv.pageFrame(p)
+        func event(_ type: NSEvent.EventType, nx: CGFloat, ny: CGFloat) -> NSEvent? {
+            let d = NSPoint(x: pf.minX + nx * pf.width, y: pf.minY + ny * pf.height)
+            return NSEvent.mouseEvent(with: type, location: rv.docView.convert(d, to: nil), modifierFlags: [],
+                                      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win.windowNumber,
+                                      context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        _ = Probe.take()
+        guard let down = event(.leftMouseDown, nx: 0.1, ny: 0.30) else { throw Failure("合成不了鼠标事件") }
+        rv.readerMouseDown(down)
+        for i in 1...12 {
+            if let e = event(.leftMouseDragged, nx: 0.1 + 0.05 * CGFloat(i), ny: 0.30 + 0.004 * CGFloat(i)) {
+                rv.readerMouseDragged(e)
+            }
+            await sleep(0.02)
+        }
+        if let up = event(.leftMouseUp, nx: 0.7, ny: 0.348) { rv.readerMouseUp(up) }
+        await sleep(0.4)
+        c = Probe.take()
+        let selRects = rv.selection?.rects[p] ?? []
+        check(!selRects.isEmpty, "拖选出了选区（\(selRects.count) 行）")
+        check(rv.groups[p]?.selection.path != nil, "选区画在单独的矢量层上")
+        check((c["marks.draw"] ?? 0) == 0, "拖选 12 下：标记层位图重画 \(c["marks.draw"] ?? 0) 次（应为 0）")
+        rv.clearSelection()
+        await sleep(0.3)
+        check(rv.groups[p]?.selection.path == nil, "清掉选区后矢量层也清空")
+    }
+
+    private func caseWindowFrame(_ x: Ctx) async throws {
+        guard let w = x.c.window else { throw Failure("没有窗口") }
+        _ = Probe.take()
+        var f = w.frame
+        for _ in 0..<20 {
+            f.origin.x += 2
+            w.setFrame(f, display: true)
+            await sleep(0.012)
+        }
+        let during = Probe.take()["window.saveFrame"] ?? 0
+        await sleep(0.8)
+        let after = Probe.take()["window.saveFrame"] ?? 0
+        check(during == 0, "挪窗口 20 帧：拖动中存位置 \(during) 次（应为 0）")
+        check(after == 1, "停手后存了 \(after) 次（应为 1）")
+    }
+
+    private func caseThumbs(_ x: Ctx) async throws {
+        guard let w = x.c.window else { throw Failure("没有窗口") }
+        let insp = x.c.selfTestInspector
+        x.c.setInspector(open: true)
+        await sleep(0.7)
+        _ = Probe.take()
+        let t0 = Date()
+        insp.show(tab: .thumbnails)
+        await sleep(0.6)
+        var c = Probe.take()
+        check((c["thumbs.aspectPDF"] ?? 0) == 0, "切到缩略图：没有逐页取 PDFPage（\(c["thumbs.aspectPDF"] ?? 0) 次）")
+        metric("切到缩略图到这里 \(Self.ms(since: t0))（含等待 600ms）")
+        var f = w.frame
+        for _ in 0..<10 {
+            f.size.height -= 6
+            f.origin.y += 6
+            w.setFrame(f, display: true)
+            await sleep(0.03)
+        }
+        await sleep(0.4)
+        c = Probe.take()
+        check((c["thumbs.noteHeights"] ?? 0) == 0, "只改窗口高度 10 次：整表重报行高 \(c["thumbs.noteHeights"] ?? 0) 次（应为 0）")
+        insp.show(tab: .info)
+        x.c.setInspector(open: false)
+        await sleep(0.7)
+    }
+
+    private func caseSmoke(_ x: Ctx) async throws {
+        let rv = try x.rv()
+        let t0 = Date()
+        var reached = 0
+        for p in stride(from: 0, to: x.pageCount, by: 20) {
+            if await goto(x, page: p) { reached += 1 }
+        }
+        check(reached == (x.pageCount + 19) / 20, "整本隔 20 页跳一次，都跳到了（\(reached) 次，\(Self.ms(since: t0))）")
+        for factor in [1.6, 1.6, 1 / 1.6, 1 / 1.6] {
+            let b = rv.clipView.bounds
+            _ = rv.commandWheel(factor: factor, docPoint: NSPoint(x: b.midX, y: b.midY))
+            _ = await wait(5) { !rv.isZooming }
+            await sleep(0.5)
+        }
+        check(abs(rv.zoom - 1) < 0.05, String(format: "缩放来回后回到 %.2f 倍", rv.zoom))
+        let p = x.s.currentPageIndex
+        let shown = await wait(8) { rv.images[p] != nil }
+        check(shown, "当前页有页图")
+        metric("内存 \(Self.footprintMB()) MB")
+    }
+}
+
+// MARK: - 主线程忙闲
+
+/// 主线程 runloop 每一拍从醒来到再睡之间的时长（含 CA 提交：观察者排在最后）。
+/// 累计 = 这段时间主线程一共忙了多久；最长一拍 = 最大的那次卡顿。
+final class MainBusyMeter {
+    private var observer: CFRunLoopObserver?
+    private var wake: CFAbsoluteTime = 0
+    private(set) var busy: Double = 0
+    private(set) var longest: Double = 0
+    private(set) var turns = 0
+
+    func start() {
+        wake = CFAbsoluteTimeGetCurrent()
+        let o = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, CFRunLoopActivity.allActivities.rawValue,
+                                                   true, CFIndex.max) { [unowned self] _, activity in
+            let now = CFAbsoluteTimeGetCurrent()
+            if activity == .afterWaiting {
+                self.wake = now
+            } else if activity == .beforeWaiting, self.wake > 0 {
+                let d = now - self.wake
+                self.busy += d
+                self.longest = max(self.longest, d)
+                self.turns += 1
+                self.wake = 0
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+        observer = o
+    }
+
+    func stop() {
+        if let o = observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), o, .commonModes) }
+        observer = nil
+    }
+}
+
+// MARK: - 测试数据
+
+enum Fixtures {
+    /// 生成一份每页都是真文字（有文字层，能拖选）的 PDF：A4，页眉 + 三十多行中英混排。
+    static func makeTextPDF(at url: URL, pages: Int) throws {
+        var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else { throw SelfTest.Failure("建不了 PDF") }
+        let font = CTFontCreateWithName("PingFang SC" as CFString, 12, nil)
+        let head = CTFontCreateWithName("PingFang SC" as CFString, 18, nil)
+        for p in 0..<pages {
+            ctx.beginPDFPage(nil)
+            let s = NSMutableAttributedString(string: "第 \(p + 1) 页　自测用的文字\n\n",
+                                              attributes: [kCTFontAttributeName as NSAttributedString.Key: head])
+            for line in 0..<34 {
+                s.append(NSAttributedString(
+                    string: "第 \(line + 1) 行：UniReader 自测，The quick brown fox jumps over the lazy dog \(p * 100 + line)。\n",
+                    attributes: [kCTFontAttributeName as NSAttributedString.Key: font]))
+            }
+            let setter = CTFramesetterCreateWithAttributedString(s)
+            let frame = CTFramesetterCreateFrame(setter, CFRange(location: 0, length: 0),
+                                                 CGPath(rect: box.insetBy(dx: 50, dy: 50), transform: nil), nil)
+            CTFrameDraw(frame, ctx)
+            ctx.endPDFPage()
+        }
+        ctx.closePDF()
+    }
+}
+#endif

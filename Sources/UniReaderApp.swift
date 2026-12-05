@@ -355,6 +355,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         Self.shared = self
+        #if DEBUG
+        // 自测副本（`scripts/selftest.sh`，包名另起）：不跑单实例守卫
+        if SelfTest.configure() { return }
+        #endif
         guard let bundleId = Bundle.main.bundleIdentifier else { return }
         let me = NSRunningApplication.current
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
@@ -379,6 +383,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // ⚠️ 缓存上限的默认值与 `SettingsView.renderCacheMB` 的 `@AppStorage` 默认**必须一致**。
         PageRenderEngine.shared.setCacheLimitMB(
             UserDefaults.standard.object(forKey: "renderCacheMB") as? Int ?? 256)
+        #if DEBUG
+        // 自测：不开平板服务 / MCP / 自动更新（端口与用户开着的那个冲突），不恢复窗口，直接跑（`docs/SELFTEST.md`）
+        if SelfTest.isActive {
+            SelfTest.start(app: appModel)
+            return
+        }
+        #endif
         if UserDefaults.standard.bool(forKey: "autoStartServer") { appModel.server.start() }
         // MCP 服务：工具目录装配一次；「启动时开启」照平板服务的先例。
         MCPTools.registerAll(into: appModel.mcp)

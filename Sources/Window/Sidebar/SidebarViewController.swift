@@ -459,6 +459,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// 于是刚点的那行先亮、被改回去、B 出来后（B 的侧栏）又亮（用户 2026-11-28：「点了侧边栏入口高亮，新 tab 还没出来就被刷新回去」）。
     /// 不在最前面时留到切回来、露面之前再摆正（`prepareToShow`）。
     private func syncSelectionFromTabs(force: Bool = false) {
+        Probe.hit("sidebar.sync")   // 侧栏按标签摆选中一次（同 `pane.refresh`）
         guard !syncingSelection else { return }
         guard force || isFrontTab else { return }
         let want = Set([tabs.tab.rowID].compactMap { $0 })
