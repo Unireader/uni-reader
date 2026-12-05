@@ -60,7 +60,8 @@ enum PadLog {
     private static let gate = NSLock()
 
     /// 每张页图 / 每次收笔都会问一遍，故探盘节流到 1s 一次（开关是给人用的，秒级生效足够）。
-    private static var enabled: Bool {
+    /// 不是 private：要先算一堆东西才拼得出那行日志的地方（`ReaderView.refreshLive` 的 `[LIVE]`）先问它。
+    static var enabled: Bool {
         gate.lock(); defer { gate.unlock() }
         let now = CFAbsoluteTimeGetCurrent()
         if now - checkedAt > 1 {

@@ -62,6 +62,7 @@ ls -dt "$BASE"/run-* 2>/dev/null | tail -n +5 | while IFS= read -r d; do rm -rf 
 OUT="$BASE/run-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT/home/Library/Logs"
 touch "$OUT/home/Library/Logs/UniReader-ws.log"   # 打开工作区 / 窗口那条日志，排查用
+touch "$OUT/home/Library/Logs/UniReader-pad.log"  # 平板 / 笔迹那条日志（含 [LIVE] 收笔交接），排查用
 
 LABEL=$(git rev-parse --short HEAD 2>/dev/null || echo "?")
 git diff --quiet 2>/dev/null || LABEL="$LABEL+未提交改动"

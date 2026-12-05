@@ -583,7 +583,7 @@ final class ReaderView: NSView {
             if let t = tiles[i] { g.setTile(t.normRect, image: t.image) }
             configureInkLayer(g.ink, strokes: strokes[i] ?? [], background: isZooming)
             configureInkLayer(g.live, strokes: live.flatMap { $0.page == i ? [$0] : nil } ?? [])
-            g.layoutLive()
+            g.layoutLive(scale: g.live.contentsScale)
             docView.layer?.addSublayer(g)
             groups[i] = g
         }
@@ -627,7 +627,24 @@ final class ReaderView: NSView {
         let byPage = session.visibleStrokesByPage(in: realized)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for (i, g) in groups { configureInkLayer(g.ink, strokes: byPage[i] ?? []) }
+        for (i, g) in groups {
+            let new = byPage[i] ?? []
+            // 诊断（2026-12-05 用户报「写几笔就有一笔闪一下」）：有笔从整页层里消失 = 那一帧这笔不在屏幕上
+            if g.ink.strokes.count > new.count || (PadLog.enabled && g.ink.strokes != new) {
+                let gone = Set(g.ink.strokes.map(\.id)).subtracting(new.map(\.id))
+                if !gone.isEmpty { Probe.hit("ink.strokeGone", gone.count) }
+                PadLog.log("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) p\(i) 整页层 \(g.ink.strokes.count)→\(new.count)笔"
+                           + (gone.isEmpty ? "" : " 少了\(gone.count)笔⚠️") + (g.ink.isRenderingInBackground ? " 原有后台出图在途" : ""))
+            }
+            configureInkLayer(g.ink, strokes: new)
+            // 交接放在同一次提交里：正在写那层上的那一笔已经收笔、进了整页层 → 同一次提交里清掉它。
+            // 原来两件事各在自己的订阅里、各提交一次，屏幕刷新恰好落在两次之间就有一帧对不上（2026-12-05）
+            if let l = g.live.strokes.first, session.liveStroke?.id != l.id, new.contains(where: { $0.id == l.id }) {
+                g.live.strokes = []
+                g.layoutLive(scale: g.live.contentsScale)
+                g.live.contents = nil
+            }
+        }
         CATransaction.commit()
     }
 
@@ -640,10 +657,24 @@ final class ReaderView: NSView {
         for (i, g) in groups {
             let want: [InkStroke] = live.flatMap { $0.page == i ? [$0] : nil } ?? []
             if want.isEmpty && g.live.strokes.isEmpty { continue }
+            // 诊断：正在写的那层换掉 / 清空上一笔时，上一笔应已在整页层里、且整页层不在后台出图（否则这一帧它不在屏幕上）
+            if let prev = g.live.strokes.first, want.first?.id != prev.id {
+                let inInk = g.ink.strokes.contains { $0.id == prev.id }
+                if !inInk && session.strokes.contains(where: { $0.id == prev.id }) { Probe.hit("live.handoffMissing") }
+                if g.ink.isRenderingInBackground { Probe.hit("live.handoffInkPending") }
+                PadLog.log("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) p\(i) 正在写那层\(want.isEmpty ? "清空" : "换笔")"
+                           + " 上一笔\(prev.points.count)点 整页层里\(inInk ? "有" : "没有⚠️")"
+                           + "（整页层\(g.ink.strokes.count)笔\(g.ink.isRenderingInBackground ? " 后台出图在途⚠️" : "")）")
+            }
+            // 交接放在同一次提交里：上一笔已收笔、整页层却还没画上它（整页层那条订阅还没轮到）→ 先把整页层更新了
+            if let prev = g.live.strokes.first, want.first?.id != prev.id,
+               !g.ink.strokes.contains(where: { $0.id == prev.id }), session.strokes.contains(where: { $0.id == prev.id }) {
+                configureInkLayer(g.ink, strokes: session.visibleStrokesByPage(in: realized)[i] ?? [])
+            }
             g.live.strokes = want
-            g.layoutLive()   // 图层只占这一笔的外框（见 `PageLayerGroup.layoutLive`）
             // 密度按整层（= 已落笔迹层）算：按这一小块算会比落笔后清楚，收笔那一下看得出变糊
             let scale = inkContentsScale(for: g.ink.bounds.size)
+            g.layoutLive(scale: scale)   // 图层只占这一笔的外框、起点在整像素上（见 `PageLayerGroup.layoutLive`）
             if abs(g.live.contentsScale - scale) > 0.01 { g.live.contentsScale = scale }
             if want.isEmpty { g.live.contents = nil } else { g.live.setNeedsDisplay() }
         }

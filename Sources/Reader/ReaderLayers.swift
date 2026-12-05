@@ -72,6 +72,9 @@ final class PageInkLayer: QuietLayer {
         }
     }
 
+    /// 后台正在画一张、还没换上（此刻屏幕上是旧内容）。诊断用（`[LIVE]` 日志）。
+    var isRenderingInBackground: Bool { pending != nil }
+
     /// 当场重画（下一次提交时画）：落笔、擦除、换页这些要立刻看到的。
     func redraw(scale: CGFloat) {
         targetScale = scale
@@ -217,18 +220,27 @@ final class PageLayerGroup: QuietLayer {
         }
         wideRect = wide
         live.margin = margin
-        layoutLive()
+        layoutLive(scale: live.contentsScale)
         if let n = tileNorm { placeTile(n) }
     }
 
-    /// 正在写的那一笔：图层只占这一笔的外框（往外取整到 32pt 的格，写字时不必每个点都换尺寸）。
+    /// 调试开关：正在写的那一笔退回整页大小的图层（2026-12-05 之前的画法），用来对照排查。
+    /// `defaults write tech.xvanturing.UniReader debugLiveInkFullLayer -bool true`，删掉这个键恢复。
+    static var liveFullLayerForDebug: Bool { UserDefaults.standard.bool(forKey: "debugLiveInkFullLayer") }
+
+    /// 正在写的那一笔：图层只占这一笔的外框（往外取整到 64 像素的格，写字时不必每个点都换尺寸）。
+    /// - scale: 这层位图的密度（= 整页笔迹层的，见 `ReaderView.refreshLive`）。外框的起点必须落在**整像素**上：
+    ///   两层的像素格都以整层左上角为原点，起点差整数个像素，同一笔在两层里画出来才逐像素一致——
+    ///   收笔时从这层换到整页层看不出变化。按点取整（原来的 32pt）在倍率不是整数时会错开半个像素，
+    ///   收笔那一下这一笔会轻微挪动、边缘变样，看起来是闪一下（2026-12-05 用户报「写几笔就有一笔闪一下」）。
     ///
     /// 🔴 为什么（2026-12-05 性能排查）：原来这层是整页大小，平板每来一个笔点（约 125Hz）就清空重画一整页的位图
     /// （放大后最多约 1600 万像素 ≈ 64MB），写字时主线程和内存带宽全耗在清空上。画法不变，只是位图小了。
     /// 位图密度照旧按整页算（`ReaderView.refreshLive`），落笔后与已落的笔迹一样清晰。
-    func layoutLive() {
+    func layoutLive(scale: CGFloat) {
         live.fullSize = wideRect.size
-        guard let st = live.strokes.first, !st.points.isEmpty, wideRect.width > live.margin * 2 + 1 else {
+        guard !Self.liveFullLayerForDebug,
+              let st = live.strokes.first, !st.points.isEmpty, wideRect.width > live.margin * 2 + 1 else {
             live.paintBox = nil
             if live.frame != wideRect { live.frame = wideRect }
             return
@@ -240,12 +252,11 @@ final class PageLayerGroup: QuietLayer {
             x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
         }
         // 外扩：最粗的笔型（钢笔）满压 ≈ 0.3 + 1.3 × 线宽，半宽之外再留几点余量
-        let pad = CGFloat(st.width) * 1.5 + 4, grid: CGFloat = 32
-        let box = CGRect(x: ((x0 - pad) / grid).rounded(.down) * grid, y: ((y0 - pad) / grid).rounded(.down) * grid,
-                         width: 0, height: 0)
-        let full = CGRect(x: box.minX, y: box.minY,
-                          width: ((x1 + pad) / grid).rounded(.up) * grid - box.minX,
-                          height: ((y1 + pad) / grid).rounded(.up) * grid - box.minY)
+        let pad = CGFloat(st.width) * 1.5 + 4, s = max(scale, 0.01), grid: CGFloat = 64   // grid 单位：像素
+        func down(_ v: CGFloat) -> CGFloat { (v * s / grid).rounded(.down) * grid / s }
+        func up(_ v: CGFloat) -> CGFloat { (v * s / grid).rounded(.up) * grid / s }
+        let bx = down(x0 - pad), by = down(y0 - pad)
+        let full = CGRect(x: bx, y: by, width: up(x1 + pad) - bx, height: up(y1 + pad) - by)
             .intersection(CGRect(origin: .zero, size: wideRect.size))
         guard !full.isNull, full.width >= 1, full.height >= 1 else {
             live.paintBox = nil

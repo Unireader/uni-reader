@@ -79,6 +79,7 @@ final class SelfTest {
     private var cases: [Case] {
         [
             Case(key: "ink", title: "平板写字（每个笔点不惊动整扇窗口；正在写的那一笔只画外框）", body: caseInk),
+            Case(key: "inkHandoff", title: "按手写节奏连写（收笔交接时这一笔一直在屏幕上）", body: caseInkHandoff),
             Case(key: "inspector", title: "Inspector（收起时不刷新；翻页只改进度；「今天」页不跟着写字查库）", body: caseInspector),
             Case(key: "tiles", title: "放大后平移（贴片盖得住就不重新出图）", body: caseTiles),
             Case(key: "marks", title: "标记层与拖选（滚动停下 / 拖选不重画标记层位图）", body: caseMarks),
@@ -328,6 +329,60 @@ final class SelfTest {
         metric("整页笔迹层当场重画 \(c["ink.layer.draw"] ?? 0) 次（收笔时整页重画，第 2 条后一半，还没改）")
     }
 
+    /// 用户 2026-12-05 报「写几笔就有一笔闪一下」：按真实节奏连写，每一拍画完后核对屏幕上该有的笔都在。
+    private func caseInkHandoff(_ x: Ctx) async throws {
+        let rv = try x.rv()
+        _ = await goto(x, page: 60)
+        for zoomTarget in [1.0, 1.3] {
+            if abs(rv.zoom - zoomTarget) > 0.01 {
+                let b = rv.clipView.bounds
+                _ = rv.commandWheel(factor: zoomTarget / rv.zoom, docPoint: NSPoint(x: b.midX, y: b.midY))
+                _ = await wait(5) { !rv.isZooming }
+                await sleep(0.8)
+            }
+            let s = x.s, page = s.currentPageIndex
+            let watch = HandoffWatch(rv: rv, page: page)
+            watch.start()
+            _ = Probe.take()
+            var rng = SystemRandomNumberGenerator()
+            let strokes = 40
+            for k in 0..<strokes {
+                let y0 = 0.08 + Double(k % 20) * 0.042, x0 = k < 20 ? 0.1 : 0.55
+                let n = Int.random(in: 12...45, using: &rng)
+                func pt(_ i: Int) -> InkPoint {
+                    let t = Double(i) / Double(n - 1)
+                    return InkPoint(x0 + 0.3 * t, y0 + 0.01 * sin(t * 14 + Double(k)), 0.5)
+                }
+                app.inkBegin(in: s, page: page, color: .defaultInk, width: 2.5, type: .ballpoint, points: [pt(0)])
+                var i = 1
+                while i < n {   // 笔点 1~3 个一批（UDP 成批到），一批 8~16ms
+                    let m = min(n - i, Int.random(in: 1...3, using: &rng))
+                    app.inkAppend((i..<(i + m)).map(pt), in: s)
+                    i += m
+                    await sleep(Double.random(in: 0.008...0.016, using: &rng))
+                }
+                app.inkEnd(in: s)
+                // 笔与笔之间：有时紧接着下一笔（同一拍里收笔又落笔），有时停一会儿
+                let gap = [0, 0.004, 0.03, 0.08, 0.15][Int.random(in: 0...4, using: &rng)]
+                if gap > 0 { await sleep(gap) }
+            }
+            await sleep(0.6)
+            watch.stop()
+            let c = Probe.take()
+            let tag = String(format: "%.1f 倍", rv.zoom)
+            check(watch.missing == 0, "\(tag)：\(watch.turns) 拍里，已收笔却不在整页层的情况 \(watch.missing) 次" + (watch.firstMissing.map { "（首次：\($0)）" } ?? ""))
+            check(watch.liveBlank == 0, "\(tag)：正在写却没有内容的拍 \(watch.liveBlank) 次")
+            check(watch.inkPending == 0, "\(tag)：整页层在后台出图（屏幕上是旧图）的拍 \(watch.inkPending) 次")
+            check((c["live.handoffMissing"] ?? 0) == 0, "\(tag)：换笔 / 清空时上一笔不在整页层 \(c["live.handoffMissing"] ?? 0) 次")
+            check((c["ink.strokeGone"] ?? 0) == 0, "\(tag)：有笔从整页层里消失 \(c["ink.strokeGone"] ?? 0) 次")
+            metric("\(tag)：写字途中的停手补渲 \(c["settle.whileWriting"] ?? 0) 次；交接时整页层后台出图在途 \(c["live.handoffInkPending"] ?? 0) 次")
+        }
+        let b = rv.clipView.bounds
+        _ = rv.commandWheel(factor: 1 / rv.zoom, docPoint: NSPoint(x: b.midX, y: b.midY))
+        _ = await wait(5) { !rv.isZooming }
+        await sleep(0.6)
+    }
+
     private func caseInspector(_ x: Ctx) async throws {
         let insp = x.c.selfTestInspector
         x.c.setInspector(open: false)
@@ -526,6 +581,58 @@ final class SelfTest {
         let shown = await wait(8) { rv.images[p] != nil }
         check(shown, "当前页有页图")
         metric("内存 \(Self.footprintMB()) MB")
+    }
+}
+
+// MARK: - 收笔交接核对
+
+/// 每一拍（CA 提交之后）核对一页：会话里这一页已收笔的每一笔都在整页笔迹层或「正在写」层里（且那层有内容、不在后台出图）；
+/// 正在写的那一笔所在的「正在写」层有内容。任何一拍不满足，屏幕上那一帧就少了笔 = 用户看到的闪一下。
+@MainActor
+final class HandoffWatch {
+    private let rv: ReaderView
+    private let page: Int
+    private var observer: CFRunLoopObserver?
+    private(set) var turns = 0, missing = 0, liveBlank = 0, inkPending = 0
+    private(set) var firstMissing: String?
+
+    init(rv: ReaderView, page: Int) {
+        self.rv = rv
+        self.page = page
+    }
+
+    func start() {
+        let o = CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault, CFRunLoopActivity.beforeWaiting.rawValue,
+                                                   true, CFIndex.max) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.inspect() }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+        observer = o
+    }
+
+    func stop() {
+        if let o = observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), o, .commonModes) }
+        observer = nil
+    }
+
+    private func inspect() {
+        guard let g = rv.groups[page] else { return }
+        turns += 1
+        let s = rv.session
+        let done = s.strokes.filter { $0.page == page && s.visibleLayerIDs.contains($0.layerId) }
+        let inInk = Set(g.ink.strokes.map(\.id))
+        // 收笔那一拍整页层还没轮到更新时，这一笔仍在「正在写」那层上（有内容）——屏幕上有它，不算少
+        let onLive = g.live.contents != nil ? Set(g.live.strokes.map(\.id)) : []
+        let lost = done.filter { !inInk.contains($0.id) && !onLive.contains($0.id) }
+        if !lost.isEmpty {
+            missing += 1
+            if firstMissing == nil {
+                firstMissing = "会话 \(done.count) 笔、整页层 \(g.ink.strokes.count) 笔，缺 \(lost.count) 笔；正在写的层 \(g.live.strokes.count) 笔"
+            }
+        }
+        if !g.ink.strokes.isEmpty && g.ink.contents == nil { missing += 1 }
+        if g.ink.isRenderingInBackground { inkPending += 1 }
+        if let live = s.liveStroke, live.page == page, g.live.strokes.first?.id == live.id, g.live.contents == nil { liveBlank += 1 }
     }
 }
 
