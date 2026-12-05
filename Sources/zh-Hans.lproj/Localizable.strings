@@ -1721,3 +1721,4 @@
 "Always Show Tab Bar" = "始终显示标签页栏";
 "Tabs" = "标签页";
 "Show the tab bar even when a window has only one tab." = "窗口里只有一个标签时也显示标签页栏。";
+"This workspace was saved by a newer version of UniReader (format %d; this version understands up to %d). Update UniReader to open it." = "这个工作区是更新版本的 UniReader 存的（数据格式 %d，这个版本只认识到 %d）。请先升级 UniReader 再打开。";

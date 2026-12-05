@@ -3,6 +3,19 @@ import Foundation
 import CoreGraphics    // Linux 上 CGRect 等由 Foundation 提供（服务器经符号链接编这个文件）
 #endif
 
+/// 打开工作区库失败的原因（`LibraryStore.init(workspaceFolder:)`）。
+public enum LibraryStoreError: Error, Equatable, LocalizedError {
+    /// 库是更新版本的 UniReader 写的（结构版本比本版本认识的新）：不碰它，请用户升级。
+    case newerSchema(found: Int, supported: Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .newerSchema(let found, let supported):
+            return String(format: NSLocalizedString("This workspace was saved by a newer version of UniReader (format %d; this version understands up to %d). Update UniReader to open it.", comment: ""), found, supported)
+        }
+    }
+}
+
 /// 一个工作区的持久层：`<工作区>/UniReader/library.sqlite`（自有 schema，跨平台可读）。
 /// 单一真相源；所有读写走这里。非线程安全，请在主线程使用（`storedID` 那张小表自带锁：笔迹窄查在后台线程跑）。
 public final class LibraryStore {
@@ -220,8 +233,20 @@ public final class LibraryStore {
 
     // MARK: - Schema / 迁移
 
+    /// 打开时把库升到本版本的结构（清理方案 P0-5，`SchemaVersionTests`）：
+    /// - 库比本版本新（更新版本的 UniReader 写的）→ 抛 `.newerSchema`，**一个字节都不动**（原来会把版本号改小，
+    ///   之后无法从版本号判断表结构；规则同安卓 `Schema.kt` 只往上写、服务器 `HostedWorkspace.install` 拒收）；
+    /// - 升级整体放在一个事务里：中途任何一步失败都退回升级前的样子（原来会留下升到一半的库）。
     private func migrate() throws {
-        let fresh = metaInt("schema_version") == nil
+        let found = metaInt("schema_version")
+        if let found, found > Self.schemaVersion {
+            throw LibraryStoreError.newerSchema(found: found, supported: Self.schemaVersion)
+        }
+        try db.transaction { try applySchema(fresh: found == nil) }
+    }
+
+    /// 建表 / 补列 / 记版本（`migrate` 在一个事务里调）。版本号只会往上写：比本版本新的库进不到这里。
+    private func applySchema(fresh: Bool) throws {
         // 建表（含最新列；已存在则不动）。
         try db.exec("""
         CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);

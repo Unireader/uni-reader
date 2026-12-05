@@ -91,7 +91,7 @@
 - 验证：`UniStoreTests`：注册一个在第 N 行报错的自定义 SQL 函数，断言 `query` 抛错（改前返回 N-1 行）。服务器测试一起跑。
 - 把握：行为已核代码；触发频率低，但后果是推删除。来源：DS G.1 / F.2。
 
-### P0-5 旧版打开新库会把 `schema_version` 改小；迁移不在事务里
+### ~~P0-5 旧版打开新库会把 `schema_version` 改小；迁移不在事务里~~ ✅ 2026-12-05（`SchemaVersionTests` 修前 2 条失败；服务器 `testNewerSchemaUploadIsRejectedAndLeftUntouched`）
 
 - 用户看到的：在装旧版的另一台 Mac（或外置盘、离线副本、安卓模式 1 写过的库）上打开新版写过的工作区，版本号被降下来，之后无法从版本号判断表结构，同步也会被服务器的版本检查拒绝或混写；迁移中途失败会留下半升级的库。
 - 根因：`migrate()` 末尾无条件写 `schema_version = 29`，没有「库比本版本新」的判断；整段迁移没包事务。安卓 `Schema.kt:469` 只在更低时写，服务器 `HostedWorkspace.swift:103-108` 直接拒绝。★

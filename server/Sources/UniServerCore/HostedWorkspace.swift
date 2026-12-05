@@ -100,16 +100,17 @@ public final class HostedWorkspace: @unchecked Sendable {
     static func install(uploaded src: URL, paths: ServerPaths) throws -> HostedWorkspace {
         let lib = src.appendingPathComponent("UniReader/library.sqlite")
         guard FileManager.default.fileExists(atPath: lib.path) else { throw ServerError.notAWorkspace }
-        // 先看版本再迁移：比服务器新的库，迁移代码不认识它的新列，打开它只会糟蹋它
+        // 没有版本号 = 不是工作区（`LibraryStore` 会把它当新库建表，所以先看一眼）
         let peek = try SQLiteDB(path: lib.path)
         let raw = (try? peek.query("SELECT value FROM meta WHERE key='schema_version'"))?.first?["value"] as? String
         peek.close()
-        guard let version = raw.flatMap({ Int($0) }) else { throw ServerError.notAWorkspace }
-        guard version <= LibraryStore.schemaVersion else {
-            throw ServerError.workspaceSchemaTooNew(workspace: version, server: LibraryStore.schemaVersion)
-        }
+        guard raw.flatMap({ Int($0) }) != nil else { throw ServerError.notAWorkspace }
 
-        let store = try LibraryStore(workspaceFolder: src)
+        // 比服务器新的库：`LibraryStore` 不碰它、抛 `.newerSchema`（清理方案 P0-5），这里换成服务器的错误（HTTP 409）
+        let store: LibraryStore
+        do { store = try LibraryStore(workspaceFolder: src) } catch LibraryStoreError.newerSchema(let found, let supported) {
+            throw ServerError.workspaceSchemaTooNew(workspace: found, server: supported)
+        }
         let id: String
         do {
             id = try store.ensureWorkspaceId()

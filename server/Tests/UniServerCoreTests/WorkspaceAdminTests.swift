@@ -1,9 +1,33 @@
 import Foundation
 import XCTest
 @testable import UniServerCore
+import UniStore
 
 /// 整个工作区的管理：改名、删除（先归档）、找回、到期清理（App 启动页右键用，`SERVER-MODE-PLAN.md §13.9`）。
 final class WorkspaceAdminTests: XCTestCase {
+
+    /// 上传一个更新版本的 App 写的工作区（结构版本比服务器新）：拒收（HTTP 409 那一类错误），库一个字节都不改（清理方案 P0-5）。
+    func testNewerSchemaUploadIsRejectedAndLeftUntouched() throws {
+        let f = try Fixture()
+        let dir = try f.host.newUploadFolder()
+        do {
+            let lib = try LibraryStore(workspaceFolder: dir)
+            try lib.ensureWorkspaceId()
+            try lib.setMeta("schema_version", "99")
+            lib.close()
+        }
+        XCTAssertThrowsError(try f.host.install(uploaded: dir)) { error in
+            guard case ServerError.workspaceSchemaTooNew(let w, let s)? = error as? ServerError else {
+                return XCTFail("应当是 workspaceSchemaTooNew，实际是 \(error)")
+            }
+            XCTAssertEqual(w, 99)
+            XCTAssertEqual(s, LibraryStore.schemaVersion)
+        }
+        let db = try SQLiteDB(path: dir.appendingPathComponent("UniReader/library.sqlite").path)
+        defer { db.close() }
+        let v = try db.query("SELECT value FROM meta WHERE key='schema_version'").first?["value"] as? String
+        XCTAssertEqual(v, "99", "被拒收的库版本号不能被改小")
+    }
 
     /// 服务器上改名 → 记修订号 → 别的设备拉一轮就拿到新名字；本机也改过同一个名字时两边对得上、不算冲突。
     func testRenameIsPulledByDevices() throws {
