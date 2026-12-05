@@ -70,13 +70,14 @@
 | 10 | P0-6 还原备份失败时原库不动；自测 `backupRestore` 验完整流程 | ✅ `aba68c6`、`ed6e92b` |
 | 11 | P0-1 后台事务回滚连带丢失主线程的写入 | ✅ `7fe7a60` |
 | 12 | P0-3 写库失败被吞掉、快照照样更新（T2 的第一步；`UniCore` 模块在这一项建起来，先放 `SnapshotDiff` / `PersistedList`） | ✅ `0db407c` |
-| 13 | P0-2 离线副本在后台线程用了主线程对象；每个标签窗口各推一份 | ▶ |
+| 13 | P0-2 离线副本在后台线程用了主线程对象；每个标签窗口各推一份 | ✅ `42b0098` |
 | 14 | P0-19 「变回本地工作区」留下客户端私有的 meta 键 | ⬜ |
 | 15 | P0-21 偷看工作区库：只读打开、当场关 | ⬜ |
 | 16 | P0-35 同一批里既删文档又更新被摘下的题（先写测试确认） | ⬜ |
 | 17 | P0-22 「每天一份」备份在夏令时结束那周少一天 | ⬜ |
 | 18 | P0-37 文件哈希缓存键只精确到秒（`FileHasher` 并入 `UniStore`） | ⬜ |
 | 19 | P0-20 服务器回收站删文档时多归档一份题（正经修法是表之间的关系只写一份，T10 的这一小块提前做） | ⬜ |
+| 89 | P0-44 离线副本合并后，开着的文档不按库重读（服务器同步有 `applyRemote`，副本合并只刷新工作区列表）：合并删掉的批注还显示着、一改又写回库（P0-2 时发现，先写自测确认） | ⬜ |
 
 **丙、第 0 阶段·其余**（每修一条，就把被测的纯逻辑挪进 `UniCore`）
 
@@ -385,6 +386,7 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 | P0-41 | `ExerciseScratchHost` 靠手动 `acquire` / `release`，漏一次就一直挂在静态字典里 | `ExerciseScratch.swift:35-53` | 由持有者析构时释放 | AS G9 |
 | P0-42 | 高亮的增删改不进撤销栈（批注进），⌘Z 撤不回刚铺的高亮 | `ReaderView+Actions.swift:263-292`（对比 `:80,98,103` 批注包在 `session.inkEdit` 里）；`InkUndo.swift`、`DocSession+InkUndo.swift` 里没有高亮 | 决策 10：高亮的四种改动都走撤销栈；自测：铺高亮 → 撤销 → 重做，断言高亮列表与库里的行 | RD G9，决策 10 |
 | P0-43 | 自绘投影（`NSShadow`）与「界面扁平、不仿系统样式」的规矩冲突 | `FloatingCardView.swift:45`、`RefCard.swift:243`、`RadialMenuNSView.swift:25,119`、`PenRackNSView.swift:73`、`ScratchPadNSView.swift:1470`、`ScratchCanvasNSLayers.swift:344`、`WebDocView.swift:477`、`ExerciseScratchPane.swift:101` | 决策 9：改用系统面板外观（`NSVisualEffectView` 等），做不到就去掉投影；lint 规则禁 `NSShadow(`；外观由用户看 | RD G11，决策 9 |
+| P0-44 | 离线副本合并写过库之后，开着的文档的批注 / 高亮 / 书签 / 笔迹不重读：合并删掉的还显示着、用户一改就写回库；合并加进来的要重开才看得到 | `WorkspaceManager+Mirror.swift` 的 `afterMirrorMerge` 只调 `refresh()`；对照服务器同步 `ServerSyncCoordinator.pullWhileOpen` → `applyRemoteRows` → `DocTabModel.applyRemote` | 先写自测（开着文档时合并一份删了某条批注的副本，断言内存里也没了）；改法：合并结果带出改到的行，交给同一条 `applyRemote`（T2 合一时一并） | P0-2 时发现 |
 
 ---
 
