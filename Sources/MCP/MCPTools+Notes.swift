@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniCore
 
 /// 批 3：`add_bookmark` / `add_note` / `add_highlight`（方案 §7.13 / §9）。
 /// 三个都是 `.write`——写入开关关着时 `MCPCatalog.call` 在这之前就拦了。

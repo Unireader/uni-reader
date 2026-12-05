@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 新建画板笔记（`BOARD-NOTE-PLAN.md §9.4`）：先选模式——无限画布 / 分页；分页再选页面大小（含横竖）、
 /// 背景模板、初始页数。模式建好之后不再转换。系统控件 + 表单布局（`NSGridView`），以 sheet 弹出。

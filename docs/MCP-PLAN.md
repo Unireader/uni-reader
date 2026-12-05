@@ -601,7 +601,7 @@ Inspector 里 `isAI` 的角标逻辑加一个 Agent 角标（图标 `terminal`�
 
 ### 11.2 spike（我能自证的部分）
 
-`spike/mcp-protocol-test.swift`：不起网络，直接喂 JSON 给 `MCPProtocol.dispatch`，用一个假的 `MCPFacade`
+`Packages/UniReaderKit/Tests/UniCoreTests/MCPProtocolTests.swift`：不起网络，直接喂 JSON 给 `MCPProtocol.dispatch`，用一个假的 `MCPFacade`
 （协议抽象成 `protocol MCPFacadeType`，测试里塞固定数据）。覆盖：
 
 - 握手：`initialize` 版本协商（三种版本号 + 不支持的版本）、`initialized` 通知回 202、没握手就 `tools/call` 回错

@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import UniStore
 
 /// 日程页右边的事项列表（`SCHEDULE-PLAN.md §4.2`）：选中那一天的事项；看的是今天时，下面再列「过期没做完」；

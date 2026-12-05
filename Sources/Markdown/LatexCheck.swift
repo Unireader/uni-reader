@@ -1,5 +1,6 @@
 import AppKit
 import MarkdownEngineNative
+import UniCore
 
 /// Agent 写进来的公式**能不能画出来**（用户 2026-11-17：给 Agent 加 LaTeX 约束，避免写出渲染不了的公式；不支持的命令以后按需要再加）。
 ///

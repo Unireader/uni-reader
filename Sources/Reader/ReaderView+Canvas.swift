@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import UniCore
 
 /// 画板模式：页边软边界的生长与补偿（v12，逻辑同 SwiftUI 版 `ReaderSurface+Canvas`）。
 /// 文档宽 = 页宽 × (1 + 2 × 页边)，页在文档里右移页边那么多；改页边时同一次提交补一次横向滚动，

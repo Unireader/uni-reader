@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import UniCore
 import UniStore
 
 /// 一本书的文件位置与内容指纹，第一次用时才查、查一次记住（同一份来源清单里指纹和读内容用的是同一个结果）。

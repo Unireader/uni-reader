@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import UniStore
 
 /// 问 AI 与框选截图（逻辑同 SwiftUI 版 `ReaderSurface+Snip` 与划字发送，逐条移植）：

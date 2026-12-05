@@ -1,5 +1,6 @@
 import AppKit
 import MarkdownEngineNative
+import UniCore
 
 // UniReader 这边对 Markdown 引擎包的几样公共配置（引擎 = 自家的 markdown-engine-native，Swift 模块 `MarkdownEngineNative`；
 // 版本钉在 `scripts/build-mdcore.sh`，接入细则 docs/agents/BUILD-DETAILS.md「markdown-engine-native」）。

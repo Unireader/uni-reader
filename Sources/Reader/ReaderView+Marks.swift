@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import UniCore
 
 /// 坐标换算 + 标记层（高亮 / 批注标记 / 搜索命中 / 选区）的刷新。
 ///

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniCore
 
 /// 设置 › Agent：MCP 服务的开关 / 监听地址 / 端口 / 口令 / 客户端配置片段 / 最近调用（方案 §10）。
 /// 系统标准控件，不自绘；material 底上的文字显式 `.primary`（红线）。

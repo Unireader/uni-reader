@@ -1,5 +1,6 @@
 import AppKit
 import Network
+import UniCore
 import UniStore
 
 /// 「在浏览器中打开」用的本机静态服务（`docs/WEB-DOC-PLAN.md §3.2`）：**只听 127.0.0.1**，端口由系统给，

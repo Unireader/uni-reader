@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import UniStore
 
 /// 日程页左边的月历（`SCHEDULE-PLAN.md §4.1`）：顶上一行星期，下面 6 周 × 7 天；每天的格子里列出那天的事项

@@ -200,7 +200,7 @@ PDF 节选走 `PageSnip.render` 同一条渲染路径（不截屏、按页重渲
 
 ## 10. 验证
 
-- `Packages/UniReaderKit/Tests/UniStoreTests/ImageStoreTests.swift`、`MirrorBuildTests`、`MirrorApplyTests`、`MirrorDiffTests`、`LibraryStoreSpikeTests`、`ink-undo-test` 全绿；
+- `Packages/UniReaderKit/Tests/UniStoreTests/ImageStoreTests.swift`、`MirrorBuildTests`、`MirrorApplyTests`、`MirrorDiffTests`、`LibraryStoreSpikeTests`、`InkUndoTests` 全绿；
   `xcodebuild` 过。
 - 真机（用户）：⌥⇧ 拖存图 / 拖文件 / ⌘V / 右键导入；图钉三种展开方式；看大图；Inspector 跳转与删除；⌘Z 恢复后
   设置里「待删除」数字回落；建镜像后镜像上图片可见；镜像上删笔记同步回来后源盘进待删除。

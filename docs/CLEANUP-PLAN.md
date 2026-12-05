@@ -83,7 +83,8 @@
 
 | # | 项 | 状态 |
 |---|---|---|
-| 20 | `UniCore` 第一批：迁现在编不过的约 33 个 spike（编存储 + App 纯逻辑的，§2.3 / §2.4） | ⬜ |
+| 20 | `UniCore` 第一批：现在编不过的 31 个 spike 里编存储 + App 纯逻辑的 23 个迁进 `UniCoreTests`，用到的 App 文件挪进 `UniCore`（§2.3 第 8 条一起做）；其余 8 个的去处见 §2.4 进度 | ▶ |
+| 51 | 界面测试目标 `UniReaderTests`（决策 2）：离屏视图 / 图层测试迁入；测复制品的改测真代码（第 20 项后有 14 个界面 / 样张脚本单独编不过了，提前到这里做，见 §2.4） | ⬜ |
 | 21 | P0-7 失败了不告诉用户（删掉 `lastError` 这条旁路） | ⬜ |
 | 22 | P0-8 光标区域是空矩形时 App 直接退出 | ⬜ |
 | 23 | P0-9 全文搜索在并发线程上写会话 | ⬜ |
@@ -121,7 +122,6 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 48 | 切断其余反向依赖（§2.3 共 13 条，随 `UniCore` 各批做） | ⬜ |
 | 49 | 其余纯逻辑 spike 迁进 `UniCoreTests`（§2.4） | ⬜ |
 | 50 | 建 `UniAnim` 模块，`anim-test` 迁入，向量照过 | ⬜ |
-| 51 | 界面测试目标 `UniReaderTests`（决策 2）：离屏视图 / 图层测试迁入；测复制品的改测真代码 | ⬜ |
 | 52 | `spike/MANIFEST.tsv` + `scripts/check.sh` + `scripts/lint-rules.sh`（§2.5） | ⬜ |
 | 53 | 每次推送都跑的 CI（决策 15；只加文件，推不推由用户定） | ⬜ |
 | 54 | 自测模式整理（§2.6：拆文件、`ProbeKey`、带种子的随机数、每个用例收拾自己的现场） | ⬜ |
@@ -138,6 +138,7 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 60 | 给将来留的口子、只给 spike 用的函数（决策 12） | ⬜ |
 | 61 | 诊断代码整理 + P0-32 `OpenTrace` 只留分段计时（决策 13） | ⬜ |
 | 62 | 删 18 个作废 spike | ⬜ |
+| 90 | 两个剖析工具编不过：`page-buckets-cost`（起因是 SwiftUI 时代每帧分桶，已不存在）、`workspace-open-profile`（复刻 `DocTabModel.load` 的步骤，会和真代码走偏）——删掉，打开工作区的分段计时由自测量（第 20 项时发现） | ⬜ |
 
 **己、第 3 阶段·按主题重构**（先后见 §4.0）
 
@@ -434,7 +435,7 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 | 5 | `ExerciseDeck`、`ExerciseOriginal` 在 `Window/Exercise/`，被 `App/`、`MCP/`、`Agent/` 用；`ExercisePracticeView.kindName` 被 `Agent/` 用 | `ExerciseDeck` → `UniCore`（对工作区只用七八个方法，抽成协议，测试给假实现）；`ExerciseOriginal` → `Sources/App/`；`kindName` → `Exercise+Display` | WF 二·D.4 / F.1 / B.6 |
 | 6 | `ScheduleFormat` 在 `ScheduleMonthView.swift` 里，被 Inspector 用 | 单独文件进 `UniCore` | WF 三·B12 / F1 |
 | 7 | `MCPServer.instructions` 拼 `MCPTools.graphWriting` / `animWriting` / `AgentMemoryText.instructions`（`mcp-server-test` 因此编不过） | `MCPGuidance` 每个主题一个常量，`MCPServer` 只收一个字符串；Agent 提示词也拼它 | MS F1 / B8 |
-| 8 | `DocSession.swift` 里的值类型（`ScrollAnchor`、`RadialLayout` 等），`follower-step-test` 用 `sed` 截 | 单独文件进 `UniCore` | AS F10 |
+| ~~8~~ ✅ | `DocSession.swift` 里的值类型（`ScrollAnchor`、`RadialLayout` 等），`follower-step-test` 用 `sed` 截 | 单独文件进 `UniCore`（第 20 项做了，`UniCore/Reader/`） | AS F10 |
 | 9 | `PageLayerGroup.layoutLive` 的外框计算，`live-ink-box-test` 用 `sed` 截 `ReaderLayers.swift` | 纯函数 `LiveInkBox` 进 `UniCore` | CN 四.1 |
 | 10 | `ReaderSupportTypes.swift` 混着 Inspector 的 `InspectorTab` / `NotesSection` 和依赖 WebKit 的 `aiWebInputHasFocus()` | 分别挪到 `Window/Inspector/`、`AI/` | RD E10 |
 | 11 | 为了 spike 好编而放错位置：`NoteCard*` 在 `TextNoteModel.swift`；`ImageNoteModel` / `BoardModel` 抄了 `LibraryStore` 的 kind 常量 | 按职责拆；kind 用 `UniStore` 的枚举 | AL D6 / B6 |
@@ -446,7 +447,24 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 > **进度（2026-12-05）**：存储层 17 个已迁进 `UniStoreTests` / `UniSyncTests`（Swift Testing，`build/dev/kit-tools/spike2test.py` 机械转换：
 > 代码原样包进 `@Test`，`check` 换成带调用处行号的 `#expect`），断言条数逐个与 P0-0 基线一致，原 spike 已删、引用改到新文件。
 > 跨端向量的两个生成器改成「平时与仓库里那份比对、`UNIREADER_WRITE_VECTORS=1` 才重写」（`MirrorFpTests` 原来每跑必写、从不比对，现在多一条比对断言）。
-> 测试里找仓库路径用测试专用目标 `UniTestSupport` 的 `SpikeFiles.root`。下一批：编存储 + App 纯逻辑的约 33 个（随 `UniCore` 第一批一起迁）。
+> 测试里找仓库路径用测试专用目标 `UniTestSupport` 的 `SpikeFiles.root`。
+>
+> **第二批（第 20 项，2026-12-05）**：挪了 `Sources/Store` 之后编不过的 spike 共 31 个，本批迁其中 23 个；挪文件时又牵连 4 个原来能编的纯逻辑 spike，一并迁了。共 27 个进 `UniCoreTests`：
+> `note-type`、`ink-store`、`ink-blob`、`ink-edit`、`ink-undo`、`ink-window`、`canvas-margin`、`scratch-store`、`board-store`、`ink-payload-fast`、
+> `trash`、`exercise`、`schedule`、`toc-review`、`web-doc`、`agent-context`、`agent-memory`、`workspace-stats`、`markdown-link`、`knowledge-links`、`sidebar-order`、`search`、`follower-step`，
+> 加上 `agent-mention`、`agent-sent-context`、`deep-link`、`mcp-protocol`。有 P0-0 基线的 22 个断言条数逐个一致，`canvas-margin`、`ink-edit`、`ink-undo`、`search` 原来编不过、没有基线（现在全过）。
+> - 挪进 `UniCore` 的 App 文件按主题分目录（`Ink/`、`Notes/`、`Exercise/`、`Schedule/`、`WebDoc/`、`Markdown/`、`Agent/`、`MCP/`、`Search/`、`Reader/`、`Support/`，清单见 `docs/agents/STRUCTURE.md` 第一条）。
+>   §2.3 第 8 条一起做了：`ScrollAnchor`、笔势状态（`HoverPoint` / `RadialState` / `RadialItem` / `RadialLayout` / `PressRing`）、`TextMatch` 从 `DocSession.swift` 拆成单独文件进 `UniCore/Reader/`，`follower-step` 不再用 `sed` 截源码。
+>   要 AppKit / PDFKit 的几行留在 App：`InkColor+AppKit`（`nsColor`）、`InkClipboard+Pasteboard`（读写系统剪贴板；编解码进 `UniCore`，原来「只为 spike 留的」剪贴板注入口去掉，决策 12）、`TOCEntry+PDF`（从 PDF 读目录；`toc-review` 的 `TOCEntry` 替身随之删掉）。
+>   MCP 协议层另外三个本来就不依赖 App 的文件（`MCPHTTP`、`MCPCatalog`、`MCPProtocol`）跟 `MCPModels` 一起进了 `UniCore/MCP/`。
+> - `ink-payload-fast` 的两条「至少快几倍」只在优化编译下比（调试编译下比快慢没有意义）：`swift test -c release --filter InkPayloadFastTimingTests`，`check.sh`（第 52 项）要带上这一步。
+> - 转换脚本的漏洞：7 个 spike 自带的 `eq` / `throwsInvalid` 自己加减计数、不走 `check`，机械转换后失败不会让测试变红；上一批迁的 `BackupRetentionTests` 也是这样。都改成走 `check`，转换脚本加了检查（再遇到直接拒绝转换）。
+> - 还在用脚本的两个改了编译路径、实跑过：`web-scroll-test`（23 项）、`web-ink-vectors`（生成的向量与仓库里那份逐字节相同）。
+> - **暂时编不过、等第 51 项的**：界面 / 图层测试 `live-ink-box`、`scratch-tiles`、`exercise-free-answer`（本来就编不过），以及因为它们编的 App 视图文件现在要 `import UniCore`（用到 `L()`）而编不过的
+>   `agent-plan-view`、`agent-queue-view`、`agent-tool-output`、`agent-user-bubble`、`agent-flat-row`、`exercise-note`、`note-reading-background`、`search-results-card`，样张工具 `anim-look`、`markdown-engine-look`、`workspaces-welcome-look`。
+>   这类脚本单独 `swiftc` 编不进包里的模块，只能进 hosted 测试目标（决策 2）——第 51 项提到本项之后紧接着做。
+> - 其余不在本批：`text-search`（要 `PageGeometry`、`ScanAlign`、PDFKit）→ 第 49 项；`ai-thread-store`（编着要删的 `AIProvider`）→ 第 57 项删完网页 AI 再迁；工具 `ink-cross`（要 `InkRenderCG`）→ 第 70 项；
+>   `page-buckets-cost`、`workspace-open-profile` → 第 90 项；`mcp-server-test` 仍是已知编不过（§2.3 第 7 条）。
 
 按 DOC §7 的分类：迁入 84、保留 24、手工工具 21、作废 18（作废的第 2 阶段删）。
 

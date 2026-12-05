@@ -1,5 +1,6 @@
 import AppKit
 import MarkdownEngineNative
+import UniCore
 import UniStore
 
 /// 输入 `[[` 时的候选列表（`MARKDOWN-NOTES-PLAN.md §12`；2026-11-12 扩到书 / 书页 / 批注 / 笔记段落，`KNOWLEDGE-LINKS-PLAN.md §3`）。

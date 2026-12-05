@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// Markdown 笔记的目录树（Inspector「目录」页，笔记标签时代替 PDF 目录）。数据来自 `MarkdownOutline`。
 /// 点一行 → `onSelect(序号)`，由上层让编辑区滚到第几个标题。

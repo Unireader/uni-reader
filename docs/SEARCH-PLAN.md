@@ -21,7 +21,7 @@
 
 **各端**：Mac 全部。安卓模式1 现在有 `local/search/`（`WorkspaceSearch` / `SearchText` / `Semantic*` / `QueryEmbedder` / `EmbedNative` / `EmbedModel`）与 Agent 的 `search` 工具；安卓语义搜索只算查询向量（llama.cpp + Q8_0 GGUF，只认 `vec.model = local|Qwen3-Embedding-0.6B@97b0c614`），块向量由 Mac 算好经服务器同步（§5.5；`SEMANTIC-SYNC-PLAN.md`，线格式 `PROTOCOL.md §9.7`，🔴 改 `SearchText` 切块要两端一起改）。服务器 / 网页不做。
 
-**测试**：`spike/search-test.swift`、`semantic-eval.swift`、`spike/embed-bench/`、`text-search-test.swift`。§8 实测清单 141~145 状态保留原样（没对着运行中的 App 跑过）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift`、`semantic-eval.swift`、`spike/embed-bench/`、`text-search-test.swift`。§8 实测清单 141~145 状态保留原样（没对着运行中的 App 跑过）。
 
 **没做**：App 里的全局搜索界面（⌘P 已搜标题、目录项与单道题，见 `QUICK-OPEN-PLAN.md §6`，但不搜 PDF 正文）、`search_text` 的 OCR 路仍按行比对（§9）。
 
@@ -82,7 +82,7 @@
 每次 `search` 先 `refresh`：在索引自己的线程上算全部来源的指纹，删掉没了的、重建变了的。最多等 `wait` 秒（默认 20），没建完就先用已有的结果，
 结果里 `index.complete = false`、`pending = 还剩几个来源`，后台接着建。同时只有一轮在建；建的过程中又来一份清单就排在后面（只留最新一份）。
 
-### 4.2 实测（`spike/search-test.swift` 外另做的规模测试，2026-11-12，Release 编译）
+### 4.2 实测（`Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` 外另做的规模测试，2026-11-12，Release 编译）
 
 30 本 × 500 页、每页约 800 字（约 1200 万字、3 万块，随机汉字）：建索引 14 秒；查「拉格朗日中值定理」1 ms、「中值」（两个字走 LIKE）41 ms、
 「理论 实践」（退回任一词，候选 339）129 ms；指纹没变时再对一遍 0 ms。索引文件 242 MB（随机汉字的三字组合远多于真实文字，真实书会小不少）。
@@ -114,7 +114,7 @@
 - 存盘：单位向量量化成 Int8（×127），一维一字节；查询时整批读进内存（按模型分），点积排序；向量一变内存那份作废。
 - 何时算：关键词索引建完后在后台接着算还没有向量的块（由短到长取，同一批长度相近）；换了模型 → 别的模型算的向量先全部删掉（`vec.model <> 当前`）；
   出错（没网、密钥不对、模型没下载）就停下、记下原因，下次搜索再接着算。设置里关掉语义搜索 → 正在算的停下。
-- 设置单独一个文件 `SemanticSearchSettings.swift`：`Embedding.swift` 不碰 MLX，`spike/search-test.swift` 能直接编。
+- 设置单独一个文件 `SemanticSearchSettings.swift`：`Embedding.swift` 不碰 MLX，`Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` 能直接编。
 
 ### 5.3 真实书库复测 + 本机 MLX 嵌入模型（2026-11-14）
 
@@ -221,7 +221,7 @@ EmbedBench 新增 `--export-queries` / `--compare`；llama.cpp build 12359 `b1b7
 
 ## 8. 验证
 
-- `spike/search-test.swift` 47 项（归一化 / 切段 / 摘要 / 打分；索引建、查、增量、删来源；短词 LIKE、多词、退回任一词、按种类 / 文档 / 来源筛；
+- `Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` 47 项（归一化 / 切段 / 摘要 / 打分；索引建、查、增量、删来源；短词 LIKE、多词、退回任一词、按种类 / 文档 / 来源筛；
   假模型的向量、语义检索、合并排序（含关键词退回时降权）、重建来源留向量、几个刷新同时来、量化点积）。命令在文件头。
 - Mac Debug 编译通过。🔴 没对着运行中的 App 跑过（真实书库的建索引时间、OCR 解码开销、索引大小待用户实测）。
 - 实测清单（用户）：

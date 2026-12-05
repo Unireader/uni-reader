@@ -1,5 +1,6 @@
 import AppKit
 import MarkdownEngineNative
+import UniCore
 
 /// 笔记里的 `[[…]]` 指向什么、`![[…]]` 附件是哪个文件。方案见 `MARKDOWN-NOTES-PLAN.md §3`。
 /// Markdown 引擎（markdown-engine-native）排版时问 `wikiInfo`（在不在、显示什么、悬停提示），点链接时用 `linkID`

@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// 「查看索引内容」窗口（设置 › Agent › 搜索 › 查看索引内容…，`SEARCH-PLAN.md §7`）：一个工作区的搜索索引里有什么。
 /// 三层可展开：种类（PDF 页 / 笔记 / 批注 / 习题 / …）→ 来源（每本书、每篇笔记…）→ 每一块（页码或行号 + 开头的字 + 有没有向量）。

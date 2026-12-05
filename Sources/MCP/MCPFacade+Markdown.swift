@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// Markdown 笔记的结构类操作（`MARKDOWN-NOTES-PLAN.md §15–16`）：改名 / 挪目录 / 换源、挪整个目录、删除、打开、查链接。
 /// 正文读写（read / edit / update / create）还在 `MCPFacade.swift`。

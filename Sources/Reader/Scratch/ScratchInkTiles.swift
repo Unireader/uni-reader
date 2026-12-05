@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import UniCore
 
 /// 草稿纸 / 画板笔迹的**分块位图**（2026-10-07，用户报「macOS 端分页画板滚动很卡顿」）。
 ///

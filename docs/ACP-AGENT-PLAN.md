@@ -312,9 +312,9 @@ session_id（那段对话在原 Agent 里的 id，只对同一家有意义）, c
 
 ### 12.5 验证（2026-11-02）
 
-- `spike/agent-context-test.swift`（新）49 项全过：切标题与正文（标题行 / 客套话 / 二级标题 / 没有标题行 / `#标签` / 空）、标题规整、带过去的那一块、
+- `Packages/UniReaderKit/Tests/UniCoreTests/AgentContextTests.swift`（新）49 项全过：切标题与正文（标题行 / 客套话 / 二级标题 / 没有标题行 / `#标签` / 空）、标题规整、带过去的那一块、
   库的读写（排序、覆盖写不动 created_at）、指纹规格与列序、回收站归档 → 删 → 放回（逐字段相同、重复放回幂等）、manifest 键名与老条目、v22 库升级补表。
-- `spike/agent-queue-view-test.swift` 19 项（新加 4 项：只有「移除」的那一种）；`trash-test` 71、`LibraryStoreSpikeTests` 54、`MirrorFpTests` 66 全过；
+- `spike/agent-queue-view-test.swift` 19 项（新加 4 项：只有「移除」的那一种）；`TrashTests` 71、`LibraryStoreSpikeTests` 54、`MirrorFpTests` 66 全过；
   `MirrorApplyTests` 55 过 1 不过（TODO 里那条老的）。
 - 服务器 `swift test` 全过、Linux 交叉编译通过、`spike/server-client-test.sh` 47 项全过。安卓 `assembleDebug` + JVM 单测 181 项全过。
 - Mac Debug 编译通过、改动的文件没有新警告。
@@ -396,8 +396,8 @@ session_id（那段对话在原 Agent 里的 id，只对同一家有意义）, c
 - **MCP**（批 7，`MCPTools+Memory.swift`）：`list_memories`（可带 query 按词筛）、`save_memory`（新记一条；带 id = 改写）、`delete_memory`（`.delete`，先进回收站）；
   `search` 多了 `memory` 一种（可走语义搜索）。
 - **界面**：Agent 页「上下文」菜单末尾「管理记忆…」（副标题写着几条），`Window/Sheets/AgentMemoriesSheet.swift`：看 / 改正文、新建一条、删除（先进回收站）。
-- 测试：`spike/agent-memory-test.swift` 54 项（带进去的那一块、气泡下面认得出、库的读写、对话概况、镜像指纹、回收站、manifest、老库升级）；
-  `MirrorFpTests` 71 项（向量 38 条）；`agent-context-test` 49、`exercise-test` 354、`LibraryStoreSpikeTests` 54、`trash-test` 71；服务器 `swift test` 57、
+- 测试：`Packages/UniReaderKit/Tests/UniCoreTests/AgentMemoryTests.swift` 54 项（带进去的那一块、气泡下面认得出、库的读写、对话概况、镜像指纹、回收站、manifest、老库升级）；
+  `MirrorFpTests` 71 项（向量 38 条）；`AgentContextTests` 49、`ExerciseTests` 354、`LibraryStoreSpikeTests` 54、`TrashTests` 71；服务器 `swift test` 57、
   Linux 交叉编译、`server-client-test.sh` 95；安卓 JVM 单测 228（插桩测试要接平板跑，见 TODO）。
 - 实测清单（用户）：
   167. 和 Agent 聊几句自己的偏好 / 在学什么：它会用 `save_memory` 记下；「上下文」›「管理记忆…」里看得到、能改、能删（删了在回收站能放回）。
@@ -440,4 +440,4 @@ session_id（那段对话在原 Agent 里的 id，只对同一家有意义）, c
   照 §8 只给位置不给内容：说明里告诉 Agent 用 `list_annotations`（document_id、kinds `["note"]`、pages）按笔记 id 找到这一条，
   看页面用 `render_page`，用户要求时才用 `update_annotations` 改。
 - **回放**：`AgentSentContext.guessKind` 认链接里的 `note=` → 文字笔记（排在 `doc=` 前面；Agent 推回来的 `<resource_link>` 里 `&` 写成 `&amp;`，
-  所以认 `note=` 而不是 `&note=`）；气泡下一行的图标是 `text.bubble`。`spike/agent-sent-context-test.swift` 加了这两种情况（共 21 项）。
+  所以认 `note=` 而不是 `&note=`）；气泡下一行的图标是 `text.bubble`。`Packages/UniReaderKit/Tests/UniCoreTests/AgentSentContextTests.swift` 加了这两种情况（共 21 项）。

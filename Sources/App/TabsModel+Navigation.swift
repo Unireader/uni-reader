@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// 窗口里的「一处」：哪个标签里的什么内容，PDF 再加上页内位置。工具栏「返回」/ ⌘[ ⌘] 用（`NavHistory`）。
 struct NavPlace {

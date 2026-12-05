@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// 咨询 AI（网页）面板的内容（AppKit 版，替代 SwiftUI `AIPanelView` 与 `AIInlineLayer` 的面板部分）：
 ///  · 内置形态：标题行（平台图标 + 平台名 + 「文档名 · 页码」，按钮：模式 / 更多 / 新对话）+ 网页；

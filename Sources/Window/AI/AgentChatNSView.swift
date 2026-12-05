@@ -1,6 +1,7 @@
 import ACPModel
 import AppKit
 import Combine
+import UniCore
 import UniformTypeIdentifiers
 
 /// 对话记录滚动条的几何打点。**默认关**，同 `mcpLog` 的做法用文件开关：

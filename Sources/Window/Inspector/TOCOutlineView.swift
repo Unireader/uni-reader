@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 目录树（AppKit 版，替代 SwiftUI `TOCListView`；Inspector 目录页、工具栏目录弹窗、参考窗三处共用）。
 ///  · **书签与目录合并显示**（`REQUIREMENTS.md §1.9`）：落位规则在 `TOCMerge`（纯函数、三端契约），这里只把落位表翻成树；

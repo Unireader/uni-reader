@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import WebKit
 
 // 阅读区的几样纯数据类型与菜单命令通知（从原 SwiftUI `PageStreamSupport` / `ReaderSurface+BoxSelect` /

@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 列表：一行一题（`EXERCISE-PLAN.md §4.2`）。双击 = 从这一题开始练；右键：重做（可多选）/ 收藏 / 移出错题本 /
 /// 到 PDF 原页 / 在 Agent 中引用（可多选，`ACP-AGENT-PLAN.md §15`）/ 删除。

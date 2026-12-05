@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import QuartzCore
+import UniCore
 
 /// 滚动锚点：本机滚动上报（节流）、接收别处发来的锚点（平板 / 目录 / 搜索 / 跳转）并平滑跟随。
 /// 跟随**只跟随不预测**（临界阻尼低通，`ScrollFollower`，红线：禁速度外推）。

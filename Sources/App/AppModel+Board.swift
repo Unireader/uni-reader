@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniStore
 
 /// 画板笔记的平板同步（`BOARD-NOTE-PLAN.md §4`）。笔迹那部分走草稿纸的 `scratchpads` / `scratchStrokes`

@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// 一个习题标签在阅读窗格里的样子（`EXERCISE-PLAN.md §4.2`）：顶上一条（进度 + 全部重做 + 重做上次做错的 +
 /// 只看没做过 + 「练习 / 列表」），下面是练习页或列表页。窗格切标签时整个拆掉重建，练到哪了在 `ExerciseDeck.shared` 里。

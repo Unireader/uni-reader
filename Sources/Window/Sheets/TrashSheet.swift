@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 回收站面板（方案 `BACKUP-PLAN.md §2.7`）：列出被删掉的文档 / 图层，逐条恢复、彻底删除、清空。
 ///

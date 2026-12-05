@@ -1,11 +1,12 @@
 import Foundation
 import CryptoKit
+import UniCore
 import UniStore
 
 /// 工作区里的 Markdown 笔记：源（内建 + 引用）、扫描、读写、导入（`MARKDOWN-NOTES-PLAN.md §4/§8`）。
 ///
 /// 这里是**执行层**——碰文件系统、碰库。路径与扫描的纯函数在 `MarkdownImport` / `NoteTree` /
-/// `MarkdownLink`（`spike/markdown-link-test.swift` 编的是那三个）。
+/// `MarkdownLink`（`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift` 编的是那三个）。
 ///
 /// 🔴 **文件是真源**（红线 §6）。库里的 `md_doc` 只是**内建源的扫描缓存 + 记「上次打开」**；
 /// 引用源（外部目录）里的笔记**一行都不进库**。引用源的列表（`meta.note_sources`）2026-10-29 起跟着工作区同步：
@@ -412,7 +413,7 @@ extension WorkspaceManager {
         guard !rejectMirrorWrite(sourceID) else {
             throw NoteAgentError(message: "\(src.name) is a read-only copy from the server here; the note can only be created on a Mac that has this folder")
         }
-        // 文件名与目录的规则（纯函数，`spike/markdown-link-test.swift` 测它）
+        // 文件名与目录的规则（纯函数，`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift` 测它）
         let rel: String
         switch MarkdownImport.newNotePath(title: title, folder: folder) {
         case .failure(let why): throw NoteAgentError(message: why.reason)

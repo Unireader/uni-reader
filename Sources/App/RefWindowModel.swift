@@ -2,6 +2,7 @@ import Combine
 import CoreGraphics
 import Foundation
 import PDFKit
+import UniCore
 
 /// 参考窗（只读浮窗）的状态与文档持有。方案见 `REF-WINDOW-PLAN.md`。
 ///

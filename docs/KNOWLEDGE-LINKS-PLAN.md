@@ -28,7 +28,7 @@
 
 **各端**：Mac 全部；安卓 / 网页未提及，不做（`edge` 表是派生数据）。
 
-**测试**：`spike/knowledge-links-test.swift`、`search-test.swift`、`note-link-complete-test.swift`。§8 实测清单 146~151 状态保留原样（「没对着运行中的 App 跑过」）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/KnowledgeLinksTests.swift`、`SearchTests.swift`、`note-link-complete-test.swift`。§8 实测清单 146~151 状态保留原样（「没对着运行中的 App 跑过」）。
 
 **没做**：整体关系图、习题 / 画板进关联、`[[笔记#标题]]` 的反向链接按整篇算（§9）。
 
@@ -84,7 +84,7 @@
 - 🔴 **这一路与全量建索引各跑各的**（2026-11-12 用户实测报「批注里引用了，关联列表看不到」）：输入 `[[` 的候选为了按正文搜会启动全量建索引，
   几本几百页的书要好一阵；原先笔记 / 批注的对账排在它后面、等 3 秒就放弃，关联页拿到旧链接、之后又没人叫它重取。现在：
   ① 链接那一路单独跑（`refreshLinks`，`linksRunning`）；② 全量那轮也先做笔记、批注、习题、上下文，整本书的文字最后；
-  ③ 笔记 / 批注的来源一写进索引就发 `.searchIndexLinksChanged`，关联页收到就重取（内容没变不重建）。`spike/search-test.swift` §5c 复现并锁住。
+  ③ 笔记 / 批注的来源一写进索引就发 `.searchIndexLinksChanged`，关联页收到就重取（内容没变不重建）。`Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` §5c 复现并锁住。
   日志：`[关联] 读链接：N 条，认出 M 条，书单 K 本，对账完成 / 未完`（`~/Library/Logs/UniReader-ws.log` 存在才写）。
 - 链出用**实时**内容：正在编辑的那篇用编辑器里的正文（没存盘的也算），正在看的那页用标签里的批注；被引用的从索引来。
 - 「指到这一页」= 直接链这一页的 + 链到这一页上某条批注的（拷贝批注链接时不带页，按这一页上的批注 id 认）。
@@ -115,9 +115,9 @@
 
 ## 8. 验证
 
-- `spike/knowledge-links-test.swift` 34 项（锚点解析、书 / 笔记 / 别名的次序、链接扫描与行号、解析、写进正文的那段）；
-  `spike/search-test.swift` 42 项（edge 写入、部分对账不误删、笔记没了链接一起删、**全量正慢时链接那一路照样马上更新**）；
-  `spike/note-link-complete-test.swift` 11 项（**方向键 / 回车 / Esc 交给候选列表**）；`markdown-link-test` 137、`sidebar-order-test` 19 项照过
+- `Packages/UniReaderKit/Tests/UniCoreTests/KnowledgeLinksTests.swift` 34 项（锚点解析、书 / 笔记 / 别名的次序、链接扫描与行号、解析、写进正文的那段）；
+  `Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` 42 项（edge 写入、部分对账不误删、笔记没了链接一起删、**全量正慢时链接那一路照样马上更新**）；
+  `spike/note-link-complete-test.swift` 11 项（**方向键 / 回车 / Esc 交给候选列表**）；`MarkdownLinkTests` 137、`SidebarOrderTests` 19 项照过
   （这两个的编译命令加了 `KnowledgeLinks.swift` `DeepLink.swift`）。Mac Debug 编译通过。🔴 没对着运行中的 App 跑过。
 - 实测清单（用户）：
   146. 一边开着书看到第 12 页，一边在笔记里输入 `[[` → 第一行就是「书名 · 第 12 页（正在看的这一页）」；回车后正文是 `[[书名#page=12]]`、显示成可点的链接，点了打开那一页。

@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 工具调用展开后的输出（`AgentItemViews.tool` 的折叠正文；2026-11-13 用户截图：展开后整屏是等宽字、和回复连成一片、
 /// 行号贴着正文、末尾又是一大段重复的 JSON——那段在 `AgentToolText.clean` 里去掉）：

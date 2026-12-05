@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 练习：一次一题（`EXERCISE-PLAN.md §4.2`）。
 ///

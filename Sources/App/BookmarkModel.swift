@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniCore
 import UniStore
 
 /// 一条**书签**（规格见 `REQUIREMENTS.md §1.9`）：挂在「某页某处」的、带名字的定位记录，

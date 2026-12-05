@@ -1,5 +1,6 @@
 import AppKit
 import MarkdownEngineNative
+import UniCore
 
 /// Agent 面板里正文的 Markdown 渲染（`ACP-AGENT-PLAN.md` A3）。
 ///

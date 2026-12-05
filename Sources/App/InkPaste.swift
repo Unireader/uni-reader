@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniCore
 
 /// 粘贴的**摆放数学**（纯函数，不碰会话、不认识视图，spike 可测）。
 ///

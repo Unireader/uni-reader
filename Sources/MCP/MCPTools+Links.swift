@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// MCP `links`（`KNOWLEDGE-LINKS-PLAN.md §6`）：笔记、书页、批注之间的关联——一个对象链到哪、被谁引用；或整个工作区的全部关联。
 extension MCPTools {

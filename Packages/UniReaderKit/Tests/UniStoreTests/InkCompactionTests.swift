@@ -4,7 +4,7 @@ import Testing
 
 /// 打开工作区时的笔迹整理（`InkCompaction`，`BINARY-INK-PLAN.md §5`）跑在自己的连接上（清理方案 P0-1）：
 /// 整理的同时界面那条连接照常写、一条不丢；关工作区时能在下一批之前停下。
-/// 整理规则本身（二进制有效 / 过期 / 兼容模式三种行）见 `spike/ink-blob-test.swift`（随 `UniCore` 迁入）。
+/// 整理规则本身（二进制有效 / 过期 / 兼容模式三种行）见 `Packages/UniReaderKit/Tests/UniCoreTests/InkBlobTests.swift`（随 `UniCore` 迁入）。
 @Suite struct InkCompactionTests {
     private static let jsonPayload = Data(#"{"points":[[0.25,0.5,1],[0.75,0.125,0.5]],"w":1}"#.utf8)
     private static let stamp = "2026-01-01T00:00:00.000Z"
@@ -70,7 +70,8 @@ import Testing
             do {
                 try fx.store.upsertNote(fx.note("main-\(i)"))
                 if i % 10 == 0 {
-                    try fx.store.writeNotesBatch(upserts: (0..<5).map { fx.note("main-\(i)-\($0)") }, deleteIds: [])
+                    let failed = try fx.store.writeNotesBatch(upserts: (0..<5).map { fx.note("main-\(i)-\($0)") }, deleteIds: [])
+                    if !failed.isEmpty { writeErrors.append("批量写有 \(failed.count) 条没写进去：\(failed)") }
                 }
             } catch { writeErrors.append("\(error)") }
         }

@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// 分页画板的「页面」面板（工具条那颗按钮弹出，`BOARD-NOTE-PLAN.md §9.4`）。底部分段切两页，默认「本页」：
 ///  · 本页：打开时视口中心所在那页——背景模板、在前 / 后插一页、删掉这一页；

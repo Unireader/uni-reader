@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// 批 1：`get_state` / `list_workspaces` / `open_workspace`（方案 §7.1 ~ §7.3）。
 extension MCPTools {

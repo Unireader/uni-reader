@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 import UniformTypeIdentifiers
 import UniSyncClient
 

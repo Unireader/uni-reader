@@ -1,7 +1,7 @@
 // 网页记住滚动位置（`docs/WEB-DOC-PLAN.md §3.1`，`WebBridgeScript.scrollSource`）：真 WKWebView 离屏跑，
 // 页面经自定义协议读（同 App），脚本放隔离环境 `.defaultClient`（同 `WebDocView`）。运行：
 //   cp spike/web-scroll-test.swift /tmp/main.swift && \
-//     swiftc Sources/App/WebBridgeScript.swift /tmp/main.swift -o /tmp/ws && /tmp/ws
+//     swiftc Packages/UniReaderKit/Sources/UniCore/WebDoc/WebBridgeScript.swift /tmp/main.swift -o /tmp/ws && /tmp/ws
 // 安卓 `WebBridge.scrollSource` 是同一段 JS，改了这边记得同步那边。
 
 import AppKit

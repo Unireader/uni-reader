@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 盖在练习页上的**眼前这道题的草稿纸**（`EXERCISE-PLAN.md §29`）。就是草稿纸那块画布（`ScratchPadNSView`，画板模式），
 /// 笔、橡皮、框选、撤销、纸样都照草稿纸 / 画板的用法，笔从窗格的笔架上选。一道题一张，换题就换一张；

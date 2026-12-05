@@ -15,7 +15,7 @@
 - **存储层**（§4.6、§9，`Sources/Store/LibraryStore.swift`）：`inkRows(documentId:kind:pages:)`（按页范围读，走 `idx_note_document_page`）、`inkPageSummaries`（Inspector 按页列表）、`inkLayerCounts`（层计数）、`deleteInkStrokes(documentId:layerId:isDefaultLayer:)`（删整层，`json_extract` + 默认层连 `layerId IS NULL` 老行）、`inkCount`、`inkXExtent`（画板模式页边宽度首值，只增不减）。草稿纸笔迹 kind=4 不分页、整篇装载。
 - **平板**（§4.5）：窗口变化后 `applyInkBatch` 里有新增页才用现有 `strokes` 消息整替一次（线格式不变，`PROTOCOL.md` 的 `strokes` 一行补了语义：list = Mac 当前装载窗口，不保证全篇）；淘汰不通知平板；平板对未装载页的编辑先同步读那一页再应用。安卓两种模式读同一个库，不受影响。
 - **多标签**（§4.7）：切走的标签保留窗口（不为它再走一遍装载）。系统窗口标签后每个标签是一扇窗口，规则不变。
-- **验证**：`spike/ink-window-test.swift`（29 项）、`ink-store-test`、`ink-edit-test`、`ink-undo-test`、`ink-payload-fast-test`、`canvas-margin-test`。
+- **验证**：`Packages/UniReaderKit/Tests/UniCoreTests/InkWindowTests.swift`（29 项）、`InkStoreTests`、`InkEditTests`、`InkUndoTests`、`InkPayloadFastTests`、`CanvasMarginTests`。
 
 ### 核对发现（待用户确认）
 - §9 写「阅读区入口在 `ReaderSurface+Render.settleRender`」：`ReaderSurface` 是 SwiftUI 时代的名字，现在在 `Sources/Reader/ReaderView+Render.swift`（§9 原句后已加注更正）。
@@ -71,7 +71,7 @@
 | `AppModel` / `AppModel+Scratch` | 入参类型换名；`points(_ any:)` 解析平板 JSON 兜底路径转 Float |
 | `InkEdit` / `InkPaste` / `CanvasMargin` | 类型换名；阈值常量（半径 r、slack）保持 Double，比较处 `Float(r)` 或 `Double(p.x)`，**别让半径也变 Float 后精度累积** |
 | `InkLayers` / `ReaderSurface+Lasso` / `ScratchPadView` | `map: (InkPoint) -> CGPoint` 换名 |
-| spike | `ink-payload-fast-test`「逐位相同」改为与 `Float(JSONDecoder 的 Double)` 逐位比；`ink-edit-test` / `ink-undo-test` / `ink-store-test` 跟着编译通过 |
+| spike | `InkPayloadFastTests`「逐位相同」改为与 `Float(JSONDecoder 的 Double)` 逐位比；`InkEditTests` / `InkUndoTests` / `InkStoreTests` 跟着编译通过 |
 
 **对账不受影响**：`persistInk` 按内存值比较，装载后 `persisted == strokes`，**没编辑过的笔迹不会因精度变化被重写**；
 只有真被编辑的笔迹才以新精度落库（Android/Windows 读 Double 照常）。`MirrorFingerprint` 同理不受影响。
@@ -160,10 +160,10 @@ Mac 的装载窗口（实化 ± pad）⊇ 平板可见页。做法：**窗口变
 
 ## 6. 验证
 
-- spike（纯函数，新建 `spike/ink-window-test.swift`）：want/keep/evict 集合的滞回；装载合并的 z 序（库批 + 期间新画）；
+- spike（纯函数，新建 `Packages/UniReaderKit/Tests/UniCoreTests/InkWindowTests.swift`）：want/keep/evict 集合的滞回；装载合并的 z 序（库批 + 期间新画）；
   淘汰时 `strokes` 与 `persistedStrokes` 同步一致（模拟对账不产生假删除）；撤销钉页；
   `inkRows(page range)` 排序与整篇读一致；SQL 聚合（层计数 / 页计数 / 页边 min-max）与内存计算一致。
-- 现有 spike 全绿：`ink-store-test`、`ink-edit-test`、`ink-undo-test`、`ink-payload-fast-test`、`canvas-margin-test`。
+- 现有 spike 全绿：`InkStoreTests`、`InkEditTests`、`InkUndoTests`、`InkPayloadFastTests`、`CanvasMarginTests`。
 - 用户实测（我不能替测，见 `verify-backlog-not-verified`）：
   1. 同一篇文档 `footprint` 对比（前 ~10 MB → 后 < 1 MB）；
   2. 快速滚动 / 跳页 / 平板 gotoPage 时笔迹不闪、不缺、不重；
@@ -174,8 +174,8 @@ Mac 的装载窗口（实化 ± pad）⊇ 平板可见页。做法：**窗口变
 ## 7. 实施顺序
 
 1. ①点压缩（一个提交）：类型换名 + 编解码边界 + spike 全绿 + `xcodebuild`。
-2. ②-a 存储层：`inkRows(documentId:kind:pages:)` + 三条聚合 SQL + `DELETE by layerId`，进 `ink-store-test`。
-3. ②-b 窗口纯函数（want/keep/evict/merge/pin）+ `spike/ink-window-test.swift`。
+2. ②-a 存储层：`inkRows(documentId:kind:pages:)` + 三条聚合 SQL + `DELETE by layerId`，进 `InkStoreTests`。
+3. ②-b 窗口纯函数（want/keep/evict/merge/pin）+ `Packages/UniReaderKit/Tests/UniCoreTests/InkWindowTests.swift`。
 4. ②-c 接线：`DocTabModel.ensureInkWindow` / 阅读区 settle 入口 / `applyLoadedInk` 改批式 / 淘汰 / 撤销钉页。
 5. ②-d 全集消费者逐个改（4.6 表）+ 平板整替 + `PROTOCOL.md` 一句话。
 6. Debug 包给用户实测 §6。
@@ -194,7 +194,7 @@ evictInk / ensureInkPageLoaded`、`DocSession` 的 `inkLoadedPages / inkLoadingP
 inkEnsureLoaded / inkOverflowSeed / inkOverflow() / inkStrokeCount / deleteInkStrokes`、`LibraryStore` 的
 `inkRows(pages:) / inkPageSummaries / inkLayerCounts / deleteInkStrokes / inkCount / inkXExtent`、
 `InkUndoStack.referencedPages`；阅读区入口在 `ReaderSurface+Render.settleRender`（settle 后 `inkWindowRequests.send`）。（2026-12-01 核对更正：现为 `Sources/Reader/ReaderView+Render.swift` 的 `ReaderView.settleRender`）
-spike：`spike/ink-window-test.swift` 29 项。
+spike：`Packages/UniReaderKit/Tests/UniCoreTests/InkWindowTests.swift` 29 项。
 
 - **点压缩**：`InkPoint = SIMD3<Float>`，配 `init(Double, Double, Double)`（`@_disfavoredOverload`，三个字面量时走标准
   Float 版不报 ambiguous）与 `.dx/.dy/.dz`（取 Double）。约定「存 Float、算 Double」：变换在 Double 里算完存回；

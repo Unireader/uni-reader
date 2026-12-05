@@ -1,5 +1,6 @@
 import AppKit
 import OSLog
+import UniCore
 import UniformTypeIdentifiers
 
 /// 帮助 › 导出排查日志…（发布版也有，2026-11-14 用户定：平时用的就是发布版，出了问题当场导出、交回来）。

@@ -252,7 +252,7 @@ wantPx = 小窗内容区宽度(px) × 当前缩放
 - 两份独立 `PDFDocument` 都进了释放链路：小窗那份在 `ContentView.onDisappear`（`refWindow.close()`），
   服务 queue 那份在 `releasePadRenderIfUnused()` 里连带 `releaseRefRender()`。
 
-验证：`xcodebuild` 通过；`LibraryStoreSpikeTests`(38)／`ink-store-test`(21)／`scratch-store-test`(53)／
+验证：`xcodebuild` 通过；`LibraryStoreSpikeTests`(38)／`InkStoreTests`(21)／`ScratchStoreTests`(53)／
 `wire-codec-test`(90) 全绿，且 `spike/wire-vectors-swift.txt` **零变化**——线格式确实一个字节没动。
 
 ### 11.1 首轮真机反馈与修复（2026-08-30）

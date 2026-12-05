@@ -55,7 +55,7 @@
   安卓模式1 2026-12-01 跟上（订阅为主、规则同 Mac，抽屉里只读一组，§26，**待用户实测**）；网页阅读器仍没有。
 - 安卓模式2：只读，协议 `mdNote`（0x63，`PROTOCOL.md §4.10`），`pad/PadMdReader`，显示逻辑 `shared/MdDisplay` / `MdRender`（§21）；模式1 有自己的笔记页（`local/MdNotes.kt`、`MdNoteController.kt`），服务器工作区里能看引用目录的只读镜像（§26）；安卓 2026-12-01 起也同步 `note_sources`（合并规则同 §10，老缓存第一次同步以服务器为准，§26）。安卓改名只报断链，未联动（§22）。网页阅读器未做。
 
-**测试**：`spike/markdown-link-test.swift`、`MirrorDiffTests.swift`、`note-link-complete-test.swift`、`agent-table-link-test.swift`、`server-client-test.sh`；视图层没有覆盖，靠用户实测清单。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift`、`MirrorDiffTests.swift`、`note-link-complete-test.swift`、`agent-table-link-test.swift`、`server-client-test.sh`；视图层没有覆盖，靠用户实测清单。
 
 **未实测 / 状态保留原样**：§4.3 转为导入、§10 界面、§11 镜像、§12 候选列表手感、§13~§16、§18~§20、§22、§24、§25 的实测清单多数仍写「待用户实测」；§23 用户已实测。
 
@@ -275,7 +275,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 - **存储**：`md_doc`（schema v15）= 内建源的扫描缓存；引用源列表存 `meta.note_sources`（2026-10-29 起同步，§10）。
 - **纯逻辑**：`MarkdownLink`（只扫描：保护区 / `[[…]]` 目标名 / 图片引用 / frontmatter 别名）、
   `NoteTree`（`NoteRoot` / `NoteRef` / `NoteItem` / `NoteFolder` 多级树 / `NoteIndex` 名字解析）、
-  `MarkdownImport`（路径与文件工具 + 整目录复制）。测试 `spike/markdown-link-test.swift`（66 项）。
+  `MarkdownImport`（路径与文件工具 + 整目录复制）。测试 `Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift`（66 项）。
 - **执行层**：`WorkspaceManager+Markdown`（源管理 / 扫描对账 / 读写 / 新建 / 改名 / 删除 / 导入）。
 - **界面**：侧栏每个源一段、按目录多级展开；标签页里编辑（`DocTabModel.noteRef`，与 `docID` 互斥）；
   `MarkdownDocView` + `MarkdownDocEditor`，自动保存三条（停手 0.8 秒 / 视图离开窗口 / App 退出）；
@@ -362,13 +362,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 - **安卓没跟**：`android/…/MirrorFp.kt` 的白名单还没有 `note_sources`（平板上打不开外部目录，只列名字）。哪天加上，
   `mergeNoteSources` 也要照搬到 `MirrorDiff.kt`，否则安卓与服务器之间两端都改时会按通用规则保留服务器那份。
 
-验证：`spike/markdown-link-test.swift` 新增 6 项（老数据、写出带 path 与 paths、本机用哪条 ×3、`rootURL` 跳过不在的）；
+验证：`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift` 新增 6 项（老数据、写出带 path 与 paths、本机用哪条 ×3、`rootURL` 跳过不在的）；
 `Packages/UniReaderKit/Tests/UniStoreTests/MirrorDiffTests.swift` 新增 8 项（不报冲突、两边都写且顺序、路径并集与顺序、名字以 theirs 为准、只在本机的追加、老格式、
 基线里没有这一项也合并、解不开退回通用规则），66 项全过；
 `Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift` 原来那条「note_sources 不同步」改成断言同步；服务器 `swift test` 新增
 `testNoteSourcesMergePathsAcrossDevices`（两台各加一条路径 → 两边都是三条、和服务器一致、再一轮不推），核心 21 + HTTP 5 全过；
 `spike/server-client-test.sh` 30 项；Linux 版交叉编译通过；App Debug 编译通过。
-（`markdown-link-test` 里「schema v15」那条、`MirrorApplyTests` 里「上次打开取较晚」那条原来就不过，与本次无关。）
+（`MarkdownLinkTests` 里「schema v15」那条、`MirrorApplyTests` 里「上次打开取较晚」那条原来就不过，与本次无关。）
 **界面待用户实测**：① 引用目录段头右键「添加这台电脑上的位置…」；② 在另一台电脑上（同步之后）段名不再标「不在这台电脑上」、笔记能打开；
 ③「位置」子菜单的打勾、在访达中显示、移除。
 
@@ -398,7 +398,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
   镜像里 `[[链接]]` 到内建 `Notes/` 的笔记照常解析（`WorkspaceWikiIndex` 按名字，源不分）。
 
 验证：`spike/server-client-test.sh` ⑩b（本机有 → 传上去 + 隐藏目录不传 + 有目录的设备不再拉一份；本机没有 → 拉到 `NotesMirror/SRC1/` 逐字一致；
-本机改 / 删 → 镜像跟着变，订阅方更新 / 清掉；空目录不删光镜像）；`spike/markdown-link-test.swift` 6 项（回落 / 没镜像 / 本机有 / 内建源 / 无工作区）。
+本机改 / 删 → 镜像跟着变，订阅方更新 / 清掉；空目录不删光镜像）；`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift` 6 项（回落 / 没镜像 / 本机有 / 内建源 / 无工作区）。
 **界面待用户实测**：A 电脑引用一个目录 → 关掉工作区（触发同步）→ B 电脑（没有这个目录）打开同一个服务器工作区 → 侧栏该有这一段，标「服务器镜像，只读」，笔记能看、不能改。
 
 ## 12. 输入 `[[` 的候选列表 + `==高亮==`（2026-11-10）
@@ -460,7 +460,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 - 给 Agent 的说明：两个工具的描述、MCP `instructions` 都写明「已自动改、结果里 `relinked` 列出、不要再改」；
   结果多了 `relinked_notes` / `relinked_links` / `relinked`（每处 原样 → 新写法）/ `relink_failed`；`broken_links` 只剩改完仍然断的。
 - 没做：批注、习题等存在库里的文字里的 `[[…]]` 不联动（只改 Markdown 笔记文件）；安卓（`android/`）的改名仍是只报断链，未同步。
-- 验证：`spike/markdown-link-test.swift` 145 项（新加联动 8 项）；Mac Debug 编译通过。🔴 没对着运行中的 App 跑过。
+- 验证：`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift` 145 项（新加联动 8 项）；Mac Debug 编译通过。🔴 没对着运行中的 App 跑过。
 - 实测清单（用户）：
   210. 侧栏右键「重命名…」一篇被别处 `[[链接]]` 的笔记：别的笔记里的链接变成新名字，`#小节`、`|别名` 还在，点了能打开。
   211. 那篇引用它的笔记正开着、刚打了几个字没停：改名后链接变了、刚打的字还在。

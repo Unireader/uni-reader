@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// MCP 资源（方案 §8，批 2）：给支持资源的客户端一个「把某页当附件拖进上下文」的入口。
 /// **内容与同名工具完全一致**——每条 URI 就是调一次对应的工具再取它的 `structuredContent` / 图片，不另起一套读法。

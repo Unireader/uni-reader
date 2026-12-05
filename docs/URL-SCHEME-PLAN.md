@@ -19,7 +19,7 @@
 - 生成时严格编码：只放行 `A-Z a-z 0-9 - . _ ~`，其余全部 `%XX`，免得 Obsidian 的 `[text](url)` 被括号 / 空格 / `#` 截断（§3）。
 - 不做 App 内导出（由 Agent 按 `skills/unireader-obsidian-export/SKILL.md` 做）；不加第二个 host；链接不带 `hash`（MCP 生成的 `link` 只有 `ws` + `wsid` + `doc` [+ `page` / `frac` / `note`]）（§5）。
 
-**落点**：`Sources/Info.plist`（`CFBundleURLTypes`，scheme `unireader`）、`UniReaderApp.swift`（`application(_:open:)` 按 scheme 分流，冷启动缓冲 `pendingDeepLinkURL`，优先级低于 `.unrd` 双击）、`MCPFacade.link(…)`、`DocSession.revealNoteID`；测试 `spike/deep-link-test.swift`（§2）。
+**落点**：`Sources/Info.plist`（`CFBundleURLTypes`，scheme `unireader`）、`UniReaderApp.swift`（`application(_:open:)` 按 scheme 分流，冷启动缓冲 `pendingDeepLinkURL`，优先级低于 `.unrd` 双击）、`MCPFacade.link(…)`、`DocSession.revealNoteID`；测试 `Packages/UniReaderKit/Tests/UniCoreTests/DeepLinkTests.swift`（§2）。
 
 **扩展**：笔记里的 `[[书名#page=N]]` 等链接另有 `WorkspaceManager.linkTarget` + `DeepLinkRouter.open(_ target:in:)` 入口，见 `KNOWLEDGE-LINKS-PLAN.md §6`。
 
@@ -93,7 +93,7 @@ unireader://open?ws=%2FUsers%2Fxvan%2FDocuments%2F%E8%AF%BB%E4%B9%A6.unrd&doc=6F
 | `Sources/App/DocSession.swift` | `@Published var revealNoteID: UUID?`（一次性请求，取走即清） |
 | ~~`Sources/Views/PageStreamView.swift`~~（2026-12-01 核对更正：现为 `Sources/Reader/ReaderView.swift`，由 `ReaderView+Follow` 等取 `DocSession.revealNoteID`） | `revealNote(_:)`；`onChange` 挂在 `canvasRoutes` 层（`surfaceBody` 那条链再加一个就超类型检查器时限，2026-09-14 实测又踩一次）；首帧 `setup()` 末尾补取（视图建在请求之后的情形） |
 | `Sources/*.lproj/Localizable.strings` | 弹框文案 11 条（中 / 英） |
-| `spike/deep-link-test.swift` | 解析 / 生成 34 项，全绿 |
+| `Packages/UniReaderKit/Tests/UniCoreTests/DeepLinkTests.swift` | 解析 / 生成 34 项，全绿 |
 
 ### 2.1 🔴 两条要记住的
 

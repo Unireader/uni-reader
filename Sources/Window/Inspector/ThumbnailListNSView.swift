@@ -1,5 +1,6 @@
 import AppKit
 import PDFKit
+import UniCore
 
 /// 缩略图列表：
 ///  · 点击跳到该页顶部；当前页描一圈强调色、自动滚到正中；

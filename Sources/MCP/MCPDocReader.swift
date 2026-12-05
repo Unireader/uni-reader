@@ -1,5 +1,6 @@
 import Foundation
 import PDFKit
+import UniCore
 import UniStore
 
 /// 离主线程读 PDF（方案 §5.1 `MCPDocReader` / §5.3 第 1 条）：

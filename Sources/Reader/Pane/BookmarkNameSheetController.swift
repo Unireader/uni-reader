@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 书签命名框（新建 / 改名共用，AppKit 版，替代 SwiftUI `BookmarkNameSheet`）。
 /// 名字**必填**（用户 2026-09-02）：空白时确定键是灰的。新建不预填（章节 · 页码只做占位提示），改名预填原名。

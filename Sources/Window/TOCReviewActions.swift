@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 自建目录 / 回顾点的界面动作（`TOC-REVIEW-PLAN.md`）：阅读区右键、页边标记、Inspector 目录页与回顾分区共用。
 /// 全部只写库（`WorkspaceManager+TOCReview`），界面靠通知重读。

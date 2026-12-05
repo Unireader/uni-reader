@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import UniStore
 
 // 离线镜像的两张面板（AppKit 版，替代 SwiftUI `MirrorSheets`；方案 `OFFLINE-MIRROR-PLAN.md` §8）：

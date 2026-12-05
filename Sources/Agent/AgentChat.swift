@@ -2,6 +2,7 @@ import ACPModel
 import Combine
 import Foundation
 import ImageIO
+import UniCore
 import UniformTypeIdentifiers
 import UniStore
 

@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// Agent 报上来的上下文占用（`usage_update` 的 `used` / `size`）。
 ///

@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import UniCore
 
 /// 覆盖层的摆放：图钉 / 气泡（屏幕固定尺寸，跟着页面走）+ 框选 / 截图 / 平板笔尖等临时形状。
 /// 滚动、缩放、实化变化、笔记数据变化、展开状态变化都会调 `layoutOverlay()`——只处理实化窗口里的页，

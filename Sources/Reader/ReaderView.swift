@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import PDFKit
 import QuartzCore
+import UniCore
 
 /// 阅读区竖滚动条的几何打点。**默认关**（同 `wsLog` 的文件开关）：
 /// ```

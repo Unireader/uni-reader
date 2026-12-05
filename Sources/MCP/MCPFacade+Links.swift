@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// MCP `links`（`KNOWLEDGE-LINKS-PLAN.md §6`）的主线程那一半：认「看的是谁」、算它此刻链出去的（实时正文），给端点拼 DTO。
 extension MCPFacade {

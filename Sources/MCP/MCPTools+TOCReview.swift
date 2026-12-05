@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniStore
 
 /// 自建目录（`set_toc`）与回顾点（`list_reviews` / `add_reviews` / `update_reviews` / `delete_reviews`）。

@@ -1,5 +1,6 @@
 import AppKit
 import MarkdownEngineNative
+import UniCore
 
 /// 题目笔记（`EXERCISE-PLAN.md §12.1`）：练习页上**判完才出现**（同解析，用户 2026-10-27 定——重做错题时笔记先把答案剧透了），
 /// 摆在解析下面。

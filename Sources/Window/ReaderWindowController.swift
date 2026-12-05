@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import PDFKit
+import UniCore
 import UniformTypeIdentifiers
 import UniStore
 import UniSync

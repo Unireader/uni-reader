@@ -3,6 +3,7 @@ import Darwin
 import Foundation
 import Network
 import SystemConfiguration
+import UniCore
 
 enum NetInfo {
     /// 一个本机 IPv4 地址 + 它所在的网卡。

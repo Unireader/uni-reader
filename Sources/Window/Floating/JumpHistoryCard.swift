@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// 跳转历史浮窗（AppKit 版，替代 SwiftUI `JumpHistoryView`）：浮在阅读区上的一条轨迹列表，点哪条去哪儿。
 ///

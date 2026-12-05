@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 自建目录项、回顾点的编辑框（`TOC-REVIEW-PLAN.md`）。用系统 `NSAlert` + 附加视图：外观全是标准控件。
 /// 必填项空着时「添加 / 存储」是灰的。

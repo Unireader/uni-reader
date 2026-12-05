@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 import WebKit
 
 /// 一份长驻的网页（我们自己持有的 `WKWebView` + 它的可观察状态）。

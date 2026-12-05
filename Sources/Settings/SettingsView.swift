@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniCore
 
 /// 设置窗的标签页；顺序即标题栏里的顺序。图标/文案放这里，窗口壳（`SettingsTabController`）直接取用。
 enum SettingsTab: CaseIterable {

@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 extension AppDelegate {
     /// 把日程显示出来（MCP `open_schedule`、菜单「日程」，`SCHEDULE-PLAN.md §4`）：这个工作区眼下在用的那扇窗口

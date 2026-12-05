@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 extension Notification.Name {
     /// 某篇文档的自建目录变了（object = 工作区，userInfo["documentId"]）。开着这篇的标签据此重读。

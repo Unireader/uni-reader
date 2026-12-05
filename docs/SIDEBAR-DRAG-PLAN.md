@@ -13,7 +13,7 @@
 - **排法**（§1、末节）：拖过的按拖的先后；**没拖过的（新加的）排在最前**。书库侧栏顺序（2026-11-28 起）= `WorkspaceManager.documentsInSidebarOrder`：`sort_order`（没排过 = 0，在排过的前面），同值按添加时间新的在前，**不再按最近打开**；网页按导入时间新的在前；画板按新建时间新的在前（2026-11-20）。库里 `allDocuments` 的 `last_opened_at DESC` 兜底不动。
 - **拖起来不打开**（§1）：鼠标按下只选中、松手（单击）才打开；键盘上下移动照旧当场打开。拖动期间工作区变了不重建侧栏、拖完补一次（`draggingRows` / `reloadAfterDrag`）；`SidebarOutlineView.canDragRows` 拦：按下的行和要拖的每一行都得能拖且在同一组。
 - **代码落点**（§3）：纯逻辑 `Sources/App/SidebarOrder.swift`（`move` / `fill` / `apply`）；存读 `Sources/App/WorkspaceManager+Order.swift`（三个 meta 键、`exerciseBooks`、`NoteFolder.applyNoteOrder`，`refreshBoards` / `refreshNotes` 排序时套上）；侧栏 `Sources/Window/Sidebar/SidebarViewController.swift`（`pasteboardWriterForItem` / `validateDrop` / `acceptDrop` / `applyOrder`）。平板抽屉的习题分组与 ⌘P 的习题各组共用 `WorkspaceManager.exerciseGroups()`。
-- **验证**（§4）：`spike/sidebar-order-test.swift`（19 项）、`MirrorFpTests`、`MirrorDiffTests`。拖拽手感 / 系统让位反馈 / 松手才打开都没在真 App 里跑过，由用户实测（清单 69~73）。
+- **验证**（§4）：`Packages/UniReaderKit/Tests/UniCoreTests/SidebarOrderTests.swift`（19 项）、`MirrorFpTests`、`MirrorDiffTests`。拖拽手感 / 系统让位反馈 / 松手才打开都没在真 App 里跑过，由用户实测（清单 69~73）。
 
 ## 0. 来历与拍板
 
@@ -69,7 +69,7 @@
 
 ## 4. 验证（2026-10-31）
 
-- `spike/sidebar-order-test.swift`（新）19 项全过：往上 / 往下拖、放到最前 / 最后、原地、多选整批、越界、拖的不在组里；
+- `Packages/UniReaderKit/Tests/UniCoreTests/SidebarOrderTests.swift`（新）19 项全过：往上 / 往下拖、放到最前 / 最后、原地、多选整批、越界、拖的不在组里；
   组内顺序填回全局（只换这一组的位置、组里有全局没有的忽略）；按存下的顺序排（没存过的在最前、存的里已经没有的忽略）；
   笔记树只排笔记不排目录、子目录各排各的。
 - 回归：`MirrorFpTests` 64 项、`MirrorDiffTests` 66 项全过；服务器 `swift build` / `swift test`、Linux 交叉编译见提交说明。

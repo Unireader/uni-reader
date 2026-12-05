@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// ⌘P 快速打开（`QUICK-OPEN-PLAN.md`，用户 2026-10-31 要的「像聚焦搜索那样」）：浮在**当前窗口上方居中**的一块玻璃，
 /// 上面一个大号输入框、下面是结果；搜当前窗口工作区里的 PDF / Markdown 笔记 / 画板 / 习题 / 目录项 / 正文。

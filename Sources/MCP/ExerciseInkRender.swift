@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 以前手写小画板（v21 `exercise_attempt.ink`，2026-11-14 起改成每道题一张草稿纸、`EXERCISE-PLAN.md §29`）存下的手写怎么出图：
 /// MCP `render_exercise_answer` 遇到这道题没有草稿纸、作答里还带着老手写时用。

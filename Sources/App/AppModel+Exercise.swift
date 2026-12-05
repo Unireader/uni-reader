@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// 平板此刻开着的那一组题（`exOpen` 记下的）。工作区是 `exOpen` 那一刻被跟随会话所属的那个。
 struct PadExerciseSub {

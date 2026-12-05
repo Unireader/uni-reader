@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 import UniStore
 
 /// 阅读窗格（分栏的中间那段，AppKit 版，替代 SwiftUI `ReaderPane`）：

@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import UniCore
 
 /// 草稿纸的落墨链路与三端同步（AppModel 的一块，抽文件是因为 `AppModel.swift` 已近千行）。
 ///

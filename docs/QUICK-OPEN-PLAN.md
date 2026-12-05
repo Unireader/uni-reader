@@ -24,7 +24,7 @@
 - §3 表里写的通知 `.quickOpenRequested` 与 `ReaderWindowController.observeMenuCommands` 路径已不在代码里，现在是菜单走响应者链（`showQuickOpen`，同 `NATIVE-TABS-PLAN.md §10`）；已在 §3 加更正。
 
 
-**测试**：`spike/quick-open-match-test.swift`（§8.5 记 75 项）、`spike/agent-mention-test.swift`。§8.6（68~76）用户 2026-12-02 实测通过；§5（58~62）、§6.5（63~67）的清单状态保留原样。
+**测试**：`spike/quick-open-match-test.swift`（§8.5 记 75 项）、`Packages/UniReaderKit/Tests/UniCoreTests/AgentMentionTests.swift`。§8.6（68~76）用户 2026-12-02 实测通过；§5（58~62）、§6.5（63~67）的清单状态保留原样。
 
 
 用户原话：「加一个 cmd p 打开快捷入口就像 spotlight 那样」。
@@ -67,7 +67,7 @@
 
 ## 4. 验证（2026-10-31）
 
-- `spike/agent-mention-test.swift` 39 项全过（新加 6 项泛型排序：空查询原顺序、开头 > 含、第二行含、都不中、条数上限）。
+- `Packages/UniReaderKit/Tests/UniCoreTests/AgentMentionTests.swift` 39 项全过（新加 6 项泛型排序：空查询原顺序、开头 > 含、第二行含、都不中、条数上限）。
 - 离屏样张（会话临时目录，照抄排版 + 行）：浅 / 深两张看过，字都清楚、两行不重叠；离屏截图画不出选中行的蓝底（选中行的字是白的），
   `@` 浮窗用的是同一套，真 App 里应当正常——由用户确认（§5 第 61 条）。
 - Mac Debug 编译通过。🔴 没在真 App 里跑过。

@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 // 阅读窗格上的几样小部件（AppKit 版，替代 `ReaderPane` 里的 SwiftUI 浮层）。
 // 🔴 外观红线：只用系统材质与系统控件；材质底上的文字 / 图标一律主色（`labelColor`），层级差异用字号表达。

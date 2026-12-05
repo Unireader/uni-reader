@@ -23,7 +23,7 @@
 
 **各端**：Mac + MCP；安卓模式1 同日补上（`local/TocReviewController.kt`：抽屉目录页下拉、「回顾」页签、页面左缘紫点、Agent 同名工具，数据层 `LibraryStore` 一节）；安卓模式2 只看得到 Mac 推过来的生效目录，回顾点不显示；服务器网页阅读器不显示；全工作区搜索不收录回顾点备注与自建目录名（§6、§7）。
 
-**测试**：`spike/toc-review-test.swift`（40 项）、`toc-merge-test.swift`；改了 `Sources/Store/` 要 `cd server && swift test` 并交叉编译。§5.1 实测清单与安卓数据层插桩 / 真机实测状态保留原样（未做）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/TOCReviewTests.swift`（40 项）、`toc-merge-test.swift`；改了 `Sources/Store/` 要 `cd server && swift test` 并交叉编译。§5.1 实测清单与安卓数据层插桩 / 真机实测状态保留原样（未做）。
 
 **注意**：回顾没有「当前第几期」的全局概念，期号只是每个点自己的数字（§7）。
 
@@ -88,7 +88,7 @@
 
 ## 5. 验证
 
-- `spike/toc-review-test.swift`（40 项）：树还原、排序、复制 PDF 目录、默认层级、两种 payload 往返、跨文档读、整批替换、回收站计数、manifest 往返。
+- `Packages/UniReaderKit/Tests/UniCoreTests/TOCReviewTests.swift`（40 项）：树还原、排序、复制 PDF 目录、默认层级、两种 payload 往返、跨文档读、整批替换、回收站计数、manifest 往返。
 - 改了 `Sources/Store/`：`cd server && swift test` 全过、Linux 交叉编译通过。
 
 ### 5.1 待用户实测

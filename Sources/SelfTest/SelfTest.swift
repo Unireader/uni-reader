@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import PDFKit
+import UniCore
 import UniStore
 
 /// 自测模式（Debug 包专用，用法与边界见 `docs/SELFTEST.md`）。

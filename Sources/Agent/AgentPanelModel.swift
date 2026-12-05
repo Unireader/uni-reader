@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import UniCore
 
 /// Agent 面板的 App 级模型（`ACP-AGENT-PLAN.md`）：总开关、Agent 进程池、对话表。
 ///

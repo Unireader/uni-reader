@@ -12,9 +12,8 @@ import Testing
             if cond { pass += 1 } else { fail += 1 }
             #expect(cond, Comment(rawValue: msg()), sourceLocation: sourceLocation)
         }
-        func eq(_ a: Int, _ b: Int, _ msg: String) {
-            if a == b { pass += 1; print("  ✅ \(msg)") }
-            else { fail += 1; print("  ❌ \(msg)\n      得到: \(a)\n      期望: \(b)") }
+        func eq(_ a: Int, _ b: Int, _ msg: String, sourceLocation: SourceLocation = #_sourceLocation) {
+            check(a == b, "\(msg)（得到 \(a)，期望 \(b)）", sourceLocation: sourceLocation)
         }
 
         // 固定日历，免得测试结果跟着跑测试的人所在时区/周首日变。

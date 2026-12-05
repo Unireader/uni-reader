@@ -13,7 +13,7 @@
 
 **回收站**
 - 形态：`<工作区>/UniReader/Trash/<时间_标题>/{snapshot.sqlite, manifest.json}`，不动 schema，不用库内软删除（§2.1）。
-- 代码：`Sources/Store/TrashStore.swift`（只碰 SQLite）、`Sources/App/TrashModel.swift`（`TrashEntry` / manifest）、`WorkspaceManager+Trash.swift`（归档 / 恢复 / 彻底删除 / 到期清理）、`Sources/Window/Sheets/TrashSheet.swift`（「文件 › 回收站…」）；测试 `spike/trash-test.swift`（§4）。
+- 代码：`Sources/Store/TrashStore.swift`（只碰 SQLite）、`Sources/App/TrashModel.swift`（`TrashEntry` / manifest）、`WorkspaceManager+Trash.swift`（归档 / 恢复 / 彻底删除 / 到期清理）、`Sources/Window/Sheets/TrashSheet.swift`（「文件 › 回收站…」）；测试 `Packages/UniReaderKit/Tests/UniCoreTests/TrashTests.swift`（§4）。
 - **条目种类已不止 §2.2 写的三种**：`TrashModel.Kind` 现有 document / inkLayer / board（画板，v16）/ annotations / exercises（v20）/ agentContexts（v23）/ agentMemories（v25）/ schedule（v26）。各自存哪些行见对应功能的方案文档，本文 §2.2 只写了前三种的细节。
 - 恢复分两种：文档已不在库里 → 整份放回、id 原样；同一份 PDF 已被重新导入（`variant.content_hash` 撞唯一约束）→ 并入现有那篇，只恢复 note / ink_layer / scratch_pad（§2.5）。
 - 保留期默认 30 天，可选 30 / 90 / 永不（`days30 / days90 / forever`）；图片清理要给被回收站引用的图让路（§2.6）。界面上手动删单条批注仍不进回收站；Markdown 笔记也不进（§5）。
@@ -254,7 +254,7 @@ App 不会擅自删——图片的 30 天清理只清「没有任何笔记引用
 | `Sources/App/BackupService.swift` | 调度：timer、节流、按工作区跑、还原 |
 | `Sources/Window/Sheets/TrashSheet.swift` | 回收站面板 |
 | `Sources/Window/Sheets/BackupsSheet.swift` | 备份面板 |
-| `spike/trash-test.swift` | 归档 → 删除 → 恢复的库回环（含「PDF 重新导入过」那条分支），62 项 |
+| `Packages/UniReaderKit/Tests/UniCoreTests/TrashTests.swift` | 归档 → 删除 → 恢复的库回环（含「PDF 重新导入过」那条分支），62 项 |
 | `BackupRetentionTests`（模块测试） | 保留策略 + 文件命名；夏令时开始 / 结束那周的「每天一份」 |
 
 改动：`LibraryStore`（加窄入口）、`WorkspaceManager`（`delete` 改走回收站、`purgeImages` 让路、

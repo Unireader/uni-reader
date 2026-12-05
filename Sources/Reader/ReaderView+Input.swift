@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 import UniformTypeIdentifiers
 
 /// 一次鼠标拖拽的状态（按下时建，松手清）。按下时只记起点与修饰键，**拖过 2pt 才决定做什么**

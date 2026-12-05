@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// Inspector「Agent」页的外壳：顶上一条标签（一段并行对话一格 + 新建 / 关闭），下面是眼前这段对话的 `AgentChatNSView`。
 ///

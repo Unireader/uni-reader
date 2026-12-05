@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// ⌘P 快速打开里的一条（`QUICK-OPEN-PLAN.md`）：当前窗口工作区里的 PDF / Markdown 笔记 / 画板 / 习题的一组，
 /// 以及（2026-11-28 加的，§6）**单道题**和**目录项**、（2026-12-02 加的，§8）**正文命中**。

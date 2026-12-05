@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// 批 1：`list_documents` / `open_document` / `get_document` / `read_pages`（方案 §7.4 ~ §7.7）。
 extension MCPTools {

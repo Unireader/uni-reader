@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 工作区备份面板（方案 `BACKUP-PLAN.md §3.5`）：列出快照、立即备份、还原、在 Finder 中显示、删除。
 @MainActor

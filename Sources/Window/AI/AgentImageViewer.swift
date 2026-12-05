@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// Agent 面板里点缩略图看原图：一扇普通的可调大小窗口，全 App 只留一扇（再点别的图就换内容）。
 ///

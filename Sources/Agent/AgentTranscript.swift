@@ -1,5 +1,6 @@
 import ACPModel
 import Foundation
+import UniCore
 
 /// 对话里的一条（`AgentChat.items`）。流式到来的碎片在 `AgentTranscript.apply` 里拼成整条。
 struct AgentItem: Identifiable, Equatable {

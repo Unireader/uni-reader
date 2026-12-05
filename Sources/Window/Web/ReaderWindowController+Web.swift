@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 网页（`docs/WEB-DOC-PLAN.md`）在窗口这一层的入口：导入 / 重新导入一个课件文件夹。
 extension ReaderWindowController {

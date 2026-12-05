@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// Agent 的计划（ACP `plan` 更新，Kimi 的待办清单）：系统分组框里「计划」一行 + 每项「状态图标 + 会折行的文字」。
 ///

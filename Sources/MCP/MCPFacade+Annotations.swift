@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 改已有的批注（MCP `update_annotations`，`MCP-PLAN.md §32`，用户 2026-11-12）：文字笔记的正文 / 颜色 / 画法 / 类型 / 展开方式、
 /// 高亮的颜色 / 画法、书签的名字、图片笔记的说明。此前只能删了重建（id 和 `unireader://…&note=` 链接都跟着变）。

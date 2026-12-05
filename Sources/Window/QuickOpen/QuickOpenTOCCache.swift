@@ -1,5 +1,6 @@
 import Foundation
 import PDFKit
+import UniCore
 
 /// ⌘P 搜目录用的目录来源（`QUICK-OPEN-PLAN.md §6.2`）。每篇文档取**当前生效的目录**，同阅读区的口径：
 ///  1. 这篇开着（这个工作区任一窗口的任一标签）→ 用它会话里的 `toc`（已按自建优先 / 用户切回 PDF 目录算好）；

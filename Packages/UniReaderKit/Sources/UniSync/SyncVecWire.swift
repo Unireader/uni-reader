@@ -17,7 +17,7 @@ extension SyncWire {
 
     public static let vecHashSize = 32
 
-    public struct VecEntry: Equatable {
+    public struct VecEntry: Equatable, Sendable {
         /// 32 字节 SHA-256（块正文的 UTF-8）。
         public var hash: Data
         /// Int8 × 维数，原样字节。

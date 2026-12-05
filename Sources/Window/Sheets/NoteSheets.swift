@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import MarkdownEngineNative
 import SwiftUI
+import UniCore
 import UniStore
 
 // 批注 / 图片笔记的编辑弹窗与看大图（AppKit 版，替代 SwiftUI `NoteEditorSheet` / `ImageNoteEditorSheet` / `ImageViewerSheet`

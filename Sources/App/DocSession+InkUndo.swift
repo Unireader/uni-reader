@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// `DocSession` 上的撤销记账与应用（栈本身在 `InkUndo.swift`，那边不认识会话、可被 spike 直接测）。
 

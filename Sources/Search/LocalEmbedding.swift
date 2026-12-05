@@ -4,6 +4,7 @@ import MLX
 import MLXEmbedders
 import MLXLMCommon
 import Tokenizers
+import UniCore
 
 /// 本机下载的嵌入模型（`SEARCH-PLAN.md §5.3 / §5.4`）：Qwen3-Embedding-0.6B 官方 bf16 权重，MLX 在 App 里直接跑。
 /// 不打进 App 包，设置 › Agent › 搜索里点「下载」才下（1.2 GB），放 `~/Library/Application Support/UniReader/Models/`。

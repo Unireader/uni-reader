@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import UniCore
 
 /// 分页画板的页操作（`BOARD-NOTE-PLAN.md §9`）：Mac 本机（页面弹层 / 右键）与平板上行（`boardPageAdd` /
 /// `boardPageTemplate`）共用这一份。

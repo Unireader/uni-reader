@@ -1,5 +1,6 @@
 import ACP
 import Foundation
+import UniCore
 
 /// 内置 Agent 面板启动哪个 Agent（`ACP-AGENT-PLAN.md`）。
 ///

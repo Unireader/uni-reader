@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniCore
 
 /// 笔迹绘制的 **CoreGraphics 版**（AppKit 阅读区用，`APPKIT-REWRITE-PLAN.md` §3）。
 ///

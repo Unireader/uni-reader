@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import UniformTypeIdentifiers
 
 /// Agent 输入框里 `@` 的候选列表（`ACP-AGENT-PLAN.md §8`）：贴着 `@` 浮在输入框上方，随输入过滤。

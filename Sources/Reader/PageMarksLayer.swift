@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import UniCore
 
 /// 一页的**标记层**（在页图之上、笔迹之下）：文字高亮、文字批注的标记、搜索命中、OCR 调试块。
 /// 当前选区不在这里（2026-12-05 起是 `PageLayerGroup.selection` 那层矢量图层：拖选时每个鼠标事件都在变，别为它重画整页位图）。

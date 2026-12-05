@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import UniCore
 
 /// 把解析好的 `unireader://open?…` 链接（`DeepLink`）变成「哪扇窗、哪个标签、翻到哪、展开哪条笔记」。
 ///

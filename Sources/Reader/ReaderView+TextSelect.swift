@@ -1,5 +1,6 @@
 import AppKit
 import PDFKit
+import UniCore
 
 /// 文字选择（逻辑同 SwiftUI 版 `ReaderSurface+Selection` / `+BoxSelect`，逐条移植）：
 ///  · 原生页走 PDFKit 原生选择引擎（`selection(from:at:to:at:)`，可视阅读顺序 / 跨页 / CJK 都交给它）；

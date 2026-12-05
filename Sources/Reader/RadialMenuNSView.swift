@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 环形选笔盘（平板长按呼出，页锚定于笔尖处；纯显示，扇区判定由 Mac 按笔位算好放进 `RadialState.highlight`）。
 /// 形制、半径、角度、配色全部同 SwiftUI 版 `RadialMenuView`（布局契约 `RadialLayout`，平板 `capture.html` 画同一个盘）。

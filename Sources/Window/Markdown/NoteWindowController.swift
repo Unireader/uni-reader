@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// Markdown 笔记小窗（用户 2026-09-24「方便编辑笔记，类似参考窗口那样」）：一扇独立的小窗口，里面就是
 /// 整篇笔记的编辑区（`MarkdownDocView`，不带它自己那行标题——窗口标题栏已经写着了）。

@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Quartz
+import UniCore
 import UniStore
 
 /// 侧栏（AppKit 版，替代 SwiftUI `SidebarView`，行为逐条同原版）：

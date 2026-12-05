@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import MarkdownEngineNative
 import SwiftUI
+import UniCore
 
 // MARK: - 气泡正文：Markdown 引擎包的只读视图
 

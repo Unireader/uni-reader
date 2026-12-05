@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 import UniStore
 
 /// 右侧 Inspector（AppKit 版，替代 SwiftUI `InspectorView`，内容与行为逐项同原版）：

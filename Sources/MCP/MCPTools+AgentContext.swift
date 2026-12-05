@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniStore
 
 /// 批 5：Agent 上下文（`ACP-AGENT-PLAN.md §12`）。工作区里存下的「一段 Agent 对话的交接摘要」，

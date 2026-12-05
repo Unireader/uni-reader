@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniStore
 
 /// 批 7（2026-11-13）：Agent 记忆与对话记录（`ACP-AGENT-PLAN.md §21–22`）。

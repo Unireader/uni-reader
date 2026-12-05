@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import UniCore
 
 /// 平板阅读 Markdown 笔记（`PROTOCOL.md §4.10`，`MARKDOWN-NOTES-PLAN.md §21`）：被跟随的标签是 Markdown 笔记时，
 /// 把那篇的正文和图片表发给平板（`mdNote`），平板只读显示。

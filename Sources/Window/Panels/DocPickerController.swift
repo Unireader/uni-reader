@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import UniStore
 
 /// 选文档弹窗（AppKit 版，替代 SwiftUI `DocPickerView`）：现在只给参考窗选书用——新建标签（⌘N / ⌘T / 标签栏「+」）

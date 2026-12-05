@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// 画布悬浮「笔架」（AppKit 版，替代 SwiftUI `PenRackView`）：收藏笔插槽（点当前笔 = 实时改颜色 / 粗细 / 类型）
 /// + 加笔 + 橡皮 / 翻页 + 本机笔 / 框选 / 截图 + 图层。

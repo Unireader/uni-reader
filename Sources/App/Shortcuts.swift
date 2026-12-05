@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import UniCore
 
 /// 一组按键：键 + 修饰键。菜单项的 key equivalent 与阅读区单键监视器两处的比对都用它，
 /// 设置页的录制也产出它。

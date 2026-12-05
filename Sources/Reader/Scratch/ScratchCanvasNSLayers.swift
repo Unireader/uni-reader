@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import UniCore
 
 // 草稿纸的画布图层（AppKit 版，替代 SwiftUI `ScratchCanvasLayers`）：底纹 / 页面底图 / 笔迹 / 框选装饰 / minimap / 纸样小样。
 // 全部是纯绘制：视口一变整层重画（与 SwiftUI 版 Canvas 的开销同量级），没有隐式动画（`QuietLayer`）。

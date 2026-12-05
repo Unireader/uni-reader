@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import PDFKit
+import UniCore
 import UniStore
 
 /// ⌘F 全文搜索（T2）。两层文字合起来搜，覆盖整本书：

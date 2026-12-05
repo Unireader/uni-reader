@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniCore
 import UniStore
 
 /// 一条文字高亮（荧光笔）。与文字注解(kind=0)区分：高亮无正文、无图钉，只是给选中文字铺一层颜色。

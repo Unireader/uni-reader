@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import MarkdownEngineNative
+import UniCore
 
 /// 一篇 Markdown 笔记在阅读窗格里的样子（`MARKDOWN-NOTES-PLAN.md §5` 第二批）：
 /// 整篇编辑区（引擎包 markdown-engine-native 的 `MarkdownEditorView`，纯 AppKit）。frontmatter 由引擎画成正文开头的属性面板

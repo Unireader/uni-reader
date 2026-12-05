@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 改题目标签的那张表（练习页「标签」按钮 / 列表右键）：一个标记输入框（`NSTokenField`），敲完逗号或回车变成一枚标签，
 /// 候选来自这一组题里已有的标签。标签是自由文字（真题、模拟、2023 …），规整规则在 `ExerciseTag.clean`。

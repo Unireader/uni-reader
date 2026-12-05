@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import UniStore
 
 extension Notification.Name {

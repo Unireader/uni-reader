@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import UniCore
 
 /// 笔迹框选（`pointerTool == .lasso`，仅页内；逻辑同 SwiftUI 版 `ReaderSurface+Lasso` / `+InkClip`）：
 ///  · 拖空白 = 自由路径框选（松手命中同页笔迹 + 文字注解）；

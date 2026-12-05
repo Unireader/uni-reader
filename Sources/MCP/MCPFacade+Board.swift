@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 画板笔记（`BOARD-NOTE-PLAN.md §10`，用户 2026-11-12）：列出、出图、打开。此前 Agent 完全看不到画板。
 /// 只读 + 导航：不提供改画板内容的工具（笔迹以 App 为真源）。

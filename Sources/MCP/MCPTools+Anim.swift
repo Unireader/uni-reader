@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import UniCore
 
 /// ```anim 分步演示块的工具（`ANIM-BLOCK-PLAN.md §4.4`，2026-11-13）：写法说明 + 出图查错。只读，不碰工作区。
 extension MCPTools {

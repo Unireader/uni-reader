@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniStore
 
 /// 画板笔记的执行层（`BOARD-NOTE-PLAN.md §3`）：`board_note` / `board_item` 两张表的读写 + 侧栏列表。

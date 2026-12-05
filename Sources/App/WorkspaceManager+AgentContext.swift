@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniStore
 
 extension Notification.Name {

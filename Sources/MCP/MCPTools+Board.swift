@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// 画板笔记的工具（`BOARD-NOTE-PLAN.md §10`，2026-11-12）：`list_boards` / `render_board` / `open_board`。只读 + 导航。
 extension MCPTools {

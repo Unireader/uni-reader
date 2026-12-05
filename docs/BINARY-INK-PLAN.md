@@ -14,7 +14,7 @@
 - **代码落点**：Mac 编解码 `Sources/Store/InkPointsBlob.swift`；`Sources/Store/InkPayloadFast.swift`（快速解析 + `stripPoints`，点类型 `SIMD3<Float>` = `InkPoint`）；读取分流 `InkStrokePayload.read`（`Sources/App/InkModel.swift`）；笔迹 / 画板行的窄读法在 `LibraryStore.inkRows`。安卓 `android/app/src/main/java/com/xvan/unireader/local/store/InkPointsBlob.kt`、`InkPayload.readStroke(blob, blobValid)`；安卓不用 SQL 的 `json_*`（API 26 不保证有 JSON1）。
 - **离线镜像 / 回收站**（§6）：新两列不进指纹；整理改了 payload（摘点），两边各自整理后字节相同，三方合并不冲突；回收站快照 `SELECT *` 带新列。
 - **作废 / 别加回来**（§10）：第一轮的兼容模式（`meta.ink_points_compat`）、手动清理入口、清理前强制备份，用户已否决并删除。
-- **验证**：`spike/ink-blob-test.swift`（37 项）、跨端向量 `spike/ink-blob-vectors.txt`（安卓 `InkPointsBlobTest` 读同一份）。与 `INK-PAGING-PLAN.md` 的关系：那边「不做二进制 payload」的约束已被本方案取代。
+- **验证**：`Packages/UniReaderKit/Tests/UniCoreTests/InkBlobTests.swift`（37 项）、跨端向量 `spike/ink-blob-vectors.txt`（安卓 `InkPointsBlobTest` 读同一份）。与 `INK-PAGING-PLAN.md` 的关系：那边「不做二进制 payload」的约束已被本方案取代。
 
 ## 1. 为什么
 
@@ -68,7 +68,7 @@ Mac 走后台线程、用自己的连接（`WorkspaceManager.startInkPointsCompa
 
 ## 7. 验证
 
-- Mac `spike/ink-blob-test.swift`：编解码与跨端向量、新写的行不带 JSON 点、旧版改过后判过期读 JSON、整理（老行 / 旧版改过的 /
+- Mac `Packages/UniReaderKit/Tests/UniCoreTests/InkBlobTests.swift`：编解码与跨端向量、新写的行不带 JSON 点、旧版改过后判过期读 JSON、整理（老行 / 旧版改过的 /
   兼容模式留下的三种）、可重入、画板分页坐标。跨端向量 `spike/ink-blob-vectors.txt`（安卓 `InkPointsBlobTest` 读同一份）。
 - 真机：「英语草稿纸」打开时间。
 

@@ -23,7 +23,7 @@
 - 参数用 `AgentTool.run(JSONObject)` 收原始 JSON，不用 Koog 的 `@Serializable` 参数类（没装 serialization 插件，§2）。
 - 一条回复的正文要并成一段再回传历史（Kimi 对空文本段回 400）；空串参数按 `{}`（§2）。
 - 写入走 `AgentHost.writeNotes`：开着的那篇走画布 `writeNotesExternally`（先 `pushNoteUndo()`、可撤销），没开着直接写库；开着的 Markdown 笔记改的是编辑器里的字（红线 9：只改模型要改的那几处，§5.2）。
-- 同款算法两份实现：`SearchText` ↔ `spike/search-test.swift`、`AgentContextText` ↔ `spike/agent-context-test.swift`、`Schedule` ↔ `spike/schedule-test.swift`，改一边要同步另一边（§5.5 / 5.6 / 5.9）。
+- 同款算法两份实现：`SearchText` ↔ `Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift`、`AgentContextText` ↔ `Packages/UniReaderKit/Tests/UniCoreTests/AgentContextTests.swift`、`Schedule` ↔ `Packages/UniReaderKit/Tests/UniCoreTests/ScheduleTests.swift`，改一边要同步另一边（§5.5 / 5.6 / 5.9）。
 - 工具在后台时：悬浮窗显示期间阅读界面只是停住、不拆，工具照旧全能用（§9.4，取代 §9.2 / 9.3 第 2 条设想的「对话挪进服务」）。
 
 **没做**（§7）：Agent 上下文管理窗口、`workspace_stats`、`list_boards` / `render_board`、`links` / `markdown_links`、`render_page`（多模态）、`update_markdown` / `move_markdown_folder`、Mac 引用的外部笔记目录。
@@ -128,7 +128,7 @@
   - 保存 = 发一句可见的请求 + 隐藏的写法要求（`AgentContextText.SAVE_INSTRUCTION`），这一轮正常答完按第一个标题行切成标题与正文存下，
     对话里提示「已保存为上下文「…」」；停止 / 出错 / 没写出正文 = 不存并提示。这一轮不记进对话记录（同 Mac）。
   - 挂着的显示在输入框上方（「随下一句话带上的上下文」+ 移除），随下一句放进上下文块（`AgentContextText.handoff`），对话里提示「已带上上下文「…」」，带完摘下。
-- 文字规则 `AgentContextText` 逐条照 Mac（JVM 单测 `AgentContextTextTest` ↔ `spike/agent-context-test.swift` 前三段）；交接块里「unireader MCP tools」改成「the tools」。
+- 文字规则 `AgentContextText` 逐条照 Mac（JVM 单测 `AgentContextTextTest` ↔ `Packages/UniReaderKit/Tests/UniCoreTests/AgentContextTests.swift` 前三段）；交接块里「unireader MCP tools」改成「the tools」。
 - 没做：管理窗口（改标题 / 摘要、删除进回收站）——要改要删先在 Mac 上做，或让 Agent 用 `save_agent_context` 带 `id` 改。
 
 ### 5.6 全工作区搜索（2026-11-16，关键词版）
@@ -136,7 +136,7 @@
 `search` 工具：参数（`query` / `kinds` / `document_ids` / `note_folder` / `limit`）、匹配、打分、去重、输出格式照 Mac `MCPTools+Search.swift` 的关键词那一路；
 范围同 Mac：PDF 每页文字、Markdown 笔记（按标题分段、给行号）、批注、习题、上下文、记忆、对话记录。
 - 纯函数 `local/search/SearchText`（归一化：全角→半角、小写、去掉全部空白；切词 / 切块 / 摘要 / 打分）**逐条照抄 Mac `Sources/Search/SearchText.swift`**，
-  JVM 单测 `SearchTextTest` ↔ `spike/search-test.swift` 1)~4)。🔴 同一算法两份实现，改一边要同步另一边。
+  JVM 单测 `SearchTextTest` ↔ `Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` 1)~4)。🔴 同一算法两份实现，改一边要同步另一边。
 - 与 Mac 的差别：**不建持久索引**（Mac 是 SQLite 索引 + 可选语义搜索），每次现场取：库里的行在库队列上读，`Notes/` 读文件。
   PDF 用库里 `ocr_page` 的 OCR 文字（滤过水印），按「文档 id + 标题 + 内容 hash」缓存**切好、归一化好的块**（OCR 行数 / 最新时间变了才重读，最多 12 本）。
   2000 页 × 约 800 字实测（`AgentToolsTest.searchTiming`，小米 Pad 6）：首次 2.2 秒（解析 OCR），之后 0.07~0.3 秒。
@@ -171,7 +171,7 @@
 
 `list_schedule` / `add_schedule_items` / `update_schedule_items` / `delete_schedule`，参数、校验、文字输出照 Mac `MCPTools+Schedule.swift`（批 8）。
 本端**没有日程界面**：Agent 在平板上排的计划随同步到 Mac，在 Mac 的日程页 / Inspector「今天」看；`open_schedule` 不做。
-- 纯规则 `local/schedule/Schedule.kt`（`ScheduleDay` / `ScheduleTime` / `ScheduleText.agentLine`，JVM 单测 `ScheduleTest` ↔ `spike/schedule-test.swift`）。
+- 纯规则 `local/schedule/Schedule.kt`（`ScheduleDay` / `ScheduleTime` / `ScheduleText.agentLine`，JVM 单测 `ScheduleTest` ↔ `Packages/UniReaderKit/Tests/UniCoreTests/ScheduleTests.swift`）。
 - 库层 SQL 照抄 Mac（排序 `day, start_min, seq, created_at, id`；按 id 前缀找 `scheduleItemsByPrefix`）；写入语义照 Mac `WorkspaceManager+Schedule`：
   同一天新加的排在最后、一批 `created_at` 依次加 1 毫秒保住先后；改的时候跟库里一样的不写、挪到别的日子的排到那天最后；整批先校验。
 - 删除先归档（`Trash.deleteSchedule`，回收站「日程」条目，同 Mac 的格式）。

@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// 批 2：`get_current_view` / `goto` / `list_annotations`（方案 §7.10 ~ §7.12）。
 extension MCPTools {

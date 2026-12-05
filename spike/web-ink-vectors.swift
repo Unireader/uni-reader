@@ -1,14 +1,14 @@
 // 网页阅读器（`docs/WEB-READER-PLAN.md §4`）的跨端向量：用 **Mac 的代码**算笔宽 / 锥度 / 抖动 / 扫描页对齐，
 // 写成 `spike/web-ink-vectors.txt`，网页的 node 测试（`server/web/test/inkmath.test.ts`）逐项比对。
 // 运行（在仓库根目录）：
-//   cp spike/web-ink-vectors.swift /tmp/main.swift && swiftc -O Sources/App/PenPreset.swift Sources/App/ScanAlign.swift \
+//   cp spike/web-ink-vectors.swift /tmp/main.swift && swiftc -O Packages/UniReaderKit/Sources/UniCore/Ink/PenPreset.swift Sources/App/ScanAlign.swift \
 //     /tmp/main.swift -o /tmp/wiv && /tmp/wiv > spike/web-ink-vectors.txt
 // （须命名为 main.swift：swiftc 多文件时顶层代码只允许在 main.swift；`L` 与 `InkColor` 在下面补一份最小的）
 import Foundation
 import CoreGraphics
 
 func L(_ key: String) -> String { key }
-struct InkColor: Equatable, Codable { var r: Double, g: Double, b: Double, a: Double }
+public struct InkColor: Equatable, Codable { public var r: Double, g: Double, b: Double, a: Double }
 
 /// 浮点写成能原样读回的十进制（Swift 的 `description` 是最短可往返写法）。
 func f(_ v: Double) -> String { "\(v)" }

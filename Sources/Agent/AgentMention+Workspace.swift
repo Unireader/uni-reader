@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniStore
 
 /// 由工作区里的东西造 `AgentMention`（`ACP-AGENT-PLAN.md §8`、§11）：输入框 `@` 的候选（PDF / 笔记）与

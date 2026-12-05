@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 // MARK: - 笔记展开气泡的尺寸口径（文字笔记 / 图片笔记共用；从原 SwiftUI `NoteBubbleView` / `ImageNoteViews` 搬出，数值未改）
 

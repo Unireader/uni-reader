@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniStore
 
 /// 网页里 `unireader.query(name, args)` 的查询部分（`docs/WEB-DOC-PLAN.md §5.1`）：**只读**，查工作区里的习题库与做题状态。

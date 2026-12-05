@@ -11,7 +11,8 @@ import PackageDescription
 //   UniSync   连接服务器的同步：线格式（跨端契约 `docs/PROTOCOL.md §9`，安卓 `SyncWire.kt` 同步改）、行工具、客户端算法
 //   UniSyncClient  App 这一侧连服务器：HTTP 客户端 `ServerClient`、一轮同步的读写 `ServerSyncIO`、笔记 / 向量同步、导出为本地工作区
 //                  （调度 `ServerSyncCoordinator` 带界面状态，留在 App）
-//   UniCore   App 的纯逻辑（不碰界面）：内存列表 ↔ 库的对账快照 `PersistedList` 等，随清理逐批挪进来（服务器不依赖它）
+//   UniCore   App 的纯逻辑（不碰界面，只 macOS）：笔迹 / 批注 / 画板 / 草稿纸模型、习题、日程、Markdown 链接与笔记树、
+//             搜索索引、MCP 统计、Agent 上下文文字、对账快照 `PersistedList` 等，随清理逐批挪进来（服务器不依赖它）
 //
 // 开发用工具（不是产品）：`Tools/ServerClientE2E`（App 侧客户端对真服务器的端到端，`spike/server-client-test.sh` 起服务器后跑它）、
 // `Tools/AndroidServerInterop`（Mac ↔ 安卓经服务器互通，`spike/android-server-e2e.sh` 用）。
@@ -43,7 +44,7 @@ let package = Package(
         .target(name: "UniStore", dependencies: linuxDeps),
         .target(name: "UniSync", dependencies: ["UniStore"] + linuxDeps),
         .target(name: "UniSyncClient", dependencies: ["UniStore", "UniSync"]),
-        .target(name: "UniCore"),
+        .target(name: "UniCore", dependencies: ["UniStore", "UniSync"]),
         .executableTarget(name: "ServerClientE2E", dependencies: ["UniStore", "UniSync", "UniSyncClient"],
                           path: "Tools/ServerClientE2E"),
         .executableTarget(name: "AndroidServerInterop", dependencies: ["UniStore", "UniSync", "UniSyncClient"],
@@ -53,7 +54,7 @@ let package = Package(
         .testTarget(name: "UniStoreTests", dependencies: ["UniStore", "UniTestSupport"]),
         .testTarget(name: "UniSyncTests", dependencies: ["UniSync", "UniStore", "UniTestSupport"]),
         .testTarget(name: "UniSyncClientTests", dependencies: ["UniSyncClient", "UniSync", "UniStore"]),
-        .testTarget(name: "UniCoreTests", dependencies: ["UniCore"]),
+        .testTarget(name: "UniCoreTests", dependencies: ["UniCore", "UniStore", "UniSync", "UniTestSupport"]),
     ],
     swiftLanguageModes: [.v5]
 )

@@ -7,7 +7,7 @@ import Foundation
 /// 做法：在原始字节里找到 `"points"` 那个数组的起止，数字按 Double 解（正确舍入）再 `Float(d)`
 /// 存进点（`SIMD3<Float>` = App 层的 `InkPoint`）；其余字段（color/width/type/layerId/padId，加起来百来字节）
 /// 把数组换成 `[]` 后照旧交给 `JSONDecoder`。**语义不变**：解出来的 Float 与「`JSONDecoder` 解
-/// `[[Double]]` 再 `Float(d)`」逐位相同（`spike/ink-payload-fast-test.swift` 逐点比对），
+/// `[[Double]]` 再 `Float(d)`」逐位相同（`Packages/UniReaderKit/Tests/UniCoreTests/InkPayloadFastTests.swift` 逐点比对），
 /// 任何看不懂的形态返回 nil、调用方回落到原路径。
 ///
 /// 住在存储层（不在 `InkModel.swift`）：v18 的迁移 / 清理兼容数据（`BINARY-INK-PLAN.md`）在存储层里也要用，

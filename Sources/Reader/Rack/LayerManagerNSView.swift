@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 extension InkLayer {
     /// 图层色板 key → 颜色（复用 `NoteType.palette`；模型层只存 key，界面换算集中于此）。

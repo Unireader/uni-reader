@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// 全工作区搜索（MCP `search`，`SEARCH-PLAN.md`，2026-11-12）：一次查 PDF 每页文字、Markdown 笔记、批注、习题、Agent 上下文。
 /// 关键词走 `SearchIndex.keyword`；设置里开了语义搜索就再走一路向量，两路按排名合并（`SearchIndex.fuse`）。

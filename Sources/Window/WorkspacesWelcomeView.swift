@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 启动页「工作区」的视图（纯 AppKit，不碰 App 的单例：数据由 `WorkspacesViewController` 喂进来，
 /// 离屏样张 `spike/workspaces-welcome-look.swift` 直接编本文件出图自查）。

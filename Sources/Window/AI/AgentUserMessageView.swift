@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 用户发的一句话：靠右，上面一排图片缩略图、下面一个气泡。
 ///

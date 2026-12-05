@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 「设置原题区域…」那张表（`EXERCISE-PLAN.md §25`，用户 2026-11-12：「练习题的 PDF 参考图，支持设置区间，这样不用显示完整一页」）。
 ///

@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 // 阅读窗口工具栏那几枚按钮弹出的面板（AppKit 版，替代 SwiftUI `ToolbarPopovers` / `ServerPanel`）：
 // 目录、文字识别（OCR）、平板手写服务。由 `ReaderWindowController` 用 `NSPopover` 锚到工具栏按钮上弹。

@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import UniStore
 
 /// 「管理记忆」（`ACP-AGENT-PLAN.md §21`）：列出这个工作区的 Agent 记忆，看 / 改正文、自己加一条、删除（先进回收站）。

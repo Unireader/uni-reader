@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import UniCore
 import UniStore
 
 /// 🔴 全项目**唯一**碰 App 活状态的 MCP 入口（方案 §5.1 / §5.3 第 3 条）：把 `AppDelegate` 的窗口、

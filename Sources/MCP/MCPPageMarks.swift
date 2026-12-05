@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniCore
 
 /// `render_page` 的 `include_marks`（`EXERCISE-PLAN.md §2.4`，2026-10-11）：把用户在这一页上的**手写笔迹和高亮**
 /// 叠画在页图上，让 Agent 看得到用户在书上的作答（圈的选项、写的答案、高亮的选项）。

@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// 批 4：习题（`EXERCISE-PLAN.md §3`）。`import_exercises` 的输入结构就是「固定的导入标准」，
 /// 写给 Agent 的操作说明在 `skills/unireader-exercise-import/SKILL.md`。

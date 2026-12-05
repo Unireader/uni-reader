@@ -224,7 +224,7 @@ CREATE INDEX IF NOT EXISTS idx_board_item_board ON board_item(board_id);
 
 ## 7. 分步
 
-1. **Mac 数据层**：v16 建表 + DAO + 模型 + 图片引用计数；spike `board-store-test.swift`。
+1. **Mac 数据层**：v16 建表 + DAO + 模型 + 图片引用计数；`BoardStoreTests`。
 2. **Mac 界面**：标签 / 侧栏 / 运行时 / `ScratchPadNSView` 独立模式 / 笔架；图片的加、选、移、缩放、撤销。
 3. **Mac 其余**：离线镜像、回收站、图片清理。
 4. **协议**：`PROTOCOL.md` + 三份编解码（`WireCodec.swift` / `wire.js` / 安卓 `WireCodec.kt`）+ Mac 收发 + `/image`。
@@ -256,7 +256,7 @@ CREATE INDEX IF NOT EXISTS idx_board_item_board ON board_item(board_id);
 | `Store/MirrorFingerprint.swift` / `MirrorApply.swift` / `MirrorReport.swift` | 镜像两张表 + `livingBoards` 孤儿过滤 |
 | `Server/WireCodec.swift` / `Resources/wire.js` / `Server/LANServer.swift` | 0x52~0x55 + `GET /image?h=` |
 
-测试：`spike/board-store-test.swift`（37 项）；`wire-codec-test` / `wire-cross-test.js` 追加 7 条向量；`MirrorFpTests` 追加两条行向量（`spike/mirror-fp-vectors.txt` 第 27、28 条）。
+测试：`Packages/UniReaderKit/Tests/UniCoreTests/BoardStoreTests.swift`（37 项）；`wire-codec-test` / `wire-cross-test.js` 追加 7 条向量；`MirrorFpTests` 追加两条行向量（`spike/mirror-fp-vectors.txt` 第 27、28 条）。
 
 ### 8.2 与方案的出入
 
@@ -361,7 +361,7 @@ CREATE INDEX IF NOT EXISTS idx_board_page_board ON board_page(board_id, sort_key
 - 网页：`web/src/lib/scratch.ts`（页绘制 / 模板几何 / 夹取 / 上拉加页 / 当前页背景）、`PadBar.svelte`（页码、背景面板、新建表单）。
 - 安卓：`shared/BoardPaging.kt`（契约 Kotlin 版）+ `ScratchCanvas.setPages`、`shared/NewBoardSheet.kt`、模式1 `BoardController`
   「页面」弹层、模式2 `PadScratch`；**安卓改为正常迁移到 v17**（`Schema.migrate`，同日用户撤销了「安卓不改表结构」）。
-- 测试：`spike/board-store-test.swift` 59 项（含布局 / 页内坐标换算 / 模板几何 / 回收站带页）；编解码向量 +5（Swift / JS / 安卓一致）；
+- 测试：`Packages/UniReaderKit/Tests/UniCoreTests/BoardStoreTests.swift` 59 项（含布局 / 页内坐标换算 / 模板几何 / 回收站带页）；编解码向量 +5（Swift / JS / 安卓一致）；
   镜像指纹向量第 29 条 `row board_page`；安卓 `BoardPagingTest` 与 Mac 那几条逐条对应。
 - 与方案的出入：安卓模式1 没有「页上长按菜单」，页操作都在「页面」弹层里、作用于视口中心那一页；安卓画板本来没有撤销栈
   （记在 `TODO.md` 模式1 对齐一条）；分页画板的纸样面板只保留纸色（底纹归每页模板）。

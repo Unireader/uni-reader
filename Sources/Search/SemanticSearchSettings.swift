@@ -1,7 +1,8 @@
 import Foundation
+import UniCore
 
 /// 语义搜索的设置（设置 › Agent › 搜索，`SEARCH-PLAN.md §7`）。单独一个文件：`Embedding.swift` 不碰 MLX，
-/// `spike/search-test.swift` 直接编它。
+/// `Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` 直接编它。
 enum SemanticSearchSettings {
     static let enabledKey = "searchSemanticEnabled"
     static let providerKey = "searchEmbeddingProvider"   // "local" / "openai"（老的 "system" 当 "local"）

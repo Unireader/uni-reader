@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// 知识关联的读取（`KNOWLEDGE-LINKS-PLAN.md §4`）：「关联」面板与 MCP `links` 共用。
 ///

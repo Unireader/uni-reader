@@ -32,7 +32,7 @@
 
 **各端**：Mac 全部；安卓模式1 第二批已写（`local/web/`：`WebAssets` / `WebKV` / `WebQuery` / `WebPageController`，地址 `https://<id>.unireader-web.invalid/<路径>`，JS 接口带随机口令），滚动记忆、回首页同 Mac；安卓 Agent 同 Mac 八个工具；模式2 不显示网页；服务器自带网页阅读器要不要看网页：未定（§9）。
 
-**测试**：`spike/web-doc-test.swift`、`web-scroll-test.swift`、`server-client-test.sh`（网页那 5 项）。视图层无自动测试；§8.1 的 9 项实测清单与安卓第二批状态保留原样（待实测）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/WebDocTests.swift`、`web-scroll-test.swift`、`server-client-test.sh`（网页那 5 项）。视图层无自动测试；§8.1 的 9 项实测清单与安卓第二批状态保留原样（待实测）。
 
 
 ## 1. 是什么
@@ -178,7 +178,7 @@ MCP：`get_state` / `get_current_view` 的标签报 `content_type: "web"` + `web
 
 ## 8. 测试
 
-- `spike/web-doc-test.swift`（67 项）：路径规则、清单编解码、按路径找文件、Range、导入、库读写、回收站回环、清理、脚本注入。
+- `Packages/UniReaderKit/Tests/UniCoreTests/WebDocTests.swift`（67 项）：路径规则、清单编解码、按路径找文件、Range、导入、库读写、回收站回环、清理、脚本注入。
 - `spike/web-scroll-test.swift`（23 项）：记住滚动位置那段脚本，真 WKWebView 离屏跑（记位置、内容晚到撑高也能滚到位、
   别的页不滚、用户动了不再拽回、铺满的滚动容器、连着刷新三次不往上跑且记忆不被截短、刚滚完马上刷新、清洗）。离屏页面算隐藏页面，WebKit 约 1 秒后给定时器降频，测试里等得久些。
 - `spike/server-client-test.sh`：网页文件经服务器同步 + 存的数据双向同步。`server/` `swift test` 59 项、Linux 交叉编译通过。

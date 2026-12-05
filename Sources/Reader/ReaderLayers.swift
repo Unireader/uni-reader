@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import UniCore
 
 // MARK: - 零闪烁纪律：阅读区的图层一律没有隐式动画
 

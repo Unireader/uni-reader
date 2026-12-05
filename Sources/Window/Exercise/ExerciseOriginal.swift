@@ -1,5 +1,6 @@
 import AppKit
 import PDFKit
+import UniCore
 
 /// 练习时的「看原题」：把题目在 PDF 页上的那一块（`payload.region`，没有就整页）现渲出来，不存图。
 /// 跨页的题（`payload.next_regions`，`EXERCISE-PLAN.md §26`）后面几页各渲一块，从上到下拼成一张。

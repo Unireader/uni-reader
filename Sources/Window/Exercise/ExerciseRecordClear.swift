@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 清除做题记录（`EXERCISE-PLAN.md §31`）：练习列表右键与侧栏习题行右键共用的那一步——先问、再归档后清。
 ///

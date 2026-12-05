@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 import UniStore
 
 /// 批 8（2026-11-13）：日程（`SCHEDULE-PLAN.md §6`）。日历 + 待办，按工作区存、随同步。

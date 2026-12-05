@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import UniStore
 
 /// 日程标签在阅读窗格里的样子（`SCHEDULE-PLAN.md §4`）：顶上一条（‹ 月份 › · 今天 · 计划 · 请 Agent 安排），

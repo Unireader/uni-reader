@@ -5,7 +5,7 @@ import Foundation
 /// 格式：`u8 版本 = 1` + n ×（`f32 x` `f32 y` `f32 z`），**小端**；n = (长度 − 1) / 12。
 /// 坐标系与 payload 里的 JSON `points` 完全相同（页内归一化 / 画布坐标 / 分页画板的页内坐标），只换编码。
 /// **两端契约**：安卓 `local/store/InkPointsBlob.kt` 同一份，跨端向量 `spike/ink-blob-vectors.txt`
-/// （`spike/ink-blob-test.swift` 与安卓 `InkPointsBlobTest` 各读一遍，逐字节比）。
+/// （`Packages/UniReaderKit/Tests/UniCoreTests/InkBlobTests.swift` 与安卓 `InkPointsBlobTest` 各读一遍，逐字节比）。
 /// 点类型写 `SIMD3<Float>`（= App 层的 `InkPoint`）：存储层不依赖 App 层。
 public enum InkPointsBlob {
     public static let version: UInt8 = 1

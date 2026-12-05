@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import Network
+import UniCore
 
 /// MCP 服务的日志通道（`[MCP]` 前缀），开关口径同 `wsLog`——**文件在不在就是开关**：
 /// ```

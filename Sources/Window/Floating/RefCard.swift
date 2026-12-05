@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// 参考窗的**覆盖层形态**（AppKit 版，替代 SwiftUI `RefWindowView`）：浮在阅读区上的只读 PDF 小窗，可折叠成一枚气泡。
 /// 另一种形态是独立窗口（`RefWindowController`），两者共用同一份 `RefWindowModel`；`model.mode` 不是 `.overlay` 时这里什么都不显示。

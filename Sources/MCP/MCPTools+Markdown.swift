@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import UniCore
 
 /// Markdown 笔记的读写工具（2026-09-24 细化，`MCP-PLAN.md §19`）：
 /// - `list_markdown_notes`：拿 `note_ref`；

@@ -1,4 +1,5 @@
 import Foundation
+import UniCore
 
 /// 全工作区搜索（MCP `search`，`SEARCH-PLAN.md`）的主线程那一半：认工作区、抄下来源清单；查完给命中补链接。
 extension MCPFacade {
