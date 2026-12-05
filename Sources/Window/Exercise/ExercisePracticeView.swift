@@ -164,7 +164,7 @@ final class ExercisePracticeView: NSView {
         freeView.onEdit = { [weak self] in self?.freeEdited() }
         freeView.onSubmit = { [weak self] in self?.submit() }
         noteView.onHeightChange = { [weak self] in self?.needsLayout = true }
-        noteView.onSave = { [weak self] id, text in self?.deck.setNote(id: id, text) }
+        noteView.onSave = { [weak self] id, text in self?.report { try self?.deck.setNote(id: id, text) } }
         noteView.onEndEditing = { [weak self] in self?.takeFocus() }
         for v in [metaLabel, starButton, tagsButton, originalButton, sourceButton, referButton, stemView, originalImage, regionButton, freeView, submitButton,
                   resultIcon, resultLabel, historyNote, rightButton, wrongButton, flipButton, askAgentButton,
@@ -494,8 +494,13 @@ final class ExercisePracticeView: NSView {
     }
 
     private func setMarks(_ id: String, _ marks: [ExerciseMark]) {
-        deck.setMarks(id: id, marks)   // 库变了 → 标签视图 reload → show() → 高亮跟着换
+        report { try deck.setMarks(id: id, marks) }   // 库变了 → 标签视图 reload → show() → 高亮跟着换
         takeFocus()
+    }
+
+    /// 写库没做成：在这扇窗口上说原因（清理方案 P0-7）。
+    private func report(_ body: () throws -> Void) {
+        do { try body() } catch { Alerts.report(error, in: window) }
     }
 
     /// 点了文章里的空号：跳到填那一空的题（同一篇文章里）。
@@ -609,15 +614,20 @@ final class ExercisePracticeView: NSView {
     @objc private func submit() {
         guard let e = deck.current, deck.answer(for: e) == nil else { return }
         let ms = Int(Date().timeIntervalSince(shownAt) * 1000)
-        if e.kind.isChoice {
-            guard !picked.isEmpty else { return }
-            deck.submit(ExerciseResponse(keys: picked), elapsedMs: ms)
-            picked = []
-        } else {
-            let r = freeView.response
-            guard !r.isEmpty(e.kind) else { return }
-            deck.submit(r, elapsedMs: ms)
-            takeFocus()   // 交了之后输入框锁住，键盘交回给练习页（← → / Return 下一题）
+        do {
+            if e.kind.isChoice {
+                guard !picked.isEmpty else { return }
+                try deck.submit(ExerciseResponse(keys: picked), elapsedMs: ms)
+                picked = []
+            } else {
+                let r = freeView.response
+                guard !r.isEmpty(e.kind) else { return }
+                try deck.submit(r, elapsedMs: ms)
+                takeFocus()   // 交了之后输入框锁住，键盘交回给练习页（← → / Return 下一题）
+            }
+        } catch {
+            Alerts.report(error, in: window)   // 作答没记进库：这一题仍算没答，选的 / 写的都还在
+            return
         }
         refreshState()
         scheduleAutoNext(e)
@@ -645,7 +655,7 @@ final class ExercisePracticeView: NSView {
 
     private func judgeCurrent(_ correct: Bool) {
         guard let e = deck.current else { return }
-        deck.judge(e, correct: correct)   // 判错进错题本；库变了 → 标签视图 reload → show()
+        report { try deck.judge(e, correct: correct) }   // 判错进错题本；库变了 → 标签视图 reload → show()
         refreshState()
     }
 
@@ -680,8 +690,8 @@ final class ExercisePracticeView: NSView {
 
     /// 列表右键也走这里。
     static func pickRegion(_ e: Exercise, deck: ExerciseDeck, workspace ws: WorkspaceManager, on win: NSWindow) {
-        ExerciseRegionPicker.present(on: win, exercise: e, workspace: ws) { [weak deck] region, next, skip in
-            deck?.setRegion(id: e.id, region, next: next, skip: skip)
+        ExerciseRegionPicker.present(on: win, exercise: e, workspace: ws) { [weak deck, weak win] region, next, skip in
+            do { try deck?.setRegion(id: e.id, region, next: next, skip: skip) } catch { Alerts.report(error, in: win) }
         }
     }
 
@@ -732,7 +742,7 @@ final class ExercisePracticeView: NSView {
     @objc private func editTags() {
         guard let e = deck.current, let win = window else { return }
         ExerciseTagEditor.present(on: win, kind: .edit, count: 1, current: e.tags, suggestions: deck.availableTags) { [weak self] tags in
-            self?.deck.setTags(ids: [e.id], tags, mode: .replace)
+            self?.report { try self?.deck.setTags(ids: [e.id], tags, mode: .replace) }
             self?.takeFocus()
         }
     }

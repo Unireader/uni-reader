@@ -68,6 +68,42 @@ final class WorkspaceFailureTests: XCTestCase {
         XCTAssertThrowsError(try ws.purgeTrash(entry), "彻底删除没做成：报错")
     }
 
+    /// 一道放进分组的选择题（不关联 PDF）。
+    @MainActor private func addExercise(_ ws: WorkspaceManager) throws -> Exercise {
+        let input = ExerciseInput(page: nil, type: "single", number: "1", section: nil, stem: "1 + 1 = ?",
+                                  options: [(key: "A", text: "2"), (key: "B", text: "3")], answer: "A", answerSource: "book",
+                                  explanation: nil, region: nil, figure: nil)
+        let draft = try ExerciseImport.validate(input, seq: 0).get()
+        _ = try ws.importExercises(documentId: nil, group: "练习", [draft], source: "test")
+        return try XCTUnwrap(ws.exercises(in: .all).first)
+    }
+
+    @MainActor func testTrashExercisesThatCannotBeArchivedThrowsAndKeepsThem() throws {
+        let ws = try makeWorkspace()
+        let e = try addExercise(ws)
+        try lockTrash(ws)
+        XCTAssertThrowsError(try ws.trashExercises(ids: [e.id])) { err in
+            guard case .archiveFailed = err as? WorkspaceError else { return XCTFail("原因应是归档没做成：\(err)") }
+        }
+        XCTAssertNotNil(ws.exercise(id: e.id), "题还在")
+    }
+
+    @MainActor func testAnAnswerTheLibraryRefusesIsReportedAndNotShownAsDone() throws {
+        let ws = try makeWorkspace()
+        let e = try addExercise(ws)
+        let store = try XCTUnwrap(ws.store)
+        try store.withMirrorDB { try $0.run("""
+            CREATE TEMP TRIGGER test_refuse_attempt BEFORE INSERT ON exercise_attempt
+            BEGIN SELECT RAISE(ABORT, 'test: write refused'); END
+            """) }
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        XCTAssertThrowsError(try deck.submit(["A"], elapsedMs: 1000, id: e.id), "作答记不进库：交卷报错")
+        XCTAssertNil(deck.answer(for: e), "没记进库就不显示成做过（不然重开就没了）")
+        try store.withMirrorDB { try $0.run("DROP TRIGGER temp.test_refuse_attempt") }
+        XCTAssertNotNil(try deck.submit(["A"], elapsedMs: 1000, id: e.id), "库收了：交卷成功")
+        XCTAssertEqual(deck.answer(for: e)?.correct, true)
+    }
+
     @MainActor func testReportShowsTheReasonOnTheWindow() throws {
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false

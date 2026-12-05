@@ -7,6 +7,7 @@ import UniCore
 @MainActor
 final class TestWorkspaces {
     private var folders: [URL] = []
+    private var workspaces: [WorkspaceManager] = []
     private var locked: [URL] = []
 
     func make() throws -> WorkspaceManager {
@@ -14,7 +15,9 @@ final class TestWorkspaces {
             .appendingPathComponent("ws-\(UInt64.random(in: 0..<1_000_000_000)).\(WorkspaceManager.packageExtension)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         folders.append(folder)
-        return try WorkspaceManager(folder: folder)
+        let ws = try WorkspaceManager(folder: folder)
+        workspaces.append(ws)
+        return ws
     }
 
     /// 把一个目录设成只读（里面的东西写不进去、删不掉）；`cleanUp` 时改回来。
@@ -30,6 +33,8 @@ final class TestWorkspaces {
     }
 
     func cleanUp() {
+        for ws in workspaces { ws.teardown() }   // 先关库再删目录（开着的库被删会出错，还会连累下一个测试）
+        workspaces = []
         for d in locked { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: d.path) }
         for f in folders { try? FileManager.default.removeItem(at: f) }
         locked = []

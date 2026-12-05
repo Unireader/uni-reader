@@ -868,7 +868,7 @@ final class SelfTest {
         _ = Probe.take()
         var followed = true
         for (k, w) in writes.prefix(3).enumerated() {
-            x.ws.recordExerciseAttempt(id: w.id, kind: .single, response: ExerciseResponse(keys: ["A"]), correct: true, elapsedMs: 1000)
+            try x.ws.recordExerciseAttempt(id: w.id, kind: .single, response: ExerciseResponse(keys: ["A"]), correct: true, elapsedMs: 1000)
             if !(await wait(2) { sb.selfTestExerciseDone(rowID: all) == .some(k + 1) }) { followed = false }
         }
         await sleep(0.3)
@@ -878,7 +878,7 @@ final class SelfTest {
         check((c["sidebar.reload"] ?? 0) == 0, "答对 3 道新题：侧栏整棵重建 \(c["sidebar.reload"] ?? 0) 次（应为 0）")
         metric("就地改了 \(c["sidebar.exerciseRows"] ?? 0) 行次的「已做 / 共」")
         // 答错：错题本那一支多了一道（行的结构变了），照旧整棵重建
-        x.ws.recordExerciseAttempt(id: writes[3].id, kind: .single, response: ExerciseResponse(keys: ["B"]), correct: false, elapsedMs: 1000)
+        try x.ws.recordExerciseAttempt(id: writes[3].id, kind: .single, response: ExerciseResponse(keys: ["B"]), correct: false, elapsedMs: 1000)
         let wrongShown = await wait(2) {
             sb.selfTestExerciseDone(rowID: all) == .some(4) && sb.selfTestExerciseDone(rowID: ExerciseScope.wrongDocument(x.docId).rowID) != nil
         }

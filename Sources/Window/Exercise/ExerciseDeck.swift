@@ -27,10 +27,10 @@ final class ExerciseDeck {
     private var origin: Origin = .mac
 
     /// 以平板的名义改：`body` 里的每一次变化都标成 `.pad`。
-    func asPad(_ body: () -> Void) {
+    func asPad(_ body: () throws -> Void) rethrows {
         origin = .pad
-        body()
-        origin = .mac
+        defer { origin = .mac }
+        try body()
     }
 
     private func notify(_ c: Change) { Self.changed.send((self, origin, c)) }
@@ -239,19 +239,20 @@ final class ExerciseDeck {
 
     /// 交卷（选择题）：见下面那个。平板只交选择题（`exAct` 0）。
     @discardableResult
-    func submit(_ chosen: Set<String>, elapsedMs: Int, id: String? = nil) -> Answer? {
-        submit(ExerciseResponse(keys: chosen), elapsedMs: elapsedMs, id: id)
+    func submit(_ chosen: Set<String>, elapsedMs: Int, id: String? = nil) throws -> Answer? {
+        try submit(ExerciseResponse(keys: chosen), elapsedMs: elapsedMs, id: id)
     }
 
     /// 交卷：判题、记一次作答（答错进错题本由库那边同一个事务做）。`id` = 交哪一道（平板交的是它屏幕上那道，
     /// 不一定是这一份此刻的当前题）；nil = 当前题。不在这一组里的题、什么都没写的不收。
     /// 填空能程序判对的直接判（`Exercise.autoJudge`），其余的、主观题记成「还没判」等自己判或 Agent 判。
+    /// 作答没记进库就抛错，这一份也不当作答过（不然显示成做过、重开就没了）。
     @discardableResult
-    func submit(_ r: ExerciseResponse, elapsedMs: Int, id: String? = nil) -> Answer? {
+    func submit(_ r: ExerciseResponse, elapsedMs: Int, id: String? = nil) throws -> Answer? {
         let target = id.map { i in items.first { $0.id == i } } ?? current
         guard let e = target, !r.isEmpty(e.kind), let ws = workspace else { return nil }
         let correct = e.autoJudge(r)
-        let aid = ws.recordExerciseAttempt(id: e.id, kind: e.kind, response: r, correct: correct, elapsedMs: elapsedMs)
+        let aid = try ws.recordExerciseAttempt(id: e.id, kind: e.kind, response: r, correct: correct, elapsedMs: elapsedMs)
         let a = Answer(response: r, correct: correct, attemptId: aid)
         answers[e.id] = a
         drafts[e.id] = nil
@@ -270,9 +271,9 @@ final class ExerciseDeck {
     }
 
     /// 自己判 / 改判（填空 / 主观题，`EXERCISE-PLAN.md §11.3`）：判的是这道题眼下显示的那次作答，后判的为准，判错进错题本。
-    func judge(_ e: Exercise, correct: Bool) {
+    func judge(_ e: Exercise, correct: Bool) throws {
         guard let a = answer(for: e), let aid = a.attemptId, let ws = workspace else { return }
-        guard ws.judgeExerciseAttempt(id: aid, correct: correct, by: ExerciseJudge.bySelf) else { return }
+        guard try ws.judgeExerciseAttempt(id: aid, correct: correct, by: ExerciseJudge.bySelf) else { return }
         if answers[e.id] != nil {
             answers[e.id]?.correct = correct
             answers[e.id]?.judgedBy = ExerciseJudge.bySelf
@@ -319,19 +320,19 @@ final class ExerciseDeck {
     var hasShownAnswers: Bool { items.contains { answer(for: $0) != nil } }
 
     /// 改标签（练习页 / 列表）。
-    func setTags(ids: [String], _ tags: [String], mode: WorkspaceManager.TagMode) {
-        workspace?.setExerciseTags(ids: ids, tags, mode: mode)
+    func setTags(ids: [String], _ tags: [String], mode: WorkspaceManager.TagMode) throws {
+        try workspace?.setExerciseTags(ids: ids, tags, mode: mode)
     }
 
     func setStarred(_ e: Exercise, _ on: Bool) { workspace?.setExerciseStarred(id: e.id, on) }
     func setWrong(_ e: Exercise, _ on: Bool) { workspace?.setExerciseWrong(id: e.id, on) }
     /// 题目笔记（练习页「笔记」那一块）：空 = 删掉。
-    func setNote(id: String, _ text: String) { workspace?.setExerciseNote(id: id, text) }
+    func setNote(id: String, _ text: String) throws { try workspace?.setExerciseNote(id: id, text) }
     /// 题目上的高亮（`EXERCISE-PLAN.md §32`）：整组替换。
-    func setMarks(id: String, _ marks: [ExerciseMark]) { workspace?.setExerciseMarks(id: id, marks) }
+    func setMarks(id: String, _ marks: [ExerciseMark]) throws { try workspace?.setExerciseMarks(id: id, marks) }
     /// 原题区域（`ExerciseRegionPicker`）：nil = 整页；`next` = 跨页的题后面几页的框；`skip` = 不显示的页（偏移）。
-    func setRegion(id: String, _ region: [Double]?, next: [[Double]]?, skip: [Int]?) {
-        workspace?.setExerciseRegion(id: id, region, next: next, skip: skip)
+    func setRegion(id: String, _ region: [Double]?, next: [[Double]]?, skip: [Int]?) throws {
+        try workspace?.setExerciseRegion(id: id, region, next: next, skip: skip)
     }
 
     /// 这一轮做了几道、对几道（顶栏那行字）。

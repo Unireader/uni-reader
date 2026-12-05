@@ -290,7 +290,8 @@ extension AppModel {
             // 填空 / 主观题平板不能交（本轮只在 Mac 上作答）
             guard e?.kind.isChoice == true, let keys = ExerciseImport.parseAnswer(obj["arg"] as? String ?? ""),
                   !keys.isEmpty else { return }
-            d.asPad { _ = d.submit(Set(keys), elapsedMs: max(0, num), id: id) }
+            // 平板交的卷没记进库：在 Mac 的窗口上说原因（Mac 是真源）
+            do { try d.asPad { _ = try d.submit(Set(keys), elapsedMs: max(0, num), id: id) } } catch { Alerts.report(error, in: nil) }
         case 1:   // 收藏 / 取消
             guard let e else { return }
             d.setStarred(e, num != 0)

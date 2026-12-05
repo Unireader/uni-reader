@@ -297,9 +297,13 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
             guard let self, let win, win.attachedSheet == nil else { return }
             ExerciseChapterPicker.present(on: win, toc: toc, current: items.count == 1 ? items[0].chapter : nil) { choice in
                 guard let ws = self.workspace else { return }
-                switch choice {
-                case .auto: ws.autoAssignExerciseChapters(ids: ids, toc: toc)
-                case .path(let p): ws.setExerciseChapter(ids: ids, p)
+                do {
+                    switch choice {
+                    case .auto: try ws.autoAssignExerciseChapters(ids: ids, toc: toc)
+                    case .path(let p): try ws.setExerciseChapter(ids: ids, p)
+                    }
+                } catch {
+                    Alerts.report(error, in: win)
                 }
             }
         }
@@ -335,7 +339,7 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
     @objc private func menuMoveToGroup(_ sender: NSMenuItem) {
         guard let g = sender.representedObject as? String else { return }
         let ids = targetRows().compactMap { deck.items.indices.contains($0) ? deck.items[$0].id : nil }
-        workspace?.setExerciseGroup(ids: ids, g)
+        do { try workspace?.setExerciseGroup(ids: ids, g) } catch { Alerts.report(error, in: window) }
     }
 
     @objc private func menuNewGroup() {
@@ -352,7 +356,7 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
         a.beginSheetModal(for: win) { [weak self] resp in
             let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard resp == .alertFirstButtonReturn, !name.isEmpty else { return }
-            self?.workspace?.setExerciseGroup(ids: ids, name)
+            do { try self?.workspace?.setExerciseGroup(ids: ids, name) } catch { Alerts.report(error, in: win) }
         }
     }
 
@@ -381,7 +385,7 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
         let single = items.count == 1
         ExerciseTagEditor.present(on: win, kind: single ? .edit : .add, count: items.count,
                                   current: single ? items[0].tags : [], suggestions: deck.availableTags) { [weak self] tags in
-            self?.deck.setTags(ids: ids, tags, mode: single ? .replace : .add)
+            do { try self?.deck.setTags(ids: ids, tags, mode: single ? .replace : .add) } catch { Alerts.report(error, in: win) }
         }
     }
 
@@ -391,7 +395,7 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
         let ids = items.map(\.id)
         ExerciseTagEditor.present(on: win, kind: .remove, count: items.count, current: [],
                                   suggestions: ExerciseTag.all(in: items)) { [weak self] tags in
-            self?.deck.setTags(ids: ids, tags, mode: .remove)
+            do { try self?.deck.setTags(ids: ids, tags, mode: .remove) } catch { Alerts.report(error, in: win) }
         }
     }
 
@@ -423,11 +427,7 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
         a.buttons.first?.hasDestructiveAction = true
         a.beginSheetModal(for: win) { [weak self] resp in
             guard resp == .alertFirstButtonReturn, let ws = self?.workspace else { return }
-            if !ws.trashExercises(ids: ids), let msg = ws.lastError {
-                let e = NSAlert()
-                e.messageText = msg
-                e.runModal()
-            }
+            do { try ws.trashExercises(ids: ids) } catch { Alerts.report(error, in: win) }
         }
     }
 }

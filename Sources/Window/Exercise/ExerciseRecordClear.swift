@@ -26,10 +26,8 @@ enum ExerciseRecordClear {
         a.addButton(withTitle: L("Cancel"))
         let finish: (NSApplication.ModalResponse) -> Void = { resp in
             guard resp == .alertFirstButtonReturn else { return }
-            guard workspace.clearExerciseAttempts(ids: todo) != nil else {
-                let e = NSAlert()
-                e.messageText = workspace.lastError ?? L("Could not clear the practice records.")
-                if let window { e.beginSheetModal(for: window) } else { e.runModal() }
+            do { try workspace.clearExerciseAttempts(ids: todo) } catch {
+                Alerts.report(error, in: window)
                 return
             }
             ExerciseDeck.forgetAnswers(ids: todo, workspace: workspace)

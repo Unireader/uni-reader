@@ -1310,7 +1310,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             guard let self else { return }
             let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, name != old else { return }
-            self.workspace.renameExerciseGroup(old, to: name)
+            do { try self.workspace.renameExerciseGroup(old, to: name) } catch { Alerts.report(error, in: self.view.window) }
             for c in self.workspace.readers.all { c.tabs.exerciseGroupRenamed(from: old, to: name) }
         }
     }
@@ -1323,7 +1323,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         a.addButton(withTitle: L("Cancel"))
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
-            self.workspace.clearExerciseChapters(documentId: documentId)
+            do { try self.workspace.clearExerciseChapters(documentId: documentId) } catch { Alerts.report(error, in: self.view.window); return }
             // 各窗口里开着这本书某一章的习题标签退回整本书（不然留着一个空章节）
             for c in self.workspace.readers.all { c.tabs.exerciseChaptersRemoved(documentId: documentId) }
         }
@@ -1334,7 +1334,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         let ws = workspace
         ExerciseOriginal.chapters(documentId: documentId, workspace: ws) { [weak self] toc in
             guard toc.isEmpty else {
-                ws.autoAssignExerciseChapters(ids: ws.exercises(in: .document(documentId)).map(\.id), toc: toc)
+                do { try ws.autoAssignExerciseChapters(ids: ws.exercises(in: .document(documentId)).map(\.id), toc: toc) }
+                catch { Alerts.report(error, in: self?.view.window) }
                 return
             }
             let a = NSAlert()

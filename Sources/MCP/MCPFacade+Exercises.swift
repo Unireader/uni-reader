@@ -545,8 +545,8 @@ extension MCPFacade {
     /// 删几道题：先归档进回收站，成功了才删（红线 11）。有一个 id 不对就一道都不删。
     func deleteExercises(_ ids: [String], workspacePath: String?) throws -> MCPObject {
         let (ws, found) = try resolveExercises(ids, workspacePath: workspacePath)
-        guard ws.trashExercises(ids: found.map(\.id)) else {
-            throw MCPToolError(ws.lastError ?? "could not move the exercises to Recently Deleted; nothing was deleted")
+        do { try ws.trashExercises(ids: found.map(\.id)) } catch {
+            throw MCPToolError("could not move the exercises to Recently Deleted, so nothing was deleted: \(error.localizedDescription)")
         }
         return ["count": found.count, "ids": found.map(\.id)]
     }
@@ -580,8 +580,8 @@ extension MCPFacade {
                             "ids": Array(ordered.prefix(Self.maxReportedIds))]
         if ordered.count > Self.maxReportedIds { o["ids_truncated"] = true }
         guard !dryRun, !ordered.isEmpty else { return o }
-        guard ws.clearExerciseAttempts(ids: ordered) != nil else {
-            throw MCPToolError(ws.lastError ?? "could not move the practice records to Recently Deleted; nothing was cleared")
+        do { try ws.clearExerciseAttempts(ids: ordered) } catch {
+            throw MCPToolError("could not move the practice records to Recently Deleted, so nothing was cleared: \(error.localizedDescription)")
         }
         ExerciseDeck.forgetAnswers(ids: ordered, workspace: ws)
         return o
@@ -720,9 +720,11 @@ extension MCPFacade {
         }
         for (g, a) in zip(grades, found) {
             let fb = (g.feedback ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard ws.judgeExerciseAttempt(id: a.id, correct: g.correct, by: ExerciseJudge.byAgent, feedback: fb) else {
-                throw MCPToolError(ws.lastError ?? "could not save the grade for \(a.id.prefix(8))")
+            let saved: Bool
+            do { saved = try ws.judgeExerciseAttempt(id: a.id, correct: g.correct, by: ExerciseJudge.byAgent, feedback: fb) } catch {
+                throw MCPToolError("could not save the grade for \(a.id.prefix(8)): \(error.localizedDescription)")
             }
+            guard saved else { throw MCPToolError("answer \(a.id.prefix(8)) is gone (its record was cleared); nothing was saved for it") }
         }
         let fresh = ws.exerciseAttempts(ids: found.map(\.id))
         let byId = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { x, _ in x })

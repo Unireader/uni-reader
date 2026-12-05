@@ -284,33 +284,31 @@ extension WorkspaceManager {
     }
 
     /// 改几道题的章节（列表右键「设置章节…」）。
-    func setExerciseChapter(ids: [String], _ path: [String]) {
-        do { try store?.setExerciseChapter(ids: ids, ExerciseChapter.clean(path)) } catch { lastError = "\(error)"; return }
+    func setExerciseChapter(ids: [String], _ path: [String]) throws {
+        try openStore().setExerciseChapter(ids: ids, ExerciseChapter.clean(path))
         exercisesChanged()
     }
 
     /// 几道题各按自己的页码从目录重新定章节（「按目录自动设置」/ 侧栏「按目录分章节」）。`toc` 是这些题那本书的目录。
     /// 同一章的一起写（一章一个事务）：整本书几百道题时不至于一道一次提交。
-    func autoAssignExerciseChapters(ids: [String], toc: [ExerciseChapterNode]) {
-        guard let store else { return }
+    func autoAssignExerciseChapters(ids: [String], toc: [ExerciseChapterNode]) throws {
+        let store = try openStore()
         var byPath: [[String]: [String]] = [:]
         for id in ids {
             guard let e = exercise(id: id), let p = e.page else { continue }
             byPath[ExerciseChapter.path(page: p, in: toc), default: []].append(id)
         }
-        do {
-            for (path, group) in byPath { try store.setExerciseChapter(ids: group, path) }
-        } catch { lastError = "\(error)"; return }
-        exercisesChanged()
+        defer { exercisesChanged() }   // 中途失败也刷新：前面几章已经写进去了
+        for (path, group) in byPath { try store.setExerciseChapter(ids: group, path) }
     }
 
     /// 移除一本书的章节分级（侧栏右键，`EXERCISE-PLAN.md §14`）：这本书的题全部改成不设章节。
     /// 只动章节这一列（连同 `updated_at`，同步按它取新）——题目、作答、收藏、错题本、笔记都不动。
     /// 之后往这本书导题也不再按目录自动分（`ExerciseChapter.bookIsFlat`）。
-    func clearExerciseChapters(documentId: String) {
+    func clearExerciseChapters(documentId: String) throws {
         let ids = exercises(in: .document(documentId)).filter { !$0.chapter.isEmpty }.map(\.id)
         guard !ids.isEmpty else { return }
-        setExerciseChapter(ids: ids, [])
+        try setExerciseChapter(ids: ids, [])
     }
 
     // MARK: - 写：不关联 PDF 的题（`EXERCISE-PLAN.md §33`）
@@ -343,8 +341,8 @@ extension WorkspaceManager {
 
     /// 把几道不关联 PDF 的题放进分组 `group`（空 = 拿出分组）：只换章节路径的第一级，里面的小节照旧。
     /// 关联着 PDF 的题跳过（先解除关联）。分组不存在 = 新建（分组就是个名字）。
-    func setExerciseGroup(ids: [String], _ group: String) {
-        guard let store else { return }
+    func setExerciseGroup(ids: [String], _ group: String) throws {
+        let store = try openStore()
         let g = group.trimmingCharacters(in: .whitespacesAndNewlines)
         var byPath: [[String]: [String]] = [:]
         for id in ids {
@@ -353,15 +351,15 @@ extension WorkspaceManager {
             if path != e.chapter { byPath[path, default: []].append(id) }
         }
         guard !byPath.isEmpty else { return }
-        do { for (path, list) in byPath { try store.setExerciseChapter(ids: list, path) } } catch { lastError = "\(error)"; return }
-        exercisesChanged()
+        defer { exercisesChanged() }
+        for (path, list) in byPath { try store.setExerciseChapter(ids: list, path) }
     }
 
     /// 分组改名（侧栏右键）：这个分组里的题章节路径第一级换成新名字。新名字已有 = 并进那个分组。空名字不改。
-    func renameExerciseGroup(_ old: String, to new: String) {
+    func renameExerciseGroup(_ old: String, to new: String) throws {
         let n = new.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, n != old else { return }
-        setExerciseGroup(ids: exercises(in: .chapter(ExerciseScope.looseId, [old])).map(\.id), n)
+        try setExerciseGroup(ids: exercises(in: .chapter(ExerciseScope.looseId, [old])).map(\.id), n)
     }
 
     // MARK: - 写：练习界面
@@ -401,17 +399,17 @@ extension WorkspaceManager {
     }
 
     /// 题目上的高亮（练习页判完后划的，`EXERCISE-PLAN.md §32`）：整组替换，空 = 全部去掉。
-    func setExerciseMarks(id: String, _ marks: [ExerciseMark]) {
+    func setExerciseMarks(id: String, _ marks: [ExerciseMark]) throws {
         let list = ExerciseMark.clean(marks)
         guard let e = exercise(id: id), e.marks != list else { return }
-        do { try store?.setExerciseMarks(id: id, ExerciseMark.encode(list)) } catch { lastError = "\(error)"; return }
+        try openStore().setExerciseMarks(id: id, ExerciseMark.encode(list))
         exercisesChanged()
     }
 
-    func setExerciseNote(id: String, _ text: String) {
+    func setExerciseNote(id: String, _ text: String) throws {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let e = exercise(id: id), e.note != t else { return }
-        do { try store?.setExerciseNote(id: id, t) } catch { lastError = "\(error)"; return }
+        try openStore().setExerciseNote(id: id, t)
         exercisesChanged()
     }
 
@@ -420,7 +418,7 @@ extension WorkspaceManager {
     /// 没有起始页的框时一并去掉。不合格的框（越界 / 零宽高 / 越过最后一页）不写。
     /// `skip` = 不进原题图的页（偏移，0 = 起始页，§30）；不合格（越界 / 全跳过）就当没给。
     /// 走 `saveExercise`（整行写回、打 `updated_at`，同步按它取新），答案没变不会重判作答。
-    func setExerciseRegion(id: String, _ region: [Double]?, next: [[Double]]? = nil, skip: [Int]? = nil) {
+    func setExerciseRegion(id: String, _ region: [Double]?, next: [[Double]]? = nil, skip: [Int]? = nil) throws {
         guard var e = exercise(id: id) else { return }
         let r = region.map(ExerciseRegion.rounded)
         if let r, !ExerciseRegion.isValid(r) { return }
@@ -435,17 +433,17 @@ extension WorkspaceManager {
         e.payload.region = r
         e.payload.nextRegions = n
         e.payload.skipPages = k
-        do { try saveExercise(e) } catch { lastError = "\(error)" }
+        try saveExercise(e)
     }
 
     /// 题目标签（v24）：整组替换。规整后和库里一样就不写。
-    func setExerciseTags(id: String, _ tags: [String]) { setExerciseTags(ids: [id], tags, mode: .replace) }
+    func setExerciseTags(id: String, _ tags: [String]) throws { try setExerciseTags(ids: [id], tags, mode: .replace) }
 
     enum TagMode { case replace, add, remove }
 
     /// 几道题一起改标签（列表右键 / 练习页）：`replace` 整组换成 `tags`，`add` 并进去，`remove` 去掉这几个（不分大小写）。
-    func setExerciseTags(ids: [String], _ tags: [String], mode: TagMode) {
-        guard let store else { return }
+    func setExerciseTags(ids: [String], _ tags: [String], mode: TagMode) throws {
+        let store = try openStore()
         let new = ExerciseTag.clean(tags)
         var changes: [(id: String, tags: [String])] = []
         for id in ids {
@@ -461,30 +459,28 @@ extension WorkspaceManager {
             if next != e.tags { changes.append((id, next)) }
         }
         guard !changes.isEmpty else { return }
-        do { try store.setExercisesTags(changes) } catch { lastError = "\(error)"; return }
+        try store.setExercisesTags(changes)
         exercisesChanged()
     }
 
-    /// 记一次作答，返回这一条的 id（写不进去 → nil）。答错时库里同一个事务把题放进错题本；这里再刷新侧栏的数。
+    /// 记一次作答，返回这一条的 id。答错时库里同一个事务把题放进错题本；这里再刷新侧栏的数。
     @discardableResult
     func recordExerciseAttempt(id: String, kind: ExerciseKind, response: ExerciseResponse, correct: Bool?,
-                               elapsedMs: Int) -> String? {
+                               elapsedMs: Int) throws -> String {
         let ink = response.ink.flatMap { $0.isEmpty ? nil : $0.data() }
         let a = LibExerciseAttempt(id: UUID().uuidString, exerciseId: id, answer: response.answerString(kind),
                                    correct: correct, elapsedMs: max(0, elapsedMs), createdAt: .now, ink: ink)
-        do { try store?.recordExerciseAttempt(a) } catch { lastError = "\(error)"; return nil }
+        try openStore().recordExerciseAttempt(a)
         if correct == false { exercisesChanged() } else { refreshExerciseDone() }
         NotificationCenter.default.post(name: .exerciseAttemptDidRecord, object: self)
         return a.id
     }
 
     /// 判一次作答（`EXERCISE-PLAN.md §11.3`）：自己判（练习页「答对了 / 答错了」/「改判」）或 Agent 判（MCP
-    /// `grade_exercise_attempts`）。后判的为准；判错进错题本。`feedback` nil = 评语不动。
+    /// `grade_exercise_attempts`）。后判的为准；判错进错题本。`feedback` nil = 评语不动。返回 false = 没有这条作答（已被清掉）。
     @discardableResult
-    func judgeExerciseAttempt(id: String, correct: Bool, by: String, feedback: String? = nil) -> Bool {
-        do {
-            guard try store?.judgeExerciseAttempt(id: id, correct: correct, by: by, feedback: feedback) != nil else { return false }
-        } catch { lastError = "\(error)"; return false }
+    func judgeExerciseAttempt(id: String, correct: Bool, by: String, feedback: String? = nil) throws -> Bool {
+        guard try openStore().judgeExerciseAttempt(id: id, correct: correct, by: by, feedback: feedback) != nil else { return false }
         exercisesChanged()
         return true
     }
@@ -510,10 +506,10 @@ extension WorkspaceManager {
     }
 
     /// 清除几道题的做题记录（`EXERCISE-PLAN.md §31`）：**先归档，成功了才删**（红线 11）。只清在 App 里做的作答，
-    /// 书上的作答留着；错题本按剩下的记录重算。没做过的题跳过。返回清了几道（归档失败 → nil，一道都没动）。
+    /// 书上的作答留着；错题本按剩下的记录重算。没做过的题跳过。返回清了几道（归档失败抛 `.archiveFailed`，一道都没动）。
     @discardableResult
-    func clearExerciseAttempts(ids: [String]) -> Int? {
-        guard let store else { return nil }
+    func clearExerciseAttempts(ids: [String]) throws -> Int {
+        let store = try openStore()
         let todo = exercisesWithAttempts(ids: ids)
         guard !todo.isEmpty else { return 0 }
         let first = exercise(id: todo[0])
@@ -523,33 +519,27 @@ extension WorkspaceManager {
                      first?.number.isEmpty == false ? first!.number : String(todo[0].prefix(8)))
             : String(format: L("Practice Records · %d exercises"), todo.count)
         guard Trash.archiveExerciseAttempts(store: store, ids: todo, documentTitle: docTitle, title: title) != nil else {
-            lastError = String(format: L("Could not archive “%@”, so nothing was deleted."), title)
-            return nil
+            throw WorkspaceError.archiveFailed(title: title)
         }
-        do { try store.clearExerciseAttempts(ids: todo) } catch {
-            lastError = error.localizedDescription
-            return nil
-        }
+        try store.clearExerciseAttempts(ids: todo)
         exercisesChanged()
         return todo.count
     }
 
-    /// 删几道题：**先归档，成功了才删**（红线 11）。归档失败 → 一道都不删，返回 false。
-    @discardableResult
-    func trashExercises(ids: [String]) -> Bool {
-        guard let store, !ids.isEmpty else { return false }
+    /// 删几道题：**先归档，成功了才删**（红线 11）。归档失败 → 一道都不删，抛 `.archiveFailed`。
+    func trashExercises(ids: [String]) throws {
+        let store = try openStore()
+        guard !ids.isEmpty else { return }
         let first = exercise(id: ids[0])
         let docTitle = first?.documentId.flatMap { document(id: $0)?.title } ?? ""
         let title = ids.count == 1
             ? String(format: L("Exercise %@"), first?.number.isEmpty == false ? first!.number : String(ids[0].prefix(8)))
             : String(format: L("%d exercises"), ids.count)
         guard Trash.archiveExercises(store: store, ids: ids, documentTitle: docTitle, title: title) != nil else {
-            lastError = String(format: L("Could not archive “%@”, so nothing was deleted."), title)
-            return false
+            throw WorkspaceError.archiveFailed(title: title)
         }
-        try? store.deleteExercises(ids: ids)
+        try store.deleteExercises(ids: ids)
         exercisesChanged()
-        return true
     }
 }
 
