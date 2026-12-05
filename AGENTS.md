@@ -19,6 +19,8 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - 无测试 target；验证走 spike 脚本：`swift spike/<name>.swift`（如 `LibraryStoreSpikeTests.swift` 32 项 DAO、`ink-store-test.swift` 21 项）。
 - **自测模式**（2026-12-05）：`bash scripts/selftest.sh`——App 自己跑写字 / 翻页 / 缩放 / 拖选等用例、计数计时、出报告（约 45 秒）。
   另起包名的副本 + 临时家目录 + 不开服务，**不动鼠标、不碰用户开着的 UniReader**；用法、隔离方式与加用例见 `docs/SELFTEST.md`。
+- 🔴 **测试分工（用户 2026-12-05 定）**：好不好看归用户；**功能对不对、会不会闪、位置对不对、快不快、内存，都是能度量的，必须有自动测试**
+  （模块测试 / 自测用例），由 agent 自己写、自己跑，别交给用户实测。只有纯观感才写「待用户实测」。细则 `docs/SELFTEST.md`「测试分工」。
 - 🔴 **产物只许落在**下表的位置（2026-09-03 定）：
 
   | 用途 | 路径 | 怎么出 |
