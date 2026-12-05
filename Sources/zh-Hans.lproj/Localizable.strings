@@ -1726,3 +1726,7 @@
 "That file is not a UniReader library." = "这个文件不是 UniReader 的资料库。";
 "“%@” isn’t a UniReader workspace." = "「%@」不是 UniReader 工作区。";
 "These two workspaces aren’t a source and its offline copy." = "这两个工作区不是「源工作区与它的离线副本」。";
+
+/* 写操作失败的原因（清理方案 P0-7） */
+"This PDF can’t be found on this Mac." = "这台 Mac 上找不到这份 PDF。";
+"Could not read “%@” as a PDF." = "读不出「%@」，它可能不是 PDF。";

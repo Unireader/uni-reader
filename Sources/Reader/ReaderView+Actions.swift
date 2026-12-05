@@ -345,10 +345,13 @@ extension ReaderView {
         expandedNotes.remove(id)
     }
 
-    /// 存图 + 追加一条图片笔记（撤销栈记账、对账落库）。false = 存图失败。
+    /// 存图 + 追加一条图片笔记（撤销栈记账、对账落库）。false = 存图失败（调用方弹「图片没存上」，原因记日志）。
     @discardableResult
     func addImageNote(_ p: ImageAssets.Prepared, page: Int, anchor: CGRect, source: ImageNote.Source) -> Bool {
-        guard workspace.storeImage(p) != nil else { return false }
+        do { try workspace.storeImage(p) } catch {
+            wsLog("[IMAGE] 存图失败 \(p.sha256.prefix(8))：\(error)")
+            return false
+        }
         session.inkEdit("Image Note", kind: .note) {
             session.imageNotes.append(ImageNote(page: page, anchor: anchor, image: p.sha256, source: source))
         }

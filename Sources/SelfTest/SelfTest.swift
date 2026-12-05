@@ -924,7 +924,7 @@ final class SelfTest {
         let t0 = Date()
         var pagesOK = true
         for (i, u) in urls.enumerated() {
-            guard let r = await x.ws.importPDF(at: u) else { pagesOK = false; continue }
+            guard let r = try? await x.ws.importPDF(at: u) else { pagesOK = false; continue }
             if !r.isNew || r.document.pageCount != 3 + i { pagesOK = false }
         }
         let ms = Self.ms(since: t0)
@@ -933,12 +933,13 @@ final class SelfTest {
         check(x.ws.documents.count == before + n && pagesOK, "导入 \(n) 本：书库 \(before) → \(x.ws.documents.count) 本，都是新书、页数对（\(ms)）")
         check((c["ws.refreshNotes"] ?? 0) == 0, "导入时重扫笔记目录 \(c["ws.refreshNotes"] ?? 0) 次（应为 0）")
         metric("侧栏整棵重建 \(c["sidebar.reload"] ?? 0) 次")
-        let again = await x.ws.importPDF(at: urls[0])
+        let again = try? await x.ws.importPDF(at: urls[0])
         check(again?.isNew == false && x.ws.documents.count == before + n, "同一份文件再导一次：认出是同一本，不重复加")
     }
 
     private func caseBoardBatch(_ x: Ctx) async throws {
-        guard let b = x.ws.createBoard(title: "自测画板"), let delegate = AppDelegate.shared else { throw Failure("建不了画板") }
+        let b = try x.ws.createBoard(title: "自测画板")
+        guard let delegate = AppDelegate.shared else { throw Failure("没有 AppDelegate") }
         let (bc, tab) = try delegate.showBoard(b.id, in: x.ws, activate: false)
         defer { if bc !== x.c { bc.window?.close() } }
         let s = tab.session

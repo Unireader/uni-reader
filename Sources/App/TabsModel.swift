@@ -308,9 +308,8 @@ final class TabsModel: ObservableObject {
 
     /// 新建一篇画板笔记并打开（侧栏「＋」/ 菜单 / 平板 `boardAdd`）。
     @discardableResult
-    func newBoard(spec: WorkspaceManager.BoardSpec = .infinite) -> DocTabModel? {
-        guard let b = workspace.createBoard(spec: spec) else { return nil }
-        return openBoard(b.id)
+    func newBoard(spec: WorkspaceManager.BoardSpec = .infinite) throws -> DocTabModel? {
+        openBoard(try workspace.createBoard(spec: spec).id)
     }
 
     /// 画板被删掉 / 镜像合并掉 → 开着它的标签退回空态（同 `pruneMissing`）。

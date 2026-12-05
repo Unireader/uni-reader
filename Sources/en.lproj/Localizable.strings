@@ -1724,3 +1724,7 @@
 "That file is not a UniReader library." = "That file is not a UniReader library.";
 "“%@” isn’t a UniReader workspace." = "“%@” isn’t a UniReader workspace.";
 "These two workspaces aren’t a source and its offline copy." = "These two workspaces aren’t a source and its offline copy.";
+
+/* 写操作失败的原因（清理方案 P0-7） */
+"This PDF can’t be found on this Mac." = "This PDF can’t be found on this Mac.";
+"Could not read “%@” as a PDF." = "Could not read “%@” as a PDF.";

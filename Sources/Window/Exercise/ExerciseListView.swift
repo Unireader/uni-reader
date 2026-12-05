@@ -369,7 +369,7 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
         a.addButton(withTitle: L("Cancel"))
         a.beginSheetModal(for: win) { [weak self] resp in
             guard resp == .alertFirstButtonReturn else { return }
-            self?.workspace?.detachExercises(ids: ids)
+            do { try self?.workspace?.detachExercises(ids: ids) } catch { Alerts.report(error, in: win) }
         }
     }
 

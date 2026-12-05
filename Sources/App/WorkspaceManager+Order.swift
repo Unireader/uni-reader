@@ -18,9 +18,14 @@ extension WorkspaceManager {
         return try? JSONDecoder().decode(T.self, from: d)
     }
 
-    private func setMetaJSON<T: Encodable>(_ key: String, _ value: T) {
-        guard let d = try? JSONEncoder().encode(value), let s = String(data: d, encoding: .utf8) else { return }
-        do { try store?.setMeta(key, s) } catch { lastError = "\(error)" }
+    private func setMetaJSON<T: Encodable>(_ key: String, _ value: T) throws {
+        let s = String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
+        try openStore().setMeta(key, s)
+    }
+
+    /// 改名 / 挪走之后顺带改手动顺序：笔记本身已经挪好了，顺序没存上只是那篇在目录里排到最前，不算这次操作失败——记日志。
+    private func setNoteOrderAfterMove(_ all: [String: [String: [String]]]) {
+        do { try setMetaJSON(Self.noteOrderKey, all) } catch { wsLog("[MD] 笔记挪动后手动顺序没存上：\(error)") }
     }
 
     // MARK: 画板
@@ -29,8 +34,8 @@ extension WorkspaceManager {
     var boardOrder: [String] { metaJSON(Self.boardOrderKey, as: [String].self) ?? [] }
 
     /// 侧栏拖完：存下整组的新顺序，重排 `boards`（侧栏、平板的画板列表都跟着它）。
-    func setBoardOrder(_ ids: [UUID]) {
-        setMetaJSON(Self.boardOrderKey, ids.map(\.uuidString))
+    func setBoardOrder(_ ids: [UUID]) throws {
+        try setMetaJSON(Self.boardOrderKey, ids.map(\.uuidString))
         refreshBoards()
     }
 
@@ -72,8 +77,8 @@ extension WorkspaceManager {
 
     /// 侧栏拖完：存下顶层各行的新顺序。侧栏靠 `objectWillChange` 重建；平板抽屉经 `.exercisesDidChange` 重发分组
     /// （不加 `exerciseRevision`：题目没变，开着的习题标签不用重读）。
-    func setExerciseOrder(_ keys: [String]) {
-        setMetaJSON(Self.exerciseOrderKey, keys)
+    func setExerciseOrder(_ keys: [String]) throws {
+        try setMetaJSON(Self.exerciseOrderKey, keys)
         objectWillChange.send()
         NotificationCenter.default.post(name: .exercisesDidChange, object: self)
     }
@@ -84,10 +89,10 @@ extension WorkspaceManager {
     var noteOrder: [String: [String: [String]]] { metaJSON(Self.noteOrderKey, as: [String: [String: [String]]].self) ?? [:] }
 
     /// 侧栏拖完：存下这一个目录里笔记的新顺序，重建笔记树。
-    func setNoteOrder(source: String, folder: String, relPaths: [String]) {
+    func setNoteOrder(source: String, folder: String, relPaths: [String]) throws {
         var all = noteOrder
         all[source, default: [:]][folder] = relPaths
-        setMetaJSON(Self.noteOrderKey, all)
+        try setMetaJSON(Self.noteOrderKey, all)
         refreshNotes()
     }
 
@@ -109,7 +114,7 @@ extension WorkspaceManager {
         guard out != mine else { return }
         var next = all
         next[source] = out
-        setMetaJSON(Self.noteOrderKey, next)
+        setNoteOrderAfterMove(next)
     }
 }
 
@@ -126,7 +131,7 @@ extension WorkspaceManager {
             ws[moved(f)] = old + paths.map(moved).filter { !old.contains($0) }
         }
         all[NoteRoot.workspaceID] = ws
-        setMetaJSON(Self.noteOrderKey, all)
+        setNoteOrderAfterMove(all)
     }
 }
 

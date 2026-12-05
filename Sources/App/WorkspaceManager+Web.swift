@@ -128,16 +128,14 @@ extension WorkspaceManager {
     }
 
     /// 删除：**先归档进回收站、成功了才删**（红线⑪）。文件留在 `Web/`，回收站条目护着它们（`trashHeldWebFiles`）。
-    @discardableResult
-    func trashWebDoc(id: String) -> Bool {
-        guard let store, let w = webDoc(id: id) else { return false }
+    func trashWebDoc(id: String) throws {
+        let store = try openStore()
+        guard let w = webDoc(id: id) else { return }   // 已经不在了：没什么可删
         guard Trash.archiveWebDoc(store: store, webId: id, title: w.title) != nil else {
-            lastError = String(format: L("Could not archive “%@”, so nothing was deleted."), w.title)
-            return false
+            throw WorkspaceError.archiveFailed(title: w.title)
         }
-        do { try store.deleteWebDoc(id: id) } catch { lastError = "\(error)"; return false }
+        try store.deleteWebDoc(id: id)
         refreshWebDocs()
-        return true
     }
 
     /// 清掉没人用的网页文件：库里的网页与回收站条目都不用、且一天前就在的（刚导入的还没进清单）。

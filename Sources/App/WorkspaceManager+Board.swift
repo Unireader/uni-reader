@@ -24,23 +24,21 @@ extension WorkspaceManager {
         static let infinite = BoardSpec(paged: nil)
     }
 
-    /// 新建一篇画板：无限画布（点阵白纸），或分页（N 页同尺寸同背景）。返回 nil = 工作区没开。
+    /// 新建一篇画板：无限画布（点阵白纸），或分页（N 页同尺寸同背景）。
     @discardableResult
-    func createBoard(title: String = "", spec: BoardSpec = .infinite) -> BoardNote? {
-        guard let store else { return nil }
+    func createBoard(title: String = "", spec: BoardSpec = .infinite) throws -> BoardNote {
+        let store = try openStore()
         let now = Date.now
         var b = BoardNote(title: title, createdAt: now, updatedAt: now, lastOpenedAt: now)
         if spec.paged != nil { b.pattern = .plain }   // 分页画板的底纹由每页的模板管，纸本身不画点阵
-        do {
-            try store.upsertBoard(b.row)
-            if let p = spec.paged {
-                for i in 0..<max(1, min(p.count, 500)) {
-                    let page = BoardPage(sortKey: Double(i + 1), width: Double(p.size.width), height: Double(p.size.height),
-                                         template: p.template, createdAt: now, updatedAt: now)
-                    try store.upsertBoardPage(page.toRow(boardId: b.id.uuidString))
-                }
+        try store.upsertBoard(b.row)
+        if let p = spec.paged {
+            for i in 0..<max(1, min(p.count, 500)) {
+                let page = BoardPage(sortKey: Double(i + 1), width: Double(p.size.width), height: Double(p.size.height),
+                                     template: p.template, createdAt: now, updatedAt: now)
+                try store.upsertBoardPage(page.toRow(boardId: b.id.uuidString))
             }
-        } catch { lastError = "\(error)"; return nil }
+        }
         refreshBoards()
         return b
     }

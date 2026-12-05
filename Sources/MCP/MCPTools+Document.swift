@@ -1,5 +1,6 @@
 import Foundation
 import UniCore
+import UniStore
 
 /// 批 1：`list_documents` / `open_document` / `get_document` / `read_pages`（方案 §7.4 ~ §7.7）。
 extension MCPTools {
@@ -91,8 +92,9 @@ extension MCPTools {
         guard FileManager.default.fileExists(atPath: abs) else { throw MCPToolError("file not found: \(path)") }
         guard (abs as NSString).pathExtension.lowercased() == "pdf" else { throw MCPToolError("not a PDF file: \(path)") }
         let ws = try await MainActor.run { try MCPFacade.shared.importWorkspace(workspacePath: workspacePath) }
-        guard let res = await ws.importPDF(at: URL(fileURLWithPath: abs)) else {
-            throw MCPToolError("could not import \(path) (unreadable file?)")
+        let res: (document: LibDocument, isNew: Bool)
+        do { res = try await ws.importPDF(at: URL(fileURLWithPath: abs)) } catch {
+            throw MCPToolError("could not import \(path): \(error.localizedDescription)")
         }
         let (dto, wsInfo) = await MainActor.run {
             (MCPFacade.shared.afterImport(ws, res.document, group: group),

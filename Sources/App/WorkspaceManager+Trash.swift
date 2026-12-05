@@ -349,36 +349,30 @@ extension WorkspaceManager {
 
     // MARK: - 写：删除（归档 → 真删）
 
-    /// 侧栏「删除」走的那条路：**先归档，成功了才删**。归档失败 → 一行都不删，返回 false。
-    @discardableResult
-    func trashDocument(id: String) -> Bool {
-        guard let store else { return false }
+    /// 侧栏「删除」走的那条路：**先归档，成功了才删**。归档失败 → 一行都不删，抛 `.archiveFailed`。
+    func trashDocument(id: String) throws {
+        let store = try openStore()
         let title = document(id: id)?.title ?? id
         guard Trash.archiveDocument(store: store, documentId: id, title: title) != nil else {
-            lastError = String(format: L("Could not archive “%@”, so nothing was deleted."), title)
-            return false
+            throw WorkspaceError.archiveFailed(title: title)
         }
         // 删 PDF 不删题（`EXERCISE-PLAN.md §33`）：它的题先解除关联（进一个以书名命名的分组），再删文档——
-        // 不然外键把题和作答一起级联删掉。放在归档之后：归档失败时什么都没动。
-        detachExercises(documentId: id)
+        // 不然外键把题和作答一起级联删掉。放在归档之后：归档失败时什么都没动；解除关联没做成也不删文档。
+        try detachExercises(documentId: id)
         delete(documentId: id)
-        return true
     }
 
     /// 删画板笔记：同样**先归档，成功了才删**（`board_item` 随外键级联删掉），再对账图片引用。
-    @discardableResult
-    func trashBoard(id: UUID) -> Bool {
-        guard let store else { return false }
+    func trashBoard(id: UUID) throws {
+        let store = try openStore()
         let title = board(id: id)?.displayName ?? L("Untitled Board")
         guard Trash.archiveBoard(store: store, boardId: id, title: title) != nil else {
-            lastError = String(format: L("Could not archive “%@”, so nothing was deleted."), title)
-            return false
+            throw WorkspaceError.archiveFailed(title: title)
         }
         let shas = Set(boardContents(id: id, pages: boardPages(id: id)).images.map(\.image))
-        try? store.deleteBoard(id: id.uuidString)
-        if !shas.isEmpty { try? store.reconcileImageOrphans(only: shas) }
+        try store.deleteBoard(id: id.uuidString)
+        if !shas.isEmpty { try? store.reconcileImageOrphans(only: shas) }   // 对账没做成：下次打开工作区再对（不影响删除本身）
         refreshBoards()
-        return true
     }
 
     // MARK: - 写：恢复
@@ -392,9 +386,8 @@ extension WorkspaceManager {
     }
 
     /// 恢复一条条目。成功后删掉条目目录并刷新。
-    @discardableResult
-    func restoreFromTrash(_ entry: Trash.Entry) -> Bool {
-        guard let store else { return false }
+    func restoreFromTrash(_ entry: Trash.Entry) throws {
+        let store = try openStore()
         do {
             // 图层级条目的 document_id 在快照行里已经是对的，不需要改写；
             // 文档级条目才可能要并入（那份 PDF 被重新导入过）。
@@ -404,9 +397,8 @@ extension WorkspaceManager {
             let n = try store.restoreTrash(snapshot: entry.snapshotURL.path, remapDocumentId: remap)
             wsLog("[TRASH] 已恢复 \(entry.manifest.title)：\(n) 行\(remap.map { "（并入 \($0)）" } ?? "")")
         } catch {
-            lastError = "\(error)"
             wsLog("[TRASH] ⚠️ 恢复失败：\(entry.manifest.title) — \(error)")
-            return false
+            throw error
         }
         try? FileManager.default.removeItem(at: entry.url)
         refresh()
@@ -421,17 +413,14 @@ extension WorkspaceManager {
             if entry.manifest.counts.review > 0 { postReviewsChanged([entry.manifest.documentId]) }
         }
         if entry.manifest.kind == .document { postReviewsChanged([]) }   // 整篇放回：它的回顾点也回来了
-        return true
     }
 
     // MARK: - 写：彻底删除 / 清空 / 到期清理
 
     /// 彻底删除一条（不可撤销——回收站自己没有回收站）。
-    @discardableResult
-    func purgeTrash(_ entry: Trash.Entry) -> Bool {
-        do { try FileManager.default.removeItem(at: entry.url) } catch { lastError = "\(error)"; return false }
+    func purgeTrash(_ entry: Trash.Entry) throws {
+        try FileManager.default.removeItem(at: entry.url)
         reconcileAndPurgeImages()   // 护身符没了，被它护着的图片回到正常计时
-        return true
     }
 
     /// 清空回收站。返回清掉几条。

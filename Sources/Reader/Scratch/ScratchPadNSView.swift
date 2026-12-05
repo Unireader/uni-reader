@@ -1373,14 +1373,18 @@ extension ScratchPadNSView {
     fileprivate func insertImages(_ items: [(data: Data, name: String)], at center: CGPoint) {
         guard standalone, let ws = workspace, !items.isEmpty else { return }
         var added: [BoardImage] = []
+        var failure: Error?
         for (i, it) in items.enumerated() {
-            guard let prep = ImageAssets.prepare(it.data), let stored = ws.storeImage(prep) else { continue }
+            guard let prep = ImageAssets.prepare(it.data) else { continue }
+            let stored: LibImage
+            do { stored = try ws.storeImage(prep) } catch { failure = error; continue }
             let c = CGPoint(x: center.x + CGFloat(i) * 24, y: center.y + CGFloat(i) * 24)
             added.append(BoardImage(image: stored.sha256,
                                     rect: BoardImage.placed(width: stored.width, height: stored.height, center: c),
                                     sourceName: it.name))
         }
-        guard !added.isEmpty else { NSSound.beep(); return }
+        if let failure { Alerts.report(failure, in: window) }   // 存不进工作区（盘满 / 没权限）：说原因，放得进去的照放
+        guard !added.isEmpty else { if failure == nil { NSSound.beep() }; return }
         session.scratchEdit("Insert Image", kind: .paste) {
             session.boardImages.append(contentsOf: added)
         }

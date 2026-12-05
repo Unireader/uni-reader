@@ -599,8 +599,12 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 let spec = WorkspaceManager.BoardSpec(paged: req.paged.map {
                     (CGSize(width: $0.width, height: $0.height), $0.template, $0.count)
                 })
-                let tab = req.boardID.map { self.tabs.openBoard($0) } ?? self.tabs.newBoard(spec: spec)
-                if let tab { self.app.padFollowBoardTab(tab.session) }
+                do {
+                    let tab = try req.boardID.map { self.tabs.openBoard($0) } ?? self.tabs.newBoard(spec: spec)
+                    if let tab { self.app.padFollowBoardTab(tab.session) }
+                } catch {
+                    Alerts.report(error, in: self.window)
+                }
             }
             .store(in: &bag)
     }
@@ -694,7 +698,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         vc.onCancel = { [weak win, weak sheet] in if let sheet { win?.endSheet(sheet) } }
         vc.onCreate = { [weak self, weak win, weak sheet] spec in
             if let sheet { win?.endSheet(sheet) }
-            self?.tabs.newBoard(spec: spec)
+            do { try self?.tabs.newBoard(spec: spec) } catch { Alerts.report(error, in: win) }
         }
         win.beginSheet(sheet)
     }
@@ -985,11 +989,14 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         Task { [weak self] in
             guard let self else { return }
             var lastId: String?
+            var failures: [String] = []
             for url in pdfs {
-                if let r = await self.workspace.importPDF(at: url) { lastId = r.document.id }   // 与 MCP import_pdf 同一条路
+                do { lastId = try await self.workspace.importPDF(at: url).document.id }   // 与 MCP import_pdf 同一条路
+                catch { failures.append(error.localizedDescription) }
             }
             self.tabs.tab.isHashing = false
             if let lastId { _ = self.tabs.open(lastId) }
+            if !failures.isEmpty { Alerts.report(message: failures.joined(separator: "\n"), in: self.window) }
         }
     }
 

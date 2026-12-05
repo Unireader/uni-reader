@@ -140,7 +140,8 @@ final class WorkspaceManager: ObservableObject {
             WorkspaceRegistry.shared.replaceRecent(old: folder, new: target)
             return target
         } catch {
-            lastError = "\(error)"
+            // 改不成包名不影响打开：照旧用原来的文件夹（显示为普通文件夹），下次打开再试
+            wsLog("把 \(folder.lastPathComponent) 改成工作区包没做成，照旧打开：\(error)")
             return folder
         }
     }
@@ -230,7 +231,6 @@ final class WorkspaceManager: ObservableObject {
             wsLog("[LAYER] \(folder.lastPathComponent)：老的默认图层行改成按文档区分")
         }
         refresh()
-        lastError = nil
         purgeExpiredTrash()                      // 回收站：清掉过了保留期的条目（`BACKUP-PLAN.md §2.6`）
         reconcileAndPurgeImages()                // 图片本体：对账待删除 + 清掉到期的（方案 §3 触发时机 ①）
         BackupService.shared.scheduleOpenBackup(for: self)   // 资料库快照（`BACKUP-PLAN.md §3.2`）
@@ -380,7 +380,7 @@ final class WorkspaceManager: ObservableObject {
     }
 
     /// 保持「文件夹名 == 工作区名.unrd」不变式：工作区改名后联动原地改包名。
-    /// SQLite 连接基于 fd，同目录 rename 不影响已打开的连接；改名失败不阻断（仅记 lastError）。
+    /// SQLite 连接基于 fd，同目录 rename 不影响已打开的连接；改名失败不阻断（工作区名已改好，文件夹名下次改名时再对齐，记日志）。
     /// App 自己管的副本（离线副本、服务器工作区的本机缓存）不改包名：用户看不到那个文件夹名，
     /// 改了反倒要连带改最近列表里记的副本路径。
     private func syncPackageName() {
@@ -390,7 +390,9 @@ final class WorkspaceManager: ObservableObject {
             WorkspaceRegistry.shared.replaceRecent(old: folder, new: url)   // 连带更新池的键与「上次工作区」
             ServerSyncCoordinator.shared.folderMoved(from: folder, to: url)  // 服务器工作区的同步按路径记账
             self.folder = url
-        } catch { lastError = "\(error)" }
+        } catch {
+            wsLog("工作区改名后文件夹没跟着改成 \(url.lastPathComponent)：\(error)")
+        }
     }
 
     /// 改名后包该挪到哪；不用挪 = nil。
@@ -477,28 +479,28 @@ final class WorkspaceManager: ObservableObject {
     // MARK: - 文档
 
     /// 导入一个 PDF（已算好 hash）。按 hash 找到或新建逻辑文档；返回它。
-    @discardableResult
-    func ingest(path: String, hash: String, title: String, pageCount: Int) -> LibDocument? {
-        guard let store, !hash.isEmpty else { return nil }
+    func ingest(path: String, hash: String, title: String, pageCount: Int) throws -> LibDocument {
+        let store = try openStore()
         let stored = externalStorage(for: path)
-        let res = try? store.findOrCreate(hash: hash, title: title, pageCount: pageCount, path: stored.path, isRelative: stored.isRelative)
+        let res = try store.findOrCreate(hash: hash, title: title, pageCount: pageCount, path: stored.path, isRelative: stored.isRelative)
         reloadDocumentList()
-        return res?.document
+        return res.document
     }
 
     /// 导入一个 PDF 文件：后台算 hash → `ingest`。**同一文件已在库里就是同一篇**（按 hash 去重，不重复插行）。
     /// 打开面板 / 拖拽 / MCP `import_pdf` 三处共用；返回 `(文档, 是否新建)`。大文件算 hash 要几秒，调用方等着。
-    func importPDF(at url: URL) async -> (document: LibDocument, isNew: Bool)? {
+    func importPDF(at url: URL) async throws -> (document: LibDocument, isNew: Bool) {
         // 算 hash 与数页数（要解析整份 PDF）都在后台做
         let (hash, pageCount) = await Task.detached(priority: .userInitiated) {
             ((try? FileHashCache.shared.sha256(of: url)) ?? "", PDFDocument(url: url)?.pageCount ?? 0)
         }.value
-        guard !hash.isEmpty else { return nil }
-        let existed = ((try? store?.variant(hash: hash)) ?? nil) != nil
-        guard let doc = ingest(path: url.path, hash: hash,
-                               title: url.deletingPathExtension().lastPathComponent, pageCount: pageCount) else { return nil }
+        guard !hash.isEmpty, pageCount > 0 else {
+            throw WorkspaceError.invalid(String(format: L("Could not read “%@” as a PDF."), url.lastPathComponent))
+        }
+        let existed = try openStore().variant(hash: hash) != nil
+        let doc = try ingest(path: url.path, hash: hash, title: url.deletingPathExtension().lastPathComponent, pageCount: pageCount)
         // 服务器工作区加书一律拷进工作区（同离线副本 §7 的规则）：外部路径是本机事实，PDF 得在工作区里才传得上服务器
-        if isServerWorkspace { copyToWorkspace(documentId: doc.id) }
+        if isServerWorkspace { try copyToWorkspace(documentId: doc.id) }
         return (doc, !existed)
     }
 
@@ -530,9 +532,10 @@ final class WorkspaceManager: ObservableObject {
     /// 把整份书库按给定顺序落位（`orderedIds` = 侧栏当前**全部**文档的目标顺序）。
     /// 一次写全表而不是只写挪动的那几行：`sort_order` 是全局位次，只改一行会与别人撞号；
     /// 顺带把没排过（0）的也钉住，免得它以后再被 `last_opened_at` 那半条排序规则甩到别处。
-    func reorderDocuments(_ orderedIds: [String]) {
-        for (i, id) in orderedIds.enumerated() { try? store?.setSortOrder(documentId: id, order: i + 1) }
-        reloadDocumentList()
+    func reorderDocuments(_ orderedIds: [String]) throws {
+        let store = try openStore()
+        defer { reloadDocumentList() }   // 中途失败也按库里实际的顺序重排（侧栏不停在拖出来的样子）
+        for (i, id) in orderedIds.enumerated() { try store.setSortOrder(documentId: id, order: i + 1) }
     }
 
     /// 整组改名；空串 = 解散该组（文档回未分组）。
@@ -747,21 +750,20 @@ final class WorkspaceManager: ObservableObject {
         return !((try? store.inWorkspaceLocations(documentId: documentId)) ?? []).isEmpty
     }
 
-    /// 把该文档当前可用的文件复制进工作区 `PDFs/`，加一条工作区内 location（相对路径）。
-    func copyToWorkspace(documentId: String) {
-        guard let store, let folder,
-              let target = openTarget(documentId: documentId),
-              let v = try? store.variant(hash: target.hash) else { return }
+    /// 把该文档当前可用的文件复制进工作区 `PDFs/`，加一条工作区内 location（相对路径）。已经在工作区里就什么都不做。
+    func copyToWorkspace(documentId: String) throws {
+        let store = try openStore()
+        guard let folder else { throw SQLiteError.closed }
         if isInWorkspace(documentId) { return }
+        guard let target = openTarget(documentId: documentId), let v = try store.variant(hash: target.hash) else {
+            throw WorkspaceError.invalid(L("This PDF can’t be found on this Mac."))
+        }
         let pdfDir = folder.appendingPathComponent("PDFs", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: pdfDir, withIntermediateDirectories: true)
-            let rel = "PDFs/\(UUID().uuidString).pdf"
-            try FileManager.default.copyItem(at: URL(fileURLWithPath: target.path),
-                                             to: folder.appendingPathComponent(rel))
-            try store.addLocation(variantId: v.id, path: rel, inWorkspace: true)
-            reloadDocumentList()
-        } catch { lastError = "\(error)" }
+        try FileManager.default.createDirectory(at: pdfDir, withIntermediateDirectories: true)
+        let rel = "PDFs/\(UUID().uuidString).pdf"
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: target.path), to: folder.appendingPathComponent(rel))
+        try store.addLocation(variantId: v.id, path: rel, inWorkspace: true)
+        reloadDocumentList()
     }
 
     /// 删除单个 location 记录（Inspector「文件」列表的 × 用）。若是工作区内副本，一并删物理文件。
@@ -1049,23 +1051,19 @@ final class WorkspaceManager: ObservableObject {
         try? store.reconcileImageOrphans(only: [sha])
     }
 
-    /// 把一张整理好的图存进工作区（文件 + 行；同图幂等）。返回 nil = 工作区没开或写盘失败。
+    /// 把一张整理好的图存进工作区（文件 + 行；同图幂等）。
     /// 调用方拿到后再建笔记引用它；此刻它还没有引用，但**不标待删除**——下一次对账（笔记落库时）
     /// 会看到引用。要是调用方建笔记失败了，它就会在下次打开工作区时被标上，30 天后清掉。
-    func storeImage(_ p: ImageAssets.Prepared) -> LibImage? {
-        guard let store, let folder else { return nil }
-        do {
-            try ImageAssets.write(p, in: folder)
-            let im = LibImage(sha256: p.sha256, ext: p.ext, width: p.width, height: p.height,
-                              bytes: p.data.count, createdAt: .now, orphanedAt: nil)
-            try store.insertImageIfAbsent(im)
-            imageInfoCache.removeValue(forKey: p.sha256)   // 之前可能缓存过「没有」
-            return (try? store.image(sha256: p.sha256)) ?? im
-        } catch {
-            wsLog("[IMAGE] 存图失败 \(p.sha256.prefix(8)): \(error)")
-            lastError = error.localizedDescription
-            return nil
-        }
+    @discardableResult
+    func storeImage(_ p: ImageAssets.Prepared) throws -> LibImage {
+        let store = try openStore()
+        guard let folder else { throw SQLiteError.closed }
+        try ImageAssets.write(p, in: folder)
+        let im = LibImage(sha256: p.sha256, ext: p.ext, width: p.width, height: p.height,
+                          bytes: p.data.count, createdAt: .now, orphanedAt: nil)
+        try store.insertImageIfAbsent(im)
+        imageInfoCache.removeValue(forKey: p.sha256)   // 之前可能缓存过「没有」
+        return try store.image(sha256: p.sha256) ?? im
     }
 
     func image(sha256: String) -> LibImage? {

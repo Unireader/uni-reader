@@ -137,7 +137,9 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
         let sel = selected
         guard !sel.isEmpty else { return }
         var failed: [String] = []
-        for e in sel where !workspace.restoreFromTrash(e) { failed.append(e.manifest.title) }
+        for e in sel {
+            do { try workspace.restoreFromTrash(e) } catch { failed.append("\(e.manifest.title)：\(error.localizedDescription)") }
+        }
         if !failed.isEmpty { report(L("Could not put these back:"), failed) }
         reload()
     }
@@ -151,7 +153,11 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
                 info: L("This cannot be undone."),
                 button: L("Delete Permanently")) { [weak self] in
             guard let self else { return }
-            for e in sel { self.workspace.purgeTrash(e) }
+            var failed: [String] = []
+            for e in sel {
+                do { try self.workspace.purgeTrash(e) } catch { failed.append("\(e.manifest.title)：\(error.localizedDescription)") }
+            }
+            if !failed.isEmpty { Alerts.report(message: failed.joined(separator: "\n"), in: self.view.window) }
             self.reload()
         }
     }

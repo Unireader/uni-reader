@@ -481,8 +481,8 @@ extension MCPFacade {
         let docs = try raws.map { try resolveWebPage($0, in: ws) }
         var done: [String] = []
         for w in Dictionary(grouping: docs, by: \.id).compactMap({ $0.value.first }) {
-            guard ws.trashWebDoc(id: w.id) else {
-                throw MCPToolError((ws.lastError ?? "could not delete \(w.title)") + (done.isEmpty ? "" : " (already deleted: \(done.joined(separator: ", ")))"))
+            do { try ws.trashWebDoc(id: w.id) } catch {
+                throw MCPToolError(error.localizedDescription + (done.isEmpty ? "" : " (already deleted: \(done.joined(separator: ", ")))"))
             }
             done.append(w.title)
         }

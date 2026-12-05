@@ -319,8 +319,8 @@ extension WorkspaceManager {
     /// 进一个以书名命名的分组（原来的章节接在分组名后面）；页码、原题框去掉（没有 PDF 就没有原题图）。
     /// 已经不关联 PDF 的跳过。返回动了几道。
     @discardableResult
-    func detachExercises(ids: [String]) -> Int {
-        guard let store else { return 0 }
+    func detachExercises(ids: [String]) throws -> Int {
+        let store = try openStore()
         var rows: [LibExercise] = []
         for id in ids {
             guard let old = exercise(id: id), let doc = old.documentId else { continue }
@@ -330,15 +330,15 @@ extension WorkspaceManager {
             rows.append(e.toRow())
         }
         guard !rows.isEmpty else { return 0 }
-        do { try store.upsertExercises(rows) } catch { lastError = "\(error)"; return 0 }
+        try store.upsertExercises(rows)
         exercisesChanged()
         return rows.count
     }
 
     /// 一本书的题全部解除关联（删这本书之前调：删 PDF 不删题）。
     @discardableResult
-    func detachExercises(documentId: String) -> Int {
-        detachExercises(ids: exercises(in: .document(documentId)).map(\.id))
+    func detachExercises(documentId: String) throws -> Int {
+        try detachExercises(ids: exercises(in: .document(documentId)).map(\.id))
     }
 
     /// 把几道不关联 PDF 的题放进分组 `group`（空 = 拿出分组）：只换章节路径的第一级，里面的小节照旧。

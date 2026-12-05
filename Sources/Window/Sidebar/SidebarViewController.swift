@@ -1104,24 +1104,28 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     /// 一组的新顺序存下来（各存各的地方，见 `WorkspaceManager+Order`）；存完侧栏随工作区的变化整树重建。
     private func applyOrder(_ rowIDs: [String], in parent: SidebarNode) {
-        switch parent.kind {
-        case .section:
-            // 一个分组是整份书库顺序里的几个位置：按新顺序填回去（同右键「上移 / 下移」）
-            workspace.reorderDocuments(SidebarOrder.fill(docsInOrder.map(\.id), group: rowIDs))
-        case .noteSection(let source, let folder), .noteFolder(let source, let folder):
-            let rels = rowIDs.compactMap { $0.hasPrefix("md:") ? NoteRef(key: String($0.dropFirst(3)))?.relPath : nil }
-            workspace.setNoteOrder(source: source.id, folder: folder.path, relPaths: rels)
-        case .boardSection:
-            workspace.setBoardOrder(rowIDs.compactMap { UUID(uuidString: String($0.dropFirst(BoardNote.rowPrefix.count))) })
-        case .exerciseSection:
-            // 顶层各行（全部 / 错题本 / 收藏 / 每本书）的先后
-            workspace.setExerciseOrder(rowIDs.compactMap { ExerciseScope(rowID: $0)?.key })
-        case .exercise:
-            // 错题本 / 收藏底下的几本书：顶层顺序里那几本书占着的位置按新顺序填
-            let books = rowIDs.compactMap { ExerciseScope(rowID: $0)?.documentId }.map { ExerciseScope.document($0).key }
-            workspace.setExerciseOrder(SidebarOrder.fill(workspace.exerciseGroups().map(\.scope.key), group: books))
-        default:
-            break
+        do {
+            switch parent.kind {
+            case .section:
+                // 一个分组是整份书库顺序里的几个位置：按新顺序填回去（同右键「上移 / 下移」）
+                try workspace.reorderDocuments(SidebarOrder.fill(docsInOrder.map(\.id), group: rowIDs))
+            case .noteSection(let source, let folder), .noteFolder(let source, let folder):
+                let rels = rowIDs.compactMap { $0.hasPrefix("md:") ? NoteRef(key: String($0.dropFirst(3)))?.relPath : nil }
+                try workspace.setNoteOrder(source: source.id, folder: folder.path, relPaths: rels)
+            case .boardSection:
+                try workspace.setBoardOrder(rowIDs.compactMap { UUID(uuidString: String($0.dropFirst(BoardNote.rowPrefix.count))) })
+            case .exerciseSection:
+                // 顶层各行（全部 / 错题本 / 收藏 / 每本书）的先后
+                try workspace.setExerciseOrder(rowIDs.compactMap { ExerciseScope(rowID: $0)?.key })
+            case .exercise:
+                // 错题本 / 收藏底下的几本书：顶层顺序里那几本书占着的位置按新顺序填
+                let books = rowIDs.compactMap { ExerciseScope(rowID: $0)?.documentId }.map { ExerciseScope.document($0).key }
+                try workspace.setExerciseOrder(SidebarOrder.fill(workspace.exerciseGroups().map(\.scope.key), group: books))
+            default:
+                break
+            }
+        } catch {
+            Alerts.report(error, in: view.window)
         }
     }
 
@@ -1407,7 +1411,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 guard let self, resp == .alertFirstButtonReturn else { return }
                 // 开着它的标签先把没落库的结清，再归档 → 删除（顺序见 `trashBoard`）
                 for t in self.workspace.readers.tabs where t.boardID == b.id { t.flushPersist() }
-                self.workspace.trashBoard(id: b.id)
+                do { try self.workspace.trashBoard(id: b.id) } catch { Alerts.report(error, in: self.view.window) }
             }
             if let win = self.view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
         })
@@ -1455,7 +1459,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             a.addButton(withTitle: L("Cancel"))
             let finish: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
                 guard let self, resp == .alertFirstButtonReturn else { return }
-                if !self.workspace.trashWebDoc(id: w.id), let e = self.workspace.lastError { self.presentNoteError(e) }
+                do { try self.workspace.trashWebDoc(id: w.id) } catch { Alerts.report(error, in: self.view.window) }
             }
             if let win = self.view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
         })
@@ -1721,7 +1725,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 })
             } else {
                 m.addItem(item(L("Copy into Workspace"), "folder.badge.plus") { [weak self] in
-                    self?.workspace.copyToWorkspace(documentId: doc.id)
+                    guard let self else { return }
+                    do { try self.workspace.copyToWorkspace(documentId: doc.id) } catch { Alerts.report(error, in: self.view.window) }
                 })
             }
             let others = workspace.documents.filter { $0.id != doc.id }
@@ -1856,7 +1861,12 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         a.addButton(withTitle: L("Cancel"))
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
-            for id in ids { self.workspace.trashDocument(id: id) }
+            // 一本没删成不挡后面的：做完再把没删成的原因一起说
+            var failures: [String] = []
+            for id in ids {
+                do { try self.workspace.trashDocument(id: id) } catch { failures.append(error.localizedDescription) }
+            }
+            if !failures.isEmpty { Alerts.report(message: failures.joined(separator: "\n"), in: self.view.window) }
         }
         if let win = view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
     }
@@ -1901,7 +1911,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         for i in all.indices where all[i].group == g {
             if let d = it.next() { all[i] = d }
         }
-        workspace.reorderDocuments(all.map(\.id))
+        do { try workspace.reorderDocuments(all.map(\.id)) } catch { Alerts.report(error, in: view.window) }
     }
 
     // MARK: 弹窗
