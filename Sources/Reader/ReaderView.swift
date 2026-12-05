@@ -119,12 +119,18 @@ final class ReaderView: NSView {
     /// 切走再回来就落在 p112）。
     ///
     /// 🔴 各处 `suppressEmitUntil` 是在**重排做完之后**才设的，挡不住这中间的自发上报，必须有这道门。
+    /// 只许 `relayout(_:)` 和首次落位（`setupIfPossible`）开关它。
     var relayouting = false
+    /// `relayout(_:)` 途中来过 clip view 的 bounds 通知（钉回后按最终几何补一次）。
+    var boundsChangedInRelayout = false
 
     // MARK: 缩放
 
     var isLiveMagnifying = false
     var zoomAnim: ZoomAnimState?
+    /// ⌘+滚轮缩放进行中：从第一下到停手 0.15s（滚轮没有「结束」事件，`commandWheel` / `wheelZoomEnded`）。
+    var isWheelZooming = false
+    var wheelZoomEnd: DispatchWorkItem?
 
     // MARK: 交互状态（第 2 步：选区 / 框选 / 笔记 / 截图……）
 
@@ -566,6 +572,7 @@ final class ReaderView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (i, g) in groups where !range.contains(i) {
+            Probe.hit("realize.drop")   // 拆掉一页的图层组（缩放中不该来：只扩不缩）
             g.removeFromSuperlayer()
             g.reset()
             groups.removeValue(forKey: i)
@@ -575,6 +582,7 @@ final class ReaderView: NSView {
         let live = session.liveStroke
         let m = marginDoc
         for i in range where groups[i] == nil {
+            Probe.hit("realize.add")   // 新建（或从池里取）一页的图层组
             let g = pool.popLast() ?? PageLayerGroup()
             g.pageIndex = i
             g.paper.backgroundColor = paperColor
@@ -731,22 +739,18 @@ final class ReaderView: NSView {
         let oldPageW = pageW
         let oldFit = fitBasis
         let newZoom = userZoomed ? clampZoom(oldPageW / newFit) : 1
-        relayouting = true                      // 🔴 半成品状态不许上报位置（见属性上的红线）
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fitBasis = newFit
-        layoutDocument()
-        scrollView.magnification = newZoom
-        scroll(toPage: anchor.page, frac: anchor.frac, hfrac: userZoomed ? hfrac : 0)
-        CATransaction.commit()
-        relayouting = false
+        relayout {
+            fitBasis = newFit
+            layoutDocument()
+            scrollView.magnification = newZoom
+            scroll(toPage: anchor.page, frac: anchor.frac, hfrac: userZoomed ? hfrac : 0)
+        }
         lastEmitted = (anchor.page, anchor.frac)   // 位置没变（钉住的就是它），别让下一次去重/跳变判断错位
         ProgressLog.log("重排(宽度变了) 钉住 \(ProgressLog.pos(anchor.page, anchor.frac)) "
             + String(format: "fit %.1f→%.1f zoom=%.3f 缩放过=%@ ", Double(oldFit),
                      Double(newFit), Double(newZoom), userZoomed ? "是" : "否")
             + ProgressLog.doc(session.documentId, session.title))
         suppressEmitUntil = CACurrentMediaTime() + 0.3
-        updateRealized()
         scheduleSettle()
         logScroller("重排后")
     }

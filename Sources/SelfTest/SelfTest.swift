@@ -86,6 +86,7 @@ final class SelfTest {
             Case(key: "marks", title: "标记层与拖选（滚动停下 / 拖选不重画标记层位图）", body: caseMarks),
             Case(key: "frame", title: "拖动窗口（停手才存位置）", body: caseWindowFrame),
             Case(key: "thumbs", title: "缩略图（用现成页高；只改高度不重报行高）", body: caseThumbs),
+            Case(key: "wheelZoom", title: "⌘+滚轮缩放（缩放中不拆页、不在主线程画笔迹、不排队出图）", body: caseWheelZoom),
             Case(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", body: caseExercise),
             Case(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", body: caseSearch),
             Case(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录）", body: caseImport),
@@ -605,6 +606,67 @@ final class SelfTest {
         insp.show(tab: .info)
         x.c.setInspector(open: false)
         await sleep(0.7)
+    }
+
+    /// ⌘+滚轮一段：`steps` 下，每下乘 `factor`，16ms 一下（≈ 触控板连续滚），以视口中心为锚。
+    /// 返回这段手势期间（最后一下之后、停手补渲之前）的计数与主线程忙闲。
+    private func wheelZoom(_ rv: ReaderView, factor: CGFloat, steps: Int) async -> (counts: [String: Int], meter: MainBusyMeter) {
+        _ = Probe.take()
+        let meter = MainBusyMeter()
+        meter.start()
+        for _ in 0..<steps {
+            _ = rv.commandWheel(factor: factor, docPoint: rv.viewportCenterAnchor.doc)
+            await sleep(0.016)
+        }
+        meter.stop()
+        return (Probe.take(), meter)
+    }
+
+    private func caseWheelZoom(_ x: Ctx) async throws {
+        let rv = try x.rv()
+        let s = x.s
+        let center = min(100, x.pageCount - 1)
+        guard await goto(x, page: center) else { throw Failure("跳不到第 \(center + 1) 页") }
+        // 前后 12 页各写一笔：缩小时新露出来的页有笔迹要画
+        for p in max(0, center - 12)...min(x.pageCount - 1, center + 12) {
+            let pts = (0..<8).map { InkPoint(0.2 + 0.07 * Double($0), 0.5, 0.5) }
+            app.inkBegin(in: s, page: p, color: .defaultInk, width: 2.5, type: .ballpoint, points: [pts[0]])
+            app.inkAppend(Array(pts.dropFirst()), in: s)
+            app.inkEnd(in: s)
+        }
+        await sleep(0.8)
+        let z0 = rv.zoom
+        // 放大到约 2.5 倍（看得见的页变少）
+        let zin = await wheelZoom(rv, factor: 1.08, steps: 12)
+        let zoomedIn = rv.zoom
+        await sleep(0.6)
+        // 缩小到约 0.5 倍（新露出来很多页）
+        let zout = await wheelZoom(rv, factor: 0.9, steps: 15)
+        let zoomedOut = rv.zoom
+        func line(_ name: String, _ r: (counts: [String: Int], meter: MainBusyMeter)) -> String {
+            let c = r.counts
+            return "\(name)：拆页 \(c["realize.drop"] ?? 0)、建页 \(c["realize.add"] ?? 0)、主线程画笔迹 \(c["ink.layer.draw"] ?? 0) 次、"
+                + "排队出图 \(c["base.request"] ?? 0) 次；主线程最长一拍 \(Int(r.meter.longest * 1000))ms、共忙 \(Int(r.meter.busy * 1000))ms"
+        }
+        metric(String(format: "倍率 %.2f → %.2f → %.2f", z0, zoomedIn, zoomedOut))
+        metric(line("放大 12 下", zin))
+        metric(line("缩小 15 下", zout))
+        for (name, r) in [("放大", zin), ("缩小", zout)] {
+            let c = r.counts
+            check((c["realize.drop"] ?? 0) == 0, "\(name)途中不拆页（拆了 \(c["realize.drop"] ?? 0) 页）")
+            check((c["ink.layer.draw"] ?? 0) == 0, "\(name)途中不在主线程画笔迹（画了 \(c["ink.layer.draw"] ?? 0) 次）")
+            check((c["base.request"] ?? 0) == 0, "\(name)途中不排队出图（排了 \(c["base.request"] ?? 0) 次）")
+        }
+        // 停手后：补渲一次，倍率回报给会话，看得见的页都有页图、笔迹层按新倍率画好
+        let settled = await wait(3) {
+            s.readZoom == rv.zoom && rv.groups.keys.allSatisfy { rv.images[$0] != nil }
+                && rv.groups.values.allSatisfy { $0.ink.strokes.isEmpty || !$0.ink.isRenderingInBackground }
+        }
+        check(settled, String(format: "停手后补渲完：倍率 %.2f 回报给会话，%d 页都有页图、笔迹画好", rv.zoom, rv.groups.count))
+        // 摆回 1 倍
+        rv.commandZoomFit()
+        _ = await wait(3) { abs(rv.zoom - 1) < 0.01 }
+        await sleep(0.5)
     }
 
     private func caseExercise(_ x: Ctx) async throws {

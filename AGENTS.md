@@ -105,7 +105,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 
 - 设置页每项必须绑 SwiftUI 自己的状态（`Binding` 包静态属性 = 点了没反应）；`@Published` 在 `willSet` 发出，Combine 回调里读到旧值。
 - 滚动条：异步高度变化后**只能 `needsLayout` + `reflectScrolledClipView(_:)`，别手动 `tile()`**；页宽不能拿 tile 后的视口宽算（`fitAvail` 按滚动视图外框）。
-- 「重排 + 钉回」事务（refit/rebase/applyZoom）必须包 `ReaderView.relayouting` 门，否则错误页码会写进阅读进度。
+- 「重排 + 钉回」事务（refit/rebase/applyZoom）必须走 `ReaderView.relayout { }`（途中的位置通知只记一笔、钉回后按最终几何补一次），否则错误页码会写进阅读进度、屏幕上的页被拆了重建。
 - 流式/列表 UI 增量重排，新视图先进 stack 再激活约束；隐藏页只攒不排、停手再排。
 - Markdown 引擎包的编辑区 `MarkdownEditorView` **不是 `NSText`**：凡是按「焦点在不在文字上」判断的（撤销分发、阅读区单键快捷键）要用 `markdownEditorHasFocus()` / `markdownTextHasFocus()`。
 - 引擎包是本地路径引用：`build/mdcore/src` 不在 / 没编过时 Xcode 解析包就失败——先 `bash scripts/build-mdcore.sh`。

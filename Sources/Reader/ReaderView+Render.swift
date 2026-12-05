@@ -219,6 +219,7 @@ extension ReaderView {
     }
 
     func requestBase(key: String, doc: PDFDocument, index: Int, width: Int) {
+        Probe.hit("base.request")   // 页图发出一次出图请求（缩放中不该来）
         let night = nightLive, enhance = enhanceLive
         PageRenderEngine.shared.request(.init(key: key, doc: doc, index: index, pixelWidth: width,
                                               night: night, diskCache: !isZooming,

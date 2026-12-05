@@ -8,15 +8,21 @@ extension ReaderView {
 
     // MARK: 本机滚动
 
-    /// clip view 的 bounds 变了（滚动 / 缩放 / 程序化定位）。
+    /// clip view 的 bounds 变了（滚动 / 缩放 / 程序化定位）。「重排 + 钉回」途中的只记一笔（`relayout(_:)`）。
     @objc func clipBoundsChanged(_ note: Notification) {
         guard didSetup, !tornDown else { return }
+        if relayouting { boundsChangedInRelayout = true; return }
+        geometryChanged()
+        maybeEmit()
+        scheduleSettle()
+    }
+
+    /// 按当前几何摆好：实化范围（含当前页）、浮层、橡皮擦圈、横向位置。
+    func geometryChanged() {
         updateRealized()
         layoutOverlay()
         updateEraserRing()
         session.readHFrac = fitBasis > 0 ? Double(max(0, clipView.bounds.minX) / fitBasis) : 0
-        maybeEmit()
-        scheduleSettle()
     }
 
     /// 上报当前位置（页 + 页内比例）给平板与进度。程序化滚动 / 缩放期间、跟随进行中都不发（防回环）；

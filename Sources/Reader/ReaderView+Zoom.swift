@@ -10,9 +10,9 @@ extension ReaderView {
 
     func clampZoom(_ z: CGFloat) -> CGFloat { min(max(z, zoomMin), zoomMax) }
 
-    /// 缩放正在进行（捏合 / 命令动画）。期间凡是「马上要重来一遍」的周边工作都让路：
-    /// 实化只扩不缩、不驱逐页图、不入队注定作废宽度的渲染、不排 settle。
-    var isZooming: Bool { isLiveMagnifying || zoomAnim != nil }
+    /// 缩放正在进行（捏合 / ⌘+滚轮 / 命令动画）。期间凡是「马上要重来一遍」的周边工作都让路：
+    /// 实化只扩不缩、不驱逐页图、新露出来的页笔迹放后台画、不入队注定作废宽度的渲染、不排 settle。
+    var isZooming: Bool { isLiveMagnifying || isWheelZooming || zoomAnim != nil }
 
     // MARK: 锚点换算
 
@@ -32,32 +32,66 @@ extension ReaderView {
         return (NSPoint(x: b.minX + v.x / zoom, y: b.minY + v.y / zoom), v)
     }
 
-    /// 单次原子缩放：倍率与滚动位置在同一个 CATransaction 里写（同一次上屏），文档点 `d` 停在视图点 `v`。
+    /// 「重排 + 钉回」事务（`refit` / `rebase` / `applyZoom`）：先按新基准 / 新倍率重排、再把画面钉回原处，同一次提交上屏。
+    ///
+    /// 途中每改一步（`fitBasis`、文档视图大小、`magnification`、滚动位置）都会**同步**来一次 clip view 的 bounds 通知，
+    /// 那一刻的几何是半成品：
+    /// - 不许拿它上报位置（`relayouting` 上的红线：进度被写成别的页）；
+    /// - 也不按它实化 / 摆浮层——2026-12-05 自测 `wheelZoom`：⌘+滚轮每一下都按改了倍率、还没钉回的位置
+    ///   把屏幕上的页拆掉再建回来（放大 12 下拆建 35 页、主线程重画 13 次笔迹）。
+    ///
+    /// 所以途中的通知只记一笔（`clipBoundsChanged`），钉回之后、同一次提交里按最终几何补一次（`geometryChanged`）。
+    /// 不在这里上报位置、不排停手补渲：调用方各自设 `suppressEmitUntil` / 调 `scheduleSettle`。
+    func relayout(_ body: () -> Void) {
+        relayouting = true
+        boundsChangedInRelayout = false
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        body()
+        relayouting = false
+        if boundsChangedInRelayout { geometryChanged() }
+        CATransaction.commit()
+    }
+
+    /// 单次原子缩放：倍率与滚动位置在同一次提交里写，文档点 `d` 停在视图点 `v`。
     func applyZoom(_ zRaw: CGFloat, anchorDoc d: NSPoint, anchorView v: NSPoint) {
         let z = clampZoom(zRaw)
         guard abs(z - zoom) > 0.00001 else { return }
-        // 🔴 改倍率与校正滚动位置之间那一瞬同样是半成品（见 `relayouting`）：⌘滚轮走这条路时
-        // `isZooming` 恰好是 false（没有动画、也不是捏合），挡不住中途那次上报。
-        relayouting = true
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        scrollView.magnification = z
-        scrollClip(to: NSPoint(x: d.x - v.x / z, y: d.y - v.y / z))
-        CATransaction.commit()
-        relayouting = false
+        relayout {
+            scrollView.magnification = z
+            scrollClip(to: NSPoint(x: d.x - v.x / z, y: d.y - v.y / z))
+        }
         suppressEmitUntil = CACurrentMediaTime() + 0.3
     }
 
     // MARK: ⌘+滚轮
 
+    /// 每一下滚轮都缩放一次；连着滚算一段缩放（`isWheelZooming`，同捏合的规矩），停手 0.15s 收尾。
     func commandWheel(factor: CGFloat, docPoint p: NSPoint) -> Bool {
         guard didSetup, session.openPadID == nil, !isLiveMagnifying else { return false }
         follower.reset()
         cancelZoomAnim()
+        if !isWheelZooming {
+            isWheelZooming = true
+            settleWork?.cancel(); settleWork = nil
+        }
         applyZoom(zoom * factor, anchorDoc: p, anchorView: viewPoint(ofDoc: p))
         userZoomed = true
-        scheduleSettle()
+        wheelZoomEnd?.cancel()
+        let end = DispatchWorkItem { [weak self] in self?.wheelZoomEnded() }
+        wheelZoomEnd = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: end)
         return true
+    }
+
+    /// ⌘+滚轮停手 0.15s：这段缩放结束，当场补渲（已经等过停手的那 0.15s 了）。
+    /// 期间换成了捏合 / 命令动画也照样结束这一段：补渲由 `scheduleSettle` 挡住，等那边收尾时再排。
+    func wheelZoomEnded() {
+        wheelZoomEnd = nil
+        guard isWheelZooming else { return }
+        isWheelZooming = false
+        suppressEmitUntil = CACurrentMediaTime() + 0.3
+        scheduleSettle(after: 0)
     }
 
     // MARK: 捏合（系统做，这里只接开始 / 结束）
@@ -152,15 +186,12 @@ extension ReaderView {
         guard let layout = pageLayout else { return }
         let anchor = layout.locate(docY: topDocY)
         let hfrac = fitBasis > 0 ? max(0, clipView.bounds.minX) / fitBasis : 0
-        relayouting = true                      // 🔴 同 `refit`：换基准途中算出来的位置不作数
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        fitBasis = nb
-        layoutDocument()
-        scrollView.magnification = 1
-        scroll(toPage: anchor.page, frac: anchor.frac, hfrac: hfrac)
-        CATransaction.commit()
-        relayouting = false
+        relayout {
+            fitBasis = nb
+            layoutDocument()
+            scrollView.magnification = 1
+            scroll(toPage: anchor.page, frac: anchor.frac, hfrac: hfrac)
+        }
         lastEmitted = (anchor.page, anchor.frac)
         ProgressLog.log("换基准(⌘0) 钉住 \(ProgressLog.pos(anchor.page, anchor.frac)) "
             + String(format: "fit=%.1f ", Double(nb)) + ProgressLog.doc(session.documentId, session.title))
