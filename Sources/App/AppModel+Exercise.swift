@@ -21,10 +21,12 @@ struct ExerciseImageSource {
     let path: String
     let slices: [ExerciseSlice]
 
-    /// 缓存键里认的那部分（每段的页 + 框；对齐参数变了页图本来就跟着换，这里不管）。
+    /// 缓存键里认的那部分：每段的页 + 框 + 那一页的扫描页对齐（开关对齐 / 重测之后键就变，原题图跟着换；
+    /// 原来没带对齐，开关之后练习页还是旧图，清理方案 P0-13）。练习页判断「要不要重新出图」也用它。
     var cacheKey: String {
         slices.map { s in
             "\(s.page):" + (s.region.map { $0.map { String(format: "%.4f", $0) }.joined(separator: ",") } ?? "page")
+                + (s.align.map { "@" + $0.cacheSignature } ?? "")
         }.joined(separator: "|")
     }
 }

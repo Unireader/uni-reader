@@ -25,6 +25,9 @@ struct PageAlign: Equatable {
     var w: Double
 
     var alignedSize: CGSize { CGSize(width: w, height: sh) }
+
+    /// 缓存键里认的那一串（参数变了就变；精度够分出重测前后）。看原题的缓存键用它（`ExerciseImageSource.cacheKey`，清理方案 P0-13）。
+    var cacheSignature: String { String(format: "%.5f,%.2f,%.2f,%.2f,%.2f,%.2f", rot, dx, dy, sw, sh, w) }
     var rawSize: CGSize { CGSize(width: sw, height: sh) }
 
     /// 原始 → 对齐（§2.2 正变换）。

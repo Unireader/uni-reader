@@ -14,13 +14,6 @@ enum ExerciseOriginal {
     nonisolated(unsafe) private static var openDoc: (path: String, pdf: PDFDocument)?
     private static let cache = NSCache<NSString, NSImage>()
 
-    /// 渲出这道题的原图（宽 `pixelWidth` 像素左右）。拿不到（文件不在 / 没页码）→ nil。完成回调在主线程。
-    static func image(for e: Exercise, workspace: WorkspaceManager, pixelWidth: Int,
-                      completion: @escaping (NSImage?) -> Void) {
-        guard let src = source(for: e, workspace: workspace) else { completion(nil); return }
-        image(src, pixelWidth: pixelWidth, completion: completion)
-    }
-
     /// 某一页整页（设置原题区域时在整页上框，`ExerciseRegionPicker`）。同一份渲染、同一个扫描页对齐口径。
     static func pageImage(documentId: String, page: Int, workspace: WorkspaceManager, pixelWidth: Int,
                           completion: @escaping (NSImage?) -> Void) {
@@ -43,7 +36,8 @@ enum ExerciseOriginal {
         return slices.isEmpty ? nil : ExerciseImageSource(path: target.path, slices: slices)
     }
 
-    private static func image(_ src: ExerciseImageSource, pixelWidth: Int, completion: @escaping (NSImage?) -> Void) {
+    /// 按备好的那几段（`source(for:)`）出图，宽 `pixelWidth` 像素左右。完成回调在主线程；渲不出来（文件不在）→ nil。
+    static func image(_ src: ExerciseImageSource, pixelWidth: Int, completion: @escaping (NSImage?) -> Void) {
         let key = "\(src.path)#\(src.cacheKey)#\(pixelWidth)"
         if let hit = cache.object(forKey: key as NSString) { completion(hit); return }
         queue.async {

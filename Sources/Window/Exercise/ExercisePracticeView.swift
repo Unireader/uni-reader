@@ -581,13 +581,18 @@ final class ExercisePracticeView: NSView {
     private func loadOriginal(_ e: Exercise, show: Bool) {
         originalImage.isHidden = !show
         regionButton.isHidden = !show
-        guard show else { return }
-        let want = "\(e.id)|\(e.documentId ?? "")|\(e.page ?? -1)|\(e.payload.region ?? [])|\(e.payload.nextRegions ?? [])|\(e.payload.skipPages ?? [])"
-        guard originalFor != want, let ws = workspace else { return }
+        guard show, let ws = workspace else { return }
+        // 要渲的那几段（文件 / 页 / 框 / 扫描页对齐）就是判断要不要重出的依据：键同 `ExerciseOriginal` 的缓存（P0-13，原来自己拼的键不含对齐）
+        guard let src = ExerciseOriginal.source(for: e, workspace: ws) else {
+            originalImage.isHidden = true; regionButton.isHidden = true; originalFor = ""
+            return
+        }
+        let want = "\(e.id)|\(src.path)#\(src.cacheKey)"
+        guard originalFor != want else { return }
         originalFor = want
         originalImage.image = nil
         let px = Int(min(1600, max(600, columnWidth * 2)))
-        ExerciseOriginal.image(for: e, workspace: ws, pixelWidth: px) { [weak self] img in
+        ExerciseOriginal.image(src, pixelWidth: px) { [weak self] img in
             guard let self, self.originalFor == want else { return }
             self.originalImage.image = img
             // 渲不出来（文件不在了）就别留一块空框；按钮仍可以再点一次重试
