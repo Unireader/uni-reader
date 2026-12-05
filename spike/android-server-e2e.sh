@@ -44,7 +44,8 @@ echo "== 安卓插桩测试"
 adb reverse "tcp:$PORT" "tcp:$PORT"
 touch "$TMP/mark"
 R="-Pandroid.testInstrumentationRunnerArguments"
-(cd android && ./gradlew connectedDebugAndroidTest \
+# 🔴 必须带 leaveApksInstalledAfterRun=true：不带的话测完 Gradle 会卸载 App，平板上 App 的本机数据全部清空（2026-11-16 踩过）
+(cd android && ./gradlew connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
     "$R.class=com.xvan.unireader.local.server.ServerSyncE2ETest" \
     "$R.serverUrl=$URL" "$R.pairingCode=$CODE" "$R.macWorkspace=$MAC_WS") || {
     echo "看 android/app/build/outputs/androidTest-results/ 里那份 XML"; exit 1; }

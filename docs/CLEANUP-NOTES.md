@@ -53,6 +53,9 @@
 
 ## 五、文档
 
+0. **`android/AGENTS.md:38、62` 的插桩测试命令没带 `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true`**（照抄会卸载平板上的 App、
+   清空本机数据）。主仓库的 `spike/android-server-e2e.sh` 与 `docs/TODO.md` 已在 2026-12-05 补上；安卓子仓库是另一个 git 仓库，留到做安卓那一轮。
+
 1. **`docs/TODO.md`「性能欠账」里有过时的条目**：比如「派发 ~7.5ms：`ContentView` 的 `.onChange`」说的是 SwiftUI 版，
    阅读区早已改成 AppKit；「对账 ~4ms：`persistInk`…」的写法也已改过（`SnapshotDiff`）。→ 逐条重量、删掉已经不存在的。
 

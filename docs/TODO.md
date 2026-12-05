@@ -82,7 +82,8 @@
 0b. **安卓插桩测试（schema v25 + v26）**（2026-11-13）：安卓已建 `agent_memory` / `agent_turn`（v25）与日程 `schedule_plan` / `schedule_item`（v26）四张表、
    随同步、回收站认 `agentMemories` / `schedule`（JVM 单测 228 全过），
    但建库 / 回收站的插桩测试要接平板跑（接的是 iQOO 主力机时别跑：跑完会卸载 App、清数据）：
-   `cd android && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.xvan.unireader.local.WorkspaceCreateTest`，`TrashTest` 同理。
+   `cd android && ./gradlew connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=com.xvan.unireader.local.WorkspaceCreateTest`，`TrashTest` 同理
+   （🔴 那个 `leaveApksInstalledAfterRun=true` 不能省：不带的话测完会卸载 App、清空平板上 App 的本机数据）。
    安卓的改动已推送（安卓仓库 `9d901df`；`cae44d0` 是之前就改好的 Gradle 9.8.0 / JDK 27，单独一次提交），打成 0.3.19（`30f3b45`，tag `2026-11-13-1`）。
 
 0c. **安卓公式也换 RaTeX**（用户 2026-12-02 定：Mac 先换、安卓后续）：安卓现在是 Markwon 的 ext-latex（JLaTeXMath），
