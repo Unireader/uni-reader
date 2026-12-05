@@ -314,7 +314,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// `autosave=true` frame 1442×854，第二扇 `autosave=false` frame 720×500。
     ///
     /// 改成两头自己管：这里显式 `setFrameUsingName`（不看名字归谁，任何时候都生效），
-    /// 存挂在 `windowDidResize`/`windowDidMove`/`shutdown` 上。键与 AppKit 那套完全一样
+    /// 存挂在 `windowDidResize`/`windowDidMove`（停手再存，见 `scheduleSaveFrame`）/`shutdown` 上。键与 AppKit 那套完全一样
     /// （`NSWindow Frame <名字>`），老用户存下的尺寸原样接着用。
     private func restoreFrame(_ win: NSWindow) {
         guard !win.setFrameUsingName(Self.frameAutosaveName) else { return }
@@ -332,8 +332,23 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         w.saveFrame(usingName: Self.frameAutosaveName)
     }
 
-    func windowDidResize(_ notification: Notification) { saveFrame() }
-    func windowDidMove(_ notification: Notification) { saveFrame() }
+    /// 拖动 / 缩放窗口时每帧都来：停手 0.4 秒再存一次。
+    /// 🔴 原来每帧都存（2026-12-05 性能排查）：每存一次写一次偏好，发一次 `UserDefaults.didChangeNotification`，
+    /// 全 App 十几处在听它（每个标签窗口自己就有两处），开几个标签就是几倍。松手（`windowDidEndLiveResize`）与关窗当场存。
+    private func scheduleSaveFrame() {
+        frameSaveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.saveFrame() }
+        frameSaveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+    private var frameSaveWork: DispatchWorkItem?
+
+    func windowDidResize(_ notification: Notification) { scheduleSaveFrame() }
+    func windowDidMove(_ notification: Notification) { scheduleSaveFrame() }
+    func windowDidEndLiveResize(_ notification: Notification) {
+        frameSaveWork?.cancel()
+        saveFrame()
+    }
 
     /// 窗口尺寸这条链路的打点（`~/Library/Logs/UniReader-ws.log` 存在时才写）。
     /// 「关掉窗口再开就变小」这类问题只能靠它定位：是恢复没生效，还是恢复完又被谁改了。
@@ -774,6 +789,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         guard !didShutdown else { return }
         didShutdown = true
         logFrame("结清（关窗/退出）")
+        frameSaveWork?.cancel()
         saveFrame()          // ⌘Q 不发 `windowWillClose`，最后这一下尺寸靠这里落下来
         refWindow.close()
         dismissRefWindow()   // 订阅要下一拍才跑，关窗/退出等不起，这里直接关
