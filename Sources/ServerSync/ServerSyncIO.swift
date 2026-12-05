@@ -61,7 +61,7 @@ enum ServerSyncIO {
 
     /// 每张表已同步的行数（`sync_base` 的条数），「删得太多」按占比判时用。
     static func baseCounts(_ db: SQLiteDB) -> [String: Int] {
-        ((try? MirrorStore.syncBase(db)) ?? [:]).mapValues(\.count)
+        (try? MirrorStore.syncBaseCounts(db)) ?? [:]
     }
 
     /// 笔记文件那一步。服务器程序太旧、没有这些接口时当作没有（行与 PDF 照常同步，用户升级服务器后就好了）。

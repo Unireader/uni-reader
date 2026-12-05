@@ -40,8 +40,9 @@ enum SyncClient {
     /// 第一次同步会把每张图片当成「本机新加的」重新推一遍、文件也重传一遍（2026-11-10 安卓端到端测试里发现，两端同病）。
     /// 只补「现在文件在、基线里没有」的；一行一行写、不开事务。
     static func recordDownloadedImages(_ db: SQLiteDB, folder: URL) throws {
-        let have = Set((try MirrorStore.syncBase(db)[SyncRows.imageTable] ?? [:]).keys)
-        for sha in try MirrorStore.imageKeys(db, folder: folder) where !have.contains(sha) {
+        let files = Array(try MirrorStore.imageKeys(db, folder: folder))
+        let have = Set((try MirrorStore.syncBase(db, keys: [SyncRows.imageTable: files])[SyncRows.imageTable] ?? [:]).keys)
+        for sha in files where !have.contains(sha) {
             try setBase(db, Key(table: SyncRows.imageTable, rowId: sha), "")
         }
     }
@@ -225,17 +226,15 @@ enum SyncClient {
             let k = Key(table: r.table, rowId: r.rowId)
             if latest[k].map({ $0.rev <= r.rev }) ?? true { latest[k] = r }
         }
-        let base = try MirrorStore.syncBase(db)
-
-        // 三方判定表：base = 本机基线，mine = 本机现状，theirs = 服务器
-        var b: MirrorDiff.Base = [:], mine: MirrorDiff.Snapshot = [:], theirs: MirrorDiff.Snapshot = [:]
+        // 三方判定表：base = 本机基线（只查拉下来的这几行），mine = 本机现状，theirs = 服务器
+        var mine: MirrorDiff.Snapshot = [:], theirs: MirrorDiff.Snapshot = [:]
         var idsByTable: [String: [String]] = [:]
         for (k, r) in latest where MirrorFp.spec(k.table) != nil {
             if k.table == "meta", !MirrorFp.syncedMetaKeys.contains(k.rowId) { continue }
             idsByTable[k.table, default: []].append(k.rowId)
-            if let fp = base[k.table]?[k.rowId] { b[k.table, default: [:]][k.rowId] = fp }
             if !r.deleted, let row = r.row { theirs[k.table, default: [:]][k.rowId] = SyncWire.sqliteRow(row) }
         }
+        let b: MirrorDiff.Base = try MirrorStore.syncBase(db, keys: idsByTable)
         for (table, ids) in idsByTable { mine[table] = try SyncRows.fetch(db, spec: MirrorFp.spec(table)!, ids: ids) }
         let plan = MirrorDiff.compute(base: b, mine: mine, theirs: theirs)
         let localWins = Set(plan.changes(to: .source).map { Key(table: $0.table, rowId: $0.rowId) })

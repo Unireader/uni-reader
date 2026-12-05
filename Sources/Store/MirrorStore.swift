@@ -148,6 +148,38 @@ enum MirrorStore {
         return out
     }
 
+    /// 只读基线里的这几行：`表名 → (row_id → fp)`，基线里没有的不出现。拉下来几行就查几行（按主键，每批 500 个），
+    /// 别为了几行整表读——基线每一笔笔迹都占一行，整表读进来是几万个字符串（2026-12-05 起，`SyncClient.applyPulled`）。
+    static func syncBase(_ db: SQLiteDB, keys: [String: [String]]) throws -> [String: [String: String]] {
+        guard hasSyncBase(db) else { return [:] }
+        var out: [String: [String: String]] = [:]
+        for (table, ids) in keys {
+            var i = 0
+            while i < ids.count {
+                let chunk = Array(ids[i..<min(i + 500, ids.count)])
+                let marks = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+                for row in try db.query("SELECT row_id,fp FROM sync_base WHERE tbl=? AND row_id IN (\(marks))",
+                                        [.text(table)] + chunk.map { .text($0) }) {
+                    guard let id = row["row_id"] as? String, let fp = row["fp"] as? String else { continue }
+                    out[table, default: [:]][id] = fp
+                }
+                i += 500
+            }
+        }
+        return out
+    }
+
+    /// 每张表的基线行数（「删得太多」按占比判时用）。在库里数，不把整表读进内存。表不存在时返回空。
+    static func syncBaseCounts(_ db: SQLiteDB) throws -> [String: Int] {
+        guard hasSyncBase(db) else { return [:] }
+        var out: [String: Int] = [:]
+        for row in try db.query("SELECT tbl, COUNT(*) AS n FROM sync_base GROUP BY tbl") {
+            guard let t = row["tbl"] as? String, let n = row["n"] as? Int64 else { continue }
+            out[t] = Int(n)
+        }
+        return out
+    }
+
     // MARK: - 快照与干跑
 
     /// 一个库里**参与同步的全部行**：`表名 → (row_id → 行)`。`meta` 只取白名单键（同 `fingerprints`）。

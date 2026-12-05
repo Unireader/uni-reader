@@ -26,8 +26,9 @@ enum SyncDeleteGuard {
     static func key(_ c: SyncWire.RowChange) -> String { c.table + "\u{1}" + c.rowId }
 
     /// `baseCounts` = 每张表已同步的行数（`sync_base` 里的条数）。没超 → nil。
+    /// 它要查库数整张基线表，所以是现用现取：没有删除、或总数已经超了，就不去数（几乎每次推送都没有删除）。
     /// `allowed` = 用户已经确认过的那批：这次的删除全在里面就放行。
-    static func excess(in changes: [SyncWire.RowChange], baseCounts: [String: Int],
+    static func excess(in changes: [SyncWire.RowChange], baseCounts: @autoclosure () -> [String: Int],
                        allowed: Set<String> = []) -> Excess? {
         let deletes = changes.filter { $0.op == .delete }
         guard !deletes.isEmpty else { return nil }
@@ -36,10 +37,11 @@ enum SyncDeleteGuard {
         var per: [String: Int] = [:]
         for d in deletes { per[d.table, default: 0] += 1 }
         let tooMany = deletes.count > maxRows
-        let bigShare = per.contains { table, n in
-            n >= minForShare && Double(n) >= Double(baseCounts[table] ?? 0) * maxShare
+        func bigShare() -> Bool {
+            let counts = baseCounts()
+            return per.contains { table, n in n >= minForShare && Double(n) >= Double(counts[table] ?? 0) * maxShare }
         }
-        guard tooMany || bigShare else { return nil }
+        guard tooMany || bigShare() else { return nil }
         return Excess(total: deletes.count,
                       byTable: per.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
                           .map { (table: $0.key, count: $0.value) },

@@ -151,6 +151,17 @@ check(base["meta"]?["schema_version"] == nil && base["meta"]?[MirrorStore.metaMi
       "库自身属性与血缘元数据不进基线（进了就会互相覆盖对方的身份）")
 check(res.baseRows == base.values.reduce(0) { $0 + $1.count }, "返回的行数与读回的一致（\(res.baseRows)）")
 
+// 只读几行（拉取时用）与按表数行数（「删得太多」用）：结果要和整表读回来的一致
+let someNotes = Array(base["note"]!.keys.sorted().prefix(4)) + ["没有这一行"]
+let part = try! MirrorStore.syncBase(mdb, keys: ["note": someNotes, "document": Array(base["document"]!.keys), "location": ["x"]])
+check(part["note"] == base["note"]!.filter { someNotes.contains($0.key) } && part["note"]?.count == 4,
+      "只读几行：note 取到那 4 行、指纹一样，没有的那行不出现")
+check(part["document"] == base["document"] && part["location"] == nil, "只读几行：document 全取到；基线里没有的表不出现")
+check(try! MirrorStore.syncBase(mdb, keys: [:]).isEmpty, "一行都不要：空")
+let many = (0..<1203).map { "n\($0)" } + Array(base["note"]!.keys)
+check(try! MirrorStore.syncBase(mdb, keys: ["note": many])["note"] == base["note"], "超过一批（500 个）也取全")
+check(try! MirrorStore.syncBaseCounts(mdb) == base.mapValues(\.count), "按表数行数 = 整表读回来的条数")
+
 // 基线必须等于"当下重算一遍"——刚建好的镜像，diff 应当为空
 let now = try! MirrorStore.fingerprints(mdb, MirrorFp.spec("note")!)
 check(now == base["note"], "🔴 刚建好的镜像重算 note 指纹 == 基线（diff 为空，这是整个合并方案的地基）")
