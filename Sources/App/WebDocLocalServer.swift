@@ -1,5 +1,6 @@
 import AppKit
 import Network
+import UniStore
 
 /// 「在浏览器中打开」用的本机静态服务（`docs/WEB-DOC-PLAN.md §3.2`）：**只听 127.0.0.1**，端口由系统给，
 /// 第一次用到时才起，App 退出就没了。地址 `http://127.0.0.1:<端口>/<口令>/<网页 id>/<路径>`：

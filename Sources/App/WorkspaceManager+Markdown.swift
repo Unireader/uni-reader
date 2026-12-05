@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import UniStore
 
 /// 工作区里的 Markdown 笔记：源（内建 + 引用）、扫描、读写、导入（`MARKDOWN-NOTES-PLAN.md §4/§8`）。
 ///

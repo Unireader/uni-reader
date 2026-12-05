@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 回收站的**纯 Foundation** 一侧（方案 `BACKUP-PLAN.md §2`）：条目的身份、manifest 的编解码、
 /// 目录扫描、到期判定、目录名生成。不碰 SQLite、不碰 UI，可离屏测（`spike/trash-test.swift`）。

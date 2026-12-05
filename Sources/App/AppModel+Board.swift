@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 画板笔记的平板同步（`BOARD-NOTE-PLAN.md §4`）。笔迹那部分走草稿纸的 `scratchpads` / `scratchStrokes`
 /// （画板会话里那张纸永远开着），这里只多两条下行（`boards` / `boardImages`）与两条上行（`boardOpen` / `boardAdd`），

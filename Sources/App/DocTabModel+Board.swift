@@ -1,4 +1,5 @@
 import Foundation
+import UniSync
 
 /// 画板笔记标签（`BOARD-NOTE-PLAN.md §3.1~3.2`）：装载 / 离开 / 增量对账落库。
 ///

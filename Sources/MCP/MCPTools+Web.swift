@@ -1,4 +1,5 @@
 import AppKit
+import UniStore
 
 extension Notification.Name {
     /// 让开着的网页标签跳到某一页（`object` = 工作区，userInfo `id` / `path`）。MCP `open_web_page` 发。

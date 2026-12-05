@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 批 8（2026-11-13）：日程（`SCHEDULE-PLAN.md §6`）。日历 + 待办，按工作区存、随同步。
 /// Agent 能看（`list_schedule`）、排计划（`add_schedule_items`：一批事项，可以挂在一份新计划下）、挪日子 / 改 / 打勾

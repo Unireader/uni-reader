@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 侧栏拖拽排出来的手动顺序（`SIDEBAR-DRAG-PLAN.md`，用户 2026-10-31 要求）。
 ///

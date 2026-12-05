@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 服务器的回收站：设备推来的删除，**先把要删的行原样复制出来，再删**（红线⑪，方案 `SERVER-MODE-PLAN.md §3.5`）。
 ///

@@ -1,5 +1,7 @@
 import XCTest
 @testable import UniServerCore
+import UniStore
+import UniSync
 
 /// 推送 / 拉取 / 冲突 / 级联 / 文件：用两台「设备」对着同一个服务器工作区交错改动，最后三方必须一致。
 final class SyncTests: XCTestCase {

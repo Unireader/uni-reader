@@ -8,7 +8,7 @@ macOS 上开发与测试；**Linux 版在 Mac 上交叉编译**成静态二进�
 ```bash
 cd server
 swift build --disable-automatic-resolution
-swift test  --disable-automatic-resolution   # 共 59 项（核心 + HTTP）
+swift test  --disable-automatic-resolution   # 核心 + HTTP（条数以输出为准）
 BIN=$(swift build --disable-automatic-resolution --show-bin-path)/unireader-server
 $BIN serve --data <数据目录> --port 8790      # 默认只听 127.0.0.1；--help 看全部子命令
 $BIN serve --host 0.0.0.0 --name 书房         # 让局域网里的设备连 + 发现它（Bonjour，方案 §3.7）
@@ -84,10 +84,7 @@ gh run watch $(gh run list --workflow server-release.yml --limit 1 --json databa
 ```
 server/
   Package.swift
-  Sources/UniServerCore/
-    Store -> ../../../Sources/Store                 符号链接：App 的工作区库层（建表 / 迁移 / 指纹 / 三方判定 / 行写入）
-    Sync  -> ../../../Sources/Sync                  符号链接：同步线格式 SyncWire + 行工具 SyncRows + 客户端算法 SyncClient
-    BackupRetention.swift -> ../../../Sources/App/BackupRetention.swift   符号链接：备份保留策略
+  Sources/UniServerCore/       （工作区库 / 同步 / 备份保留策略来自 `../Packages/UniReaderKit` 的 `UniStore` / `UniSync`）
     ServerBasics.swift        数据目录布局 ServerPaths、错误 ServerError、哈希 / 随机串 ServerCrypto
     ServerStore.swift         server.sqlite：配对码、设备令牌（只存哈希）
     WorkspaceHost.swift       全部工作区：列表、按 id 打开、登记上传、删除（整个挪进回收站）/ 找回 / 到期清理
@@ -120,13 +117,15 @@ server/
 HTTP 层只用 `UniServerCore` 的 public 接口（字节进、字节出：`push(body:)` / `pull(since:)` / `snapshotFile()` / `storePDF` …），
 同步的编解码与判定都留在核心里。阻塞活（SQLite、哈希、拷文件）经 `Blocking.run` 挪到单独的队列上。
 
-符号链接让 App 的源文件与服务器代码编成**同一个模块**：internal 就够用，App 那边一行 `public` 都不用加，文件也不用挪
-（另一个 agent 与 `android/AGENTS.md` 都按 `Sources/Store/...` 引用 Mac 代码，挪走会打乱它们）。
+工作区库与同步在 App 与服务器共用的本地包 `../Packages/UniReaderKit`（模块 `UniStore` / `UniSync`，2026-12-05 起，
+`../docs/CLEANUP-PLAN.md` 第 1 阶段）：服务器只用它们的 `public` 接口。原来用符号链接把 App 的 `Sources/Store` / `Sources/Sync`
+编进 `UniServerCore`（同一模块、不加 `public`），用户 2026-12-05 定改成独立模块。`android/AGENTS.md` 里按 `Sources/Store/...`
+引用 Mac 代码的地方还没跟着改（安卓子仓库，留到安卓那一轮）。
 
 ## 规则
 
-1. 🔴 **`Store/`、`Sync/`、`BackupRetention.swift` 是 App 的源文件**。改它们 = 改 App：改完两边都要验——这里 `swift test`，
-   App 那边 `xcodegen generate` + Debug 编译 + 对应 spike（`AGENTS.md`「构建与验证」）。
+1. 🔴 **`UniStore` / `UniSync`（`../Packages/UniReaderKit`）App 也在用**。改它们 = 改 App：改完三处都要验——
+   `swift test --package-path ../Packages/UniReaderKit`、这里 `swift test`、App 那边 `xcodegen generate` + Debug 编译（`AGENTS.md`「构建与验证」）。
 2. 🔴 **冲突规则只有一份**：服务器推送、客户端拉取都交给 `MirrorDiff.compute`（`source` 一律指服务器），写入走 `MirrorApply.write`。
    别在服务器里另写一套判定。
 3. 块向量库（`vectors/`）是派生数据：不进备份、快照、回收站，删工作区时直接删。
@@ -143,9 +142,9 @@ HTTP 层只用 `UniServerCore` 的 public 接口（字节进、字节出：`push
    （2026-11-03 实测：覆盖已有笔记前的归档失败，每次编辑都 500）。复制用 `HostedWorkspace.copyBytes`（只搬字节）；挪文件用 `moveItem`（rename，实测可用）。
    🔴 **改了服务器代码，部署前必须在 NAS 上跑一遍远端端到端**（`REMOTE=nas … bash ../spike/server-client-test.sh`，上面「Linux 版」）：macOS 上的测试发现不了文件系统差异。
 8. 只用 Linux 上也有的 API：Foundation、SQLite、Crypto、NIO。**不 import** AppKit / Network / PDFKit。
-   链进来的 Store 层里苹果独有的都包在 `#if canImport(...)` / `#if os(macOS)` 里：`SQLite3`（Linux 用 `SwiftToolchainCSQLite`）、
+   `UniStore` / `UniSync` 里苹果独有的都包在 `#if canImport(...)` / `#if os(macOS)` 里：`SQLite3`（Linux 用 `SwiftToolchainCSQLite`）、
    `CryptoKit`（Linux 用 `Crypto`）、`CoreGraphics`（Linux 上 `CGRect` 由 Foundation 给）、`ImageAssets` 的解图 / 转码（Linux 上不编）、
-   `MirrorBuilder.availableCapacity`。🔴 **改了 `Sources/Store/` / `Sources/Sync/` 要再跑一次 `scripts/build-linux.sh`**——
+   `MirrorBuilder.availableCapacity`。🔴 **改了 `UniStore` / `UniSync` 要再跑一次 `scripts/build-linux.sh`**——
    macOS 上编译通过不代表 Linux 能过（Linux 的 Foundation 缺的键 / 方法只有交叉编译才报）。
 
 ## 同步要点（细节在方案 §4 与 §13）

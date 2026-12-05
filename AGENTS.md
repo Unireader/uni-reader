@@ -38,15 +38,17 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
   网页由独立服务器（`server/`）自己提供（方案 `docs/WEB-READER-PLAN.md`，工程在 `server/web/`，W1 已上 NAS，W2 显示笔迹 / W3 手写已写、待用户实测）。别再往 App 里加 HTML 资源。
 - 项目级用户规则：不代用户执行安装（brew/pip/npm 一律给脚本让用户跑）；交流用中文或英文。
 - Android 端（`android/`）：构建 `cd android && ./gradlew assembleDebug`，打包 `android/pack.sh`。**其余规则、结构与坑全在 `android/AGENTS.md`（改安卓代码前先读它；结构全文 / 坑全文拆在 `android/docs/agents/STRUCTURE.md` / `PITFALLS.md`），本文件不重复。**
-- 服务器（`server/`，`docs/SERVER-MODE-PLAN.md`）：`cd server && swift test`。它经符号链接直接编 `Sources/Store/`、`Sources/Sync/`、
-  `Sources/App/BackupRetention.swift`——**改这几处要两边都验**。规则与结构在 `server/AGENTS.md`。
+- **纯逻辑模块** `Packages/UniReaderKit`（2026-12-05 起，`docs/CLEANUP-PLAN.md` 第 1 阶段）：工作区库 `UniStore`、服务器同步 `UniSync`、
+  App 这一侧连服务器的客户端 `UniSyncClient`（`ServerClient` / `ServerSyncIO` 等），App 依赖三个、服务器依赖前两个；单元测试 `swift test --package-path Packages/UniReaderKit`（spike 正在往这里迁）。只给外面要用的加 `public`。
+- 服务器（`server/`，`docs/SERVER-MODE-PLAN.md`）：`cd server && swift test`。它依赖 `UniStore` / `UniSync`——**改这两个模块要三处都验**
+  （模块测试、服务器测试、App 编译）。规则与结构在 `server/AGENTS.md`。
   App 侧客户端对着真服务器的端到端：`bash spike/server-client-test.sh`（自起临时服务器，端口 18790）。
-  Linux 版在 Mac 上交叉编译（`server/scripts/build-linux.sh`，钉 Swift 6.2.3），**改了 `Sources/Store/` / `Sources/Sync/` 也要交叉编译一次**；
+  Linux 版在 Mac 上交叉编译（`server/scripts/build-linux.sh`，钉 Swift 6.2.3），**改了 `UniStore` / `UniSync` 也要交叉编译一次**；
   Linux 上的验证用同一个端到端脚本的远端模式（`server/AGENTS.md`「Linux 版」）。
   **服务器发布**走 `server/scripts/release.sh <版本>`（推 tag `server-v<版本>`，GitHub Actions 测试 + 编三个平台 + 发 Release，**不标 Latest**），
   细则 `server/AGENTS.md`「发布」；与 App 的 `scripts/release.sh` 互不相干。
   安卓客户端（`android/…/local/server/`）对着真服务器的端到端 + Mac ↔ 安卓互通：`bash spike/android-server-e2e.sh`（平板经 USB 接着）；
-  同步线格式是跨端契约（`docs/PROTOCOL.md §9`，向量 `spike/sync-wire-vectors.txt`），**改 `Sources/Sync/SyncWire.swift` 要同步安卓 `SyncWire.kt`**。
+  同步线格式是跨端契约（`docs/PROTOCOL.md §9`，向量 `spike/sync-wire-vectors.txt`），**改 `UniSync` 的 `SyncWire.swift` 要同步安卓 `SyncWire.kt`**。
 
 ## 文档地图（改代码前先读对应方案文档）
 
@@ -76,7 +78,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 3. UI 外观**严禁自绘仿系统样式**：系统观感只能用标准控件与材质（`NSVisualEffectView` 等），做不到就用系统默认。
 4. **材质/玻璃底上的文字与按钮别用次要色/无边框淡样式**（`secondaryLabelColor`、不设 `contentTintColor` 的 borderless）——系统画得极淡、看不见。层级差异用**字号**表达，颜色一律显式 `labelColor`。
 5. **显示页图的窗口 `colorSpace` 必须 = 页图色彩空间（sRGB）**（`ReaderWindowController`/`RefWindowController` 都设 `win.colorSpace = .sRGB`）：不一致时每张页图被 CA 整张重画转色，连滚 10 秒多 600MB。新开带页图的窗口照此设。
-6. 存储**弃用 SwiftData**，用工作区 SQLite（`Sources/Store/`，系统 libsqlite3、零第三方依赖；跨平台 payload 用显式 JSON 数组；
+6. 存储**弃用 SwiftData**，用工作区 SQLite（`Packages/UniReaderKit/Sources/UniStore/`，macOS 上用系统 libsqlite3、不链第三方库；跨平台 payload 用显式 JSON 数组；
    笔迹点集 v18 起另存二进制列 `points`，读写规则见 `docs/BINARY-INK-PLAN.md`）。
 7. 滚动跟随**只跟随不预测**：纯临界阻尼低通，禁速度外推（WiFi 成批投递导致过冲闪回）。
 8. 重建 PDF 显示前**必须先与用户确认方案**，不要自行动手。
@@ -88,7 +90,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 
 ## 结构要点（速览）
 
-目录地图：`Sources/App/`（单例 + 渲染管线 + 笔迹纯函数 `InkEdit`/`InkUndo`/`InkWindow` 等）、`Sources/Store/`（工作区 SQLite）、`Sources/Sync/`（连接服务器的同步：线格式 + 客户端算法，App 与 `server/` 共用）、`Sources/ServerSync/`（App 这一侧：HTTP 客户端 / 账号 / 调度，只给 App 用）、`Sources/Server/`（LAN WS + UDP，契约 `docs/PROTOCOL.md §6`）、`Sources/MCP/`、`Sources/Search/`（全工作区搜索索引）、`Sources/Agent/`、`Sources/Reader/`（阅读区 AppKit，`ReaderView` + 扩展 + `Pane/Ref/Rack/Scratch/`）、`Sources/Window/`、`Sources/Settings/`、`Sources/Markdown/`。**改哪个模块，先读 `docs/agents/STRUCTURE.md` 对应条目 + 该模块方案文档**（文件头还有各 spike 测试）。跨条目的硬约束已抄进上面的红线；其余不变量：
+目录地图：`Sources/App/`（单例 + 渲染管线 + 笔迹纯函数 `InkEdit`/`InkUndo`/`InkWindow` 等）、`Packages/UniReaderKit/`（纯逻辑模块：`UniStore` 工作区 SQLite、`UniSync` 连接服务器的同步线格式 + 客户端算法，App 与 `server/` 共用）、`Sources/ServerSync/`（App 这一侧：账号 / 局域网发现 / 同步调度；HTTP 客户端与一轮同步的读写在 `UniSyncClient`）、`Sources/Server/`（LAN WS + UDP，契约 `docs/PROTOCOL.md §6`）、`Sources/MCP/`、`Sources/Search/`（全工作区搜索索引）、`Sources/Agent/`、`Sources/Reader/`（阅读区 AppKit，`ReaderView` + 扩展 + `Pane/Ref/Rack/Scratch/`）、`Sources/Window/`、`Sources/Settings/`、`Sources/Markdown/`。**改哪个模块，先读 `docs/agents/STRUCTURE.md` 对应条目 + 该模块方案文档**（文件头还有各 spike 测试）。跨条目的硬约束已抄进上面的红线；其余不变量：
 
 - MCP：`MCPFacade` 是唯一碰 App 活状态处；页码对外 1 起、对内 0 起，换算只在 `PageNo`。
 - DeepLink/MCP：🔴 「让某篇显示出来」只有 `AppDelegate.showDocument` 一份（Markdown 笔记 / 画板是同规矩的 `showMarkdown` / `showBoard`），别在两边各写找标签/挑窗口。

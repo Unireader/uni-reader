@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import UniformTypeIdentifiers
+import UniSyncClient
 
 /// 启动页「工作区」：左边 App 图标与三个按钮，右边分段列表——「本机」一段是最近打开过的工作区，下面每台已连接的服务器一段
 /// （2026-10-29 用户要求；视图在 `WorkspacesWelcomeView`，本文件只管数据与动作）。

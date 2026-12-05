@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniStore
 
 /// 一条文字注解（便签）。锚定到某页的一段选区：
 ///  · `anchor` = 选区行框的归一化包围盒（0~1，页局部，左上原点）——与手写笔迹同约定，渲染高亮/图钉直接用。

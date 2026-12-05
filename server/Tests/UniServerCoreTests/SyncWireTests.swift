@@ -1,5 +1,7 @@
 import XCTest
 @testable import UniServerCore
+import UniStore
+import UniSync
 
 final class SyncWireTests: XCTestCase {
 

@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 extension Notification.Name {
     /// 某份网页存的数据被同步改了（`object` = 工作区）。开着的网页据此发 `unireader:change` 事件。

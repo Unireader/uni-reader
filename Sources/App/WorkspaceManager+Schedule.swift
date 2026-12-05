@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 extension Notification.Name {
     /// 某个工作区的日程变了（加 / 改 / 打勾 / 删 / 同步拉来 / 回收站放回；object = 那个工作区）。日程页、Inspector「今天」据此重读。

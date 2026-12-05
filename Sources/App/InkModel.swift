@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import UniStore
 
 /// 笔色（0~255 + alpha）。解析平板发来的 "rgba(24,90,210,0.95)"。
 /// Codable：落库 payload 用，编码为 {"r":,"g":,"b":,"a":}（跨平台可读）。

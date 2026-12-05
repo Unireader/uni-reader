@@ -1,5 +1,6 @@
 import Foundation
 import PDFKit
+import UniStore
 
 extension ExerciseChapterNode {
     /// PDF **自带**的目录（不含用户书签——书签名字随手起，当章节会乱）。只读传进来的那份文档，

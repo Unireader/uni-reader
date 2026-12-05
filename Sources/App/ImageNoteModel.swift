@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniStore
 
 /// 一条图片笔记（`IMAGE-NOTE-PLAN.md`）。锚定到某页某处，正文是一张图：
 ///  · `anchor` = 归一化矩形（0~1，页局部，左上原点）。PDF 节选 = 框在起始页上的那块；导入 = 点锚（w=h=0）。

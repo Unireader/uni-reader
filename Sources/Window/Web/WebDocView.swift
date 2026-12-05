@@ -1,5 +1,6 @@
 import AppKit
 import WebKit
+import UniStore
 
 /// 网页标签在阅读窗格里的样子（`docs/WEB-DOC-PLAN.md §3`）：顶上一条（后退 / 前进 · 回到首页 · 重新载入 · 标题 · 在浏览器中打开），
 /// 下面整块是 `WKWebView`。文件经自定义协议 `unireader-web://<网页 id>/<路径>` 从工作区的 `Web/` 里读，**不开端口**；

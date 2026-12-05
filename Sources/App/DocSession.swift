@@ -2,6 +2,7 @@ import Combine
 import CoreGraphics
 import Foundation
 import PDFKit
+import UniStore
 
 /// 高频状态专用（每个笔点 / 悬停点都写一次）：和 `@Published` 一样能 `$名字` 订阅，但**不发 `objectWillChange`**。
 ///

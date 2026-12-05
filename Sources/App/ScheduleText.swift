@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 日程的纯逻辑（`SCHEDULE-PLAN.md`）：日历日字符串、时间、月历格子、说明里的链接、随新对话带给 Agent 的那一行。
 /// 纯 Foundation（`spike/schedule-test.swift` 直接编它；MCP 在主线程外也调）。

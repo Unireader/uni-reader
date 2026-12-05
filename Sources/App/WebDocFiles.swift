@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 一份网页「按路径取文件」的那一层（`docs/WEB-DOC-PLAN.md §3`）：内嵌显示（`WebDocSchemeHandler`）与
 /// 本机浏览器服务（`WebDocLocalServer`）共用——同一个路径在两边回同样的东西（类型、Range、404）。

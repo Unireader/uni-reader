@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 服务器工作区里的文件：PDF（按内容哈希）、图片本体、备份（方案 `SERVER-MODE-PLAN.md §3.3 / §3.5`）。
 extension HostedWorkspace {

@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import UniStore
 
 /// 题目草稿纸（`EXERCISE-PLAN.md §29`，用户 2026-11-14 定）：**一道题一张草稿纸**，随时能写、交卷后也能接着写，只跟着这道题。
 ///

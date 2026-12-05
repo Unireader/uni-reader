@@ -1,4 +1,5 @@
 import Foundation
+import UniSync
 
 /// 开着服务器工作区时收到别的设备的改动（`SERVER-MODE-PLAN.md §6`，S4）——工作区这一层：让界面跟上已经写进库的行。
 extension WorkspaceManager {

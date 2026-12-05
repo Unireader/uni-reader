@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 extension Notification.Name {
     /// 某个工作区的 Agent 上下文变了（存 / 改 / 删；object = 那个工作区）。管理窗口据此重读。

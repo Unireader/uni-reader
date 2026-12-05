@@ -1,4 +1,5 @@
 import AppKit
+import UniStore
 
 /// 日程页右下：选中的那件事的详情，就地改、改了就存（`SCHEDULE-PLAN.md §4.3`）。
 ///

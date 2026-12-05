@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import UniStore
 
 /// 笔迹剪贴板：框选选中的**页内笔迹 + 文字注解** ⇄ 系统剪贴板。
 ///

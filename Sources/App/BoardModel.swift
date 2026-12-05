@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import UniStore
 
 /// 画板笔记（`BOARD-NOTE-PLAN.md`）：工作区里一篇独立的无限白板，与 PDF、Markdown 笔记平级。
 ///

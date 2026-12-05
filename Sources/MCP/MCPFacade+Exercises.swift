@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 习题（`EXERCISE-PLAN.md §3`）的 MCP 门面：导入 / 列出 / 改 / 删。
 ///

@@ -1,5 +1,6 @@
 import Foundation
 import PDFKit
+import UniStore
 
 /// 离主线程读 PDF（方案 §5.1 `MCPDocReader` / §5.3 第 1 条）：
 /// 🔴 `session.pdf` 只许主线程碰，所以这里**按路径另开一份 `PDFDocument`**，LRU 缓存 4 份，

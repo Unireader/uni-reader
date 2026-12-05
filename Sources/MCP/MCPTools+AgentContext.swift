@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 批 5：Agent 上下文（`ACP-AGENT-PLAN.md §12`）。工作区里存下的「一段 Agent 对话的交接摘要」，
 /// 任何 Agent（App 里的 Kimi / Claude Code / Qwen，或终端里的外部 Agent）都能列出来、读、存。

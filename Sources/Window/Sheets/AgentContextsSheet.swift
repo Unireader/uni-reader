@@ -1,4 +1,5 @@
 import AppKit
+import UniStore
 
 /// 「管理上下文」（`ACP-AGENT-PLAN.md §12`）：列出这个工作区存下的 Agent 上下文，看 / 改标题与摘要、删除（先进回收站）、
 /// 带到这段对话里。从 Agent 页标题行的「上下文」菜单打开。

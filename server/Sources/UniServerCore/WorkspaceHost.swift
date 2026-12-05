@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 服务器上全部工作区的入口：列表、按 id 打开、登记上传（方案 `SERVER-MODE-PLAN.md §3.1`）。
 ///

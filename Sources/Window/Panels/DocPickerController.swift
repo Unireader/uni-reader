@@ -1,4 +1,5 @@
 import AppKit
+import UniStore
 
 /// 选文档弹窗（AppKit 版，替代 SwiftUI `DocPickerView`）：现在只给参考窗选书用——新建标签（⌘N / ⌘T / 标签栏「+」）
 /// 2026-11-28 起改弹 ⌘P 快速打开（用户：「弹窗选择太少了…换成 cmd p 那个还可以模糊搜索」）。

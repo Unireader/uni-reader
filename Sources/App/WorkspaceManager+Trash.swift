@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import UniStore
 
 /// 回收站的**执行层**（方案 `BACKUP-PLAN.md §2`）。
 ///

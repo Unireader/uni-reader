@@ -1,5 +1,6 @@
 import Foundation
 import CoreGraphics
+import UniStore
 
 /// 一张**草稿纸**：盖在 PDF 之上的无限白板，不改 PDF 原文、也不属于任何一页。
 /// 挂逻辑文档（`scratch_pad` 表，schema v8），由 (页, 页内归一化点) 锚定「当初在哪儿建的」

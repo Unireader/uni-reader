@@ -1,4 +1,5 @@
 import AppKit
+import UniStore
 
 /// 问 AI 与框选截图（逻辑同 SwiftUI 版 `ReaderSurface+Snip` 与划字发送，逐条移植）：
 ///  · ⌥ 拖（或常驻截图工具）框一块 → 松手在指针处弹一个菜单：问 Agent / 问网页 AI / 复制图片 / 存为图片笔记

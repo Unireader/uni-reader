@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import UniStore
 
 /// 一本书的文件位置与内容指纹，第一次用时才查、查一次记住（同一份来源清单里指纹和读内容用的是同一个结果）。
 /// 在索引的线程上用；加锁是因为闭包标了 `@Sendable`，不保证只在一条线程上调。

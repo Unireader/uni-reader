@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import UniServerCore
+import UniStore
 
 /// 网页阅读器用的书目查询（`WEB-READER-PLAN.md §3`）。
 final class WebReaderTests: XCTestCase {

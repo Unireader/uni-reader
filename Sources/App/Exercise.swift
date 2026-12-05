@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 习题的纯逻辑（`EXERCISE-PLAN.md`）：payload 编解码、导入校验与规整、去重、判题、标签范围。
 /// **只依赖 Foundation**——`spike/exercise-test.swift` 把它和 `Sources/Store/*` 一起直接编。

@@ -243,6 +243,14 @@
 
 ## 2.2 包的位置与模块划分
 
+> **进度（2026-12-05）**：`Packages/UniReaderKit` 已建，`UniStore`（原 `Sources/Store` + `BackupRetention`）、`UniSync`（原 `Sources/Sync`）、
+> `UniSyncClient`（原 `Sources/ServerSync` 里不依赖界面的五个：`ServerClient` / `ServerSyncIO` / `ServerNoteSync` / `ServerVectorSync` / `ServerExport`，
+> 下表之外新增；库里的错误提示直接用 `NSLocalizedString`，不再依赖 App 的 `L()`）已挪入并加 `public`，App 与服务器都改为依赖它们，
+> 服务器的三个符号链接已删。两个联调主程序挪成包里的开发用工具 `Tools/ServerClientE2E`、`Tools/AndroidServerInterop`
+> （`spike/server-client-test.sh` / `android-server-e2e.sh` 用 `swift build --product` 编它们）。
+> 验证：模块测试、服务器 59 项、Linux 交叉编译、App 编译、端到端 151 项、自测 88 项全过。
+> 编译清单里还写着 `Sources/Store/` 等旧路径的约 50 个 spike 暂时跑不了，按 §2.4 迁进模块测试（基线见 P0-0）。
+
 位置：`Packages/UniReaderKit/`（`Package.swift`、`Sources/<模块>/`、`Tests/<模块>Tests/`），文件用 `git mv` 从 `Sources/` 挪过去（另一种做法见决策 3）。`swift-tools-version: 6.0`，`swiftLanguageModes: [.v5]`（T3 做完再考虑 v6），`platforms: [.macOS(.v14)]`（服务器的下限）。
 
 | 模块 | 内容（来自） | 依赖 | Linux |

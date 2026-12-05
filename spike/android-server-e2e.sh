@@ -3,7 +3,7 @@
 # 用法（仓库根目录，平板经 USB 接着、adb devices 里恰好一台）：bash spike/android-server-e2e.sh
 #
 # 1. 本机起一个临时服务器（127.0.0.1:18791，临时数据目录，跑完删）；
-# 2. Mac 造一个工作区传上去（spike/android-server-interop.swift seed）；
+# 2. Mac 造一个工作区传上去（`Packages/UniReaderKit/Tools/AndroidServerInterop` 的 seed）；
 # 3. `adb reverse` 让平板的 127.0.0.1:18791 通到本机，跑插桩测试 ServerSyncE2ETest（地址 / 配对码 / Mac 工作区经参数传）；
 # 4. Mac 拉下来核对安卓改的（verify）。
 set -euo pipefail
@@ -33,11 +33,12 @@ for _ in $(seq 1 40); do curl -s -o /dev/null "$URL/v1/info" && break; sleep 0.2
 CODE=$("$BIN" pairing-code --data "$TMP/data")
 
 echo "== Mac 造工作区传上去"
-cp spike/android-server-interop.swift "$TMP/main.swift"
-swiftc Sources/Store/*.swift Sources/Sync/*.swift \
-    Sources/ServerSync/ServerClient.swift Sources/ServerSync/ServerSyncIO.swift Sources/ServerSync/ServerNoteSync.swift \
-    "$TMP/main.swift" -o "$TMP/interop"
-MAC_WS=$(SERVER_URL="$URL" PAIRING_CODE="$CODE" WORK_DIR="$TMP" "$TMP/interop" seed | sed -n 's/^MAC_WORKSPACE=//p')
+# Mac 那一半是 `Packages/UniReaderKit` 的开发用工具 `AndroidServerInterop`（编的是真模块）
+KIT=Packages/UniReaderKit
+swift build --package-path "$KIT" --disable-automatic-resolution --product AndroidServerInterop > "$TMP/interop-build.log" 2>&1 || {
+    echo "Mac 侧编译失败："; grep -E "error:" "$TMP/interop-build.log" | head -20; exit 1; }
+INTEROP="$(swift build --package-path "$KIT" --disable-automatic-resolution --show-bin-path)/AndroidServerInterop"
+MAC_WS=$(SERVER_URL="$URL" PAIRING_CODE="$CODE" WORK_DIR="$TMP" "$INTEROP" seed | sed -n 's/^MAC_WORKSPACE=//p')
 [ -n "$MAC_WS" ] || { echo "Mac 没传上去"; exit 1; }
 
 echo "== 安卓插桩测试"
@@ -57,4 +58,4 @@ grep -o 'tests="[0-9]*" failures="[0-9]*" errors="[0-9]*" skipped="[0-9]*"' "$XM
 grep -q 'skipped="0"' "$XML" || { echo "有用例被跳过（参数没传进去？）"; exit 1; }
 
 echo "== Mac 拉下来核对"
-SERVER_URL="$URL" PAIRING_CODE="$CODE" WORK_DIR="$TMP" "$TMP/interop" verify "$MAC_WS"
+SERVER_URL="$URL" PAIRING_CODE="$CODE" WORK_DIR="$TMP" "$INTEROP" verify "$MAC_WS"

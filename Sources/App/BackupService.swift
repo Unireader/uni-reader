@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import UniStore
 
 /// 工作区资料库的定时备份（方案 `BACKUP-PLAN.md §3`）。
 ///

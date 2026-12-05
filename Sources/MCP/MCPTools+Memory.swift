@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 批 7（2026-11-13）：Agent 记忆与对话记录（`ACP-AGENT-PLAN.md §21–22`）。
 /// 记忆：Agent 自己记下的长期备忘，App 里每段新对话的第一句话自动带上；这里能列、存、改、删（删先进回收站）。

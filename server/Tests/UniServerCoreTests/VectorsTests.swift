@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import UniServerCore
+import UniSync
 
 /// 块向量库（`WorkspaceVectors`，`SEMANTIC-SYNC-PLAN.md §2`）：上传去重、增量拉、分页、维数校验、清理换 epoch、随工作区删除。
 final class VectorsTests: XCTestCase {

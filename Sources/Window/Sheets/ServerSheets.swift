@@ -1,4 +1,5 @@
 import AppKit
+import UniSyncClient
 
 // 连接服务器的两张面板（方案 `SERVER-MODE-PLAN.md §2`）：**从服务器打开** 与 **上传到服务器**。
 // 都是系统标准控件；文字一律显式 `labelColor`（红线④）。

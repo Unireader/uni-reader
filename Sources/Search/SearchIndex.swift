@@ -1,5 +1,7 @@
 import Foundation
 import CryptoKit
+import UniStore
+import UniSync
 
 /// 全工作区搜索的索引（`SEARCH-PLAN.md`，用户 2026-11-12「把搜索这块整体都强化下」）。
 ///

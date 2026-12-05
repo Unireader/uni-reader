@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 服务器自己的库 `server.sqlite`：配对码与设备令牌（方案 `SERVER-MODE-PLAN.md §3.4`）。
 ///

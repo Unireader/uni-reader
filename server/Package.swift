@@ -3,11 +3,9 @@ import PackageDescription
 
 // UniReader 服务器（`../docs/SERVER-MODE-PLAN.md`，规则见 `AGENTS.md`）。
 //
-// `UniServerCore` 里有三个**符号链接**，指回 App 的源文件，与服务器自己的代码编成同一个模块：
-//   Store                 -> ../../../Sources/Store                （工作区库：建表 / 迁移 / 指纹 / 三方判定 / 行写入）
-//   Sync                  -> ../../../Sources/Sync                 （同步线格式 / 行工具 / 客户端算法）
-//   BackupRetention.swift -> ../../../Sources/App/BackupRetention.swift（备份保留策略，纯函数）
-// 不挪文件、不给 App 代码加 `public`：同一个模块里 internal 就够用（方案 §9）。
+// 工作区库（建表 / 迁移 / 指纹 / 三方判定 / 行写入）与同步（线格式 / 行工具 / 客户端算法）在 App 与服务器共用的
+// 本地包 `../Packages/UniReaderKit`（模块 `UniStore` / `UniSync`，2026-12-05 起；原来用符号链接把 App 的源文件
+// 编进 `UniServerCore`，见 `../docs/CLEANUP-PLAN.md` 第 1 阶段）。
 //
 // 网页阅读器（`web/`，方案 `../docs/WEB-READER-PLAN.md`）：构建插件 `EmbedWebAssets` 把 `web/dist` 编进 `UniServerHTTP`，
 // 生成器是 `web-embed`。没有 `web/dist` 也能编（程序里不带网页）。
@@ -22,15 +20,15 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.0.0"),
         .package(url: "https://github.com/apple/swift-http-types.git", from: "1.0.0"),
-        // 下面两个只在 Linux 上接到目标：macOS 用系统的 CryptoKit 与 libsqlite3（App 也是这样）。
-        // Linux 静态编译（`scripts/build-linux.sh`）没有系统 SQLite 可链，SQLite 源码随包编进去。
+        // 只在 Linux 上接到目标（`ServerBasics` 的 SHA-256）：macOS 用系统的 CryptoKit。
         .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
-        .package(url: "https://github.com/swiftlang/swift-toolchain-sqlite.git", from: "1.0.0"),
+        .package(path: "../Packages/UniReaderKit"),
     ],
     targets: [
         .target(name: "UniServerCore", dependencies: [
+            .product(name: "UniStore", package: "UniReaderKit"),
+            .product(name: "UniSync", package: "UniReaderKit"),
             .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
-            .product(name: "SwiftToolchainCSQLite", package: "swift-toolchain-sqlite", condition: .when(platforms: [.linux])),
         ], path: "Sources/UniServerCore"),
         .target(name: "UniServerHTTP", dependencies: [
             "UniServerCore",
@@ -44,9 +42,15 @@ let package = Package(
             "UniServerCore", "UniServerHTTP",
             .product(name: "Hummingbird", package: "hummingbird"),
         ], path: "Sources/unireader-server"),
-        .testTarget(name: "UniServerCoreTests", dependencies: ["UniServerCore"], path: "Tests/UniServerCoreTests"),
+        .testTarget(name: "UniServerCoreTests", dependencies: [
+            "UniServerCore",
+            .product(name: "UniStore", package: "UniReaderKit"),
+            .product(name: "UniSync", package: "UniReaderKit"),
+        ], path: "Tests/UniServerCoreTests"),
         .testTarget(name: "UniServerHTTPTests", dependencies: [
             "UniServerCore", "UniServerHTTP",
+            .product(name: "UniStore", package: "UniReaderKit"),
+            .product(name: "UniSync", package: "UniReaderKit"),
             .product(name: "HummingbirdTesting", package: "hummingbird"),
             .product(name: "HTTPTypes", package: "swift-http-types"),
         ], path: "Tests/UniServerHTTPTests"),

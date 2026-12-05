@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 网页里 `unireader.query(name, args)` 的查询部分（`docs/WEB-DOC-PLAN.md §5.1`）：**只读**，查工作区里的习题库与做题状态。
 /// 走 `webKV` 的 `query` 操作（`key` = 查询名，`value` = 参数 JSON），三条传输（内嵌 / 本机浏览器 / 安卓）都不用改。

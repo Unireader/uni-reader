@@ -1,4 +1,5 @@
 import AppKit
+import UniStore
 
 /// 画板出图（MCP `render_board`，`BOARD-NOTE-PLAN.md §10`，用户 2026-11-12：Agent 看不到画板上手写的东西）。
 ///

@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 画板笔记的执行层（`BOARD-NOTE-PLAN.md §3`）：`board_note` / `board_item` 两张表的读写 + 侧栏列表。
 /// 运行时的增量对账在 `DocTabModel+Board`，这里只做「一行一行地存 / 删」。

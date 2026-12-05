@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniStore
 
 /// 一条**书签**（规格见 `REQUIREMENTS.md §1.9`）：挂在「某页某处」的、带名字的定位记录，
 /// 只用来「回到这里」。它不是笔记——没有正文、不铺色、不参与框选/图层/擦除，也不改 PDF 原文。

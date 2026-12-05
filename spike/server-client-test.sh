@@ -1,5 +1,5 @@
 #!/bin/bash
-# App 侧服务器客户端的端到端测试（spike/server-client-test.swift）：起一个临时服务器 → 编译并运行 spike → 关掉、清理。
+# App 侧服务器客户端的端到端测试（客户端：`Packages/UniReaderKit/Tools/ServerClientE2E`）：起一个临时服务器 → 编译并运行客户端 → 关掉、清理。
 # 用法：bash spike/server-client-test.sh
 # 端口 18790（App 占 8770~8773，服务器默认 8790），数据目录是临时的，不碰任何现有数据。
 #
@@ -66,8 +66,9 @@ else
     CODE=$("$BIN" pairing-code --data "$TMP/data")
 fi
 
-cp spike/server-client-test.swift "$TMP/main.swift"
-swiftc Sources/Store/*.swift Sources/Sync/*.swift \
-    Sources/ServerSync/ServerClient.swift Sources/ServerSync/ServerSyncIO.swift Sources/ServerSync/ServerNoteSync.swift Sources/ServerSync/ServerVectorSync.swift Sources/ServerSync/ServerExport.swift \
-    "$TMP/main.swift" -o "$TMP/sct"
-SERVER_URL="$URL" PAIRING_CODE="$CODE" WORK_DIR="$TMP" "$TMP/sct"
+# 客户端那一半是 `Packages/UniReaderKit` 的开发用工具 `ServerClientE2E`（编的是真模块 UniStore / UniSync / UniSyncClient）
+KIT=Packages/UniReaderKit
+swift build --package-path "$KIT" --disable-automatic-resolution --product ServerClientE2E > "$TMP/client-build.log" 2>&1 || {
+    echo "客户端编译失败："; grep -E "error:" "$TMP/client-build.log" | head -20; exit 1; }
+SCT="$(swift build --package-path "$KIT" --disable-automatic-resolution --show-bin-path)/ServerClientE2E"
+SERVER_URL="$URL" PAIRING_CODE="$CODE" WORK_DIR="$TMP" "$SCT"

@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 离线镜像在**窗口层**的入口（方案 `OFFLINE-MIRROR-PLAN.md`）。
 ///

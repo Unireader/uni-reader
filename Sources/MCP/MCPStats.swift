@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// MCP `workspace_stats` 的纯函数部分（`MCP-PLAN.md §38`）：入参校验、出参 schema、把 `StatsStore.Report` 拼成
 /// 结构化结果和给人看的摘要。工具本身与主线程那段在 `MCPTools+Stats.swift`。

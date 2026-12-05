@@ -1,4 +1,5 @@
 import AppKit
+import UniStore
 
 /// 阅读区里的「动作」：批注 / 高亮 / 图片笔记 / 书签 / 草稿纸 / 复制链接 / 卡片与图钉提交 / 问 AI（逻辑同 SwiftUI 版
 /// `ReaderSurface+Selection` / `+ImageNote` 各处，逐条移植）。

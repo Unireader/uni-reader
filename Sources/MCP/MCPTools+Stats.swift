@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 统计（2026-11-13，`MCP-PLAN.md §38`）：`workspace_stats` 一次给出工作区里各种数量——书库与阅读进度、批注按种类、
 /// Markdown 笔记、画板、习题（按题型 / 文档 / 章节 / 标签、错题本、收藏、做没做过、最近一次对错、待判）、

@@ -1,4 +1,5 @@
 import AppKit
+import UniStore
 
 /// 「管理记忆」（`ACP-AGENT-PLAN.md §21`）：列出这个工作区的 Agent 记忆，看 / 改正文、自己加一条、删除（先进回收站）。
 /// 从 Agent 页标题行的「上下文」菜单打开。记忆随每段新对话的第一句话自动带给 Agent。

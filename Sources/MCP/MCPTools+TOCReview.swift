@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 自建目录（`set_toc`）与回顾点（`list_reviews` / `add_reviews` / `update_reviews` / `delete_reviews`）。
 /// 方案 `TOC-REVIEW-PLAN.md §4`。读目录仍走 `get_document`（有自建目录时默认返回它，`toc_source` 说明是哪份）。

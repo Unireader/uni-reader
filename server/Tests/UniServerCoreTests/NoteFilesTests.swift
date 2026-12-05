@@ -1,5 +1,7 @@
 import XCTest
 @testable import UniServerCore
+import UniStore
+import UniSync
 
 /// 笔记文件同步（`Notes/` 与 `NotesMirror/`，方案 SERVER-MODE-PLAN §4.4 / §13.12）的服务器一侧。
 final class NoteFilesTests: XCTestCase {

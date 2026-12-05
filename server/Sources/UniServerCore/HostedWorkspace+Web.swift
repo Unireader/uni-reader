@@ -1,4 +1,6 @@
 import Foundation
+import UniStore
+import UniSync
 
 /// 网页阅读器用的只读查询（方案 `WEB-READER-PLAN.md §3`）。
 extension HostedWorkspace {

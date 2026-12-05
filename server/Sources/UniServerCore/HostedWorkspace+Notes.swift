@@ -1,4 +1,6 @@
 import Foundation
+import UniStore
+import UniSync
 
 /// 服务器工作区里的笔记文件：`Notes/` 下的 Markdown 正文与附件，按文件整份同步（方案 `SERVER-MODE-PLAN.md §4.4 / §13.12`）。
 ///

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniStore
 
 /// 往一次 AI 对话里发过的一样东西（截图区域 / 整页 / 引文）。按发送时间顺序记在 `AIThread.contexts`。
 /// **第一条决定这次绑定钉在哪一页哪一处**（用户定的规则：多张图用第一张）。

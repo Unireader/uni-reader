@@ -1,5 +1,8 @@
 import Foundation
 import AppKit
+import UniStore
+import UniSync
+import UniSyncClient
 
 /// 服务器工作区的同步调度（方案 `SERVER-MODE-PLAN.md §4.3` 的 S2 档）。IO 在 `ServerSyncIO`，这里管时机、状态与界面要的数据。
 ///

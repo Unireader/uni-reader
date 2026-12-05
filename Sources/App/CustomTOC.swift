@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniStore
 
 /// **自建目录**的一项（`TOC-REVIEW-PLAN.md §2`）：不改 PDF，目录存在工作区库里。
 /// PDF 没有目录（扫描书最常见）时用户手动加，或让 Agent 读页面后经 MCP `set_toc` 整份写入。

@@ -1,6 +1,8 @@
 import Foundation
 import PDFKit
 import AppKit
+import UniStore
+import UniSyncClient
 
 /// **一个实例 = 一个工作区**，持有它的 `LibraryStore`（跨平台 SQLite 单库）。
 /// 工作区 = 一个可移动的 `.unrd` 包（UTI 声明见 `Sources/Info.plist`）；配置与笔记都存包内 `UniReader/library.sqlite`。

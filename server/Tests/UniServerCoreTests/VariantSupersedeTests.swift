@@ -1,5 +1,6 @@
 import XCTest
 @testable import UniServerCore
+import UniStore
 
 /// PDF 被原地改了内容（如加目录）、在 Mac 上「关联为新版本」之后：旧版本那一行要删掉，删除经服务器带给别的设备，
 /// 网页阅读器与别的设备于是拿新文件（2026-11-02 用户报「加了目录没上传 / 没更新」）。

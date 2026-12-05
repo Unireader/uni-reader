@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 笔迹**按页窗口装载 + 淘汰**的纯函数（`INK-PAGING-PLAN.md §4`；`spike/ink-window-test.swift` 覆盖）。
 ///

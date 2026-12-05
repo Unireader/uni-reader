@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 笔记的**来源**与**目录树**（`MARKDOWN-NOTES-PLAN.md §8`，2026-09-20 第三批）。
 ///

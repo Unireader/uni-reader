@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniStore
 
 /// 图片笔记的缩略图缓存（气泡 / Inspector / 编辑器共用）：按「文件路径 + 像素档」缓存解码好的 `CGImage`，
 /// 解码在后台队列做，解好了 bump `version`，**只有正在显示那张图的叶子视图**订阅它——

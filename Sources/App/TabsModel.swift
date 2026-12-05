@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import UniStore
 
 /// **一扇阅读窗口里的那个标签**，以及打开 / 持久化 / 返回历史这些标签一级的规矩。
 ///

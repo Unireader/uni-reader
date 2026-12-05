@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 变更通知（长轮询，方案 `SERVER-MODE-PLAN.md §4.3` S4）：设备开着工作区时挂一个 `GET wait`，
 /// 工作区里有任何改动（别的设备推送、网页写入、笔记文件、改名）服务器立刻回答，设备据此马上去拉。

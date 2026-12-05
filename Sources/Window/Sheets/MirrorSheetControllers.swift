@@ -1,4 +1,5 @@
 import AppKit
+import UniStore
 
 // 离线镜像的两张面板（AppKit 版，替代 SwiftUI `MirrorSheets`；方案 `OFFLINE-MIRROR-PLAN.md` §8）：
 // **建镜像** 与 **同步预览**。都是系统标准控件，没有自绘的仿系统样式。

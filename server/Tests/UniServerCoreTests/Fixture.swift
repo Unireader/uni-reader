@@ -1,5 +1,7 @@
 import Foundation
 @testable import UniServerCore
+import UniStore
+import UniSync
 
 /// 测试用的临时环境：一个服务器数据目录 + 若干「设备」（各自一个本地工作区 / 缓存）。
 final class Fixture {

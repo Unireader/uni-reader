@@ -1,4 +1,6 @@
 import SwiftUI
+import UniStore
+import UniSyncClient
 
 /// 设置 ›「服务器」：连过的服务器、连接新服务器、自动下载的 PDF 大小上限（方案 `SERVER-MODE-PLAN.md §2`）。
 ///

@@ -3,6 +3,7 @@ import Combine
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import UniStore
 
 /// 发给 Agent 的「用户此刻在看什么」。每次发消息时现取（不缓存），变了才随消息带上。
 struct AgentReaderContext: Equatable {

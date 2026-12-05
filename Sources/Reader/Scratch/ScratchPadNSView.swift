@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import PDFKit
+import UniStore
 
 /// 草稿纸覆盖层（AppKit 版，替代 SwiftUI `ScratchPadOverlay`）：盖在阅读区之上的一张**无限白纸**。
 ///

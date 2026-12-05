@@ -5,6 +5,8 @@ import HummingbirdTesting
 import XCTest
 @testable import UniServerCore
 @testable import UniServerHTTP
+import UniStore
+import UniSync
 
 /// HTTP 层：在进程里直接调路由（`.router`，不开端口）。
 final class HTTPTests: XCTestCase {

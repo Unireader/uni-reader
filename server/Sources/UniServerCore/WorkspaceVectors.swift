@@ -1,4 +1,6 @@
 import Foundation
+import UniStore
+import UniSync
 
 /// 一个服务器工作区的块向量（方案 `SEMANTIC-SYNC-PLAN.md §2`，线格式 `PROTOCOL.md §9.7`）。
 ///
