@@ -20,7 +20,7 @@
 
 **定时备份**
 - 只备份 `library.sqlite`（`checkpointTruncate` + `VACUUM INTO`），放 `<工作区>/UniReader/Backups/library-<时间>.sqlite`，先写临时名再 `rename`（§3.1）。
-- 代码：`Sources/App/BackupService.swift`（定时器、节流 30 分钟、还原）、`Sources/App/BackupRetention.swift`（保留策略纯函数 + 文件命名，最近 5 份 + 7 个自然日 + 4 个 ISO 周，约 16 份封顶）、`Sources/Window/Sheets/BackupsSheet.swift`（「文件 › 工作区备份…」）；测试 `spike/backup-retention-test.swift`（§3.3、§4）。
+- 代码：`Sources/App/BackupService.swift`（定时器、节流 30 分钟、还原）、`Packages/UniReaderKit/Sources/UniStore/BackupRetention.swift`（保留策略纯函数 + 文件命名，最近 5 份 + 7 个自然日 + 4 个 ISO 周，约 16 份封顶）、`Sources/Window/Sheets/BackupsSheet.swift`（「文件 › 工作区备份…」）；测试 `BackupRetentionTests`（模块测试，§3.3、§4）。
 - 触发：打开工作区后延迟几秒、每 N 小时（默认 6，可选 1 / 6 / 12 / 24，键 `backupIntervalHours`）、退出前、手动「立即备份」；开关键 `backupEnabled`（默认开）（§3.2）。
 - 还原：先把当前库另存 `…-before-restore.sqlite`（不参与稀释），关连接、替换、**退出 App**，重开工作区（§3.4）。
 
@@ -217,7 +217,7 @@ App 不会擅自删——图片的 30 天清理只清「没有任何笔记引用
 约 16 份封顶
 ```
 
-纯函数 `BackupRetention.plan(stamps:now:)` → `(keep, drop)`，离屏可测（`spike/backup-retention-test.swift`）。
+纯函数 `BackupRetention.plan(stamps:now:)` → `(keep, drop)`，离屏可测（`BackupRetentionTests`；「7 个自然日」按日历往回数，夏令时那周不多不少，2026-12-05 清理方案 P0-22）。
 **只按规则删**：规则之外的文件（用户自己放进去的、命名对不上的）一律不碰。
 
 ### 3.4 还原
@@ -255,7 +255,7 @@ App 不会擅自删——图片的 30 天清理只清「没有任何笔记引用
 | `Sources/Window/Sheets/TrashSheet.swift` | 回收站面板 |
 | `Sources/Window/Sheets/BackupsSheet.swift` | 备份面板 |
 | `spike/trash-test.swift` | 归档 → 删除 → 恢复的库回环（含「PDF 重新导入过」那条分支），62 项 |
-| `spike/backup-retention-test.swift` | 保留策略 + 文件命名，39 项 |
+| `BackupRetentionTests`（模块测试） | 保留策略 + 文件命名；夏令时开始 / 结束那周的「每天一份」 |
 
 改动：`LibraryStore`（加窄入口）、`WorkspaceManager`（`delete` 改走回收站、`purgeImages` 让路、
 `open` 末尾清理 + 触发备份）、`SidebarViewController`（删除确认框）、`LayerManagerNSView`（归档后再删）、

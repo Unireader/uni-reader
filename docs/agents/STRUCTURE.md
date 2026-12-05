@@ -10,7 +10,7 @@
   （纯函数：保留策略 + 文件命名）+ `App/BackupService.swift`（调度与还原）+ `Window/Sheets/{TrashSheet,BackupsSheet}.swift`。
   🔴 **归档 → 删除，顺序不许反**（先删再存 = 中途失败就没了）；🔴 图片本体的 30 天清理要**跳过回收站还引用着的**
   （`WorkspaceManager.purgeImages` 读 `trashHeldImages`），否则保留期 90 天 / 永不时图片先一步被清、恢复只剩空框。
-  测试 `spike/trash-test.swift`（62 项）、`spike/backup-retention-test.swift`（39 项）
+  测试 `spike/trash-test.swift`（62 项）、`BackupRetentionTests`（`Packages/UniReaderKit` 模块测试）
 - `Sources/Server/` — LAN WS 服务、二维码配对、UDP RT 上行（`UDPTransport` + 纯逻辑 `UDPReorder`，契约 `PROTOCOL.md §6`）；
   `NetInfo`/`NetWatch` = 本机全部 IPv4 + 网络变化自动重扫（平板二维码与 MCP 的地址 / `Origin` 放行表共用，`MCP-PLAN.md §23`）
 - `Sources/Sync/` + `Sources/ServerSync/` — 连接服务器（`SERVER-MODE-PLAN.md`，服务器在 `server/`）。`Sources/Sync/`（线格式 `SyncWire` /

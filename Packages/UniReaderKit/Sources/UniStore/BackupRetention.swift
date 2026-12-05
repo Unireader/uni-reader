@@ -3,7 +3,7 @@ import Foundation
 /// 备份文件的命名（方案 `BACKUP-PLAN.md §3.1`）。
 ///
 /// 和保留策略放在同一个**纯 Foundation** 文件里，为的是能离屏测
-/// （`spike/backup-retention-test.swift`）：命名与解析对不上是典型的**静默失效**
+/// （`BackupRetentionTests`）：命名与解析对不上是典型的**静默失效**
 /// ——备份照写，列表却永远是空的，而「空的」看起来和「还没备份过」一模一样。
 public enum BackupFile {
     public static let dirName = "Backups"
@@ -44,7 +44,7 @@ public enum BackupFile {
 }
 
 /// 备份的保留策略（方案 `BACKUP-PLAN.md §3.3`）：**纯函数，不碰文件系统**，
-/// 离屏可测（`spike/backup-retention-test.swift`）。
+/// 离屏可测（`BackupRetentionTests`）。
 ///
 /// 分级稀释而不是「只留最近 N 份」：连着折腾一下午就会把一周前的状态冲掉，
 /// 而「一周前那份」恰恰是发现问题时最想要的。
@@ -85,7 +85,9 @@ public enum BackupRetention {
 
         // ② 每天一份（该日最新的那份；`ordered` 是降序，所以每个桶第一次遇到的就是最新的）
         var takenDays = Set<Date>()
-        let dayFloor = calendar.startOfDay(for: now).addingTimeInterval(-Double(max(0, policy.dailyDays) - 1) * 86_400)
+        // 按日历往回数（清理方案 P0-22）：减秒数的话，夏令时结束那周有一天 25 小时，下界落在最早那天的凌晨 1 点、那天整个不算
+        let today = calendar.startOfDay(for: now)
+        let dayFloor = calendar.date(byAdding: .day, value: -(max(0, policy.dailyDays) - 1), to: today) ?? today
         for i in ordered {
             let day = calendar.startOfDay(for: dates[i])
             guard day >= dayFloor || dates[i] > now else { continue }
