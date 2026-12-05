@@ -94,6 +94,7 @@ final class SelfTest {
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
             // 会新开一个画板标签，放最后（别的用例都在 PDF 那个标签上做）
             Case(key: "boardBatch", title: "画板一次改一大批笔迹（一次对账一个事务）", body: caseBoardBatch),
+            Case(key: "mdEmbed", title: "Markdown 自动保存（只有嵌了存的那篇的笔记才重画嵌入）", body: caseMarkdownEmbed),
         ]
     }
 
@@ -892,6 +893,28 @@ final class SelfTest {
                                               points: [InkPoint(0, 0, 0.5), InkPoint(30, 30, 0.5)], padId: b.id))
         }
         await measure("全部删掉", expectRows: n + 1, inDB: 0) { s.scratchStrokes.removeAll() }
+    }
+
+    private func caseMarkdownEmbed(_ x: Ctx) async throws {
+        guard let delegate = AppDelegate.shared else { throw Failure("App 没就绪") }
+        let src = NoteRoot.workspaceID
+        let a = try x.ws.createNote(named: "自测甲", text: "甲的正文\n", in: src, folder: "")
+        let b = try x.ws.createNote(named: "自测乙", text: "乙嵌了甲：\n\n![[自测甲]]\n", in: src, folder: "")
+        let c = try x.ws.createNote(named: "自测丙", text: "丙的正文\n", in: src, folder: "")
+        let (bc, _) = try delegate.showMarkdown(b, in: x.ws, activate: false)
+        defer { if bc !== x.c { bc.window?.close() } }
+        await sleep(1.0)   // 等笔记标签装好（编辑器订阅存盘通知）
+        _ = Probe.take()
+        for k in 1...5 {   // 在丙里「打字」：自动保存 5 次
+            x.ws.saveNoteBody(c, text: "丙的正文 \(k)\n")
+            await sleep(0.1)
+        }
+        var n = Probe.take()["md.reloadEmbeds"] ?? 0
+        check(n == 0, "开着嵌了「甲」的乙，丙存了 5 次：乙重画嵌入 \(n) 次（应为 0）")
+        x.ws.saveNoteBody(a, text: "甲的正文（改过）\n")
+        await sleep(0.3)
+        n = Probe.take()["md.reloadEmbeds"] ?? 0
+        check(n == 1, "甲存了 1 次：乙重画嵌入 \(n) 次（应为 1）")
     }
 
     private func caseSmoke(_ x: Ctx) async throws {

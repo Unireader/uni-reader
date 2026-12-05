@@ -172,7 +172,7 @@ final class MarkdownDocView: NSView {
                 let paths = note.userInfo?["paths"] as? Set<String> ?? []
                 MainActor.assumeIsolated {
                     self?.reloadFromDisk(ifAmong: paths)
-                    self?.reloadEmbedsIfAny()   // 嵌进来的那篇被外部编辑器改了
+                    self?.reloadEmbeds(ifEmbedding: nil)   // 嵌进来的那篇可能被外部编辑器改了
                 }
             })
         // 同一篇在别处（另一个标签 / 笔记小窗 / MCP）存了 → 跟着换成那一版。
@@ -183,7 +183,7 @@ final class MarkdownDocView: NSView {
                       let text = note.userInfo?["text"] as? String else { return }
                 MainActor.assumeIsolated {
                     self?.applySavedElsewhere(key: key, text: text)
-                    if key != self?.ref.key { self?.reloadEmbedsIfAny() }   // 嵌进来的那篇在别处存了
+                    if key != self?.ref.key { self?.reloadEmbeds(ifEmbedding: key) }   // 嵌进来的那篇在别处存了
                 }
             })
     }
@@ -249,7 +249,7 @@ final class MarkdownDocView: NSView {
             forName: .workspaceWikiIndexChanged, object: workspace.wiki, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.editor.reloadWiki()
-                    self?.reloadEmbedsIfAny()   // 嵌进来的笔记新建 / 改名 / 删了
+                    self?.reloadEmbeds(ifEmbedding: nil)   // 嵌进来的笔记新建 / 改名 / 删了
                 }
             })
     }
@@ -423,19 +423,30 @@ final class MarkdownDocView: NSView {
         return workspace.noteBody(r)
     }
 
-    /// 别的笔记变了：这篇里有单独一行的 `![[笔记]]` 才让引擎重问一遍（自动保存每 0.8 秒发一次，没嵌入笔记的不必每次都重画；
-    /// `![[图.png]]` 这类附件不算——同引擎的规矩：名字没有扩展名或以 .md 结尾才展开）。
-    private func reloadEmbedsIfAny() {
-        guard box.text.contains("![[") else { return }
-        let hasNoteEmbed = box.text.split(separator: "\n").contains { line in
+    /// 这篇里单独一行嵌进来的笔记名（`![[名字]]` / `![[名字#标题|别名]]` 取「名字」）。`![[图.png]]` 这类附件不算——
+    /// 同引擎的规矩：名字没有扩展名或以 .md 结尾才展开。
+    private func embeddedNoteNames() -> [String] {
+        guard box.text.contains("![[") else { return [] }
+        return box.text.split(separator: "\n").compactMap { line in
             let t = line.trimmingCharacters(in: .whitespaces)
-            guard t.hasPrefix("![["), t.hasSuffix("]]"), t.count > 5 else { return false }
+            guard t.hasPrefix("![["), t.hasSuffix("]]"), t.count > 5 else { return nil }
             let inner = t.dropFirst(3).dropLast(2)
             let name = String(inner.split(separator: "|").first?.split(separator: "#").first ?? "")
             let ext = (name as NSString).pathExtension.lowercased()
-            return ext.isEmpty || ext == "md"
+            return ext.isEmpty || ext == "md" ? name : nil
         }
-        if hasNoteEmbed { editor.reloadEmbeds() }
+    }
+
+    /// 嵌进来的笔记可能变了 → 让引擎重问一遍嵌入。`changed` = 存了的那一篇的 key；nil = 说不准是哪篇
+    /// （外部编辑器改了文件、笔记增删改名），这篇嵌了笔记就重问。
+    /// 给了 `changed` 时只在这篇真嵌了它才重问（2026-12-05 起）：自动保存每 0.8 秒发一次，原来别的笔记只要嵌了**任何**
+    /// 一篇笔记，就跟着把全部嵌入重画一遍。名字按 `[[…]]` 的规矩解析（同 `embeddedMarkdown`）。
+    private func reloadEmbeds(ifEmbedding changed: String?) {
+        let names = embeddedNoteNames()
+        guard !names.isEmpty else { return }
+        if let changed, !names.contains(where: { workspace.wiki.note(for: $0)?.key == changed }) { return }
+        Probe.hit("md.reloadEmbeds")   // 让引擎重问一遍嵌入（重画嵌进来的笔记）
+        editor.reloadEmbeds()
     }
 
     /// 一张粘贴 / 拖进来的图 → 存进附件目录，返回要插入的 `![[文件名]]`；存不进去 = nil（不插入）。
