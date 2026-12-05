@@ -52,6 +52,7 @@ let package = Package(
         .target(name: "UniTestSupport", path: "Tests/UniTestSupport"),
         .testTarget(name: "UniStoreTests", dependencies: ["UniStore", "UniTestSupport"]),
         .testTarget(name: "UniSyncTests", dependencies: ["UniSync", "UniStore", "UniTestSupport"]),
+        .testTarget(name: "UniSyncClientTests", dependencies: ["UniSyncClient", "UniSync", "UniStore"]),
         .testTarget(name: "UniCoreTests", dependencies: ["UniCore"]),
     ],
     swiftLanguageModes: [.v5]

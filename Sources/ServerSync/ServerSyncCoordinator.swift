@@ -979,8 +979,7 @@ final class ServerSyncCoordinator: ObservableObject {
         }
         let store = try LibraryStore(workspaceFolder: folder)
         defer { store.close() }
-        try store.withMirrorDB { try SyncClient.detach($0) }
-        try? FileManager.default.removeItem(at: ServerNoteSync.baseFile(folder))     // 笔记文件的基线（`note-sync.json`）
+        try store.withMirrorDB { try ServerSyncIO.detach($0, folder: folder) }
         return .detached(folder)
     }
 
@@ -1059,8 +1058,7 @@ final class ServerSyncCoordinator: ObservableObject {
             running.task.cancel()
             await running.task.value
         }
-        try store.withMirrorDB { try SyncClient.detach($0) }
-        try? FileManager.default.removeItem(at: ServerNoteSync.baseFile(folder))     // 笔记文件的基线（`note-sync.json`）
+        try store.withMirrorDB { try ServerSyncIO.detach($0, folder: folder) }
         status[k] = nil
         m.objectWillChange.send()
     }

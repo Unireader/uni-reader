@@ -219,14 +219,13 @@ public enum ServerExport {
         }
     }
 
-    /// 快照库 → 独立的本地工作区：去掉服务器 meta 与基线表（`SyncClient.detach` + 其余 `srv_*`，如补拉记号 `srv_catchup`），
+    /// 快照库 → 独立的本地工作区：去掉服务器 meta 与基线表（`SyncClient.detach`），
     /// 换新的 `workspace_id`，名字 = 用户起的名字；借出记录（离线副本的血缘信息）不带。返回新 id。
     @discardableResult
     public static func makeStandalone(_ db: SQLiteDB, name: String) throws -> String {
         try SyncClient.detach(db)
         let id = UUID().uuidString
         try db.transaction {
-            try db.run("DELETE FROM meta WHERE key LIKE 'srv\\_%' ESCAPE '\\'")
             try db.run("DELETE FROM meta WHERE key=?", [.text(MirrorStore.metaCheckouts)])
             for (k, v) in [("workspace_id", id), ("workspace_name", name)] {
                 try db.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",

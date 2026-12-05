@@ -77,7 +77,7 @@ final class SyncTests: XCTestCase {
         let before = try a.specState()
 
         try a.db { try SyncClient.detach($0) }
-        for k in [SyncClient.metaServerURL, SyncClient.metaServerID, SyncClient.metaPulledRev] {
+        for k in SyncClient.clientPrivateMetaKeys {
             XCTAssertNil(a.store.meta(k), "\(k) 应该去掉")
         }
         try a.db { db in

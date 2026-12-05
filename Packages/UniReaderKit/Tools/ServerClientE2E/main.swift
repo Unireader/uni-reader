@@ -304,7 +304,7 @@ print("⑥ 变回本地工作区（A 是就地变成缓存的原件）")
 let rowsBefore = try specState(a)
 do {
     let s = try LibraryStore(workspaceFolder: a); defer { s.close() }
-    try s.withMirrorDB { try SyncClient.detach($0) }
+    try s.withMirrorDB { try ServerSyncIO.detach($0, folder: a) }
 }
 check(ServerSyncIO.serverLink(of: a) == nil, "库里不再记服务器（App 当它是本地工作区）")
 check(ServerSyncIO.findCache(workspaceId: wid, root: root)?.resolvingSymlinksInPath().path == b.resolvingSymlinksInPath().path,

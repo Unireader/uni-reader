@@ -460,8 +460,8 @@ push / pull 的行数据用二进制：列编码沿用指纹那套（镜像 §3.
 
 - 先弹保存面板选位置（默认名「<名字>（本地）」），再出一张面板显示进度（`DownloadAsLocalController`，`Sources/Window/Sheets/ServerSheets.swift`），
   活在 `Sources/ServerSync/ServerExport.swift`（纯 IO，spike 直接编）：
-  1. 资料库：用窗口那条连接 `checkpointTruncate` + `VACUUM INTO`（同上传 / 离线副本 / 备份）；新库里 `SyncClient.detach`（`srv_url` / `srv_id` / `srv_pulled_rev` + 删 `sync_base`），
-     再删其余 `srv_*`（如补拉记号 `srv_catchup`，`detach` 不管它，为了不动 `Sources/Sync/` 在这里删）、借出记录 `offline_checkouts`；
+  1. 资料库：用窗口那条连接 `checkpointTruncate` + `VACUUM INTO`（同上传 / 离线副本 / 备份）；新库里 `SyncClient.detach`（删 `SyncClient.clientPrivateMetaKeys`
+     列的全部客户端私有键 + 删 `sync_base`；2026-12-05 清理方案 P0-19 起只此一份清单，原来 `detach` 漏了 `srv_catchup`、这里另扫 `srv_*` 兜底）、借出记录 `offline_checkouts`；
      **换新的 `workspace_id`**，`workspace_name` = 保存时起的名字（免得最近列表里出现两个同名的）。
   2. 文件：图片 / 网页文件按库里的行拷（`MirrorBuilder.imagesToCopy` / `webFilesToCopy`），本机缓存里缺的再从服务器补（`downloadMissingImages` / `downloadMissingWebFiles`）；
      `Notes/`、`NotesMirror/`、回收站 `UniReader/Trash/` 整个拷。**不拷** `UniReader/note-sync.json`（笔记同步基线）和 `UniReader/Backups/`（缓存自己的备份，里面带着服务器身份，放回去就又成了服务器工作区）。

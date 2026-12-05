@@ -31,6 +31,14 @@ public enum ServerSyncIO {
         return (url, meta(SyncClient.metaServerID))
     }
 
+    /// 「变回本地工作区」：库里客户端私有的同步记录（`SyncClient.detach`）+ 库外的笔记同步基线文件（`note-sync.json`）一起去掉
+    /// （清理方案 P0-19）。之后它就是普通的本地工作区；以后再上传成服务器工作区也不会拿着旧基线把笔记当成「删了」。服务器上那份不动。
+    public static func detach(_ db: SQLiteDB, folder: URL) throws {
+        try SyncClient.detach(db)
+        let base = ServerNoteSync.baseFile(folder)
+        if FileManager.default.fileExists(atPath: base.path) { try FileManager.default.removeItem(at: base) }
+    }
+
     // MARK: - 一轮（临时连接）
 
     /// 完整一轮：推（先传新文件）→ 拉 → 应用 → 补缺的图片 → 笔记文件（`Notes/` 与引用目录镜像）。

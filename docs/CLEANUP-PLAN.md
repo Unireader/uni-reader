@@ -361,7 +361,7 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 | 编号 | 问题 | 位置 | 改法 / 验证 | 来源 |
 |---|---|---|---|---|
 | P0-18 | 坏数据用新值兜底：id 解析不出就 `?? UUID()`，下次落库写出新行、旧行永远删不掉；时间解析失败变成「现在」并在改写时覆盖 `created_at` | `ScratchPadModel.swift:219`、`BoardModel.swift:215`、`WorkspaceManager.swift:891`、`ExerciseScratch.swift:26`、`LibraryStore.swift:2219-2420` | 改成可失败构造，坏行跳过并记日志；测试：坏 id 的行持久化后不多出一行 | AL G4 / D9，AS G5，DS G.11 |
-| P0-19 | 「变回本地工作区」留下 `meta.srv_catchup`（私有 meta 键没有一份清单） | `Sources/Sync/SyncClient.swift:124-131`、`ServerExport.swift:223-234` | `SyncClient.clientPrivateMetaKeys` 一份，`detach` 用它，`makeStandalone` 只调 `detach`；测试：detach 后无 `srv_*` | DS G.4 / D.6 |
+| ~~P0-19~~ ✅ | 「变回本地工作区」留下 `meta.srv_catchup`（私有 meta 键没有一份清单） | `Sources/Sync/SyncClient.swift:124-131`、`ServerExport.swift:223-234` | `SyncClient.clientPrivateMetaKeys` 一份，`detach` 用它，`makeStandalone` 只调 `detach`；测试：detach 后无 `srv_*`。**结果**：照此做完；App 两处「detach + 删 `note-sync.json`」合成 `ServerSyncIO.detach`；`SyncDetachTests` 修前失败、`ServerDetachTests`、服务器 `testDetachMakesItLocalAgain` 改用清单 | DS G.4 / D.6 |
 | P0-20 | 服务器回收站删文档时多归档一份习题（v28 起题是摘下而不是删） | `server/Sources/UniServerCore/ServerTrash.swift:14-16` | 外键关系一份来源（T10）；服务器测试断言删文档后回收站不含题 | DS G.10 / B.13 |
 | P0-21 | 「偷看」工作区库：`peekWorkspaceName` 靠 `deinit` 关连接（可移动硬盘可能弹不出）；用读写连接偷看，只读卷上被当成「不是工作区」；每次推送 / 长轮询都开两条短连接 | `LibraryStore.swift:621-660`、`ServerSyncIO.swift:20-30`、`ServerSyncCoordinator.swift:162-168` | 一个只读的 `LibraryStore.peek(folder:)`，当场关；`endpoint` 在会话开始时算一次；测试：只读副本上能偷看且连接已关 | DS G.5 / G.6 / G.7 / B.7 |
 | P0-22 | 「每天一份」备份下界用秒数相减，夏令时结束那周丢最早一天 | `Sources/App/BackupRetention.swift:88` | 改用 `calendar.date(byAdding: .day…)`；测试用 `America/New_York` 11 月第一周 | AL G3 |

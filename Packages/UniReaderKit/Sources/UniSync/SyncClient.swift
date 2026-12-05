@@ -123,12 +123,16 @@ public enum SyncClient {
         return rows
     }
 
-    /// 「变回本地工作区」：去掉服务器地址 / 身份 / 拉到的修订号，删掉基线表——之后它就是普通的本地工作区，
-    /// 不再推也不再拉。服务器上那份不动。一个事务。
+    /// 客户端私有的 meta 键（不在同步白名单里、只属于这台设备的这份库）。🔴 新加一个就往这里加：「变回本地工作区」
+    /// 与「下载为本地工作区」都照这张表删（`SyncDetachTests` 核对删完一个 `srv_` 键都不剩）。
+    public static let clientPrivateMetaKeys = [metaServerURL, metaServerID, metaPulledRev, metaCatchUp]
+
+    /// 「变回本地工作区」：去掉客户端私有的 meta（`clientPrivateMetaKeys`），删掉基线表——之后它就是普通的本地工作区，
+    /// 不再推也不再拉。服务器上那份不动。一个事务。库外的笔记同步基线文件由 `ServerSyncIO.detach` 一并去掉。
     public static func detach(_ db: SQLiteDB) throws {
         try db.transaction {
-            try db.run("DELETE FROM meta WHERE key IN (?,?,?)",
-                       [.text(metaServerURL), .text(metaServerID), .text(metaPulledRev)])
+            let marks = clientPrivateMetaKeys.map { _ in "?" }.joined(separator: ",")
+            try db.run("DELETE FROM meta WHERE key IN (\(marks))", clientPrivateMetaKeys.map { .text($0) })
             try db.run("DROP TABLE IF EXISTS sync_base")
         }
     }
