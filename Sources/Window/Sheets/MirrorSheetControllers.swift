@@ -16,8 +16,9 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
     /// 勾了「带 PDF」的书。默认全勾——想做的本来就是「整个搬走」，取消才是少数动作。
     private var withPDF: Set<String> = []
     private var estimate: MirrorBuilder.Estimate?
-    /// 估算是异步的，连点勾选框时先发的那次可能后回来——只认最后一次
-    private var estimateToken = 0
+    /// 估算与查本机已有副本在后台算；连点勾选框时先发的那次作废，关面板时都停（建副本本身不停，见 `WorkspaceManager.makeMirror`）
+    private var estimateTask: Task<Void, Never>?
+    private var existingTask: Task<Void, Never>?
     private var destination: URL?
     /// 本机已经有的那份镜像。非 nil 就不给再建（见 `WorkspaceManager.existingMirror`）
     private var existing: URL?
@@ -127,19 +128,22 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
         refresh()
         recomputeEstimate()
         // 要逐个打开 Mirrors/ 下每份副本的库看血缘——本机盘，快，但没理由占着主线程
-        let wid = workspace.workspaceId
-        DispatchQueue.global(qos: .userInitiated).async {
-            let found = wid.flatMap { WorkspaceManager.existingMirror(of: $0) }
-            DispatchQueue.main.async { [weak self] in
-                self?.existing = found
-                self?.refresh()
-            }
+        let wid = workspace.workspaceId, root = WorkspaceManager.mirrorsRoot
+        existingTask = Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) {
+                wid.flatMap { MirrorSync.existingMirror(of: $0, in: root) }
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            self.existing = found
+            self.refresh()
         }
         view.setFrameSize(preferredContentSize)
     }
 
     override func viewDidDisappear() {
         super.viewDidDisappear()
+        estimateTask?.cancel()
+        existingTask?.cancel()
         onDismiss()
     }
 
@@ -199,19 +203,15 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
         resize()
     }
 
-    /// 估算要逐本 stat 文件，而源盘在 USB 上：放后台，用 token 丢弃过期结果。
+    /// 估算要逐本 stat 文件，而源盘在 USB 上：在后台算（`WorkspaceManager.mirrorEstimate`），新的一次作废旧的。
     private func recomputeEstimate() {
-        estimateToken += 1
-        let token = estimateToken
-        let ids = withPDF
-        let ws = workspace
-        DispatchQueue.global(qos: .userInitiated).async {
-            let e = ws.mirrorEstimate(documentsWithPDF: ids)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, token == self.estimateToken else { return }
-                self.estimate = e
-                self.refresh()
-            }
+        estimateTask?.cancel()
+        let ids = withPDF, ws = workspace
+        estimateTask = Task { [weak self] in
+            let e = await ws.mirrorEstimate(documentsWithPDF: ids)
+            guard let self, !Task.isCancelled else { return }
+            self.estimate = e
+            self.refresh()
         }
     }
 
@@ -221,35 +221,28 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
         errorText = nil
         done = nil
         refresh()
-        let ids = withPDF
-        let ws = workspace
-        // 拷 PDF 是 GB 级、慢卷上建库是秒级——主线程做必然转菊花
-        DispatchQueue.global(qos: .userInitiated).async {
+        let ids = withPDF, ws = workspace, report = progressReporter()
+        // 拷 PDF 是 GB 级、慢卷上建库是秒级：在后台跑；建成后挂到这个工作区那条最近记录上（`WorkspaceManager.makeMirror`）
+        Task { [weak self] in
             do {
-                let r = try ws.makeMirror(to: url, documentsWithPDF: ids) { s, f in
-                    DispatchQueue.main.async { [weak self] in
-                        self?.stepLabel.stringValue = s
-                        self?.progress.doubleValue = f
-                    }
-                }
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.running = false
-                    self.done = r
-                    // 不进最近列表：副本挂到这个工作区那条记录上，由打开链路自动选用
-                    if let folder = ws.folder {
-                        WorkspaceRegistry.shared.setMirror(r.url.path, forSource: folder, id: ws.workspaceId)
-                    }
-                    self.refresh()
-                }
+                let r = try await ws.makeMirror(to: url, documentsWithPDF: ids, progress: report)
+                guard let self else { return }
+                self.running = false
+                self.done = r
+                self.refresh()
             } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.running = false
-                    self?.errorText = error.localizedDescription
-                    self?.refresh()
-                }
+                guard let self else { return }
+                self.running = false
+                self.errorText = error.localizedDescription
+                self.refresh()
             }
         }
+    }
+
+    /// 后台活报进度：只抓着那一行字和进度条（主线程上的视图），回主线程改。
+    private func progressReporter() -> @Sendable (String, Double) -> Void {
+        let step = stepLabel, bar = progress
+        return { s, f in Task { @MainActor in step.stringValue = s; bar.doubleValue = f } }
     }
 
     @objc private func close() { dismiss(self) }
@@ -312,6 +305,8 @@ final class MirrorSyncController: StackPanelController, NSOutlineViewDataSource,
     private var errorText: String?
     private var applying = false
     private var applied: MirrorApply.Result?
+    /// 找源盘 + 干跑（只读）：关面板就停。合并一旦开始不停（每边一个事务，停在中间没有意义）。
+    private var previewTask: Task<Void, Never>?
 
     private let searchRow = NSStackView()
     private let notConnected = NSStackView()
@@ -417,6 +412,7 @@ final class MirrorSyncController: StackPanelController, NSOutlineViewDataSource,
 
     override func viewDidDisappear() {
         super.viewDidDisappear()
+        previewTask?.cancel()
         onDismiss()
     }
 
@@ -455,53 +451,43 @@ final class MirrorSyncController: StackPanelController, NSOutlineViewDataSource,
     }
 
     private func start() {
-        switch side {
-        case .fromSource(let mirror):
-            sourceURL = mirror   // 副本就在本机，没有「找不找得到」这回事
-            dryRun(mirror)
-        case .fromMirror:
-            guard let id = workspace.mirrorSourceId else { searching = false; refresh(); return }
-            // 候选给的是源盘那份：副本自己不可能是自己的源
-            let recents = WorkspaceRegistry.shared.recents.map { URL(fileURLWithPath: $0.sourcePath) }
-            DispatchQueue.global(qos: .userInitiated).async {
-                let found = WorkspaceManager.findMirrorSource(id: id, recents: recents)
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    guard let found else { self.searching = false; self.refresh(); return }
-                    self.sourceURL = found
-                    self.dryRun(found)
+        previewTask = Task { [weak self] in
+            guard let self else { return }
+            let other: URL
+            switch self.side {
+            case .fromSource(let mirror):
+                other = mirror   // 副本就在本机，没有「找不找得到」这回事
+            case .fromMirror:
+                // 候选给的是源盘那份：副本自己不可能是自己的源
+                guard let id = self.workspace.mirrorSourceId,
+                      let found = await WorkspaceManager.findMirrorSource(id: id) else {
+                    self.searching = false
+                    self.refresh()
+                    return
                 }
+                other = found
             }
+            guard !Task.isCancelled else { return }
+            self.sourceURL = other
+            await self.dryRun(other)
         }
     }
 
-    private func dryRun(_ other: URL) {
-        let ws = workspace, side = side
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                let dry: WorkspaceManager.DryRun
-                switch side {
-                case .fromMirror: dry = try ws.mirrorDryRun(sourceFolder: other)
-                case .fromSource: dry = try ws.mirrorDryRunFromSource(mirrorFolder: other)
-                }
-                let ls = MirrorReport.summary(dry.plan, titles: dry.titles, hashTitles: dry.hashTitles)
-                let hl = MirrorReport.headline(dry.plan)
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.plan = dry.plan
-                    self.lines = ls
-                    self.headlineText = hl
-                    self.searching = false
-                    self.outline.reloadData()
-                    self.refresh()
-                }
-            } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.searching = false
-                    self?.errorText = error.localizedDescription
-                    self?.refresh()
-                }
-            }
+    private func dryRun(_ other: URL) async {
+        do {
+            let dry = try await workspace.mirrorDryRun(with: other)
+            guard !Task.isCancelled else { return }
+            plan = dry.plan
+            lines = MirrorReport.summary(dry.plan, titles: dry.titles, hashTitles: dry.hashTitles)
+            headlineText = MirrorReport.headline(dry.plan)
+            searching = false
+            outline.reloadData()
+            refresh()
+        } catch {
+            guard !Task.isCancelled else { return }
+            searching = false
+            errorText = error.localizedDescription
+            refresh()
         }
     }
 
@@ -523,40 +509,33 @@ final class MirrorSyncController: StackPanelController, NSOutlineViewDataSource,
         applying = true
         errorText = nil
         refresh()
-        let ws = workspace, side = side
-        DispatchQueue.global(qos: .userInitiated).async {
+        let ws = workspace, report = progressReporter()
+        Task { [weak self] in
             do {
-                let progress: (String, Double) -> Void = { s, f in
-                    DispatchQueue.main.async { [weak self] in
-                        self?.stepLabel.stringValue = s
-                        self?.progress.doubleValue = f
-                    }
-                }
-                let r: MirrorApply.Result
-                switch side {
-                case .fromMirror: r = try ws.mirrorApply(sourceFolder: other, plan: p, progress: progress)
-                case .fromSource: r = try ws.mirrorApplyFromSource(mirrorFolder: other, plan: p, progress: progress)
-                }
+                let r = try await ws.mirrorApply(with: other, plan: p, progress: report)
                 // 合并完不再重算报告（2026-09-01 删）：屏幕上留着「刚才做了什么」更贴合用户此刻要确认的事
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.applying = false
-                    self.applied = r
-                    self.refresh()
-                    // 「同步并切回」会关掉本窗口（连同它的 store）——先把面板收起来再交棒
-                    if let cb = self.onSynced {
-                        self.dismiss(self)
-                        cb(other)
-                    }
+                guard let self else { return }
+                self.applying = false
+                self.applied = r
+                self.refresh()
+                // 「同步并切回」会关掉本窗口（连同它的 store）——先把面板收起来再交棒
+                if let cb = self.onSynced {
+                    self.dismiss(self)
+                    cb(other)
                 }
             } catch {
-                DispatchQueue.main.async { [weak self] in
-                    self?.applying = false
-                    self?.errorText = error.localizedDescription
-                    self?.refresh()
-                }
+                guard let self else { return }
+                self.applying = false
+                self.errorText = error.localizedDescription
+                self.refresh()
             }
         }
+    }
+
+    /// 后台活报进度：只抓着那一行字和进度条（主线程上的视图），回主线程改。
+    private func progressReporter() -> @Sendable (String, Double) -> Void {
+        let step = stepLabel, bar = progress
+        return { s, f in Task { @MainActor in step.stringValue = s; bar.doubleValue = f } }
     }
 
     @objc private func close() { dismiss(self) }

@@ -209,7 +209,11 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 - 验证：`UniStoreTests` 两条——后台事务进行中主线程写一行、后台随后回滚，断言主线程那行还在（改前失败）；两个线程同时开事务，断言都成功。服务器 `swift test` + Linux 交叉编译（服务器也编这个文件）。
 - 把握：机制已核代码；实际撞上的频率需实跑。来源：DS D.2 / G.3 / E.2 / E.15，WF 三·G2。
 
-### P0-2 离线镜像：`@MainActor` 的方法在后台线程上跑，而且每个标签窗口各跑一份
+### ~~P0-2 离线镜像：`@MainActor` 的方法在后台线程上跑，而且每个标签窗口各跑一份~~ ✅ 2026-12-05（自测 `mirrorPush` 修前 3 个标签推 3 次、修后 1 次；`MirrorSyncTests` 4 条、`CoalescingRunnerTests` 3 条；自测「全程检查」）
+
+**做法与结果**：建副本 / 估算 / 干跑 / 合并 / 自动推送 / 找源盘 / 找已有副本挪成 `UniStore` 的 `MirrorSync` 静态函数，按两个文件夹做事、两边各开自己的连接、做完关掉（拔掉的盘不会被顺手建出空库：`Failure.notAWorkspace`）；`WorkspaceManager+Mirror` 只剩主线程上备参数、`await` 结果、合并后让两边界面跟上（`afterMirrorMerge`）；建成的副本由 `makeMirror` 自己挂到最近记录上（原来挂在面板的回调里，面板先关了就不挂）。提示条与自动推送挪到工作区一级的 `MirrorMonitor`（一个工作区一个，`UniCore.CoalescingRunner` 保证同一时刻一趟、跑着时来的合成一趟），侧栏只订阅 `notice`；两张镜像面板改 `async` / `await`，关面板时停找源盘与干跑。P0-1 挪过来的「界面那条连接只在主线程开事务」做成计数 + 首次日志（`expectMainThreadTransactions` / `offMainTransactions`），不让调试包崩，自测「全程检查」核对为 0。
+口径更正：`REQUIREMENTS.md §8.1` 等处「同一个库只许一个连接」改成「只许一份内存快照」（不带快照的后台活各开自己的连接，决策 5）。原改法里「每个工作区一个可取消的 `Task`」由 `CoalescingRunner` 实现；插盘刷新等其余工作区一级的事仍随 T6。
+
 
 - 用户看到的：同一工作区开着 N 个标签、又有离线副本时，每次切走 App，就有 N 个后台任务同时往同一份副本推改动；建镜像 / 同步预览 / 合并写入也在后台线程碰当前工作区的库。可能结果：副本重复或缺行；主库连接被并发用坏（2026-09 曾因此崩过，见 `SQLite.swift` 头注释）。
 - 根因：`WorkspaceManager` 是 `@MainActor`，`makeMirror` / `mirrorDryRun` / `mirrorApply` / `mirrorApplyFromSource` / `autoPushToMirror` 继承主线程隔离，却在 `DispatchQueue.global` 上调（Swift 5 模式不报错），还读 `WorkspaceRegistry.shared` 的主线程字典；副本提示挂在每扇窗口的侧栏上，`noticeBusy` 只挡住同一个侧栏。★

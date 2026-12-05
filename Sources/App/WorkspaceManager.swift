@@ -210,6 +210,7 @@ final class WorkspaceManager: ObservableObject {
     private func open(folder: URL) throws {
         let folder = migrateToPackageIfNeeded(folder)
         let store = try LibraryStore(workspaceFolder: folder)
+        store.expectMainThreadTransactions()     // 界面这条连接：要跑一阵的后台活各开自己的连接（PITFALLS「工作区库」）
         if store.workspaceName.isEmpty { try? store.setWorkspaceName(Self.defaultWorkspaceName(for: folder)) }
         self.store = store
         self.folder = folder
@@ -258,6 +259,15 @@ final class WorkspaceManager: ObservableObject {
     }
     private(set) var inkCompaction: Task<Void, Never>?
 
+    /// 离线副本的提示与自动推送：一个工作区一个（不论开着几个标签），第一次用到时建（侧栏露面时），关工作区时停（清理方案 P0-2）。
+    var mirrorMonitor: MirrorMonitor {
+        if let m = mirrorMonitorStorage { return m }
+        let m = MirrorMonitor(workspace: self)
+        mirrorMonitorStorage = m
+        return m
+    }
+    private var mirrorMonitorStorage: MirrorMonitor?
+
     /// 开着的库；工作区已经关了就抛 `.closed`（写的一方据此不把这次当成写成了，清理方案 P0-3）。
     func openStore() throws -> LibraryStore {
         guard let store else { throw SQLiteError.closed }
@@ -274,6 +284,8 @@ final class WorkspaceManager: ObservableObject {
         guard store != nil else { return }
         inkCompaction?.cancel()   // 后台整理在下一批之前停下、关掉自己的连接
         inkCompaction = nil
+        mirrorMonitorStorage?.stop()
+        mirrorMonitorStorage = nil
         flushBookkeeping()   // 排队里的进度/打开集先落地，再关连接（否则那几条写就丢了）
         store?.close()
         store = nil

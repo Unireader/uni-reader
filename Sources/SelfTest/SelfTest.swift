@@ -95,6 +95,7 @@ final class SelfTest {
             Case(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录）", body: caseImport),
             Case(key: "persistRetry", title: "写库失败（失败的那条不算已存，下次改动时补写）", body: casePersistRetry),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
+            Case(key: "mirrorPush", title: "离线副本（开着三个标签，切到后台只推一次）", body: caseMirrorPush),
             Case(key: "inkCompaction", title: "打开时整理笔迹（在自己的连接上跑，期间主线程写库不卡）", body: caseInkCompaction),
             // 会新开一个画板标签，放最后（别的用例都在 PDF 那个标签上做）
             Case(key: "boardBatch", title: "画板一次改一大批笔迹（一次对账一个事务）", body: caseBoardBatch),
@@ -115,11 +116,18 @@ final class SelfTest {
         say("内存起点 \(Self.footprintMB()) MB")
         do {
             let ctx = try await setUp()
+            let uiStore = ctx.ws.store   // 最后一项还原备份会关掉工作区，先拿住界面那条连接（计数在连接上，关了也还在）
             for c in cases where Self.only?.contains(c.key) ?? true {
                 say("")
                 say("【\(c.title)】")
                 do { try await c.body(ctx) } catch { check(false, "执行出错：\(error)") }
                 await sleep(0.3)
+            }
+            // 全程：界面那条连接上没有在后台线程开过事务（要跑一阵的活该用自己的连接，清理方案 P0-1 / P0-2）
+            if let store = uiStore {
+                say("")
+                say("【全程检查】")
+                check(store.offMainTransactions == 0, "界面那条连接在后台线程开过 \(store.offMainTransactions) 次事务（应为 0）")
             }
         } catch {
             check(false, "准备失败：\(error)")
@@ -1029,6 +1037,47 @@ final class SelfTest {
         let mine = Set(batch.map(\.id) + [extra.id])
         s.strokes.removeAll { mine.contains($0.id) }
         _ = await wait(3) { mine.allSatisfy { !inDB($0) } }
+    }
+
+    /// 离线副本的自动推送（清理方案 P0-2）：同一个工作区开着三个标签（每个标签窗口一个侧栏），App 切到后台时
+    /// 源这边新加的书签推到副本，而且**只推一次**（原来每个侧栏各推一份，三个后台任务同时往同一份副本里写）。
+    private func caseMirrorPush(_ x: Ctx) async throws {
+        guard let folder = x.ws.folder, let delegate = AppDelegate.shared else { throw Failure("工作区没开着") }
+        let mirror = out.appendingPathComponent("data/selftest-mirror.unrd")
+        try? FileManager.default.removeItem(at: mirror)
+        _ = try await x.ws.makeMirror(to: mirror, documentsWithPDF: [])   // 建成就挂到这个工作区上
+        var extra: [ReaderWindowController] = []
+        defer {
+            for c in extra { c.window?.close() }
+            WorkspaceRegistry.shared.setMirror(nil, forSource: folder, id: x.ws.workspaceId)
+            try? FileManager.default.removeItem(at: mirror)
+        }
+        // 每个新标签都切过去露一次面（侧栏的视图第一次露面才装上；用户切过的标签都是这样），再回到原来那个
+        for _ in 0..<2 {
+            guard let c = delegate.spawnTab(after: x.c.tabs, select: true) else { continue }
+            extra.append(c)
+            c.tabs.focusWindow()
+            await sleep(0.4)
+        }
+        x.c.tabs.focusWindow()
+        await sleep(0.5)
+        let mark = Bookmark(page: 3, frac: 0.2, title: "自测离线副本")
+        try x.ws.saveBookmark(documentId: x.docId, mark)
+        defer { try? x.ws.deleteBookmark(id: mark.id) }
+        func inMirror() -> Bool {
+            guard let db = try? SQLiteDB(readOnlyPath: mirror.appendingPathComponent("UniReader/library.sqlite").path) else { return false }
+            defer { db.close() }
+            return ((try? db.query("SELECT COUNT(*) FROM note WHERE id=?", [.text(mark.id.uuidString)]) { $0.int64(0) })?.first ?? 0) > 0
+        }
+        await x.ws.mirrorMonitor.idle()   // 建副本时喊的那一趟先跑完，别算进来
+        _ = Probe.take()
+        NotificationCenter.default.post(name: NSApplication.willResignActiveNotification, object: NSApp)
+        let pushed = await wait(10) { inMirror() }
+        await x.ws.mirrorMonitor.idle()
+        await sleep(0.5)   // 万一还有别处在推，也等它跑完再数
+        let pushes = Probe.take()["mirror.autoPush"] ?? 0
+        check(pushed, "源这边新加的书签推到了副本")
+        check(pushes == 1, "开着 \(1 + extra.count) 个标签，切到后台推了 \(pushes) 次（应为 1）")
     }
 
     /// 打开工作区时的笔迹整理（`InkCompaction`，清理方案 P0-1）：塞一万行旧版格式（没有二进制、payload 带 JSON 点）的笔迹，

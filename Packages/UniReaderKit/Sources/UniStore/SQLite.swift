@@ -39,6 +39,21 @@ public enum SQLiteError: Error, CustomStringConvertible {
 public final class SQLiteDB: @unchecked Sendable {
     private var db: OpaquePointer?
     private let lock = NSRecursiveLock()
+    private var expectsMainThread = false
+    private var offMainCount = 0
+
+    /// 这条连接的事务只该在主线程开（App 里界面那条，见类型说明第三条）。打开后，在别的线程开的事务照常执行，
+    /// 但记一笔、第一次打一行日志带调用栈；自测核对 `offMainTransactions == 0`（清理方案 P0-1 / P0-2）。
+    public func expectMainThreadTransactions() {
+        lock.lock(); defer { lock.unlock() }
+        expectsMainThread = true
+    }
+
+    /// 在主线程以外开过几次事务（见 `expectMainThreadTransactions`）。
+    public var offMainTransactions: Int {
+        lock.lock(); defer { lock.unlock() }
+        return offMainCount
+    }
 
     /// 绑定值类型。
     public enum Value {
@@ -200,6 +215,13 @@ public final class SQLiteDB: @unchecked Sendable {
     /// 同一线程上嵌套调用由 SQLite 报「已在事务中」。
     public func transaction(_ body: () throws -> Void) throws {
         lock.lock(); defer { lock.unlock() }
+        if expectsMainThread && !Thread.isMainThread {
+            offMainCount += 1
+            if offMainCount == 1 {
+                NSLog("[SQLite] 界面那条连接在后台线程开了事务（要跑一阵的活该用自己的连接）：\n%@",
+                      Thread.callStackSymbols.prefix(12).joined(separator: "\n"))
+            }
+        }
         try exec("BEGIN IMMEDIATE;")
         do { try body(); try exec("COMMIT;") }
         catch { try? exec("ROLLBACK;"); throw error }

@@ -67,6 +67,11 @@ public final class LibraryStore {
     /// 调用方负责 `close()`；关工作区时要先让后台活停下（可移动硬盘上只要还有连接开着就弹不出去）。
     public func openBackgroundConnection() throws -> SQLiteDB { try SQLiteDB(path: fileURL.path) }
 
+    /// App 里界面那条连接：事务只该在主线程开，在别的线程开了就记一笔（`SQLiteDB.expectMainThreadTransactions`）。
+    public func expectMainThreadTransactions() { db.expectMainThreadTransactions() }
+    /// 在主线程以外开过几次事务。
+    public var offMainTransactions: Int { db.offMainTransactions }
+
     // MARK: - 整库操作（离线镜像用，`MirrorBuilder`）
 
     /// 把 `-wal` 合并回主库。搬运/复制工作区前必做——只拷 `.sqlite` 会静默丢掉最近的写入

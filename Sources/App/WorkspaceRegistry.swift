@@ -22,15 +22,15 @@ struct RecentWorkspace: Codable, Hashable, Identifiable {
     var mirrorPath: String?
 }
 
-/// 工作区实例池：**同一个 `.unrd` 路径，全 app 只有一个 `WorkspaceManager`**（因而只有一个
-/// `LibraryStore` = 一个 SQLite 连接）。多工作区并存靠「多个 manager 各自绑一个窗口」，
+/// 工作区实例池：**同一个 `.unrd` 路径，全 app 只有一个 `WorkspaceManager`**（因而只有一份内存快照、
+/// 一条界面用的连接）。多工作区并存靠「多个 manager 各自绑一个窗口」，
 /// 而不是「一个 manager 换 folder」——后者正是 2026-07-29 之前的架构，双击另一个工作区会把
 /// 所有窗口一起换掉。
 ///
-/// ⚠️ **为什么必须共享而不是每窗口新建一个**：`LibraryStore` 是单连接、非线程安全，且笔迹/
-/// 注解/高亮的落库走「内存快照 ↔ 库」增量对账（`persistedStrokes`/`persistedTextNotes` 那套）。
-/// 同一工作区若开出两个 store，两份快照互不知情，后写的一方会把先写的成果整段判为「已删除」
-/// 而清库 —— 直接丢笔记。所以「同路径同实例」是数据安全红线，不是性能优化。
+/// ⚠️ **为什么必须共享而不是每窗口新建一个**：笔迹/注解/高亮的落库走「内存快照 ↔ 库」增量对账
+/// （`persistedStrokes`/`persistedTextNotes` 那套）。同一工作区若开出两个 manager，两份快照互不知情，
+/// 后写的一方会把先写的成果整段判为「已删除」而清库 —— 直接丢笔记。所以「同路径同实例」是数据安全红线，不是性能优化。
+/// 要守的是「只有一份内存快照」：不带快照的后台活（整理笔迹、离线副本合并）各开自己的连接（`REQUIREMENTS.md §8.1` 2026-12-05 更正）。
 ///
 /// 「最近工作区」「上次打开的工作区」是**本机全局**状态（UserDefaults，不进包），故留在这里，
 /// 不再挂在某个 manager 上。
@@ -120,8 +120,7 @@ final class WorkspaceRegistry: ObservableObject {
 
     /// 这个工作区**此刻有没有活着的实例**（不 +1 引用、不新建）。
     ///
-    /// 给「同步到源盘」用：源盘那个工作区可能正被另一个窗口开着，那就必须写它那条连接，
-    /// 不能另开一条 —— 两条活连接同时写同一个库，正是 §8.1 红线要根除的。
+    /// 离线副本合并完用它找到对面那个开着的工作区，让它的界面跟上（`WorkspaceManager.afterMirrorMerge`）。
     func openManager(at folder: URL) -> WorkspaceManager? { byPath[Self.key(folder)]?.manager }
 
     /// 此刻**活着**的全部工作区实例（设置页「图片笔记」那一行按工作区逐个列）。弱引用池里已经释放的不算。

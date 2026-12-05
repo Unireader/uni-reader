@@ -162,4 +162,20 @@ import Testing
         #expect(otherError == nil, "另一条连接排队后写成功")
         #expect(try fx.metaKeys().isSuperset(of: ["mine", "other"]), "两边写的都在")
     }
+
+    /// 界面那条连接上，后台线程开的事务被记下来（自测的「全程检查」靠它，清理方案 P0-2）。
+    @Test func countsTransactionsOpenedOffTheMainThread() async throws {
+        let fx = try Fixture()
+        defer { fx.cleanUp() }
+        fx.store.expectMainThreadTransactions()
+        try await MainActor.run {
+            try fx.store.withMirrorDB { db in try db.transaction { try db.run("INSERT INTO meta(key,value) VALUES('main','1')") } }
+        }
+        #expect(fx.store.offMainTransactions == 0, "主线程开的不算")
+        try await Task.detached {
+            try fx.store.withMirrorDB { db in try db.transaction { try db.run("INSERT INTO meta(key,value) VALUES('bg','1')") } }
+        }.value
+        #expect(fx.store.offMainTransactions == 1, "后台线程开的记一笔（照常执行）")
+        #expect(try fx.metaKeys().isSuperset(of: ["main", "bg"]))
+    }
 }

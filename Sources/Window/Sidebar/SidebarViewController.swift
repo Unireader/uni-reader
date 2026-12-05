@@ -55,12 +55,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private var bag = Set<AnyCancellable>()
     private var observers: [NSObjectProtocol] = []
 
-    // 离线副本提示（逻辑同原版 `refreshNotice`：一次只跑一趟，期间来的请求记一笔跑完补；卷变了按纪元号丢结果）
-    enum Notice: Equatable { case sourceBack(URL, Int?), unsynced(URL, Int) }
-    private var notice: Notice?
-    private var noticeBusy = false
-    private var noticePending = false
-    private var noticeEpoch = 0
+    /// 离线副本提示：工作区一级的 `MirrorMonitor` 算好，这里只显示（清理方案 P0-2）。
+    private var notice: MirrorMonitor.Notice?
 
     init(tabs: TabsModel, workspace: WorkspaceManager) {
         self.tabs = tabs
@@ -104,7 +100,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         view = scroll
         installObservers()
         reload("初次")
-        refreshNotice()
     }
 
     // MARK: 订阅
@@ -138,17 +133,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             .receive(on: DispatchQueue.main)
             .sink { [weak self] all in self?.showDownloads(all) }
             .store(in: &bag)
-        workspace.$folder
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshNotice() }
-            .store(in: &bag)
-        workspace.$documents
-            .map(\.count)
+        workspace.mirrorMonitor.$notice
             .removeDuplicates()
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshNotice() }   // 加书 / 删书当场推过去
+            .sink { [weak self] n in self?.setNotice(n) }
             .store(in: &bag)
         let nc = NotificationCenter.default
         func on(_ name: Notification.Name, _ f: @escaping (SidebarViewController, Notification) -> Void) {
@@ -158,16 +145,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         }
         // 菜单命令（工作区改名 / 离线副本 / 回收站 / 备份 / 在侧栏中显示）由本窗口的 `ReaderWindowController` 直接调
         //（菜单走响应者链，`NATIVE-TABS-PLAN.md §10.3`）；设置窗里的「管理备份…」经 `AppDelegate.showWorkspaceBackups`
-        on(NSApplication.willResignActiveNotification) { c, _ in c.refreshNotice() }   // 切走 = 天然的收尾时机
-        on(.volumeDidMount) { c, _ in
-            c.refreshNotice()
-            c.workspace.refreshLocalFileFlags()   // 盘回来了，灰着的书恢复可打开
-        }
-        on(.volumeWillUnmount) { c, n in c.volumeWentAway(n.object as? URL, settled: false) }
-        on(.volumeDidUnmount) { c, n in
-            c.volumeWentAway(n.object as? URL, settled: true)
-            c.workspace.refreshLocalFileFlags()
-        }
+        on(.volumeDidMount) { c, _ in c.workspace.refreshLocalFileFlags() }   // 盘回来了，灰着的书恢复可打开
+        on(.volumeDidUnmount) { c, _ in c.workspace.refreshLocalFileFlags() }
     }
 
     private var isKeyWindow: Bool { view.window?.isKeyWindow == true }
@@ -2000,8 +1979,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         let url = URL(fileURLWithPath: p)
         workspace.forgetMirror(at: url)
         registry.setMirror(nil, forSource: folder, id: workspace.workspaceId)
-        notice = nil
-        reload("移除离线副本")
         // 几 GB 的 removeItem 放后台；记录已摘干净，界面立刻就对
         DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: url) }
     }
@@ -2019,7 +1996,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     // 离线副本的两张面板：以 sheet 弹出，关掉时重算提示
     func presentMakeMirror() {
         let vc = MakeMirrorController(workspace: workspace)
-        vc.onDismiss = { [weak self] in self?.refreshNotice() }
+        vc.onDismiss = { [weak self] in self?.workspace.mirrorMonitor.refresh() }
         presentAsSheet(vc)
     }
 
@@ -2041,79 +2018,17 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     func presentSync(_ side: MirrorSyncController.Side, switchTo: URL?) {
         let vc = MirrorSyncController(workspace: workspace, side: side,
                                       onSynced: switchTo.map { src in { [weak self] _ in self?.switchBack(to: src) } })
-        vc.onDismiss = { [weak self] in self?.refreshNotice() }
+        vc.onDismiss = { [weak self] in self?.workspace.mirrorMonitor.refresh() }
         presentAsSheet(vc)
     }
 
-    // MARK: 离线副本提示（逻辑同原版）
+    // MARK: 离线副本提示（`MirrorMonitor` 算，这里只显示）
 
-    private func refreshNotice() {
-        guard !noticeBusy else { noticePending = true; return }
-        guard let folder = workspace.folder else { setNotice(nil); return }
-        let epoch = noticeEpoch
-        let ws = workspace
-        if workspace.isMirror {
-            guard let id = workspace.mirrorSourceId else { setNotice(nil); return }
-            noticeBusy = true
-            let recents = registry.recents.map { URL(fileURLWithPath: $0.sourcePath) }
-            DispatchQueue.global(qos: .utility).async { [weak self] in
-                let src = WorkspaceManager.findMirrorSource(id: id, recents: recents)
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    if epoch == self.noticeEpoch { self.setNotice(src.map { .sourceBack($0, nil) }) }
-                }
-                guard let src else { DispatchQueue.main.async { self?.finishNotice() }; return }
-                let n = (try? ws.mirrorDryRun(sourceFolder: src))?.plan.changes.count ?? 0
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    if epoch == self.noticeEpoch { self.setNotice(.sourceBack(src, n)) }
-                    self.finishNotice()
-                }
-            }
-        } else if let p = registry.mirrorPath(forSource: folder, id: workspace.workspaceId) {
-            noticeBusy = true
-            let mirror = URL(fileURLWithPath: p)
-            DispatchQueue.global(qos: .utility).async { [weak self] in
-                let pending = ws.autoPushToMirror(mirrorFolder: mirror) ?? 0
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    if epoch == self.noticeEpoch { self.setNotice(pending > 0 ? .unsynced(mirror, pending) : nil) }
-                    self.finishNotice()
-                }
-            }
-        } else {
-            setNotice(nil)
-        }
-    }
-
-    private func setNotice(_ n: Notice?) {
+    private func setNotice(_ n: MirrorMonitor.Notice?) {
         // 没变就不重建（切到别的 App、插拔盘、加删书都会来一遍；2026-11-28 采样：开着几个标签就整棵重建几遍）
         guard n != notice else { return }
         notice = n
         if isFrontTab { reload("提示条变了") } else { reloadDeferred = true }
-    }
-
-    private func finishNotice() {
-        noticeBusy = false
-        if noticePending { noticePending = false; refreshNotice() }
-    }
-
-    private func volumeWentAway(_ vol: URL?, settled: Bool) {
-        noticeEpoch += 1
-        if noticeOn(vol) { setNotice(nil) }
-        if settled { refreshNotice() }
-    }
-
-    private func noticeOn(_ vol: URL?) -> Bool {
-        let target: URL?
-        switch notice {
-        case .sourceBack(let src, _): target = src
-        case .unsynced(let mirror, _): target = mirror
-        case .none: return false
-        }
-        guard let vol, let target else { return true }
-        let prefix = vol.standardizedFileURL.path
-        return target.standardizedFileURL.path == prefix || target.standardizedFileURL.path.hasPrefix(prefix + "/")
     }
 
     /// 切回源盘：先开源盘那扇窗，再关副本这扇（次序不能反）。
@@ -2142,7 +2057,7 @@ final class SidebarOutlineView: NSOutlineView {
 /// 侧栏里的一个节点（`NSOutlineView` 要引用类型的 item）。
 final class SidebarNode: NSObject {
     enum Kind {
-        case notice(SidebarViewController.Notice)
+        case notice(MirrorMonitor.Notice)
         case section(group: String?, title: String)
         case doc(LibDocument)
         /// Markdown 笔记（v15，`MARKDOWN-NOTES-PLAN.md`）。与 PDF **并列列在侧栏**，
