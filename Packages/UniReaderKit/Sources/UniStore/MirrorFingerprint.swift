@@ -11,7 +11,7 @@ import Crypto          // Linux 上的服务器（swift-crypto，API 与 CryptoK
 /// 就能判出新增 / 删除 / 修改，**不需要墓碑表、不需要改任何写路径、不需要动 schema 契约**。
 ///
 /// 🔴 **跨端契约：与安卓 `local/store/MirrorFp.kt` 必须字节一致**，改一边必须同步另一边，
-/// 并让 `spike/mirror-fp-test.swift` 与安卓 `MirrorFpTest` 跑同一组向量（同 `wire-cross-test` 的既有纪律）。
+/// 并让 `Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift` 与安卓 `MirrorFpTest` 跑同一组向量（同 `wire-cross-test` 的既有纪律）。
 /// 两端算出的 fp 差一个 bit，整张表就会被误判成「全都改过」——干跑预览里刷出几万条，等于这功能废了。
 ///
 /// ## 编码

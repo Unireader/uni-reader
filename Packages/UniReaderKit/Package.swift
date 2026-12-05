@@ -45,8 +45,10 @@ let package = Package(
                           path: "Tools/ServerClientE2E"),
         .executableTarget(name: "AndroidServerInterop", dependencies: ["UniStore", "UniSync", "UniSyncClient"],
                           path: "Tools/AndroidServerInterop"),
-        .testTarget(name: "UniStoreTests", dependencies: ["UniStore"]),
-        .testTarget(name: "UniSyncTests", dependencies: ["UniSync", "UniStore"]),
+        // 只给测试用的公共件（仓库路径等），不是产品
+        .target(name: "UniTestSupport", path: "Tests/UniTestSupport"),
+        .testTarget(name: "UniStoreTests", dependencies: ["UniStore", "UniTestSupport"]),
+        .testTarget(name: "UniSyncTests", dependencies: ["UniSync", "UniStore", "UniTestSupport"]),
     ],
     swiftLanguageModes: [.v5]
 )

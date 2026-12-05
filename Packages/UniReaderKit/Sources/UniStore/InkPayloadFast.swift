@@ -11,7 +11,7 @@ import Foundation
 /// 任何看不懂的形态返回 nil、调用方回落到原路径。
 ///
 /// 住在存储层（不在 `InkModel.swift`）：v18 的迁移 / 清理兼容数据（`BINARY-INK-PLAN.md`）在存储层里也要用，
-/// 而存储层不依赖 App 层（`spike/mirror-build-test.swift` 这类只编 `Sources/Store/*.swift`）。
+/// 而存储层不依赖 App 层（`Packages/UniReaderKit/Tests/UniStoreTests/MirrorBuildTests.swift` 这类只编 `Sources/Store/*.swift`）。
 public enum InkPayloadFast {
     /// 返回 (去掉 points 的 payload, 点数组)；形态不认识时 nil。
     public static func splitPoints(_ data: Data) -> (rest: Data, points: [SIMD3<Float>])? {

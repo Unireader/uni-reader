@@ -224,9 +224,9 @@
     缩放时重建，每帧三倍的只有活体层那一笔——**理论上不该卡，但没在平板上实测过**。
     写字发涩就先看这里；退路是给活体层单独走一道（`PENCIL_PASSES` 取第一个 pass）。
 
-- **`spike/mirror-apply-test` 里「上次打开取较晚的那个」一条一直不过**（2026-09-13 发现，会随日期翻车）：
+- **`Packages/UniReaderKit/Tests/UniStoreTests/MirrorApplyTests.swift` 里「上次打开取较晚的那个」一条一直不过**（2026-09-13 发现，会随日期翻车）：
   它把 2026-09-05 写死当「较晚」，而 `findOrCreate` 盖的是今天，日期一过就失败。改成相对时间。
-  （2026-12-01 核对：`spike/mirror-apply-test.swift` 第 108、138 行仍写死 `2026-09-05`，今天起这一条必然失败，未修）
+  （2026-12-01 核对：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorApplyTests.swift` 第 108、138 行仍写死 `2026-09-05`，今天起这一条必然失败，未修）
 
 - **Markdown 笔记的几处留白**（`MARKDOWN-NOTES-PLAN.md §7`，2026-09-20 刻意不做）：
   `[[名字#小节]]` 的锚点只解析到文档级；删除笔记会断链（改名 / 挪目录 2026-11-17 起联动改链接，`MARKDOWN-NOTES-PLAN.md §22`；安卓的改名还没跟上）；

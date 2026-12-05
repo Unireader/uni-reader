@@ -23,7 +23,7 @@
 
 **各端**：Mac 全部；安卓模式1 现在已有图片笔记的显示与编辑（`LocalCanvasView` 的 `LibImageNote`、`onImageNoteEdit`）；模式2 / 线协议没有 kind=6（`notes` 广播只发 kind=0，`PROTOCOL.md` 无此类型）（§11）。
 
-**测试**：`spike/image-store-test.swift`、`image-mirror-test.swift`（`image-bubble-look.swift` 测的是已删的 SwiftUI 气泡，2026-12-01 删除）、`mirror-*-test`。真机项（§10）状态保留原样。
+**测试**：`Packages/UniReaderKit/Tests/UniStoreTests/ImageStoreTests.swift`、`ImageMirrorTests.swift`（`image-bubble-look.swift` 测的是已删的 SwiftUI 气泡，2026-12-01 删除）、`mirror-*-test`。真机项（§10）状态保留原样。
 
 **没做**：图片笔记发给 AI（`AIPanelModel.attach(imageJPEG:)` 现成）、待删除里挑一张恢复、框选 / 图层 / 擦除不参与（§11）。
 
@@ -195,12 +195,12 @@ PDF 节选走 `PageSnip.render` 同一条渲染路径（不截屏、按页重渲
 | Views | `Views/InspectorView.swift` | 「图片」分段 |
 | Views | `Views/SettingsView.swift` | 「图片笔记」区块 |
 | Mirror | `Store/MirrorStore.swift` / `MirrorDiff.swift` / `MirrorApply.swift` / `MirrorBuilder.swift` / `MirrorReport.swift` | §7 |
-| 测试 | `spike/image-store-test.swift` | DAO + 文件层 + 引用计数 / 待删除 / 清理 / payload 编解码 |
+| 测试 | `Packages/UniReaderKit/Tests/UniStoreTests/ImageStoreTests.swift` | DAO + 文件层 + 引用计数 / 待删除 / 清理 / payload 编解码 |
 | 测试 | `spike/mirror-*.swift` | 图片补齐（行 + 文件 + orphaned_at 保留） |
 
 ## 10. 验证
 
-- `spike/image-store-test.swift`、`mirror-build-test`、`mirror-apply-test`、`mirror-diff-test`、`store-test`、`ink-undo-test` 全绿；
+- `Packages/UniReaderKit/Tests/UniStoreTests/ImageStoreTests.swift`、`MirrorBuildTests`、`MirrorApplyTests`、`MirrorDiffTests`、`LibraryStoreSpikeTests`、`ink-undo-test` 全绿；
   `xcodebuild` 过。
 - 真机（用户）：⌥⇧ 拖存图 / 拖文件 / ⌘V / 右键导入；图钉三种展开方式；看大图；Inspector 跳转与删除；⌘Z 恢复后
   设置里「待删除」数字回落；建镜像后镜像上图片可见；镜像上删笔记同步回来后源盘进待删除。

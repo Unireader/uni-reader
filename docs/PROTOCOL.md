@@ -914,7 +914,7 @@ App（Mac / 安卓模式1）与 UniReader 服务器（`server/`）之间 push / 
 `server/Sources/UniServerHTTP/ServerApp.swift` 文件头。
 
 实现：Swift `Sources/Sync/SyncWire.swift`（App 与服务器共用同一份源文件）、Kotlin `android/…/local/server/SyncWire.kt`。
-**跨端向量** `spike/sync-wire-vectors.txt`：Mac `spike/sync-wire-test.swift` 生成并自检，安卓 `SyncWireTest` 在 Kotlin 里编同一组消息逐字节比对。
+**跨端向量** `spike/sync-wire-vectors.txt`：Mac `Packages/UniReaderKit/Tests/UniSyncTests/SyncWireSpikeTests.swift` 生成并自检，安卓 `SyncWireTest` 在 Kotlin 里编同一组消息逐字节比对。
 🔴 canonical 消息表**只许在末尾追加**；改已有消息的字节 = 改线格式，三处一起改、`version` 加一。
 
 ### 9.1 原语（全部小端）

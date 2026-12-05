@@ -149,7 +149,7 @@ Swift `Sources/Sync/SyncVecWire.swift`，跨端向量 `vec_*` 五条追加在 `s
 ## 7. 验证
 
 - 服务器：`swift test` 加向量库的增删拉 + epoch + 线格式；`spike/server-client-test.sh` 加 Mac 上传 → 拉取。
-- 线格式：Mac `spike/sync-wire-test.swift` 与安卓 `SyncWireTest` 比对新增的三条消息。
+- 线格式：Mac `Packages/UniReaderKit/Tests/UniSyncTests/SyncWireSpikeTests.swift` 与安卓 `SyncWireTest` 比对新增的三条消息。
 - 命中率：同一个工作区，安卓切出的块里查到向量的比例（期望 PDF OCR 页、笔记、批注接近 100%；只有文字层的页会低）。
 - 效果：安卓上拿 `SEARCH-PLAN.md` 那 33 条换说法的问题（Agent 的 `search` 工具）对比 Mac。
 - 实测清单（用户在平板上）：开语义搜索 → 下载模型 → 同步后「已同步向量」数对上 Mac → 换个说法搜 → 结果里混进意思相近的段落；搜索不卡界面。
@@ -159,7 +159,7 @@ Swift `Sources/Sync/SyncVecWire.swift`，跨端向量 `vec_*` 五条追加在 `s
 ### 8.1 2026-11-16：线格式 + 服务器 + Mac 上传
 
 - **线格式**：`Sources/Sync/SyncVecWire.swift`（`SyncWire` 的扩展；`Reader.fixed` / `Writer.raw` 两个小方法加在 `SyncWire.swift`），
-  契约 `PROTOCOL.md §9.7`；`spike/sync-wire-test.swift` 追加 `vec_*` 五条（26 项全过，原有向量一字未变）。
+  契约 `PROTOCOL.md §9.7`；`Packages/UniReaderKit/Tests/UniSyncTests/SyncWireSpikeTests.swift` 追加 `vec_*` 五条（26 项全过，原有向量一字未变）。
 - **服务器**：`server/Sources/UniServerCore/WorkspaceVectors.swift`（每个工作区一个 `vectors/<id>.sqlite`，字节进字节出的 public 接口给 HTTP 层），
   `WorkspaceHost.vectors(_:)`（工作区必须存在；删除工作区时关掉并删文件，`closeAll` 也关），路由在 `ServerApp.swift`。
   测试：`VectorsTests`（去重、维数不同拒收、分页、清理换 epoch、坏请求体 400、随工作区删除）+ `HTTPTests.testVectors`；`swift test` 59 项全过；Linux 交叉编译通过。

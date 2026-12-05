@@ -55,7 +55,7 @@
   安卓模式1 2026-12-01 跟上（订阅为主、规则同 Mac，抽屉里只读一组，§26，**待用户实测**）；网页阅读器仍没有。
 - 安卓模式2：只读，协议 `mdNote`（0x63，`PROTOCOL.md §4.10`），`pad/PadMdReader`，显示逻辑 `shared/MdDisplay` / `MdRender`（§21）；模式1 有自己的笔记页（`local/MdNotes.kt`、`MdNoteController.kt`），服务器工作区里能看引用目录的只读镜像（§26）；安卓 2026-12-01 起也同步 `note_sources`（合并规则同 §10，老缓存第一次同步以服务器为准，§26）。安卓改名只报断链，未联动（§22）。网页阅读器未做。
 
-**测试**：`spike/markdown-link-test.swift`、`mirror-diff-test.swift`、`note-link-complete-test.swift`、`agent-table-link-test.swift`、`server-client-test.sh`；视图层没有覆盖，靠用户实测清单。
+**测试**：`spike/markdown-link-test.swift`、`MirrorDiffTests.swift`、`note-link-complete-test.swift`、`agent-table-link-test.swift`、`server-client-test.sh`；视图层没有覆盖，靠用户实测清单。
 
 **未实测 / 状态保留原样**：§4.3 转为导入、§10 界面、§11 镜像、§12 候选列表手感、§13~§16、§18~§20、§22、§24、§25 的实测清单多数仍写「待用户实测」；§23 用户已实测。
 
@@ -363,12 +363,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
   `mergeNoteSources` 也要照搬到 `MirrorDiff.kt`，否则安卓与服务器之间两端都改时会按通用规则保留服务器那份。
 
 验证：`spike/markdown-link-test.swift` 新增 6 项（老数据、写出带 path 与 paths、本机用哪条 ×3、`rootURL` 跳过不在的）；
-`spike/mirror-diff-test.swift` 新增 8 项（不报冲突、两边都写且顺序、路径并集与顺序、名字以 theirs 为准、只在本机的追加、老格式、
+`Packages/UniReaderKit/Tests/UniStoreTests/MirrorDiffTests.swift` 新增 8 项（不报冲突、两边都写且顺序、路径并集与顺序、名字以 theirs 为准、只在本机的追加、老格式、
 基线里没有这一项也合并、解不开退回通用规则），66 项全过；
-`spike/mirror-fp-test.swift` 原来那条「note_sources 不同步」改成断言同步；服务器 `swift test` 新增
+`Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift` 原来那条「note_sources 不同步」改成断言同步；服务器 `swift test` 新增
 `testNoteSourcesMergePathsAcrossDevices`（两台各加一条路径 → 两边都是三条、和服务器一致、再一轮不推），核心 21 + HTTP 5 全过；
 `spike/server-client-test.sh` 30 项；Linux 版交叉编译通过；App Debug 编译通过。
-（`markdown-link-test` 里「schema v15」那条、`mirror-apply-test` 里「上次打开取较晚」那条原来就不过，与本次无关。）
+（`markdown-link-test` 里「schema v15」那条、`MirrorApplyTests` 里「上次打开取较晚」那条原来就不过，与本次无关。）
 **界面待用户实测**：① 引用目录段头右键「添加这台电脑上的位置…」；② 在另一台电脑上（同步之后）段名不再标「不在这台电脑上」、笔记能打开；
 ③「位置」子菜单的打勾、在访达中显示、移除。
 

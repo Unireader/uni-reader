@@ -286,6 +286,11 @@
 
 ## 2.4 spike 迁移
 
+> **进度（2026-12-05）**：存储层 17 个已迁进 `UniStoreTests` / `UniSyncTests`（Swift Testing，`build/dev/kit-tools/spike2test.py` 机械转换：
+> 代码原样包进 `@Test`，`check` 换成带调用处行号的 `#expect`），断言条数逐个与 P0-0 基线一致，原 spike 已删、引用改到新文件。
+> 跨端向量的两个生成器改成「平时与仓库里那份比对、`UNIREADER_WRITE_VECTORS=1` 才重写」（`MirrorFpTests` 原来每跑必写、从不比对，现在多一条比对断言）。
+> 测试里找仓库路径用测试专用目标 `UniTestSupport` 的 `SpikeFiles.root`。下一批：编存储 + App 纯逻辑的约 33 个（随 `UniCore` 第一批一起迁）。
+
 按 DOC §7 的分类：迁入 84、保留 24、手工工具 21、作废 18（作废的第 2 阶段删）。
 
 - 存储层的 17 个直接进 `UniStoreTests` / `UniSyncTests`：`store`、`store-concurrency`、`id-alias`、`default-layer`、`backup-snapshot`、`image-store`、`image-mirror`、`ocr-store`、`mirror-fp`、`mirror-diff`、`mirror-apply`、`mirror-build`、`mirror-multi`、`mirror-autopush`、`mirror-align`、`sync-wire`、`sync-delete-guard`（DS F.1）。顶层 `check(...)` 换成 `XCTAssert` 是机械活。
@@ -577,7 +582,7 @@ T10 存储层（第 1 阶段已开头）→ T2 `PersistedList`（P0-3 已开头�
 
 1. **编辑菜单动作落在哪**：WC D1 主张 `ReaderWindowController` 实现标准动作再转给窗格；RD D1 主张阅读区 / 草稿纸自己成为第一响应者。现在阅读区点击时 `makeFirstResponder(nil)`、草稿纸恰好相反。建议：视图自己实现（离状态最近），窗口控制器只做「焦点不在任何视图上时」的兜底；按项目经验先写独立演示程序，实测 `NSTextView`、Markdown 编辑区、`WKWebView` 在链上先接住。
 2. **能直接搬进服务器测试的 spike 数**：DS 说 17 个（只编 Store / Sync），DOC 说约 30 个（含经符号链接加进去的纯 App 文件）。口径不同；两者的落点建议（`@testable import UniServerCore` / 继续加符号链接）都被用户「独立模块」的决定取代。
-3. **测试数字**：服务器测试文档写 59、实为 70；`exercise-note-test` 一处写 24、一处写 26；`store-test` 写 32 / 38、静态 54 处。一律删掉数字，以 `check.sh` 输出为准。
+3. **测试数字**：服务器测试文档写 59、实为 70；`exercise-note-test` 一处写 24、一处写 26；`LibraryStoreSpikeTests` 写 32 / 38、静态 54 处。一律删掉数字，以 `check.sh` 输出为准。
 4. **镜像后台调用的把握**：WC G5 标「中」、AS G2 标「高」。复核结论：隔离违规与 N 份并发是确定的，是否真的写坏数据需实跑。
 5. **笔记链接不响应（P0-10）**：AM 标「需实测」；复核读代码已确认没有解析 `pdf:` 的地方。仍建议修之前花一分钟手工确认。
 6. **`import SwiftUI` 白名单**：DOC 把 `AuxWindows.swift` 列进白名单，但红线②写的是只在 `Sources/Settings/`。`AuxWindows.swift:62` 用 `NSHostingController` 承载设置页。建议把 `SettingsWindowController` 挪进 `Sources/Settings/`（T9），白名单只剩一个目录。

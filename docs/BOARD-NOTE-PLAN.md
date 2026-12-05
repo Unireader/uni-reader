@@ -256,7 +256,7 @@ CREATE INDEX IF NOT EXISTS idx_board_item_board ON board_item(board_id);
 | `Store/MirrorFingerprint.swift` / `MirrorApply.swift` / `MirrorReport.swift` | 镜像两张表 + `livingBoards` 孤儿过滤 |
 | `Server/WireCodec.swift` / `Resources/wire.js` / `Server/LANServer.swift` | 0x52~0x55 + `GET /image?h=` |
 
-测试：`spike/board-store-test.swift`（37 项）；`wire-codec-test` / `wire-cross-test.js` 追加 7 条向量；`mirror-fp-test` 追加两条行向量（`spike/mirror-fp-vectors.txt` 第 27、28 条）。
+测试：`spike/board-store-test.swift`（37 项）；`wire-codec-test` / `wire-cross-test.js` 追加 7 条向量；`MirrorFpTests` 追加两条行向量（`spike/mirror-fp-vectors.txt` 第 27、28 条）。
 
 ### 8.2 与方案的出入
 

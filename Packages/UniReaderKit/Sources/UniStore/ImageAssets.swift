@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 ///
 /// 只认 Foundation + ImageIO，不碰库、不碰 UI —— `LibraryStore` 管行，这里管字节，
 /// （Linux 上的服务器也编这个文件但没有 ImageIO：只用文件层，解图 / 转码那几个在 `#if canImport(ImageIO)` 里），
-/// `spike/image-store-test.swift` 把两者拼起来测。所有写入都是「先 `.part` 再原子改名」
+/// `Packages/UniReaderKit/Tests/UniStoreTests/ImageStoreTests.swift` 把两者拼起来测。所有写入都是「先 `.part` 再原子改名」
 /// （同 `MirrorBuilder.copyAtomically`）：中途拔盘只会留一个 `.part`，不会留一张只写了一半、
 /// 看着像好的图。
 public enum ImageAssets {

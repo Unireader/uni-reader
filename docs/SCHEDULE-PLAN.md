@@ -23,7 +23,7 @@
 
 **各端**：Mac 全部；服务器经同步；安卓只做数据（Schema / MirrorFp / 回收站）+ 模式1 Agent 的日程工具（`local/agent/AgentTools.kt`，`ANDROID-AGENT-PLAN.md §5.9`；`local/schedule/Schedule.kt`），**没有日程界面**；模式2 / 网页无（§8、§9）。
 
-**测试**：`spike/schedule-test.swift`、`mirror-fp-test`。§10 实测清单 173~186 状态保留原样（待用户实测）。
+**测试**：`spike/schedule-test.swift`、`MirrorFpTests`。§10 实测清单 173~186 状态保留原样（待用户实测）。
 
 **没做**：重复事项、到点提醒与系统日历互通、跨工作区合并看、平板界面、日程进全工作区搜索（§9）。
 
@@ -177,7 +177,7 @@ Inspector 顶部分段多一页「今天」（`checklist` 图标，不挑标签�
 ## 10. 验证与实测清单
 
 - spike：`schedule-test.swift` 91 项（日子 / 时间 / 月历 / 链接 / 带给 Agent 的那一行 / 库的读写与排序 / 过期与没排日期 / 计划进度 / id 前缀 /
-  指纹列序 = 表的列序 / 回收站归档删除放回 / manifest / v25 库升级补表）；`mirror-fp-test` 75（向量 40 条）；其余改了 schema 版本号的
+  指纹列序 = 表的列序 / 回收站归档删除放回 / manifest / v25 库升级补表）；`MirrorFpTests` 75（向量 40 条）；其余改了 schema 版本号的
   agent-memory 54、agent-context 49、exercise 354，另 store 54、trash 71、nav-history 14、agent-sent-context 19 照过。
 - 离屏出图（不进仓库）：月历 / 列表 / 详情在浅色、深色下各出一张逐张看过；点格子里的一件选中它、点日子选这天；详情 380pt 放得下。
 - 实测清单（用户）：

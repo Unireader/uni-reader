@@ -24,7 +24,7 @@
 - Store 层：`Sources/Store/MirrorBuilder.swift`（`VACUUM INTO` 建镜像）、`MirrorDiff.swift`（判定，`Plan.isCleanPushToMirror`）、`MirrorApply.swift`（`fillOCR` / `fillAlign` / `livingExercises`；先源盘后镜像、先删后插、绝不半份应用）、`MirrorReport.swift`（人话报告）、`MirrorStore.swift`。
 - Mac：`Sources/App/WorkspaceManager+Mirror.swift`（`mirrorDryRunFromSource` / `autoPushToMirror`）、`WorkspaceRegistry`（`resolve` / `evacuate`，一个工作区身份一条最近记录）、`Sources/Support/VolumeScope.swift`（弹盘范围按路径分量比）。镜像固定放 `~/Library/Application Support/UniReader/Mirrors/`，不让用户选；入口是工作区菜单持续开关「保留离线副本」（§9）。
 - 安卓：`local/mirror/`（`MirrorBuilder` / `MirrorDiff` / `MirrorApply` / `MirrorReport` / `MirrorStore` / `MirrorUi`），位置 `/storage/emulated/0/Documents/UniReader/`，全部走 `StoreQueue` 独占线程（§9）。
-- 测试：`spike/mirror-fp-test.swift`、`mirror-build-test`、`mirror-diff-test`、`mirror-apply-test`、`mirror-multi-test`、`mirror-autopush-test`、`mirror-align-test`、`volume-scope-test`、`image-mirror-test`；安卓 `MirrorFpTest` / `MirrorDiffTest` / `MirrorApplyTest` / `MirrorMultiTest`。
+- 测试：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift`、`MirrorBuildTests`、`MirrorDiffTests`、`MirrorApplyTests`、`MirrorMultiTests`、`MirrorAutopushTests`、`MirrorAlignTests`、`volume-scope-test`、`ImageMirrorTests`；安卓 `MirrorFpTest` / `MirrorDiffTest` / `MirrorApplyTest` / `MirrorMultiTest`。
 
 **硬规则与坑**
 - 源 → 副本自动静默，副本 → 源必须人工确认（§9）；整份 plan 干净才静默推，不许「挑一半应用」（会抹掉基线证据，§9）。
@@ -128,7 +128,7 @@ CREATE TABLE sync_base (
 | TEXT | UTF-8 原文 |
 | BLOB | 原字节 |
 
-配套：`spike/mirror-fp-test.swift` + 安卓 `MirrorFpTest`，**共用一组跨端向量**（同 `wire-cross-test` 的既有纪律）。
+配套：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift` + 安卓 `MirrorFpTest`，**共用一组跨端向量**（同 `wire-cross-test` 的既有纪律）。
 
 **v18 的 `note.points` / `points_at`、`board_item.points` / `points_at` 刻意不进指纹**（`BINARY-INK-PLAN.md §6`）：
 点集的任何实质变化都伴随 `updated_at` 变化，指纹照样看得到。开库时的整理会把 payload 里的 JSON 点摘成 `[]`（指纹会变），
@@ -189,7 +189,7 @@ CREATE TABLE sync_base (
   `ocr_page` 只认 `content_hash`，书名要经 `variant.content_hash → document_id → title`
   绕一圈（`MirrorStore.ocrTitles`）。
 
-用例：Mac `spike/mirror-apply-test.swift` ⑦ 段 + `spike/mirror-autopush-test.swift` ②.5 段；
+用例：Mac `Packages/UniReaderKit/Tests/UniStoreTests/MirrorApplyTests.swift` ⑦ 段 + `Packages/UniReaderKit/Tests/UniStoreTests/MirrorAutopushTests.swift` ②.5 段；
 安卓 `MirrorDiffTest.ocrCacheIsAdditiveBothWays`（JVM）+ `MirrorApplyTest`（插桩）。
 
 ⚠️ **OCR 的「引擎选择」与 API key 仍然是设备本地事实，不进工作区**：引擎在 UserDefaults、
@@ -207,7 +207,7 @@ key 在 Keychain（密钥不进共享文件夹）。换台机器打开同一个�
 - 查 `page_align` 前先看表在不在（`MirrorStore.alignStamps`）：安卓建的库、没被新版 Mac 打开过的老库都没有这张表。
 - 干跑报告单列「扫描页对齐设置：写入硬盘 N 本、拉回本机 M 本」，明细是书名。
 
-用例：Mac `spike/mirror-align-test.swift`；安卓端同名规则的测试见 `android/AGENTS.md`。
+用例：Mac `Packages/UniReaderKit/Tests/UniStoreTests/MirrorAlignTests.swift`；安卓端同名规则的测试见 `android/AGENTS.md`。
 
 ---
 
@@ -371,7 +371,7 @@ meta.mirror_last_synced_at
 A 同步完源盘变了，B 再同步时会把 A 的改动当作 "theirs 侧新增/删除" 正确拉进来。
 删除也能正确二次传播（A 删 → 源盘删 → B 的 base 有、theirs 没有 → B 也删）。**UUID 不重用，不存在 ABA 问题。**
 
-这一段原本只是推演，M6 把它逐条验了（`spike/mirror-multi-test.swift`）。结论：机制成立，
+这一段原本只是推演，M6 把它逐条验了（`Packages/UniReaderKit/Tests/UniStoreTests/MirrorMultiTests.swift`）。结论：机制成立，
 但**推演漏了一个会让整次同步失败的情况** ——
 
 > 同一份 PDF 在两份镜像上**各自入过库**（内容 hash 相同、`variant.id` 不同），推到对面就是
@@ -415,7 +415,7 @@ A 同步完源盘变了，B 再同步时会把 A 的改动当作 "theirs 侧新�
   - 🔴 **门槛为什么不能放宽成「把推给副本的那半挑出来应用」**：`MirrorApply` 收尾要
     `rebuildSyncBase()`，而基线是按**副本当前状态**重算的。只应用一半就重算 = 把没应用那半的
     证据抹掉 —— 副本上那条等着推回源盘的行会在下一轮被判成「源盘删了它」，然后**静默从副本删掉**。
-    `spike/mirror-autopush-test.swift` ④ 段把这条演出来了。
+    `Packages/UniReaderKit/Tests/UniStoreTests/MirrorAutopushTests.swift` ④ 段把这条演出来了。
   - ⚠️ 而且那一轮**看起来完全像一次干净的推送**（全是 `.mirror` 侧、零冲突），
     门槛认不出基线已被搞坏。所以真正的保护是「**绝不半份应用**」，门槛只是不让我们走进那个状态。
   - 触发时机：源盘工作区打开时 / 加书删书时（`documents.count` 变） / app 切走时
@@ -520,12 +520,12 @@ A 同步完源盘变了，B 再同步时会把 A 的改动当作 "theirs 侧新�
 
 | 期 | 内容 | 验收 |
 |---|---|---|
-| ✅ **M1** | `meta.workspace_id` 补写 + 指纹算法两端实现 + 跨端向量测试 | 已落地 2026-08-30：`spike/mirror-fp-test.swift` 50/50 与安卓 `MirrorFpTest` 同组 27 条向量全绿 |
-| ✅ **M2** | 建镜像（`VACUUM INTO` + PDF 选择性 + 内化外部文件 + base 快照） | 已落地 2026-08-30：`spike/mirror-build-test.swift` 50/50、安卓 `MirrorBuilderTest` 4/4（模拟器 API 36，`VACUUM INTO` 走通不走兜底）。**「Mac 建的镜像拿去安卓打开」属手感/真机项，进 §12.1** |
+| ✅ **M1** | `meta.workspace_id` 补写 + 指纹算法两端实现 + 跨端向量测试 | 已落地 2026-08-30：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift` 50/50 与安卓 `MirrorFpTest` 同组 27 条向量全绿 |
+| ✅ **M2** | 建镜像（`VACUUM INTO` + PDF 选择性 + 内化外部文件 + base 快照） | 已落地 2026-08-30：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorBuildTests.swift` 50/50、安卓 `MirrorBuilderTest` 4/4（模拟器 API 36，`VACUUM INTO` 走通不走兜底）。**「Mac 建的镜像拿去安卓打开」属手感/真机项，进 §12.1** |
 | ✅ **M3** | 镜像 UI（角标、无 PDF 的书、源盘在场检测） | 已落地 2026-08-30，两端编译过。**观感与手感是真机项，进 §12.1** |
-| ✅ **M4** | 三方 diff + 干跑预览 + 冲突报告（**只算不写**） | 已落地 2026-08-30：判定表**每一格**各一条用例（含「什么都不该做」那几格）；`spike/mirror-diff-test.swift` 42/42、安卓 `MirrorDiffTest` 8 + `MirrorSyncTest` 2 全绿 |
-| ✅ **M5** | 应用合并（单事务 + 备份 + 文件补齐） | 已落地 2026-08-31：`spike/mirror-apply-test.swift` 33/33、安卓 `MirrorApplyTest` 4 项 |
-| ✅ **M6** | 多镜像（L2 的双向本身在 M4/M5 就是对称的，已有） | 已落地 2026-08-31：`spike/mirror-multi-test.swift` 27/27、安卓 `MirrorMultiTest` 3 项。**顺带实测出 `variant.content_hash` UNIQUE 会炸掉整次同步**，已按「跳过并计数」修掉 |
+| ✅ **M4** | 三方 diff + 干跑预览 + 冲突报告（**只算不写**） | 已落地 2026-08-30：判定表**每一格**各一条用例（含「什么都不该做」那几格）；`Packages/UniReaderKit/Tests/UniStoreTests/MirrorDiffTests.swift` 42/42、安卓 `MirrorDiffTest` 8 + `MirrorSyncTest` 2 全绿 |
+| ✅ **M5** | 应用合并（单事务 + 备份 + 文件补齐） | 已落地 2026-08-31：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorApplyTests.swift` 33/33、安卓 `MirrorApplyTest` 4 项 |
+| ✅ **M6** | 多镜像（L2 的双向本身在 M4/M5 就是对称的，已有） | 已落地 2026-08-31：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorMultiTests.swift` 27/27、安卓 `MirrorMultiTest` 3 项。**顺带实测出 `variant.content_hash` UNIQUE 会炸掉整次同步**，已按「跳过并计数」修掉 |
 
 ---
 

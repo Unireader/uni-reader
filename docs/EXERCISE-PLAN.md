@@ -57,7 +57,7 @@
 - 🔴 每个返回键都要在 `outputSchema` 里声明；新读工具加进 `spike/mcp-schema-audit.py` 的 `READ_CALLS`（§3.1）。错题本不对 Agent 开放（只能用户手动移出）；Agent 判错照常会进错题本。
 - Agent 说明：`skills/unireader-exercise-import/SKILL.md`、`MCPServer.instructions`、`Agent/AgentChat.swift`；用户说的「习题册 / 练习册 / 练习库」= App 的习题（§14.4）。链接 `unireader://open?ex=<id>`（`URL-SCHEME-PLAN.md §1`）。
 
-**代码落点**：存储 `Store/LibraryStore.swift`、`LibraryModels.swift`、`TrashStore.swift`、`MirrorFingerprint.swift`；纯逻辑 `App/Exercise.swift`（payload、校验、判题、范围、章节、`resumeIndex`、`lastResultWrong`）；执行 `App/WorkspaceManager+Exercise.swift`；草稿纸 `App/ExerciseScratch.swift`；平板 `App/AppModel+Exercise.swift`；界面 `Window/Exercise/*`、`Window/Sidebar/SidebarViewController.swift`；安卓 `local/exercise/*`、`local/ExerciseController.kt`、`shared/exercise/*`（含 `RemoteExHost.kt`）、`local/store/Schema.kt` / `MirrorFp.kt`。测试：`spike/exercise-test.swift`、`exercise-free-answer-test.swift`、`exercise-note-test.swift`、`mirror-fp-test.swift`、安卓 `ExerciseTest` / `ExerciseStoreTest`。
+**代码落点**：存储 `Store/LibraryStore.swift`、`LibraryModels.swift`、`TrashStore.swift`、`MirrorFingerprint.swift`；纯逻辑 `App/Exercise.swift`（payload、校验、判题、范围、章节、`resumeIndex`、`lastResultWrong`）；执行 `App/WorkspaceManager+Exercise.swift`；草稿纸 `App/ExerciseScratch.swift`；平板 `App/AppModel+Exercise.swift`；界面 `Window/Exercise/*`、`Window/Sidebar/SidebarViewController.swift`；安卓 `local/exercise/*`、`local/ExerciseController.kt`、`shared/exercise/*`（含 `RemoteExHost.kt`）、`local/store/Schema.kt` / `MirrorFp.kt`。测试：`spike/exercise-test.swift`、`exercise-free-answer-test.swift`、`exercise-note-test.swift`、`MirrorFpTests.swift`、安卓 `ExerciseTest` / `ExerciseStoreTest`。
 
 **硬规则与坑**
 - 不用 `PDFView`、界面全 AppKit，题干 / 选项 / 解析用 Markdown 引擎只读渲染（红线 ②）；`agent` 来源的答案练习时要明说「未经核对」（§2）。
@@ -339,7 +339,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
   作答记录与错题本规则 / 删文档级联 / 回收站归档与恢复 / `mergeDocument` 带走习题；第二批：目录查页 / 章节列回环 /
   章节范围与计数与建树 / 书上的作答只留一条 / 重判 / `user_answer`·`chapter` 校验 / 筛选 / 开发包老库补列；
   做过的题显示哪一次（App 里最近一次优先、书上的作答兜底、按现在的答案判）；错题本按书 / 按章（计数、建树、范围键回环）。
-- 回归：`store-test` / `trash-test` / `mirror-fp-test`（specs 不变）。
+- 回归：`LibraryStoreSpikeTests` / `trash-test` / `MirrorFpTests`（specs 不变）。
 - `xcodebuild`（`build/dev`）；安卓 `assembleDebug`。
 - 🔴 练习界面的手感 / 观感由用户实测。
 
@@ -485,7 +485,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 - `spike/exercise-free-answer-test.swift`（新，离屏）48 项全过：画板（合成鼠标事件写 / 擦 / 撤销 / 清空 / 加高 / 只读）、出图、
   填空作答区（草稿回填、回车跳空与提交、交卷后锁住与对错标记、参考答案）、主观题作答区（手写开关、交卷后的显示）、子视图不重叠；
   出了浅色 / 深色样张自查过排版。
-- 回归：`mirror-fp-test` 63 项、`trash-test` 71 项、`store-test` 54 项全过；`mirror-apply-test` 55 过 1 不过（就是 TODO 里那条
+- 回归：`MirrorFpTests` 63 项、`trash-test` 71 项、`LibraryStoreSpikeTests` 54 项全过；`MirrorApplyTests` 55 过 1 不过（就是 TODO 里那条
   「上次打开取了较晚的那个」，改动前就不过）。
 - Mac Debug 编译通过、无新警告；安卓 `assembleDebug` 通过，JVM 单测 158 项全过（`ExerciseTest` 新加一组、`MirrorFpTest` 向量跟上）。
 - 🔴 练习页整体、MCP 三个新工具、「让 Agent 批改」都没有在真 App 里跑过（不替用户实测），由用户实测。
@@ -568,13 +568,13 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 - `spike/exercise-test.swift` 280 项全过（新加 22 项：笔记列新建能写 / 重导不冲掉 / `setExerciseNote` 改 `updated_at` / 删掉 /
   老库补列；「上一次的结果是错的」各种情形：没做过、错、错后对、对后错、只有书上的、书上错练对、没答案、答案改了、主观题判错 / 没判 / 判对、
   库里真记几次作答；筛选值 0 / 1 / 4）。
-- `spike/mirror-fp-test.swift` 64 项全过；向量 33 → 34 条：**#30 的编码与 fp 变了**（同一行在 15 列规格下多一个 NULL 列，
+- `Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift` 64 项全过；向量 33 → 34 条：**#30 的编码与 fp 变了**（同一行在 15 列规格下多一个 NULL 列，
   末尾多 `1f00`），这是列规格本身变了，同 §11.5 的 #31；新加 #33（写了笔记的那一行）。⚠️ 旧版 App 借出的离线副本用新版同步时，
   `exercise` 行的基线指纹对不上 → 两边都算「改过」→ 按 `updated_at` 取新，内容一样，不丢东西。
 - `spike/exercise-note-test.swift`（新，离屏）26 项全过：三种样子、边写边存（停手 0.8 秒存一次、没改不再存）、正在写时库里变了不动输入框、
   「完成」/ Esc / 换题（按原来那道题的 id 存）/ 失去焦点 / 离开窗口都先存下、只写空白不存、输入框随内容长高、排版不重叠；
   出了浅色 / 深色样张自查过（离屏截图画不出公式图，位置是留出来的）。
-- Mac Debug 编译通过、改动的文件没有新警告；回归 `trash-test` 71 项、`store-test` 54 项全过，`mirror-apply-test` 55 过 1 不过（TODO 里那条老的）。
+- Mac Debug 编译通过、改动的文件没有新警告；回归 `trash-test` 71 项、`LibraryStoreSpikeTests` 54 项全过，`MirrorApplyTests` 55 过 1 不过（TODO 里那条老的）。
 - 安卓 `assembleDebug` 通过，JVM 单测 158 项全过（`MirrorFpTest` 列表 + 向量 #30 / #33 跟上）。
 - 🔴 练习页的笔记、顶栏开关都没有在真 App 里跑过（不替用户实测），由用户实测。
 
@@ -635,7 +635,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
   列表多一列「标签」，右键「编辑标签… / 添加标签… / 移除标签…」（单选 = 整组编辑，多选 = 并入 / 移除）；
   顶栏「全部标签」下拉（这一组有标签才显示）→ `ExerciseDeck.tagFilter`，和「只看没做过 / 重做上次做错的」叠加生效。
   平板开着同一组题时看到的是筛完的题（筛选值不上线）。
-- 验证：`spike/exercise-test.swift` 329 项、`spike/mirror-fp-test.swift` 67 项、`agent-context-test` 版本号跟到 24；Mac Debug 编译通过。
+- 验证：`spike/exercise-test.swift` 329 项、`Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift` 67 项、`agent-context-test` 版本号跟到 24；Mac Debug 编译通过。
   🔴 界面手感由用户实测。
 
 
@@ -752,8 +752,8 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 
 ### 32.5 验证（2026-11-16）
 
-- Mac：`spike/exercise-test.swift` 新增两节（共 422 项全过）；`mirror-fp-test` 76 项、`store-test` / `sync-wire-test` / `agent-context` / `agent-memory` / `schedule` 全过；
-  `mirror-apply-test` 有 1 项「上次打开取了较晚的那个」失败——改动前的代码上同样失败（测试里写死了日期），与本次无关。Debug 编译通过。
+- Mac：`spike/exercise-test.swift` 新增两节（共 422 项全过）；`MirrorFpTests` 76 项、`LibraryStoreSpikeTests` / `SyncWireSpikeTests` / `agent-context` / `agent-memory` / `schedule` 全过；
+  `MirrorApplyTests` 有 1 项「上次打开取了较晚的那个」失败——改动前的代码上同样失败（测试里写死了日期），与本次无关。Debug 编译通过。
 - 安卓：JVM 单测全部 252 项通过（`ExerciseTest` 新增 `passage` / `marks`，`MirrorFpTest` 向量跟上 #40）；插桩 `ExerciseStoreTest` 6 项在 Pad 6 上全过（新增「题目上的高亮」）；assembleDebug 通过。
 - 🔴 视图层没有自动测试，观感与手感由用户实测。
 
@@ -843,8 +843,8 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 
 ### 33.7 验证（2026-11-16）
 
-- Mac：`spike/exercise-test.swift` 新增一节（共 459 项全过，含 `MirrorApply.write`「删文档 + 题改成不关联」作答不丢）；`store-test` 54、
-  `trash-test` 71、`mirror-fp-test` 76、`agent-context` 49、`agent-memory` 54、`schedule` 101 全过；`mirror-apply-test` 55 过、
+- Mac：`spike/exercise-test.swift` 新增一节（共 459 项全过，含 `MirrorApply.write`「删文档 + 题改成不关联」作答不丢）；`LibraryStoreSpikeTests` 54、
+  `trash-test` 71、`MirrorFpTests` 76、`agent-context` 49、`agent-memory` 54、`schedule` 101 全过；`MirrorApplyTests` 55 过、
   1 项「上次打开取了较晚的那个」失败（同 §32.5：测试里写死了日期，与本次无关）。`server` 的 `swift test` 59 项全过。Debug 编译通过。
 - 安卓：JVM 单测 258 项全过（`ExerciseTest.loose` 新增）；assembleDebug 通过。
 - 🔴 没验证的：执行层（`WorkspaceManager.importExercises` 进分组 / `detachExercises` / `trashDocument`）和 MCP 工具没有自动测试（spike 只到存储层和纯函数）；
