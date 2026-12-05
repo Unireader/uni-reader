@@ -20,8 +20,6 @@ private final class FlippedRoot: NSView { override var isFlipped: Bool { true } 
 /// （由 `spike/exercise-free-answer-test.swift` 迁来，2026-12-05，清理方案第 51 项。）
 final class ExerciseFreeAnswerTests: XCTestCase {
     @MainActor func testExerciseFreeAnswer() throws {
-        // MARK: - 桩
-
 
 
 

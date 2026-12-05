@@ -83,8 +83,6 @@ private func tinyImage() -> AgentImage {
 /// （由 `spike/agent-user-bubble-test.swift` 迁来，2026-12-05，清理方案第 51 项。）
 final class AgentUserBubbleTests: XCTestCase {
     @MainActor func testAgentUserBubble() throws {
-        // MARK: - 桩（与本题无关的类型）
-
 
 
 

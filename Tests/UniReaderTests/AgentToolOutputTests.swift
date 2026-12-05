@@ -24,8 +24,6 @@ private extension AgentToolOutputView {
 /// （由 `spike/agent-tool-output-test.swift` 迁来，2026-12-05，清理方案第 51 项。）
 final class AgentToolOutputTests: XCTestCase {
     @MainActor func testAgentToolOutput() throws {
-        // MARK: - 桩（与本题无关的类型）
-
 
 
 
