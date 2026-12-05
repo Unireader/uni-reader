@@ -314,7 +314,7 @@ session_id（那段对话在原 Agent 里的 id，只对同一家有意义）, c
 
 - `Packages/UniReaderKit/Tests/UniCoreTests/AgentContextTests.swift`（新）49 项全过：切标题与正文（标题行 / 客套话 / 二级标题 / 没有标题行 / `#标签` / 空）、标题规整、带过去的那一块、
   库的读写（排序、覆盖写不动 created_at）、指纹规格与列序、回收站归档 → 删 → 放回（逐字段相同、重复放回幂等）、manifest 键名与老条目、v22 库升级补表。
-- `spike/agent-queue-view-test.swift` 19 项（新加 4 项：只有「移除」的那一种）；`TrashTests` 71、`LibraryStoreSpikeTests` 54、`MirrorFpTests` 66 全过；
+- `Tests/UniReaderTests/AgentQueueViewTests.swift` 19 项（新加 4 项：只有「移除」的那一种）；`TrashTests` 71、`LibraryStoreSpikeTests` 54、`MirrorFpTests` 66 全过；
   `MirrorApplyTests` 55 过 1 不过（TODO 里那条老的）。
 - 服务器 `swift test` 全过、Linux 交叉编译通过、`spike/server-client-test.sh` 47 项全过。安卓 `assembleDebug` + JVM 单测 181 项全过。
 - Mac Debug 编译通过、改动的文件没有新警告。

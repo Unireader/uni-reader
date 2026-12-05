@@ -72,6 +72,22 @@ bash scripts/selftest.sh --only ink,tiles # 只跑这几项
 要数「某件事发生了几次」就在那段代码里加一个 `Probe.hit("键")`，旁边写一句注释说明含义。
 等待用 `await sleep` / `await wait(超时) { 条件 }`，别忙等。用例之间共用一个工作区和窗口，用完把 Inspector 等状态摆回去。
 
+## 界面测试（离屏视图 / 图层，2026-12-05，清理方案第 51 项）
+
+自测跑的是「整个 App 走一遍常用操作」；单个视图 / 图层摆得对不对（几何、折行、省略、点了回调带什么、逐像素一致）用界面测试：
+测试包 `Tests/UniReaderTests`（Swift Testing）注入 App 跑，`@testable import UniReader` 直接造真视图。纯逻辑不放这里，放 `Packages/UniReaderKit` 的模块测试。
+
+```bash
+bash scripts/uitest.sh                                   # 编测试包 → 复制成另起包名的宿主 → 跑全部（输出在 Mac 的 /tmp/unireader-uitest/run-<时间>/）
+bash scripts/uitest.sh --no-build --only AgentPlanViewTests   # 只跑这几组（逗号分隔）
+bash scripts/uitest.sh --samples /tmp/samples            # 样张写到这个目录（给人看观感）；平时写进这次运行的临时家目录
+```
+
+- **不碰用户的东西**（同自测）：宿主是复制出来的 `tech.xvanturing.UniReader.uitest`（偏好设置另存、单实例守卫认不出它、不在程序坞出现），
+  家目录换成临时的。App 被测试拉起时不建菜单 / 窗口、不开服务（`Sources/SelfTest/TestHost.swift`）；包名不是 `.uitest` 就直接退出——
+  🔴 **别在 Xcode 里直接按 ⌘U**：那样宿主是正式包名，单实例守卫会关掉用户开着的 UniReader。
+- 写法：`@MainActor @Suite`；断言用 `#expect`；要出样张用 `Samples.dir("名字")` 取目录。等界面更新用 `RunLoop.main.run(until:)` 短暂转一下。
+
 ## 测试分工（用户 2026-12-05 定）
 
 - **好不好看归用户**：配色、间距是否舒服、整体观感——这些没法度量，由用户看。

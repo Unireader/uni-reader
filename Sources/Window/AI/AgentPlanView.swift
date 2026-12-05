@@ -7,7 +7,7 @@ import UniCore
 /// 那样 box 的内容视图走 autoresizing，里面的约束传不到 box 的高度上，box 只有一行字高，内容溢出去盖住别的条目
 /// （权限卡片 2026-09-26 栽过同一个坑）。也别在对话记录条目里套 `NSStackView`（`AgentRowView` 那条）。
 /// 所以这里**自己按 frame 摆、对外只报高度**：分组框只当底，铺满整块；宽度变了重算高度（文字会折行），
-/// 计划更新就地换内容（`update`），不重建视图。离屏验证 `spike/agent-plan-view-test.swift`。
+/// 计划更新就地换内容（`update`），不重建视图。离屏验证 `Tests/UniReaderTests/AgentPlanViewTests.swift`。
 @MainActor
 final class AgentPlanView: NSView {
     /// 高度变了（宽度变了重新折行 / 计划更新）：对话记录据此重新对齐滚动位置。

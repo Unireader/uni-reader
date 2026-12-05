@@ -84,7 +84,7 @@
 | # | 项 | 状态 |
 |---|---|---|
 | 20 | `UniCore` 第一批：挪了 `Sources/Store` 之后编不过的 spike 里编存储 + App 纯逻辑的 23 个，加上挪文件时牵连的 4 个，共 27 个迁进 `UniCoreTests`，用到的 App 文件挪进 `UniCore`（§2.3 第 8 条与第 11 条前一半一起做）；其余的去处见 §2.4 进度 | ✅ `342715c` |
-| 51 | 界面测试目标 `UniReaderTests`（决策 2）：离屏视图 / 图层测试迁入；测复制品的改测真代码（第 20 项后有 14 个界面 / 样张脚本单独编不过了，提前到这里做，见 §2.4） | ⬜ |
+| 51 | 界面测试目标 `UniReaderTests`（决策 2）：离屏视图 / 图层测试迁入；测复制品的改测真代码（第 20 项后有 14 个界面 / 样张脚本单独编不过了，提前到这里做，见 §2.4）。分四步：①测试目标 + 隔离脚本 `scripts/uitest.sh`（宿主用另起包名的副本，同自测）+ 先迁两个；②其余编不过的界面 / 图层测试；③`agent-transcript` / `agent-permission-card` 改测真代码（先拆视图）、`agent-flat-row` 修好再迁；④三个样张工具改成带开关才出图的用例 | ▶ |
 | 21 | P0-7 失败了不告诉用户（删掉 `lastError` 这条旁路） | ⬜ |
 | 22 | P0-8 光标区域是空矩形时 App 直接退出 | ⬜ |
 | 23 | P0-9 全文搜索在并发线程上写会话 | ⬜ |
@@ -485,7 +485,7 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 - `scripts/check.sh`：一条命令跑完全部自动检查，任何一项失败退出码非 0，最后打印各项通过数：
   1. `swift test --package-path Packages/UniReaderKit`
   2. `swift test --package-path server`
-  3. hosted 测试目标：`xcodebuild test … -derivedDataPath build/dev`（决策 2 通过后）
+  3. 界面测试：`bash scripts/uitest.sh`（hosted 测试目标 `UniReaderTests`，宿主是另起包名的副本；第 51 项建）
   4. MANIFEST 里「保留」且「需要 = 无」的：`node spike/wire-cross-test.js`、`node spike/udp-client-test.js`、`bash spike/server-client-test.sh`、`ocr-local-test`（配 `ocr-stub-server.py`）
   5. `scripts/lint-rules.sh`（DOC §2.4 的 grep 规则：`PDFView`、`import SwiftUI` 白名单、`import SwiftData`、`import MLX` 白名单、`tile()` 白名单、`relayouting = true` 只在 `relayout`、`addCursorRect(`、`"paddle"` 字面量、`.ocrRuns` 白名单、`@Quiet` 名单、`schemaVersion == 数字`、浮窗次要色）
   6. `scripts/check-docs.sh`（见第 4 阶段）

@@ -17,6 +17,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 ```
 
 - 纯逻辑的单元测试：`swift test --package-path Packages/UniReaderKit`（见下面「纯逻辑模块」）；还没迁进去的 spike 脚本照旧 `swift spike/<name>.swift`（迁移进度 `docs/CLEANUP-PLAN.md §2.4`）。
+- **界面测试**（离屏视图 / 图层）：`bash scripts/uitest.sh`——宿主是另起包名的副本（同自测），🔴 别在 Xcode 里直接 ⌘U（会关掉用户开着的 UniReader）；写法见 `docs/SELFTEST.md`「界面测试」。
 - **自测模式**（2026-12-05）：`bash scripts/selftest.sh`——App 自己跑写字 / 翻页 / 缩放 / 拖选等用例、计数计时、出报告（约 45 秒）。
   另起包名的副本 + 临时家目录 + 不开服务，**不动鼠标、不碰用户开着的 UniReader**；用法、隔离方式与加用例见 `docs/SELFTEST.md`。
 - 🔴 **测试分工（用户 2026-12-05 定）**：好不好看归用户；**功能对不对、会不会闪、位置对不对、快不快、内存，都是能度量的，必须有自动测试**

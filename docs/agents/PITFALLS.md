@@ -350,7 +350,7 @@
   二十来项待办整片叠在上面的条目上）：box 的内容视图走 autoresizing，里面的约束传不到 box 的高度上，`fittingSize`
   只算出一行字高，内容溢出去盖住别的视图。权限卡片改成内容视图用约束钉在 box 四边；对话记录里的计划条目
   （`Window/AI/AgentPlanView`）干脆按 frame 摆、对外只报高度（宽度变了重算、计划更新就地换内容），box 只当底。
-  离屏验证 `spike/agent-permission-card-test.swift`、`spike/agent-plan-view-test.swift`（33 项 + 浅 / 深样张）。
+  离屏验证 `spike/agent-permission-card-test.swift`、`Tests/UniReaderTests/AgentPlanViewTests.swift`（33 项 + 浅 / 深样张）。
 - **「内容想要多宽」的约束优先级必须低于 250**（2026-10-05 离屏验证抓到）：用户消息气泡按内容收窄时，
   起初用 750 的「正文宽 = 估的宽」+ 常数 10000 表示撑满，结果窗口被撑到 1 万多 pt——窗口保持尺寸只有 500、
   `NSSplitView` 默认保持优先级 250，高过它们的偏好约束会反过来把容器撑宽。现在压在 240，撑满改用相对约束

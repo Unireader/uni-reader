@@ -6,7 +6,7 @@ import UniCore
 ///
 /// 同 `AgentPlanView`：分组框只当底，里面按 frame 摆、对外只报高度（`preferredHeight`），由面板按 frame 摆它。
 /// 「带上的上下文」（`ACP-AGENT-PLAN.md §12`）也用它：换个标题、不要「编辑」钮（`editable: false`）。
-/// 离屏验证 `spike/agent-queue-view-test.swift`。
+/// 离屏验证 `Tests/UniReaderTests/AgentQueueViewTests.swift`。
 @MainActor
 final class AgentQueueView: NSView {
     struct Item: Equatable {

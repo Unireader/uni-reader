@@ -62,6 +62,9 @@ targets:
     platform: macOS
     sources:
       - path: Sources
+    scheme:
+      testTargets:
+        - UniReaderTests
     dependencies:
       - target: GrapherNG/GrapherKit
       - target: GrapherNG/GrapherRender
@@ -106,3 +109,18 @@ targets:
         # 固定签名身份 = zqsd 团队（含 Developer ID，后续公证直接复用）。
         # 稳定签名让 TCC 授权按「Team+BundleID」记账而非 cdhash → 重编译不再反复弹「下载」目录授权。
         DEVELOPMENT_TEAM: T8F5T6HKG8
+  # 界面测试（离屏视图 / 图层，`docs/CLEANUP-PLAN.md` 第 51 项、决策 2）：测试包注入 App 跑，`@testable import UniReader`。
+  # 🔴 只用 `bash scripts/uitest.sh` 跑：宿主换成另起包名的副本（同自测），别在 Xcode 里直接 ⌘U（App 会拒绝，见 `Sources/SelfTest/TestHost.swift`）。
+  UniReaderTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/UniReaderTests
+    dependencies:
+      - target: UniReader
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: tech.xvanturing.UniReaderTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/UniReader.app/Contents/MacOS/UniReader
+        BUNDLE_LOADER: $(TEST_HOST)

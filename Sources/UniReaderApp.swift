@@ -358,8 +358,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         Self.shared = self
         #if DEBUG
-        // 自测副本（`scripts/selftest.sh`，包名另起）：不跑单实例守卫
-        if SelfTest.configure() { return }
+        // 自测副本（`scripts/selftest.sh`）/ 界面测试的宿主（`scripts/uitest.sh`）：包名都另起，不跑单实例守卫
+        if SelfTest.configure() || TestHost.configure() { return }
         #endif
         guard let bundleId = Bundle.main.bundleIdentifier else { return }
         let me = NSRunningApplication.current
@@ -380,6 +380,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                          Date().timeIntervalSince(launched) * 1000))
         }
         Self.didFinishLaunching = true
+        #if DEBUG
+        // 界面测试的宿主：只给测试提供 App 代码，菜单 / 服务 / 窗口一概不建
+        if TestHost.isHosting { return }
+        #endif
         MainMenu.install(app: appModel)
         // app 级初始化（迁移前挂在 ContentView.onAppear，那是「每开一扇窗跑一遍」的将就做法）。
         // ⚠️ 缓存上限的默认值与 `SettingsView.renderCacheMB` 的 `@AppStorage` 默认**必须一致**。
