@@ -445,7 +445,8 @@ final class InspectorViewController: NSViewController {
         case .agent:
             ensureAgentContent()
         case .thumbnails:
-            thumbs.update(pdf: s.pdf, docKey: s.displayKey, align: s.scanAlign, currentPage: s.currentPageIndex)
+            thumbs.update(pdf: s.pdf, docKey: s.displayKey, align: s.scanAlign, currentPage: s.currentPageIndex,
+                          layoutHeights: s.cachedLayout?.heights)
         case .contents:
             if let ref = tabs.tab.noteRef {
                 // Markdown 笔记：目录 = 正文里的 `#` 标题（编辑区的实时正文，没开着就读文件）

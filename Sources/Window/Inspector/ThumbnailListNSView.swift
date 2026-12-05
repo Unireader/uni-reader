@@ -18,6 +18,10 @@ final class ThumbnailListNSView: NSView, NSTableViewDataSource, NSTableViewDeleg
     private var currentPage = 0
     private var images: [Int: CGImage] = [:]
     private var aspects: [Int: CGFloat] = [:]
+    /// 阅读区那份页高（`DocSession.cachedLayout`，已含扫描页对齐）：有就直接拿来算宽高比，不必逐页取 `PDFPage`。
+    private var layoutHeights: [CGFloat]?
+    /// 上次通知过行高时的宽度（行高只随宽度变）。
+    private var heightsWidth: CGFloat = -1
     private let clientID = "thumbs-" + UUID().uuidString
     private static let maxKept = 48
 
@@ -58,15 +62,20 @@ final class ThumbnailListNSView: NSView, NSTableViewDataSource, NSTableViewDeleg
         scroll.frame = bounds
         let s = emptyLabel.fittingSize
         emptyLabel.frame = NSRect(x: (bounds.width - s.width) / 2, y: (bounds.height - s.height) / 2, width: s.width, height: s.height)
+        // 行高只随宽度变：宽度没变就别让整表重报一遍（原来每次布局都来，拖分隔条 / 窗口时每帧一千页 × 回调）
+        guard abs(bounds.width - heightsWidth) > 0.5 else { return }
+        heightsWidth = bounds.width
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows))
     }
 
     /// 换文档（显示身份变了）= 整个列表重来；只换当前页 = 重画两格 + 滚到位。
-    func update(pdf: PDFDocument?, docKey: String, align: ScanAlignTable?, currentPage: Int) {
+    /// - layoutHeights: 阅读区算好的每页高（`DocSession.cachedLayout?.heights`），页数对得上才用。
+    func update(pdf: PDFDocument?, docKey: String, align: ScanAlignTable?, currentPage: Int, layoutHeights: [CGFloat]? = nil) {
         if pdf !== self.pdf || docKey != self.docKey {
             self.pdf = pdf
             self.docKey = docKey
             self.align = align
+            self.layoutHeights = layoutHeights?.count == pdf?.pageCount ? layoutHeights : nil
             images = [:]
             aspects = [:]
             self.currentPage = currentPage
@@ -111,6 +120,12 @@ final class ThumbnailListNSView: NSView, NSTableViewDataSource, NSTableViewDeleg
 
     private func aspect(_ i: Int) -> CGFloat {
         if let a = aspects[i] { return a }
+        // NSTableView 一上来就要全部行高：大文档时逐页取 `PDFPage` 在主线程是 O(页数)，有现成页高就用它
+        if let hs = layoutHeights, hs.indices.contains(i), hs[i] > 0 {
+            let a = PageLayout.refWidth / hs[i]
+            aspects[i] = a
+            return a
+        }
         guard let p = pdf?.page(at: i) else { return 0.75 }
         let s = PageBitmap.displaySize(p, align: align?.page(i))
         let a = s.height > 0 ? s.width / s.height : 0.75
