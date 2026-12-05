@@ -93,6 +93,11 @@ xcodebuild "${ARGS[@]}" > "$OUT/test.log" 2>&1
 RC=$?
 grep -E '^(✘|✔ Suite|✔ Test run|✘ Test run)|recorded an issue|error:|\*\* TEST' "$OUT/test.log" | grep -v '^✔ Suite.*started' | head -80
 [ -n "$SAMPLES" ] && echo "样张在 ${SAMPLES}"
+# 一个测试都没跑也算失败（新加的测试文件没 `xcodegen generate` 就不在测试包里；--only 写错了名字也是这样）
+if [ $RC = 0 ] && ! grep -qE 'Executed [1-9][0-9]* test|Test run with [1-9][0-9]* test' "$OUT/test.log"; then
+    echo "一个测试都没跑：新加的测试文件要先 xcodegen generate；--only 的名字要和测试组一致"
+    RC=1
+fi
 echo ""
 if [ $RC = 0 ]; then echo "结论：PASS（全文 $OUT/test.log）"; else echo "结论：FAIL（全文 $OUT/test.log）"; fi
 

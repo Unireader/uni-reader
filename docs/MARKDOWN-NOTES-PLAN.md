@@ -556,7 +556,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
   代码块、表格、引用框照旧盖着自己的底色。编辑区高度至少是可见高度（引擎 `relayout`），短笔记也铺满到窗口底。
 - **当场生效**：`MarkdownLook.trackReading` 登记整页笔记和笔记小窗的编辑区（两处都是 `MarkdownDocView`），UserDefaults 变了就换底色、重画。
 - 引擎两个视图都是 `final`，App 插不进去画，这个回调是 2026-12-03 请引擎会话加的（v0.27.0，调用前后引擎自己 save / restore 绘图状态）。
-- 离屏测试 `spike/note-reading-background-test.swift`（40 项）：浅色 / 深色 × 纸色开关 × 三种底纹，查空白处底色、小格线和点阵落在格点上、代码块盖住底纹。🔴 读像素要读原始值（窗口设成 sRGB）：`cacheDisplay` 出的位图标的是 calibratedRGB（gamma 1.8），用 `colorAt` 再换成 sRGB 会整体偏亮（30 读成 40）。
+- 离屏测试 `Tests/UniReaderTests/NoteReadingBackgroundTests.swift`（40 项）：浅色 / 深色 × 纸色开关 × 三种底纹，查空白处底色、小格线和点阵落在格点上、代码块盖住底纹。🔴 读像素要读原始值（窗口设成 sRGB）：`cacheDisplay` 出的位图标的是 calibratedRGB（gamma 1.8），用 `colorAt` 再换成 sRGB 会整体偏亮（30 读成 40）。
 
 
 ## 28. 整页笔记的正文滚到工具栏下面（2026-12-03，引擎 v0.27.1）

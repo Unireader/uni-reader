@@ -57,7 +57,7 @@
 - 🔴 每个返回键都要在 `outputSchema` 里声明；新读工具加进 `spike/mcp-schema-audit.py` 的 `READ_CALLS`（§3.1）。错题本不对 Agent 开放（只能用户手动移出）；Agent 判错照常会进错题本。
 - Agent 说明：`skills/unireader-exercise-import/SKILL.md`、`MCPServer.instructions`、`Agent/AgentChat.swift`；用户说的「习题册 / 练习册 / 练习库」= App 的习题（§14.4）。链接 `unireader://open?ex=<id>`（`URL-SCHEME-PLAN.md §1`）。
 
-**代码落点**：存储 `Store/LibraryStore.swift`、`LibraryModels.swift`、`TrashStore.swift`、`MirrorFingerprint.swift`；纯逻辑 `App/Exercise.swift`（payload、校验、判题、范围、章节、`resumeIndex`、`lastResultWrong`）；执行 `App/WorkspaceManager+Exercise.swift`；草稿纸 `App/ExerciseScratch.swift`；平板 `App/AppModel+Exercise.swift`；界面 `Window/Exercise/*`、`Window/Sidebar/SidebarViewController.swift`；安卓 `local/exercise/*`、`local/ExerciseController.kt`、`shared/exercise/*`（含 `RemoteExHost.kt`）、`local/store/Schema.kt` / `MirrorFp.kt`。测试：`Packages/UniReaderKit/Tests/UniCoreTests/ExerciseTests.swift`、`exercise-free-answer-test.swift`、`exercise-note-test.swift`、`MirrorFpTests.swift`、安卓 `ExerciseTest` / `ExerciseStoreTest`。
+**代码落点**：存储 `Store/LibraryStore.swift`、`LibraryModels.swift`、`TrashStore.swift`、`MirrorFingerprint.swift`；纯逻辑 `App/Exercise.swift`（payload、校验、判题、范围、章节、`resumeIndex`、`lastResultWrong`）；执行 `App/WorkspaceManager+Exercise.swift`；草稿纸 `App/ExerciseScratch.swift`；平板 `App/AppModel+Exercise.swift`；界面 `Window/Exercise/*`、`Window/Sidebar/SidebarViewController.swift`；安卓 `local/exercise/*`、`local/ExerciseController.kt`、`shared/exercise/*`（含 `RemoteExHost.kt`）、`local/store/Schema.kt` / `MirrorFp.kt`。测试：`Packages/UniReaderKit/Tests/UniCoreTests/ExerciseTests.swift`、`ExerciseFreeAnswerTests.swift`、`ExerciseNoteTests.swift`、`MirrorFpTests.swift`、安卓 `ExerciseTest` / `ExerciseStoreTest`。
 
 **硬规则与坑**
 - 不用 `PDFView`、界面全 AppKit，题干 / 选项 / 解析用 Markdown 引擎只读渲染（红线 ②）；`agent` 来源的答案练习时要明说「未经核对」（§2）。
@@ -482,7 +482,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 
 - `Packages/UniReaderKit/Tests/UniCoreTests/ExerciseTests.swift` 258 项全过（新加 90 项：题型、填空 / 主观题校验、payload 编码不影响老题、规整与判题、
   作答编解码、自己判 / Agent 判 / 改判、重判跳过人判过的、统计、作答一览、update 起点还原、老库补列）。
-- `spike/exercise-free-answer-test.swift`（新，离屏）48 项全过：画板（合成鼠标事件写 / 擦 / 撤销 / 清空 / 加高 / 只读）、出图、
+- `Tests/UniReaderTests/ExerciseFreeAnswerTests.swift`（新，离屏）48 项全过：画板（合成鼠标事件写 / 擦 / 撤销 / 清空 / 加高 / 只读）、出图、
   填空作答区（草稿回填、回车跳空与提交、交卷后锁住与对错标记、参考答案）、主观题作答区（手写开关、交卷后的显示）、子视图不重叠；
   出了浅色 / 深色样张自查过排版。
 - 回归：`MirrorFpTests` 63 项、`TrashTests` 71 项、`LibraryStoreSpikeTests` 54 项全过；`MirrorApplyTests` 55 过 1 不过（就是 TODO 里那条
@@ -528,7 +528,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
   三个按钮（添加 / 编辑 / 完成）和「渲染 ↔ 纯文字输入框」两种样子都去掉。编辑区随内容长高（72~360 点），再多框内滚。
   **停手 0.8 秒存一次**（没变不写，只多了空白不算变）；换题、「再做一次」、切走标签 / 关窗、退出 App 时都先存下；
   Esc = 存下并把键盘焦点还给练习页。同一道题库里的笔记变了（Agent 改了）：本地没有没存的输入就换上库里的，有就以本地为准。
-  没有「取消」——字已经存了，改回去用 ⌘Z。离屏测试 `spike/exercise-note-test.swift`（24 项）。
+  没有「取消」——字已经存了，改回去用 ⌘Z。离屏测试 `Tests/UniReaderTests/ExerciseNoteTests.swift`（24 项）。
 - **列表**：多一列「笔记」（一行），同练习页的规则——显示着作答的题才露出笔记，「重做上次做错的」里还没重做的题这一列是空的。
 - **MCP**：`list_exercises` 每道题多 `note`（没写就不带这个键）；`update_exercises` 可以给 `note`（整段替换，空串 = 删掉），
   说明里写明**只在用户要求时写**（`MCPServer.instructions`、Agent 面板上下文串、`skills/unireader-exercise-import/SKILL.md` 同）。
@@ -559,7 +559,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 | 存储 | `Store/LibraryStore.swift`（v22 列、`setExerciseNote`、`upsertExercise` 不碰笔记）、`Store/LibraryModels.swift`、`Store/MirrorFingerprint.swift` |
 | 纯逻辑 | `App/Exercise.swift`（`Exercise.note`、`lastResultWrong`、`ExerciseFilter.lastWrong`） |
 | 执行层 | `App/WorkspaceManager+Exercise.swift`（`setExerciseNote`、`saveExercise` 带笔记） |
-| 界面 | `Window/Exercise/ExerciseNoteView.swift`（新，离屏测试 `spike/exercise-note-test.swift`）、`ExercisePracticeView.swift`、`ExerciseDeck.swift`、`ExerciseTabView.swift`、`ExerciseListView.swift` |
+| 界面 | `Window/Exercise/ExerciseNoteView.swift`（新，离屏测试 `Tests/UniReaderTests/ExerciseNoteTests.swift`）、`ExercisePracticeView.swift`、`ExerciseDeck.swift`、`ExerciseTabView.swift`、`ExerciseListView.swift` |
 | MCP / Agent | `MCP/MCPTools+Exercises.swift`、`MCP/MCPFacade+Exercises.swift`、`MCP/MCPServer.swift`、`Agent/AgentChat.swift`、`skills/unireader-exercise-import/SKILL.md` |
 | 安卓 | `local/store/Schema.kt`（v22）、`local/store/MirrorFp.kt`、`MirrorFpTest`（向量 #30 改 / #33 新） |
 
@@ -571,7 +571,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 - `Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift` 64 项全过；向量 33 → 34 条：**#30 的编码与 fp 变了**（同一行在 15 列规格下多一个 NULL 列，
   末尾多 `1f00`），这是列规格本身变了，同 §11.5 的 #31；新加 #33（写了笔记的那一行）。⚠️ 旧版 App 借出的离线副本用新版同步时，
   `exercise` 行的基线指纹对不上 → 两边都算「改过」→ 按 `updated_at` 取新，内容一样，不丢东西。
-- `spike/exercise-note-test.swift`（新，离屏）26 项全过：三种样子、边写边存（停手 0.8 秒存一次、没改不再存）、正在写时库里变了不动输入框、
+- `Tests/UniReaderTests/ExerciseNoteTests.swift`（新，离屏）26 项全过：三种样子、边写边存（停手 0.8 秒存一次、没改不再存）、正在写时库里变了不动输入框、
   「完成」/ Esc / 换题（按原来那道题的 id 存）/ 失去焦点 / 离开窗口都先存下、只写空白不存、输入框随内容长高、排版不重叠；
   出了浅色 / 深色样张自查过（离屏截图画不出公式图，位置是留出来的）。
 - Mac Debug 编译通过、改动的文件没有新警告；回归 `TrashTests` 71 项、`LibraryStoreSpikeTests` 54 项全过，`MirrorApplyTests` 55 过 1 不过（TODO 里那条老的）。

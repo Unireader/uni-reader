@@ -154,7 +154,7 @@ final class AgentToolOutputView: NSView, AgentPlainTextBody {
         layer?.backgroundColor = AgentMarkdown.codeBackground.cgColor
     }
 
-    // MARK: 纯函数（`spike/agent-tool-output-test.swift`）
+    // MARK: 纯函数（`Tests/UniReaderTests/AgentToolOutputTests.swift`）
 
     /// 开头一段：前 `previewLines` 行、最多 `previewChars` 字。`cut` = 比全文短；`lines` = 全文行数。
     static func preview(_ s: String) -> (text: String, cut: Bool, lines: Int) {

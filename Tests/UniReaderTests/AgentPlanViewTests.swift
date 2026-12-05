@@ -1,6 +1,6 @@
 import Foundation
 import AppKit
-import Testing
+import XCTest
 @testable import UniReader
 
 /// 离屏验证 Agent 面板的**计划**条目（`Sources/Window/AI/AgentPlanView.swift`）。
@@ -14,16 +14,16 @@ import Testing
 /// 4. 就地更新：内容变了高度跟着变、报一次；内容没变什么都不动；
 /// 5. 没有含糊约束。另出浅 / 深两张样张（`plan-light.png`、`plan-dark.png`，见 `Samples`）。
 /// （由 `spike/agent-plan-view-test.swift` 迁来，2026-12-05，清理方案 §2.4。）
-@MainActor @Suite struct AgentPlanViewTests {
-    @Test func agentPlanView() throws {
+final class AgentPlanViewTests: XCTestCase {
+    @MainActor func testAgentPlanView() throws {
 
 
         let out = Samples.dir("agent-plan-view")
 
         var pass = 0, fail = 0
-        func check(_ cond: Bool, _ msg: @autoclosure () -> String, sourceLocation: SourceLocation = #_sourceLocation) {
+        func check(_ cond: Bool, _ msg: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line) {
             if cond { pass += 1 } else { fail += 1 }
-            #expect(cond, Comment(rawValue: msg()), sourceLocation: sourceLocation)
+            XCTAssertTrue(cond, msg(), file: file, line: line)
         }
 
         final class Flipped: NSStackView { override var isFlipped: Bool { true } }

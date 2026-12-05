@@ -1,6 +1,6 @@
 import Foundation
 import AppKit
-import Testing
+import XCTest
 import UniCore
 @testable import UniReader
 
@@ -12,15 +12,15 @@ import UniCore
 /// 3. 「编辑」「移除」点了回调带的是那一条的 id；内容没变 `update` 不重建行，变了旧行摘干净；
 /// 4. 样张（浅 / 深）：`queue-light.png`、`queue-dark.png`（最窄 276pt，见 `Samples`）。
 /// （由 `spike/agent-queue-view-test.swift` 迁来，2026-12-05，清理方案 §2.4。）
-@MainActor @Suite struct AgentQueueViewTests {
-    @Test func agentQueueView() throws {
+final class AgentQueueViewTests: XCTestCase {
+    @MainActor func testAgentQueueView() throws {
 
 
         let out = Samples.dir("agent-queue-view")
         var pass = 0, fail = 0
-        func check(_ cond: Bool, _ msg: @autoclosure () -> String, sourceLocation: SourceLocation = #_sourceLocation) {
+        func check(_ cond: Bool, _ msg: @autoclosure () -> String, file: StaticString = #filePath, line: UInt = #line) {
             if cond { pass += 1 } else { fail += 1 }
-            #expect(cond, Comment(rawValue: msg()), sourceLocation: sourceLocation)
+            XCTAssertTrue(cond, msg(), file: file, line: line)
         }
 
         @MainActor func run() {
@@ -43,7 +43,7 @@ import UniCore
                 let row = buttons.filter { abs($0.frame.midY - t.frame.midY) < 2 }
                 check(row.count == 2 && row.allSatisfy { $0.frame.minX >= t.frame.maxX + 5 }, "「\(t.stringValue.prefix(8))…」不压按钮，同一行两个按钮")
             }
-            let long = texts.first { $0.toolTip == b.text }!
+            guard let long = texts.first(where: { $0.toolTip == b.text }) else { XCTFail("找不到第二条那一行"); return }
             check(!long.stringValue.contains("第二行"), "多行只显示第一行")
             check(long.stringValue.hasPrefix("2 images · "), "带图写张数，放在前面（\(long.stringValue.prefix(12))）")
             check(long.intrinsicContentSize.width > long.frame.width, "太长：放不下、按尾部省略")

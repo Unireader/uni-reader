@@ -14,7 +14,7 @@ import UniCore
 /// 气泡下面一行「上下文」（`ACP-AGENT-PLAN.md §18`，用户 2026-11-12）：随这条消息发给 Agent、气泡里看不见的东西
 /// （`@` 引用、引用出处、交接摘要、用户在看什么），图标 + 名字，悬停看发给 Agent 的原话。没有就不占地方。
 ///
-/// 单独成文件是为了离屏验证能直接编它（`spike/agent-user-bubble-test.swift`）。
+/// 单独成文件是为了离屏验证能直接编它（`Tests/UniReaderTests/AgentUserBubbleTests.swift`）。
 @MainActor
 final class AgentUserMessageView: NSView {
     let images: [AgentImage]

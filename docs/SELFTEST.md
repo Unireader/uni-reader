@@ -75,7 +75,7 @@ bash scripts/selftest.sh --only ink,tiles # 只跑这几项
 ## 界面测试（离屏视图 / 图层，2026-12-05，清理方案第 51 项）
 
 自测跑的是「整个 App 走一遍常用操作」；单个视图 / 图层摆得对不对（几何、折行、省略、点了回调带什么、逐像素一致）用界面测试：
-测试包 `Tests/UniReaderTests`（Swift Testing）注入 App 跑，`@testable import UniReader` 直接造真视图。纯逻辑不放这里，放 `Packages/UniReaderKit` 的模块测试。
+测试包 `Tests/UniReaderTests`（XCTest）注入 App 跑，`@testable import UniReader` 直接造真视图。纯逻辑不放这里，放 `Packages/UniReaderKit` 的模块测试。
 
 ```bash
 bash scripts/uitest.sh                                   # 编测试包 → 复制成另起包名的宿主 → 跑全部（输出在 Mac 的 /tmp/unireader-uitest/run-<时间>/）
@@ -86,7 +86,13 @@ bash scripts/uitest.sh --samples /tmp/samples            # 样张写到这个目
 - **不碰用户的东西**（同自测）：宿主是复制出来的 `tech.xvanturing.UniReader.uitest`（偏好设置另存、单实例守卫认不出它、不在程序坞出现），
   家目录换成临时的。App 被测试拉起时不建菜单 / 窗口、不开服务（`Sources/SelfTest/TestHost.swift`）；包名不是 `.uitest` 就直接退出——
   🔴 **别在 Xcode 里直接按 ⌘U**：那样宿主是正式包名，单实例守卫会关掉用户开着的 UniReader。
-- 写法：`@MainActor @Suite`；断言用 `#expect`；要出样张用 `Samples.dir("名字")` 取目录。等界面更新用 `RunLoop.main.run(until:)` 短暂转一下。
+- 写法：`final class XxxTests: XCTestCase`，方法 `@MainActor func testXxx()`；断言用 `XCTAssert…`（自带的 `check` 也是转给它）；要出样张用 `Samples.dir("名字")` 取目录。
+  等界面更新用 `RunLoop.main.run(until:)` 短暂转一下。
+- 🔴 **界面测试用 XCTest，别用 Swift Testing**（2026-12-05 实测，`TestHostTests.testMainQueueDrainsWhileSpinningTheRunLoop` 锁着）：
+  Swift Testing 的 `@MainActor` 测试跑在主队列的一个任务里，测试里转主循环时派到主队列的活一个都执行不了（WebKit 回调、引擎的异步排版都等不到）；
+  XCTest 从主循环直接调起测试方法，没这个问题。模块测试（`Packages/UniReaderKit`）不碰主循环，照旧用 Swift Testing。
+- 🔴 测试里新建的 `NSWindow` 要设 `isReleasedWhenClosed = false` 再 `close()`：默认关窗时 AppKit 自己再释放一次，测试结束时宿主崩溃
+  （旧脚本跑完就退出、看不出来）。断言前别对可能为空的值强行取值（`!`）——宿主一崩，这一轮后面的测试都要重启宿主重跑，还会多一份崩溃报告。
 
 ## 测试分工（用户 2026-12-05 定）
 

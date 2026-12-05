@@ -1,6 +1,6 @@
 import Foundation
 
-/// 工具调用输出里给人看的那部分（纯函数，`AgentTranscript.outputText` 存进条目前过一遍；测试 `spike/agent-tool-output-test.swift`）。
+/// 工具调用输出里给人看的那部分（纯函数，`AgentTranscript.outputText` 存进条目前过一遍；测试 `Tests/UniReaderTests/AgentToolOutputTests.swift`）。
 ///
 /// Kimi 把 MCP 工具结果里的 `structuredContent` 原样拼在文字后面：`<mcp-result-extras>{"structuredContent":…}</mcp-result-extras>`
 /// （2026-11-13 用户截图：`read_pages` / `read_markdown` 展开后正文下面又是一大段 JSON，内容和正文重复）。
