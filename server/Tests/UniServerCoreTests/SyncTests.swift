@@ -135,6 +135,49 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(again.pushed, 0, "平板不再一轮轮重推那道题")
     }
 
+    /// 删书不删题（v28）：回收站只归档真被删掉的行（清理方案 P0-20）。原来回收站按「书 → 题 → 作答」连带归档，
+    /// 而题这时只是摘下来、还在库里——回收站里多出一份「被删的题和作答」，找回时会误导。
+    func testTrashDoesNotArchiveTheExercisesOfADeletedBook() throws {
+        let f = try Fixture()
+        let mac = try f.makeDevice("mac")
+        try Seed.addDoc(mac, "D1", title: "王道")
+        try Seed.addNote(mac, "N1", doc: "D1", text: "笔记", at: 0)
+        try mac.db { db in
+            try db.run("""
+            INSERT INTO exercise(id,document_id,page,seq,kind,number,section,payload,starred,wrong,source,created_at,updated_at)
+            VALUES('E1','D1',3,0,0,'1','','{}',0,0,'',?,?)
+            """, [.text(Seed.t(0)), .text(Seed.t(0))])
+            try db.run("""
+            INSERT INTO exercise_attempt(id,exercise_id,answer,correct,elapsed_ms,created_at,source,judged_by,feedback)
+            VALUES('A1','E1','B',1,1000,?,'','','')
+            """, [.text(Seed.t(0))])
+        }
+        let ws = try f.upload(mac)
+
+        // Mac 删书：先把题摘下来再删（同一次推送里既有题的改动、又有书的删除）
+        try mac.db { db in
+            try db.run("UPDATE exercise SET document_id=NULL, page=NULL, updated_at=? WHERE id='E1'", [.text(Seed.t(5))])
+            try db.run("DELETE FROM document WHERE id='D1'")
+        }
+        try mac.sync(ws)
+
+        let trash = ServerTrash.dayFile(in: f.paths.trashFolder(ws.id), now: .now)
+        let t = try SQLiteDB(path: trash.path)
+        defer { t.close() }
+        func archived(_ table: String) throws -> [String] {
+            let has = try t.query("SELECT name FROM sqlite_master WHERE type='table' AND name=?", [.text(table)]).isEmpty == false
+            return has ? try t.query("SELECT id FROM \(table)").compactMap { $0["id"] as? String } : []
+        }
+        XCTAssertEqual(try archived("document"), ["D1"])
+        XCTAssertEqual(try archived("note"), ["N1"], "书上的笔记跟着书删，归档")
+        XCTAssertEqual(try archived("exercise"), [], "题只是摘下来、还在，不归档")
+        XCTAssertEqual(try archived("exercise_attempt"), [], "作答也还在")
+        try ws.store.withMirrorDB { db in
+            XCTAssertEqual(try db.query("SELECT id FROM exercise").count, 1, "服务器上题还在")
+            XCTAssertEqual(try db.query("SELECT id FROM exercise_attempt").count, 1)
+        }
+    }
+
     // MARK: - 两台设备交错改动
 
     func testTwoDevicesConverge() throws {

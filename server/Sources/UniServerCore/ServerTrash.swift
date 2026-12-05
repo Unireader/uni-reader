@@ -5,19 +5,12 @@ import UniStore
 ///
 /// 按天一个小库：`trash/<workspace_id>/<yyyy-MM-dd>.sqlite`，每张表与主库同列，另加两列
 /// `srv_archived_at`（归档时间）/ `srv_device`（哪台设备删的）。同一行被归档多次就有多份（不设主键），
-/// 找回时取最新的那份。整篇文档 / 画板 / 习题被删时，会被外键连带删掉的子行一并归档。
+/// 找回时取最新的那份。整篇文档 / 画板 / 习题被删时，跟着被删掉的子行一并归档（`TableRelations.deletedWith`：
+/// 删书时题是摘下来、不删，所以不归档）。
 ///
 /// 与 Mac 回收站（`TrashStore`，一次删除一个快照库 + manifest）的区别：服务器上的删除来自同步，
 /// 擦一笔就是一次删除，一次一个文件会堆出成千上万个小文件，所以按天合并。
 enum ServerTrash {
-
-    /// 父表 → 会被外键连带删掉的子表（列名是外键列）。
-    static let children: [String: [(table: String, fk: String)]] = [
-        "document": [("variant", "document_id"), ("ink_layer", "document_id"), ("scratch_pad", "document_id"),
-                     ("note", "document_id"), ("exercise", "document_id")],
-        "exercise": [("exercise_attempt", "exercise_id")],
-        "board_note": [("board_page", "board_id"), ("board_item", "board_id")],
-    ]
 
     static func dayFile(in folder: URL, now: Date) -> URL {
         folder.appendingPathComponent("\(ISO.string(now).prefix(10)).sqlite")
@@ -36,14 +29,14 @@ enum ServerTrash {
             let fresh = Set(ids).subtracting(targets[table] ?? [])
             guard !fresh.isEmpty, MirrorFp.spec(table) != nil else { return }
             targets[table, default: []].formUnion(fresh)
-            for (child, fk) in children[table] ?? [] {
-                guard let cs = MirrorFp.spec(child) else { continue }
+            for child in TableRelations.deletedWith(table) {
+                guard let cs = MirrorFp.spec(child.table) else { continue }   // 不同步的表（location）服务器上没有
                 var childIds: [String] = []
                 for chunk in chunks(Array(fresh)) {
-                    childIds += try db.query("SELECT \(cs.key) FROM \(child) WHERE \(fk) IN (\(marks(chunk.count)))",
+                    childIds += try db.query("SELECT \(cs.key) FROM \(child.table) WHERE \(child.foreignKey) IN (\(marks(chunk.count)))",
                                              chunk.map { .text($0) }, row: { $0.text(0) })
                 }
-                try add(child, childIds)
+                try add(child.table, childIds)
             }
         }
         var byTable: [String: [String]] = [:]

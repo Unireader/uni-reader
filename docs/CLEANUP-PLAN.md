@@ -75,8 +75,8 @@
 | 15 | P0-21 偷看工作区库：只读打开、当场关 | ✅ `9b48e53` |
 | 16 | P0-35 同一批里既删文档又更新被摘下的题（先写测试确认） | ✅ `1fd05fa` |
 | 17 | P0-22 「每天一份」备份在夏令时结束那周少一天 | ✅ `8d5a09d` |
-| 18 | P0-37 文件哈希缓存键只精确到秒（`FileHasher` 并入 `UniStore`） | ▶ |
-| 19 | P0-20 服务器回收站删文档时多归档一份题（正经修法是表之间的关系只写一份，T10 的这一小块提前做） | ⬜ |
+| 18 | P0-37 文件哈希缓存键只精确到秒（`FileHasher` 并入 `UniStore`） | ✅ `dc9c6c8` |
+| 19 | P0-20 服务器回收站删文档时多归档一份题（正经修法是表之间的关系只写一份，T10 的这一小块提前做） | ▶ |
 | 89 | P0-44 离线副本合并后，开着的文档不按库重读（服务器同步有 `applyRemote`，副本合并只刷新工作区列表）：合并删掉的批注还显示着、一改又写回库（P0-2 时发现，先写自测确认） | ⬜ |
 
 **丙、第 0 阶段·其余**（每修一条，就把被测的纯逻辑挪进 `UniCore`）
@@ -362,7 +362,7 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 |---|---|---|---|---|
 | P0-18 | 坏数据用新值兜底：id 解析不出就 `?? UUID()`，下次落库写出新行、旧行永远删不掉；时间解析失败变成「现在」并在改写时覆盖 `created_at` | `ScratchPadModel.swift:219`、`BoardModel.swift:215`、`WorkspaceManager.swift:891`、`ExerciseScratch.swift:26`、`LibraryStore.swift:2219-2420` | 改成可失败构造，坏行跳过并记日志；测试：坏 id 的行持久化后不多出一行 | AL G4 / D9，AS G5，DS G.11 |
 | ~~P0-19~~ ✅ | 「变回本地工作区」留下 `meta.srv_catchup`（私有 meta 键没有一份清单） | `Sources/Sync/SyncClient.swift:124-131`、`ServerExport.swift:223-234` | `SyncClient.clientPrivateMetaKeys` 一份，`detach` 用它，`makeStandalone` 只调 `detach`；测试：detach 后无 `srv_*`。**结果**：照此做完；App 两处「detach + 删 `note-sync.json`」合成 `ServerSyncIO.detach`；`SyncDetachTests` 修前失败、`ServerDetachTests`、服务器 `testDetachMakesItLocalAgain` 改用清单 | DS G.4 / D.6 |
-| P0-20 | 服务器回收站删文档时多归档一份习题（v28 起题是摘下而不是删） | `server/Sources/UniServerCore/ServerTrash.swift:14-16` | 外键关系一份来源（T10）；服务器测试断言删文档后回收站不含题 | DS G.10 / B.13 |
+| ~~P0-20~~ ✅ | 服务器回收站删文档时多归档一份习题（v28 起题是摘下而不是删） | `server/Sources/UniServerCore/ServerTrash.swift:14-16` | 外键关系一份来源（T10）；服务器测试断言删文档后回收站不含题。**结果**：`UniStore.TableRelations` 一份（父表 → 子表 + 删父行时子行跟着删还是摘下来），`ServerTrash` 与 `HostedWorkspace.parentTables` 从它来；`TableRelationsTests` 核对它与建表语句里的外键一一对上、`TrashStore` 恢复顺序父表在前；服务器 `testTrashDoesNotArchiveTheExercisesOfADeletedBook` 修前失败。顺带：`build-linux.sh` 带 `--disable-build-manifest-caching`（新加文件时 SwiftPM 发现不了） | DS G.10 / B.13 |
 | ~~P0-21~~ ✅ | 「偷看」工作区库：`peekWorkspaceName` 靠 `deinit` 关连接（可移动硬盘可能弹不出）；用读写连接偷看，只读卷上被当成「不是工作区」；每次推送 / 长轮询都开两条短连接 | `LibraryStore.swift:621-660`、`ServerSyncIO.swift:20-30`、`ServerSyncCoordinator.swift:162-168` | 一个只读的 `LibraryStore.peek(folder:)`，当场关；`endpoint` 在会话开始时算一次；测试：只读副本上能偷看且连接已关。**结果**：`LibraryStore.peekMeta`（只读、当场关）一份，`peekIdentity` / `ServerSyncIO.serverLink` 都建在它上面，删掉 `peekWorkspaceName`；开着的工作区由会话从自己那条连接读一次服务器记录（`ServerLink`），推送 / 长轮询不再每次另开两条连接。实测更正：只读的盘本身不坏事（SQLite 会自动退成只读打开），坏的是 `VACUUM INTO` 出来的库（备份、离线副本刚建好）——读写打开会把它切成 WAL：只读处打不开、可写处被改了文件头；`PeekTests` 两条修前失败 | DS G.5 / G.6 / G.7 / B.7 |
 | ~~P0-22~~ ✅ | 「每天一份」备份下界用秒数相减，夏令时结束那周丢最早一天 | `Sources/App/BackupRetention.swift:88` | 改用 `calendar.date(byAdding: .day…)`；测试用 `America/New_York` 11 月第一周。**结果**：照此改；`spike/backup-retention-test.swift` 迁成 `BackupRetentionTests`（39 项照过），加夏令时开始 / 结束两条（结束那条修前少留 10/29 那天） | AL G3 |
 | P0-23 | 用户看得见的文字写死中文：平板标签栏「未命名」、OCR 错误、`MirrorReport`（Store 层）、`NSLocalNetworkUsageDescription`（没有英文） | `AppModel.swift:1638`、`PaddleOCR.swift:59-75`、`LocalOCR.swift:62`、`Sources/Store/MirrorReport.swift`、`project.yml:86` | 走 `L()` / `InfoPlist.strings`；`MirrorReport` 只出结构化结果 | AS G7，AL G5，DS D.13，AM E.12 |

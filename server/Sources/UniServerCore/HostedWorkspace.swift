@@ -51,8 +51,8 @@ public final class HostedWorkspace: @unchecked Sendable {
                                   MirrorStore.metaMirrorCreatedAt, MirrorStore.metaMirrorSourceHint,
                                   MirrorStore.metaMirrorLastSyncedAt, MirrorStore.metaCheckouts]
 
-    /// 删了会经外键连带删掉子行的父表（`reconcileCascades` 要补记那些子行）。
-    static let parentTables: Set<String> = ["document", "board_note", "exercise"]
+    /// 删了会经外键连带删掉子行的父表（`reconcileCascades` 要补记那些子行）。表关系只此一份：`TableRelations`。
+    static var parentTables: Set<String> { TableRelations.cascadingParents }
 
     init(folder: URL, paths: ServerPaths) throws {
         self.folder = folder
