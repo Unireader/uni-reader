@@ -35,16 +35,14 @@ final class RefCard: NSObject {
     init(model: RefWindowModel, workspace: WorkspaceManager) {
         self.model = model
         self.workspace = workspace
-        card = FloatingCardView(size: model.size, offset: model.offset)
+        card = FloatingCardView(geometry: model.cardGeometry)
         super.init()
         card.isHidden = true
         bubble.isHidden = true
-        card.clampSize = { RefWindowModel.clampSize($0, in: $1) }
-        card.clampOffset = { RefWindowModel.clampOffset($0, size: $1, in: $2) }
-        card.onCommit = { [weak self] s, o in
+        card.onCommit = { [weak self] g in
             guard let self else { return }
-            self.model.size = s
-            self.model.offset = o
+            self.model.size = g.size
+            self.model.offset = g.offset
             self.model.persistGeometry()
             self.placeBubble()
             self.refreshHeader()
@@ -126,8 +124,7 @@ final class RefCard: NSObject {
             }
             if card.isHidden {
                 // 打开 / 从独立窗口切回来：关着的时候容器可能变过，按当前容器重新夹
-                card.size = model.size
-                card.offset = model.offset
+                card.geometry = model.cardGeometry
                 card.place(in: lastContainer)
                 fade(card, in: true)
             }
@@ -161,7 +158,7 @@ final class RefCard: NSObject {
     /// 气泡与面板同一份摆位（夹在容器内），外边距 16。
     private func placeBubble() {
         let d: CGFloat = 44, m: CGFloat = 16
-        let o = RefWindowModel.clampOffset(model.offset, size: model.size, in: lastContainer)
+        let o = model.cardGeometry.shown(in: lastContainer).offset
         bubble.frame = NSRect(x: lastContainer.width - m - d + o.width, y: lastContainer.height - m - d + o.height,
                               width: d, height: d)
     }
@@ -171,7 +168,7 @@ final class RefCard: NSObject {
         if titleLabel.stringValue != t { titleLabel.stringValue = t }
         titleLabel.toolTip = model.title
         tocButton.isHidden = model.toc.isEmpty
-        if card.size.width >= Self.pageNumMinWidth, let n = model.pdf?.pageCount, n > 0 {
+        if card.shownSize.width >= Self.pageNumMinWidth, let n = model.pdf?.pageCount, n > 0 {
             pageLabel.stringValue = "\(model.currentPage + 1) / \(n)"
             pageLabel.isHidden = false
         } else {

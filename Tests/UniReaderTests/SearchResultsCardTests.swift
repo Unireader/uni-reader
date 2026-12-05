@@ -48,7 +48,7 @@ final class SearchResultsCardTests: XCTestCase {
             spin(0.3)
             check(!card.card.isHidden, "有 PDF 搜索时显示")
             let f = card.card.frame
-            check(abs(f.maxX - (800 - FloatingCardView.margin)) < 0.5 && f.minY <= 3,
+            check(abs(f.maxX - (800 - FloatingCardGeometry.margin)) < 0.5 && f.minY <= 3,
                   "没摆过 → 默认贴右上角（实际 \(f)）")
             card.suppressed = true
             spin(0.3)

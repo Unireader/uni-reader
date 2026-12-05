@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniCore
 
 /// 跳转历史浮窗的**摆位与开关**（本端记忆：`UserDefaults`，不落库、不上线）。
 ///
@@ -45,34 +46,12 @@ final class JumpHistoryPanel: ObservableObject {
     func placeDefault(in container: CGSize) {
         guard !placed else { return }
         // 30 = 让左边缘留出与右下角默认位同量级的边距（clamp 的极限值会贴到只剩 2pt）。
-        offset = Self.clampOffset(CGSize(width: -(container.width - size.width - 30), height: 0),
-                                  size: size, in: container)
+        offset = FloatingCardGeometry.clampOffset(CGSize(width: -(container.width - size.width - 30), height: 0),
+                                                  size: size, in: container)
     }
 
-    // MARK: 几何（与参考窗同一套口径：offset 相对**右下角**，≤0 往左上）
-    //
-    // 🔴 夹取做成静态的：拖动/改尺寸**期间**用视图本地的临时量，别每帧写回 `@Published`
-    // （参考窗 2026-08-30 报过「拖拽时内容抖动」就是这么来的）。
-
-    static func clampSize(_ s: CGSize, in container: CGSize) -> CGSize {
-        let maxW = max(minSize.width, container.width - 24)
-        let maxH = max(minSize.height, container.height - 24)
-        return CGSize(width: min(max(s.width, minSize.width), maxW),
-                      height: min(max(s.height, minSize.height), maxH))
-    }
-
-    static func clampOffset(_ o: CGSize, size: CGSize, in container: CGSize) -> CGSize {
-        let minX = -max(0, container.width - size.width - 16)
-        let minY = -max(0, container.height - size.height - 16)
-        return CGSize(width: min(0, max(o.width, minX)),
-                      height: min(0, max(o.height, minY)))
-    }
-
-    func setSize(_ s: CGSize, in container: CGSize) { size = Self.clampSize(s, in: container) }
-
-    func setOffset(_ o: CGSize, in container: CGSize) {
-        offset = Self.clampOffset(o, size: size, in: container)
-    }
+    /// 浮窗的尺寸与摆位（用户想要的；显示时由卡片按容器夹取，`FloatingCardGeometry`，清理方案 P0-15）。
+    var cardGeometry: FloatingCardGeometry { FloatingCardGeometry(size: size, offset: offset, minSize: Self.minSize) }
 
     func persistGeometry() {
         let d = UserDefaults.standard

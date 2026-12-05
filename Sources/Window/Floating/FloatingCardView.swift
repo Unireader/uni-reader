@@ -1,14 +1,14 @@
 import AppKit
+import UniCore
 
 /// 浮在阅读区上的小卡片（参考窗覆盖层 / 跳转历史共用，AppKit 版）：系统材质底 + 圆角 + 发丝描边 + 阴影，
 /// 标题条拖动移动，左 / 上边缘与左上角拖动改尺寸（透明热区，只换指针，不画任何图标——系统窗口也是这样）。
 ///
-/// 摆位口径沿用 SwiftUI 版：`offset` 相对容器**右下角**（≤0 往左上），外边距 14；所以改尺寸时右下角不动。
-/// 拖动 / 改尺寸**期间**只动卡片自己的本地量，松手才经 `onCommit` 写回模型（每帧写 `@Published` 会让别的订阅者每帧重算）。
-/// 容器变小时（缩窗口、开侧栏）每次布局都重新夹一遍，夹出来的结果也写回——否则卡片会被推到工具栏底下点不到。
+/// 尺寸与摆位见 `FloatingCardGeometry`（UniCore）：`geometry` 是用户想要的，只在拖动 / 改尺寸**松手**时改并经 `onCommit` 写回模型
+/// （拖动期间只动显示用的本地量：每帧写 `@Published` 会让别的订阅者每帧重算）。容器变小（缩窗口、开侧栏）时显示按容器夹取，
+/// 夹出来的结果**不写回**——原来写回并存盘，窗口临时变小一次，用户选的尺寸 / 位置就永久变小了（清理方案 P0-15）。
 final class FloatingCardView: NSView {
     static let corner: CGFloat = 12
-    static let margin: CGFloat = 14
     static let edge: CGFloat = 5
 
     /// 标题条（拖它移动）与内容区，由使用方往里放东西。
@@ -18,12 +18,13 @@ final class FloatingCardView: NSView {
     var footerHeight: CGFloat = 0 { didSet { needsLayout = true } }
     let footer = FlippedView()
 
-    var size: CGSize
-    var offset: CGSize
-    var clampSize: (CGSize, CGSize) -> CGSize = { s, _ in s }
-    var clampOffset: (CGSize, CGSize, CGSize) -> CGSize = { o, _, _ in o }
-    /// 松手 / 容器变小夹取后：把尺寸与摆位写回模型并存盘。
-    var onCommit: (CGSize, CGSize) -> Void = { _, _ in }
+    /// 用户想要的尺寸与摆位（换了模型里的值就整个赋进来，再 `place(in:)`）。
+    var geometry: FloatingCardGeometry
+    /// 拖动 / 改尺寸松手：把用户新定的尺寸与摆位写回模型并存盘。只有这时调。
+    var onCommit: (FloatingCardGeometry) -> Void = { _ in }
+    /// 此刻显示的尺寸（容器小时比 `geometry.size` 小）。
+    private(set) var shownSize: CGSize = .zero
+    private var shownOffset: CGSize = .zero
 
     private let shell = NSVisualEffectView()
     private let content = FlippedView()
@@ -36,9 +37,8 @@ final class FloatingCardView: NSView {
 
     override var isFlipped: Bool { true }
 
-    init(size: CGSize, offset: CGSize) {
-        self.size = size
-        self.offset = offset
+    init(geometry: FloatingCardGeometry) {
+        self.geometry = geometry
         super.init(frame: .zero)
         wantsLayer = true
         shadow = {
@@ -79,23 +79,16 @@ final class FloatingCardView: NSView {
         shell.layer?.borderColor = NSColor.separatorColor.cgColor
     }
 
-    /// 在容器里摆好（容器每次布局都调）。先按当前容器夹一遍，夹出变化就写回。
+    /// 在容器里摆好（容器每次布局都调）：按当前容器夹出显示的尺寸与摆位，不改 `geometry`。
     func place(in container: CGSize) {
         self.container = container
         guard container.width > 0, container.height > 0 else { return }
-        let s = clampSize(size, container), o = clampOffset(offset, s, container)
-        if s != size || o != offset {
-            size = s
-            offset = o
-            onCommit(s, o)
-        }
+        (shownSize, shownOffset) = geometry.shown(in: container)
         applyFrame()
     }
 
     private func applyFrame() {
-        frame = NSRect(x: container.width - Self.margin - size.width + offset.width,
-                       y: container.height - Self.margin - size.height + offset.height,
-                       width: size.width, height: size.height)
+        frame = FloatingCardGeometry.frame(size: shownSize, offset: shownOffset, in: container)
     }
 
     override func layout() {
@@ -123,28 +116,35 @@ final class FloatingCardView: NSView {
     private var baseOffset: CGSize = .zero
     private var baseSize: CGSize = .zero
 
+    /// 移动：松手只记摆位（尺寸还是用户原来要的，容器小时显示的那个夹小值不算数）。
     private func moveDrag(_ d: CGSize, _ phase: EdgeHandle.Phase) {
         switch phase {
-        case .began: baseOffset = offset
+        case .began: baseOffset = shownOffset
         case .changed:
-            offset = clampOffset(CGSize(width: baseOffset.width + d.width, height: baseOffset.height + d.height), size, container)
+            shownOffset = FloatingCardGeometry.clampOffset(CGSize(width: baseOffset.width + d.width, height: baseOffset.height + d.height),
+                                                          size: shownSize, in: container)
             applyFrame()
-        case .ended: onCommit(size, offset)
+        case .ended:
+            geometry.offset = shownOffset
+            onCommit(geometry)
         }
     }
 
-    /// 往左上拖 = 变大（取负），右下角固定不动。
+    /// 往左上拖 = 变大（取负），右下角固定不动。松手记下新尺寸与（重新夹过的）摆位。
     private func resizeDrag(_ d: CGSize, _ phase: EdgeHandle.Phase, horizontal: Bool, vertical: Bool) {
         switch phase {
-        case .began: baseSize = size
+        case .began: baseSize = shownSize
         case .changed:
-            size = clampSize(CGSize(width: baseSize.width - (horizontal ? d.width : 0),
-                                    height: baseSize.height - (vertical ? d.height : 0)), container)
+            shownSize = FloatingCardGeometry.clampSize(CGSize(width: baseSize.width - (horizontal ? d.width : 0),
+                                                              height: baseSize.height - (vertical ? d.height : 0)),
+                                                       min: geometry.minSize, in: container)
             applyFrame()
         case .ended:
-            offset = clampOffset(offset, size, container)
+            shownOffset = FloatingCardGeometry.clampOffset(shownOffset, size: shownSize, in: container)
             applyFrame()
-            onCommit(size, offset)
+            geometry.size = shownSize
+            geometry.offset = shownOffset
+            onCommit(geometry)
         }
     }
 }

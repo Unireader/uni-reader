@@ -53,17 +53,15 @@ final class SearchResultsCard: NSObject, NSTableViewDataSource, NSTableViewDeleg
         let w = d.double(forKey: K.w), h = d.double(forKey: K.h)
         let size = (w >= JumpHistoryPanel.minSize.width && h >= JumpHistoryPanel.minSize.height)
             ? CGSize(width: w, height: h) : Self.defaultSize
-        card = FloatingCardView(size: size, offset: CGSize(width: d.double(forKey: K.dx), height: d.double(forKey: K.dy)))
+        card = FloatingCardView(geometry: FloatingCardGeometry(size: size, offset: CGSize(width: d.double(forKey: K.dx), height: d.double(forKey: K.dy)),
+                                                               minSize: JumpHistoryPanel.minSize))
         isOpen = d.object(forKey: K.open) as? Bool ?? true
         placed = d.bool(forKey: K.placed)
         super.init()
         card.isHidden = true
         card.headerHeight = 30
         card.footerHeight = 24
-        // 与跳转历史浮窗同一套夹取口径（offset 相对容器右下角，≤0 往左上）
-        card.clampSize = { JumpHistoryPanel.clampSize($0, in: $1) }
-        card.clampOffset = { JumpHistoryPanel.clampOffset($0, size: $1, in: $2) }
-        card.onCommit = { [weak self] s, o in self?.persistGeometry(size: s, offset: o) }
+        card.onCommit = { [weak self] g in self?.persistGeometry(size: g.size, offset: g.offset) }
         buildHeader()
         buildBody()
         buildFooter()
@@ -216,10 +214,9 @@ final class SearchResultsCard: NSObject, NSTableViewDataSource, NSTableViewDeleg
     /// 用户没摆过时的默认位：贴容器**右上角**（查找条在顶部正中，跳转历史默认左下、参考窗默认右下，都错开）。
     private func placeDefault(in container: CGSize) {
         guard !placed, container.height > 0 else { return }
-        // offset 相对右下角：往上推到顶（夹取把它停在离顶边 2pt 处）
-        let s = JumpHistoryPanel.clampSize(card.size, in: container)
-        card.size = s
-        card.offset = JumpHistoryPanel.clampOffset(CGSize(width: 0, height: -container.height), size: s, in: container)
+        // offset 相对右下角：往上推到顶（夹取把它停在离顶边 2pt 处）。只改默认摆位，尺寸还是要的那个（显示时再夹）
+        let s = card.geometry.shown(in: container).size
+        card.geometry.offset = FloatingCardGeometry.clampOffset(CGSize(width: 0, height: -container.height), size: s, in: container)
     }
 
     private func persistGeometry(size: CGSize, offset: CGSize) {

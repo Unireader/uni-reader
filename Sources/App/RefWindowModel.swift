@@ -226,29 +226,9 @@ final class RefWindowModel: ObservableObject {
 
     // MARK: - 几何（本端记忆）
 
-    /// 夹取规则做成静态的：拖动/改尺寸**期间**用的是视图本地的临时量（见 `RefWindowView` 里
-    /// 那两个 delta），不能每帧写回 `@Published` —— 那会让页流跟着每帧重算（用户 2026-08-30
-    /// 报的「拖拽小窗时内容上下抖动」就是它）。
-    static func clampSize(_ s: CGSize, in container: CGSize) -> CGSize {
-        let maxW = max(minSize.width, container.width - 24)
-        let maxH = max(minSize.height, container.height - 24)
-        return CGSize(width: min(max(s.width, minSize.width), maxW),
-                      height: min(max(s.height, minSize.height), maxH))
-    }
-
-    /// 夹在容器内：小窗右下角贴着容器右下角时 offset = 0，往左上是负值。
-    static func clampOffset(_ o: CGSize, size: CGSize, in container: CGSize) -> CGSize {
-        let minX = -max(0, container.width - size.width - 16)
-        let minY = -max(0, container.height - size.height - 16)
-        return CGSize(width: min(0, max(o.width, minX)),
-                      height: min(0, max(o.height, minY)))
-    }
-
-    func setSize(_ s: CGSize, in container: CGSize) { size = Self.clampSize(s, in: container) }
-
-    func setOffset(_ o: CGSize, in container: CGSize) {
-        offset = Self.clampOffset(o, size: size, in: container)
-    }
+    /// 浮窗的尺寸与摆位（用户想要的；显示时由卡片按容器夹取，`FloatingCardGeometry`，清理方案 P0-15）。
+    /// 拖动 / 改尺寸**期间**只动卡片本地的显示量，松手才写回这里的 `@Published`（每帧写会让页流每帧重算：用户 2026-08-30 报的「拖拽小窗时内容上下抖动」）。
+    var cardGeometry: FloatingCardGeometry { FloatingCardGeometry(size: size, offset: offset, minSize: Self.minSize) }
 
     func persistGeometry() {
         let d = UserDefaults.standard

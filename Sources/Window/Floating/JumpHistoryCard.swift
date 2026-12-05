@@ -24,17 +24,15 @@ final class JumpHistoryCard: NSObject, NSTableViewDataSource, NSTableViewDelegat
 
     init(panel: JumpHistoryPanel) {
         self.panel = panel
-        card = FloatingCardView(size: panel.size, offset: panel.offset)
+        card = FloatingCardView(geometry: panel.cardGeometry)
         super.init()
         card.isHidden = true
         card.headerHeight = 30
         card.footerHeight = 24
-        card.clampSize = { JumpHistoryPanel.clampSize($0, in: $1) }
-        card.clampOffset = { JumpHistoryPanel.clampOffset($0, size: $1, in: $2) }
-        card.onCommit = { [weak panel] s, o in
+        card.onCommit = { [weak panel] g in
             guard let panel else { return }
-            panel.size = s
-            panel.offset = o
+            panel.size = g.size
+            panel.offset = g.offset
             panel.persistGeometry()
         }
         buildHeader()
@@ -166,8 +164,7 @@ final class JumpHistoryCard: NSObject, NSTableViewDataSource, NSTableViewDelegat
         guard show == card.isHidden else { return }
         if show {
             panel.placeDefault(in: lastContainer)
-            card.size = panel.size
-            card.offset = panel.offset
+            card.geometry = panel.cardGeometry
             card.place(in: lastContainer)
             card.alphaValue = 0
             card.isHidden = false
