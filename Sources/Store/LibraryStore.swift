@@ -260,6 +260,9 @@ final class LibraryStore {
         -- 要为此等上百毫秒（账本上先是「笔迹读库 158ms」，笔迹挪到后台后变成「注解 154ms」，同一笔账换了个名字）。
         -- 索引不是数据契约（安卓 `Schema.kt` 只管建新库，老库由这里补），故不升 schema_version。
         CREATE INDEX IF NOT EXISTS idx_note_document_kind_page ON note(document_id, kind, page);
+        -- 2026-12-05：不带文档的按类读（`notes(kind:)` 回顾点标签、`imageRefCounts` / `imageRefCount` 图片引用计数）
+        -- 原来只能整表扫，而 note 表大半是笔迹行；存一张图片笔记、开一次回顾点对话框就把整张表翻一遍。同上，不升 schema_version。
+        CREATE INDEX IF NOT EXISTS idx_note_kind ON note(kind);
         -- v3：扫描页 OCR 结果缓存（跨平台契约）。按内容 hash（= variant 物理内容）+ 页 + 引擎 缓存，
         -- 随文件移动/换机复用；payload = JSON {w,h,runs:[{text,x,y,w,h}]}（归一化 0~1，左上原点）。
         CREATE TABLE IF NOT EXISTS ocr_page (
@@ -384,6 +387,9 @@ final class LibraryStore {
           updated_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_board_page_board ON board_page(board_id, sort_key);
+        -- 2026-12-05：画板条目按类读（图片引用计数；条目大半是笔迹），同 `idx_note_kind`。放在 v16 那段外面：
+        -- 那两张表的建表语句安卓要逐字照抄补建，索引不是契约、不必跟。
+        CREATE INDEX IF NOT EXISTS idx_board_item_kind ON board_item(kind);
         -- v20：习题（`EXERCISE-PLAN.md §2`）。一行一道题；题目内容在 payload（JSON），可筛选 / 排序的放列。
         -- page 0 起（可空）；seq = 同页内的先后；kind 0 单选 / 1 多选；starred 收藏；wrong 在错题本里。
         -- chapter = 所属章节在目录里的路径，JSON 字符串数组（从顶层到最深一级，`["第二章 导数","2.3 求导法则"]`），
