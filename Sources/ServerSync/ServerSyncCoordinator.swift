@@ -268,6 +268,10 @@ final class ServerSyncCoordinator: ObservableObject {
         var seenChanges = 0
         /// 本机最后一次改动的时刻；nil = 没有待推的。
         var dirtyAt: Date?
+        /// 库里可能有还没推上去的改动（库连接改过行、或上次比对 / 推送没走完）。为假时定时推送只推笔记文件，
+        /// 不做库比对——那一步要整表读出全部同步表再逐行算 SHA-256，且整条语句占着库锁（主线程的读写都得等）。
+        /// 开工作区时为真：先比对一次，把上次没推出去的送上去。
+        var dbPending = true
         var lastPush = Date.distantPast
         var noteSaved: NSObjectProtocol?
         /// 块向量上传（`ServerVectorSync`）：上次检查的时刻、上次传成功时索引的向量指纹、正在传的任务。
@@ -342,11 +346,12 @@ final class ServerSyncCoordinator: ObservableObject {
             }
         }
         let changes = store.withMirrorDB { $0.totalChanges }
-        if changes != s.seenChanges { s.seenChanges = changes; s.dirtyAt = now }
+        if changes != s.seenChanges { s.seenChanges = changes; s.dirtyAt = now; s.dbPending = true }
         let quiet = s.dirtyAt.map { now.timeIntervalSince($0) >= Self.quietBeforePush } ?? false
         let sinceLast = now.timeIntervalSince(s.lastPush)
         if (quiet && sinceLast >= Self.minPushInterval) || sinceLast >= Self.heartbeat {
-            await push(m)
+            // 每分钟的兜底主要为了笔记文件（外部编辑器改的不经过库）：库没改过就不比对（2026-12-05，原来每分钟整库比一遍）
+            await push(m, onlyIfPending: true)
         }
     }
 
@@ -513,11 +518,13 @@ final class ServerSyncCoordinator: ObservableObject {
     }
 
     func pushAll() {
-        for s in sessions.values { if let m = s.manager { Task { await push(m) } } }
+        for s in sessions.values { if let m = s.manager { Task { await push(m, onlyIfPending: true) } } }
     }
 
     /// 只推不拉：找本地改动（后台读）→ 先传新文件 → 推送 → **主线程**逐行记基线（不开事务，见 `SyncClient.recordPushed`）。
-    func push(_ m: WorkspaceManager) async {
+    /// - onlyIfPending: 库自上次推送成功后没改过（`Session.dbPending` 为假）就跳过库比对、只推笔记文件。
+    ///   定时推送 / 切到别的 App 时用；用户手点、关工作区这些显式的推送照旧整库比对。
+    func push(_ m: WorkspaceManager, onlyIfPending: Bool = false) async {
         guard let folder = m.folder, let store = m.store else { return }
         let k = WorkspaceRegistry.key(folder)
         guard let s = sessions[k], !s.pushing, !s.pulling else { return }
@@ -527,11 +534,14 @@ final class ServerSyncCoordinator: ObservableObject {
         s.lastPush = Date()
         defer { s.pushing = false }
         let db = store.withMirrorDB { $0 }
+        let nowChanges = db.totalChanges
+        if nowChanges != s.seenChanges { s.seenChanges = nowChanges; s.dbPending = true }   // 上一次 tick 之后才改的
+        let compareDB = !onlyIfPending || s.dbPending
         do {
             let t0 = CFAbsoluteTimeGetCurrent()
-            let changes = try await Task.detached(priority: .utility) {
+            let changes = compareDB ? try await Task.detached(priority: .utility) {
                 try SyncClient.localChanges(db, folder: folder)
-            }.value
+            }.value : []
             let compareMs = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)
             if compareMs > 300 { wsLog("[SYNC-LIVE] 找本机改动用了 \(compareMs)ms（\(changes.count) 处）") }
             if !changes.isEmpty {
@@ -557,6 +567,8 @@ final class ServerSyncCoordinator: ObservableObject {
                 s.seenChanges += db.totalChanges - before          // 记基线是同步自己写的，不算「本机改动」
                 record(k, resp.conflicts.map(Self.describe))
             }
+            // 库这边推完了（或比对下来没东西）。推送途中用户又改了的，下一次 tick 看到改动计数变了会再标上
+            if compareDB { s.dbPending = false }
             // 笔记文件（`Notes/`）：只推。基线在 `UniReader/note-sync.json` 里（不碰库连接），后台线程做
             let notes = try await ServerSyncIO.syncNotes(db: nil, folder: folder, client: ep.client, wid: ep.wid, mode: .pushOnly)
             Self.logNotes(notes, folder: folder, round: "open")
