@@ -15,20 +15,39 @@ public enum ServerSyncIO {
             .appendingPathComponent("UniReader/Servers", isDirectory: true)
     }
 
-    /// 这个工作区连的哪台服务器（`meta.srv_url`）；不是服务器工作区 = nil。短连接只读一眼，不建 `LibraryStore`。
+    /// 一个服务器工作区连的是哪台服务器上的哪个工作区（都记在它自己的库里，客户端私有的 meta）。
+    public struct ServerLink: Equatable, Sendable {
+        /// 服务器地址（`meta.srv_url`）
+        public var url: String
+        /// 服务器的稳定身份（老缓存没有）
+        public var serverId: String?
+        /// 服务器上的工作区 id（= 本库的 `workspace_id`）
+        public var workspaceId: String?
+
+        static let keys = [SyncClient.metaServerURL, SyncClient.metaServerID, "workspace_id"]
+        init?(_ meta: (String) -> String?) {
+            guard let url = meta(SyncClient.metaServerURL) else { return nil }
+            self.init(url: url, serverId: meta(SyncClient.metaServerID), workspaceId: meta("workspace_id"))
+        }
+        public init(url: String, serverId: String?, workspaceId: String?) {
+            self.url = url
+            self.serverId = serverId
+            self.workspaceId = workspaceId
+        }
+    }
+
+    /// 这个工作区连的哪台服务器（`meta.srv_url`）；不是服务器工作区 = nil。只读偷看一眼（`LibraryStore.peekMeta`）。
     public static func serverURL(of folder: URL) -> String? { serverLink(of: folder)?.url }
 
-    /// 这个工作区连的服务器：地址 + 身份（老缓存没有身份）。不是服务器工作区 = nil。
-    public static func serverLink(of folder: URL) -> (url: String, serverId: String?)? {
-        let file = folder.appendingPathComponent("UniReader/library.sqlite")
-        guard FileManager.default.fileExists(atPath: file.path), let db = try? SQLiteDB(path: file.path) else { return nil }
-        defer { db.close() }
-        func meta(_ k: String) -> String? {
-            let v = (try? db.query("SELECT value FROM meta WHERE key=?", [.text(k)]))?.first?["value"] as? String
-            return (v?.isEmpty ?? true) ? nil : v
-        }
-        guard let url = meta(SyncClient.metaServerURL) else { return nil }
-        return (url, meta(SyncClient.metaServerID))
+    /// 没打开的工作区连的服务器（只读偷看一眼、当场关）。不是服务器工作区 = nil。
+    public static func serverLink(of folder: URL) -> ServerLink? {
+        guard let m = LibraryStore.peekMeta(folder: folder, keys: ServerLink.keys) else { return nil }
+        return ServerLink { m[$0] }
+    }
+
+    /// 开着的工作区连的服务器（读它自己那条连接，不另开）。
+    public static func serverLink(_ store: LibraryStore) -> ServerLink? {
+        ServerLink { k in store.meta(k).flatMap { $0.isEmpty ? nil : $0 } }
     }
 
     /// 「变回本地工作区」：库里客户端私有的同步记录（`SyncClient.detach`）+ 库外的笔记同步基线文件（`note-sync.json`）一起去掉

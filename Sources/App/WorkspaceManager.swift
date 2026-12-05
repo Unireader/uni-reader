@@ -131,7 +131,7 @@ final class WorkspaceManager: ObservableObject {
         let isEmpty = ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? ["."]).isEmpty
         guard isWorkspace || isEmpty else { return folder }
         let name = Self.sanitizedPackageName(
-            LibraryStore.peekWorkspaceName(folder: folder) ?? folder.lastPathComponent,
+            LibraryStore.peekIdentity(folder: folder)?.name ?? folder.lastPathComponent,
             fallback: folder.lastPathComponent)
         guard let target = Self.availablePackageURL(beside: folder, name: name) else { return folder }
         do {

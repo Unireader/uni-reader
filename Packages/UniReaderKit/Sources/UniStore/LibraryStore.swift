@@ -652,14 +652,18 @@ public final class LibraryStore {
         }
     }
 
-    /// 只读偷看工作区名字（迁移命名用）：独立短连接打开库取 `workspace_name`，用完即关。
-    /// 库不存在/损坏/无此 meta → nil。须在主 store 打开**之前**调用（避免双连接）。
-    public static func peekWorkspaceName(folder: URL) -> String? {
+    /// **偷看**一个没打开的工作区的几个 meta 值（名字、身份、连的服务器…）：**只读**连接打开、读完当场关（清理方案 P0-21）。
+    /// 只给问到的、有值的键；库不在（盘没插）/ 打不开 → nil，调用方不必先自己判断存在性。
+    /// 只读是要紧的：读写连接会顺手把库切成 WAL——备份 / 离线副本这类 `VACUUM INTO` 出来的库放在只读的地方就打不开、
+    /// 被当成「不是工作区」；放在可写的地方则被偷看这一下改了文件头。也别靠 deinit 关（可移动硬盘会弹不出去，见 `SQLiteDB.close()`）。
+    public static func peekMeta(folder: URL, keys: [String]) -> [String: String]? {
         let file = folder.appendingPathComponent("UniReader/library.sqlite")
-        guard FileManager.default.fileExists(atPath: file.path),
-              let db = try? SQLiteDB(path: file.path) else { return nil }
-        return (try? db.query("SELECT value FROM meta WHERE key=?", [.text("workspace_name")]))?
-            .first?["value"] as? String
+        guard FileManager.default.fileExists(atPath: file.path), let db = try? SQLiteDB(readOnlyPath: file.path) else { return nil }
+        defer { db.close() }
+        let marks = keys.map { _ in "?" }.joined(separator: ",")
+        guard let rows = try? db.query("SELECT key, value FROM meta WHERE key IN (\(marks))", keys.map { .text($0) },
+                                       row: { ($0.text(0), $0.text(1)) }) else { return nil }
+        return Dictionary(rows.filter { !$0.1.isEmpty }, uniquingKeysWith: { a, _ in a })
     }
 
     /// 一个工作区的**身份**：它是谁、是不是离线副本、源在哪。
@@ -674,25 +678,12 @@ public final class LibraryStore {
         public var sourceHint: String?
     }
 
-    /// 瞄一眼这个工作区的身份。
-    ///
-    /// 给「最近工作区」这类只想看一眼、不打算持有连接的地方用：不建 `LibraryStore` 实例，
-    /// 用完当场 `close()`（不靠 deinit —— 理由见 `SQLiteDB.close()`：可移动硬盘会弹不出去）。
-    /// 目录不在（盘没插）就是 nil，调用方不必先自己判断存在性。
+    /// 瞄一眼这个工作区的身份（`peekMeta`：只读、当场关）。给「最近工作区」这类只想看一眼、不打算持有连接的地方用。
     public static func peekIdentity(folder: URL) -> Identity? {
-        let file = folder.appendingPathComponent("UniReader/library.sqlite")
-        guard FileManager.default.fileExists(atPath: file.path),
-              let db = try? SQLiteDB(path: file.path) else { return nil }
-        defer { db.close() }
-        func v(_ key: String) -> String? {
-            let s = (try? db.query("SELECT value FROM meta WHERE key=?", [.text(key)]))?
-                .first?["value"] as? String
-            return (s?.isEmpty ?? true) ? nil : s
-        }
-        return Identity(id: v("workspace_id"), name: v("workspace_name"),
-                        mirrorOf: v(MirrorStore.metaMirrorOf),
-                        mirrorId: v(MirrorStore.metaMirrorId),
-                        sourceHint: v(MirrorStore.metaMirrorSourceHint))
+        let keys = ["workspace_id", "workspace_name", MirrorStore.metaMirrorOf, MirrorStore.metaMirrorId, MirrorStore.metaMirrorSourceHint]
+        guard let m = peekMeta(folder: folder, keys: keys) else { return nil }
+        return Identity(id: m["workspace_id"], name: m["workspace_name"], mirrorOf: m[MirrorStore.metaMirrorOf],
+                        mirrorId: m[MirrorStore.metaMirrorId], sourceHint: m[MirrorStore.metaMirrorSourceHint])
     }
 
     // MARK: - meta

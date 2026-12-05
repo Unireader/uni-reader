@@ -162,11 +162,13 @@ final class ServerSyncCoordinator: ObservableObject {
     nonisolated static func serverURL(of folder: URL) -> String? { ServerSyncIO.serverURL(of: folder) }
 
     /// 连这个工作区要用的客户端 + 工作区 id。没有令牌 = nil。
+    /// 开着的工作区用会话开始时从它自己那条连接读好的服务器记录（推送每秒判断一次、长轮询一轮一次，原来每次都另开两条短连接偷看库）；
+    /// 没开着的偷看一眼。账号 / 令牌每次现查（内存里），用户中途登录了下一次就用得上。
     private func endpoint(for folder: URL) -> (client: ServerClient, wid: String)? {
-        guard let link = ServerSyncIO.serverLink(of: folder),
+        guard let link = sessions[WorkspaceRegistry.key(folder)]?.link ?? ServerSyncIO.serverLink(of: folder),
+              let wid = link.workspaceId,
               let account = ServerAccounts.shared.account(serverId: link.serverId, url: link.url),
-              let client = ServerAccounts.shared.client(account),
-              let wid = LibraryStore.peekIdentity(folder: folder)?.id else { return nil }
+              let client = ServerAccounts.shared.client(account) else { return nil }
         return (client, wid)
     }
 
@@ -256,6 +258,8 @@ final class ServerSyncCoordinator: ObservableObject {
 
     private final class Session {
         weak var manager: WorkspaceManager?
+        /// 连的哪台服务器上的哪个工作区（开工作区时从它自己那条连接读一次，`endpoint(for:)` 用）
+        var link: ServerSyncIO.ServerLink?
         /// 每秒一次：发现本机改了东西 → 停手 2 秒后推；兜底每分钟推一次（笔记文件的改动不经过库）。
         var timer: Timer?
         var pushing = false
@@ -300,6 +304,7 @@ final class ServerSyncCoordinator: ObservableObject {
         guard sessions[k] == nil else { return }
         let s = Session()
         s.manager = m
+        s.link = m.store.flatMap(ServerSyncIO.serverLink)
         s.seenChanges = m.store?.withMirrorDB { $0.totalChanges } ?? 0
         // 打开前不再先同步（`readyToOpen`）：标脏，停手 2 秒后就推一次，把上次没推出去的改动送上去（不用等每分钟的兜底）
         s.dirtyAt = Date()

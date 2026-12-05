@@ -71,8 +71,8 @@
 | 11 | P0-1 后台事务回滚连带丢失主线程的写入 | ✅ `7fe7a60` |
 | 12 | P0-3 写库失败被吞掉、快照照样更新（T2 的第一步；`UniCore` 模块在这一项建起来，先放 `SnapshotDiff` / `PersistedList`） | ✅ `0db407c` |
 | 13 | P0-2 离线副本在后台线程用了主线程对象；每个标签窗口各推一份 | ✅ `42b0098` |
-| 14 | P0-19 「变回本地工作区」留下客户端私有的 meta 键 | ⬜ |
-| 15 | P0-21 偷看工作区库：只读打开、当场关 | ⬜ |
+| 14 | P0-19 「变回本地工作区」留下客户端私有的 meta 键 | ✅ `e9eb3e0` |
+| 15 | P0-21 偷看工作区库：只读打开、当场关 | ▶ |
 | 16 | P0-35 同一批里既删文档又更新被摘下的题（先写测试确认） | ⬜ |
 | 17 | P0-22 「每天一份」备份在夏令时结束那周少一天 | ⬜ |
 | 18 | P0-37 文件哈希缓存键只精确到秒（`FileHasher` 并入 `UniStore`） | ⬜ |
@@ -363,7 +363,7 @@ Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）�
 | P0-18 | 坏数据用新值兜底：id 解析不出就 `?? UUID()`，下次落库写出新行、旧行永远删不掉；时间解析失败变成「现在」并在改写时覆盖 `created_at` | `ScratchPadModel.swift:219`、`BoardModel.swift:215`、`WorkspaceManager.swift:891`、`ExerciseScratch.swift:26`、`LibraryStore.swift:2219-2420` | 改成可失败构造，坏行跳过并记日志；测试：坏 id 的行持久化后不多出一行 | AL G4 / D9，AS G5，DS G.11 |
 | ~~P0-19~~ ✅ | 「变回本地工作区」留下 `meta.srv_catchup`（私有 meta 键没有一份清单） | `Sources/Sync/SyncClient.swift:124-131`、`ServerExport.swift:223-234` | `SyncClient.clientPrivateMetaKeys` 一份，`detach` 用它，`makeStandalone` 只调 `detach`；测试：detach 后无 `srv_*`。**结果**：照此做完；App 两处「detach + 删 `note-sync.json`」合成 `ServerSyncIO.detach`；`SyncDetachTests` 修前失败、`ServerDetachTests`、服务器 `testDetachMakesItLocalAgain` 改用清单 | DS G.4 / D.6 |
 | P0-20 | 服务器回收站删文档时多归档一份习题（v28 起题是摘下而不是删） | `server/Sources/UniServerCore/ServerTrash.swift:14-16` | 外键关系一份来源（T10）；服务器测试断言删文档后回收站不含题 | DS G.10 / B.13 |
-| P0-21 | 「偷看」工作区库：`peekWorkspaceName` 靠 `deinit` 关连接（可移动硬盘可能弹不出）；用读写连接偷看，只读卷上被当成「不是工作区」；每次推送 / 长轮询都开两条短连接 | `LibraryStore.swift:621-660`、`ServerSyncIO.swift:20-30`、`ServerSyncCoordinator.swift:162-168` | 一个只读的 `LibraryStore.peek(folder:)`，当场关；`endpoint` 在会话开始时算一次；测试：只读副本上能偷看且连接已关 | DS G.5 / G.6 / G.7 / B.7 |
+| ~~P0-21~~ ✅ | 「偷看」工作区库：`peekWorkspaceName` 靠 `deinit` 关连接（可移动硬盘可能弹不出）；用读写连接偷看，只读卷上被当成「不是工作区」；每次推送 / 长轮询都开两条短连接 | `LibraryStore.swift:621-660`、`ServerSyncIO.swift:20-30`、`ServerSyncCoordinator.swift:162-168` | 一个只读的 `LibraryStore.peek(folder:)`，当场关；`endpoint` 在会话开始时算一次；测试：只读副本上能偷看且连接已关。**结果**：`LibraryStore.peekMeta`（只读、当场关）一份，`peekIdentity` / `ServerSyncIO.serverLink` 都建在它上面，删掉 `peekWorkspaceName`；开着的工作区由会话从自己那条连接读一次服务器记录（`ServerLink`），推送 / 长轮询不再每次另开两条连接。实测更正：只读的盘本身不坏事（SQLite 会自动退成只读打开），坏的是 `VACUUM INTO` 出来的库（备份、离线副本刚建好）——读写打开会把它切成 WAL：只读处打不开、可写处被改了文件头；`PeekTests` 两条修前失败 | DS G.5 / G.6 / G.7 / B.7 |
 | P0-22 | 「每天一份」备份下界用秒数相减，夏令时结束那周丢最早一天 | `Sources/App/BackupRetention.swift:88` | 改用 `calendar.date(byAdding: .day…)`；测试用 `America/New_York` 11 月第一周 | AL G3 |
 | P0-23 | 用户看得见的文字写死中文：平板标签栏「未命名」、OCR 错误、`MirrorReport`（Store 层）、`NSLocalNetworkUsageDescription`（没有英文） | `AppModel.swift:1638`、`PaddleOCR.swift:59-75`、`LocalOCR.swift:62`、`Sources/Store/MirrorReport.swift`、`project.yml:86` | 走 `L()` / `InfoPlist.strings`；`MirrorReport` 只出结构化结果 | AS G7，AL G5，DS D.13，AM E.12 |
 | P0-24 | MCP 小错：`frac` 传 `"0.5"` 变 0、`true` 变 1.0；语义模式仍返回 1 条关键词结果且照跑候选查询；`read_pages` 与搜索索引对「用 OCR 还是 PDF 文字」规则不同；`list_annotations` 用假的总页数 100000；`open_web_page` 无条件激活窗口；`optionsArg` 遇到数字静默变 nil | `MCPTools+Notes.swift:41`、`MCPTools+Reader.swift:104,176-180`、`MCPTools+Search.swift:108`、`MCPTools+Document.swift:422-424` 对 `SearchSources.swift:146-153`、`MCPTools+Web.swift:457-473`、`MCPTools+Exercises.swift:154-161` | 随 T8 修，各配一条单测（MS F3 / F4） | MS G5-G8 / G12 / D7 / E7 |
