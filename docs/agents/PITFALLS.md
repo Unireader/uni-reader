@@ -400,6 +400,14 @@
 
 ## 平板上行 / 画板（主线程积压）
 
+- **高频状态别挂 `@Published`**：会话的 `objectWillChange` 经 `DocTabModel` → `TabsModel` 转发到整扇窗口（阅读窗格、窗口标题、侧栏、
+  Inspector、工具栏浮窗全在听）。每个笔点 / 悬停点都写的值（`liveStroke` / `hover` / `pressRing` / `radial` / `scratchLive`）用 `@Quiet`
+  （`DocSession.swift`：照样 `$名字` 订阅，不发 `objectWillChange`）。同一个病已撞过三次（缩放 `readZoom`、滚动 `scrollAnchor`、写字 `liveStroke`）。
+- **局部小图层叠在整页层上、最后换层**（正在写那一笔只占外框，收笔后进整页笔迹层）：小图层的起点必须落在**整像素**上
+  （`PageLayerGroup.layoutLive(scale:)` 按 64 像素取整），两层像素格才对得齐；按点取整在倍率不是整数时错开半个像素，
+  换层那一下这笔会挪一点、边缘变样 = 用户看到「写几笔就有一笔闪一下」（2026-12-05）。换层本身也要在**同一次提交**里做完
+  （整页层画上、小图层清掉），别分在两个订阅里各提交一次。离屏验证：`spike/live-ink-box-test.swift`（含非整数密度 2.6）。
+
 - 平板上行的高频消息（`ink` / `erase` move，**每 8ms 一批**）逐条在主线程处理：每条的成本必须**与画板总量无关**，
   否则处理不完的批次在主线程越积越多 → Mac 转彩虹圈，停手后才慢慢缓过来，看着像「时有时无」。
   2026-10-07 实测：分页画板近万条笔迹，平板擦一下 Mac 就卡死——`eraseScratchNear` 对每一批擦除点把全部笔迹逐点
