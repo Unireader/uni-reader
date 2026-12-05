@@ -40,10 +40,18 @@
 
 # 1. 第 0 阶段：先修正确性
 
-### P0-0 摸底（最先做）
+### ~~P0-0 摸底（最先做）~~ ✅ 2026-12-05
 
 - 4 个写死 `schemaVersion == 28` 的 spike 改成 `== LibraryStore.schemaVersion`：`spike/exercise-test.swift:50`、`agent-context-test.swift:83-84,174`、`agent-memory-test.swift:84-85,181`、`schedule-test.swift:106-107,252`（DOC 发现 1，CN 四.2）。
 - 在 Mac 上把 DOC §7 标「迁入 / 保留」且不需要设备的 spike 全跑一遍，再跑 `bash scripts/selftest.sh`，把通过 / 失败记成基线表（写进 CN）。已知会编不过：`spike/mcp-server-test.swift`（MS F1）、`spike/search-test.swift`（MS F2），先记为已知失败，根因在 §2.3 修。
+
+**P0-0 结果（2026-12-05）**：4 个写死 28 的改成「新库 / 升级后的库记当前版本」+「版本不低于该功能引入时的版本」（不写死 29，下次升版本不再坏）。
+基线：DOC §7 里「迁入 / 保留」且只要编译器（或 `build/dev` 产物）的 88 个 spike 在 Mac 上逐个跑，**78 个通过、10 个不过**，不过的全是编译清单过时或已知问题：
+- 清单缺文件（源文件后来拆分 / 改名）：`canvas-margin-test`、`ink-edit-test`、`ink-undo-test`（缺 `WebAssets.swift`）；`night-invert-test`、`page-disk-cache-test`、`page-layout-test`（缺 `ScanEnhance.swift`）；`scratch-tiles-test`（缺 `InkLayerModel.swift`）。
+- 已知：`mcp-server-test`（MS F1）、`search-test`（MS F2）。
+- `agent-user-bubble-test`：抽命令的脚本漏了上一行的变量定义（不是 spike 的问题）。
+- 跑完 `git status` 只有那 4 个文件：会重写跨端向量的几个（`wire-codec-test`、`anim-vectors`、`web-ink-vectors` 等）写出来与仓库里逐字节相同。
+这 10 个随迁进 `UniReaderKit` 一并解决（模块整体编译，不再靠每个 spike 手写清单）。
 
 下面按严重程度排：数据丢失 / 损坏 → 崩溃 → 线程错误 → 用户看得见的功能坏掉。
 

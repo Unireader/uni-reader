@@ -47,7 +47,7 @@ func row(_ d: ExerciseDraft, doc: String, id: String = UUID().uuidString) -> Lib
 }
 
 print("— 建表")
-check(LibraryStore.schemaVersion == 28, "schema 版本 28（v28 = 习题可以不关联 PDF，不改表；v27 = 题目上的高亮；v26 = 日程；v25 = Agent 记忆与对话记录；v24 = 题目标签；v21 = 填空 / 主观题，作答多三列；v22 = 题目笔记；v23 = Agent 上下文）")
+check(LibraryStore.schemaVersion >= 28, "schema 版本不低于 28（v28 = 习题可以不关联 PDF，不改表；v27 = 题目上的高亮；v26 = 日程；v25 = Agent 记忆与对话记录；v24 = 题目标签；v21 = 填空 / 主观题，作答多三列；v22 = 题目笔记；v23 = Agent 上下文）")
 check((try? store.exercises()) != nil, "exercise 表可查")
 
 print("— 校验与规整")
