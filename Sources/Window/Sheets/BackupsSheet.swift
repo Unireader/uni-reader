@@ -165,8 +165,10 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
         a.addButton(withTitle: L("Cancel"))
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] r in
             guard let self, r == .alertFirstButtonReturn else { return }
-            do { try BackupService.shared.restore(item, into: self.workspace) }
-            catch {
+            do {
+                try BackupService.shared.restore(item, into: self.workspace)
+                NSApp.terminate(nil)   // 工作区已经关了（换了库文件）：退出，重开即是还原后的库
+            } catch {
                 let e = NSAlert(error: error)
                 // 连接已经关了才失败（工作区已不能用）：看完提示就退出，重开即可（原库没动）
                 let quitAfter: Bool

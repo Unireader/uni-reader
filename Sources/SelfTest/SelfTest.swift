@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import PDFKit
+import UniStore
 
 /// 自测模式（Debug 包专用，用法与边界见 `docs/SELFTEST.md`）。
 ///
@@ -96,6 +97,8 @@ final class SelfTest {
             // 会新开一个画板标签，放最后（别的用例都在 PDF 那个标签上做）
             Case(key: "boardBatch", title: "画板一次改一大批笔迹（一次对账一个事务）", body: caseBoardBatch),
             Case(key: "mdEmbed", title: "Markdown 自动保存（只有嵌了存的那篇的笔记才重画嵌入）", body: caseMarkdownEmbed),
+            // 会关掉工作区（换了库文件），必须放在最后
+            Case(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", body: caseBackupRestore),
         ]
     }
 
@@ -964,6 +967,36 @@ final class SelfTest {
                                               points: [InkPoint(0, 0, 0.5), InkPoint(30, 30, 0.5)], padId: b.id))
         }
         await measure("全部删掉", expectRows: n + 1, inDB: 0) { s.scratchStrokes.removeAll() }
+    }
+
+    /// 还原的完整流程（`BackupService.restore`，清理方案 P0-6）：留还原点 → 备份拷到库旁边并核对 → 关连接 → 原子替换。
+    /// 备份面板还原后会退出 App；这里不退出，直接核对磁盘上的库。做完工作区就关了，所以排在最后。
+    private func caseBackupRestore(_ x: Ctx) async throws {
+        guard let folder = x.ws.folder, let store = x.ws.store else { throw Failure("工作区没开着") }
+        let key = "selftest_restore_mark"
+        try store.setMeta(key, "备份时")
+        guard case .done(let backupURL) = BackupService.shared.run(folder: folder, store: store, force: true) else {
+            throw Failure("备份没做成")
+        }
+        try store.setMeta(key, "备份之后改的")
+        guard let item = BackupService.items(in: folder).first(where: { $0.url == backupURL }) else {
+            throw Failure("备份列表里找不到刚做的那份")
+        }
+        let point = try BackupService.shared.restore(item, into: x.ws)
+
+        check(x.ws.store == nil, "还原后这个工作区已关（备份面板接着会退出 App）")
+        let reopened = try LibraryStore(workspaceFolder: folder)
+        defer { reopened.close() }
+        check(reopened.meta(key) == "备份时", "重新打开磁盘上的库：标记回到备份时（\(reopened.meta(key) ?? "没有")）")
+        check(FileManager.default.fileExists(atPath: point.path) && BackupService.items(in: folder).contains { $0.isRestorePoint },
+              "还原前的库留成了还原点（\(point.lastPathComponent)）")
+        let restorePointStore = try SQLiteDB(readOnlyPath: point.path)
+        let pointMark = try restorePointStore.query("SELECT value FROM meta WHERE key=?", [.text(key)]).first?["value"] as? String
+        restorePointStore.close()
+        check(pointMark == "备份之后改的", "还原点里是还原前那一刻的库（\(pointMark ?? "没有")）")
+        let libDir = reopened.fileURL.deletingLastPathComponent()
+        let left = try FileManager.default.contentsOfDirectory(atPath: libDir.path).filter { $0.contains(".restoring-") }
+        check(left.isEmpty, "没留下换库用的临时文件（\(left.count) 个）")
     }
 
     private func caseMarkdownEmbed(_ x: Ctx) async throws {

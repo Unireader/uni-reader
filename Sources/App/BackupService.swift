@@ -190,16 +190,17 @@ final class BackupService {
         }
     }
 
-    /// 还原：先留还原点 → 把备份拷到库旁边并核对 → 关连接 → 原子替换 → 退出 App（方案 §3.4）。
+    /// 还原：先留还原点 → 把备份拷到库旁边并核对 → 关连接 → 原子替换（方案 §3.4）。返回还原点文件。
+    /// 做完之后这个工作区已经关了，**由调用方退出 App**（备份面板，`BackupsSheet`；自测 `backupRestore` 不退出、直接核对磁盘上的库）。
     /// **会失败的都在关连接之前**（清理方案 P0-6，`LibraryFileSwap`）：拷不过去 / 不是工作区库 / 版本比本版本新，
     /// 都在连接还开着时报错，原库不动、App 照常可用。原来是「关连接 → 删库（失败被吞）→ 拷备份」，
     /// 删不掉就拷不进去、App 卡在关了连接的状态；拷失败工作库就没了。
     ///
-    /// 🔴 **退出而不是原地重开**：库连接、打开的标签页、笔迹的按页窗口、笔架、草稿纸、Agent 面板
+    /// 🔴 **还原后退出而不是原地重开**：库连接、打开的标签页、笔迹的按页窗口、笔架、草稿纸、Agent 面板
     /// 全挂在「当前这个 store 实例」上，原地换库等于要求每一处都正确地丢弃并重建状态。
     /// 这个功能一年用不上一次，用退出换一条不会出错的路。
-    @MainActor
-    func restore(_ item: Item, into manager: WorkspaceManager) throws {
+    @MainActor @discardableResult
+    func restore(_ item: Item, into manager: WorkspaceManager) throws -> URL {
         guard let folder = manager.folder, let store = manager.store else { throw RestoreError.noWorkspace }
         let fm = FileManager.default
         guard fm.fileExists(atPath: item.url.path) else { throw RestoreError.missing }
@@ -228,8 +229,6 @@ final class BackupService {
             throw RestoreError.swapFailed(restorePoint: point.lastPathComponent, reason: error.localizedDescription)
         }
         wsLog("[BACKUP] 已还原 \(folder.lastPathComponent) ← \(item.url.lastPathComponent)，还原点 \(point.lastPathComponent)")
-
-        // ⑤ 退出
-        NSApp.terminate(nil)
+        return point
     }
 }
