@@ -168,7 +168,7 @@ class EdgeHandle: NSView {
 
     override func resetCursorRects() {
         let pos: NSCursor.FrameResizePosition = horizontal && vertical ? .topLeft : (horizontal ? .left : .top)
-        addCursorRect(bounds, cursor: .frameResize(position: pos, directions: .all))
+        addSafeCursorRect(bounds, cursor: .frameResize(position: pos, directions: .all))
     }
 
     override func mouseDown(with event: NSEvent) {

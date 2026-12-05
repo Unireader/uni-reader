@@ -443,13 +443,8 @@ final class ExerciseRegionCanvas: NSView {
 
     override func resetCursorRects() {
         guard !excluded else { return }
-        // 🔴 交给 addCursorRect 的矩形必须是有限且非空的：选框窄于两倍抓手时 `insetBy` 得 `CGRect.null`（原点无穷大），
-        // 视图还没尺寸时换算出 NaN，AppKit 直接抛异常、整个 App 退出（2026-11-14 崩溃报告）。
-        func add(_ rect: CGRect, _ cursor: NSCursor) {
-            guard !rect.isNull, !rect.isInfinite, rect.width > 0, rect.height > 0,
-                  rect.origin.x.isFinite, rect.origin.y.isFinite, rect.width.isFinite, rect.height.isFinite else { return }
-            addCursorRect(rect, cursor: cursor)
-        }
+        // 选框窄于两倍抓手时 `insetBy` 得 `.null`：`addSafeCursorRect` 跳过那一块（P0-8）
+        func add(_ rect: CGRect, _ cursor: NSCursor) { addSafeCursorRect(rect, cursor: cursor) }
         add(bounds, .crosshair)
         guard let region else { return }
         let r = toView(region)

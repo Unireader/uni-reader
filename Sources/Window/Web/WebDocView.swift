@@ -561,7 +561,7 @@ private final class WebToolCapsule: NSView {
     }
 
     override func resetCursorRects() {
-        addCursorRect(NSRect(x: 0, y: 0, width: Self.gripW, height: Self.height), cursor: .openHand)
+        addSafeCursorRect(NSRect(x: 0, y: 0, width: Self.gripW, height: Self.height), cursor: .openHand)
     }
 
     override func scrollWheel(with event: NSEvent) { web?.scrollWheel(with: event) }

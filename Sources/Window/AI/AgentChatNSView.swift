@@ -619,7 +619,7 @@ final class AgentImageThumbView: NSView {
         closePreview()
         AgentImageViewer.shared.show(image, near: window)
     }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    override func resetCursorRects() { addSafeCursorRect(bounds, cursor: .pointingHand) }
 
     // MARK: 悬停 = popover 预览
 

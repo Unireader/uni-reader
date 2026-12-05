@@ -216,21 +216,21 @@ class ReaderCardView: NSView {
     override func resetCursorRects() {
         guard interactive else { return }
         let b = bounds, e = NoteCardZone.edge, c = NoteCardZone.corner
-        addCursorRect(b.insetBy(dx: e, dy: e), cursor: .openHand)
-        addCursorRect(NSRect(x: 0, y: c, width: e, height: max(0, b.height - 2 * c)),
+        addSafeCursorRect(b.insetBy(dx: e, dy: e), cursor: .openHand)
+        addSafeCursorRect(NSRect(x: 0, y: c, width: e, height: max(0, b.height - 2 * c)),
                       cursor: .frameResize(position: .left, directions: .all))
-        addCursorRect(NSRect(x: b.width - e, y: c, width: e, height: max(0, b.height - 2 * c)),
+        addSafeCursorRect(NSRect(x: b.width - e, y: c, width: e, height: max(0, b.height - 2 * c)),
                       cursor: .frameResize(position: .right, directions: .all))
-        addCursorRect(NSRect(x: c, y: 0, width: max(0, b.width - 2 * c), height: e),
+        addSafeCursorRect(NSRect(x: c, y: 0, width: max(0, b.width - 2 * c), height: e),
                       cursor: .frameResize(position: .top, directions: .all))
-        addCursorRect(NSRect(x: c, y: b.height - e, width: max(0, b.width - 2 * c), height: e),
+        addSafeCursorRect(NSRect(x: c, y: b.height - e, width: max(0, b.width - 2 * c), height: e),
                       cursor: .frameResize(position: .bottom, directions: .all))
-        addCursorRect(NSRect(x: 0, y: 0, width: c, height: c), cursor: .frameResize(position: .topLeft, directions: .all))
-        addCursorRect(NSRect(x: b.width - c, y: 0, width: c, height: c),
+        addSafeCursorRect(NSRect(x: 0, y: 0, width: c, height: c), cursor: .frameResize(position: .topLeft, directions: .all))
+        addSafeCursorRect(NSRect(x: b.width - c, y: 0, width: c, height: c),
                       cursor: .frameResize(position: .topRight, directions: .all))
-        addCursorRect(NSRect(x: 0, y: b.height - c, width: c, height: c),
+        addSafeCursorRect(NSRect(x: 0, y: b.height - c, width: c, height: c),
                       cursor: .frameResize(position: .bottomLeft, directions: .all))
-        addCursorRect(NSRect(x: b.width - c, y: b.height - c, width: c, height: c),
+        addSafeCursorRect(NSRect(x: b.width - c, y: b.height - c, width: c, height: c),
                       cursor: .frameResize(position: .bottomRight, directions: .all))
     }
 }

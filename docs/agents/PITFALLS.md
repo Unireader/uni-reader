@@ -439,7 +439,8 @@
 ## 光标区域（resetCursorRects）
 
 - 🔴 **`addCursorRect` 的矩形必须有限且非空**（2026-11-14 20:03 崩溃，`ExerciseRegionCanvas`）：`insetBy` 把窄矩形变成
-  `CGRect.null`（原点无穷大），或者视图还没尺寸时换算出 NaN，AppKit 直接抛异常、整个 App 退出。照 `ExerciseRegionPicker` 里的 `add(_:_:)` 先过滤再加。
+  `CGRect.null`（原点无穷大），或者视图还没尺寸时换算出 NaN，AppKit 直接抛异常、整个 App 退出。一律用 `addSafeCursorRect`（`NSView+SafeCursorRect.swift`，先过 `CursorRect.usable`；2026-12-05 清理方案 P0-8 收成一处），
+  `scripts/lint-rules.sh` 的 `cursor-rect` 规则查直接调 `addCursorRect(` 的地方。
 
 ## 工作区库（SQLite 连接与事务）
 
