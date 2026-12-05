@@ -89,6 +89,52 @@ final class SyncTests: XCTestCase {
         XCTAssertNoThrow(try a.db { try SyncClient.detach($0) }, "再来一次也不出错")
     }
 
+    /// 删 PDF 不删题（`EXERCISE-PLAN.md §33`，清理方案 P0-35）：Mac 删了书（题摘下来）并同步；平板还没拉，改了那道题、
+    /// 又做了一次，再推上来——题那行还指着已删的书。原来服务器当孤儿跳过（题的新内容、作答都没进服务器，
+    /// 平板每轮都再推一次）；现在服务器把题摘下来照写、作答照写，回「保留服务器那份」并把摘下来的那份带回去，两台一轮收敛。
+    func testExerciseOfADeletedBookIsDetachedNotSkipped() throws {
+        let f = try Fixture()
+        let mac = try f.makeDevice("mac")
+        try Seed.addDoc(mac, "D1", title: "王道")
+        try mac.db { try $0.run("""
+        INSERT INTO exercise(id,document_id,page,seq,kind,number,section,payload,starred,wrong,source,created_at,updated_at)
+        VALUES('E1','D1',3,0,0,'1','','{}',0,0,'',?,?)
+        """, [.text(Seed.t(0)), .text(Seed.t(0))]) }
+        let ws = try f.upload(mac)
+        let pad = try f.cache(ws, as: "pad")
+
+        // Mac：先把题摘下来再删书（App 的 `detachExercises` + 删书）
+        try mac.db { db in
+            try db.run("UPDATE exercise SET document_id=NULL, page=NULL, updated_at=? WHERE id='E1'", [.text(Seed.t(5))])
+            try db.run("DELETE FROM document WHERE id='D1'")
+        }
+        try mac.sync(ws)
+
+        // 平板（还没拉过，书还在）：稍后给题加标签、做了一次
+        try pad.db { db in
+            try db.run("UPDATE exercise SET tags='[\"真题\"]', updated_at=? WHERE id='E1'", [.text(Seed.t(9))])
+            try db.run("""
+            INSERT INTO exercise_attempt(id,exercise_id,answer,correct,elapsed_ms,created_at,source,judged_by,feedback)
+            VALUES('A1','E1','B',1,1000,?,'','','')
+            """, [.text(Seed.t(9))])
+        }
+        let r = try pad.sync(ws)
+        let outcome = Dictionary(uniqueKeysWithValues: r.push.results.map { ($0.rowId, $0.outcome) })
+        XCTAssertEqual(outcome["E1"], .keptServer, "服务器存的是摘下来的那份（不是平板推的那份），带回去")
+        XCTAssertEqual(outcome["A1"], .applied, "作答进了服务器")
+
+        try ws.store.withMirrorDB { db in
+            let e = try db.query("SELECT document_id, tags FROM exercise WHERE id='E1'").first
+            XCTAssertTrue(e?["document_id"] is NSNull, "服务器上那道题不关联 PDF")
+            XCTAssertEqual(e?["tags"] as? String, "[\"真题\"]", "平板后改的内容进了服务器")
+        }
+        try mac.sync(ws)
+        XCTAssertEqual(try pad.specState(), try mac.specState(), "两台一轮收敛")
+        XCTAssertEqual(try f.serverState(ws), try mac.specState())
+        let again = try pad.sync(ws)
+        XCTAssertEqual(again.pushed, 0, "平板不再一轮轮重推那道题")
+    }
+
     // MARK: - 两台设备交错改动
 
     func testTwoDevicesConverge() throws {

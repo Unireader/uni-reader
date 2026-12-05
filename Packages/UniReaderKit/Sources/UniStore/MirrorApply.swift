@@ -161,13 +161,11 @@ public enum MirrorApply {
 
     /// 合并之后目标库里还活着的习题 id（同 `livingBoards`，给 `exercise_attempt` 的 upsert 过滤用，
     /// `EXERCISE-PLAN.md §10.3`）。老库没有这张表 → 空集（那边本来也不会有作答要写）。
-    /// 🔴 本批里因为「父文档已删」被跳过的题也不算活着——否则它的作答照写、撞外键整次失败。
-    public static func livingExercises(_ db: SQLiteDB, changes: [MirrorDiff.Change], liveDocs: Set<String>) -> Set<String> {
+    /// 指着已删的书的题**也活着**：删 PDF 不删题，它会被摘下来照写（`write` 的「题」那一条，清理方案 P0-35）。
+    public static func livingExercises(_ db: SQLiteDB, changes: [MirrorDiff.Change]) -> Set<String> {
         var live = Set(((try? db.query("SELECT id FROM exercise")) ?? []).compactMap { $0["id"] as? String })
         for c in changes where c.table == "exercise" {
-            if c.op == .delete { live.remove(c.rowId); continue }
-            if let doc = c.row?["document_id"] as? String, !liveDocs.contains(doc) { live.remove(c.rowId) }
-            else { live.insert(c.rowId) }
+            if c.op == .delete { live.remove(c.rowId) } else { live.insert(c.rowId) }
         }
         return live
     }
@@ -178,7 +176,7 @@ public enum MirrorApply {
                       result: inout Result, side: MirrorDiff.Side) throws -> Int {
         let live = livingDocuments(db, changes: changes)
         let liveBoards = livingBoards(db, changes: changes)
-        let liveExercises = livingExercises(db, changes: changes, liveDocs: live)
+        let liveExercises = livingExercises(db, changes: changes)
         let order = MirrorFp.specs.map(\.table)
 
         // ⓪ 要删的文档先把它的习题摘下来（v28，`EXERCISE-PLAN.md §33`）：删文档不删题，题目变成不关联 PDF 的题。
@@ -204,7 +202,12 @@ public enum MirrorApply {
             guard let spec = MirrorFp.spec(table) else { continue }
             let cols = columns(db, table)
             for c in changes where c.table == table && c.op == .upsert {
-                guard let row = c.row else { continue }
+                guard var row = c.row else { continue }
+                // 题指着的书已经不在（这一批删的，或另一边早删了）：删 PDF 不删题（`EXERCISE-PLAN.md §33`）——摘下来照写，
+                // 同 ⓪ 一样只把 `document_id` 置空。原来当孤儿跳过：另一边后改的内容和作答就丢了（清理方案 P0-35）。
+                if table == "exercise", let doc = row["document_id"] as? String, !live.contains(doc) {
+                    row["document_id"] = NSNull()
+                }
                 if table != "document", table != "meta", let doc = row["document_id"] as? String,
                    !live.contains(doc) {
                     result.orphansSkipped += 1

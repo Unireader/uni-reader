@@ -261,6 +261,7 @@ public final class HostedWorkspace: @unchecked Sendable {
         // ④ 一个事务里写入 + 记修订号：前后指纹不同的行才记
         var head = Self.head(db)
         var after: [Key: [String: Any]] = [:]
+        var changedHere = Set<Key>()   // 这一次写动了的行（前后指纹不同）
         try db.transaction {
             var applied = MirrorApply.Result()
             try MirrorApply.write(db, toServer, result: &applied, side: .source)
@@ -270,7 +271,10 @@ public final class HostedWorkspace: @unchecked Sendable {
                 let row = try SyncRows.fetch(db, table: k.table, rowId: k.rowId)
                 after[k] = row
                 let afterFp = SyncRows.fingerprint(table: k.table, row: row)
-                if afterFp != before { try Self.bump(db, head: &head, table: k.table, rowId: k.rowId, fp: afterFp) }
+                if afterFp != before {
+                    changedHere.insert(k)
+                    try Self.bump(db, head: &head, table: k.table, rowId: k.rowId, fp: afterFp)
+                }
             }
             if deletes.contains(where: { Self.parentTables.contains($0.table) }) {
                 try Self.reconcileCascades(db, head: &head)
@@ -287,8 +291,16 @@ public final class HostedWorkspace: @unchecked Sendable {
                 continue
             }
             let desired = c.op == .delete ? nil : SyncRows.fingerprint(table: k.table, row: c.row)
-            outcomes[k] = SyncRows.fingerprint(table: k.table, row: after[k]) == desired
-                ? .applied : Self.skipReason(db, table: k.table, row: c.row)
+            if SyncRows.fingerprint(table: k.table, row: after[k]) == desired {
+                outcomes[k] = .applied
+            } else if changedHere.contains(k), after[k] != nil {
+                // 写了，但存进去的跟推上来的不一样：指着已删的书的题被摘下来照写（`MirrorApply.write`，清理方案 P0-35）。
+                // 按「保留服务器那份」回、把存进去的那份带回去，客户端照它写、记基线，一轮收敛（不然它每轮都再推一次）
+                outcomes[k] = .keptServer
+                serverRowKeys.append(k)
+            } else {
+                outcomes[k] = Self.skipReason(db, table: k.table, row: c.row)
+            }
         }
 
         // ⑤ 通道表（OCR / 图片 / 扫描页对齐）：只补不删 / 按 updated_at 取新
