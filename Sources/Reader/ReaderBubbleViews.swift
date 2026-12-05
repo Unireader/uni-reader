@@ -417,6 +417,15 @@ final class ImageBubbleNSView: ReaderCardView {
 
     func update(note: ImageNote, info: (url: URL, size: CGSize)?, metrics m: NoteBubble.Metrics,
                 pageRect: CGRect, pin: CGPoint, interactive: Bool) {
+        // 排版要用的全没变：只挪位置（同文字气泡的 `sameLayout`）。滚动时每帧都会调到这里，
+        // 原来每次都整套重排：说明量两遍高度、查缩略图缓存、开事务（2026-12-05 性能排查）
+        let sameLayout = self.note == note && self.info?.url == info?.url && self.info?.size == info?.size
+            && self.metrics == m && (live != nil || self.card == note.card) && self.pageRect.size == pageRect.size
+        self.interactive = interactive && onView != nil
+        if sameLayout {
+            move(pageRect: pageRect, pin: pin)
+            return
+        }
         self.note = note
         self.info = info
         self.metrics = m

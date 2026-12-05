@@ -177,7 +177,8 @@ extension ReaderView {
                 let c = CGPoint(x: min(max(p.anchorX * pr.width, 12), pr.width - 12),
                                 y: min(max(p.anchorY * pr.height, 10), pr.height - 10))
                 place(pin, center: c, in: pr)
-                pin.toolTip = p.displayName(index: i)
+                let tip = p.displayName(index: i)
+                if pin.toolTip != tip { pin.toolTip = tip }   // 滚动时每帧都走到这里：设 toolTip 会重建提示区，没变就别动
                 let id = p.id, ny = p.anchorY, page = p.anchorPage
                 pin.onClick = { [weak self] in self?.session.openPadID = id }
                 pin.onHover = nil
@@ -198,7 +199,7 @@ extension ReaderView {
                 let s = ReaderPinView.ribbonSize
                 let c = CGPoint(x: pr.width - s.width / 2, y: min(max(b.frac * pr.height, s.height), pr.height - s.height))
                 place(pin, center: c, in: pr)
-                pin.toolTip = b.title
+                if pin.toolTip != b.title { pin.toolTip = b.title }
                 let id = b.id
                 pin.onClick = { [weak self] in self?.showBookmarkPopover(id) }
                 pin.onHover = nil
@@ -225,8 +226,9 @@ extension ReaderView {
                 let y = m.frac * pr.height + CGFloat(slot) * (size.height + 2)
                 let c = CGPoint(x: size.width / 2 + 4, y: min(max(y, size.height / 2 + 2), pr.height - size.height / 2 - 2))
                 place(pin, center: c, in: pr)
-                pin.toolTip = m.remark.isEmpty ? "\(m.tag) · \(String(format: L("Period %d"), m.period))"
+                let tip = m.remark.isEmpty ? "\(m.tag) · \(String(format: L("Period %d"), m.period))"
                     : "\(m.tag) · \(String(format: L("Period %d"), m.period))\n\(m.remark)"
+                if pin.toolTip != tip { pin.toolTip = tip }
                 let id = m.id
                 pin.onClick = { [weak self] in self?.showReviewPopover(id) }
                 pin.onHover = nil
