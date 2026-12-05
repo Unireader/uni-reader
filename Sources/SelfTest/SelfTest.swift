@@ -105,6 +105,7 @@ final class SelfTest {
             Case(key: "mdEmbed", title: "Markdown 自动保存（只有嵌了存的那篇的笔记才重画嵌入）", body: caseMarkdownEmbed),
             // 会新开几个标签（各是一扇窗口），用完关掉
             Case(key: "mcpSchemas", title: "MCP「现在开着什么」（每种标签的 get_state / get_current_view 都符合声明的结构；Agent 认得出是什么标签）", body: caseMCPSchemas),
+            Case(key: "leaveContent", title: "标签换走（改开笔记 / 文件找不到）时不留上一篇的内容哈希与 OCR 文字", body: caseLeaveContent),
             // 会关掉工作区（换了库文件），必须放在最后
             Case(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", body: caseBackupRestore),
         ]
@@ -1281,6 +1282,51 @@ final class SelfTest {
             check(!prompt.isEmpty && !prompt.contains("No document is open"), "\(kind) 标签：发给 Agent 的上下文说得出开着什么")
         }
         try? FileManager.default.removeItem(at: png)
+    }
+
+    /// 清理方案 P0-14：`DocTabModel.load` 换成空标签 / 文件找不到的两条分支原来都不清 `contentHash`——
+    /// 改开笔记后 `reloadOCRState` 拿上一篇的哈希把 OCR 重新开起来、重建水印指纹；文件找不到那条连 OCR 都不重置，上一篇的识别文字留在内存里。
+    private func caseLeaveContent(_ x: Ctx) async throws {
+        let tab = x.c.tabs.tab
+        let s = tab.session
+        guard let store = x.ws.store else { throw Failure("库没开") }
+        if tab.docID != x.docId { tab.select(x.docId) }
+        let hash = s.contentHash
+        guard !hash.isEmpty else { throw Failure("自测那本书没有内容哈希") }
+        // 给这本书塞三页 OCR 缓存，让它像「识别过的书」一样一打开就启用 OCR
+        let payload = try JSONEncoder().encode(OCRPagePayload(w: 595, h: 842, runs: [TextRun(text: "自测识别的一行", x: 0.1, y: 0.1, w: 0.5, h: 0.03)]))
+        let provider = OCRBackend.current.providerID
+        for p in 0..<3 { try store.upsertOCRPage(OCRPage(contentHash: hash, page: p, provider: provider, payload: payload, createdAt: Date())) }
+        defer {
+            try? store.deleteOCRPages(contentHash: hash)
+            if tab.docID != x.docId { tab.select(x.docId) }
+            s.reloadOCRState()
+        }
+        func openWithOCR() async throws {
+            if tab.docID != x.docId { tab.select(x.docId) } else { s.reloadOCRState() }
+            s.enqueueOCR([0, 1, 2])
+            guard await wait(5, { s.ocrEnabled && !s.ocrRuns.isEmpty }) else { throw Failure("有 OCR 缓存的书没自动启用 OCR（前提不成立）") }
+        }
+        func expectCleared(_ what: String) async {
+            await sleep(0.5)   // 后台的缓存读 / 水印指纹若还按上一篇跑，这段时间里会回来写
+            check(s.contentHash.isEmpty, "\(what)：内容哈希清空（还是 \(s.contentHash.prefix(8))…）")
+            check(!s.ocrEnabled && s.ocrRuns.isEmpty, "\(what)：OCR 关着、没有上一篇的识别文字（开着 \(s.ocrEnabled)，\(s.ocrRuns.count) 页）")
+        }
+
+        // ① 换到一本文件找不到的书
+        try await openWithOCR()
+        let missing = try store.findOrCreate(hash: "selftest-missing-\(UUID().uuidString)", title: "自测-找不到的书", pageCount: 3,
+                                             path: "/nonexistent/selftest-missing.pdf").document
+        x.ws.reloadDocumentList()
+        tab.select(missing.id)
+        check(tab.missingDoc != nil, "文件找不到：显示重新定位提示")
+        await expectCleared("换到文件找不到的书")
+
+        // ② 换回来，再在同一个标签里改开一篇笔记
+        try await openWithOCR()
+        let note = try x.ws.createNote(title: "自测-换走")
+        tab.openMarkdown(note)
+        await expectCleared("PDF 标签改开笔记")
     }
 
     private func caseMarkdownEmbed(_ x: Ctx) async throws {

@@ -660,28 +660,17 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.scanAlign = nil                         // 扫描页对齐按内容记，下面拿到内容哈希后按库覆盖
         session.canvasMode = false                      // 画板模式逐文档记，同上按库覆盖
         guard let id, let doc = workspace.document(id: id) else {
-            session.pdf = nil; missingDoc = nil; session.pdfTOC = []; session.customTOC = []; session.tocShowsPDF = false; session.reviewMarks = []; session.toc = []; session.title = ""
-            clearInk(); clearInkLayers(); clearTextNotes(); clearHighlights(); clearBookmarks(); clearScratch()
-            clearAIThreads(); clearImageNotes()
-            session.reloadOCRState(); return
+            missingDoc = nil
+            resetContent()
+            return
         }
         let trace = session.openTrace
         let target = workspace.openTarget(documentId: id)
         let opened = target.flatMap { t in trace.phase("开PDF") { PDFDocument(url: URL(fileURLWithPath: t.path)) } }
         guard let target, let pdf = opened else {
             trace?.finish(target == nil ? "中断：文件路径失效" : "中断：PDF 打不开")
-            session.pdf = nil
-            session.title = ""
+            resetContent()
             missingDoc = doc                       // 所有路径失效 → 显示重定位提示
-            session.pdfTOC = []; session.customTOC = []; session.tocShowsPDF = false; session.reviewMarks = []; session.toc = []
-            clearInk()
-            clearInkLayers()
-            clearTextNotes()
-            clearHighlights()
-            clearBookmarks()
-            clearScratch()
-            clearAIThreads()
-            clearImageNotes()
             return
         }
         missingDoc = nil
@@ -740,6 +729,21 @@ final class DocTabModel: ObservableObject, Identifiable {
         openedFile = (target.path, Self.modificationDate(target.path))
         changedWhileOpen = false
         verifyContentHash(documentId: id, openedPath: target.path, storedHash: target.hash)
+    }
+
+    /// 这个标签不再显示哪一篇 PDF（换成空标签 / 改开笔记等 / 文件找不到）：上一篇的内容全部清掉。`load` 的两条失败分支共用。
+    /// 🔴 **先清内容哈希再重置 OCR**：`reloadOCRState` 见哈希非空就按它把 OCR 重新开起来（原来两条分支都不清哈希：改开笔记后按上一篇
+    /// 重开 OCR、重建水印指纹；文件找不到那条连 OCR 都不重置，上一篇的识别文字留在内存里，清理方案 P0-14，自测 `leaveContent`）。
+    private func resetContent() {
+        session.pdf = nil
+        session.title = ""
+        session.contentHash = ""
+        session.pdfTOC = []; session.customTOC = []; session.tocShowsPDF = false; session.reviewMarks = []; session.toc = []
+        clearInk(); clearInkLayers(); clearTextNotes(); clearHighlights(); clearBookmarks(); clearScratch()
+        clearAIThreads(); clearImageNotes()
+        session.reloadOCRState()
+        openedFile = nil            // 回前台时别再拿上一篇的文件去核对「开着的时候被改过没有」
+        changedWhileOpen = false
     }
 
     // MARK: 开着的时候文件被换了内容（`SERVER-MODE-PLAN.md §13.13`）
