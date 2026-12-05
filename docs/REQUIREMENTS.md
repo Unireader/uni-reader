@@ -545,7 +545,7 @@
 用户报：工作区放在移动硬盘上，**关掉窗口后 Finder 仍说「磁盘正在使用中」，必须退出整个 app 才能弹**。
 根因不是某一处泄漏，而是**整条链路都在依赖 ARC 的时机**：`WorkspaceManager`→`LibraryStore`→SQLite 的
 fd、`DocSession.pdf`/OCR 渲染副本这两份 `PDFDocument`，强引用全在 SwiftUI 的 `@State`/`@StateObject` 里，
-关窗后何时释放**没有任何保证**；再加上 `AppModel.padRenderPDF` 是 App 级单例持有的第三份 PDF，压根不随
+关窗后何时释放**没有任何保证**；再加上平板渲染那份（现 `PadRenderService` 持有）是 App 级单例持有的第三份 PDF，压根不随
 窗口走。只要还有一个 fd 开着，整块盘就弹不掉。
 
 于是「关闭」改成**显式动作**，三处各自负责，缺一不可：
@@ -554,7 +554,7 @@ fd、`DocSession.pdf`/OCR 渲染副本这两份 `PDFDocument`，强引用全在 
 |---|---|---|
 | `DocSession.teardown()` | 阅读区 PDF + OCR 渲染副本 + 库引用 + 在途网络 OCR 任务（它们捕获着那份 PDF） | `ContentView.onDisappear` 末尾 |
 | `WorkspaceManager.teardown()` | `LibraryStore.close()` → `sqlite3_close_v2`，`store` 置 nil（之后所有读写自动 no-op） | `WorkspaceRegistry.maybeTeardown` |
-| `AppModel.releasePadRenderIfUnused()` | 平板渲染用的那份独立 `PDFDocument` + 页图缓存 | `unregister`（该书已无窗口在看时） |
+| `PadRenderService.releaseIfUnused(inUse:)`（`AppModel.unregister` 调） | 平板渲染用的那份独立 `PDFDocument` + 页图缓存 + 参考文档那份 | `unregister`（该书已无窗口在看时） |
 
 **关库的时机由两个触发点合判**（`releaseKey` 与 `noteWindow(_:nil)` 都调 `maybeTeardown`，条件 =
 「retain 归零」+「`windowPaths` 里没这条路径」）：AppKit 的 `willClose` 与 SwiftUI 的 `onDisappear`

@@ -120,7 +120,7 @@ extension AppModel {
                 }
             }
         }
-        setBoardImageFiles(files)
+        padRender.setBoardImageFiles(files)
         let list: [[String: Any]] = s.boardImages.map { im in
             ["id": im.id.uuidString, "sha": im.image,
              "x": Double(im.rect.minX), "y": Double(im.rect.minY),

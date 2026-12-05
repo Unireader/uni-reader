@@ -79,7 +79,7 @@ final class LANServer: ObservableObject {
     /// ⚠️ **安卓端 `shared/PageWidths.kt` 有一份同样的阶梯**，改这里必须同步改那边——不一致的
     /// 表现是「客户端按 2160 存、服务端按 2880 渲」，两边缓存永远不命中。这不是线格式，
     /// 不涉及 `PROTOCOL.md` 的字节向量。服务端要再归一次：旧客户端/手敲 URL 不归档的话，
-    /// 每个像素宽度都会在 `AppModel.pageCache` 里占一份，缓存直接被打散。
+    /// 每个像素宽度都会在 `PadRenderService.pageCache` 里占一份，缓存直接被打散。
     static let pageWidthSteps = [480, 720, 1080, 1440, 2160, 2880]
 
     /// 不带 `w=` 时的宽度（浏览器采集页就不带）——保持旧行为，不改网页那侧的观感。

@@ -62,7 +62,7 @@ enum PageRenderer {
     /// 原有的「窄页最多放大 4 倍」上限，免得一张名片大小的页被拉成 2880 宽。
     ///
     /// ⚠️ **纯 CoreGraphics / ImageIO，严禁碰 AppKit**（2026-07-27 定）：本方法在 `LANServer` 的
-    /// 服务 queue 上被调用（`pageProvider` → `AppModel.renderPage`），而旧实现走
+    /// 服务 queue 上被调用（`pageProvider` → `PadRenderService.renderPage`），而旧实现走
     /// `page.thumbnail` → `NSImage` → `tiffRepresentation` → `NSBitmapImageRep(data:)`
     /// → `representation(using: .png)`，既是在后台线程用 AppKit，又要多一次 ~13MB 未压缩 TIFF
     /// 中转 + 一次全量重解码。改用与 Mac 阅读区同一条渲染原语 `PageBitmap.render`（CGContext）

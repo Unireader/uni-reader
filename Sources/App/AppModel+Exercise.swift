@@ -128,7 +128,7 @@ extension AppModel {
     @MainActor private func closePadExercises() {
         padExercise = nil
         syncPadExerciseScratch(force: true)
-        setExerciseImages([:])
+        padRender.setExerciseImages([:])
         server.broadcast(["type": "exDeck", "scope": "", "title": "", "filter": 0, "index": 0, "done": 0, "right": 0,
                           "list": [[String: Any]]()])
     }
@@ -199,7 +199,7 @@ extension AppModel {
                 if !slices.isEmpty { images[e.id] = ExerciseImageSource(path: t.path, slices: slices) }
             }
         }
-        setExerciseImages(images)
+        padRender.setExerciseImages(images)
         let s = d.sessionSummary
         server.broadcast(["type": "exDeck", "scope": sub.scope.key, "title": ws.exerciseScopeTitle(sub.scope),
                           "filter": d.filter.rawValue, "index": d.index, "done": s.done, "right": s.correct, "list": list,
@@ -232,7 +232,7 @@ extension AppModel {
         guard !key.isEmpty else {
             let was = padExercise != nil
             padExercise = nil
-            setExerciseImages([:])
+            padRender.setExerciseImages([:])
             if was { syncPadExerciseScratch(force: true) }   // 平板回到 PDF / 画板：草稿纸换回被跟随会话的那一套
             return
         }

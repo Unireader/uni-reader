@@ -12,7 +12,7 @@
 - **Mac 实现**（§11）：
   - `Sources/App/RefWindowModel.swift`：状态与文档持有（开 / 关 / 换书 / 回到进度、独立 `PDFDocument`、形态 `RefWindowMode`：覆盖层 `overlay` / 独立窗口 `window`、视口记忆、浮窗几何）。
   - 覆盖层形态 `Sources/Window/Floating/RefCard.swift`；独立窗口形态 `Sources/Window/RefWindowController.swift`（2026-11-10 起是独立浮动窗口，不再是阅读窗子窗口）；页流 `Sources/Reader/Ref/RefPageStreamView.swift`（AppKit，覆盖层与独立窗口共用，缩放用滚动视图自带放大倍率）。**原 SwiftUI 的 `RefWindowView` / `RefPageStream` / `ContentView.readerColumn` 都已不存在**，§4「macOS」小节与 §11 表里这些名字是 AppKit 重写前的。
-  - 一扇阅读窗一份，按窗口分（不按会话）；`WorkspaceManager.refDocIndex()` 是纯查询，经 `DocSession.libraryRefIndex` 注入；`AppModel.releaseRefRender()` 释放服务 queue 上那份参考文档。
+  - 一扇阅读窗一份，按窗口分（不按会话）；`WorkspaceManager.refDocIndex()` 是纯查询，经 `DocSession.libraryRefIndex` 注入；`PadRenderService.releaseRef()` 释放服务 queue 上那份参考文档（2026-12-06 起服务 queue 上取图的一半从 `AppModel` 拆成 `PadRenderService`，清理方案 P0-9）。
 - **硬规则**（§4、§11）：🔴 参考文档必须是独立 `PDFDocument` 实例且只被一条队列碰（两份：小窗渲染队列一份、`/page.png?d=` 服务 queue 一份）；🔴 两份都要进关窗 / 关工作区的释放链路（否则移动硬盘弹不出）；🔴 id → 路径在主线程解析、随快照注入；🔴 渲染认领 id（`setWanted`）按页流实例分、独立窗口关掉只交自己那份、`windowWillClose` 要分辨程序关还是用户关（§11.3）；换书刻意不 `purge(doc:)`；像素宽用档位（`LANServer.snapPageWidth`，与平板同一张阶梯）。
 - **安卓**（§12）：`android/app/src/main/java/com/xvan/unireader/shared/RefWindow.kt`，两模式共用，复用 `PageCanvasView`（固定翻页模式、不覆写提交钩子）；模式1 第二个 `PdfSource`，模式2 `PageFetcher.fetch(..., docId)`（缓存键带 `docId`）。标题栏拖动判定同 §12.1：按下不抢、超过阈值才接管。
 - **三端通用教训**（§11.1）：滚动几何回报只能驱动渲染，不能当位置真源；位置真源用 `(页, 页内比例)`；浮窗标题栏「按下不抢、超阈值才接管」。逐帧 `scrollTo` 的做法是 SwiftUI 时代的，AppKit 版已改用系统放大倍率。
@@ -250,7 +250,7 @@ wantPx = 小窗内容区宽度(px) × 当前缩放
 - **参考索引的注入点是 `broadcastLibrary` 而不是 `push()`**：后者要求当前标签已经打开了 PDF，
   而参考窗恰恰可以在空标签上看别的书。
 - 两份独立 `PDFDocument` 都进了释放链路：小窗那份在 `ContentView.onDisappear`（`refWindow.close()`），
-  服务 queue 那份在 `releasePadRenderIfUnused()` 里连带 `releaseRefRender()`。
+  服务 queue 那份在 `PadRenderService.releaseIfUnused(inUse:)` 里连带 `releaseRef()`。
 
 验证：`xcodebuild` 通过；`LibraryStoreSpikeTests`(38)／`InkStoreTests`(21)／`ScratchStoreTests`(53)／
 `wire-codec-test`(90) 全绿，且 `spike/wire-vectors-swift.txt` **零变化**——线格式确实一个字节没动。

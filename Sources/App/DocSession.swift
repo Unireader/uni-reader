@@ -731,7 +731,7 @@ final class DocSession: ObservableObject, Identifiable {
     /// OCR 页图渲染用串行队列。
     private static let ocrRenderQueue = DispatchQueue(label: "com.xvan.unireader.ocr-render", qos: .userInitiated)
     /// OCR 渲染专用的**独立 `PDFDocument` 实例**（懒建，换文档时由 `reloadOCRState` 置空）。
-    /// ⚠️ 理由同 `AppModel.setPadRender`（2026-07-27 实测）：`PDFDocument`/`PDFPage` 不是线程安全的，
+    /// ⚠️ 理由同 `PadRenderService.setPad`（2026-07-27 实测）：`PDFDocument`/`PDFPage` 不是线程安全的，
     /// 而 OCR 渲染跑在 `ocrRenderQueue`、Mac 阅读区渲染跑在 `PageRenderEngine` 的串行队列——
     /// 共用 `self.pdf` 就是两个后台队列并发操作同一份 PDFKit 内部状态（平板那条管线因此白过屏）。
     private var ocrRenderPDF: PDFDocument?

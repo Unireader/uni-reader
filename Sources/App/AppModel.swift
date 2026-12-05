@@ -24,6 +24,8 @@ enum EraserMode: String, CaseIterable {
 /// 平板显示的会话 = 平板手动选中的（padSelectedSessionID），否则跟随最后激活窗口（activeSessionID）。
 final class AppModel: ObservableObject {
     let server = LANServer()
+    /// 服务 queue 上取图的那一半（页图 / 参考文档 / 画板与笔记的图 / 习题原题图），主线程只往里注入。
+    let padRender = PadRenderService()
     /// MCP 服务（给外部 Agent 用，`MCP-PLAN.md`）。与平板服务各自独立：不共用端口、不共用队列。
     let mcp = MCPServer()
     @Published private(set) var sessions: [DocSession] = []
@@ -326,19 +328,13 @@ final class AppModel: ObservableObject {
         // 平板手写/擦除消息 → 应用到平板当前会话。
         server.onMessage = { [weak self] obj in self?.handleInk(obj) }
 
-        // 方案 B：平板按需取任意页图（带缓存，服务 queue 上调用）。
-        server.pageProvider = { [weak self] req in self?.renderPage(req) }
-        server.docMetaProvider = { [weak self] id in self?.refDocMeta(id) }
-        server.imageProvider = { [weak self] sha in
-            guard let self else { return nil }
-            self.renderLock.lock(); defer { self.renderLock.unlock() }
-            return self.boardImageFiles[sha] ?? self.noteImageFiles[sha]
-        }
-        // 习题的原题图（`/exercise.png?id=&w=`，`PROTOCOL.md §4.9`）：只认平板开着那组里的题
-        server.exerciseImageProvider = { [weak self] id, width in
-            guard let src = self?.exerciseImageSource(id) else { return nil }
-            return ExerciseOriginal.jpeg(src, pixelWidth: width)
-        }
+        // 方案 B：平板按需取任意页图 / 参考文档 / 画板与笔记的图 / 习题原题图（`PROTOCOL.md §4.8、§4.9`）。
+        // 这几个在服务 queue 上调用，只碰 `padRender`（自带锁），不碰会话与模型。
+        let render = padRender
+        server.pageProvider = { req in render.renderPage(req) }
+        server.docMetaProvider = { id in render.refDocMeta(id) }
+        server.imageProvider = { sha in render.imageFile(sha: sha) }
+        server.exerciseImageProvider = { id, width in render.exerciseImage(id: id, pixelWidth: width) }
         // 习题的平板同步：盯 `ExerciseDeck.changed` 与各工作区的习题变化（`AppModel+Exercise`）
         DispatchQueue.main.async { [weak self] in MainActor.assumeIsolated { self?.startExerciseSync() } }
 
@@ -347,197 +343,6 @@ final class AppModel: ObservableObject {
             guard let self, let s = self.padSession else { return }
             s.emitAnchor(page: page, frac: frac, origin: "pad", senderT: t)
         }
-    }
-
-    // MARK: - 方案 B：按页渲染缓存
-
-    private let renderLock = NSLock()
-    private var padRenderPDF: PDFDocument?
-    private var padRenderKey = ""              // = 文档显示身份（`DocSession.displayKey`），作缓存/版本键
-    /// 平板页图按对齐后的页面出（`SCAN-ALIGN-PLAN.md §4`）。与 `padRenderKey` 同批换、同一把锁。
-    private var padRenderAlign: ScanAlignTable?
-    /// 平板页图缓存。**按字节记额度**（`cost` = 编码后的字节数）：档位化之后同一页会有不止一份，
-    /// 按条数记的 `countLimit` 拦不住内存。256MB 够装满一整本中等厚度的书的常看那几十页。
-    private let pageCache: NSCache<NSString, NSData> = {
-        let c = NSCache<NSString, NSData>()
-        c.totalCostLimit = 256 * 1024 * 1024
-        return c
-    }()
-
-    /// 更新按页渲染的文档源；文档变（key 变）时清空页图缓存。主线程调用。
-    ///
-    /// ⚠️ **必须为平板另开一个 `PDFDocument` 实例，严禁共用 `session.pdf`**（2026-07-27 实测定）：
-    /// PDFKit 的 `PDFDocument`/`PDFPage` 不是线程安全的，而两条渲染管线跑在不同队列上——
-    /// 平板页图在 `LANServer` 的服务 queue（`pageProvider` → `renderPage`），Mac 阅读区在
-    /// `PageRenderEngine` 的串行队列。共用同一个文档对象 = 两个后台队列并发操作同一份 PDFKit
-    /// 内部状态，实测表现为 **Mac 阅读区整片白屏、须手动翻页才恢复**（旧实现里平板那张图是在
-    /// 主线程渲的，撞不上；把它挪下主线程修翻页卡顿后，这条竞争才暴露出来）。
-    /// 各开各的实例即彻底解耦：`PDFDocument` 惰性解析，多开一份主要只是 xref 表的内存。
-    /// 取不到 URL（极少见）时退回共用——功能优先，这条路径本来就没有并发保证。
-    private func setPadRender(pdf: PDFDocument, key: String, align: ScanAlignTable?) {
-        renderLock.lock(); defer { renderLock.unlock() }
-        // 同文档已建好独立实例就不重开（`push()` 每次翻页都会调进来）。
-        guard padRenderKey != key || padRenderPDF == nil else { return }
-        padRenderAlign = align
-        // ⚠️ **换文档不清 `pageCache`**（2026-08-29 修，用户报「平板切标签页每次都要重新加载 PDF 页」）：
-        // 缓存键里本来就带 `padRenderKey`（= contentHash），两篇文档的页图不会串；一清，平板切回
-        // 上一篇就得让 Mac 把每一页重渲一遍，而这活儿占的是 `LANServer` 那条串行 queue（连笔迹 RT
-        // 一起压）。额度是按字节的 NSCache，多留一篇挤不爆；真挤了也只是按 LRU 淘汰。
-        padRenderKey = key
-        padRenderPDF = pdf.documentURL.flatMap { PDFDocument(url: $0) } ?? pdf
-    }
-
-    /// 已经没有任何会话在用这份平板渲染副本了 → **立刻**丢掉它。
-    ///
-    /// ⚠️ 这是个 App 级单例持有的独立 `PDFDocument`（= 一个一直开着的文件）：不显式清的话，
-    /// 关掉全部窗口后它仍吊着最后看过的那本书，工作区所在的**可移动硬盘照样弹不出去**
-    /// （用户 2026-08-05 报）—— 会话那边清干净了也没用，漏一处就前功尽弃。主线程调用。
-    private func releasePadRenderIfUnused() {
-        releaseRefRender()
-        renderLock.lock(); defer { renderLock.unlock() }
-        guard padRenderPDF != nil else { return }
-        if !padRenderKey.isEmpty, sessions.contains(where: { $0.displayKey == padRenderKey }) { return }
-        padRenderPDF = nil
-        padRenderKey = ""
-        padRenderAlign = nil
-        pageCache.removeAllObjects()
-    }
-
-    // MARK: - 参考窗（`/page.png?d=` 与 `/docmeta?d=`）
-
-    /// 参考文档的渲染实例。**又是独立的一份**，理由与 `padRenderPDF` 完全相同（PDFKit 文档对象
-    /// 不能跨队列共用，2026-07-27 阅读区整片白屏那笔账）；这一份只归服务 queue 用。
-    /// 只留最近一本——参考窗一次只看一本书，换书即换实例。
-    private var refRenderPDF: PDFDocument?
-    private var refRenderDocId = ""
-    private var refRenderKey = ""      // = 显示身份（内容哈希，开着扫描页对齐时带戳），页图缓存/磁盘缓存的键前缀
-    private var refRenderAlign: ScanAlignTable?
-
-    /// 库文档 id → 路径/哈希/标题/进度。主线程注入（`WorkspaceManager` 是 `@MainActor`，
-    /// 服务 queue 够不着它），由 `push()` 顺带从会话快照捎带过来。
-    private var refIndex: [String: RefDocInfo] = [:]
-    /// 平板 `/image?h=` 能取的图：当前跟随的画板上的那几张（sha → 文件）。主线程注入、服务 queue 读，
-    /// 同 `refIndex` 用 `renderLock` 护着（`AppModel+Board.broadcastBoardImages` 写）。
-    private var boardImageFiles: [String: URL] = [:]
-    func setBoardImageFiles(_ m: [String: URL]) {
-        renderLock.lock(); boardImageFiles = m; renderLock.unlock()
-    }
-    /// 同一个 `/image?h=` 还能取的：平板正在看的那篇 Markdown 笔记里的图（`PROTOCOL.md §4.10`，
-    /// `AppModel+MarkdownPad.broadcastMarkdownNote` 写）。
-    private var noteImageFiles: [String: URL] = [:]
-    func setNoteImageFiles(_ m: [String: URL]) {
-        renderLock.lock(); noteImageFiles = m; renderLock.unlock()
-    }
-    /// 平板 `/exercise.png?id=` 能取的题：平板开着那组里有出处页的题（id → 渲染要的东西）。
-    /// 主线程写（`AppModel+Exercise.pushExerciseDeck`）、服务 queue 读，同样用 `renderLock` 护着。
-    private var exerciseImageIndex: [String: ExerciseImageSource] = [:]
-    func setExerciseImages(_ m: [String: ExerciseImageSource]) {
-        renderLock.lock(); exerciseImageIndex = m; renderLock.unlock()
-    }
-    func exerciseImageSource(_ id: String) -> ExerciseImageSource? {
-        renderLock.lock(); defer { renderLock.unlock() }
-        return exerciseImageIndex[id]
-    }
-
-    /// 服务 queue 上按 id 取参考文档的渲染实例。**必须在 `renderLock` 内调用。**
-    private func refDocLocked(_ docId: String) -> (PDFDocument?, String, ScanAlignTable?) {
-        if docId == refRenderDocId, refRenderPDF != nil { return (refRenderPDF, refRenderKey, refRenderAlign) }
-        guard let info = refIndex[docId] else { return (nil, "", nil) }
-        let doc = PDFDocument(url: URL(fileURLWithPath: info.path))
-        refRenderPDF = doc
-        refRenderDocId = doc == nil ? "" : docId
-        refRenderKey = doc == nil ? "" : (info.hash.isEmpty ? docId : info.displayKey)
-        refRenderAlign = doc == nil ? nil : info.align
-        return (refRenderPDF, refRenderKey, refRenderAlign)
-    }
-
-    /// 参考窗要的文档元信息：页尺寸表 + 页数 + 进度。**JSON 走 HTTP，刻意不进线格式**——
-    /// 加一条带大数组的消息就要三端同步 + 重出字节向量（`PROTOCOL.md` 开头那条），
-    /// 而这只是客户端自己按需拉一次的只读数据（同 `/info` 的先例）。服务 queue 上调用。
-    func refDocMeta(_ docId: String) -> Data? {
-        renderLock.lock()
-        let info = refIndex[docId]
-        let (pdf, _, align) = refDocLocked(docId)
-        renderLock.unlock()
-        guard let info, let pdf else { return nil }
-        var pages: [[Double]] = []
-        pages.reserveCapacity(pdf.pageCount)
-        for i in 0..<pdf.pageCount {
-            guard let p = pdf.page(at: i) else { pages.append([612, 792]); continue }
-            // 与页内笔迹/平板 `layout` 同一个口径：CropBox 有效则 CropBox、否则 MediaBox，含 rotation；
-            // 开着扫描页对齐就是对齐后的页面尺寸。
-            let sz = PageBitmap.displaySize(p, align: align?.page(i))
-            pages.append([Double(sz.width), Double(sz.height)])
-        }
-        let dict: [String: Any] = [
-            "title": info.title, "pageCount": pdf.pageCount,
-            "readPage": info.readPage, "readFrac": info.readFrac, "pages": pages,
-        ]
-        return try? JSONSerialization.data(withJSONObject: dict)
-    }
-
-    /// 主线程注入参考索引（书库变了才会真的换一份）。
-    private func setRefIndex(_ idx: [String: RefDocInfo]) {
-        renderLock.lock()
-        if idx.count != refIndex.count || idx != refIndex { refIndex = idx }
-        renderLock.unlock()
-    }
-
-    /// 参考文档也要能**当场放掉**：它同样是「一直开着的文件」，漏一处工作区所在的可移动硬盘
-    /// 就弹不出去（2026-08-05 那笔账）。主线程调用。
-    func releaseRefRender() {
-        renderLock.lock()
-        refRenderPDF = nil
-        refRenderDocId = ""
-        refRenderKey = ""
-        renderLock.unlock()
-    }
-
-    /// 渲染平板当前会话的第 idx 页（缓存命中直接返回）。服务 queue 上调用。
-    /// `req.docId` 非空 = 参考窗在取**别的**文档的页图，走 `refRenderPDF` 那份实例。
-    func renderPage(_ req: LANServer.PageImageRequest) -> Data? {
-        let t0 = CFAbsoluteTimeGetCurrent()
-        let idx = req.index
-        renderLock.lock()
-        let pdf: PDFDocument?
-        let key: String
-        let align: ScanAlignTable?
-        if req.docId.isEmpty {
-            pdf = padRenderPDF
-            key = padRenderKey
-            align = padRenderAlign
-        } else {
-            (pdf, key, align) = refDocLocked(req.docId)
-        }
-        // 缓存键必须含宽度与格式：平板按视口宽度取图（`?w=`），同一页会有不止一个档位。
-        let ck = "\(key)#\(idx)@\(req.width)/\(req.format.name)" as NSString
-        if let cached = pageCache.object(forKey: ck) {
-            renderLock.unlock()
-            PadLog.log("页图 #\(idx)@\(req.width) 缓存命中 \(PadLog.ms(CFAbsoluteTimeGetCurrent() - t0))，\(cached.length / 1024)KB")
-            return cached as Data
-        }
-        renderLock.unlock()
-
-        // 内存没有再问磁盘：这张图很可能上次开这本书时就渲过了（跨换文档/关窗/重启都留着，
-        // 见 `PageDiskCache`）。读几百 KB 是几毫秒，而重渲是 100~300ms 且压着本条串行 queue。
-        if let disk = PageDiskCache.shared.data(for: ck as String), !disk.isEmpty {
-            renderLock.lock(); pageCache.setObject(disk as NSData, forKey: ck, cost: disk.count); renderLock.unlock()
-            PadLog.log("页图 #\(idx)@\(req.width) 磁盘命中 \(PadLog.ms(CFAbsoluteTimeGetCurrent() - t0))，\(disk.count / 1024)KB")
-            return disk
-        }
-
-        PadLog.log("页图 #\(idx)@\(req.width) 未命中，开渲…")
-        guard let pdf, idx >= 0, idx < pdf.pageCount, let page = pdf.page(at: idx),
-              let data = PageRenderer.image(page: page, pixelWidth: CGFloat(req.width), format: req.format,
-                                            align: align?.page(idx)) else {
-            PadLog.log("页图 #\(idx)@\(req.width) 渲染失败（\(PadLog.ms(CFAbsoluteTimeGetCurrent() - t0))）")
-            return nil
-        }
-        // cost = 字节数：档位化之后同一页可能有好几份，按条数记的 NSCache 拦不住内存
-        renderLock.lock(); pageCache.setObject(data as NSData, forKey: ck, cost: data.count); renderLock.unlock()
-        PageDiskCache.shared.store(data, for: ck as String)   // 异步落盘，不占本条服务 queue
-        PadLog.log("页图 #\(idx)@\(req.width) 渲染完成 \(PadLog.ms(CFAbsoluteTimeGetCurrent() - t0))，\(data.count / 1024)KB")
-        return data
     }
 
     // MARK: - 手写路由
@@ -1480,7 +1285,7 @@ final class AppModel: ObservableObject {
         broadcastLibrary(); broadcastTOC(); broadcastBookmarks()   // 接班会话可能属于另一个工作区、装着另一本书
         broadcastScratchPads(); broadcastScratchStrokes()   // 草稿纸挂文档，换会话即换一整套
         broadcastBoards(); broadcastBoardImages()
-        releasePadRenderIfUnused()           // 被关掉的那本若已无人在看 → 放掉平板那份 PDF 副本
+        padRender.releaseIfUnused(inUse: Set(sessions.map(\.displayKey)))   // 被关掉的那本若已无人在看 → 放掉平板那份 PDF 副本
     }
 
     /// 窗口成为 key window。
@@ -1558,7 +1363,7 @@ final class AppModel: ObservableObject {
         guard server.hasClients, let s = padSession, s.workspaceFolder != nil else { return }
         // 参考窗的取图索引跟着书库一起更新。**放在这里而不是 `push()`**：那边要求当前标签已经
         // 打开了 PDF（空标签时不跑），而参考窗恰恰可以在空标签上看别的书。
-        setRefIndex(s.libraryRefIndex)
+        padRender.setRefIndex(s.libraryRefIndex)
         let folder = s.workspaceFolder
         let openIds = Set(sessions.compactMap { $0.workspaceFolder == folder ? $0.documentId : nil })
         let list: [[String: Any]] = s.libraryDocs.map {
@@ -1660,7 +1465,7 @@ final class AppModel: ObservableObject {
     func push() {
         guard server.hasClients, let s = padSession, let pdf = s.pdf,
               let page = pdf.page(at: s.currentPageIndex) else { return }
-        setPadRender(pdf: pdf, key: s.displayKey, align: s.scanAlign)   // 方案 B：更新按页渲染源
+        padRender.setPad(pdf: pdf, key: s.displayKey, align: s.scanAlign)   // 方案 B：更新按页渲染源
         // 开着扫描页对齐：页面尺寸是对齐后的（`SCAN-ALIGN-PLAN.md §4`）
         let b = s.pageAlign(s.currentPageIndex)?.alignedSize ?? page.bounds(for: PageBitmap.effectiveBox(page)).size
         server.setPage(index: s.currentPageIndex,

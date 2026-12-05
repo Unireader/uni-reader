@@ -29,7 +29,7 @@ extension AppModel {
             // 先把这几张图登记给 `/image`（只认登记过的 sha，不拿请求里的字符串拼路径）
             var files: [String: URL] = [:]
             for im in images { files[im.sha] = im.url }
-            setNoteImageFiles(files)
+            padRender.setNoteImageFiles(files)
             server.broadcast(["type": "mdNote", "key": ref.key, "title": ref.title, "text": text,
                               "images": images.map { ["target": $0.target, "sha": $0.sha] }])
         }
