@@ -87,7 +87,7 @@
 | 51 | 界面测试目标 `UniReaderTests`（决策 2）：离屏视图 / 图层测试迁入；测复制品的改测真代码（第 20 项后有 14 个界面 / 样张脚本单独编不过了，提前到这里做，见 §2.4 第三批）：①测试目标 + 隔离脚本 `scripts/uitest.sh` ②其余 9 个离屏测试（界面测试改用 XCTest）③`AgentTranscriptView` / `AgentPermissionCardsView` 拆出、改测真视图，`agent-flat-row` 修好迁入 ④三个样张工具合成 `SampleSheetsTests` | ✅ `67d65a3`、`cf7a7e6`、`5ae2012`、`0125c99`、`cd144a8` |
 | 21 | P0-7 失败了不告诉用户（删掉 `lastError` 这条旁路） | ✅ `3614003`、`26359a5`、`b892901`、`149bb42` |
 | 22 | P0-8 光标区域是空矩形时 App 直接退出 | ✅ `8336519` |
-| 23 | P0-9 全文搜索在并发线程上写会话 | ⬜ |
+| 23 | P0-9 全文搜索在并发线程上写会话 | ✅ `82c7f45`、`03e8138`、`249e716` |
 | 24 | P0-10 笔记里点书 / 书页 / 批注链接没反应（先确认现象） | ⬜ |
 | 25 | P0-11 MCP 输出结构漏了内容种类（`TabContent` 的第一步） | ⬜ |
 | 26 | P0-12 日程看过去某天时第二行被截掉 | ⬜ |
@@ -295,7 +295,7 @@ Markdown（`26359a5`：存盘失败挂提示条 +「重试」，关窗 / 退出�
 `scripts/lint-rules.sh` 先建出来、放这一条 `cursor-rect`（第 52 项往里加其余规则）。**没加「Debug 版断言」**：卡片 / 选框窄到放不下抓手、视图还没尺寸是正常情形，
 断言会让 Debug 包在正常操作里停下，所以只跳过那一块。测试 `CursorRectTests`；改之前 lint 报 13 处。
 
-### P0-9 全文搜索的结果在并发线程上写会话，再调进主线程的标签
+### ~~P0-9 全文搜索的结果在并发线程上写会话，再调进主线程的标签~~ ✅ 2026-12-06
 
 - 用户看到的：⌘F 搜索时偶发界面状态错乱或崩溃（数据竞争，难复现）。
 - 根因：`DocSession` 没有 actor 隔离，`scheduleSearch` 里的 `Task {}` 不继承主线程；`performSearch` 在 `await` 之后在线程池上写 `searchMatches` 等 `@Published`，再经 `jumpToMatch → onAnchorChanged` 进 `@MainActor` 的 `DocTabModel` 存进度、给平板广播。★
@@ -303,6 +303,13 @@ Markdown（`26359a5`：存盘失败挂提示条 +「重试」，关窗 / 退出�
 - 改法：`DocSession` 整体标 `@MainActor`（T3 的规矩；注释里本来到处写「仅主线程访问」），搜索语料留在 `TextSearch.queue`。只改 `performSearch` 会留下同类隐患，不推荐。
 - 验证：Debug 版在 `onAnchorChanged` 路径加 `dispatchPrecondition(condition: .onQueue(.main))`，跑自测 `search`：改前触发、改后不触发；断言保留。
 - 把握：按 Swift 隔离规则读代码已能确定；断言实跑确认。来源：AS G4。
+
+**P0-9 结果（2026-12-06）**：`DocSession` 一标 `@MainActor`，`AppModel` 里 270 多处报错——`AppModel` 自己没隔离，它的取图接口又在服务队列上。
+用户定「现在一起做」，把 T3「连带」里的两条提前做了：① `PadRenderService` 拆出服务队列上取图的那一半（`82c7f45`，测试 `PadRenderServiceTests` 4 条）；
+② `AppModel` 整体标 `@MainActor`，删掉 `MainActor.assumeIsolated` 等绕法，`LANServer` 在服务队列上调的回调改成 `@Sendable` 类型（`03e8138`）；
+③ `DocSession` 整体标 `@MainActor`、`isolated deinit`（`249e716`）。验证改用自测 `findInDoc` + 探针 `anchor.offMain`（改前 1 次、改后 0 次），
+没用方案里的 `dispatchPrecondition`：改之前它会让自测宿主崩溃、给用户弹崩溃报告。🔴 工程是 Swift 5 模式，编译器不查后台闭包里调主线程方法（PITFALLS 已记）。
+T3 里「`AppModel` 标 `@MainActor`、拆 `PadRenderService`」两条已完成；「`DocSession` 直接持 `weak var workspace`、删掉工作区快照」与「平板画板开关这类请求改直接调用」仍归 T3。
 
 ### P0-10 笔记里点书 / 书页 / 批注链接没有反应
 
@@ -600,7 +607,7 @@ T10 存储层（第 1 阶段已开头）→ T2 `PersistedList`（P0-3 已开头�
 
 - 问题：`ObservableObject` + `objectWillChange` 一路从会话转发到标签再到窗口（窗格同一次变化收三遍）；为躲转发又有 `@Quiet`、故意不发布的属性、`foreignAnchor`、回调、独立 `PassthroughSubject` 四种绕法；工作区 12 个 `NotificationCenter` 名字，`exerciseRevision` 既 `@Published` 又发通知；「放一个值等对的人来取」的一次性请求（AS D1 / D11，CN 二.2）。
 - 目标（写进 `AGENTS.md`「其余不变量」）：①模型类一律 `@MainActor final class`，只有设置页 SwiftUI 需要的保留 `ObservableObject`；②界面要画的状态按领域分发布者（会话一个 `changes` 或逐属性 `$名字`），不再转发整个对象的变化；③一次性命令直接调拥有者的方法；④工作区级变化用 `WorkspaceManager` 上类型化的发布者，`NotificationCenter` 只留给系统事件（卷挂载 / 卸载）；⑤偏好设置按键 KVO（`UserDefaults.standard.publisher(for: \.nightMode)`），不再监听整个 `didChangeNotification`（WC D8，WF 一·D5）；⑥同一拍合并刷新用一个小工具 `CoalescedRefresh`（WF 一·B2 / 三·D4）；⑦一次性待办用 `PendingEvent<T>`（AS D11，WF 一·D1 的 `reveal` 轮询也改用它）。
-- 连带：`AppModel` 标 `@MainActor`，服务队列上的页图 / 图片提供者拆成加锁的 `PadRenderService`，`DocSession` 直接持 `weak var workspace`、删掉工作区快照（AS D14 / C）；平板镜像只由变化订阅驱动（AS D5）；设备工具设置带来源、删三个重入标记（AS D3 / D4）；草稿纸平板擦除的 6 个标记收成一个手势对象 + `Throttle`（AS D6）；`WorkspaceRegistry` 只管「路径 → 实例」，窗口数问 `readers`，四张表删三张（AS D10）；窗格、笔架、`RefCard`、`ExerciseDeck` 按部件订阅（RD D3 / D4，WF 三·D4 / 二·D.1）；通知名 / 队列名 / 拖放类型统一 `tech.xvanturing.` 前缀（AS B23，AL E9，WF 三·G7）。
+- 连带：~~`AppModel` 标 `@MainActor`，服务队列上的页图 / 图片提供者拆成加锁的 `PadRenderService`~~（P0-9 已做，2026-12-06），`DocSession` 直接持 `weak var workspace`、删掉工作区快照（AS D14 / C）；平板镜像只由变化订阅驱动（AS D5）；设备工具设置带来源、删三个重入标记（AS D3 / D4）；草稿纸平板擦除的 6 个标记收成一个手势对象 + `Throttle`（AS D6）；`WorkspaceRegistry` 只管「路径 → 实例」，窗口数问 `readers`，四张表删三张（AS D10）；窗格、笔架、`RefCard`、`ExerciseDeck` 按部件订阅（RD D3 / D4，WF 三·D4 / 二·D.1）；通知名 / 队列名 / 拖放类型统一 `tech.xvanturing.` 前缀（AS B23，AL E9，WF 三·G7）。
 - 验证：自测全套；Debug 版主线程断言（P0-9 那条推广到所有模型）；`lint-rules.sh` 加规则「`Sources/` 里 `objectWillChange.send()` 只许在白名单」。
 
 ### T4 不再「广播再认领」：编辑菜单与单键快捷键走响应者链，其余定向调用
