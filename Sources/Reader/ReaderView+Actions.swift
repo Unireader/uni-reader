@@ -452,10 +452,10 @@ extension ReaderView {
         app.addScratchPad(in: session, page: n.page, nx: Double(n.nx), ny: Double(n.ny))
     }
 
-    /// `unireader://` 深链写进剪贴板（复用 MCP 那边的 `MCPFacade.link`）。`page` 是内部下标（0 起）。
+    /// `unireader://` 深链写进剪贴板（`WorkspaceManager.deepLink`，同 MCP 给出的链接）。`page` 是内部下标（0 起）。
     func copyLinkToPasteboard(page: Int? = nil, frac: Double? = nil, note: UUID? = nil) {
         guard let docId = session.documentId else { return }
-        let url = MCPFacade.shared.link(workspace, doc: docId, page: page.map(PageNo.external), frac: frac, note: note)
+        let url = workspace.deepLink(doc: docId, page: page.map(PageNo.external), frac: frac, note: note).absoluteString
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(url, forType: .string)

@@ -190,10 +190,10 @@ final class NoteLinkCompleter {
                 return a != b ? a > b : $0.offset < $1.offset
             }
             .compactMap { AgentMention.note($0.element, in: ws) }
-        let books = ws.documents.sorted { ($0.lastOpenedAt ?? .distantPast) > ($1.lastOpenedAt ?? .distantPast) }.map { d -> AgentMention in
+        let books = ws.documents.sorted { $0.lastOpenedAt > $1.lastOpenedAt }.map { d -> AgentMention in
             let id = "book:" + d.id
             fragments[id] = KnowledgeLinks.wikiFragment(bookTitle: d.title, page: nil)
-                ?? "[\(Self.linkText(d.title))](\(MCPFacade.shared.link(ws, doc: d.id)))"
+                ?? "[\(Self.linkText(d.title))](\(ws.deepLink(doc: d.id).absoluteString))"
             return AgentMention(kind: .pdf, id: id, name: d.title,
                                 detail: d.group.isEmpty ? L("Whole book") : "\(L("Whole book")) · \(d.group)", uri: "", symbol: "book.closed")
         }
@@ -212,7 +212,7 @@ final class NoteLinkCompleter {
             let id = "page:\(d.id):\(page)"
             guard !out.contains(where: { $0.id == id }) else { return }
             fragments[id] = KnowledgeLinks.wikiFragment(bookTitle: d.title, page: page)
-                ?? "[\(Self.linkText(d.title)) p.\(page + 1)](\(MCPFacade.shared.link(ws, doc: d.id, page: page + 1)))"
+                ?? "[\(Self.linkText(d.title)) p.\(page + 1)](\(ws.deepLink(doc: d.id, page: page + 1).absoluteString))"
             out.append(AgentMention(kind: .pdf, id: id, name: String(format: L("%@ · page %d"), d.title, page + 1),
                                     detail: detail, uri: "", symbol: "doc.text.magnifyingglass"))
         }
@@ -275,7 +275,7 @@ final class NoteLinkCompleter {
             guard let d = ws.document(id: h.owner), let p = h.page else { return nil }
             let id = "page:\(d.id):\(p)"
             fragments[id] = KnowledgeLinks.wikiFragment(bookTitle: d.title, page: p)
-                ?? "[\(Self.linkText(d.title)) p.\(p + 1)](\(MCPFacade.shared.link(ws, doc: d.id, page: p + 1)))"
+                ?? "[\(Self.linkText(d.title)) p.\(p + 1)](\(ws.deepLink(doc: d.id, page: p + 1).absoluteString))"
             return AgentMention(kind: .pdf, id: id, name: String(format: L("%@ · page %d"), d.title, p + 1),
                                 detail: snippet, uri: "", symbol: "doc.text.magnifyingglass")
         case "annotation":
@@ -284,7 +284,7 @@ final class NoteLinkCompleter {
             let page = h.page.map { $0 + 1 }
             let text = Self.linkText(String(h.body.split(separator: "\n").first ?? "").trimmingCharacters(in: .whitespaces))
             let label = text.count > 24 ? String(text.prefix(24)) + "…" : (text.isEmpty ? L("Annotation") : text)
-            fragments[id] = "[\(label)](\(MCPFacade.shared.link(ws, doc: d.id, page: page, note: uuid)))"
+            fragments[id] = "[\(label)](\(ws.deepLink(doc: d.id, page: page, note: uuid).absoluteString))"
             let where_ = page.map { String(format: L("%@ · page %d"), d.title, $0) } ?? d.title
             return AgentMention(kind: .note, id: id, name: label, detail: where_, uri: "",
                                 symbol: h.heading == "highlight" ? "highlighter" : (h.heading == "bookmark" ? "bookmark" : "note.text"))

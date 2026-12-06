@@ -194,9 +194,7 @@ enum DeepLinkRouter {
                 guard ws.document(id: id) != nil else { return }
                 let (c, tab) = try delegate.showDocument(id, in: ws, activate: true)
                 if let page {
-                    var l = DeepLink()
-                    l.page = page + 1
-                    if let t = Self.target(for: l, in: tab.session) {
+                    if let t = Self.target(for: DeepLink(page: page + 1), in: tab.session) {
                         tab.session.jump(page: t.page, frac: t.frac, kind: .list, label: L("Link"), origin: "link")
                     }
                 }
@@ -204,10 +202,7 @@ enum DeepLinkRouter {
             case .annotation(let id, let note, let page):
                 guard ws.document(id: id) != nil else { return }
                 let (c, tab) = try delegate.showDocument(id, in: ws, activate: true)
-                var l = DeepLink()
-                l.noteId = UUID(uuidString: note)
-                l.page = page.map { $0 + 1 }
-                if let t = Self.target(for: l, in: tab.session) {
+                if let t = Self.target(for: DeepLink(page: page.map { $0 + 1 }, noteId: UUID(uuidString: note)), in: tab.session) {
                     tab.session.jump(page: t.page, frac: t.frac, kind: .list, label: L("Link"), origin: "link")
                     if let r = t.reveal { tab.session.revealNoteID = r }
                 }

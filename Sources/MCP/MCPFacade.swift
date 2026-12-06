@@ -366,18 +366,10 @@ final class MCPFacade {
 
     /// 回到 App 里这个位置的 `unireader://` 链接（`DeepLink`）：Agent 写进 Obsidian / 清单里，点了就回来。
     /// 带 `ws` 路径 + `wsid`（有才带，盘换了挂载点靠它找回）；`page` 对外 1 起。
+    /// 各 DTO 的 `link` 字段：`WorkspaceManager.deepLink` 的字符串形态。
     func link(_ ws: WorkspaceManager, doc: String? = nil, page: Int? = nil, frac: Double? = nil,
               note: UUID? = nil, markdown: String? = nil, exercise: String? = nil) -> String {
-        var l = DeepLink()
-        l.workspacePath = ws.folder?.path
-        l.workspaceId = ws.store?.workspaceId
-        l.documentId = doc
-        l.page = page
-        l.frac = frac
-        l.noteId = note
-        l.markdownId = markdown
-        l.exerciseId = exercise
-        return l.absoluteString
+        ws.deepLink(doc: doc, page: page, frac: frac, note: note, markdown: markdown, exercise: exercise).absoluteString
     }
 
     func documentDTO(_ ws: WorkspaceManager, _ d: LibDocument) -> MCPObject {

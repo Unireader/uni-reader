@@ -59,13 +59,7 @@ extension WorkspaceManager {
     }
 
     /// `unireader://open?ws=…&ex=<id>`（同 MCP 的 `exercise_link`）。安卓只带 `ex`（它不知道工作区路径、点了按本机当前工作区开）。
-    private func webExerciseLink(_ e: Exercise) -> String {
-        var l = DeepLink()
-        l.workspacePath = folder?.path
-        l.workspaceId = store?.workspaceId
-        l.exerciseId = e.id
-        return l.absoluteString
-    }
+    private func webExerciseLink(_ e: Exercise) -> String { deepLink(exercise: e.id).absoluteString }
 
     /// 一道题的样子（`full` = 单题查询：带文章全文）。
     private func webExerciseJSON(_ e: Exercise, stats: ExerciseAttemptStats?, full: Bool) -> [String: Any] {

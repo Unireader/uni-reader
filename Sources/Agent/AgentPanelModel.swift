@@ -103,10 +103,7 @@ final class AgentPanelModel: ObservableObject {
         let s = tab.session
         let markdown: AgentReaderContext.MarkdownNote? = tab.noteRef.map { ref in
             let source = c.workspace.noteSource(id: ref.sourceID)
-            var link = DeepLink()
-            link.workspacePath = folder.path
-            link.workspaceId = c.workspace.store?.workspaceId
-            link.markdownId = ref.key
+            let link = c.workspace.deepLink(markdown: ref.key)
             return AgentReaderContext.MarkdownNote(
                 ref: ref.key,
                 title: ref.title,

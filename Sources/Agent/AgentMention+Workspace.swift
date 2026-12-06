@@ -225,10 +225,5 @@ extension AgentMention {
     }
 
     /// 工作区本身的 `unireader://` 链接（没有文件位置可给时的 uri）。
-    private static func workspaceLink(_ ws: WorkspaceManager) -> DeepLink {
-        var link = DeepLink()
-        link.workspacePath = ws.folder?.path
-        link.workspaceId = ws.store?.workspaceId
-        return link
-    }
+    private static func workspaceLink(_ ws: WorkspaceManager) -> DeepLink { ws.deepLink() }
 }
