@@ -481,7 +481,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 |---|---|---|---|
 | ~~1~~ ✅ `5f59169` | `Sources/AI/PageSnip.swift`、`PageSnipRender.swift` 在停用模块里，却被阅读区、`PageRenderEngine`、`ExerciseOriginal`、`AgentChat.swift:902` 用 | 几何进 `UniCore`，出图进 `Sources/App/` | MS D11 |
 | ~~2~~ ✅ `afed70b`（构造器本来就在 `UniCore`；补的是 App 的 `WorkspaceManager.deepLink`） | 阅读区、`NoteLinkCompleter` 借 `MCPFacade.shared.link`；另有 4 处手拼深链 | `DeepLink` 的构造器放 `UniCore` | MS B12 / D10 |
-| 3 | `Search/LocalEmbedding`、`WorkspaceRegistry`、设置页调 `MCPFacade.warmUpSearchIndexes/rebuild/status` | `Search` 里的 `SearchService`；顺带收 9 处「开索引 + 刷新」（CN 一.2，MS B9） | MS D10 / B9 |
+| ~~3~~ ✅ `3d1d3d5` | `Search/LocalEmbedding`、`WorkspaceRegistry`、设置页调 `MCPFacade.warmUpSearchIndexes/rebuild/status` | `Search` 里的 `SearchService`；顺带收 9 处「开索引 + 刷新」（CN 一.2，MS B9） | MS D10 / B9 |
 | 4 | `SearchSources` 用 `MCPDocReader`；`TextSearch` 用 `MCPQuoteLocator`；`ExerciseScratch` 用 `ExerciseInkRender` | `MCPDocReader` 文字部分 → `UniCore` 的 `DocTextReader`；引文定位与 OCR 行分组 → `UniCore` 的 `OCRLines`；`ExerciseInkRender` → `Sources/App/` | MS D10 / B7 |
 | 5 | `ExerciseDeck`、`ExerciseOriginal` 在 `Window/Exercise/`，被 `App/`、`MCP/`、`Agent/` 用；`ExercisePracticeView.kindName` 被 `Agent/` 用 | `ExerciseDeck` → `UniCore`（对工作区只用七八个方法，抽成协议，测试给假实现）；`ExerciseOriginal` → `Sources/App/`；`kindName` → `Exercise+Display` | WF 二·D.4 / F.1 / B.6 |
 | 6 | `ScheduleFormat` 在 `ScheduleMonthView.swift` 里，被 Inspector 用 | 单独文件进 `UniCore` | WF 三·B12 / F1 |
