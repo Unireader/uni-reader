@@ -372,14 +372,15 @@ final class LANServer: ObservableObject {
     }
 
     /// 拆分 path 与 query 键值。
-    private static func splitQuery(_ target: String) -> (String, [String: String]) {
+    /// 请求目标 → (路径, 查询参数)。参数按 `URLComponents` 解析、**做百分号解码**（原来原样切开：客户端编码过的 id / 文件名对不上，
+    /// 清理方案 P0-39，界面测试 `LANQueryTests`）。同名参数后一个为准；没有 `=` 的不算。路径照旧原样（路由按它比）。
+    static func splitQuery(_ target: String) -> (String, [String: String]) {
         guard let q = target.firstIndex(of: "?") else { return (target, [:]) }
         let path = String(target[..<q])
+        var comps = URLComponents()
+        comps.percentEncodedQuery = String(target[target.index(after: q)...])
         var dict: [String: String] = [:]
-        for pair in target[target.index(after: q)...].split(separator: "&") {
-            let kv = pair.split(separator: "=", maxSplits: 1)
-            if kv.count == 2 { dict[String(kv[0])] = String(kv[1]) }
-        }
+        for item in comps.queryItems ?? [] { if let v = item.value { dict[item.name] = v } }
         return (path, dict)
     }
 
