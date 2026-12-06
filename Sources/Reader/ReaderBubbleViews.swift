@@ -406,10 +406,12 @@ final class ImageBubbleNSView: ReaderCardView {
         placeholder.contentTintColor = NSColor.black.withAlphaComponent(0.6)
         body.addSubview(placeholder)
         addSubview(scroll)
-        // 缩略图后台解码好了会发通知，那时再换上
-        thumbSub = ImageThumbCache.shared.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.relayout() }
+        // 自己那张缩略图后台解码好了再换上（别的图好了不动：原来任何一张好了所有图片气泡都整体重排，P0-29）
+        thumbSub = ImageThumbCache.shared.loaded
+            .sink { [weak self] path in
+                guard let self, path == self.info?.url.path else { return }
+                self.relayout()
+            }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 

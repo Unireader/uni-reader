@@ -24,10 +24,9 @@ final class InspectorImageThumb: NSImageView {
         widthAnchor.constraint(equalToConstant: side).isActive = true
         heightAnchor.constraint(equalToConstant: side).isActive = true
         guard !refresh(), url != nil else { return }
-        sub = ImageThumbCache.shared.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard let self, self.refresh() else { return }
+        sub = ImageThumbCache.shared.loaded
+            .sink { [weak self] path in
+                guard let self, path == self.url?.path, self.refresh() else { return }   // 只认自己那张
                 self.sub = nil
             }
     }

@@ -598,8 +598,8 @@ final class ImageNoteEditorController: StackPanelController {
         preview.layer?.backgroundColor = NSColor.quaternaryLabelColor.withAlphaComponent(0.25).cgColor
         stack.addArrangedSubview(SheetKit.fixed(preview, width: inner, height: 220))
         refreshPreview()
-        ImageThumbCache.shared.objectWillChange.receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshPreview() }.store(in: &bag)
+        ImageThumbCache.shared.loaded
+            .sink { [weak self] path in if path == self?.info?.url.path { self?.refreshPreview() } }.store(in: &bag)   // 只认自己那张
         editor = MarkdownEditorHost(text: note.caption, documentId: note.id.uuidString,
                                     placeholder: L("Caption… (Markdown)"), wiki: wiki, workspace: workspace)
         stack.addArrangedSubview(SheetKit.fixed(editor, width: 380, height: 100))

@@ -45,7 +45,8 @@ final class LayerManagerNSView: NSView, NSTableViewDataSource, NSTableViewDelega
         table.target = self
         table.action = #selector(rowClicked)
         table.registerForDraggedTypes([Self.dragType])
-        table.draggingDestinationFeedbackStyle = .gap
+        // 插入线反馈，别用 `.gap`：放下后整表重载，`.gap` 藏起来的那行视图被复用到别的行上 → 空白行（PITFALLS「侧栏拖拽」，P0-29）
+        table.draggingDestinationFeedbackStyle = .regular
         let menu = NSMenu()
         menu.delegate = self
         table.menu = menu

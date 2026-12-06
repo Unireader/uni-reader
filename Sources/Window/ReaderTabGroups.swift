@@ -63,3 +63,9 @@ extension NSWindow {
     /// 🔴 别用 `isVisible` 判断：没选中的标签窗口系统并不 order out（order out 会把它移出组），`isVisible` 仍是 true。
     var isSelectedTab: Bool { (tabGroup?.selectedWindow ?? self) === self }
 }
+
+extension NSView {
+    /// 在它那组里正显示着的标签里。**还没放进窗口的算「在」**：建好就会显示出来，内容先备好（Agent 面板建的时候就刷一次）。
+    /// Agent 面板的刷新与草稿同步共用这一份（原来一处 `?? true`、一处 `== true`，没进窗口时一个当看得见、一个当看不见，P0-29）。
+    var isInFrontTab: Bool { window?.isSelectedTab ?? true }
+}

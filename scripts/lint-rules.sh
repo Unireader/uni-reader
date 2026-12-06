@@ -45,5 +45,9 @@ rule cursor-rect "别直接调 addCursorRect(，用 addSafeCursorRect（PITFALLS
 rule secondary-color "界面里别用 secondaryLabelColor / tertiaryLabelColor，颜色一律 labelColor（AGENTS.md 红线 ④）" \
     'secondaryLabelColor|tertiaryLabelColor' Sources/Window Sources/Reader --
 
+# P0-29 / PITFALLS「侧栏拖拽排序别用 .gap 反馈」：放下后整表 / 整树重载时，.gap 藏起来的行视图被复用到别的行上 → 空白行。
+rule drag-gap "表格 / 大纲的拖动反馈别用 .gap，用 .regular（PITFALLS「侧栏拖拽」）" \
+    'draggingDestinationFeedbackStyle *= *\.gap' Sources --
+
 printf '\n规则：%d 条通过，%d 条不过\n' "$passed" "$failed"
 [ $failed -eq 0 ]

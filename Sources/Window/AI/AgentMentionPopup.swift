@@ -145,7 +145,7 @@ final class AgentMentionPopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
 
     /// 一行：文件图标 + 文件名，下面一行小字（书名 / 所在目录）。
     /// 🔴 材质底上的文字一律 `labelColor`，层级差别用字号表达（红线，见 AGENTS.md）。
-    private final class Cell: NSTableCellView {
+    final class Cell: NSTableCellView {   // 不加 private：界面测试 AgentMentionCellTests 量它
         static let id = NSUserInterfaceItemIdentifier("mention")
         private let icon = NSImageView()
         private let name = NSTextField(labelWithString: "")
@@ -192,18 +192,19 @@ final class AgentMentionPopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
         private var detailTop: NSLayoutConstraint!
 
         func show(_ m: AgentMention) {
+            // 图标每次都整个定下来（单元格复用：原来带了符号名、系统却没有这个符号时不换图，留着上一行的，P0-29）
             if let s = m.symbol, let img = NSImage(systemSymbolName: s, accessibilityDescription: nil) {
                 icon.image = img
                 icon.contentTintColor = .labelColor
             } else {
                 icon.contentTintColor = nil
+                switch m.kind {
+                case .pdf: icon.image = Self.pdfIcon
+                case .folder: icon.image = Self.folderIcon
+                case .command: icon.image = Self.commandIcon
+                default: icon.image = Self.noteIcon
+                }
             }
-            if m.symbol == nil { switch m.kind {
-            case .pdf: icon.image = Self.pdfIcon
-            case .folder: icon.image = Self.folderIcon
-            case .command: icon.image = Self.commandIcon
-            default: icon.image = Self.noteIcon
-            } }
             name.stringValue = m.name
             detail.stringValue = m.detail
             let two = !m.detail.isEmpty

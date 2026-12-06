@@ -98,7 +98,7 @@ final class AgentChatNSView: NSView {
 
     /// 看得见：没藏（并行对话里不在眼前的那几段、Inspector 切到了别的页都算藏），且窗口是它那组里正显示着的标签。
     /// 对话按工作区共用，每个标签各有一份视图；后台标签的那份不跟着流式回复刷新，切过来时（`catchUp`）补一次。
-    var isOnScreen: Bool { !isHiddenOrHasHiddenAncestor && (window?.isSelectedTab ?? true) }
+    var isOnScreen: Bool { !isHiddenOrHasHiddenAncestor && isInFrontTab }
 
     /// 切到这个标签、窗口画出来之前（`ReaderWindowController.tabWillShow` → Inspector → `AgentChatsView`）：
     /// 不在前面时攒下的刷新补上，输入框换成别的标签里改过的草稿。
@@ -827,7 +827,7 @@ final class AgentComposerView: NSView, NSTextViewDelegate {
         chat.composerChanged
             .sink { [weak self] who in
                 guard let self, who != ObjectIdentifier(self),
-                      !self.isHiddenOrHasHiddenAncestor, self.window?.isSelectedTab == true else { return }
+                      !self.isHiddenOrHasHiddenAncestor, self.isInFrontTab else { return }
                 self.adoptDraft()
             }
             .store(in: &syncBag)
