@@ -76,7 +76,7 @@ final class ExerciseScratchPane: NSView {
 }
 
 /// 草稿纸上浮着的题目（`EXERCISE-PLAN.md §29`，用户 2026-11-14：「草稿纸全屏了有办法把题目也显示吗」）。
-/// 系统材质底（`NSVisualEffectView`），文字一律 `labelColor`（红线 4）。拖标题那一行挪位置，点一下收成一行 / 展开；
+/// 系统玻璃底（`GlassShell`，决策 9），文字一律 `labelColor`（红线 4）。拖标题那一行挪位置，点一下收成一行 / 展开；
 /// 位置（占纸的比例）和收没收记在本机。正文太长时卡片最高占纸的 45%，里面滚。
 @MainActor
 final class ExerciseQuestionCard: NSView {
