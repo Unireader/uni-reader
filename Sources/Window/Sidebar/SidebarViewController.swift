@@ -18,8 +18,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     let tabs: TabsModel
     let workspace: WorkspaceManager
     private let registry = WorkspaceRegistry.shared
-    var onChooseWorkspace: () -> Void = {}
-    var onCreateWorkspace: () -> Void = {}
     var onOpenRecent: (URL) -> Void = { _ in }
     var onDropFiles: ([URL]) -> Void = { _ in }
     var onOpenPDF: () -> Void = {}
@@ -349,7 +347,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         }
         // Markdown 笔记（v15）：**每个源一段**（内建 `Notes/` + 引用进来的外部目录），
         // 段里按**真实目录层级**递归展开（2026-09-20 用户要求多级目录）。
-        for section in workspace.noteTrees where section.root.hasAnything || section.source.kind == .reference {
+        for section in workspace.noteTrees where !section.root.isEmpty || section.source.kind == .reference {
             let sec = SidebarNode(kind: .noteSection(source: section.source, folder: section.root))
             sec.children = Self.noteChildren(section.source, section.root)
             r.append(sec)
@@ -892,7 +890,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     }
 
     /// 选中的恰好一行、又不是当前标签开着的 → 打开它（同侧栏单击）。
-    private func openSelected(byClick: Bool = false, independent: Bool = false) {
+    private func openSelected(independent: Bool = false) {
         // 图片：开成标签（2026-12-03 用户定，同笔记）；快速查看面板开着时跟着换图（空格仍可开关面板）
         if !selectedImageURLs().isEmpty { refreshQuickLook() }
         // 多选期间不动当前打开的文档；恰选一篇才联动
@@ -930,7 +928,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             // ⌘ 单击 = 开成独立标签（系统在 ⌘ 单击时会把这行加进多选，这里改成只选它）
             let independent = NSApp.currentEvent?.modifierFlags.contains(.command) == true
             if independent { outline.selectRowIndexes(IndexSet(integer: outline.clickedRow), byExtendingSelection: false) }
-            openSelected(byClick: true, independent: independent)
+            openSelected(independent: independent)
             return
         }
         switch notice {

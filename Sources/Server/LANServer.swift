@@ -84,11 +84,21 @@ final class LANServer: ObservableObject {
     /// 每个像素宽度都会在 `PadRenderService.pageCache` 里占一份，缓存直接被打散。
     static let pageWidthSteps = [480, 720, 1080, 1440, 2160, 2880]
 
-    /// 不带 `w=` 时的宽度（浏览器采集页就不带）——保持旧行为，不改网页那侧的观感。
-    static let defaultPageWidth = 1600
-
     static func snapPageWidth(_ w: Int) -> Int {
         pageWidthSteps.first { $0 >= max(1, w) } ?? pageWidthSteps[pageWidthSteps.count - 1]
+    }
+
+    /// `/page.png` 的查询串 → 出图请求。`i=` 页号、`w=` 目标像素宽**必带**（安卓 `PageFetcher.kt` 一直带），缺了 → nil（回 400）。
+    /// - `w=` 归到 [pageWidthSteps] 的档位；
+    /// - `d=` 库文档 id：参考窗要的是**别的**文档的页图（不带 = 当前跟随的那篇）；
+    /// - `f=png` 要无损原样，`q=NN` 调 JPEG 质量（1~100，只为对比 / 调参留的）；**默认 JPEG**——不是为省流量（省不了），
+    ///   是因为高分辨率下 PNG 编码要 130~260ms 且占的是本条串行队列，见 `PageRenderer.Format`。
+    static func pageRequest(_ query: [String: String]) -> PageImageRequest? {
+        guard let index = query["i"].flatMap(Int.init), let w = query["w"].flatMap(Int.init) else { return nil }
+        let quality = query["q"].flatMap(Double.init).map { min(max($0, 1), 100) / 100 }
+        let format: PageRenderer.Format =
+            query["f"] == "png" ? .png : .jpeg(quality: quality ?? PageRenderer.defaultJPEGQuality)
+        return PageImageRequest(docId: query["d"] ?? "", index: index, width: snapPageWidth(w), format: format)
     }
     /// 平板上报滚动锚点（页 + 页内归一化比例 + 发送端单调时钟 ms），在主线程调用。
     var onScroll: ((Int, Double, Double) -> Void)?
@@ -289,27 +299,13 @@ final class LANServer: ObservableObject {
             return ("410 Gone", "text/plain; charset=utf-8",
                     Data("UniReader：网页采集页已停用，请用平板上的 UniReader App 扫码连接。\n".utf8))
         case "/page.png":
-            // 方案 B：`?i=N` 按页号取图；无 i 时回退当前页（兼容旧采集页）。
-            // 两条都走 `pageProvider`（服务 queue 上跑、自带 NSCache）——兜底那条曾用主线程预渲染好的
-            // `pagePNG`，代价是每次翻页阻塞主线程渲一张没人取的图（见 `AppModel.push` 注释），已删除。
-            //
-            // `w=` 目标像素宽度（不带 = 旧行为 1600，浏览器采集页就不带）；
-            // `f=png` 要无损原样，`q=NN` 调 JPEG 质量；**默认 JPEG**——不是为省流量（省不了），
-            // 是因为高分辨率下 PNG 编码要 130~260ms 且占的是本条串行队列，见 `PageRenderer.Format`。
-            // 兜底页号只对「当前文档」有意义：带 `d=` 时那是别的书，用本文档的当前页号是错的 → 取第 0 页。
-            let refDoc = query["d"] ?? ""
-            let idx = query["i"].flatMap(Int.init) ?? (refDoc.isEmpty ? currentPageIndex : 0)
-            // 只归一**客户端报上来的**宽度；不带 `w=` 的（浏览器采集页）原样走旧的 1600，
-            // 免得顺手把网页那侧的观感/流量也改了。
-            let width = query["w"].flatMap(Int.init).map(LANServer.snapPageWidth) ?? LANServer.defaultPageWidth
-            // `q=` 是 JPEG 质量旋钮（1~100），只为对比/调参留的；不带就用默认档。
-            let quality = query["q"].flatMap(Double.init).map { min(max($0, 1), 100) / 100 }
-            let format: PageRenderer.Format =
-                query["f"] == "png" ? .png : .jpeg(quality: quality ?? PageRenderer.defaultJPEGQuality)
-            // `d=` 库文档 id：参考窗要的是**别的**文档的页图（不带 = 当前文档，旧行为）。
-            let req = PageImageRequest(docId: refDoc, index: idx, width: width, format: format)
+            // 按页号取图，走 `pageProvider`（服务 queue 上跑、自带 NSCache）。参数见 `pageRequest`；
+            // 缺参数回 400（原先给浏览器采集页留的「不带 i= 取当前页、不带 w= 出 1600 宽」兜底随采集页删掉）。
+            guard let req = LANServer.pageRequest(query) else {
+                return ("400 Bad Request", "text/plain; charset=utf-8", Data("need i= and w=".utf8))
+            }
             if let data = pageProvider?(req), !data.isEmpty {
-                return ("200 OK", format.contentType, data)
+                return ("200 OK", req.format.contentType, data)
             }
             return ("404 Not Found", "text/plain; charset=utf-8", Data("no page".utf8))
         case "/docmeta":

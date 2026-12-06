@@ -5,7 +5,6 @@ import UniCore
 @MainActor
 final class BackupsSheetController: StackPanelController, NSTableViewDataSource, NSTableViewDelegate {
     let workspace: WorkspaceManager
-    var onDismiss: () -> Void = {}
 
     private var items: [BackupService.Item] = []
     private let table = NSTableView()
@@ -183,7 +182,6 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
     }
 
     @objc private func close() {
-        onDismiss()
         dismiss(nil)
     }
 

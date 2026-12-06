@@ -803,23 +803,12 @@ public final class LibraryStore {
         try db.run("UPDATE md_doc SET title=?, updated_at=? WHERE id=?",
                    [.text(title), .text(ISO.string(date)), .text(id)])
     }
-    /// 换文件路径（笔记在工作区内挪目录）。同样不碰任何链接。
-    func setMarkdownPath(id: String, relPath: String, at date: Date = .now) throws {
-        try db.run("UPDATE md_doc SET rel_path=?, updated_at=? WHERE id=?",
-                   [.text(relPath), .text(ISO.string(date)), .text(id)])
-    }
     /// 正文存盘后打时间戳（离线镜像按它取新）。
     public func touchMarkdownDoc(id: String, at date: Date = .now) throws {
         try db.run("UPDATE md_doc SET updated_at=? WHERE id=?", [.text(ISO.string(date)), .text(id)])
     }
     public func updateMarkdownLastOpened(id: String, at date: Date = .now) throws {
         try db.run("UPDATE md_doc SET last_opened_at=? WHERE id=?", [.text(ISO.string(date)), .text(id)])
-    }
-    func setMarkdownGroup(id: String, group: String) throws {
-        try db.run("UPDATE md_doc SET group_name=? WHERE id=?", [.text(group), .text(id)])
-    }
-    func setMarkdownSortOrder(id: String, order: Int) throws {
-        try db.run("UPDATE md_doc SET sort_order=? WHERE id=?", [.int(Int64(order)), .text(id)])
     }
     /// 删行。**不删文件**——文件的去留由 `WorkspaceManager` 决定（同 `deleteLocation` 的分工）。
     public func deleteMarkdownDoc(id: String) throws {

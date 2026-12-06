@@ -36,7 +36,6 @@ final class NoteLinkCompleter {
     }
 
     private weak var workspace: WorkspaceManager?
-    private let documentId: String
     /// 正在编辑的这一篇的 `NoteRef.key`（候选里不列自己）。改名后由 `MarkdownDocView.noteMoved` 换成新的。
     var ownKey: String
     /// 接着的编辑区（选中候选后由它写回去）。
@@ -56,9 +55,8 @@ final class NoteLinkCompleter {
     private var searchTask: Task<Void, Never>?
     private var indexKicked = false
 
-    init(workspace: WorkspaceManager, documentId: String, ownKey: String) {
+    init(workspace: WorkspaceManager, ownKey: String) {
         self.workspace = workspace
-        self.documentId = documentId
         self.ownKey = ownKey
         popup.onPick = { [weak self] in self?.pick($0) }
     }

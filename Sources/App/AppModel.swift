@@ -673,7 +673,7 @@ final class AppModel: ObservableObject {
         // 纸上的粘贴不走这里（`applyScratchClip`，落点是平板视口正中的画布坐标）
         let xr = CanvasMargin.xRange(margin: s.canvasMode ? CanvasMargin.limit : 0)
         let out = InkPaste.place(
-            strokes: clip.strokes, notes: clip.notes, space: clip.space, sourceAspect: clip.aspect,
+            strokes: clip.strokes, notes: clip.notes, space: clip.space,
             page: page, center: CGPoint(x: nx, y: ny), targetAspect: pageAspect(of: s, page: page),
             xRange: xr, layers: Set(s.inkLayers.map(\.id)),
             fallbackLayer: s.activeLayerID ?? InkLayer.defaultID,
@@ -813,8 +813,8 @@ final class AppModel: ObservableObject {
         s.radial = RadialState(page: s0.page, cx: s0.nx, cy: s0.ny, highlight: -1)
         // 打点：用户报「Mac 上盘出来了、安卓上没出来」。盘的下发走 WS，与 `strokes` 全量镜像同一条
         // 有序通道 —— 镜像大起来就会把这一帧压在后面（队头阻塞）。要判断是不是这个，就得两边都有
-        // 时刻：这里记发出时刻，安卓 `UniReader/Canvas` 记收到时刻，一减就是这一帧在路上花的时间。
-        NSLog("环形盘呼出 page=%d cx=%.3f cy=%.3f（下发中）", s0.page, s0.nx, s0.ny)
+        // 时刻：这里记发出时刻，安卓 `UniReader/Canvas` 记收到时刻，一减就是这一帧在路上花的时间（平板通道 `DiagLog.pad` 开着才记）。
+        DiagLog.pad(String(format: "环形盘呼出 page=%d cx=%.3f cy=%.3f（下发中）", s0.page, s0.nx, s0.ny))
         server.broadcast(["type": "inkCancel"])
         broadcastRadial()
     }

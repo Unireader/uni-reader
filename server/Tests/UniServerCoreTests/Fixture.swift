@@ -33,12 +33,12 @@ final class Fixture {
 
         /// 一轮同步（拉取每页只取 [pageSize] 条，专门把分页的边界踩出来）。
         @discardableResult
-        func sync(_ ws: HostedWorkspace, pageSize: Int = 3) throws -> SyncClient.RoundReport {
-            try db { db in
-                try SyncClient.round(db, folder: folder,
-                                     push: { try ws.push($0, deviceName: self.name) },
-                                     pull: { try ws.pullRows(since: $0, limit: pageSize) })
-            }
+        /// 走 App 用的同一份 `SyncClient.roundAsync`（传输换成直接调服务器）。
+        func sync(_ ws: HostedWorkspace, pageSize: Int = 3) async throws -> SyncClient.RoundReport {
+            let db = store.withMirrorDB { $0 }   // 同 App 的 `ServerSyncIO.closedRound`
+            return try await SyncClient.roundAsync(db, folder: folder,
+                                                   push: { try ws.push($0, deviceName: self.name) },
+                                                   pull: { try ws.pullRows(since: $0, limit: pageSize) })
         }
 
         func specState() throws -> [String: [String: String]] { try db { try SyncRows.specState($0) } }

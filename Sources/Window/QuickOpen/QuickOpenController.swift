@@ -220,8 +220,6 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         syncModeUI()
     }
 
-    var isShown: Bool { panel.isVisible }
-
     // MARK: 开 / 关
 
     /// ⌘P：开着就收起，否则在这扇阅读窗上方居中弹出（每次弹出现取一遍工作区里的东西）。

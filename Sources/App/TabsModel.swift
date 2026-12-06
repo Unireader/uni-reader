@@ -346,10 +346,8 @@ final class TabsModel: ObservableObject {
 
     func syncWorkspaceSnapshot() { tab.syncWorkspaceSnapshot() }
 
-    func noteWorkspacePath(_ path: String?) { tab.noteWorkspacePath(path) }
-
-    /// 标签的会话登记到这扇 NSWindow：`WorkspaceRegistry.window(for:)`
-    /// （AI 浮窗吸附、「双击已打开的工作区 → 激活那扇窗」）按会话 id 查，不登记就查不到。
+    /// 标签的会话登记到这扇 NSWindow：`WorkspaceRegistry` 按会话 id 找窗口
+    /// （「双击已打开的工作区 → 激活那扇窗」、盘要弹时关窗），不登记就查不到。
     func noteWindowObject(_ window: NSWindow?) {
         self.window = window
         WorkspaceRegistry.shared.noteWindowObject(tab.session.id, window: window)

@@ -11,8 +11,7 @@ import UniCore
 /// 交卷后程序判不了的由用户点「答对了 / 答错了」，或「让 Agent 批改」；判过的可以改判，后判的为准。
 ///
 /// 「上一题 / 下一题」在滚动区外面、钉在底部一条（用户 2026-10-27：「要固定位置，不能随着内容变化显示高度」——
-/// 原先排在题目内容最后，每题高度不同，按钮跟着上下跳）。底下浮着标签栏时摆在它上面（`bottomInset`，同日用户截图：
-/// 胶囊压在这一条上）。
+/// 原先排在题目内容最后，每题高度不同，按钮跟着上下跳）。
 ///
 /// 「答对自动下一题」（用户 2026-11-02 要的开关，`EXERCISE-PLAN.md §17`）：底部那条正中一个复选框，本机记住、默认关。
 /// 开着时这一轮刚交的作答判为对（程序判对，或自己点「答对了」）→ 停一下让人看到绿勾 → 翻到下一题；判错停在这一题看解析。
@@ -42,7 +41,7 @@ final class ExercisePracticeView: NSView {
     private let sourceButton = NSButton()
     /// 在 Agent 中引用这道题（`ACP-AGENT-PLAN.md §15`）：这扇窗能发给 Agent 时才显示。
     private let referButton = NSButton()
-    private let stemView = AgentMarkdownView(text: "", fontSize: 16, documentId: "exercise-stem")
+    private let stemView = AgentMarkdownView(text: "", fontSize: 16)
     private let originalImage = NSImageView()
     /// 原题图下面：设置原题区域…（`ExerciseRegionPicker`，原题图显示着才有）。
     private let regionButton = NSButton()
@@ -56,7 +55,7 @@ final class ExercisePracticeView: NSView {
     /// 书上的作答（从高亮 / 手写认出来的那一条）：判完才显示，免得先把对错剧透了。
     private let markNote = NSTextField(wrappingLabelWithString: "")
     private let explanationTitle = NSTextField(labelWithString: L("Explanation"))
-    private let explanationView = AgentMarkdownView(text: "", fontSize: 14, documentId: "exercise-explanation")
+    private let explanationView = AgentMarkdownView(text: "", fontSize: 14)
     private let retryButton = NSButton()
     private let mistakeButton = NSButton()
     private let prevButton = NSButton()
@@ -77,7 +76,7 @@ final class ExercisePracticeView: NSView {
     private let askAgentButton = NSButton()
     /// Agent 批改的评语。
     private let feedbackTitle = NSTextField(labelWithString: L("Agent Feedback"))
-    private let feedbackView = AgentMarkdownView(text: "", fontSize: 14, documentId: "exercise-feedback")
+    private let feedbackView = AgentMarkdownView(text: "", fontSize: 14)
     private var shownFeedback = ""
     /// 题目笔记（判完才显示，在解析下面，`EXERCISE-PLAN.md §12.1`）。
     private let noteView = ExerciseNoteView()
@@ -85,7 +84,7 @@ final class ExercisePracticeView: NSView {
     private let passageScroll = NSScrollView()
     private let passageDoc = FlippedDocView()
     private let passageTitle = NSTextField(wrappingLabelWithString: "")
-    private let passageView = AgentMarkdownView(text: "", fontSize: 16, documentId: "exercise-passage")
+    private let passageView = AgentMarkdownView(text: "", fontSize: 16)
     /// 文章那一栏与题目之间的分隔线。
     private let passageLine = NSBox()
     /// 文章那一栏眼下显示的是哪一篇（换了一篇才滚回顶上）。
@@ -251,7 +250,7 @@ final class ExercisePracticeView: NSView {
             stemView.update(text: e.payload.stem)
             explanationView.update(text: e.payload.explanation ?? "")
             rebuildOptions(e)
-            freeView.begin(e, draft: deck.drafts[e.id])   // 选择题也有：只是手写演算那一块
+            if !e.kind.isChoice { freeView.begin(e, draft: deck.drafts[e.id]) }   // 作答区只给填空 / 主观题
         }
         refreshState()
     }
@@ -314,10 +313,10 @@ final class ExercisePracticeView: NSView {
             }
         }
         let free = !e.kind.isChoice
-        freeView.isHidden = false
-        // 交过的锁住显示作答，没交的照常输入（选择题用到它时是空的；演算写在下面这道题的草稿纸上，`EXERCISE-PLAN.md §29`）
-        if let a = answer { freeView.showAnswered(e, answer: a) }
-        else if freeView.isLocked { freeView.begin(e, draft: deck.drafts[e.id]) }
+        freeView.isHidden = !free   // 选择题没有输入控件（演算写在这道题的草稿纸上，`EXERCISE-PLAN.md §29`）
+        // 交过的锁住显示作答，没交的照常输入
+        if free, let a = answer { freeView.showAnswered(e, answer: a) }
+        else if free, freeView.isLocked { freeView.begin(e, draft: deck.drafts[e.id]) }
         submitButton.isHidden = judged || e.kind == .single
         submitButton.isEnabled = free ? !freeView.response.isEmpty(e.kind) : !picked.isEmpty
         // 填空 / 主观题打字时 Return 是换行 / 下一空，提交用 ⌘Return；选择题的 Return 由 `keyDown` 管
@@ -623,7 +622,6 @@ final class ExercisePracticeView: NSView {
     private func freeEdited() {
         guard let e = deck.current, deck.answer(for: e) == nil else { return }
         let r = freeView.response
-        if e.kind.isChoice { return }   // 选了哪个不进草稿，「提交」能不能点看选没选
         deck.drafts[e.id] = r.isEmpty(e.kind) ? nil : r
         submitButton.isEnabled = !r.isEmpty(e.kind)
     }
@@ -822,8 +820,6 @@ final class ExercisePracticeView: NSView {
 
     /// 底部那条（上一题 / 下一题）的高度。
     private static let navHeight: CGFloat = 52
-    /// 底部要让出的高度（原先给底下浮着的标签栏；2026-11-28 起标签 = 系统窗口标签，恒为 0）：底部那条摆在它上面。
-    var bottomInset: CGFloat = 0 { didSet { if bottomInset != oldValue { needsLayout = true } } }
 
     /// 带文章的题：总宽不小于这个时文章在左、题目在右，否则文章在上。
     private static let splitMinWidth: CGFloat = 820
@@ -849,7 +845,7 @@ final class ExercisePracticeView: NSView {
         let navShown = deck.current != nil
         let navH = navShown ? Self.navHeight : 0
         // 题目那一块：带文章时让出左边（或上边）给文章
-        var area = NSRect(x: 0, y: 0, width: bounds.width, height: max(0, bounds.height - bottomInset))
+        var area = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height)
         if !passageScroll.isHidden {
             if bounds.width >= Self.splitMinWidth {
                 let pw = (bounds.width * 0.5).rounded()
@@ -1047,7 +1043,7 @@ final class ExerciseOptionRow: NSView {
         self.key = key
         button = multiple ? NSButton(checkboxWithTitle: key, target: nil, action: nil)
                           : NSButton(radioButtonWithTitle: key, target: nil, action: nil)
-        body = AgentMarkdownView(text: text, fontSize: 15, documentId: "exercise-option-\(key)")
+        body = AgentMarkdownView(text: text, fontSize: 15)
         super.init(frame: .zero)
         button.target = self
         button.action = #selector(clicked)

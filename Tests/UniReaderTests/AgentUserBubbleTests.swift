@@ -49,7 +49,7 @@ private func tinyImage() -> AgentImage {
     }
 
     func user(_ text: String) -> AgentUserMessageView {
-        let v = AgentUserMessageView(text: text, images: [], id: UUID())
+        let v = AgentUserMessageView(text: text, images: [])
         add(v)
         return v
     }
@@ -135,7 +135,7 @@ final class AgentUserBubbleTests: XCTestCase {
         /// 按某个宽度排一段正文，返回引擎报回来的高度（拿来比「有没有多折一行」）。
         @MainActor
         func renderedHeight(_ text: String, width: CGFloat, in h: Harness) -> CGFloat {
-            let md = AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize, documentId: "probe-\(UUID())")
+            let md = AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize)
             md.translatesAutoresizingMaskIntoConstraints = false
             h.transcript.addArrangedSubview(md)
             md.widthAnchor.constraint(equalToConstant: width).isActive = true
@@ -207,7 +207,7 @@ final class AgentUserBubbleTests: XCTestCase {
             pump(0.6)
             let after = short.bubble?.frame.width ?? 0
             check(after > before + 40, "更新后气泡变宽（\(before) → \(after)）")
-            let imageOnly = AgentUserMessageView(text: "", images: [tinyImage()], id: UUID())
+            let imageOnly = AgentUserMessageView(text: "", images: [tinyImage()])
             check(imageOnly.markdown == nil && imageOnly.bubble == nil, "只有图片：没有气泡")
             check(!imageOnly.update(text: "后来的文字"), "只有图片的那条不能就地补文字（交给重建）")
         }
@@ -226,10 +226,10 @@ final class AgentUserBubbleTests: XCTestCase {
                        AgentSentContext(kind: .viewingDocument, name: "2027计算机网络", page: 22)]
             let many = two + (1...8).map { AgentSentContext(kind: .reference(.note), name: "很长很长的一篇笔记名字 \($0).md") }
             let plain = h.user("帮我看看这题")
-            let v1 = AgentUserMessageView(text: "帮我看看这题", images: [], context: few, id: UUID())
-            let v2 = AgentUserMessageView(text: "帮我看看这题", images: [], context: many, id: UUID())
-            let v3 = AgentUserMessageView(text: "", images: [tinyImage()], context: few, id: UUID())
-            let v4 = AgentUserMessageView(text: "帮我看看这题", images: [], context: two, id: UUID())
+            let v1 = AgentUserMessageView(text: "帮我看看这题", images: [], context: few)
+            let v2 = AgentUserMessageView(text: "帮我看看这题", images: [], context: many)
+            let v3 = AgentUserMessageView(text: "", images: [tinyImage()], context: few)
+            let v4 = AgentUserMessageView(text: "帮我看看这题", images: [], context: two)
             for v in [v1, v2, v3, v4] { h.add(v) }
             pump(1.2)
             check(abs(h.win.frame.width - panel) < 0.5, "🔴 一长串上下文也没把窗口撑宽（\(h.win.frame.width)）")
@@ -287,7 +287,7 @@ final class AgentUserBubbleTests: XCTestCase {
             print("6. 右键菜单（2026-12-02 起整条一个引擎包的只读视图，菜单由它建好、AgentMarkdownView 往后接）")
             let text = "段落一，公式 $a^2$ 在中间。\n\n```swift\nlet a = 1\n```\n\n| 甲 | 乙 |\n|---|---|\n| 1 | 2 |\n\n尾巴。"
             let h = Harness(width: 520, appearance: .aqua)
-            let md = AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize, documentId: "menu")
+            let md = AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize)
             h.add(md)
             pump(1.2)
             let copyAll = "Copy All (Markdown)"   // 离屏程序没有本地化表，L() 原样返回键
@@ -338,8 +338,8 @@ final class AgentUserBubbleTests: XCTestCase {
                         AgentSentContext(kind: .reference(.exercise), name: "2027计算机网络 · Page 22 · No. 11"),
                         AgentSentContext(kind: .viewingExercises, name: "第二章 物理层", page: 3),
                         AgentSentContext(kind: .handoff, name: "计网第二章复习"),
-                    ], id: UUID()))
-                    let md = AgentMarkdownView(text: reply, fontSize: AgentMarkdown.bodyFontSize, documentId: "look-\(name)")
+                    ]))
+                    let md = AgentMarkdownView(text: reply, fontSize: AgentMarkdown.bodyFontSize)
                     h.add(md)
                     pump(1.5)
                     h.snap(name)
@@ -350,7 +350,7 @@ final class AgentUserBubbleTests: XCTestCase {
             NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
                 let code = "```fortran\n      CALL  SUB2(N, X)       ! 实参：第1个整型 N，第2个实型 X → 顺序/类型不匹配\n      DIMENSION  A(10,10), B(5)\n```"
                 let h = Harness(width: 380, appearance: .darkAqua)
-                let md = AgentMarkdownView(text: code, fontSize: AgentMarkdown.bodyFontSize, documentId: "look-code-selected")
+                let md = AgentMarkdownView(text: code, fontSize: AgentMarkdown.bodyFontSize)
                 h.add(md)
                 pump(1.2)
                 if let tv = firstTextView(md) {

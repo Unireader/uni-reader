@@ -89,40 +89,28 @@ final class AnimBlockProvider: MDCustomBlockProvider {
 /// 正文里的围栏代码块（Agent 回复右键「复制代码」用）。配对规则：一行以 ``` 开头 = 开，之后第一行以 ``` 开头 = 关；没有关闭的不算。
 enum FencedBlockScan {
     struct Block: Equatable {
-        /// 围栏后的语言（小写）。
-        let language: String
         /// 整个块：开头那行到关闭围栏的三个反引号。
         let range: NSRange
-        /// 两道围栏之间的文字（含换行）。
-        let content: NSRange
-        /// 去掉首尾空白的文字。
+        /// 两道围栏之间的文字，去掉首尾空白。
         let text: String
     }
 
-    /// `languages` 为 nil = 所有语言（含没写语言的）。
-    static func blocks(in source: String, languages: Set<String>? = nil) -> [Block] {
+    static func blocks(in source: String) -> [Block] {
         guard source.contains("```") else { return [] }
         let ns = source as NSString
         var found: [Block] = []
-        var open: (start: Int, contentStart: Int, language: String)?
+        var open: (start: Int, contentStart: Int)?
         var location = 0
         while location < ns.length {
             let line = ns.lineRange(for: NSRange(location: location, length: 0))
-            let text = ns.substring(with: line)
-            if text.hasPrefix("```") {
+            if ns.substring(with: line).hasPrefix("```") {
                 if let current = open {
-                    if languages?.contains(current.language) ?? true {
-                        let content = NSRange(location: current.contentStart, length: line.location - current.contentStart)
-                        found.append(Block(
-                            language: current.language,
-                            range: NSRange(location: current.start, length: line.location + 3 - current.start),
-                            content: content,
-                            text: ns.substring(with: content).trimmingCharacters(in: .whitespacesAndNewlines)))
-                    }
+                    let content = NSRange(location: current.contentStart, length: line.location - current.contentStart)
+                    found.append(Block(range: NSRange(location: current.start, length: line.location + 3 - current.start),
+                                       text: ns.substring(with: content).trimmingCharacters(in: .whitespacesAndNewlines)))
                     open = nil
                 } else {
-                    let word = text.drop { $0 == "`" }.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                    open = (line.location, NSMaxRange(line), word)
+                    open = (line.location, NSMaxRange(line))
                 }
             }
             if NSMaxRange(line) <= location { break }

@@ -12,8 +12,7 @@ final class AnimBlockView: NSView {
         didSet { editButton.isHidden = onEditSource == nil }
     }
 
-    private var source: String
-    private var run: AnimRun
+    private let run: AnimRun
     private var metrics: AnimBlockMetrics?
     private var palette: AnimPalette
     private var frames: [Int: AnimFrame] = [:]
@@ -39,7 +38,6 @@ final class AnimBlockView: NSView {
     static let hold: Double = 1.4
 
     init(source: String) {
-        self.source = source
         self.run = AnimEngine.run(source)
         self.palette = AnimPalette(dark: false)
         super.init(frame: NSRect(x: 0, y: 0, width: 480, height: 240))
@@ -59,26 +57,6 @@ final class AnimBlockView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     private var isDark: Bool { effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
-
-    func setSource(_ text: String) {
-        guard text != source else { return }
-        source = text
-        run = AnimEngine.run(text)
-        frames.removeAll()
-        metrics = nil
-        stopPlayback()
-        fromStep = nil
-        step = min(step, run.stepCount - 1)
-        refreshControls()
-        needsLayout = true
-        canvas.needsDisplay = true
-    }
-
-    /// 离开（光标进块、滚出视口）：停播放。
-    func deactivate() {
-        stopPlayback()
-        if window?.firstResponder === self { window?.makeFirstResponder(nil) }
-    }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

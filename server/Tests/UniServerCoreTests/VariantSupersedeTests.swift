@@ -171,7 +171,7 @@ final class VariantSupersedeTests: XCTestCase {
     // MARK: - 经服务器
 
     /// 新做法：Mac 关联为新版本 → 推送 → 服务器与网页只剩新版本 → 平板拉下来，旧版本连同本机路径一起没了，去下新文件。
-    func testRelinkReachesOtherDevices() throws {
+    func testRelinkReachesOtherDevices() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "书")
@@ -186,12 +186,12 @@ final class VariantSupersedeTests: XCTestCase {
         let h2 = try overwrite(mac, rel: rel, bytes: "加了目录")
         try relink(mac, doc: "D1", oldHash: h1, newHash: h2)
         try uploadPDF(ws, mac, hash: h2)
-        let r = try mac.sync(ws)
+        let r = try await mac.sync(ws)
         XCTAssertTrue(r.push.conflicts.isEmpty)
         XCTAssertEqual(try ws.documents().first?.contentHash, h2, "网页阅读器拿到的是新文件")
         XCTAssertNotNil(ws.pdfFile(contentHash: h2))
 
-        try pad.sync(ws)
+        try await pad.sync(ws)
         XCTAssertEqual(try variants(pad, doc: "D1"), [h2])
         XCTAssertEqual(try count(pad, "SELECT COUNT(*) AS n FROM location"), 0, "旧版本的本机路径随它一起没了 → 这本算没下载")
         XCTAssertEqual(try count(pad, "SELECT COUNT(*) AS n FROM ocr_page WHERE content_hash=?", [.text(h2)]), 2,
@@ -202,13 +202,15 @@ final class VariantSupersedeTests: XCTestCase {
 
         XCTAssertEqual(try mac.specState(), try f.serverState(ws))
         XCTAssertEqual(try pad.specState(), try f.serverState(ws))
-        XCTAssertEqual(try mac.sync(ws).pushed, 0)
-        XCTAssertEqual(try pad.sync(ws).pushed, 0)
+        let macPushed = try await mac.sync(ws).pushed
+        XCTAssertEqual(macPushed, 0)
+        let padPushed = try await pad.sync(ws).pushed
+        XCTAssertEqual(padPushed, 0)
     }
 
     /// 用户实际碰上的：平板（或另一台 Mac）从服务器下了书、在那台上加了目录、按老做法关联为新版本（只挪路径）。
     /// 新版本已经传上去了，但旧版本还在 → 网页与别的设备拿旧的。新版 App 打开工作区时补救，推上去之后都换成新的。
-    func testRepairOldRelinkAcrossDevices() throws {
+    func testRepairOldRelinkAcrossDevices() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "书")
@@ -221,15 +223,15 @@ final class VariantSupersedeTests: XCTestCase {
         let h2 = try overwrite(other, rel: rel, bytes: "加了目录")
         try relink(other, doc: "D1", oldHash: h1, newHash: h2, dropOld: false)
         try uploadPDF(ws, other, hash: h2)
-        try other.sync(ws)
-        try mac.sync(ws)
+        try await other.sync(ws)
+        try await mac.sync(ws)
         XCTAssertEqual(try ws.documents().first?.contentHash, h1, "老做法：网页还是旧文件（这就是要修的）")
         XCTAssertEqual(try variants(mac, doc: "D1"), [h1, h2])
 
         XCTAssertEqual(try other.store.dropSupersededVariants(), 1)
-        try other.sync(ws)
+        try await other.sync(ws)
         XCTAssertEqual(try ws.documents().first?.contentHash, h2)
-        try mac.sync(ws)
+        try await mac.sync(ws)
         XCTAssertEqual(try variants(mac, doc: "D1"), [h2])
         XCTAssertEqual(try count(mac, "SELECT COUNT(*) AS n FROM location"), 0, "Mac 上旧文件的路径没了 → 这本去下新版本")
         XCTAssertEqual(try mac.specState(), try f.serverState(ws))

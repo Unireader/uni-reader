@@ -86,7 +86,7 @@ final class ExerciseQuestionCard: NSView {
     private let titleLabel = NSTextField(labelWithString: "")
     private let chevron = NSImageView()
     private let scroll = NSScrollView()
-    private let body = AgentMarkdownView(text: "", fontSize: 14, documentId: "exercise-scratch-card")
+    private let body = AgentMarkdownView(text: "", fontSize: 14)
     private var shownText = ""
 
     private static let posXKey = "exercise.scratch.card.x"

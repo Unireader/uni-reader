@@ -163,10 +163,6 @@ public enum MarkdownLink {
         guard let i = s.firstIndex(of: "#") else { return (s, nil) }
         return (String(s[s.startIndex..<i]), String(s[s.index(after: i)...]))
     }
-    private static func dropExtension(_ s: String) -> String {
-        guard let ext = s.pathExtension, !ext.isEmpty else { return s }
-        return String(s.dropLast(ext.count + 1))
-    }
 
     // MARK: - 保护区（🔴 这里面的东西一个字都不许改）
 

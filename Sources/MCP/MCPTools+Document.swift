@@ -91,7 +91,7 @@ extension MCPTools {
         let abs = (path as NSString).expandingTildeInPath
         guard FileManager.default.fileExists(atPath: abs) else { throw MCPToolError("file not found: \(path)") }
         guard (abs as NSString).pathExtension.lowercased() == "pdf" else { throw MCPToolError("not a PDF file: \(path)") }
-        let ws = try await MainActor.run { try MCPFacade.shared.importWorkspace(workspacePath: workspacePath) }
+        let ws = try await MainActor.run { try MCPFacade.shared.manager(workspacePath: workspacePath) }
         let res: (document: LibDocument, isNew: Bool)
         do { res = try await ws.importPDF(at: URL(fileURLWithPath: abs)) } catch {
             throw MCPToolError("could not import \(path): \(error.localizedDescription)")

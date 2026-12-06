@@ -30,7 +30,7 @@ final class WorkspaceAdminTests: XCTestCase {
     }
 
     /// 服务器上改名 → 记修订号 → 别的设备拉一轮就拿到新名字；本机也改过同一个名字时两边对得上、不算冲突。
-    func testRenameIsPulledByDevices() throws {
+    func testRenameIsPulledByDevices() async throws {
         let f = try Fixture()
         let a = try f.makeDevice("A")
         let ws = try f.upload(a)
@@ -44,12 +44,12 @@ final class WorkspaceAdminTests: XCTestCase {
         XCTAssertThrowsError(try ws.rename(to: "   "), "空名字拒绝")
         XCTAssertEqual(f.host.list().first?.name, "改过的名字", "列表里是新名字")
 
-        try b.sync(ws)
+        try await b.sync(ws)
         XCTAssertEqual(b.store.workspaceName, "改过的名字", "B 拉到新名字")
 
         // A 自己也改成同一个名字（启动页对本机已有副本的工作区走的是本机改名 + 推送），推上去不该冲突
         try a.store.setWorkspaceName("改过的名字")
-        let report = try a.sync(ws)
+        let report = try await a.sync(ws)
         XCTAssertTrue(report.push.conflicts.isEmpty, "同一个名字两边一致，不算冲突")
         XCTAssertEqual(a.store.workspaceName, "改过的名字")
         XCTAssertEqual(try a.specState(), try f.serverState(ws))
@@ -57,7 +57,7 @@ final class WorkspaceAdminTests: XCTestCase {
 
     /// 删除：整个文件夹连同备份挪进回收站，列表里没了，老的实例拒绝读写、也不会在原处留下空壳；
     /// 能找回（找回后数据原样、可以照常同步）；同一个 id 已经在服务器上时不许找回。
-    func testDeleteArchivesThenRestore() throws {
+    func testDeleteArchivesThenRestore() async throws {
         let f = try Fixture()
         let a = try f.makeDevice("A")
         try Seed.addDoc(a, "D1", title: "书")
@@ -97,7 +97,7 @@ final class WorkspaceAdminTests: XCTestCase {
         XCTAssertTrue(f.host.deletedWorkspaces().isEmpty, "回收站里那份没了")
         XCTAssertEqual(f.host.list().map(\.id), [id])
         try Seed.addNote(a, "N2", doc: "D1", text: "找回之后写的", at: 2)
-        try a.sync(again)
+        try await a.sync(again)
         XCTAssertEqual(try a.specState(), try f.serverState(again), "找回后照常同步")
 
         // 同一个 id 已经在服务器上时不许找回（删了之后又上传过一次的情形）

@@ -39,11 +39,11 @@ final class AgentUserMessageView: NSView {
     static let leftGap: CGFloat = 48
     private static let preference = NSLayoutConstraint.Priority(240)
 
-    init(text: String, images: [AgentImage], context: [AgentSentContext] = [], id: UUID) {
+    init(text: String, images: [AgentImage], context: [AgentSentContext] = []) {
         self.images = images
         self.context = context
         markdown = text.isEmpty ? nil
-            : AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize, documentId: "user-\(id)")
+            : AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize)
         super.init(frame: .zero)
         // 底下那一行「上下文」：有就由它贴底，气泡 / 图片排在它上面
         let ctxLabel = context.isEmpty ? nil : Self.makeContextLabel(context)

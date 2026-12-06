@@ -42,9 +42,6 @@ final class PageInkLayer: QuietLayer {
     /// nil = 图层就是整层。非 nil 时图层的 frame 只有这一块，`fullSize` 是整层的尺寸（坐标换算按它）。
     var paintBox: CGRect?
     var fullSize: CGSize = .zero
-    /// 缩放 / 平板拖动中的快速描边（整页分组绘制）。只有「正在写的那一笔」之外的场合才可能用到，
-    /// 默认关：AppKit 版缩放时不重画，快速路径主要留给以后的实时路径。
-    var fast = false
     /// 这层的内容该是哪个清晰度：已经画好的，或后台正在画的（`contentsScale` 要等图落位才换）。
     private(set) var targetScale: CGFloat = 1
     /// 整页层：这层的内容是按多大的图层画的（已经画好的，或后台正在画的）。页框变了（重排 / 画板页边）它就对不上，
@@ -77,9 +74,9 @@ final class PageInkLayer: QuietLayer {
         yDown(ctx)
         if let box = paintBox {
             ctx.translateBy(x: -box.minX, y: -box.minY)
-            Self.paint(strokes, in: ctx, size: fullSize, margin: margin, fast: fast)
+            Self.paint(strokes, in: ctx, size: fullSize, margin: margin)
         } else {
-            Self.paint(strokes, in: ctx, size: bounds.size, margin: margin, fast: fast)
+            Self.paint(strokes, in: ctx, size: bounds.size, margin: margin)
         }
     }
 
@@ -104,7 +101,7 @@ final class PageInkLayer: QuietLayer {
         targetScale = scale
         targetSize = bounds.size
         let img = Probe.time(.inkLayerRender) {   // 自测：整页层在主线程上整页画一次（次数 / 微秒）
-            Self.renderImage(strokes, size: bounds.size, margin: margin, scale: scale, fast: fast)
+            Self.renderImage(strokes, size: bounds.size, margin: margin, scale: scale)
         }
         contentsScale = scale
         contents = img
@@ -134,7 +131,7 @@ final class PageInkLayer: QuietLayer {
             ctx.setBlendMode(.normal)
             ctx.interpolationQuality = .default
             Self.yDownScaled(ctx, height: h, scale: scale)
-            Self.paint(added, in: ctx, size: bounds.size, margin: margin, fast: fast)
+            Self.paint(added, in: ctx, size: bounds.size, margin: margin)
             return ctx.makeImage()
         }
         guard let img else { redraw(scale: scale); return }   // 做不出位图就整页重画，别把屏幕上的换成空的
@@ -159,11 +156,11 @@ final class PageInkLayer: QuietLayer {
         pending?.cancel()
         targetScale = scale
         targetSize = bounds.size
-        let strokes = self.strokes, size = bounds.size, margin = self.margin, fast = self.fast
+        let strokes = self.strokes, size = bounds.size, margin = self.margin
         let op = BlockOperation()
         op.addExecutionBlock { [weak self, weak op] in
             guard let op, !op.isCancelled else { return }
-            let img = Self.renderImage(strokes, size: size, margin: margin, scale: scale, fast: fast)
+            let img = Self.renderImage(strokes, size: size, margin: margin, scale: scale)
             DispatchQueue.main.async {
                 guard let self, !op.isCancelled, self.pending === op else { return }
                 self.pending = nil
@@ -188,7 +185,7 @@ final class PageInkLayer: QuietLayer {
     }
 
     /// 一页笔迹画进上下文（左上原点、y 向下，单位 = 文档点）。`draw(in:)` 与后台出图共用这一份。
-    private static func paint(_ strokes: [InkStroke], in ctx: CGContext, size: CGSize, margin: CGFloat, fast: Bool) {
+    private static func paint(_ strokes: [InkStroke], in ctx: CGContext, size: CGSize, margin: CGFloat) {
         let pw = size.width - margin * 2, ph = size.height
         guard pw > 1, ph > 1 else { return }
         let map: (InkPoint) -> CGPoint = {
@@ -196,21 +193,17 @@ final class PageInkLayer: QuietLayer {
         }
         // 线宽基准：fit 页宽下与采集端一致（SwiftUI 版 `inkScale = zoom`，页宽 = fitBasis × zoom；
         // 这里整层在 fit 宽下画、由滚动视图放大 zoom 倍，所以传 1）
-        if fast {
-            InkRenderCG.drawStrokesFast(strokes, in: ctx, inkScale: 1, map: map)
-        } else {
-            for st in strokes { InkRenderCG.drawStroke(st, in: ctx, inkScale: 1, map: map) }
-        }
+        for st in strokes { InkRenderCG.drawStroke(st, in: ctx, inkScale: 1, map: map) }
     }
 
     /// 整页位图：与 `draw(in:)` 同一份画法，位图 = 图层尺寸 × `scale`，sRGB（同窗口色彩空间，红线 5）。
     /// 当场重画（`redraw`）与后台出图（`redrawInBackground`）共用。没有笔迹 → nil。
     private static func renderImage(_ strokes: [InkStroke], size: CGSize, margin: CGFloat,
-                                    scale: CGFloat, fast: Bool) -> CGImage? {
+                                    scale: CGFloat) -> CGImage? {
         let w = Int((size.width * scale).rounded(.up)), h = Int((size.height * scale).rounded(.up))
         guard !strokes.isEmpty, let ctx = bitmap(width: w, height: h) else { return nil }
         yDownScaled(ctx, height: h, scale: scale)
-        paint(strokes, in: ctx, size: size, margin: margin, fast: fast)
+        paint(strokes, in: ctx, size: size, margin: margin)
         return ctx.makeImage()
     }
 
@@ -247,8 +240,6 @@ final class PageLayerGroup: QuietLayer {
     let ink = PageInkLayer()
     let live = PageInkLayer()
 
-    /// 这一组当前服务的页号（复用池里取出来时改）。
-    var pageIndex = -1
     /// 整层（页 + 两侧页边）在本组里的矩形：笔迹层的 frame；正在写的那一笔按它换算坐标。
     private var wideRect: CGRect = .zero
     /// 挂着的贴片的归一化矩形（与贴片图同生死；判断「已是这块」用）。
@@ -302,10 +293,6 @@ final class PageLayerGroup: QuietLayer {
         if let n = tileNorm { placeTile(n) }
     }
 
-    /// 调试开关：正在写的那一笔退回整页大小的图层（2026-12-05 之前的画法），用来对照排查。
-    /// `defaults write tech.xvanturing.UniReader debugLiveInkFullLayer -bool true`，删掉这个键恢复。
-    static var liveFullLayerForDebug: Bool { UserDefaults.standard.bool(forKey: "debugLiveInkFullLayer") }
-
     /// 正在写的那一笔：图层只占这一笔的外框（往外取整到 64 像素的格，写字时不必每个点都换尺寸）。
     /// - scale: 这层位图的密度（= 整页笔迹层的，见 `ReaderView.refreshLive`）。外框的起点必须落在**整像素**上：
     ///   两层的像素格都以整层左上角为原点，起点差整数个像素，同一笔在两层里画出来才逐像素一致——
@@ -317,7 +304,7 @@ final class PageLayerGroup: QuietLayer {
     /// 位图密度照旧按整页算（`ReaderView.refreshLive`），落笔后与已落的笔迹一样清晰。
     func layoutLive(scale: CGFloat) {
         live.fullSize = wideRect.size
-        guard !Self.liveFullLayerForDebug, let st = live.strokes.first,
+        guard let st = live.strokes.first,
               let full = LiveInkBox.box(points: st.points, strokeWidth: st.width, wideSize: wideRect.size,
                                         margin: live.margin, scale: scale) else {
             live.paintBox = nil
@@ -358,7 +345,6 @@ final class PageLayerGroup: QuietLayer {
         marks.ocrBlocks = []
         marks.ocrGroups = []
         marks.ocrWatermarks = []
-        pageIndex = -1
     }
 }
 
@@ -375,7 +361,7 @@ extension PageInkLayer {
     func selfTestMatchesFullRender() -> Bool {
         guard let raw = contents, CFGetTypeID(raw as CFTypeRef) == CGImage.typeID else { return false }
         let shown = raw as! CGImage
-        guard let full = Self.renderImage(strokes, size: bounds.size, margin: margin, scale: contentsScale, fast: fast),
+        guard let full = Self.renderImage(strokes, size: bounds.size, margin: margin, scale: contentsScale),
               full.width == shown.width, full.height == shown.height, full.bytesPerRow == shown.bytesPerRow,
               let a = shown.dataProvider?.data, let b = full.dataProvider?.data else { return false }
         return CFDataGetLength(a) == CFDataGetLength(b) && memcmp(CFDataGetBytePtr(a), CFDataGetBytePtr(b), CFDataGetLength(a)) == 0

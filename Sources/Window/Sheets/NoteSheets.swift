@@ -18,13 +18,13 @@ final class MarkdownEditorHost: NSView {
 
     var text: String { editor.text }
 
-    /// 输入 `[[` 的候选（给了工作区才有）。
-    private let links: NoteLinkCompleter?
-    private let wiki: WorkspaceWikiIndex?
+    /// 输入 `[[` 的候选（笔记 / 书 / 书页 / 批注，`KNOWLEDGE-LINKS-PLAN.md §3`）。
+    private let links: NoteLinkCompleter
     private var wikiObserver: NSObjectProtocol?
 
-    init(text: String, documentId: String, placeholder: String, wiki: WorkspaceWikiIndex? = nil,
-         workspace: WorkspaceManager? = nil) {
+    /// `[[…]]` 按 `workspace.wiki` 解析、显示。
+    init(text: String, placeholder: String, workspace: WorkspaceManager) {
+        let wiki = workspace.wiki
         MarkdownLook.installStrings()
         let size = MarkdownNoteEditor.fontSize
         let engine = MDEngine(dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
@@ -38,7 +38,7 @@ final class MarkdownEditorHost: NSView {
         editor.placeholder = placeholder
         editor.images = NoteMarkdownLinks.noteImages(engine: engine, baseURL: nil, wiki: wiki)
         editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true, host: editor)
-        if let wiki { editor.resolveWiki = { [weak wiki] t in wiki?.wikiInfo(for: t) ?? MDWikiInfo() } }
+        editor.resolveWiki = { [weak wiki] t in wiki?.wikiInfo(for: t) ?? MDWikiInfo() }
         editor.onAppearanceChange = { view in
             MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: size,
                                      background: .textBackgroundColor)
@@ -48,21 +48,16 @@ final class MarkdownEditorHost: NSView {
         // 系统文本框的样子：凹边框（标准控件属性，不自己画）；底色由引擎按 textBackgroundColor 填
         scroll.borderType = .bezelBorder
         editor.setText(text)
-        self.wiki = wiki
         // 批注 / 图片说明不是笔记：候选里不排除谁（ownKey 空）
-        let links = workspace.map { NoteLinkCompleter(workspace: $0, documentId: documentId, ownKey: "") }
+        let links = NoteLinkCompleter(workspace: workspace, ownKey: "")
         self.links = links
         super.init(frame: .zero)
-        if let links {
-            links.attach(to: editor)
-            editor.onTextChange = { [weak links] _ in links?.textChanged() }
-            editor.onSelectionChange = { [weak links] in links?.selectionChanged() }
-        }
-        if let wiki {
-            wikiObserver = NotificationCenter.default.addObserver(forName: .workspaceWikiIndexChanged, object: wiki,
-                                                                  queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.editor.reloadWiki() }
-            }
+        links.attach(to: editor)
+        editor.onTextChange = { [weak links] _ in links?.textChanged() }
+        editor.onSelectionChange = { [weak links] in links?.selectionChanged() }
+        wikiObserver = NotificationCenter.default.addObserver(forName: .workspaceWikiIndexChanged, object: wiki,
+                                                              queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.editor.reloadWiki() }
         }
         addSubview(scroll)
     }
@@ -72,7 +67,7 @@ final class MarkdownEditorHost: NSView {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { links?.close() }   // 候选列表是子窗口，别留在关掉的弹窗上
+        if newWindow == nil { links.close() }   // 候选列表是子窗口，别留在关掉的弹窗上
         super.viewWillMove(toWindow: newWindow)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
@@ -171,14 +166,10 @@ final class NoteEditorController: StackPanelController {
         var initialColor: InkColor?
         var initialStyle: HighlightStyle = .fill
         var hasRects = true
-        var documentId = "note-draft"
-        /// 本工作区的 `[[…]]` 服务；不给就是老行为（wiki 链接原样显示）。
-        var wiki: WorkspaceWikiIndex?
-        /// 给了 = 输入 `[[` 弹候选（笔记 / 书 / 书页 / 批注，`KNOWLEDGE-LINKS-PLAN.md §3`）。
-        var workspace: WorkspaceManager? = nil
+        /// `[[…]]` 的解析与输入候选都按这个工作区。
+        var workspace: WorkspaceManager
         var noteTypes: [NoteType]
         var usageCount: (UUID) -> Int
-        var saveTitle = L("Save")
         var onSave: (NoteEditorOutput) -> Void
         var onDelete: (() -> Void)?
         var onChangeTypes: ([NoteType]) -> Void
@@ -237,8 +228,7 @@ final class NoteEditorController: StackPanelController {
         }
 
         // 编辑框：sheet 满宽 × 340（原来 380×170，写几行公式就挤得没法输入，用户 2026-09-16 报）
-        editor = MarkdownEditorHost(text: cfg.initialText, documentId: cfg.documentId,
-                                    placeholder: L("Write a note… (Markdown, type [[ to link)"), wiki: cfg.wiki,
+        editor = MarkdownEditorHost(text: cfg.initialText, placeholder: L("Write a note… (Markdown, type [[ to link)"),
                                     workspace: cfg.workspace)
         stack.addArrangedSubview(SheetKit.fixed(editor, width: inner, height: 340))
 
@@ -282,7 +272,7 @@ final class NoteEditorController: StackPanelController {
             buttons.append(del)
         }
         buttons += [SheetKit.spacer(), SheetKit.cancelButton(self, #selector(cancelTapped)),
-                    SheetKit.primaryButton(cfg.saveTitle, self, #selector(saveTapped))]
+                    SheetKit.primaryButton(L("Save"), self, #selector(saveTapped))]
         stack.addArrangedSubview(SheetKit.hrow(buttons, width: inner))
         resize()
         view.setFrameSize(preferredContentSize)
@@ -560,19 +550,17 @@ final class ImageNoteEditorController: StackPanelController {
     private let onDelete: () -> Void
     private let onView: () -> Void
     private let onCancel: () -> Void
-    private let wiki: WorkspaceWikiIndex?
-    private let workspace: WorkspaceManager?
+    private let workspace: WorkspaceManager
     private var editor: MarkdownEditorHost!
     private var displayControl: NSSegmentedControl!
     private let preview = NSImageView()
     private var bag = Set<AnyCancellable>()
 
-    init(note: ImageNote, info: (url: URL, size: CGSize)?, wiki: WorkspaceWikiIndex? = nil, workspace: WorkspaceManager? = nil,
+    init(note: ImageNote, info: (url: URL, size: CGSize)?, workspace: WorkspaceManager,
          onSave: @escaping (String, NoteDisplay) -> Void,
          onDelete: @escaping () -> Void, onView: @escaping () -> Void, onCancel: @escaping () -> Void) {
         self.note = note
         self.info = info
-        self.wiki = wiki
         self.workspace = workspace
         self.onSave = onSave
         self.onDelete = onDelete
@@ -599,8 +587,7 @@ final class ImageNoteEditorController: StackPanelController {
         refreshPreview()
         ImageThumbCache.shared.loaded
             .sink { [weak self] path in if path == self?.info?.url.path { self?.refreshPreview() } }.store(in: &bag)   // 只认自己那张
-        editor = MarkdownEditorHost(text: note.caption, documentId: note.id.uuidString,
-                                    placeholder: L("Caption… (Markdown)"), wiki: wiki, workspace: workspace)
+        editor = MarkdownEditorHost(text: note.caption, placeholder: L("Caption… (Markdown)"), workspace: workspace)
         stack.addArrangedSubview(SheetKit.fixed(editor, width: 380, height: 100))
         displayControl = SheetKit.displayControl(note.display)
         stack.addArrangedSubview(SheetKit.hrow([SheetKit.secondary(L("Show note")), displayControl, SheetKit.spacer()], width: inner))

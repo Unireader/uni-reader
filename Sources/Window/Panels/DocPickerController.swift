@@ -18,8 +18,7 @@ final class DocPickerController: NSViewController, NSTableViewDataSource, NSTabl
     private let scroll = NSScrollView()
     private let empty = NSTextField(labelWithString: "")
     private var filtered: [LibDocument] = []
-    /// 按分组分段显示（参考窗选书用）：每组一个小标题，组内最近打开的在前；没分组的归「未分组」放最后。
-    private let grouped: Bool
+    /// 按分组分段显示：每组一个小标题，组内最近打开的在前；没分组的归「未分组」放最后。
     private enum Row { case header(String), doc(LibDocument) }
     private var rows: [Row] = []
 
@@ -32,7 +31,7 @@ final class DocPickerController: NSViewController, NSTableViewDataSource, NSTabl
                         onPick: @escaping (String) -> Void) -> NSPopover {
         let p = NSPopover()
         p.behavior = .transient
-        let vc = DocPickerController(documents: workspace.documents, openIDs: current.map { [$0] } ?? [], grouped: true) { [weak p] id in
+        let vc = DocPickerController(documents: workspace.documents, openIDs: current.map { [$0] } ?? []) { [weak p] id in
             p?.performClose(nil)
             onPick(id)
         }
@@ -40,8 +39,7 @@ final class DocPickerController: NSViewController, NSTableViewDataSource, NSTabl
         return p
     }
 
-    init(documents: [LibDocument], openIDs: Set<String>, grouped: Bool = false, onPick: @escaping (String) -> Void) {
-        self.grouped = grouped
+    init(documents: [LibDocument], openIDs: Set<String>, onPick: @escaping (String) -> Void) {
         self.documents = documents
         self.openIDs = openIDs
         self.onPick = onPick
@@ -97,19 +95,16 @@ final class DocPickerController: NSViewController, NSTableViewDataSource, NSTabl
         let sorted = documents.sorted { $0.lastOpenedAt > $1.lastOpenedAt }
         filtered = q.isEmpty ? sorted
             : sorted.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.group.localizedCaseInsensitiveContains(q) }
-        rows = filtered.map { .doc($0) }
-        if grouped {
-            var order: [String] = [], byGroup: [String: [LibDocument]] = [:]
-            for d in filtered {   // filtered 已按最近打开排好：组按首次出现的顺序，组内保持
-                if byGroup[d.group] == nil { order.append(d.group) }
-                byGroup[d.group, default: []].append(d)
-            }
-            order.sort { a, b in
-                if a.isEmpty != b.isEmpty { return b.isEmpty }          // 未分组放最后
-                return a.localizedStandardCompare(b) == .orderedAscending
-            }
-            rows = order.flatMap { g in [Row.header(g.isEmpty ? L("Ungrouped") : g)] + byGroup[g]!.map { .doc($0) } }
+        var order: [String] = [], byGroup: [String: [LibDocument]] = [:]
+        for d in filtered {   // filtered 已按最近打开排好：组按首次出现的顺序，组内保持
+            if byGroup[d.group] == nil { order.append(d.group) }
+            byGroup[d.group, default: []].append(d)
         }
+        order.sort { a, b in
+            if a.isEmpty != b.isEmpty { return b.isEmpty }          // 未分组放最后
+            return a.localizedStandardCompare(b) == .orderedAscending
+        }
+        rows = order.flatMap { g in [Row.header(g.isEmpty ? L("Ungrouped") : g)] + byGroup[g]!.map { .doc($0) } }
         table.reloadData()
         if let first = rows.firstIndex(where: { if case .doc = $0 { true } else { false } }) {
             table.selectRowIndexes([first], byExtendingSelection: false)
@@ -125,9 +120,7 @@ final class DocPickerController: NSViewController, NSTableViewDataSource, NSTabl
         } else {
             empty.isHidden = true
             scroll.isHidden = false
-            let headers = rows.count - filtered.count
             listH = CGFloat(min(rows.count, Self.maxVisibleRows)) * Self.rowHeight + 16
-            _ = headers
             scroll.frame = NSRect(x: 0, y: Self.headerH, width: Self.width, height: listH)
         }
         let size = NSSize(width: Self.width, height: Self.headerH + listH)

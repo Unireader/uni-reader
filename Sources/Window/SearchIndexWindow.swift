@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import UniCore
 
 /// 「查看索引内容」窗口（设置 › Agent › 搜索 › 查看索引内容…，`SEARCH-PLAN.md §7`）：一个工作区的搜索索引里有什么。
@@ -38,7 +37,6 @@ final class SearchIndexWindowController: NSWindowController, NSWindowDelegate, N
     private let summary = NSTextField(wrappingLabelWithString: "")
     private var groups: [Node] = []
     private var index: SearchIndex?
-    private var bag = Set<AnyCancellable>()
 
     /// 来源键前缀 → 种类名（顺序即显示顺序）
     private static let kinds: [(prefix: String, title: String)] = [

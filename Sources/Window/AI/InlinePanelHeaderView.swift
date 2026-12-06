@@ -73,16 +73,9 @@ final class InlinePanelHeaderView: NSView {
         }
     }
 
-    /// 第 i 段的左边缘（段宽自动时按控件总宽平均分，够用来定菜单位置）。
+    /// 第 i 段的左边缘：各段宽度都设成自动（0），按控件总宽平均分，够用来定菜单位置。
     private func segmentMinX(_ i: Int) -> CGFloat {
-        var x: CGFloat = 0
-        var widths: [CGFloat] = []
-        for k in 0..<group.segmentCount { widths.append(group.width(forSegment: k)) }
-        if widths.contains(0) {
-            return group.bounds.width / CGFloat(max(1, group.segmentCount)) * CGFloat(i)
-        }
-        for k in 0..<i { x += widths[k] }
-        return x
+        group.bounds.width / CGFloat(max(1, group.segmentCount)) * CGFloat(i)
     }
 
     override func layout() {

@@ -462,11 +462,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         }
     }
 
-    /// 工作区路径变了（改名联动改包名）→ 把「会话↔工作区」的登记跟到新路径。
-    func noteWorkspacePath(_ path: String?) {
-        WorkspaceRegistry.shared.noteWindow(session.id, path: path)
-    }
-
     // MARK: - 选中加载
 
     /// 切到另一篇文档（原 `ContentView.onChange(of: selectedDocID)` 那一整块）。
@@ -653,9 +648,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.store = workspace.store   // OCR 缓存读写用（仅主线程）
         session.restoreZoom = 1; session.readZoom = 1   // 默认 fit-width；成功路径按库覆盖
         session.restoreHFrac = 0; session.readHFrac = 0
-        // 换文档 = 上一篇的屏幕快照与布局缓存全作废（该走库里的进度，不是上一篇的实化窗口与偏移）。
-        session.readerSnapshot = nil
-        session.readerSeedPending = false
+        // 换文档 = 上一篇的布局缓存作废
         session.cachedLayout = nil
         session.scanAlign = nil                         // 扫描页对齐按内容记，下面拿到内容哈希后按库覆盖
         session.canvasMode = false                      // 画板模式逐文档记，同上按库覆盖
@@ -856,8 +849,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.scanAlign = workspace.scanAlign(contentHash: session.contentHash, pageCount: session.pdf?.pageCount ?? 0)
         guard session.displayKey != before else { return }
         session.cachedLayout = nil
-        session.readerSnapshot = nil
-        session.readerSeedPending = false
     }
 
     // MARK: - 重定位

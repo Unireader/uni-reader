@@ -10,18 +10,8 @@ import Foundation
 /// 链接按名字解析（`NoteIndex`）。
 public enum MarkdownImport {
 
-    /// 笔记在工作区内的落脚目录。
-    static let notesDir = NoteRoot.workspaceDir
-
     // MARK: - 路径
 
-    /// `./a//b.md` → `a/b.md`；去掉开头的 `/`，丢掉 `..`（不许跳出源目录）。
-    static func normalizeRel(_ p: String) -> String {
-        p.split(separator: "/").filter { $0 != "." && $0 != ".." && !$0.isEmpty }.joined(separator: "/")
-    }
-    static func stripNotesDir(_ p: String) -> String {
-        p.hasPrefix(notesDir + "/") ? String(p.dropFirst(notesDir.count + 1)) : p
-    }
     /// 撞名就在扩展名前加 `-2`、`-3`…（`md_doc.rel_path` 是 UNIQUE，必须先避让）。
     public static func availablePath(_ want: String, used: inout Set<String>) -> String {
         if used.insert(want.lowercased()).inserted { return want }

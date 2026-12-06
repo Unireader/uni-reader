@@ -269,9 +269,6 @@ final class WorkspaceRegistry: ObservableObject {
 
     private var pendingActivation: String?
 
-    /// 取某个会话的窗口（AI 面板吸附要知道贴到哪一扇上）。
-    func window(for sessionId: UUID) -> NSWindow? { windowsBySession[sessionId] }
-
     private var windowsBySession: [UUID: NSWindow] = [:]
 
     /// 上次使用的工作区路径（冷启动默认打开它）；没有则用内置默认工作区。
@@ -382,33 +379,17 @@ final class WorkspaceRegistry: ObservableObject {
         windowPaths.values.contains(Self.key(folder))
     }
 
-    /// 屏幕上是否已经有本 app 的窗口（`RootView` 一级，**含尚未绑定工作区的错误态窗口**）。
-    /// 供 `RootView.isStrayWindow` 判定「SwiftUI 激活时凭空塞的空窗口」：用户开窗的两条路都显式带
-    /// 工作区路径，所以「没指定工作区 + 已经有窗口」= 幻影；一个窗口都没有时才是「点 Dock 图标重开」，
-    /// 该放行去开上次的工作区。
-    ///
-    /// ⚠️ 不能拿 `windowPaths` 代替：那张表由 `ContentView` 登记，**错误态窗口不在其中**
-    /// （2026-07-29 实测：双击坏包后只剩一个错误窗，幻影窗口因此没被认出来，转正成了一个用户没要的
-    /// 「上次工作区」窗口）。
-    /// ⚠️ 必须**排除本窗口自己**：`onAppear` 登记在前、`didFinishLaunching` 那一轮的判定在后，
-    /// 不排除的话冷启动第一个窗口会数到自己、把自己判成幻影而自杀（普通启动直接白屏）。
-
-    /// `RootView` 级窗口登记（不管有没有成功绑定工作区，错误态窗口也要登记）。
-    func noteRootWindow(_ id: UUID) { rootWindows.insert(id) }
-
     /// 该窗口领到工作区实例了 —— 记下来，好在窗口关闭时替它放手（关闭回调只带得动一个不变的 id）。
     func bindRootWindow(_ id: UUID, _ manager: WorkspaceManager) { rootWindowWorkspace[id] = manager }
 
     /// 窗口**真正关闭**（AppKit `willClose`，不是 SwiftUI 的 onDisappear——理由见 `WindowLifecycle`）：
     /// 注销登记并替它向实例池放手。重复调用是安全的（第二次取不到条目就什么都不做）。
     func closeRootWindow(_ id: UUID) {
-        let known = rootWindows.remove(id) != nil
         let manager = rootWindowWorkspace.removeValue(forKey: id)
-        DiagLog.ws("closeRootWindow：登记过=\(known) 工作区=\(manager?.folder?.lastPathComponent ?? "无")")
+        DiagLog.ws("closeRootWindow：工作区=\(manager?.folder?.lastPathComponent ?? "无")")
         if let manager { release(manager) }
     }
 
-    private var rootWindows: Set<UUID> = []
     private var rootWindowWorkspace: [UUID: WorkspaceManager] = [:]
 
     /// 认领「恢复上次打开的整组文档」这件事：每个工作区在本次运行内**只做一次**，首个认领者返回 true。

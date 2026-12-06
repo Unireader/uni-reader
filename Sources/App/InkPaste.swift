@@ -20,7 +20,7 @@ enum InkPaste {
     /// - `layers`/`fallbackLayer`：目标文档已有的图层集合与当前作画图层——跨文档粘贴时源图层
     ///   多半不存在于这一篇，落到当前层，别造出无处可归的孤儿笔迹。`types` 同理（笔记类型属工作区）。
     static func place(strokes: [InkStroke], notes: [TextNote],
-                      space: InkClipboard.Space, sourceAspect: Double,
+                      space: InkClipboard.Space,
                       page: Int, center: CGPoint?, targetAspect: Double,
                       xRange: ClosedRange<Double>,
                       layers: Set<UUID>, fallbackLayer: UUID,

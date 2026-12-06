@@ -81,15 +81,6 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    /// 底部要让出的高度（原先给底下浮着的标签栏，现恒为 0）：列表照样铺满，最后几行能滚到它上面；滚动条止于它上沿。
-    var bottomInset: CGFloat = 0 {
-        didSet {
-            guard bottomInset != oldValue else { return }
-            scroll.contentInsets.bottom = bottomInset
-            scroll.scrollerInsets.bottom = bottomInset
-        }
-    }
-
     override func layout() {
         super.layout()
         scroll.frame = bounds

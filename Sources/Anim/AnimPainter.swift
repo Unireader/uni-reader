@@ -313,8 +313,6 @@ private extension AnimShape {
 /// 一块演示的完整尺寸：画布（布局）+ 错误行 + 控制条。静态图和实时视图按同一份算，叠上去严丝合缝。
 struct AnimBlockMetrics {
     static let controlsHeight: CGFloat = 32
-    static let minWidth: CGFloat = 280
-    static let maxWidth: CGFloat = 720
     static let maxErrorLines = 4
 
     let layout: AnimLayout
@@ -332,8 +330,6 @@ struct AnimBlockMetrics {
     var canvasHeight: CGFloat { layout.height + errorHeight }
 
     func height(withControls: Bool) -> CGFloat { ceil(canvasHeight + (withControls ? Self.controlsHeight : 0)) }
-
-    static func clampedWidth(_ w: CGFloat) -> CGFloat { min(max(w, minWidth), maxWidth).rounded(.down) }
 
     /// 错误行（红字，画在布局下面）。
     func drawErrors(palette: AnimPalette) {

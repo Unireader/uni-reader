@@ -7,7 +7,6 @@ import UniCore
 @MainActor
 final class TrashSheetController: StackPanelController, NSTableViewDataSource, NSTableViewDelegate {
     let workspace: WorkspaceManager
-    var onDismiss: () -> Void = {}
 
     private var entries: [Trash.Entry] = []
     private let table = NSTableView()
@@ -174,7 +173,6 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
     }
 
     @objc private func close() {
-        onDismiss()
         dismiss(nil)
     }
 

@@ -93,7 +93,7 @@ final class MarkdownDocView: NSView {
         box = TextBox(text)
         editorText = text
         documentId = "md-\(ref.key)"
-        let links = NoteLinkCompleter(workspace: workspace, documentId: documentId, ownKey: ref.key)
+        let links = NoteLinkCompleter(workspace: workspace, ownKey: ref.key)
         self.links = links
 
         MarkdownLook.installStrings()

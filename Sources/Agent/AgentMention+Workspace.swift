@@ -43,7 +43,7 @@ extension AgentMention {
                 walk(source, sub)
             }
         }
-        for section in ws.noteTrees where section.root.hasAnything || section.source.kind == .reference {
+        for section in ws.noteTrees where !section.root.isEmpty || section.source.kind == .reference {
             out.append(.folder(source: section.source, path: "", in: ws))
             walk(section.source, section.root)
         }

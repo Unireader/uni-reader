@@ -14,8 +14,6 @@ import UniSyncClient
 @MainActor
 final class WindowChrome: ObservableObject {
     @Published var isKeyWindow = false
-    /// 侧栏/Inspector 的折叠态由 `NSSplitViewItem` 说了算，这里只做镜像，供内容层排版参考。
-    @Published var inspectorOpen = false
 }
 
 /// 一扇阅读窗 = 一个 controller（方案 `archive/APPKIT-WINDOW-PLAN.md` §3）。
@@ -47,7 +45,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 在 `WorkspaceRegistry` 的登记号（关窗时按它归还工作区实例）。MCP 的 `window_id` 也用它（`MCPFacade`）。
     let windowId = UUID()
     private var bag = Set<AnyCancellable>()
-    private var didChooseInitialDoc = false
     /// 已结清过（见 `shutdown()`）。
     private var didShutdown = false
 
@@ -125,7 +122,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         workspace.readers.register(self, app: app)
         if !lazyChrome { realizeChrome() }
 
-        WorkspaceRegistry.shared.noteRootWindow(windowId)
         WorkspaceRegistry.shared.bindRootWindow(windowId, workspace)
         tabs.noteWindowObject(win)
 
@@ -380,8 +376,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     private func buildPanes() {
         // 侧栏：AppKit（`APPKIT-REWRITE-PLAN.md` 第 4 步，替代 SwiftUI `SidebarView`）
         let sidebar = SidebarViewController(tabs: tabs, workspace: workspace)
-        sidebar.onChooseWorkspace = { [weak self] in self?.chooseWorkspace() }
-        sidebar.onCreateWorkspace = { [weak self] in self?.createNewWorkspace() }
         sidebar.onOpenRecent = { [weak self] in self?.openRecentWorkspace($0) }
         sidebar.onDropFiles = { [weak self] in self?.ingest(urls: $0) }
         sidebar.onOpenPDF = { [weak self] in self?.openPDF() }
@@ -433,7 +427,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         let d = UserDefaults.standard
         sidebarItem.isCollapsed = d.bool(forKey: Self.sidebarCollapsedKey)
         inspectorItem.isCollapsed = d.object(forKey: Self.inspectorCollapsedKey) as? Bool ?? true
-        chrome.inspectorOpen = !inspectorItem.isCollapsed
 
         splitVC.addSplitViewItem(sidebarItem)
         splitVC.addSplitViewItem(contentItem)
@@ -448,7 +441,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 UserDefaults.standard.set(item.isCollapsed, forKey: Self.inspectorCollapsedKey)
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    self.chrome.inspectorOpen = !item.isCollapsed
                     // 不是经 `setInspector` 收起的（比如拖到最窄被系统收起）：加宽过的那份不再还
                     if item.isCollapsed { self.widenedForInspector = nil }
                     else { self.inspectorVCStore?.flushIfShowing() }   // 收起时攒下的刷新补上
@@ -705,11 +697,9 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         if open {
             widenWindowForInspector(win)
             inspectorItem.animator().isCollapsed = false
-            chrome.inspectorOpen = true
         } else {
             let widened = widenedForInspector
             widenedForInspector = nil
-            chrome.inspectorOpen = false
             NSAnimationContext.runAnimationGroup { _ in
                 inspectorItem.animator().isCollapsed = true
             } completionHandler: { [weak win] in
@@ -817,8 +807,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 本窗口开哪篇。工作区归属在建窗前就定好了，这里只管选文档：
     /// `launchDocId` 指定了就用它，否则恢复该工作区的「上次打开集」（每个工作区只做一次）。
     private func decideInitialContent(launchDocId: String? = nil) {
-        guard !didChooseInitialDoc else { return }
-        didChooseInitialDoc = true
         if let id = launchDocId { _ = tabs.open(id); return }
         guard let folder = workspace.folder else { return }
         guard WorkspaceRegistry.shared.claimRestore(folder) else {
@@ -985,14 +973,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             if !failures.isEmpty { Alerts.report(message: failures.joined(separator: "\n"), in: self.window) }
         }
     }
-
-    /// 打开一个**已存在**的工作区包（`.unrd`）：只认真实工作区，不接受普通/空文件夹，
-    /// 也不允许现场新建（那是 `createNewWorkspace()` 的职责）。
-    /// 面板在 `WorkspacePanels`（与启动页共用）。
-    func chooseWorkspace() { WorkspacePanels.chooseExisting() }
-
-    /// 新建工作区：选位置 + 起名，创建全新 `.unrd` 包并开一扇窗（见 `WorkspacePanels.createNew`）。
-    func createNewWorkspace() { WorkspacePanels.createNew() }
 
     /// 「最近工作区」里的一项：已不存在或已不是真实工作区 → 提示 + 自动移除。
     func openRecentWorkspace(_ url: URL) {
@@ -1725,8 +1705,9 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     @objc private func addPDF() { openPDF() }
     @objc private func menuShowWorkspaces() { WorkspacesWindowController.show() }
-    @objc private func menuOpenWorkspace() { chooseWorkspace() }
-    @objc private func menuNewWorkspace() { createNewWorkspace() }
+    // 选已有的 / 新建工作区的面板与启动页共用（`WorkspacePanels`）
+    @objc private func menuOpenWorkspace() { WorkspacePanels.chooseExisting() }
+    @objc private func menuNewWorkspace() { WorkspacePanels.createNew() }
     // 工具栏里的工作区菜单是本窗口的：直接交给本窗口的侧栏（原先发广播、各窗口问「我是不是 key」）
     @objc private func menuRenameWorkspace() { sidebarVC?.renameWorkspace() }
     @objc private func menuSyncToSource() { sidebarVC?.presentSync(.fromMirror, switchTo: nil) }

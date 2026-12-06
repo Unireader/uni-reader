@@ -84,7 +84,6 @@ extension ReaderView {
     /// 点中一条高亮：在**被点中的那一行**上挂气泡——原文、页码、换色（色点）、换画法、转笔记、删除。
     func showHighlightPopover(_ h: Highlight, lineRect: CGRect) {
         dismissHighlightPopover()
-        activeHighlight = HighlightTap(id: h.id, rect: lineRect)
         let vc = HighlightPopoverController(highlight: h, reader: self)
         let pop = NSPopover()
         pop.behavior = .transient
@@ -96,7 +95,6 @@ extension ReaderView {
     }
 
     func dismissHighlightPopover() {
-        activeHighlight = nil
         if let p = highlightPopover {
             highlightPopover = nil
             p.close()
@@ -317,7 +315,6 @@ final class HighlightPopoverController: NSViewController, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         if reader?.highlightPopover === notification.object as? NSPopover {
             reader?.highlightPopover = nil
-            reader?.activeHighlight = nil
         }
     }
 }

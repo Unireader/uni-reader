@@ -326,32 +326,7 @@ public enum SyncClient {
     }
 
     /// 一轮同步：推本地改动 → 拉服务器的改动（全部页攒齐）→ 应用 → 记下拉到的修订号。
-    /// 传输由调用方给（HTTP / 测试里直接调服务器）。
-    public static func round(_ db: SQLiteDB, folder: URL, schemaVersion: Int = LibraryStore.schemaVersion,
-                      push: (SyncWire.PushRequest) throws -> SyncWire.PushResponse,
-                      pull: (UInt64) throws -> SyncWire.PullResponse) throws -> RoundReport {
-        var rep = RoundReport()
-        let changes = try localChanges(db, folder: folder)
-        if !changes.isEmpty {
-            let resp = try push(SyncWire.PushRequest(schemaVersion: schemaVersion, changes: changes))
-            try applyPushResponse(db, folder: folder, pushed: changes, response: resp)
-            rep.pushed = changes.count
-            rep.push = resp
-        }
-        var since = pulledRev(db)
-        var acc: [SyncWire.PulledRow] = []
-        while true {
-            let page = try pull(since)
-            acc += page.rows
-            if page.more, let last = page.rows.last { since = last.rev } else { since = max(since, page.head); break }
-        }
-        rep.pull = try applyPulled(db, folder: folder, rows: acc)
-        rep.pulled = acc.count
-        try setPulledRev(db, since)
-        return rep
-    }
-
-    /// 同 `round`，传输是异步的（App 走 HTTP）。被取消时停在下一次网络等待上：推送成功而基线没记上的，
+    /// 传输由调用方给（App 走 HTTP；服务器测试直接调服务器）。被取消时停在下一次网络等待上：推送成功而基线没记上的，
     /// 下一轮再推一次、服务器答「一致」即补上；拉下来还没应用的，修订号没记，下一轮重拉。
     public static func roundAsync(_ db: SQLiteDB, folder: URL, schemaVersion: Int = LibraryStore.schemaVersion,
                            beforePush: ([SyncWire.RowChange]) async throws -> Void = { _ in },

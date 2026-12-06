@@ -1022,8 +1022,6 @@
 
 /* Exercises: fill-in-the-blank / subjective questions, handwriting, self-marking and Agent grading (2026-10-13) */
 "Write your answer here. Use $…$ for formulas." = "Write your answer here. Use $…$ for formulas.";
-"Handwriting" = "Handwriting";
-"More Space" = "More Space";
 "Your Answer" = "Your Answer";
 "Reference Answer" = "Reference Answer";
 "%@ (also accepted: %@)" = "%@ (also accepted: %@)";
@@ -1048,7 +1046,6 @@
 "Every blank matches the reference answer." = "Every blank matches the reference answer.";
 "Last time: %@" = "Last time: %@";
 "In the book: %@" = "In the book: %@";
-"Handwritten answer" = "Handwritten answer";
 "Please grade my answer to this question (%@): say whether it is right and what to improve." = "Please grade my answer to this question (%@): say whether it is right and what to improve.";
 "%@ is not available." = "%@ is not available.";
 "Fill-in" = "Fill-in";
@@ -1069,8 +1066,6 @@
 "Align Right" = "Align Right";
 
 /* 习题：题目笔记 + 重做上次做错的（EXERCISE-PLAN.md §12） */
-"Add a Note" = "Add a Note";
-"Edit Note" = "Edit Note";
 "My Note" = "My Note";
 "Write a note for this question. Use $…$ for formulas." = "Write a note for this question. Use $…$ for formulas.";
 "Redo Last Wrong" = "Redo Last Wrong";

@@ -87,12 +87,9 @@ extension ReaderView {
         scrollClip(to: NSPoint(x: clipView.bounds.minX, y: y))
         if matchPulsePending, !follower.isActive {
             matchPulsePending = false
-            beginMatchPulse()
+            beginMatchPulseAnimation()   // 搜索命中闪烁：跟随落位（目标真的进了视口）才开始
         }
     }
-
-    /// 搜索命中闪烁：跟随落位（目标真的进了视口）才开始。
-    func beginMatchPulse() { beginMatchPulseAnimation() }
 
     // MARK: 订阅
 

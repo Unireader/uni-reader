@@ -332,7 +332,7 @@ extension ReaderView {
             return
         }
         guard !nightFlipping else {
-            nightFlipTo = nightLive
+            nightFlipPending = true
             return
         }
         nightFlipping = true
@@ -369,9 +369,9 @@ extension ReaderView {
                 }
                 CATransaction.commit()
                 self.nightFlipping = false
-                let pending = self.nightFlipTo
-                self.nightFlipTo = nil
-                if pending != nil { self.scheduleNightRender() }
+                let pending = self.nightFlipPending
+                self.nightFlipPending = false
+                if pending { self.scheduleNightRender() }
                 else { self.settleRender(nightRadius: Self.nightWarmRadius) }
             }
         }

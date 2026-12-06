@@ -40,7 +40,6 @@ scan-enhance-look.swift	工具	真 PDF	见文件头	增强样张 + 贴片一致
 semantic-eval.swift	工具	真索引	见文件头	语义搜索质量
 page-buckets-cost.swift	工具	无	见文件头	逐页分桶成本；第 90 项
 workspace-open-profile.swift	工具	库副本	见文件头	打开工作区逐段计时；第 90 项
-markdown-properties-test.swift	作废	—	—	测的 MarkdownProperties 是死代码，第 2 阶段连代码一起删
 window-colorspace-probe.swift	作废	—	—	红线⑤改由 lint 规则 window-srgb 守；第 2 阶段删
 appkit-reader-spike.swift	作废	—	—	早期 PDFView 可行性实验；第 2 阶段删
 appkit-reader-spike.copy.swift	作废	—	—	同上

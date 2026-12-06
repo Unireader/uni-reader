@@ -5,14 +5,12 @@ import UniCore
 import UniformTypeIdentifiers
 
 /// Agent 面板的内容（AppKit 版，替代 SwiftUI `AgentChatView`，行为逐项同原版，`ACP-AGENT-PLAN.md`）：
-/// 状态条 + 对话记录 + 权限请求 + 输入区；内置形态顶上多一条标题行（独立窗口的操作在窗口工具栏上）。
+/// 顶上一条标题行（标题 + 历史 / 上下文 / 更多 / 新对话）+ 状态条 + 对话记录 + 权限请求 + 输入区。
 /// 🔴 系统控件、不自绘仿系统样式；玻璃 / 材质底上的文字一律 `labelColor`。
 @MainActor
 final class AgentChatNSView: NSView {
     let chat: AgentChat
-    private let showsHeader: Bool
     var workspaceName: String { didSet { refreshHeader() } }
-    /// 内置形态标题行右边的额外按钮（目前没有；留口子）。
     private let header = InlinePanelHeaderView()
     private let headerLine = NSBox()
     private let banners = NSStackView()
@@ -38,10 +36,9 @@ final class AgentChatNSView: NSView {
     private var headerKey: String?
     private var bannerKey: String?
 
-    init(chat: AgentChat, workspaceName: String, showsHeader: Bool) {
+    init(chat: AgentChat, workspaceName: String) {
         self.chat = chat
         self.workspaceName = workspaceName
-        self.showsHeader = showsHeader
         composer = AgentComposerView(chat: chat)
         super.init(frame: .zero)
         // 拖动期间面板停住不摆位（见 `layout`），内容还是旧宽度，别让它画到面板外面去
@@ -62,8 +59,6 @@ final class AgentChatNSView: NSView {
         for v in [header, headerLine, banners, transcript, empty, permissions, queueView, handoffView, composer] as [NSView] {
             addSubview(v)
         }
-        header.isHidden = !showsHeader
-        headerLine.isHidden = !showsHeader
         chat.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.queueRefresh() }
@@ -159,12 +154,9 @@ final class AgentChatNSView: NSView {
         }
         lastLaidOutSize = bounds.size
         let b = bounds
-        var y: CGFloat = 0
-        if showsHeader {
-            header.frame = NSRect(x: 0, y: 0, width: b.width, height: InlinePanelHeaderView.height)
-            headerLine.frame = NSRect(x: 0, y: InlinePanelHeaderView.height, width: b.width, height: 1)
-            y = InlinePanelHeaderView.height + 1
-        }
+        header.frame = NSRect(x: 0, y: 0, width: b.width, height: InlinePanelHeaderView.height)
+        headerLine.frame = NSRect(x: 0, y: InlinePanelHeaderView.height, width: b.width, height: 1)
+        var y = InlinePanelHeaderView.height + 1
         let bh = banners.fittingSize.height
         banners.frame = NSRect(x: 0, y: y, width: b.width, height: bh)
         y += bh
@@ -249,7 +241,6 @@ final class AgentChatNSView: NSView {
     }
 
     private func refreshHeader() {
-        guard showsHeader else { return }
         let key = "\(chat.displayTitle ?? "")\u{1}\(workspaceName)\u{1}\(chat.agentName)"
         guard key != headerKey else { return }
         headerKey = key
@@ -261,10 +252,10 @@ final class AgentChatNSView: NSView {
         ])
     }
 
-    func historyMenu() -> NSMenu { AgentMenus.history(chat) }
+    private func historyMenu() -> NSMenu { AgentMenus.history(chat) }
 
     /// 「上下文」菜单（`ACP-AGENT-PLAN.md §12`）：保存这段 / 带上已存的 / 管理。
-    func contextsMenu() -> NSMenu {
+    private func contextsMenu() -> NSMenu {
         AgentMenus.contexts(chat, manage: { [weak self] in self?.presentContextsSheet() },
                             memories: { [weak self] in self?.presentMemoriesSheet() })
     }
@@ -371,7 +362,7 @@ final class AgentChatNSView: NSView {
     }
 }
 
-// MARK: - 菜单（内置标题行与独立窗口工具栏共用）
+// MARK: - 菜单（面板标题行的几枚按钮）
 
 @MainActor
 enum AgentMenus {
@@ -469,9 +460,9 @@ enum AgentMenus {
 enum AgentItemViews {
     static func make(_ item: AgentItem) -> NSView {
         switch item.kind {
-        case .user(let s, let images, let ctx): return AgentUserMessageView(text: s, images: images, context: ctx, id: item.id)
-        case .agent(let s): return agent(s, id: item.id)
-        case .thought(let s): return thought(s, id: item.id)
+        case .user(let s, let images, let ctx): return AgentUserMessageView(text: s, images: images, context: ctx)
+        case .agent(let s): return agent(s)
+        case .thought(let s): return thought(s)
         case .tool(let call): return tool(call)
         case .plan(let entries): return plan(entries)
         case .notice(let s, let isError): return notice(s, isError)
@@ -516,13 +507,13 @@ enum AgentItemViews {
     }
 
     /// Agent 的回复：Markdown 引擎只读渲染（标题 / 列表 / 代码块 / 表格 / 公式，`AgentMarkdownView`）。
-    private static func agent(_ s: String, id: UUID) -> NSView {
-        AgentMarkdownView(text: s, fontSize: AgentMarkdown.bodyFontSize, documentId: "agent-\(id)")
+    private static func agent(_ s: String) -> NSView {
+        AgentMarkdownView(text: s, fontSize: AgentMarkdown.bodyFontSize)
     }
 
     /// 思考过程：折叠起来，正文同样走 Markdown 渲染（小一号）。
-    private static func thought(_ s: String, id: UUID) -> NSView {
-        let md = AgentMarkdownView(text: s, fontSize: AgentMarkdown.thoughtFontSize, documentId: "thought-\(id)")
+    private static func thought(_ s: String) -> NSView {
+        let md = AgentMarkdownView(text: s, fontSize: AgentMarkdown.thoughtFontSize)
         return AgentDisclosureView(header: AgentDisclosureView.headerRow(title: L("Thinking"), symbol: "brain"),
                                    body: md, markdown: md)
     }

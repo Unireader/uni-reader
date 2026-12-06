@@ -25,13 +25,6 @@ struct NoteRequest {
     var noteID: UUID
 }
 
-/// 被点开的那条文字高亮 + **被点中的那一行**（页内归一化框）。
-/// 存行框而不是整条高亮的包围盒：跨行高亮的包围盒可能有半页高，从它底下弹删除气泡离手指老远。
-struct HighlightTap: Equatable {
-    let id: UUID
-    let rect: CGRect
-}
-
 /// 高倍清晰贴片：normRect = 页内归一化区域（0~1，左上原点）→ 显示时 × 页尺寸，随缩放拉伸。
 struct PageTile: Equatable {
     var normRect: CGRect
@@ -155,13 +148,6 @@ enum LassoDragMode: Equatable {
 /// 高亮框缩放手柄：四角（等比缩放）+ 四边中点（单轴缩放）。
 enum LassoHandle: Equatable, CaseIterable {
     case tl, tr, bl, br, t, b, l, r
-
-    var isCorner: Bool {
-        switch self {
-        case .tl, .tr, .bl, .br: return true
-        case .t, .b, .l, .r: return false
-        }
-    }
 
     /// 手柄在 rect 上的点（角 / 边中点）。
     func point(in r: CGRect) -> CGPoint {

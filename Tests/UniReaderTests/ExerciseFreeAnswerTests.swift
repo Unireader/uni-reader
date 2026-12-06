@@ -193,7 +193,7 @@ final class ExerciseFreeAnswerTests: XCTestCase {
             tv.string = "设 $\\sqrt2$ 是有理数"
             v.textDidChange(Notification(name: NSText.didChangeNotification, object: tv))
             check(v.response.text == "设 $\\sqrt2$ 是有理数" && v.response.ink == nil, "response.text")
-            check(!v.subviews.compactMap { $0 as? NSButton }.contains { $0.title == L("Handwriting") }, "没有「手写」开关（演算在这道题的草稿纸上）")
+            check(!v.subviews.compactMap { $0 as? NSButton }.contains { ["Handwriting", "手写"].contains($0.title) }, "没有「手写」开关（演算在这道题的草稿纸上）")
             noOverlap(v, "主观题作答中")
             snapshot(v, "look-subjective-light.png")
 

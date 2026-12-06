@@ -33,7 +33,6 @@ public struct AnimTarget: Equatable {
     /// `key` 是数字或数字范围时的上下界（数组、序号条、链表下标）。
     public var lower: Int? { key.flatMap(AnimText.parseRange)?.0 }
     public var upper: Int? { key.flatMap(AnimText.parseRange)?.1 }
-    var isRange: Bool { lower != nil }
 
     /// 二维表：`r,c`、`r1..r2,c1..c2`（任一边可以是单个数）。
     var gridRange: (rows: ClosedRange<Int>, cols: ClosedRange<Int>)? {

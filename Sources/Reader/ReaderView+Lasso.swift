@@ -309,7 +309,7 @@ extension ReaderView {
             center = CGPoint(x: n.nx, y: n.ny)
         }
         let out = InkPaste.place(
-            strokes: clip.strokes, notes: clip.notes, space: clip.space, sourceAspect: clip.aspect,
+            strokes: clip.strokes, notes: clip.notes, space: clip.space,
             page: page, center: center, targetAspect: pageAspect(page: page), xRange: lassoEditXRange,
             layers: Set(session.inkLayers.map(\.id)), fallbackLayer: session.activeLayerID ?? InkLayer.defaultID,
             types: Set(session.noteTypes.map(\.id)))

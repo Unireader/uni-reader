@@ -114,7 +114,7 @@ final class AgentChatsView: NSView {
                 v = kept
             } else {
                 chatViews[active.id]?.removeFromSuperview()
-                v = AgentChatNSView(chat: active, workspaceName: workspaceName, showsHeader: true)
+                v = AgentChatNSView(chat: active, workspaceName: workspaceName)
                 v.isHidden = true
                 chatViews[active.id] = v
                 addSubview(v)

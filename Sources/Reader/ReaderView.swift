@@ -49,8 +49,6 @@ final class ReaderView: NSView {
     var topInset: CGFloat = 0 { didSet { if oldValue != topInset { applyInsets() } } }
     /// 右侧 Inspector 盖住的宽度（视图点）：页面适配到左边剩下的那块，外框不变（方案 §3.3）。
     var panelInset: CGFloat = 0 { didSet { if oldValue != panelInset { applyInsets() } } }
-    /// 滚动条底部让位（原先给底部标签栏，2026-11-28 起标签 = 系统窗口标签、恒为 0；留着给将来底部的浮层）。内容仍垫到底。
-    var scrollerBottomInset: CGFloat = 0 { didSet { if oldValue != scrollerBottomInset { applyInsets() } } }
     var isActiveWindow = false { didSet { if oldValue != isActiveWindow { activeWindowChanged() } } }
     var interpEnabled = true { didSet { follower.interpEnabled = interpEnabled } }
 
@@ -94,7 +92,8 @@ final class ReaderView: NSView {
     var nightLive = false
     var imagesNight = false
     var nightFlipping = false
-    var nightFlipTo: Bool?
+    /// 正在反转时夜间模式又切了一次：这一轮做完再来一轮。
+    var nightFlipPending = false
     // 扫描页增强（`ScanEnhance`）：当前生效的参数（没开为 nil）。变了之后屏幕上的旧图先留着（只替换不清空），
     // 记进 `stale*`，等新图到了逐页换掉；`hasTargetImage` / 贴片复用判断都要看它。
     var enhanceLive: ScanEnhanceParams?
@@ -150,8 +149,6 @@ final class ReaderView: NSView {
     var expandedNotes: Set<UUID> = [] { didSet { if oldValue != expandedNotes { layoutOverlay() } } }
     /// 指针悬停在哪枚图钉上（hover 模式的展开条件）。
     var hoveredNote: UUID? { didSet { if oldValue != hoveredNote { layoutOverlay() } } }
-    /// 被点开的文字高亮（弹操作气泡用）。
-    var activeHighlight: HighlightTap?
     var highlightPopover: NSPopover?
     /// 指针此刻在文档坐标里的位置（右键「在此……」、⌘V 落点用）。出了阅读区为 nil。
     var cursorDoc: CGPoint?
@@ -297,8 +294,8 @@ final class ReaderView: NSView {
         // 这里再写一遍工具栏高度就会多推一整个工具栏（实测滑块起点又低了 60pt）。只需把那点顶部留白抵掉。
         let scrollerTop = -Self.topGap
         let si = scrollView.scrollerInsets
-        if si.top != scrollerTop || si.bottom != scrollerBottomInset {
-            scrollView.scrollerInsets = NSEdgeInsets(top: scrollerTop, left: 0, bottom: scrollerBottomInset, right: 0)
+        if si.top != scrollerTop || si.bottom != 0 {
+            scrollView.scrollerInsets = NSEdgeInsets(top: scrollerTop, left: 0, bottom: 0, right: 0)
         }
         needsLayout = true
         logScroller("内边距")
@@ -430,10 +427,9 @@ final class ReaderView: NSView {
         applyInsets()
         fitBasis = fitAvail
         lastFitAvail = fitBasis
-        // 缩放：切标签回来用会话当前倍率（`readZoom`），冷开用库里恢复的倍率（`restoreZoom`）
-        let z = clampZoom(session.readerSeedPending ? session.readZoom : session.restoreZoom)
+        // 缩放：库里恢复的倍率（`restoreZoom`）
+        let z = clampZoom(session.restoreZoom)
         userZoomed = abs(z - 1) > 0.001
-        session.readerSeedPending = false
 
         relayouting = true                       // 首次落位同样是「摆好之前不作数」（同 `refit`）
         defer { relayouting = false }
@@ -586,7 +582,6 @@ final class ReaderView: NSView {
         for i in range where groups[i] == nil {
             Probe.hit(.realizeAdd)   // 新建（或从池里取）一页的图层组
             let g = pool.popLast() ?? PageLayerGroup()
-            g.pageIndex = i
             g.paper.backgroundColor = paperColor
             g.place(frame: pageFrame(i), margin: m)
             g.image.contents = images[i]

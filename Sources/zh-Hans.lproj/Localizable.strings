@@ -1024,8 +1024,6 @@
 
 /* 习题：填空 / 主观题、手写、自己判与 Agent 批改（2026-10-13） */
 "Write your answer here. Use $…$ for formulas." = "在这里写答案，公式用 $…$。";
-"Handwriting" = "手写";
-"More Space" = "加高";
 "Your Answer" = "你的作答";
 "Reference Answer" = "参考答案";
 "%@ (also accepted: %@)" = "%@（也算对：%@）";
@@ -1050,7 +1048,6 @@
 "Every blank matches the reference answer." = "每个空都和参考答案一致，正确。";
 "Last time: %@" = "上次作答：%@";
 "In the book: %@" = "书上的作答：%@";
-"Handwritten answer" = "手写作答";
 "Please grade my answer to this question (%@): say whether it is right and what to improve." = "请批改我这道题的作答（%@）：判断对错，并说明哪里需要改进。";
 "%@ is not available." = "%@ 现在用不了。";
 "Fill-in" = "填空";
@@ -1071,8 +1068,6 @@
 "Align Right" = "右对齐";
 
 /* 习题：题目笔记 + 重做上次做错的（EXERCISE-PLAN.md §12） */
-"Add a Note" = "添加笔记";
-"Edit Note" = "编辑笔记";
 "My Note" = "笔记";
 "Write a note for this question. Use $…$ for formulas." = "给这道题写点笔记，公式用 $…$。";
 "Redo Last Wrong" = "重做上次做错的";

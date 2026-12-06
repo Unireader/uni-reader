@@ -11,8 +11,8 @@ import UniCore
 /// **收起 = 只有一排内容、只有一条裁剪边界**：整排格子往左推，把「当前在用的那一格」顶到取景窗最左，
 /// 取景窗收成一格宽——格子本身从头到尾不重建、不淡化（SwiftUI 版反复试出来的做法，两态互换会闪）。
 ///
-/// 位置：存胶囊**左上缘**占视口宽高的比例；没拖过时横向居中现算。整个胶囊夹在阅读区里，上沿不进工具栏、
-/// 下沿让出 `bottomInset`（原先给底部标签栏，现恒为 0）。拖动从任何地方起手都行（含按钮上：挪过 6pt 才算拖，否则是点击）。
+/// 位置：存胶囊**左上缘**占视口宽高的比例；没拖过时横向居中现算。整个胶囊夹在阅读区里，上沿不进工具栏。
+/// 拖动从任何地方起手都行（含按钮上：挪过 6pt 才算拖，否则是点击）。
 @MainActor
 final class PenRackNSView: NSView {
     let app: AppModel
@@ -49,10 +49,9 @@ final class PenRackNSView: NSView {
     private var collapsed = UserDefaults.standard.bool(forKey: K.collapsed)
     private var shift: CGFloat = 0
     private var fullW: CGFloat = 0
-    /// 阅读区（胶囊能待的范围）与上下让位量，由窗格给。
+    /// 阅读区（胶囊能待的范围）与顶部让位量（工具栏），由窗格给。
     private var viewport: NSRect = .zero
     private var topInset: CGFloat = 0
-    private var bottomInset: CGFloat = 0
     private var popover: NSPopover?
     private var bag = Set<AnyCancellable>()
     private var sessionBag = Set<AnyCancellable>()
@@ -242,11 +241,10 @@ final class PenRackNSView: NSView {
 
     /// 摆胶囊（窗格布局时调）。
     /// 窗格每次布局都会调；范围没变就什么都不做（否则会打断正在进行的收起 / 展开动画）。
-    func place(viewport: NSRect, topInset: CGFloat, bottomInset: CGFloat) {
-        guard viewport != self.viewport || topInset != self.topInset || bottomInset != self.bottomInset else { return }
+    func place(viewport: NSRect, topInset: CGFloat) {
+        guard viewport != self.viewport || topInset != self.topInset else { return }
         self.viewport = viewport
         self.topInset = topInset
-        self.bottomInset = bottomInset
         applyLayout(animated: false)
         reclampStored()
     }
@@ -263,7 +261,7 @@ final class PenRackNSView: NSView {
         let baseY = base?.y ?? fy * vh
         let maxX = max(Self.edgeMargin, vw - w - Self.edgeMargin)
         let minY = topInset + Self.edgeMargin
-        let maxY = max(minY, vh - Self.height - Self.edgeMargin - bottomInset)
+        let maxY = max(minY, vh - Self.height - Self.edgeMargin)
         return NSPoint(x: viewport.minX + min(max(baseX + drag.width, Self.edgeMargin), maxX),
                        y: viewport.minY + min(max(baseY + drag.height, minY), maxY))
     }

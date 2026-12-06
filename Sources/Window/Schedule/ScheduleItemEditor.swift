@@ -35,7 +35,7 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
     private let durationPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let detailTitle = ScheduleItemEditor.sectionLabel(L("Details"))
     private let detailButton = NSButton()
-    private let rendered = AgentMarkdownView(text: "", fontSize: 13, documentId: "schedule-detail")
+    private let rendered = AgentMarkdownView(text: "", fontSize: 13)
     private let noDetail = NSTextField(labelWithString: L("No details yet."))
     private let detailScroll = NSScrollView()
     private let detailView = NSTextView()

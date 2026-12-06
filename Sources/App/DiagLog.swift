@@ -2,7 +2,7 @@ import Foundation
 
 /// 诊断日志：**文件在不在就是开关**，平时零开销（清理方案 §2.3 第 13 条：原来 `wsLog` / `wsTime` / `PadLog` 定义在 App 入口文件
 /// `UniReaderApp.swift` 里）。两条通道：工作区打开链路 `ws`（`[WS-OPEN]`）与平板链路 `pad`（`[PAD]`）。
-/// 其余几支（`ZoomProbe`、`ScrollerLog`、`ProgressLog`、MCP、Agent 滚动）的去留与合并归第 2 阶段的诊断代码那一项（决策 13）。
+/// 其余几支（`ScrollerLog`、`ProgressLog`、MCP、Agent 滚动）的去留与合并归第 2 阶段的诊断代码那一项（决策 13）。
 enum DiagLog {
 
     // MARK: ws 通道

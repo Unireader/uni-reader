@@ -109,9 +109,6 @@ final class PageRenderEngine {
         cache.totalCostLimit = base
         tileCache.totalCostLimit = total - base
     }
-    /// 当前缓存已用（MB，成本口径），供设置页/调试显示。
-    var cacheUsageMB: Int { (cache.currentCost + tileCache.currentCost) >> 20 }
-
     /// 缓存台账（`MemoryDiag` 用）。`baseBytes`/`tileBytes` 是**真实字节**（成本 ÷ 份数）；
     /// `limit`/`effectiveLimit` 是成本口径——后者已扣掉视图层的持有量，是缓存此刻真正能用的额度。
     var cacheStats: (baseCount: Int, baseBytes: Int, tileCount: Int, tileBytes: Int,
@@ -130,14 +127,6 @@ final class PageRenderEngine {
     func setExternalHoldings(baseBytes: Int, tileBytes: Int) {
         cache.reservedCost = baseBytes * Self.copiesPerImage
         tileCache.reservedCost = tileBytes * Self.copiesPerImage
-    }
-
-    /// 诊断串：缓存里各有几张 + 进程里总共活着几张页位图。
-    /// 后者由 `PageBitmap` 数（缓冲是它自己 mmap/munmap 的，见 `PageBitmap.liveImages`）——
-    /// **两者差得多 = 缓存之外还有人在持有**，具体是谁看 `MemoryDiag.report()` 的逐窗口明细。
-    var debugSummary: String {
-        let live = PageBitmap.liveImages
-        return "cache \(cache.count)+\(tileCache.count) / live \(live.count) (\(live.bytes >> 20) MB)"
     }
 
     /// 系统内存压力响应。

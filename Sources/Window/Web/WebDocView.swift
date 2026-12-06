@@ -18,9 +18,8 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
 
     let webId: String
     private let workspace: WorkspaceManager
-    /// 顶部让开工具栏的高度（窗格设）/ 底部要让出的高度（原先给底部标签栏，现恒为 0）。
+    /// 顶部让开工具栏的高度（窗格设）。
     var topInset: CGFloat = 0 { didSet { if topInset != oldValue { needsLayout = true } } }
-    var bottomInset: CGFloat = 0 { didSet { if bottomInset != oldValue { needsLayout = true } } }
 
     /// 网页独有的悬浮工具条：首页 / 刷新 / 在浏览器中打开（2026-11-28 顶上那一条去掉后挪到这里）。
     private let tools = WebToolCapsule()
@@ -318,8 +317,8 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
             top = notice.frame.maxY + 8
         }
         if web.frame != b { web.frame = b }
-        tools.place(in: b, top: top, bottom: bottomInset)
-        let insets = NSEdgeInsets(top: top, left: 0, bottom: bottomInset, right: 0)
+        tools.place(in: b, top: top)
+        let insets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0)
         let cur = web.obscuredContentInsets
         if cur.top != insets.top || cur.bottom != insets.bottom || cur.left != 0 || cur.right != 0 {
             web.obscuredContentInsets = insets
@@ -512,9 +511,9 @@ private final class WebToolCapsule: NSView {
         }
     }
 
-    /// 摆进 `bounds`（网页区域）里：上沿让开 `top`、下沿让开 `bottom`。
-    func place(in bounds: NSRect, top: CGFloat, bottom: CGFloat) {
-        area = NSRect(x: bounds.minX, y: top, width: bounds.width, height: max(0, bounds.height - top - bottom))
+    /// 摆进 `bounds`（网页区域）里：上沿让开 `top`。
+    func place(in bounds: NSRect, top: CGFloat) {
+        area = NSRect(x: bounds.minX, y: top, width: bounds.width, height: max(0, bounds.height - top))
         let f = NSRect(origin: clamped(stored()), size: NSSize(width: Self.width, height: Self.height))
         if frame != f { frame = f }
     }

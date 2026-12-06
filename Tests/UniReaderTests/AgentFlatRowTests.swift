@@ -233,7 +233,7 @@ final class AgentFlatRowTests: XCTestCase {
         func testThought() {
             print("3. 思考过程折着时的流式文本")
             let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
-            let md = AgentMarkdownView(text: "先", fontSize: 12, documentId: "thought-spike")
+            let md = AgentMarkdownView(text: "先", fontSize: 12)
             let d = AgentDisclosureView(header: AgentDisclosureView.headerRow(title: "Thinking", symbol: "brain"), body: md, markdown: md)
             let c = FlippedView(frame: NSRect(x: 0, y: 0, width: 360, height: 400))
             win.contentView = c
@@ -278,7 +278,7 @@ final class AgentFlatRowTests: XCTestCase {
             check(body.superview === d, "展开着更新：不被折回去")
             check(d.frame.height > short + 20, "展开着更新：正文变长、整条跟着长高，原 \(short)、现 \(d.frame.height)")
             check(!ambiguous(d), "展开着更新后没有含糊约束")
-            let md = AgentMarkdownView(text: "先", fontSize: 12, documentId: "thought-spike-2")
+            let md = AgentMarkdownView(text: "先", fontSize: 12)
             let t = AgentDisclosureView(header: AgentDisclosureView.headerRow(title: "Thinking", symbol: "brain"), body: md, markdown: md)
             check(!t.update(plain: "x"), "思考过程（Markdown 正文）不吃纯文本更新")
         }

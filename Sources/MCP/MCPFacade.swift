@@ -518,10 +518,8 @@ final class MCPFacade {
         var path: String
         var contentHash: String
         var store: LibraryStore?
-        var session: DocSession?
         /// 该会话当前页（`read_pages` 不给 `pages` 时的默认页）。
         var currentPage: Int?
-        var workspaceName: String?
         /// 扫描页对齐参数（`SCAN-ALIGN-PLAN.md`，没开 / 库外文件为 nil）：出图、首页尺寸、命中框都按对齐后的页面。
         var align: ScanAlignTable? = nil
     }
@@ -533,7 +531,7 @@ final class MCPFacade {
             let abs = (path as NSString).expandingTildeInPath
             guard FileManager.default.fileExists(atPath: abs) else { throw MCPToolError("file not found: \(path)") }
             return DocTarget(documentId: nil, title: (abs as NSString).lastPathComponent, path: abs, contentHash: "",
-                             store: nil, session: nil, currentPage: nil, workspaceName: nil)
+                             store: nil, currentPage: nil)
         }
         let ws: WorkspaceManager
         let id: String
@@ -567,8 +565,7 @@ final class MCPFacade {
         let hash = tab?.session.contentHash.isEmpty == false ? tab!.session.contentHash : f.hash
         let align = tab.map { $0.session.scanAlign } ?? ws.scanAlign(contentHash: hash, pageCount: doc.pageCount)
         return DocTarget(documentId: id, title: doc.title, path: p, contentHash: hash, store: ws.store,
-                         session: tab?.session, currentPage: tab?.session.currentPageIndex, workspaceName: ws.name,
-                         align: align)
+                         currentPage: tab?.session.currentPageIndex, align: align)
     }
 
     /// `get_document` 用：库里那一行的 DTO（库外文件没有）。
@@ -999,9 +996,6 @@ final class MCPFacade {
                                          "label": String($0.label.flattenedQuote.prefix(80))] as MCPObject },
                 "via": tabs.isEmpty ? "library" : "session"]
     }
-
-    /// 导入前的解析：目标工作区（显式路径 > key 窗口的）。
-    func importWorkspace(workspacePath: String?) throws -> WorkspaceManager { try manager(workspacePath: workspacePath) }
 
     func afterImport(_ ws: WorkspaceManager, _ doc: LibDocument, group: String?) -> MCPObject {
         if let group, !group.isEmpty { ws.setGroup(documentId: doc.id, group: group) }

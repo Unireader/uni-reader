@@ -10,7 +10,6 @@ import UniSyncClient
 /// | 时机 | 做什么 | 用哪条连接 |
 /// |---|---|---|
 /// | 打开前（`readyToOpen`，2026-11-28 起） | **不同步**：只停掉启动页的 PDF 下载、取消上一轮，马上开窗；开起来后由开着时那套接手（立刻拉、约 2 秒后推） | — |
-/// | 打开前（`prepareToOpen`，旧，已无调用方） | 完整一轮：推 + 拉 + 补图片，限时，超时就取消、照常开本机缓存 | 临时连接（此刻还没有 `WorkspaceManager`） |
 /// | 开着时（每 60 秒 / App 切到后台 / 手动） | **只推不拉**：不往开着的文档里写（那是 S4 的事）；顺带后台下载小 PDF | 窗口那条连接，基线写在主线程、不开事务 |
 /// | 关掉后（`workspaceClosed`） | 完整一轮 | 临时连接（窗口那条已经关了） |
 ///
@@ -138,7 +137,7 @@ final class ServerSyncCoordinator: ObservableObject {
 
     /// 设置「退出前与服务器同步」（服务器设置页），**默认关**（用户 2026-11-28 定：退出要快）。
     /// 关着时：退出不等同步、也不起「关闭后那一轮」；没推出去的改动（开着时停手 2 秒就推，通常只差退出前几秒的）
-    /// 下次打开这个工作区前照常同步（`prepareToOpen`）。键与 `ServerSettingsView` 同一把。
+    /// 下次打开这个工作区后照常推出去（`readyToOpen` / `workspaceOpened`：标脏，约 2 秒后推）。键与 `ServerSettingsView` 同一把。
     nonisolated static let syncBeforeQuitKey = "serverSyncBeforeQuit"
     nonisolated static var syncBeforeQuit: Bool { UserDefaults.standard.bool(forKey: syncBeforeQuitKey) }
 
@@ -201,28 +200,6 @@ final class ServerSyncCoordinator: ObservableObject {
             await running.task.value
         }
         if endpoint(for: folder) == nil, ServerSyncIO.serverURL(of: folder) != nil { status[k] = .noAccount }
-    }
-
-    /// 打开服务器工作区之前：取消还在跑的上一轮，再同步一轮，最多等 [timeout] 秒。（旧做法，现由 `readyToOpen` 代替）
-    func prepareToOpen(_ folder: URL, timeout: TimeInterval) async {
-        let k = WorkspaceRegistry.key(folder)
-        // 启动页「下载到本机」还在下 PDF：停掉（开着时由会话自己预取，两边别同时写同一份文件）
-        if let wid = LibraryStore.peekIdentity(folder: folder)?.id { await stopWorkspacePDFs(wid) }
-        if let running = busy[k] {
-            running.task.cancel()
-            await running.task.value
-        }
-        guard let ep = endpoint(for: folder) else {
-            if ServerSyncIO.serverURL(of: folder) != nil { status[k] = .noAccount }
-            return
-        }
-        let task = startClosedRound(folder, ep)
-        let timer = Task {
-            try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-            task.cancel()
-        }
-        await task.value
-        timer.cancel()
     }
 
     /// 工作区最后一扇窗关掉、连接关闭之后：停掉会话，完整同步一轮（不等它）。
@@ -802,7 +779,7 @@ final class ServerSyncCoordinator: ObservableObject {
     @Published private(set) var workspaceDownloads: [String: WorkspaceDownload] = [:]
     /// 建本机缓存（资料库 + 图片）：同一个工作区只跑一趟，启动页点开、右键下载、「从服务器打开」面板撞上了等同一趟。
     private var cacheTasks: [String: Task<URL, Error>] = [:]
-    /// 「下载到本机」的第二步（不大的 PDF）。打开这个工作区之前先停掉它（`prepareToOpen`）。
+    /// 「下载到本机」的第二步（不大的 PDF）。打开这个工作区之前先停掉它（`readyToOpen`）。
     private var pdfTasks: [String: (token: UUID, task: Task<Void, Error>)] = [:]
 
     /// 本机已有这个服务器工作区的缓存就直接用它；没有就下载快照建一份。返回缓存文件夹（调用方再 `route` 过去）。

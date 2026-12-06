@@ -24,8 +24,6 @@ final class WorkspaceWindows {
     /// 开着的全部阅读窗口，按开窗先后。
     var all: [ReaderWindowController] { members.compactMap(\.controller) }
 
-    var isEmpty: Bool { all.isEmpty }
-
     // MARK: - 眼下在用的那扇
 
     /// 最近一次成为 key 的那扇（还开着）。切标签 = 窗口成为 key，所以它就是「眼下在用的标签」：

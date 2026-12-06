@@ -208,7 +208,6 @@ import Testing
         eq(MarkdownImport.availablePath("vault", used: &used), "vault", "第一次原样")
         eq(MarkdownImport.availablePath("vault", used: &used), "vault-2", "第二次 -2")
         eq(MarkdownImport.availablePath("VAULT", used: &used), "VAULT-3", "大小写也算撞（macOS 默认不区分）")
-        eq(MarkdownImport.normalizeRel("./a//../b.md"), "a/b.md", "去掉 . 与 ..，不许跳出源目录")
         eq(MarkdownImport.safeFileName("a/b:c*?\"<>|#^[]"), "a-b-c" + String(repeating: "-", count: 10),
            "文件名里的 12 个禁用字符全换成 -")
 

@@ -229,8 +229,6 @@ public final class MCPCatalog {
         byName[tool.name] = tool
     }
 
-    public func tool(named name: String) -> MCPTool? { byName[name] }
-
     public func listing() -> [MCPObject] { tools.map { $0.listing() } }
 
     /// 执行一个工具。两层错误分开（方案 §4.4）：

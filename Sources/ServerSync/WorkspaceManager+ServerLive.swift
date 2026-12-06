@@ -15,7 +15,7 @@ extension WorkspaceManager {
     func applyRemoteRows(_ rows: [SyncWire.PulledRow]) {
         guard !rows.isEmpty else { return }
         let tables = Set(rows.map(\.table))
-        if !tables.isDisjoint(with: ["document", "variant", "location"]) {
+        if !tables.isDisjoint(with: ["document", "variant"]) {   // location 是设备本地事实，不同步
             reloadDocumentList()
         }
         if tables.contains("md_doc") || rows.contains(where: { $0.table == "meta" && $0.rowId == "note_sources" }) {

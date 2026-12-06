@@ -177,8 +177,6 @@ public final class NoteFolder {
     }
 
     public var isEmpty: Bool { folders.isEmpty && notes.isEmpty && images.isEmpty }
-    /// 连子目录一起看有没有笔记（段头用：一篇笔记都没有的源仍然要列出来，好让用户往里加）。
-    public var hasAnything: Bool { !isEmpty }
     /// 连子目录一起数。
     public var noteCount: Int { notes.count + folders.reduce(0) { $0 + $1.noteCount } }
 

@@ -27,8 +27,6 @@ final class ReaderClipView: NSClipView {
 final class ReaderScrollView: NSScrollView {
     /// ⌘+滚轮：(倍率系数, 光标在文档坐标里的点)。返回 true = 已处理（吞掉，不再滚动）。
     var onCommandWheel: ((CGFloat, NSPoint) -> Bool)?
-    /// 普通滚轮在交给系统之前先问一句（笔记卡片滚到头要吞掉等，第 2 步）。返回 true = 吞掉。
-    var shouldSwallowWheel: ((NSEvent) -> Bool)?
 
     /// 图钉 / 笔记卡片的宿主（`ReaderOverlayView.floatHost`）：始终排在 clip view **正上方**、系统的工具栏边缘效果
     /// （`NSScrollPocket`，Tahoe 起是滚动视图的私有子视图）之下，卡片因此和页面一样在玻璃后面透出来、被模糊盖住。
@@ -79,7 +77,6 @@ final class ReaderScrollView: NSScrollView {
                 return
             }
         }
-        if shouldSwallowWheel?(event) == true { return }
         super.scrollWheel(with: event)
     }
 }

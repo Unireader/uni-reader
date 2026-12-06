@@ -30,7 +30,7 @@ extension ReaderView {
         presentSheet(NoteEditorController(.init(
             quote: target.quote, initialText: target.initialText, initialTypeId: target.initialTypeId,
             initialDisplay: target.initialDisplay, initialColor: target.initialColor, initialStyle: target.initialStyle,
-            hasRects: target.hasRects, documentId: target.id.uuidString, wiki: workspace.wiki, workspace: workspace,
+            hasRects: target.hasRects, workspace: workspace,
             noteTypes: session.noteTypes,
             usageCount: { [session] id in session.textNotes.filter { $0.typeId == id }.count },
             onSave: { [weak self] out in self?.saveEditor(target, out) },
@@ -293,7 +293,7 @@ extension ReaderView {
     func openImageEditor(_ id: UUID) {
         guard let n = session.imageNotes.first(where: { $0.id == id }) else { return }
         presentSheet(ImageNoteEditorController(
-            note: n, info: workspace.imageInfo(sha256: n.image), wiki: workspace.wiki, workspace: workspace,
+            note: n, info: workspace.imageInfo(sha256: n.image), workspace: workspace,
             onSave: { [weak self] caption, display in
                 self?.updateImageNote(id, caption: caption, display: display)
                 self?.dismissSheet()
@@ -469,10 +469,5 @@ extension ReaderView {
         } else if let n = pageNorm(atDoc: p) {
             copyLinkToPasteboard(page: n.page, frac: Double(n.ny))
         }
-    }
-
-    /// `unireader://open?note=…` 要求展开某条笔记的气泡。
-    func revealNoteBubble(_ id: UUID) {
-        expandedNotes.insert(id)
     }
 }

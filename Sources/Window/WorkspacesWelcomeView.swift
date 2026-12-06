@@ -159,8 +159,6 @@ final class WorkspacesWelcomeView: NSView, NSTableViewDataSource, NSTableViewDel
         if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
     }
 
-    var selectedIndex: Int { table.selectedRow }
-
     private static func entryID(_ items: [Item], _ i: Int) -> String? {
         guard items.indices.contains(i), case .entry(let id, _, _, _, _) = items[i] else { return nil }
         return id

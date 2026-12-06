@@ -1,17 +1,16 @@
 import Foundation
 import QuartzCore
 
-/// 滚动平滑跟随器（纯 tick 驱动，无 AppKit 依赖；由 `TimelineView(.animation)` 逐帧调用 `step`）。
-/// 算法与 PDFKitView 时代完全一致（`spike/scroll-follow-sim.swift` / `scroll-follow-interp-sim.swift`
-/// 验证的就是这套数学），**只跟随、不外推**：
+/// 滚动平滑跟随器（纯 tick 驱动，无 AppKit 依赖；阅读区逐帧调用 `step`，见 `ReaderView+Follow.swift`；
+/// 测试 `FollowerStepTests`）。**只跟随、不外推**（红线 ⑦）：
 ///  · 本地(mac / 无发送端时间戳)：临界阻尼低通逼近最新锚点，输出恒为凸组合 → 零过冲、零反转。
 ///  · 平板(pad，带发送端时间戳)：最小延迟滤波估时钟差，把样本落到本地时间轴，渲染落后
 ///    `interpDelay` 线性插值，越过末样本则保持——对 WiFi 成批/抖动免疫。
-public final class ScrollFollower: ObservableObject {
+public final class ScrollFollower {
     public var pageCount = 0
     public var interpEnabled = true
-    /// 有活跃跟随时为 true（View 据此挂/摘 TimelineView 帧驱动）。
-    @Published public private(set) var isActive = false
+    /// 有活跃跟随时为 true（阅读区据此决定要不要继续逐帧调 `step`）。
+    public private(set) var isActive = false
     /// 程序化滚动进行中（View 据此抑制 Mac 锚点回发，防回环）。
     public private(set) var isSuppressing = false
 

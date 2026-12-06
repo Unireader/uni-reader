@@ -13,7 +13,6 @@ public struct TOCEntry: Identifiable {
     public let pageIndex: Int?
     public let frac: Double
     public var children: [TOCEntry]
-    var childrenOrNil: [TOCEntry]? { children.isEmpty ? nil : children }
 
     /// 某页归属的章节名（先序里起点不晚于该页、页码最大的那项；并列取先序靠后 = 更深一层）。
     /// 与目录树的当前章节追踪同一口径。跳转历史里没有现成名字的条目靠它显示「落在哪一章」。

@@ -92,7 +92,7 @@ final class SyncTests: XCTestCase {
     /// 删 PDF 不删题（`EXERCISE-PLAN.md §33`，清理方案 P0-35）：Mac 删了书（题摘下来）并同步；平板还没拉，改了那道题、
     /// 又做了一次，再推上来——题那行还指着已删的书。原来服务器当孤儿跳过（题的新内容、作答都没进服务器，
     /// 平板每轮都再推一次）；现在服务器把题摘下来照写、作答照写，回「保留服务器那份」并把摘下来的那份带回去，两台一轮收敛。
-    func testExerciseOfADeletedBookIsDetachedNotSkipped() throws {
+    func testExerciseOfADeletedBookIsDetachedNotSkipped() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "王道")
@@ -108,7 +108,7 @@ final class SyncTests: XCTestCase {
             try db.run("UPDATE exercise SET document_id=NULL, page=NULL, updated_at=? WHERE id='E1'", [.text(Seed.t(5))])
             try db.run("DELETE FROM document WHERE id='D1'")
         }
-        try mac.sync(ws)
+        try await mac.sync(ws)
 
         // 平板（还没拉过，书还在）：稍后给题加标签、做了一次
         try pad.db { db in
@@ -118,7 +118,7 @@ final class SyncTests: XCTestCase {
             VALUES('A1','E1','B',1,1000,?,'','','')
             """, [.text(Seed.t(9))])
         }
-        let r = try pad.sync(ws)
+        let r = try await pad.sync(ws)
         let outcome = Dictionary(uniqueKeysWithValues: r.push.results.map { ($0.rowId, $0.outcome) })
         XCTAssertEqual(outcome["E1"], .keptServer, "服务器存的是摘下来的那份（不是平板推的那份），带回去")
         XCTAssertEqual(outcome["A1"], .applied, "作答进了服务器")
@@ -128,16 +128,16 @@ final class SyncTests: XCTestCase {
             XCTAssertTrue(e?["document_id"] is NSNull, "服务器上那道题不关联 PDF")
             XCTAssertEqual(e?["tags"] as? String, "[\"真题\"]", "平板后改的内容进了服务器")
         }
-        try mac.sync(ws)
+        try await mac.sync(ws)
         XCTAssertEqual(try pad.specState(), try mac.specState(), "两台一轮收敛")
         XCTAssertEqual(try f.serverState(ws), try mac.specState())
-        let again = try pad.sync(ws)
+        let again = try await pad.sync(ws)
         XCTAssertEqual(again.pushed, 0, "平板不再一轮轮重推那道题")
     }
 
     /// 删书不删题（v28）：回收站只归档真被删掉的行（清理方案 P0-20）。原来回收站按「书 → 题 → 作答」连带归档，
     /// 而题这时只是摘下来、还在库里——回收站里多出一份「被删的题和作答」，找回时会误导。
-    func testTrashDoesNotArchiveTheExercisesOfADeletedBook() throws {
+    func testTrashDoesNotArchiveTheExercisesOfADeletedBook() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "王道")
@@ -159,7 +159,7 @@ final class SyncTests: XCTestCase {
             try db.run("UPDATE exercise SET document_id=NULL, page=NULL, updated_at=? WHERE id='E1'", [.text(Seed.t(5))])
             try db.run("DELETE FROM document WHERE id='D1'")
         }
-        try mac.sync(ws)
+        try await mac.sync(ws)
 
         let trash = ServerTrash.dayFile(in: f.paths.trashFolder(ws.id), now: .now)
         let t = try SQLiteDB(path: trash.path)
@@ -180,7 +180,7 @@ final class SyncTests: XCTestCase {
 
     // MARK: - 两台设备交错改动
 
-    func testTwoDevicesConverge() throws {
+    func testTwoDevicesConverge() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "高等数学")
@@ -193,7 +193,7 @@ final class SyncTests: XCTestCase {
         try Seed.addNote(mac, "N1", doc: "D1", text: "mac 新加", at: 5)
         try Seed.editNote(mac, "X", text: "mac 改的", at: 10)
         try Seed.deleteRow(mac, "note", "Y")
-        let r1 = try mac.sync(ws)
+        let r1 = try await mac.sync(ws)
         XCTAssertEqual(r1.pushed, 3)
         XCTAssertTrue(r1.push.results.allSatisfy { $0.outcome == .applied })
 
@@ -201,7 +201,7 @@ final class SyncTests: XCTestCase {
         try Seed.editNote(pad, "X", text: "pad 改的", at: 8)
         try Seed.editNote(pad, "Z", text: "pad 改 Z", at: 9)
         try Seed.addNote(pad, "N2", doc: "D1", text: "pad 新加", at: 9)
-        let r2 = try pad.sync(ws)
+        let r2 = try await pad.sync(ws)
         let outcome = Dictionary(uniqueKeysWithValues: r2.push.results.map { ($0.rowId, $0.outcome) })
         XCTAssertEqual(outcome["X"], .keptServer, "两边都改 X：Mac 那份更新（10 分 > 8 分），服务器保留")
         XCTAssertEqual(outcome["Z"], .applied)
@@ -211,7 +211,7 @@ final class SyncTests: XCTestCase {
         XCTAssertNil(try Seed.noteText(pad, "Y"), "Mac 删的 Y 拉下来也删了")
         XCTAssertEqual(try Seed.noteText(pad, "N1"), "mac 新加")
 
-        try mac.sync(ws)
+        try await mac.sync(ws)
         XCTAssertEqual(try Seed.noteText(mac, "N2"), "pad 新加")
         XCTAssertEqual(try Seed.noteText(mac, "Z"), "pad 改 Z")
 
@@ -220,15 +220,16 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(try pad.specState(), server)
 
         // 再来一轮什么都不该发生
-        let quiet = try mac.sync(ws)
+        let quiet = try await mac.sync(ws)
         XCTAssertEqual(quiet.pushed, 0)
-        XCTAssertEqual(try pad.sync(ws).pushed, 0)
+        let padPushed = try await pad.sync(ws).pushed
+        XCTAssertEqual(padPushed, 0)
         XCTAssertEqual(try mac.specState(), try f.serverState(ws))
     }
 
     /// 引用的笔记目录列表（`meta.note_sources`，2026-10-29 起同步）：两台电脑各给同一个目录加了自己的路径，
     /// 经服务器后两边都是合并后的那份（路径取并集），不报冲突，再来一轮什么都不发生。
-    func testNoteSourcesMergePathsAcrossDevices() throws {
+    func testNoteSourcesMergePathsAcrossDevices() async throws {
         func sources(_ paths: [String]) -> String {
             let o: [String: Any] = ["id": "R1", "kind": "reference", "name": "vault", "path": paths[0], "paths": paths]
             return String(data: try! JSONSerialization.data(withJSONObject: [o], options: [.sortedKeys]), encoding: .utf8)!
@@ -246,23 +247,25 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(paths(other), ["/Users/a/vault"], "快照带着源列表")
 
         try mac.store.setMeta("note_sources", sources(["/Users/a/vault", "/Volumes/SSD/vault"]))
-        try mac.sync(ws)
+        try await mac.sync(ws)
         try other.store.setMeta("note_sources", sources(["/Users/b/vault", "/Users/a/vault"]))   // 还没拉过 mac 那次
-        let r = try other.sync(ws)
+        let r = try await other.sync(ws)
         XCTAssertTrue(r.push.conflicts.isEmpty, "按目录合并路径，不算冲突")
-        try mac.sync(ws)
+        try await mac.sync(ws)
 
         let want = Set(["/Users/a/vault", "/Volumes/SSD/vault", "/Users/b/vault"])
         XCTAssertEqual(Set(paths(mac)), want)
         XCTAssertEqual(Set(paths(other)), want)
         XCTAssertEqual(try mac.specState(), try f.serverState(ws))
         XCTAssertEqual(try other.specState(), try f.serverState(ws))
-        XCTAssertEqual(try mac.sync(ws).pushed, 0)
-        XCTAssertEqual(try other.sync(ws).pushed, 0)
+        let macPushed = try await mac.sync(ws).pushed
+        XCTAssertEqual(macPushed, 0)
+        let otherPushed = try await other.sync(ws).pushed
+        XCTAssertEqual(otherPushed, 0)
     }
 
     /// 拉取前本机又有没推上去的改动、而且比服务器那份新：本机赢，下一轮推上去（不能被拉取覆盖掉）。
-    func testLocalPendingEditWinsWhenNewer() throws {
+    func testLocalPendingEditWinsWhenNewer() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "书")
@@ -271,7 +274,7 @@ final class SyncTests: XCTestCase {
         let pad = try f.cache(ws, as: "pad")
 
         try Seed.editNote(mac, "X", text: "mac", at: 5)
-        try mac.sync(ws)
+        try await mac.sync(ws)
         // 平板只拉不推地模拟「拉取时本机有更新的改动」：直接调 applyPulled
         try Seed.editNote(pad, "X", text: "pad 更新", at: 20)
         let page = try ws.pullRows(since: pad.db { SyncClient.pulledRev($0) })
@@ -281,8 +284,8 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(try Seed.noteText(pad, "X"), "pad 更新", "本机更新，留着")
         try pad.db { try SyncClient.setPulledRev($0, page.head) }
 
-        try pad.sync(ws)
-        try mac.sync(ws)
+        try await pad.sync(ws)
+        try await mac.sync(ws)
         XCTAssertEqual(try Seed.noteText(mac, "X"), "pad 更新")
         XCTAssertEqual(try mac.specState(), try f.serverState(ws))
         XCTAssertEqual(try pad.specState(), try f.serverState(ws))
@@ -290,7 +293,7 @@ final class SyncTests: XCTestCase {
 
     // MARK: - 删除整篇文档 vs 另一台在上面改
 
-    func testDeleteDocumentCascadesAndArchives() throws {
+    func testDeleteDocumentCascadesAndArchives() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "要删的书")
@@ -303,12 +306,12 @@ final class SyncTests: XCTestCase {
 
         // 平板先在 D1 上加了一条 S 并同步了；Mac 还没拉过，不知道 S
         try Seed.addNote(pad, "S", doc: "D1", text: "平板先写的", at: 3)
-        try pad.sync(ws)
+        try await pad.sync(ws)
         let headBeforeDelete = ws.head
 
         // Mac 删整篇 D1（本机外键连带删掉 A、B；服务器上还会连带删掉 Mac 不知道的 S）
         try Seed.deleteRow(mac, "document", "D1")
-        let r1 = try mac.sync(ws)
+        let r1 = try await mac.sync(ws)
         XCTAssertEqual(r1.push.results.first { $0.rowId == "D1" }?.outcome, .applied)
 
         // 回收站：D1、它的两条笔记，还有服务器上连带删掉的 S，都先归档了
@@ -327,26 +330,27 @@ final class SyncTests: XCTestCase {
         // 平板在 D1 上又加了一条、改了 A：父文档在服务器上没了 → 孤儿，丢弃
         try Seed.addNote(pad, "P", doc: "D1", text: "pad 写在要删的书上", at: 30)
         try Seed.editNote(pad, "A", text: "pad 改 a", at: 30)
-        let r2 = try pad.sync(ws)
+        let r2 = try await pad.sync(ws)
         let outcome = Dictionary(uniqueKeysWithValues: r2.push.results.map { ($0.rowId, $0.outcome) })
         XCTAssertEqual(outcome["P"], .skippedOrphan)
         XCTAssertEqual(outcome["A"], .skippedOrphan, "一删一改本该保留改，但父文档已经没了，只能丢弃")
         XCTAssertNil(try Seed.noteText(pad, "P"), "拉到 D1 的删除后，本机外键连带删掉")
         XCTAssertNil(try Seed.noteText(pad, "S"))
 
-        try mac.sync(ws)
+        try await mac.sync(ws)
         let server = try f.serverState(ws)
         XCTAssertEqual(try mac.specState(), server)
         XCTAssertEqual(try pad.specState(), server)
         XCTAssertEqual(Array((server["note"] ?? [:]).keys), ["C"])
-        XCTAssertEqual(try pad.sync(ws).pushed, 0, "孤儿行不会每轮反复推")
+        let padPushed = try await pad.sync(ws).pushed
+        XCTAssertEqual(padPushed, 0, "孤儿行不会每轮反复推")
     }
 
     // MARK: - 分页：子行先于父行到
 
     /// 父行后来又改过（修订号比子行大）→ 拉取时子行在前一页、父行在后一页。必须攒齐再应用，否则子行被当孤儿丢掉，
     /// 而它的基线又被记成「已同步」，下一轮就会推一条删除上去把服务器上的也删了。
-    func testPagedPullAppliesChildrenWithLaterParent() throws {
+    func testPagedPullAppliesChildrenWithLaterParent() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D0", title: "旧书")
@@ -355,24 +359,24 @@ final class SyncTests: XCTestCase {
 
         try Seed.addDoc(mac, "D1", title: "新书")
         try Seed.addNote(mac, "N", doc: "D1", text: "新书上的笔记", at: 1)
-        try mac.sync(ws)
+        try await mac.sync(ws)
         try Seed.renameDoc(mac, "D1", title: "新书（改名）")
-        try mac.sync(ws)
+        try await mac.sync(ws)
 
         let since = pad.db { SyncClient.pulledRev($0) }
         let firstPage = try ws.pullRows(since: since, limit: 1).rows
         XCTAssertEqual(firstPage.first?.rowId, "N", "子行确实在父行之前")
 
-        try pad.sync(ws, pageSize: 1)
+        try await pad.sync(ws, pageSize: 1)
         XCTAssertEqual(try Seed.noteText(pad, "N"), "新书上的笔记")
-        try pad.sync(ws, pageSize: 1)
+        try await pad.sync(ws, pageSize: 1)
         XCTAssertNotNil(try ws.store.withMirrorDB { try SyncRows.fetch($0, table: "note", rowId: "N") }, "服务器上的没被误删")
         XCTAssertEqual(try pad.specState(), try f.serverState(ws))
     }
 
     // MARK: - 通道表
 
-    func testChannelsOCRAndAlign() throws {
+    func testChannelsOCRAndAlign() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "扫描书")
@@ -391,20 +395,22 @@ final class SyncTests: XCTestCase {
             try db.run("INSERT INTO page_align(content_hash,enabled,page_count,payload,created_at,updated_at) VALUES(?,0,10,?,?,?)",
                        [.text(hash), .blob(Data("{\"v\":0}".utf8)), .text(Seed.t(5)), .text(Seed.t(5))])
         }
-        try mac.sync(ws)
-        let r = try pad.sync(ws)
+        try await mac.sync(ws)
+        let r = try await pad.sync(ws)
         XCTAssertEqual(r.push.results.first { $0.table == "page_align" }?.outcome, .keptServer)
         try pad.db { db in
             XCTAssertEqual(try db.query("SELECT enabled FROM page_align").first?["enabled"] as? Int64, 1, "取较新的那份")
             XCTAssertEqual(try db.query("SELECT page FROM ocr_page").first?["page"] as? Int64, 3, "OCR 补过来了")
         }
-        XCTAssertEqual(try pad.sync(ws).pushed, 0)
-        XCTAssertEqual(try mac.sync(ws).pushed, 0)
+        let padPushed = try await pad.sync(ws).pushed
+        XCTAssertEqual(padPushed, 0)
+        let macPushed = try await mac.sync(ws).pushed
+        XCTAssertEqual(macPushed, 0)
     }
 
     // MARK: - 文件
 
-    func testPDFUploadedBeforeVariantGetsLinked() throws {
+    func testPDFUploadedBeforeVariantGetsLinked() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "书")
@@ -418,7 +424,7 @@ final class SyncTests: XCTestCase {
         try ws.storePDF(contentHash: hash, from: tmp)
         XCTAssertNotNil(ws.pdfFile(contentHash: hash), "文件先到")
 
-        try mac.sync(ws)   // variant 行后到 → 补上 location
+        try await mac.sync(ws)   // variant 行后到 → 补上 location
         try ws.store.withMirrorDB { db in
             XCTAssertEqual(try db.query("""
             SELECT l.path FROM location l JOIN variant v ON v.id=l.variant_id WHERE v.content_hash=?
@@ -427,7 +433,7 @@ final class SyncTests: XCTestCase {
         XCTAssertNil(ws.pdfFile(contentHash: "../../etc/passwd"))
     }
 
-    func testImageRowWaitsForFile() throws {
+    func testImageRowWaitsForFile() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         let ws = try f.upload(mac)
@@ -438,15 +444,16 @@ final class SyncTests: XCTestCase {
         try mac.db { try $0.run("INSERT INTO image(sha256,ext,width,height,bytes,created_at) VALUES(?,'png',1,1,9,?)",
                                 [.text(sha), .text(Seed.t(0))]) }
 
-        let r1 = try mac.sync(ws)
+        let r1 = try await mac.sync(ws)
         XCTAssertEqual(r1.push.results.first?.outcome, .missingFile, "文件还没传，行先不收")
         let tmp = f.root.appendingPathComponent("img.part")
         try bytes.write(to: tmp)
         try ws.storeImage(sha256: sha, ext: "png", from: tmp)
-        let r2 = try mac.sync(ws)
+        let r2 = try await mac.sync(ws)
         XCTAssertEqual(r2.push.results.first?.outcome, .applied)
         XCTAssertNotNil(ws.imageFile(sha256: sha, ext: "png"))
-        XCTAssertEqual(try mac.sync(ws).pushed, 0)
+        let macPushed = try await mac.sync(ws).pushed
+        XCTAssertEqual(macPushed, 0)
     }
 
     // MARK: - 版本 / 备份 / 路径

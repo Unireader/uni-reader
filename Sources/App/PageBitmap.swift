@@ -219,7 +219,7 @@ enum PageBitmap {
 
     /// 缓冲由 `draw` 自己 malloc、`CGDataProvider` 回调 free，所以这两个计数就是
     /// **「进程里还有多少张页图活着」的真值**。排查「缓存明明淘汰了、内存却不降」时先看它：
-    /// 与 `PageRenderEngine.cacheUsageMB` 对不上，就说明缓存之外还有人在持有。
+    /// 与 `PageRenderEngine.cacheStats` 对不上，就说明缓存之外还有人在持有（逐窗口明细看 `MemoryDiag.report()`）。
     private static let liveLock = NSLock()
     private static var liveCount = 0
     private static var liveBytes = 0

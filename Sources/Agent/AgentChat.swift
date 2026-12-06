@@ -365,8 +365,6 @@ final class AgentChat: ObservableObject {
         }
     }
 
-    // MARK: - 发消息
-
     // MARK: - 图片附件
 
     /// Agent 收不收图片（握手时声明的 `promptCapabilities.image`）。还没握手 = nil（不知道）。

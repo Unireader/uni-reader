@@ -10,7 +10,7 @@ import UniCore
 ///
 /// 🔴 同 `AgentRowView`：**自己按 frame 摆、不进约束引擎**，对外只报固有高度（按当前宽度量出来的）。
 @MainActor
-final class AgentToolOutputView: NSView, AgentPlainTextBody {
+final class AgentToolOutputView: NSView {
     private(set) var text: String
     /// 展开了全部（否则只显示开头一段）。
     private(set) var showsAll = false

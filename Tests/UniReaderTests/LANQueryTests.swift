@@ -20,4 +20,16 @@ final class LANQueryTests: XCTestCase {
         XCTAssertEqual(LANServer.splitQuery("/x?a=1&a=2").1["a"], "2", "同名参数后一个为准")
         XCTAssertEqual(LANServer.splitQuery("/x?a=b=c").1["a"], "b=c", "值里可以有 =")
     }
+
+    /// `/page.png` 的参数（清理方案第 56 项）：`i=` / `w=` 必带，缺了不再退回「当前页 / 1600 宽」（那是给已删的浏览器采集页留的）。
+    func testPageRequestNeedsIndexAndWidth() throws {
+        let r = try XCTUnwrap(LANServer.pageRequest(["i": "3", "w": "1500", "d": "书"]))
+        XCTAssertEqual(r.index, 3)
+        XCTAssertEqual(r.width, 2160, "宽度归到档位")
+        XCTAssertEqual(r.docId, "书")
+        XCTAssertEqual(LANServer.pageRequest(["i": "3", "w": "1500"])?.docId, "", "不带 d = 当前跟随的那篇")
+        XCTAssertNil(LANServer.pageRequest(["w": "1440"]), "没有页号：400，不猜当前页")
+        XCTAssertNil(LANServer.pageRequest(["i": "3"]), "没有宽度：400，不出 1600 宽")
+        XCTAssertNil(LANServer.pageRequest(["i": "x", "w": "1440"]), "页号不是数字")
+    }
 }

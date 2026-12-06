@@ -8,7 +8,7 @@ import UniStore
 /// 数据每次整份重读（一个月顶多几百件，读一次不到 1 毫秒）：库里日程一变（自己改 / Agent 经 MCP 改 / 同步拉来 /
 /// 回收站放回）就在下一拍重读一遍，详情里正在打字的框不被覆盖（`ScheduleItemEditor.show`）。
 @MainActor
-final class ScheduleTabView: NSView, NSTextFieldDelegate {
+final class ScheduleTabView: NSView {
     private let workspace: WorkspaceManager
     /// 这扇窗的 id（「请 Agent 安排」把话放进这扇窗的 Agent 输入框，窗格设）。
     var agentWindow: () -> UUID? = { nil }
@@ -18,8 +18,6 @@ final class ScheduleTabView: NSView, NSTextFieldDelegate {
     var onSelectionChange: (_ day: String, _ itemId: String?) -> Void = { _, _ in }
     /// 顶部让开工具栏的高度（由窗格设）。
     var topInset: CGFloat = 0 { didSet { if topInset != oldValue { needsLayout = true } } }
-    /// 底部要让出的高度（原先给底下浮着的标签栏；2026-11-28 起标签 = 系统窗口标签，窗格不再设、恒为 0）。
-    var bottomInset: CGFloat = 0 { didSet { if bottomInset != oldValue { needsLayout = true } } }
 
     private let header = NSVisualEffectView()
     private let navControl = NSSegmentedControl()
@@ -88,7 +86,6 @@ final class ScheduleTabView: NSView, NSTextFieldDelegate {
         dayTitle.textColor = .labelColor
         dayTitle.lineBreakMode = .byTruncatingTail
         addField.placeholderString = L("Add to this day, press Return")
-        addField.delegate = self
         addField.target = self
         addField.action = #selector(addFromField)
         editorHint.alignment = .center
@@ -384,7 +381,7 @@ final class ScheduleTabView: NSView, NSTextFieldDelegate {
         headerLine.frame = NSRect(x: 0, y: header.frame.maxY, width: b.width, height: 1)
 
         let top = headerLine.frame.maxY
-        let bottom = max(top, b.height - bottomInset)
+        let bottom = max(top, b.height)
         let panelW = min(400, max(300, (b.width * 0.36).rounded()))
         let gridW = max(0, b.width - panelW - 1)
         monthView.frame = NSRect(x: 0, y: top, width: gridW, height: max(0, bottom - top))

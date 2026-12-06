@@ -108,7 +108,6 @@ enum WireCodec {
     static func modeCode(_ m: String) -> UInt8 { UInt8(modes.firstIndex(of: m) ?? 0) }
     static func modeName(_ c: UInt8) -> String { Int(c) < modes.count ? modes[Int(c)] : "note" }
     static func phaseCode(_ p: String) -> UInt8 { p == "begin" ? phaseBegin : (p == "end" ? phaseEnd : phaseMove) }
-    static func phaseName(_ c: UInt8) -> String { c == phaseBegin ? "begin" : (c == phaseEnd ? "end" : "move") }
 
     /// `"rgba(24,90,210,0.95)"` → (r,g,b,a)；与 wire.js 的 `parseColor` 同规则。
     static func parseColor(_ css: String) -> (UInt8, UInt8, UInt8, Float) {

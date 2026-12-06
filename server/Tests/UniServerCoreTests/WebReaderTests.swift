@@ -149,7 +149,7 @@ final class WebEditTests: XCTestCase {
               points: nil, baseUpdatedAt: base, createdAt: nil)
     }
 
-    func testWriteEditDeleteLikeAPush() throws {
+    func testWriteEditDeleteLikeAPush() async throws {
         let f = try Fixture()
         let mac = try f.makeDevice("mac")
         try Seed.addDoc(mac, "D1", title: "甲")
@@ -179,7 +179,7 @@ final class WebEditTests: XCTestCase {
         }
 
         // Mac 拉得到网页写的两行，且读得出笔迹
-        try mac.sync(ws)
+        try await mac.sync(ws)
         XCTAssertEqual(try mac.db { try $0.query("SELECT COUNT(*) AS n FROM note WHERE id IN (?,?)", [.text(s1), .text(n1)]) }.first?["n"] as? Int64, 2)
         let macInk = try XCTUnwrap(try mac.db { try $0.query("SELECT points, points_at = updated_at AS ok FROM note WHERE id=?", [.text(s1)]) }.first)
         XCTAssertEqual((macInk["points"] as? Data).flatMap(InkPointsBlob.decode), [[0.1, 0.2, 0.5], [0.4, 0.3, 0.5]])

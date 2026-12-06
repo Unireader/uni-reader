@@ -650,10 +650,10 @@ final class ReaderPaneController: NSViewController {
         }
         if let ex = exView, let f = ex.scratchFrame {
             // 习题标签：笔架摆在草稿纸那一块上（它的顶边就是分隔线，不用再让工具栏）
-            penRack?.place(viewport: ex.convert(f, to: view), topInset: 0, bottomInset: 0)
+            penRack?.place(viewport: ex.convert(f, to: view), topInset: 0)
         } else {
             penRack?.place(viewport: NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - panel), height: b.height),
-                           topInset: si.top, bottomInset: 0)
+                           topInset: si.top)
         }
         if !findBanner.isHidden {
             let s = findBanner.fittingSize
@@ -811,14 +811,6 @@ final class ReaderPaneRootView: NSView {
         onDrop(urls)
         return true
     }
-}
-
-/// 弹出框关掉时回调一句（系统点外面收起时也能把模型里的「开着」标记清掉）。
-final class PopoverCloseRelay: NSObject, NSPopoverDelegate {
-    static var key: UInt8 = 0
-    private let onClose: () -> Void
-    init(_ onClose: @escaping () -> Void) { self.onClose = onClose }
-    func popoverDidClose(_ notification: Notification) { onClose() }
 }
 
 // MARK: - 自测（`Sources/SelfTest/`）

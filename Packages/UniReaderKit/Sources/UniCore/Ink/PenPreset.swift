@@ -38,10 +38,6 @@ public enum PenBrushType: String, Codable, CaseIterable {
         }
     }
 
-    /// 已弃用：各笔型透明观感现由渲染器按类型显式处理（马克=低 alpha + multiply 叠加、铅笔=多道半透明叠加）。
-    /// 保留返回 1 兼容旧调用点（capture.html 的 live 反馈仍读它）。
-    var opacityMultiplier: Double { 1 }
-
     /// 钢笔起收笔锥度（0~1 乘线宽）：`i/n` 为点在笔画中的归一化位置，两端渐细、中段为 1；非钢笔恒 1。
     /// `n <= 2` 不锥（两点笔画 = 尺子直线或擦除切出的碎段，按 index 算的话整条都落在"两端"、
     /// 会整体细成 0.18 倍，与平板端「不做锥度」的画法差一大截）。

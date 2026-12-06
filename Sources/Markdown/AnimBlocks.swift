@@ -18,7 +18,6 @@ final class AnimImageCache: @unchecked Sendable {
         let width: Int
         let dark: Bool
         let controls: Bool
-        let blank: Bool
         let scale: Int
     }
 
@@ -27,22 +26,16 @@ final class AnimImageCache: @unchecked Sendable {
     private static let limit = 32
 
     /// `scale`：要显示它的那扇窗口的倍率（`backingScaleFactor`）。原来取 `NSScreen.main`，外接屏上倍率不同时糊或白费内存（清理方案 P0-38）。
-    func picture(text: String, width: CGFloat, dark: Bool, controls: Bool, blank: Bool = false, scale backing: CGFloat) -> Picture? {
+    func picture(text: String, width: CGFloat, dark: Bool, controls: Bool, scale backing: CGFloat) -> Picture? {
         let scale = max(1, Int(backing.rounded()))
-        let key = Key(text: text, width: Int(width), dark: dark, controls: controls, blank: blank, scale: scale)
+        let key = Key(text: text, width: Int(width), dark: dark, controls: controls, scale: scale)
         lock.lock()
         if let hit = pictures[key] { lock.unlock(); return hit }
         lock.unlock()
 
         let run = AnimEngine.run(text)
-        let rendered: CGImage?
-        if blank {
-            let height = AnimBlockMetrics(run: run, width: width).height(withControls: controls)
-            rendered = AnimSnapshot.render(size: CGSize(width: width, height: height), scale: CGFloat(scale), background: nil) {}
-        } else {
-            rendered = AnimSnapshot.image(run: run, width: width, step: 0, dark: dark, scale: CGFloat(scale), controls: controls)
-        }
-        guard let image = rendered else { return nil }
+        guard let image = AnimSnapshot.image(run: run, width: width, step: 0, dark: dark, scale: CGFloat(scale), controls: controls)
+        else { return nil }
         let picture = Picture(image: image, height: CGFloat(image.height) / CGFloat(scale))
         lock.lock()
         if pictures.count >= Self.limit { pictures.removeAll() }

@@ -7,7 +7,6 @@ import UniCore
 @MainActor
 final class SettingsWindowController: NSWindowController {
     private static var shared: SettingsWindowController?
-    private var bag = Set<AnyCancellable>()
 
     static func show() {
         if let c = shared, c.window != nil {

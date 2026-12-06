@@ -18,12 +18,12 @@ final class SelectionByIdentityTests: XCTestCase {
         view.items = [.header("本机"), entry("local:英语"), entry("local:政治")]
         let t = try XCTUnwrap(table(in: view))
         t.selectRowIndexes([2], byExtendingSelection: false)
-        XCTAssertEqual(view.selectedIndex, 2)
+        XCTAssertEqual(t.selectedRow, 2)
         // 新连上一台服务器 / 多了一个最近工作区：前面多出两行
         view.items = [.header("本机"), entry("local:数学"), entry("local:英语"), entry("local:政治"), .header("服务器")]
-        XCTAssertEqual(view.selectedIndex, 3, "选中的还是「政治」（原来停在第 2 行，变成了「英语」）")
+        XCTAssertEqual(t.selectedRow, 3, "选中的还是「政治」（原来停在第 2 行，变成了「英语」）")
         view.items = [.header("本机"), entry("local:数学")]
-        XCTAssertEqual(view.selectedIndex, -1, "选中的那个不在了：不选，别落到别的行上")
+        XCTAssertEqual(t.selectedRow, -1, "选中的那个不在了：不选，别落到别的行上")
     }
 
     func testNewBoardRemembersTheTemplateItselfNotItsPosition() throws {

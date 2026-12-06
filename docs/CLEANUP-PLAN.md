@@ -135,12 +135,12 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | # | 项 | 状态 |
 |---|---|---|
 | 56 | §3.1 表里可以直接删的（分批，每批编译 + 全部测试） | ⬜ |
-| 57 | 网页 AI 整块删（决策 1） | ⬜ |
+| 57 | 网页 AI 整块删（决策 1；含 §3.1 的「内置形态」那一行与通知 `.readerFind`） | ⬜ |
 | 58 | 去掉旧版升级兼容：打开集、v1 标签存档、`exs:` 前缀、老最近列表（决策 6；发布说明写明最低从哪一版升级） | ⬜ |
 | 59 | 接上 frontmatter `aliases:`（决策 7）；旧引擎的别名表补丁先写测试再删 | ⬜ |
 | 60 | 给将来留的口子、只给 spike 用的函数（决策 12） | ⬜ |
 | 61 | 诊断代码整理 + P0-32 `OpenTrace` 只留分段计时（决策 13） | ⬜ |
-| 62 | 删 18 个作废 spike | ⬜ |
+| 62 | 删 18 个作废 spike（`markdown-properties-test` 已随第 56 项删，剩 17 个） | ⬜ |
 | 90 | 两个剖析工具编不过：`page-buckets-cost`（起因是 SwiftUI 时代每帧分桶，已不存在）、`workspace-open-profile`（复刻 `DocTabModel.load` 的步骤，会和真代码走偏）——删掉，打开工作区的分段计时由自测量（第 20 项时发现） | ⬜ |
 
 **己、第 3 阶段·按主题重构**（先后见 §4.0）
@@ -618,6 +618,17 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | `ServerSyncCoordinator.swift:188-209`（注释 `:9,:125,:782`）；`LibraryStore.swift:780,791,794`；`WireCodec.swift:111`；`WorkspaceManager+ServerLive.swift:16`；`SyncClient.swift:307-329`；`LANServer.swift:84-86,285-300` | `prepareToOpen`、三个 `setMarkdown*`、`phaseName`、集合里的 `"location"`、同步版 `round`、给已删采集页的兜底（缺参数改回 400） | 零调用 / 只有服务器测试 | DS A.1-A.5 / A.9 |
 | `AnimBlockView.swift:61-79`；`AnimPainter.swift:314-315,334`；`AnimText.swift:36`；`AnimBlocks.swift:20,28,37-39`；`FencedBlocks.swift:80,84,89-90,101-102` | `setSource` / `deactivate`、宽度三件、`isRange`、`blank`、`FencedBlockScan` 没用的字段 | 零调用；安卓侧无对应或自用，不影响向量 | AM A.1-A.6 |
 | `spike/` 18 个作废项 | `appkit-reader-spike(.copy)`、`atomic-commit-probe`、`legacy-scroller-probe`、`scroll-x-probe`、`scroll-api-probe`、`swiftui-api-probe`、`swiftui-glass-spike`、`reader-zoom-probe`、`window-colorspace-probe`、`scroll-follow-sim`、`scroll-follow-interp-sim`、`esrgan-look`、`docres-look.py`、`markdown-properties-test`、`pen-test.html`、`udp-pad-sim.py` / `.swift` | SwiftUI / PDFView 时代、调研结束、被测对象不在；引用它们的文档行同改 | DOC §8，RD A17 |
+
+> **第 56 项的结果（2026-12-06）**：上表除最后两行外都删了（核对清单 69 条，修前全在、修后 0）。没在这一项里做的：
+> 网页 AI 的「内置形态」那一行与通知 `.readerFind`（订阅在 `ConsultPanelNSView`）随第 57 项整块删；作废 spike 归第 62 项
+> （其中 `markdown-properties-test` 跟着 `MarkdownProperties.swift` 在本项删了，第 62 项剩 17 个）。
+> 表里有三行查下来已经不在了：`setSize` / `setOffset`（浮窗模型）、`NoteSheets` / `ReaderBubbleViews` 的 `import SwiftUI`、
+> `FileHasher`（P0-37 已并进 `UniStore`）；`ink.layer.px` 第 54 项已删。
+> 删的途中顺带的：`MarkdownEditorHost` 的 `documentId` 参数（换引擎后没人用）、`AgentUserMessageView` / Agent 两个视图工厂的 `id` 参数
+> （只拿来拼 `documentId`）、`AnimBlockView.source`（只有 `setSource` 读）；`WorkspacesWelcomeView.selectedIndex` 只有界面测试在读，
+> 测试改读表格的 `selectedRow`；同步版 `SyncClient.round` 只有服务器测试在用，服务器测试改走 App 用的 `roundAsync`（决策 12：测真正在用的那条路）。
+> 行为有变的两处各补了测试：选择题不再挂空的作答区（`ExercisePracticeTests`，修前 2 条断言不过）；局域网 `/page.png` 缺 `i=` / `w=` 回 400
+> （参数解析抽成 `LANServer.pageRequest`，`LANQueryTests`，修前 3 条断言不过）。
 
 ## 3.2 用户已拍板的（2026-12-05，见 §6）
 
