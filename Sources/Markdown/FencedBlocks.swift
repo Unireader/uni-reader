@@ -11,19 +11,28 @@ import MarkdownEngineNative
 
 enum NoteCustomBlocks {
     /// 给一个引擎装上两种块。`live`：编辑区（anim 视图带控制条）；只读视图传 false（静态图不带控制条）。
+    /// `host`：显示它的视图——静态图按它所在窗口的倍率出（还没进窗口时按主屏），清理方案 P0-38。
     @MainActor
-    static func make(engine: MDEngine, live: Bool) -> MDCustomBlocks {
+    static func make(engine: MDEngine, live: Bool, host: NSView) -> MDCustomBlocks {
         let blocks = MDCustomBlocks(engine: engine)
-        blocks.register(GrapherBlock.language, GrapherBlockProvider())
-        blocks.register(AnimText.language, AnimBlockProvider(withControls: live))
+        let scale: () -> CGFloat = { [weak host] in host?.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2 }
+        blocks.register(GrapherBlock.language, GrapherBlockProvider(scale: scale))
+        blocks.register(AnimText.language, AnimBlockProvider(withControls: live, scale: scale))
         return blocks
     }
 }
 
 /// ```grapher：高度由宽度和图的宽高比定（拿静态图的尺寸算，有缓存）。
 final class GrapherBlockProvider: MDCustomBlockProvider {
+    /// 显示它的那扇窗口的倍率。
+    private let scale: () -> CGFloat
+
+    init(scale: @escaping () -> CGFloat) {
+        self.scale = scale
+    }
+
     func height(source: String, width: CGFloat) -> CGFloat {
-        GrapherImageCache.shared.picture(text: source, width: width.rounded(.down), dark: false)?.height ?? 60
+        GrapherImageCache.shared.picture(text: source, width: width.rounded(.down), dark: false, scale: scale())?.height ?? 60
     }
 
     func makeView(source: String, width: CGFloat, context: MDCustomBlockContext) -> NSView {
@@ -36,7 +45,7 @@ final class GrapherBlockProvider: MDCustomBlockProvider {
 
     func snapshot(source: String, size: CGSize, appearance: NSAppearance) -> CGImage? {
         let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        return GrapherImageCache.shared.picture(text: source, width: size.width.rounded(.down), dark: dark)?.image
+        return GrapherImageCache.shared.picture(text: source, width: size.width.rounded(.down), dark: dark, scale: scale())?.image
     }
 
     private static func trimmedEnd(_ s: String) -> String {
@@ -49,9 +58,12 @@ final class GrapherBlockProvider: MDCustomBlockProvider {
 /// ```anim 分步演示：编辑区里是能播放的视图（带控制条），只读处画第 0 步（不带控制条）。两者高度按同一套尺寸算。
 final class AnimBlockProvider: MDCustomBlockProvider {
     let withControls: Bool
+    /// 显示它的那扇窗口的倍率。
+    private let scale: () -> CGFloat
 
-    init(withControls: Bool) {
+    init(withControls: Bool, scale: @escaping () -> CGFloat) {
         self.withControls = withControls
+        self.scale = scale
     }
 
     func height(source: String, width: CGFloat) -> CGFloat {
@@ -67,7 +79,7 @@ final class AnimBlockProvider: MDCustomBlockProvider {
     func snapshot(source: String, size: CGSize, appearance: NSAppearance) -> CGImage? {
         let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         return AnimImageCache.shared.picture(text: source, width: size.width.rounded(.down), dark: dark,
-                                             controls: withControls)?.image
+                                             controls: withControls, scale: scale())?.image
     }
 }
 

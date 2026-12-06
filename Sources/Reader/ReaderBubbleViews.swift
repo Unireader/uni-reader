@@ -18,7 +18,7 @@ enum BubbleMarkdown {
         MarkdownLook.track(v)    // 中英文自动间距跟设置走（开关变了卡片按新高度重排，见 `ReaderCardView`）
         MarkdownLook.applyCompact(v.engine)
         MarkdownLook.applyPaper(v.engine, fontSize: 12)
-        v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false)
+        v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false, host: v)
         v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: nil, wiki: wiki)
         if let wiki { v.resolveWiki = { [weak wiki] t in wiki?.wikiInfo(for: t) ?? MDWikiInfo() } }
         return v

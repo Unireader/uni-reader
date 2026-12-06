@@ -70,7 +70,7 @@ final class SampleSheetsTests: XCTestCase {
             let v = MarkdownStaticView(dark: a.name == .darkAqua, baseSize: 13)
             compact(v.engine)
             system(v.engine, a, 13)
-            v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false)
+            v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false, host: v)
             v.markdown = mdSample
             let h = v.height(forWidth: 420)
             v.frame = NSRect(x: 0, y: 0, width: 420, height: h)
@@ -86,7 +86,7 @@ final class SampleSheetsTests: XCTestCase {
             v.engine.setThemeColor(.text, rgba: 0x1F1F_21FF)
             v.engine.setThemeColor(.muted, rgba: 0x6B6B_6BFF)
             v.engine.setThemeColor(.marker, rgba: 0x8C8C_8CFF)
-            v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false)
+            v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false, host: v)
             v.resolveWiki = wiki
             v.markdown = mdSample
             let h = v.height(forWidth: 240)
@@ -107,7 +107,7 @@ final class SampleSheetsTests: XCTestCase {
             a.performAsCurrentDrawingAppearance { e.setThemeColor(.background, .textBackgroundColor) }
             let editor = MarkdownEditorView(engine: e)
             editor.resolveWiki = wiki
-            editor.customBlocks = NoteCustomBlocks.make(engine: e, live: true)
+            editor.customBlocks = NoteCustomBlocks.make(engine: e, live: true, host: editor)
             let scroll = editor.makeScrollView()
             scroll.frame = NSRect(x: 0, y: 0, width: 900, height: 1500)
             editor.setText(mdSample)

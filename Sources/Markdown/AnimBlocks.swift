@@ -25,8 +25,9 @@ final class AnimImageCache: @unchecked Sendable {
     private let lock = NSLock()
     private static let limit = 32
 
-    func picture(text: String, width: CGFloat, dark: Bool, controls: Bool, blank: Bool = false) -> Picture? {
-        let scale = Int(NSScreen.main?.backingScaleFactor ?? 2)
+    /// `scale`：要显示它的那扇窗口的倍率（`backingScaleFactor`）。原来取 `NSScreen.main`，外接屏上倍率不同时糊或白费内存（清理方案 P0-38）。
+    func picture(text: String, width: CGFloat, dark: Bool, controls: Bool, blank: Bool = false, scale backing: CGFloat) -> Picture? {
+        let scale = max(1, Int(backing.rounded()))
         let key = Key(text: text, width: Int(width), dark: dark, controls: controls, blank: blank, scale: scale)
         lock.lock()
         if let hit = pictures[key] { lock.unlock(); return hit }

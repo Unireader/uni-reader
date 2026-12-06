@@ -31,8 +31,9 @@ final class GrapherImageCache: @unchecked Sendable {
     /// 张数上限：每张几 MB，超了整个清掉重新攒（屏上这几块下次排版时会重画）。
     private static let limit = 24
 
-    func picture(text: String, width: CGFloat, dark: Bool) -> Picture? {
-        let scale = Int(NSScreen.main?.backingScaleFactor ?? 2)
+    /// `scale`：要显示它的那扇窗口的倍率（同 `AnimImageCache.picture`，清理方案 P0-38）。
+    func picture(text: String, width: CGFloat, dark: Bool, scale backing: CGFloat) -> Picture? {
+        let scale = max(1, Int(backing.rounded()))
         let key = Key(text: text, width: Int(width), dark: dark, scale: scale)
         lock.lock()
         if let hit = pictures[key] { lock.unlock(); return hit }

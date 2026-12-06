@@ -82,7 +82,7 @@ enum AgentMarkdown {
         MarkdownLook.applyCompact(v.engine)
         MarkdownLook.applySystem(v.engine, appearance: appearance, fontSize: fontSize)
         v.engine.setThemeColor(.codeBlockBackground, codeBackground)
-        v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false)
+        v.customBlocks = NoteCustomBlocks.make(engine: v.engine, live: false, host: v)
         MarkdownLook.track(v)   // 中英文自动间距跟设置走（高度变了经 onHeightChange 重排）
         v.onAppearanceChange = { view in
             MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: fontSize)

@@ -38,7 +38,7 @@ final class MarkdownEditorHost: NSView {
         MarkdownLook.track(editor)   // 中英文自动间距跟设置走
         editor.placeholder = placeholder
         editor.images = NoteMarkdownLinks.noteImages(engine: engine, baseURL: nil, wiki: wiki)
-        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true)
+        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true, host: editor)
         if let wiki { editor.resolveWiki = { [weak wiki] t in wiki?.wikiInfo(for: t) ?? MDWikiInfo() } }
         editor.onAppearanceChange = { view in
             MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: size,

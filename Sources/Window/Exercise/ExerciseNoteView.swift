@@ -53,7 +53,7 @@ final class ExerciseNoteView: NSView {
         editor = MarkdownEditorView(engine: engine)
         MarkdownLook.track(editor)   // 中英文自动间距跟设置走
         editor.placeholder = L("Write a note for this question. Use $…$ for formulas.")
-        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true)
+        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true, host: editor)
         editor.onAppearanceChange = { view in
             MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: size,
                                      background: .textBackgroundColor)

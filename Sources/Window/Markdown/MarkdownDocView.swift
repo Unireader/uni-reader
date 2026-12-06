@@ -113,7 +113,7 @@ final class MarkdownDocView: NSView {
         editor.placeholder = L("Write in Markdown. Type [[ to link a note, a book page or an annotation.")
         editor.images = NoteMarkdownLinks.noteImages(engine: engine, baseURL: workspace.noteURL(ref)?.deletingLastPathComponent(),
                                                 wiki: workspace.wiki)
-        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true)
+        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true, host: editor)
         // frontmatter 属性面板（引擎画）：收起 / 展开所有笔记共用一个状态（沿用原属性栏的键）；
         // 标签页里没有 frontmatter 的笔记也显示一条只有「属性」和「+」的空栏（同原属性栏）。笔记小窗、只读笔记不要空栏。
         editor.propertiesCollapsed = !Self.propertiesExpanded
