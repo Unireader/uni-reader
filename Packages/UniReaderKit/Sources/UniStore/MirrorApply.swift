@@ -378,6 +378,11 @@ public enum MirrorApply {
         return n
     }
 
+    /// 合并走到了哪一步（进度条上方那一行由 App 按它拼，`UniCore` 的 `MirrorApply.Step.text`；清理方案 P0-46：Store 层不写给人看的话）。
+    public enum Step: Equatable, Sendable {
+        case backingUp, writingSource, writingMirror, fillingFiles, fillingOCR, fillingImages, resettingBaseline, done
+    }
+
     // MARK: - 主流程
 
     /// 应用一次合并。**在后台线程调用。**
@@ -390,15 +395,15 @@ public enum MirrorApply {
                       sourceFolder: URL, sourceStore: LibraryStore,
                       resolveMirror: (LibLocation) -> String?,
                       resolveSource: (LibLocation) -> String?,
-                      progress: ((String, Double) -> Void)? = nil) throws -> Result {
+                      progress: ((Step, Double) -> Void)? = nil) throws -> Result {
         var r = Result()
 
         // ① 备份。失败即中止 —— 没有备份就动手是把"最坏情况"从回滚变成没得救。
-        progress?("正在备份硬盘上的资料库…", 0.05)
+        progress?(.backingUp, 0.05)
         r.backup = try backupSource(sourceStore, folder: sourceFolder)
 
         // ② 源盘侧（先做：它在可移动介质上，中途被拔的概率更高，失败也只是回滚到原样）
-        progress?("正在写入硬盘…", 0.25)
+        progress?(.writingSource, 0.25)
         let toSource = plan.changes(to: .source)
         try sourceStore.withMirrorDB { db in
             try db.transaction {
@@ -408,7 +413,7 @@ public enum MirrorApply {
         }
 
         // ③ 镜像侧
-        progress?("正在写入本机…", 0.55)
+        progress?(.writingMirror, 0.55)
         let toMirror = plan.changes(to: .mirror)
         try mirrorStore.withMirrorDB { db in
             try db.transaction {
@@ -418,20 +423,20 @@ public enum MirrorApply {
         }
 
         // ④ 文件补齐（事务外，幂等可重入）
-        progress?("正在补齐文件…", 0.75)
+        progress?(.fillingFiles, 0.75)
         r.filesCopiedToSource = try fillFilesToSource(
             mirrorFolder: mirrorFolder, mirrorStore: mirrorStore,
             sourceFolder: sourceFolder, sourceStore: sourceStore,
             resolveMirror: resolveMirror, resolveSource: resolveSource)
 
         // ④.5 OCR 缓存双向补齐（同样在事务外、幂等可重入，见 `fillOCR`）
-        progress?("正在补齐识别结果…", 0.85)
+        progress?(.fillingOCR, 0.85)
         r.ocrFilledToSource = try fillOCR(from: mirrorStore, to: sourceStore, keys: plan.ocrToSource)
         r.ocrFilledToMirror = try fillOCR(from: sourceStore, to: mirrorStore, keys: plan.ocrToMirror)
 
         // ④.6 图片本体双向补齐（同上），然后两侧各对账一遍待删除状态：
         // 笔记行刚在 ②③ 里合并过，「这张图在这一侧还有没有引用」此刻才有答案。
-        progress?("正在补齐图片…", 0.88)
+        progress?(.fillingImages, 0.88)
         r.imagesFilledToSource = try fillImages(from: mirrorStore, fromFolder: mirrorFolder,
                                                 to: sourceStore, toFolder: sourceFolder, keys: plan.imagesToSource)
         r.imagesFilledToMirror = try fillImages(from: sourceStore, fromFolder: sourceFolder,
@@ -448,7 +453,7 @@ public enum MirrorApply {
         r.alignToMirror = try fillAlign(from: sourceStore, to: mirrorStore, keys: plan.alignToMirror)
 
         // ⑤ 两侧都成功了才重算基线 —— 这一步之前任何失败都靠"下次再跑一遍"自愈（见类型注释）
-        progress?("正在重置基线…", 0.9)
+        progress?(.resettingBaseline, 0.9)
         try mirrorStore.rebuildSyncBase()
 
         // ⑥ 记账：镜像记同步时间，源盘的借出记录更新 lastSyncedAt
@@ -463,7 +468,7 @@ public enum MirrorApply {
                                         MirrorStore.encodeCheckouts(MirrorStore.upsertCheckout(list, c)))
             }
         }
-        progress?("完成", 1)
+        progress?(.done, 1)
         return r
     }
 }

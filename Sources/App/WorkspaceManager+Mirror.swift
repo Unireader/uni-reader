@@ -74,7 +74,7 @@ extension WorkspaceManager {
     /// 建成后挂到这个工作区那条最近记录上（之后源盘不在时由打开链路自动选用，副本不占最近列表的一行）。
     /// 关掉建副本的面板不会中断它：建成了照样挂上，免得留下一份没人认的副本。
     func makeMirror(to destination: URL, documentsWithPDF: Set<String>,
-                    progress: (@Sendable (String, Double) -> Void)? = nil) async throws -> MirrorBuilder.Result {
+                    progress: (@Sendable (MirrorBuilder.Step, Double) -> Void)? = nil) async throws -> MirrorBuilder.Result {
         guard let folder, !isMirror else { throw MirrorBuilder.Failure.sourceIsMirror }
         let r = try await Task.detached(priority: .userInitiated) {
             try MirrorSync.create(source: folder, destination: destination, documentsWithPDF: documentsWithPDF, progress: progress)
@@ -144,7 +144,7 @@ extension WorkspaceManager {
 
     /// 应用一次合并（M5）。[plan] 就是干跑给用户看的那一份（`MirrorSync.apply` 不重算）。
     func mirrorApply(with other: URL, plan: MirrorDiff.Plan,
-                     progress: (@Sendable (String, Double) -> Void)? = nil) async throws -> MirrorApply.Result {
+                     progress: (@Sendable (MirrorApply.Step, Double) -> Void)? = nil) async throws -> MirrorApply.Result {
         let (mirror, source) = try mirrorRoles(with: other)
         let before = store.map(Self.progressSnapshot) ?? [:]   // 进度排查：合并会整行 upsert `document`，读到哪也在里面
         let r = try await Task.detached(priority: .userInitiated) {

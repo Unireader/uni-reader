@@ -119,7 +119,7 @@ import Testing
         check(plan.changes.count == 5 && plan.conflicts.count == 1, "干跑：5 条改动 1 条冲突")
         check(plan.lastOpenedMerges[docId] != nil, "「上次打开」进了 lastOpenedMerges 而不是 changes")
 
-        var steps: [String] = []
+        var steps: [MirrorApply.Step] = []
         var res = try! MirrorApply.apply(plan: plan, mirrorFolder: dst, mirrorStore: mirror,
                                          sourceFolder: src, sourceStore: store,
                                          resolveMirror: resolver(dst), resolveSource: resolver(src),
@@ -127,7 +127,7 @@ import Testing
         check(res.sourceUpserts == 2 && res.sourceDeletes == 1, "写入硬盘：2 插 1 删")
         check(res.mirrorUpserts == 2 && res.mirrorDeletes == 0, "拉回本机：2 插 0 删")
         check(res.orphansSkipped == 0, "没有孤儿")
-        check(steps.first == "正在备份硬盘上的资料库…" && steps.last == "完成",
+        check(steps.first == .backingUp && steps.last == .done,
               "🔴 第一步就是备份（没有备份就动手 = 把最坏情况从回滚变成没得救）")
 
         check(identical(mirror, store) == nil, "🔴 合并后两端白名单表逐行一致：\(identical(mirror, store) ?? "是")")

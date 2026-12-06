@@ -67,7 +67,7 @@ public enum MirrorSync {
 
     /// 在 [destination]（尚不存在的 `.unrd` 路径）建副本。拷 PDF 是 GB 级。
     public static func create(source: URL, destination: URL, documentsWithPDF: Set<String>,
-                              progress: ((String, Double) -> Void)? = nil) throws -> MirrorBuilder.Result {
+                              progress: ((MirrorBuilder.Step, Double) -> Void)? = nil) throws -> MirrorBuilder.Result {
         let store = try open(source)
         defer { store.close() }
         return try MirrorBuilder.create(source: source, store: store, destination: destination,
@@ -93,7 +93,7 @@ public enum MirrorSync {
     /// 应用一次合并。[plan] 就是**干跑给用户看的那一份**，不在这里重算——重算就意味着
     /// 「用户看到的」和「实际做的」可能不是同一件事，而这一步会大批量改用户数据。
     public static func apply(plan: MirrorDiff.Plan, mirror: URL, source: URL,
-                             progress: ((String, Double) -> Void)? = nil) throws -> MirrorApply.Result {
+                             progress: ((MirrorApply.Step, Double) -> Void)? = nil) throws -> MirrorApply.Result {
         try withPair(mirror: mirror, source: source) { m, s in
             try MirrorApply.apply(plan: plan, mirrorFolder: mirror, mirrorStore: m, sourceFolder: source, sourceStore: s,
                                   resolveMirror: resolver(folder: mirror), resolveSource: resolver(folder: source),

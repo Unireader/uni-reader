@@ -43,20 +43,17 @@ public enum MirrorBuilder {
         public var copiedImages: Int = 0  // 带过去的图片本体张数（`Images/`）
     }
 
-    public enum Failure: LocalizedError {
+    /// 建不成的原因。只给结构化结果，说给人听的话在 App 那一侧拼（`UniCore` 里的 `LocalizedError` 扩展，清理方案 P0-46：
+    /// Store 层与服务器共用，不写死某一种语言）。
+    public enum Failure: Error, Equatable {
         case destinationExists(String)
         case sourceIsMirror
         case notEnoughSpace(need: Int64, free: Int64)
+    }
 
-        public var errorDescription: String? {
-            switch self {
-            case .destinationExists(let p): return "这个位置已经有「\(p)」了，换个名字"
-            case .sourceIsMirror: return "这已经是一份离线镜像，不能再做镜像"
-            case .notEnoughSpace(let need, let free):
-                func mb(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
-                return "空间不够：需要 \(mb(need))，可用 \(mb(free))"
-            }
-        }
+    /// 建副本走到了哪一步（进度条上方那一行由 App 按它拼，`UniCore` 的 `MirrorBuilder.Step.text`）。
+    public enum Step: Equatable, Sendable {
+        case preparing, copyingLibrary, copyingFiles, copyingImages, writingBaseline, done
     }
 
     // MARK: - 估算
@@ -102,7 +99,7 @@ public enum MirrorBuilder {
                        destination: URL,
                        plan: Plan,
                        resolve: (LibLocation) -> String?,
-                       progress: ((String, Double) -> Void)? = nil) throws -> Result {
+                       progress: ((Step, Double) -> Void)? = nil) throws -> Result {
         let fm = FileManager.default
         guard store.meta(MirrorStore.metaMirrorOf) == nil else { throw Failure.sourceIsMirror }
         guard !fm.fileExists(atPath: destination.path) else {
@@ -122,7 +119,7 @@ public enum MirrorBuilder {
 
         var created = false
         do {
-            progress?("正在准备…", 0)
+            progress?(.preparing, 0)
             try fm.createDirectory(at: destination.appendingPathComponent("UniReader", isDirectory: true),
                                    withIntermediateDirectories: true)
             created = true
@@ -130,7 +127,7 @@ public enum MirrorBuilder {
                                    withIntermediateDirectories: true)
 
             // ① 一致快照。先 checkpoint 把 -wal 收回主库，再 VACUUM INTO（见 LibraryStore 两个方法的注释）
-            progress?("正在复制资料库…", 0.05)
+            progress?(.copyingLibrary, 0.05)
             store.checkpointTruncate()
             let mirrorDBPath = destination.appendingPathComponent("UniReader/library.sqlite").path
             try store.vacuumInto(mirrorDBPath)
@@ -143,7 +140,7 @@ public enum MirrorBuilder {
             var copied = 0, copiedBytes: Int64 = 0, internalized = 0
             let targets = plan.documentsWithPDF.sorted()
             for (i, docId) in targets.enumerated() {
-                progress?("正在复制文件…", 0.1 + 0.8 * Double(i) / Double(max(targets.count, 1)))
+                progress?(.copyingFiles, 0.1 + 0.8 * Double(i) / Double(max(targets.count, 1)))
                 guard let (path, loc) = pickSource(store: store, documentId: docId, resolve: resolve) else { continue }
                 // 工作区内的副本：**保持同一条相对路径**拷过去，镜像库里那行 location 原样就有效，
                 // 一个字都不用改。外部文件才需要内化。
@@ -167,7 +164,7 @@ public enum MirrorBuilder {
 
             // ③.5 图片本体：表已随 VACUUM 整份过去，文件按表里的行拷（`Images/` 里没有行指着的孤儿文件不拷）。
             // 已到期的待删除图不带（`imagesToCopy` 滤掉），镜像库里那几行留着也无妨——镜像打开时自己会清。
-            progress?("正在复制图片…", 0.9)
+            progress?(.copyingImages, 0.9)
             var copiedImages = 0
             for im in imagesToCopy(store: store, folder: source) {
                 try ImageAssets.copy(from: ImageAssets.url(in: source, sha256: im.sha256, ext: im.ext),
@@ -185,7 +182,7 @@ public enum MirrorBuilder {
 
             // ④ 血缘 meta。**镜像必须换一个自己的 workspace_id**：VACUUM 出来的副本原样带着源库的 id，
             // 不换的话「扫一圈盘按 workspace_id 找源」会把镜像自己也认成源。
-            progress?("正在写入基线…", 0.92)
+            progress?(.writingBaseline, 0.92)
             let mirrorId = UUID().uuidString
             for (k, v) in [
                 ("workspace_id", UUID().uuidString),
@@ -215,7 +212,7 @@ public enum MirrorBuilder {
             try store.setMeta(MirrorStore.metaCheckouts,
                               MirrorStore.encodeCheckouts(MirrorStore.upsertCheckout(list, c)))
 
-            progress?("完成", 1)
+            progress?(.done, 1)
             return Result(url: destination, mirrorId: mirrorId, copiedFiles: copied,
                           copiedBytes: copiedBytes, internalized: internalized,
                           baseRows: baseRows, unresolved: est.unresolved, copiedImages: copiedImages)

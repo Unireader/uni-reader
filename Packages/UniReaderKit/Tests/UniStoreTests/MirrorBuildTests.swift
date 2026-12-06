@@ -91,13 +91,14 @@ import Testing
         // —— 建镜像 ——
         print("② 建镜像")
         let dstWS = root.appendingPathComponent("镜像/源.unrd")
-        var steps: [String] = []
+        var steps: [MirrorBuilder.Step] = []
         let res = try! MirrorBuilder.create(source: srcWS, store: store, destination: dstWS,
                                             plan: plan, resolve: resolve(srcWS),
                                             progress: { s, _ in if steps.last != s { steps.append(s) } })
         check(res.copiedFiles == 2, "拷了 2 个 PDF")
         check(res.internalized == 1, "外部文件内化 1 条")
-        check(steps.count >= 3 && steps.last == "完成", "进度回调有分步（\(steps.joined(separator: " → "))）")
+        check(steps == [.preparing, .copyingLibrary, .copyingFiles, .copyingImages, .writingBaseline, .done],
+              "进度回调按步走（\(steps)）")
 
         print("③ 文件布局")
         check(fm.fileExists(atPath: dstWS.appendingPathComponent("UniReader/library.sqlite").path), "镜像有 library.sqlite")
@@ -195,10 +196,7 @@ import Testing
                                          plan: plan, resolve: resolve(srcWS))
             check(false, "目标已存在应当报错")
         } catch MirrorBuilder.Failure.destinationExists(let name) {
-            check(name == "源.unrd", "目标已存在 → 报错而不是覆盖")
-            // UI 直接显示 localizedDescription，所以顺带验它是人话而不是 case 名
-            check(MirrorBuilder.Failure.destinationExists(name).localizedDescription.contains("换个名字"),
-                  "错误文案是人话（\(MirrorBuilder.Failure.destinationExists(name).localizedDescription)）")
+            check(name == "源.unrd", "目标已存在 → 报错而不是覆盖（说给人听的话在 UniCore 拼，见 `MirrorTextTests`）")
         } catch { check(false, "错了别的：\(error)") }
 
         let mirrorStore = try! LibraryStore(workspaceFolder: dstWS)

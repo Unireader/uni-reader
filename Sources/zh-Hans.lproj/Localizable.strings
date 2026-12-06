@@ -1806,3 +1806,18 @@
 "scan alignment %d books" = "扫描页对齐 %d 本";
 "Only “Last Opened” is updated" = "只更新「上次打开」";
 "Only reading progress is updated" = "只更新阅读进度";
+
+/* 离线副本建 / 合并的进度与错误（清理方案 P0-46：原来在 Store 层写死中文；「正在复制资料库…」前面已有） */
+"Copying files…" = "正在复制文件…";
+"Copying images…" = "正在复制图片…";
+"Writing the sync baseline…" = "正在写入基线…";
+"Backing up the library on the drive…" = "正在备份硬盘上的资料库…";
+"Writing to the drive…" = "正在写入硬盘…";
+"Writing to this Mac…" = "正在写入本机…";
+"Filling in files…" = "正在补齐文件…";
+"Filling in text recognition results…" = "正在补齐识别结果…";
+"Filling in images…" = "正在补齐图片…";
+"Resetting the sync baseline…" = "正在重置基线…";
+"There’s already “%@” at this location. Choose another name." = "这个位置已经有「%@」了，换个名字";
+"This is already an offline copy; you can’t make a copy of it." = "这已经是一份离线镜像，不能再做镜像";
+"Not enough space: %@ needed, %@ available." = "空间不够：需要 %@，可用 %@";

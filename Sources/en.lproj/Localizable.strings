@@ -1804,3 +1804,18 @@
 "scan alignment %d books" = "scan alignment %d books";
 "Only “Last Opened” is updated" = "Only “Last Opened” is updated";
 "Only reading progress is updated" = "Only reading progress is updated";
+
+/* 离线副本建 / 合并的进度与错误（清理方案 P0-46：原来在 Store 层写死中文；「正在复制资料库…」前面已有） */
+"Copying files…" = "Copying files…";
+"Copying images…" = "Copying images…";
+"Writing the sync baseline…" = "Writing the sync baseline…";
+"Backing up the library on the drive…" = "Backing up the library on the drive…";
+"Writing to the drive…" = "Writing to the drive…";
+"Writing to this Mac…" = "Writing to this Mac…";
+"Filling in files…" = "Filling in files…";
+"Filling in text recognition results…" = "Filling in text recognition results…";
+"Filling in images…" = "Filling in images…";
+"Resetting the sync baseline…" = "Resetting the sync baseline…";
+"There’s already “%@” at this location. Choose another name." = "There’s already “%@” at this location. Choose another name.";
+"This is already an offline copy; you can’t make a copy of it." = "This is already an offline copy; you can’t make a copy of it.";
+"Not enough space: %@ needed, %@ available." = "Not enough space: %@ needed, %@ available.";

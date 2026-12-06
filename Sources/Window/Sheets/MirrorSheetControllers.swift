@@ -241,9 +241,9 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
     }
 
     /// 后台活报进度：只抓着那一行字和进度条（主线程上的视图），回主线程改。
-    private func progressReporter() -> @Sendable (String, Double) -> Void {
+    private func progressReporter() -> @Sendable (MirrorBuilder.Step, Double) -> Void {
         let step = stepLabel, bar = progress
-        return { s, f in Task { @MainActor in step.stringValue = s; bar.doubleValue = f } }
+        return { s, f in Task { @MainActor in step.stringValue = s.text; bar.doubleValue = f } }
     }
 
     @objc private func close() { dismiss(self) }
@@ -536,9 +536,9 @@ final class MirrorSyncController: StackPanelController {
     }
 
     /// 后台活报进度：只抓着那一行字和进度条（主线程上的视图），回主线程改。
-    private func progressReporter() -> @Sendable (String, Double) -> Void {
+    private func progressReporter() -> @Sendable (MirrorApply.Step, Double) -> Void {
         let step = stepLabel, bar = progress
-        return { s, f in Task { @MainActor in step.stringValue = s; bar.doubleValue = f } }
+        return { s, f in Task { @MainActor in step.stringValue = s.text; bar.doubleValue = f } }
     }
 
     @objc private func close() { dismiss(self) }
