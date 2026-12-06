@@ -216,17 +216,15 @@ public enum SyncClient {
     // MARK: - 拉下来的行
 
     public struct PullReport: Equatable {
-        /// 本机有没推上去的改动、服务器又改了同一行：按冲突规则处理掉的条数。
-        public var conflicts = 0
+        /// 本机有没推上去的改动、服务器又改了同一行：按冲突规则处理掉的那几处（`.source` = 服务器那份）。
+        /// 只给结构化结果，给人看的话由 App 拼（`ServerSyncCoordinator.describe`；本模块服务器也编，用不了 `L()`）。
+        public var conflicts: [MirrorDiff.Conflict] = []
         /// 父行不在、没写成的行（基线没动，下一轮再说）。
         public var skipped = 0
-        /// 每处冲突一句话（哪张表、怎么处理的；`MirrorDiff.Conflict.note`），给冲突报告用。
-        public var conflictNotes: [String] = []
 
-        public init(conflicts: Int = 0, skipped: Int = 0, conflictNotes: [String] = []) {
+        public init(conflicts: [MirrorDiff.Conflict] = [], skipped: Int = 0) {
             self.conflicts = conflicts
             self.skipped = skipped
-            self.conflictNotes = conflictNotes
         }
     }
 
@@ -253,8 +251,7 @@ public enum SyncClient {
         let plan = MirrorDiff.compute(base: b, mine: mine, theirs: theirs)
         let localWins = Set(plan.changes(to: .source).map { Key(table: $0.table, rowId: $0.rowId) })
 
-        var report = PullReport(conflicts: plan.conflicts.count,
-                                conflictNotes: plan.conflicts.map { "\($0.table) · \($0.note)" })
+        var report = PullReport(conflicts: plan.conflicts)
         try db.transaction {
             var applied = MirrorApply.Result()
             try MirrorApply.write(db, plan.changes(to: .mirror), result: &applied, side: .mirror)

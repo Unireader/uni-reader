@@ -276,7 +276,8 @@ final class SyncTests: XCTestCase {
         try Seed.editNote(pad, "X", text: "pad 更新", at: 20)
         let page = try ws.pullRows(since: pad.db { SyncClient.pulledRev($0) })
         let rep = try pad.db { try SyncClient.applyPulled($0, folder: pad.folder, rows: page.rows) }
-        XCTAssertEqual(rep.conflicts, 1)
+        XCTAssertEqual(rep.conflicts.count, 1)
+        XCTAssertEqual(rep.conflicts.first?.kept, .mirror, "本机那份更新：保留本机（拉取报告给的是结构化冲突，话由 App 拼）")
         XCTAssertEqual(try Seed.noteText(pad, "X"), "pad 更新", "本机更新，留着")
         try pad.db { try SyncClient.setPulledRev($0, page.head) }
 

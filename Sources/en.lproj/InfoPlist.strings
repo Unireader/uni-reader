@@ -1,0 +1,2 @@
+/* 系统弹的权限说明（Info.plist），清理方案 P0-23 */
+"NSLocalNetworkUsageDescription" = "UniReader receives handwriting and page turns from your tablet over the local network.";

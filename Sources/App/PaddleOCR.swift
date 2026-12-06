@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
+import UniCore
 
 /// PP-OCRv6 异步 job 客户端（逐页图片提交）。两个后端共用这一套：
 /// · **Paddle 云 API**（`cloudConfig(apiKey:)`，要 API key）
@@ -58,19 +59,20 @@ enum PaddleOCR {
         case unreachable(String, String)
         var errorDescription: String? {
             switch self {
-            case .notConfigured: return "OCR 未配置（设置里选引擎；选云端还要填 key）"
-            case .encodeFailed:  return "页图编码失败"
+            case .notConfigured: return L("OCR isn’t set up. Choose an engine in Settings (the cloud one also needs a key).")
+            case .encodeFailed:  return L("Couldn’t encode the page image.")
             case .http(let c, let detail):
                 guard let detail, !detail.isEmpty else { return "HTTP \(c)" }
-                return "HTTP \(c)：\(detail)"
-            case .badResponse:   return "响应格式异常"
-            case .jobFailed(let m): return "识别失败：\(m)"
-            case .timeout:       return "识别超时"
+                return "HTTP \(c): \(detail)"
+            case .badResponse:   return L("The OCR service sent a response in an unexpected format.")
+            case .jobFailed(let m): return String(format: L("Recognition failed: %@"), m)
+            case .timeout:       return L("Recognition timed out.")
             case .unreachable(let why, let hint):
-                // 系统的失败原因常自带句号（还是英文的），去掉再接中文那句，免得出现「.。」。
+                // 系统的失败原因常自带句号，去掉再接后面那句，免得出现「.。」。
                 var reason = why.trimmingCharacters(in: .whitespacesAndNewlines)
                 while let last = reason.last, last == "." || last == "。" { reason.removeLast() }
-                return hint.isEmpty ? "连不上 OCR 服务：\(reason)" : "连不上 OCR 服务：\(reason)。\(hint)"
+                let head = String(format: L("Can’t reach the OCR service: %@"), reason)
+                return hint.isEmpty ? head : head + L(". ") + hint
             }
         }
     }

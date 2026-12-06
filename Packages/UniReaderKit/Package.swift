@@ -51,7 +51,7 @@ let package = Package(
                           path: "Tools/AndroidServerInterop"),
         // 只给测试用的公共件（仓库路径等），不是产品
         .target(name: "UniTestSupport", path: "Tests/UniTestSupport"),
-        .testTarget(name: "UniStoreTests", dependencies: ["UniStore", "UniTestSupport"]),
+        .testTarget(name: "UniStoreTests", dependencies: ["UniStore", "UniCore", "UniTestSupport"]),   // UniCore：离线副本报告的文字在那里（MirrorReport，P0-23）
         .testTarget(name: "UniSyncTests", dependencies: ["UniSync", "UniStore", "UniTestSupport"]),
         .testTarget(name: "UniSyncClientTests", dependencies: ["UniSyncClient", "UniSync", "UniStore"]),
         .testTarget(name: "UniCoreTests", dependencies: ["UniCore", "UniStore", "UniSync", "UniTestSupport"]),

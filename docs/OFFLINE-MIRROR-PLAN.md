@@ -21,7 +21,7 @@
 - 冲突：有 `updated_at` 的表按它取新；`document` 按 `last_opened_at`，只差阅读进度不算冲突；其余保留源盘；一删一改保留改；合并绝不静默删笔迹（§6）。
 
 **代码落点**
-- Store 层：`Sources/Store/MirrorBuilder.swift`（`VACUUM INTO` 建镜像）、`MirrorDiff.swift`（判定，`Plan.isCleanPushToMirror`）、`MirrorApply.swift`（`fillOCR` / `fillAlign` / `livingExercises`；先源盘后镜像、先删后插、绝不半份应用）、`MirrorReport.swift`（人话报告）、`MirrorStore.swift`。
+- Store 层：`Sources/Store/MirrorBuilder.swift`（`VACUUM INTO` 建镜像）、`MirrorDiff.swift`（判定，`Plan.isCleanPushToMirror`）、`MirrorApply.swift`（`fillOCR` / `fillAlign` / `livingExercises`；先源盘后镜像、先删后插、绝不半份应用）、`MirrorStore.swift`。人话报告 `MirrorReport` 2026-12-06 起在 `UniCore/Support/`、文字走 `L()`（清理方案 P0-23）：Store 层的 `MirrorDiff.Conflict` 只给结构化结果（哪类 / 保留了哪边 / `keptStamp`），不再带中文说明。
 - Mac：`Sources/App/WorkspaceManager+Mirror.swift`（`mirrorDryRunFromSource` / `autoPushToMirror`）、`WorkspaceRegistry`（`resolve` / `evacuate`，一个工作区身份一条最近记录）、`Sources/Support/VolumeScope.swift`（弹盘范围按路径分量比）。镜像固定放 `~/Library/Application Support/UniReader/Mirrors/`，不让用户选；入口是工作区菜单持续开关「保留离线副本」（§9）。
 - 安卓：`local/mirror/`（`MirrorBuilder` / `MirrorDiff` / `MirrorApply` / `MirrorReport` / `MirrorStore` / `MirrorUi`），位置 `/storage/emulated/0/Documents/UniReader/`，全部走 `StoreQueue` 独占线程（§9）。
 - 测试：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift`、`MirrorBuildTests`、`MirrorDiffTests`、`MirrorApplyTests`、`MirrorMultiTests`、`MirrorAutopushTests`、`MirrorAlignTests`、`volume-scope-test`、`ImageMirrorTests`；安卓 `MirrorFpTest` / `MirrorDiffTest` / `MirrorApplyTest` / `MirrorMultiTest`。

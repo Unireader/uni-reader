@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import UniCore
 
 /// 本机 OCR 服务（仓库 https://github.com/xVanTuring/ocr-services ，PP-OCRv6 跑在 MLX 上）的后端参数。
 ///
@@ -59,7 +60,7 @@ enum LocalOCR {
             pollInterval: 0.5,                            // 本机一页几百毫秒，查勤一点更跟手
             pollBudget: 300,                              // 第一个任务含模型加载，总等待放宽（docs/API.md §6.4）
             followServerResultURL: false,
-            unreachableHint: "先把它启动起来（安装与启动方法都在 \(repoLabel)）")
+            unreachableHint: String(format: L("Start it first (how to install and start it is at %@)."), repoLabel))
     }
 
     // MARK: 健康检查

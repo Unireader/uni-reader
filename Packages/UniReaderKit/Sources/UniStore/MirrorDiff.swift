@@ -57,13 +57,15 @@ public enum MirrorDiff {
         case bothAdded      // 两端各自新建了同一个 id 的行（UUID 表几乎不可能，`meta` 会）
     }
 
-    public struct Conflict {
+    /// 一处冲突：哪一行、哪类、保留了哪边、凭哪个时间戳。**只给结构化结果，不拼文字**——服务器也编这个模块、用不了 `L()`；
+    /// 给人看的话由 App 一侧拼（离线副本 `MirrorReport.conflictNote`，服务器同步 `ServerSyncCoordinator.describe`，清理方案 P0-23）。
+    public struct Conflict: Equatable {
         public var table: String
         public var rowId: String
         public var kind: ConflictKind
         public var kept: Side
-        /// 人话说明（报告直接用）。
-        public var note: String
+        /// 按时间戳列决出来的：保留的那份的时间戳（较新的那个）。nil = 一删一改，或这张表没有时间戳可比（保守留硬盘 / 服务器那份）。
+        public var keptStamp: String? = nil
     }
 
     /// `ocr_page` 的一行的键。**这张表不走上面那套 `Change`**：它是三列复合主键
@@ -276,12 +278,10 @@ public enum MirrorDiff {
         // —— 一端删、一端改：**保留"改"**（方案 §6，不丢用户数据优先）——
         case (.deleted, .modified):
             plan.changes.append(mk(.upsert, .mirror, .conflictKeptEdit, theirsRow))
-            plan.conflicts.append(Conflict(table: t, rowId: id, kind: .deleteVsEdit, kept: .source,
-                                           note: "本机删掉了它、硬盘上又改过它 —— 保留了硬盘上那份"))
+            plan.conflicts.append(Conflict(table: t, rowId: id, kind: .deleteVsEdit, kept: .source))
         case (.modified, .deleted):
             plan.changes.append(mk(.upsert, .source, .conflictKeptEdit, mineRow))
-            plan.conflicts.append(Conflict(table: t, rowId: id, kind: .deleteVsEdit, kept: .mirror,
-                                           note: "硬盘上删掉了它、本机又改过它 —— 保留了本机那份"))
+            plan.conflicts.append(Conflict(table: t, rowId: id, kind: .deleteVsEdit, kept: .mirror))
 
         // —— 两端都动了 ——
         case (.modified, .modified), (.added, .added):
@@ -362,14 +362,12 @@ public enum MirrorDiff {
             let keepMine = a > b
             plan.changes.append(mk(.upsert, keepMine ? .source : .mirror, .conflictNewer, keepMine ? mineRow : theirsRow))
             plan.conflicts.append(Conflict(table: t, rowId: id, kind: kind,
-                                           kept: keepMine ? .mirror : .source,
-                                           note: "两端都改过 —— 保留了较新的那份（\(max(a, b))）"))
+                                           kept: keepMine ? .mirror : .source, keptStamp: max(a, b)))
         } else {
             // 无时间戳列的表（document/variant/ink_layer/meta）：可冲突的字段只有标题、分组、
             // 阅读进度这类低价值项，保守选一边即可，但**必须报出来**。
             plan.changes.append(mk(.upsert, .mirror, .conflictKeptSource, theirsRow))
-            plan.conflicts.append(Conflict(table: t, rowId: id, kind: kind, kept: .source,
-                                           note: "两端都改过，这张表没有时间戳可比 —— 保留了硬盘上那份"))
+            plan.conflicts.append(Conflict(table: t, rowId: id, kind: kind, kept: .source))
         }
     }
 }

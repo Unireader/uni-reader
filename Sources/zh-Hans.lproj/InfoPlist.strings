@@ -1,0 +1,2 @@
+/* 系统弹的权限说明（Info.plist），清理方案 P0-23 */
+"NSLocalNetworkUsageDescription" = "UniReader 通过局域网接收平板的手写笔画与翻页操作。";

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UniStore
+@testable import UniCore
 
 /// 离线镜像 应用合并（`MirrorApply`）测试。方案 OFFLINE-MIRROR-PLAN.md §8.3。
 ///
@@ -314,9 +315,9 @@ import Testing
               "干跑算出「写入硬盘 2 页 / 拉回本机 1 页」（\(plan5.ocrToSource.count)/\(plan5.ocrToMirror.count)）")
         check(plan5.changes.isEmpty, "🔴 OCR 缓存不走 Change 那条通道（它不进指纹、不进基线）")
         check(!plan5.isEmpty, "只差 OCR 也算「有东西要同步」——否则界面会说「两端一致」然后什么都不干")
-        check(MirrorReport.headline(plan5).contains("识别结果 3 页"), "一行式结论说得出来：\(MirrorReport.headline(plan5))")
+        check(MirrorReport.headline(plan5).contains("recognition results 3 pages"), "一行式结论说得出来：\(MirrorReport.headline(plan5))")
         let ocrLines = MirrorReport.summary(plan5, titles: [doc5: "高等数学"], hashTitles: [hash5: "高等数学"])
-        check(ocrLines.contains { $0.text.contains("补齐文字识别结果") && $0.detail.contains { $0.contains("《高等数学》") } },
+        check(ocrLines.contains { $0.text.contains("Fill in text recognition results") && $0.detail.contains { $0.contains("“高等数学”") } },
               "报告按书说人话：\(ocrLines.map(\.detail).flatMap { $0 })")
 
         let res5 = try! MirrorApply.apply(plan: plan5, mirrorFolder: dst5, mirrorStore: mirror5,

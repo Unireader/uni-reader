@@ -101,7 +101,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: UniReader
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.productivity"
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "UniReader 通过局域网接收平板的手写笔画与翻页操作。"
+        # 英文原文；中文在 Sources/zh-Hans.lproj/InfoPlist.strings（清理方案 P0-23）
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "UniReader receives handwriting and page turns from your tablet over the local network."
         INFOPLIST_KEY_NSHumanReadableCopyright: "© 2026"
         ENABLE_HARDENED_RUNTIME: YES
         SWIFT_EMIT_LOC_STRINGS: YES

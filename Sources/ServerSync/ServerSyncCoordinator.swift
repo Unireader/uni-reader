@@ -97,6 +97,18 @@ final class ServerSyncCoordinator: ObservableObject {
         return "\(tableName(c.table)) · \(what) · \(kept)"
     }
 
+    /// 拉取时本机按冲突规则处理掉的一处 → 一句话（`.source` = 服务器那份；口径同上面推送那条）。
+    nonisolated static func describe(_ c: MirrorDiff.Conflict) -> String {
+        let what: String
+        switch c.kind {
+        case .bothModified: what = L("changed on both sides")
+        case .deleteVsEdit: what = L("deleted on one side, edited on the other")
+        case .bothAdded: what = L("added on both sides")
+        }
+        let kept = c.kept == .source ? L("kept the server’s version") : L("kept this Mac’s version")
+        return "\(tableName(c.table)) · \(what) · \(kept)"
+    }
+
     /// 表名的日常说法（冲突报告 / 删除确认里用）。
     nonisolated static func tableName(_ table: String) -> String {
         switch table {
@@ -116,7 +128,7 @@ final class ServerSyncCoordinator: ObservableObject {
     }
 
     private func record(_ k: String, round: SyncClient.RoundReport) {
-        record(k, round.push.conflicts.map(Self.describe) + round.pull.conflictNotes)
+        record(k, round.push.conflicts.map(Self.describe) + round.pull.conflicts.map(Self.describe))
     }
 
     // MARK: - 退出前（`AppDelegate.applicationShouldTerminate`）
@@ -459,7 +471,7 @@ final class ServerSyncCoordinator: ObservableObject {
             wsLog("[SYNC-LIVE] \(folder.lastPathComponent): 补拉了 \(rows.count) 行（\(want.sorted().joined(separator: ","))），\(ms)ms")
             guard !rows.isEmpty else { return }
             m.applyRemoteRows(rows)
-            record(k, rep.conflictNotes)
+            record(k, rep.conflicts.map(Self.describe))
             if rows.contains(where: { $0.table == "web_doc" && !$0.deleted }) {
                 try? await ServerSyncIO.downloadMissingWebFiles(db: db, folder: folder, client: ep.client, wid: ep.wid)
                 if m.store != nil { m.refreshWebDocs() }
@@ -498,7 +510,7 @@ final class ServerSyncCoordinator: ObservableObject {
             try SyncClient.setPulledRev(db, fetched.head)
             s.seenChanges += db.totalChanges - before          // 同步自己写的不算「本机改动」
             m.applyRemoteRows(fetched.rows)
-            record(k, rep.conflictNotes)
+            record(k, rep.conflicts.map(Self.describe))
             newImages = fetched.rows.contains { $0.table == SyncRows.imageTable && !$0.deleted }
             newBooks = fetched.rows.contains { $0.table == "variant" && !$0.deleted }
             newWeb = fetched.rows.contains { $0.table == "web_doc" && !$0.deleted }

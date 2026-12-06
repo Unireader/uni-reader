@@ -1442,7 +1442,7 @@ final class AppModel: ObservableObject {
         let list: [[String: Any]] = sessions.map {
             // Markdown 标签的会话没有书名（`session.title` 是 PDF 那边的），用笔记名，不然平板上叫「未命名」
             ["id": $0.id.uuidString,
-             "title": !$0.title.isEmpty ? $0.title : ($0.markdownRef?.title ?? "未命名"),
+             "title": !$0.title.isEmpty ? $0.title : ($0.markdownRef?.title ?? L("Untitled")),
              "ws": $0.workspaceName]
         }
         server.broadcast([

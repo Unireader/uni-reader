@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import UniStore
+@testable import UniCore
 
 /// 离线镜像 三方合并（`MirrorDiff` + `MirrorReport`）测试。方案 OFFLINE-MIRROR-PLAN.md §3.1/§6。
 ///
@@ -139,7 +140,7 @@ import Testing
         check(p.conflicts.count == 1 && p.conflicts[0].kept == .mirror
                 && p.changes.first?.reason == .conflictNewer,
               "真差异（改了书名）仍报冲突，且按 last_opened_at 取最近打开的那端")
-        check(p.conflicts[0].note.contains("2026-09-01T08:00:00.000Z"), "冲突说明点名保留了哪一份（\(p.conflicts[0].note)）")
+        check(p.conflicts[0].keptStamp == "2026-09-01T08:00:00.000Z", "冲突带着保留的那份的时间戳（\(p.conflicts[0].keptStamp ?? "nil")）")
 
         // 只差「读到哪儿」——两端各翻过同一本书，这是正常使用，不该弹给用户裁决
         let pgMine = doc("D1", title: "原名", lastOpened: "2026-09-01T08:00:00.000Z", page: 87)
@@ -159,11 +160,11 @@ import Testing
         // 报告：只差进度的那条**不再以「修改书的信息」的面目又数一遍**（2026-09-01 用户问「这是什么意思」）
         let pgLines = MirrorReport.summary(p, titles: ["D1": "王道 2027 计算机组成原理"])
         check(pgLines.count == 1, "只差进度 → 报告就一行（现 \(pgLines.count) 行：\(pgLines.map(\.text))）")
-        check(pgLines[0].text == "1 篇文档两端都读过，阅读进度取最近读的那次",
+        check(pgLines[0].text == "1 documents were read on both sides; reading progress keeps the most recent",
               "🔴 而且不带「另有」——前面本来就没有别的：\(pgLines[0].text)")
-        check(!pgLines.contains { $0.text.contains("书的信息") || $0.text.contains("拉回本机") },
+        check(!pgLines.contains { $0.text.contains("Book Info") || $0.text.contains("Bring back to this Mac") },
               "🔴 不再出现「拉回本机：修改书的信息 1」这种同一件事数两遍")
-        check(MirrorReport.headline(p) == "只更新阅读进度", "一行式结论也是人话：\(MirrorReport.headline(p))")
+        check(MirrorReport.headline(p) == "Only reading progress is updated", "一行式结论也是人话：\(MirrorReport.headline(p))")
         check(p.changes.count == 1, "⚠️ 只是不报，plan 里那条改动一条不少（M5 照常要写下去）")
 
         print("③ last_opened_at：不进指纹，但两端取较晚的")
@@ -179,20 +180,20 @@ import Testing
         let titles = ["D1": "高等数学"]
         p = cell(base: nil, mine: note("N1", page: 86, w: 1, updated: "t"), theirs: nil)
         var lines = MirrorReport.summary(p, titles: titles)
-        check(lines.contains { $0.text.contains("写入硬盘") && $0.text.contains("新增笔迹 1") },
+        check(lines.contains { $0.text.contains("Write to the drive") && $0.text.contains("Added Ink 1") },
               "摘要按「类别 + 增/删/改」聚合：\(lines.first?.text ?? "-")")
-        check(lines.first?.detail.first == "《高等数学》：笔迹 +1",
+        check(lines.first?.detail.first == "“高等数学”: Ink +1",
               "明细按书分组（用户是按书记事的，不是按表）：\(lines.first?.detail.first ?? "-")")
         check(!lines.contains { $0.text.contains("N1") || $0.detail.contains { $0.contains("N1") } },
               "🔴 报告里没有行 id")
-        check(MirrorReport.noteKindName(2) == "笔迹" && MirrorReport.noteKindName(4) == "草稿纸笔迹"
-                && MirrorReport.noteKindName(0) == "文字注解", "note.kind 翻成人话")
-        check(MirrorReport.headline(MirrorDiff.Plan()) == "两端一致", "空 plan 的一行式结论")
+        check(MirrorReport.noteKindName(2) == "Ink" && MirrorReport.noteKindName(4) == "Scratch Paper Ink"
+                && MirrorReport.noteKindName(0) == "Text Note", "note.kind 翻成人话")
+        check(MirrorReport.headline(MirrorDiff.Plan()) == "Both sides match", "空 plan 的一行式结论")
 
         // 删除也要能说出是哪本书的什么（删除那条 row 是 nil）
         p = cell(base: note("N1", page: 86, w: 1, updated: "t"), mine: nil, theirs: note("N1", page: 86, w: 1, updated: "t"))
         lines = MirrorReport.summary(p, titles: titles)
-        check(lines.first?.detail.first == "《高等数学》：笔迹 −1",
+        check(lines.first?.detail.first == "“高等数学”: Ink −1",
               "🔴 删除也带得出标签（row 是 nil，靠 Change 上事先取下的 docId/kind）：\(lines.first?.detail.first ?? "-")")
 
         // document 表自己那行**没有 document_id 列** → 从前 docId 是 nil，被算进「工作区级设置」，
@@ -202,12 +203,12 @@ import Testing
                                                              lastOpened: "2026-09-01T08:00:00.000Z")]],
                                theirs: ["document": ["D1": doc("D1", title: "硬盘改的名")]])
         lines = MirrorReport.summary(p, titles: titles)
-        check(lines.first?.detail.first == "《高等数学》：书的信息 改 1",
+        check(lines.first?.detail.first == "“高等数学”: Book Info changed 1",
               "🔴 document 行归到它自己那本书名下：\(lines.first?.detail.first ?? "-")")
-        check(!lines.contains { $0.detail.contains { $0.contains("工作区") } },
+        check(!lines.contains { $0.detail.contains { $0.contains("Workspace") } },
               "…不再被当成「工作区级设置」")
-        let conflictLine = lines.first { $0.text.contains("冲突") }?.detail.first ?? ""
-        check(conflictLine.hasPrefix("《高等数学》的一条书的信息："), "🔴 冲突行带上书名：\(conflictLine)")
+        let conflictLine = lines.first { $0.text.contains("conflicts") }?.detail.first ?? ""
+        check(conflictLine.hasPrefix("“高等数学”: a Book Info — "), "🔴 冲突行带上书名：\(conflictLine)")
 
         // 既没有书名也没有页码时（meta 就是这样）不许拼出「的一条…」这种断头句
         let metaSpec = MirrorFp.spec("meta")!
@@ -216,10 +217,10 @@ import Testing
             base: ["meta": ["workspace_name": MirrorFp.fingerprint(row: metaRow("原名"), spec: metaSpec)]],
             mine: ["meta": ["workspace_name": metaRow("本机改的")]],
             theirs: ["meta": ["workspace_name": metaRow("硬盘改的")]])
-        let metaLine = MirrorReport.summary(p, titles: [:]).first { $0.text.contains("冲突") }?.detail.first ?? ""
-        check(!metaLine.hasPrefix("的"), "🔴 查不到书名/页码就别硬拼断头句：\(metaLine)")
-        check(metaLine.hasPrefix("工作区设置："), "…直接说是哪张表的事：\(metaLine)")
-        check(MirrorReport.summary(p, titles: [:]).first?.detail.first == "工作区设置 1 项",
+        let metaLine = MirrorReport.summary(p, titles: [:]).first { $0.text.contains("conflicts") }?.detail.first ?? ""
+        check(!metaLine.hasPrefix(":") && !metaLine.contains(": a "), "🔴 查不到书名/页码就别硬拼断头句：\(metaLine)")
+        check(metaLine.hasPrefix("Workspace Settings: "), "…直接说是哪张表的事：\(metaLine)")
+        check(MirrorReport.summary(p, titles: [:]).first?.detail.first == "Workspace Settings 1 items",
               "…明细也按表名说，而不是一律扣「工作区级设置」的帽子")
 
         // 引用的笔记目录列表（2026-10-29 起同步）：两端都改了按目录合并路径，不报冲突，两边都写成合并后的那份
@@ -343,7 +344,7 @@ import Testing
             print("  \(l.text)")
             for d in l.detail { print("      · \(d)") }
         }
-        check(MirrorReport.headline(plan).contains("冲突 1"), "一行式结论带上冲突数：\(MirrorReport.headline(plan))")
+        check(MirrorReport.headline(plan).contains("conflicts 1"), "一行式结论带上冲突数：\(MirrorReport.headline(plan))")
 
         print("⑥ 干跑真的一个字都没写")
         let planAgain = try! MirrorStore.plan(mirror: mdb, source: store)
