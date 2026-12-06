@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import UniCore
 
 /// UDP RT 上行接收（仅原生客户端；契约见 `PROTOCOL.md §6`）。
 ///

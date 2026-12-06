@@ -1,7 +1,7 @@
 import Foundation
 
 /// Markdown 笔记给 Agent 读 / 局部改的纯逻辑（`read_markdown` / `edit_markdown`，只依赖 Foundation；
-/// spike `mcp-markdown-text-test.swift`）。
+/// 模块测试 `MCPMarkdownTextTests`）。
 ///
 /// 为什么要局部改（2026-09-24）：原来只有 `update_markdown` 交整篇新正文，17K 字的笔记改一句也要模型
 /// 把全文重吐一遍（TODO 里那次 68 秒全花在吐字上）。这里照 code agent 的做法：按**原文精确匹配**替换片段、
@@ -11,22 +11,22 @@ import Foundation
 /// - **行号 1 起**，按 `\n` 分行；结尾那个换行不算多出一行（`"a\nb\n"` 是 2 行）。`\r` 留在行内，原样返回。
 /// - 匹配是**逐码元精确**（`.literal`），不做任何空白 / 大小写 / Unicode 归一——改错位置比报错代价大得多；
 ///   匹配不上时才用「忽略空白」再找一遍，只拿来写提示，**绝不据此改写**。
-enum MCPMarkdownText {
+public enum MCPMarkdownText {
 
     // MARK: - 行
 
     /// 分行（去掉结尾换行造成的那个空行）。空串 = 0 行。
-    static func lines(_ text: String) -> [Substring] {
+    public static func lines(_ text: String) -> [Substring] {
         guard !text.isEmpty else { return [] }
         var out = text.split(separator: "\n", omittingEmptySubsequences: false)
         if text.hasSuffix("\n") { out.removeLast() }
         return out
     }
 
-    static func lineCount(_ text: String) -> Int { lines(text).count }
+    public static func lineCount(_ text: String) -> Int { lines(text).count }
 
     /// 某个 UTF-16 偏移落在第几行（1 起）。
-    static func line(atUTF16 offset: Int, in text: String) -> Int {
+    public static func line(atUTF16 offset: Int, in text: String) -> Int {
         let ns = text as NSString
         let end = min(max(0, offset), ns.length)
         var n = 1, i = 0
@@ -40,10 +40,10 @@ enum MCPMarkdownText {
     }
 
     /// 一行在展示里的最大字符数：再长就截断并标出来（Agent 要改那一行时用 `search` 或 `edit_markdown` 的原文片段）。
-    static let maxLineDisplay = 4000
+    public static let maxLineDisplay = 4000
 
     /// `cat -n` 式带行号的一段：`行号\t正文`。
-    static func numbered(_ lines: ArraySlice<Substring>, firstLine: Int) -> String {
+    public static func numbered(_ lines: ArraySlice<Substring>, firstLine: Int) -> String {
         let width = max(4, String(firstLine + lines.count).count)
         var out: [String] = []
         out.reserveCapacity(lines.count)
@@ -59,17 +59,17 @@ enum MCPMarkdownText {
         return out.joined(separator: "\n")
     }
 
-    struct Page {
-        var text: String        // 原文片段（不带行号），逐字等于文件里那几行
-        var numbered: String    // 带行号的同一段，给模型读
-        var startLine: Int      // 1 起；没有内容时为 0
-        var endLine: Int        // 含
-        var totalLines: Int
-        var truncated: Bool     // 后面还有没给的行
+    public struct Page {
+        public var text: String        // 原文片段（不带行号），逐字等于文件里那几行
+        public var numbered: String    // 带行号的同一段，给模型读
+        public var startLine: Int      // 1 起；没有内容时为 0
+        public var endLine: Int        // 含
+        public var totalLines: Int
+        public var truncated: Bool     // 后面还有没给的行
     }
 
     /// 从 `offset`（1 起）读 `limit` 行，另受 `maxChars` 限制（至少给一行）。
-    static func page(_ text: String, offset: Int, limit: Int, maxChars: Int) -> Page {
+    public static func page(_ text: String, offset: Int, limit: Int, maxChars: Int) -> Page {
         let all = lines(text)
         guard !all.isEmpty, offset <= all.count else {
             return Page(text: "", numbered: "", startLine: 0, endLine: 0, totalLines: all.count, truncated: false)
@@ -90,14 +90,14 @@ enum MCPMarkdownText {
 
     // MARK: - 大纲
 
-    struct Heading: Equatable {
-        var line: Int
-        var level: Int
-        var title: String
+    public struct Heading: Equatable {
+        public var line: Int
+        public var level: Int
+        public var title: String
     }
 
     /// ATX 标题（`#`…`######`）；跳过围栏代码块（``` / ~~~）与 frontmatter 里的行。
-    static func outline(_ text: String) -> [Heading] {
+    public static func outline(_ text: String) -> [Heading] {
         var out: [Heading] = []
         var fence: String?
         let all = lines(text)
@@ -134,13 +134,13 @@ enum MCPMarkdownText {
 
     // MARK: - 搜索
 
-    struct SearchHit: Equatable {
-        var line: Int
-        var text: String
+    public struct SearchHit: Equatable {
+        public var line: Int
+        public var text: String
     }
 
     /// 行内搜索：哪几行含 `query`（不分大小写 + 不分变音符号，可选区分大小写）。
-    static func search(_ text: String, query: String, caseSensitive: Bool, limit: Int) -> (hits: [SearchHit], total: Int) {
+    public static func search(_ text: String, query: String, caseSensitive: Bool, limit: Int) -> (hits: [SearchHit], total: Int) {
         guard !query.isEmpty else { return ([], 0) }
         let opts: String.CompareOptions = caseSensitive ? [] : [.caseInsensitive, .diacriticInsensitive]
         var hits: [SearchHit] = []
@@ -154,28 +154,28 @@ enum MCPMarkdownText {
 
     // MARK: - 局部修改
 
-    enum Edit: Equatable {
+    public enum Edit: Equatable {
         /// 把 `old` 换成 `new`。`all == false` 时 `old` 必须**恰好出现一次**。
         case replace(old: String, new: String, all: Bool)
         /// 在第 `afterLine` 行后面插入（0 = 最前面；= 总行数 = 末尾）。`text` 当作整行插入。
         case insert(afterLine: Int, text: String)
     }
 
-    struct EditError: Error, Equatable {
-        var index: Int          // 第几条（1 起）
-        var message: String
+    public struct EditError: Error, Equatable {
+        public var index: Int          // 第几条（1 起）
+        public var message: String
     }
 
-    struct EditResult {
-        var text: String
+    public struct EditResult {
+        public var text: String
         /// 每条修改替换了几处（insert 恒 1）。
-        var counts: [Int]
+        public var counts: [Int]
         /// 改动落在**最终正文**的哪些行（已合并、升序，1 起、含）。只删不增的地方记删除点所在那一行。
-        var changedLines: [ClosedRange<Int>]
+        public var changedLines: [ClosedRange<Int>]
     }
 
     /// 依次应用（后一条看到的是前一条改完的正文）；任何一条失败整批不生效。
-    static func apply(_ edits: [Edit], to original: String) throws -> EditResult {
+    public static func apply(_ edits: [Edit], to original: String) throws -> EditResult {
         guard !edits.isEmpty else { throw EditError(index: 0, message: "edits is empty") }
         var text = original
         var counts: [Int] = []
@@ -281,7 +281,7 @@ enum MCPMarkdownText {
     }
 
     /// 改完后给 Agent 核对用的片段：每处改动前后各带 `context` 行，带行号；相邻的并成一段。
-    static func snippet(_ text: String, around ranges: [ClosedRange<Int>], context: Int, maxLines: Int) -> String {
+    public static func snippet(_ text: String, around ranges: [ClosedRange<Int>], context: Int, maxLines: Int) -> String {
         let all = lines(text)
         guard !all.isEmpty else { return "(the note is now empty)" }
         var blocks: [ClosedRange<Int>] = []

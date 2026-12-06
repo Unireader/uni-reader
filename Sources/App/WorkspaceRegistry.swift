@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import Combine
 import UniStore
+import UniCore
 
 /// 「最近工作区」的一条记录。
 ///

@@ -458,7 +458,7 @@ A 同步完源盘变了，B 再同步时会把 A 的改动当作 "theirs 侧新�
     屏幕上一个 `ContentView` 都没有时请求会被静默丢弃（2026-07-29 的老账）。
   - 「哪些工作区在这块盘上」走 `VolumeScope.contains`：**按路径分量比，不是字符串前缀**
     ——裸 `hasPrefix` 会让弹「/Volumes/备份」把「/Volumes/备份2」上的窗口也关掉，
-    而且现场不留线索（`spike/volume-scope-test.swift` 13 条，换成裸 hasPrefix 当场红 3 条）。
+    而且现场不留线索（模块测试 `VolumeScopeTests`（原 `spike/volume-scope-test.swift`） 13 条，换成裸 hasPrefix 当场红 3 条）。
   - ⚠️ **PDF 的文件句柄挂在窗口的视图状态上**，随窗口关闭走既有结清链路，不是同步的。
     所以首次弹出仍可能被 PDF 占住；库连接是同步放的，第二次点弹出必成。真要一次成，
     得把 PDFDocument 的释放也做成同步动作——**未做，待真机确认有没有必要**。

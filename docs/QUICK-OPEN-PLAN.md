@@ -24,7 +24,7 @@
 - §3 表里写的通知 `.quickOpenRequested` 与 `ReaderWindowController.observeMenuCommands` 路径已不在代码里，现在是菜单走响应者链（`showQuickOpen`，同 `NATIVE-TABS-PLAN.md §10`）；已在 §3 加更正。
 
 
-**测试**：`spike/quick-open-match-test.swift`（§8.5 记 75 项）、`Packages/UniReaderKit/Tests/UniCoreTests/AgentMentionTests.swift`。§8.6（68~76）用户 2026-12-02 实测通过；§5（58~62）、§6.5（63~67）的清单状态保留原样。
+**测试**：模块测试 `QuickOpenMatchTests`（原 `spike/quick-open-match-test.swift`）（§8.5 记 75 项）、`Packages/UniReaderKit/Tests/UniCoreTests/AgentMentionTests.swift`。§8.6（68~76）用户 2026-12-02 实测通过；§5（58~62）、§6.5（63~67）的清单状态保留原样。
 
 
 用户原话：「加一个 cmd p 打开快捷入口就像 spotlight 那样」。
@@ -101,7 +101,7 @@
 - 题干全文 / 目录不搜 PDF 正文（那是 MCP `search` 的事）。
 
 ### 6.3 验证
-- `spike/quick-open-match-test.swift` 37 项全过（拆块、数字边界、章节序号别名、用户两个例子、目录项、拼音、模糊、空输入）。
+- 模块测试 `QuickOpenMatchTests`（原 `spike/quick-open-match-test.swift`） 37 项全过（拆块、数字边界、章节序号别名、用户两个例子、目录项、拼音、模糊、空输入）。
 - Mac Debug 编译通过。🔴 没在真 App 里跑过。
 
 ### 6.5 实测清单（用户）
@@ -169,7 +169,7 @@
   笔记 = 开这篇、停到那一段的起始行（`MarkdownDocView.reveal(_:in:line:highlight:)`，编辑区还没建好就隔 0.1 秒再试，最多 1 秒），再填查找、由引擎从光标往后选中第一处（就在这一段里）；批注 = 开这本、跳到它那一页。
 
 ### 8.5 验证
-- `spike/quick-open-match-test.swift` 75 项全过（规整、拆块、数字边界、章节别名、`kind:` / `name:` 解析、范围与正文开关、用户报的几种情况、分组 / 最佳匹配 / 截条数、拼音、模糊）。
+- 模块测试 `QuickOpenMatchTests`（原 `spike/quick-open-match-test.swift`） 75 项全过（规整、拆块、数字边界、章节别名、`kind:` / `name:` 解析、范围与正文开关、用户报的几种情况、分组 / 最佳匹配 / 截条数、拼音、模糊）。
 - 用两个工作区的真数据（书名、PDF 自带目录、题目，只读）离线复现过改前改后：「核心考案」从 书 + 59 条目录 → 只有书；「张宇高数18讲强化」从 0 条 → 那本书；「概率9讲」不再捞目录项和题干里带 9 的题。
 - Mac Debug 编译通过；玻璃件离屏截不到，没出样张。**用户 2026-12-02 在真 App 里实测：「我测试了可以的」。**
 

@@ -278,7 +278,7 @@
    `gotoPage` 带 frac）。
 
 > 🔴 **合并规则的参照实现是 `Sources/App/TOCMerge.swift`**（纯函数，只认「深度 + 页号」，
-> 不认 PDFKit 也不认 SwiftUI），覆盖测试 `spike/toc-merge-test.swift`（19 项）。
+> 不认 PDFKit 也不认 SwiftUI），覆盖测试 模块测试 `TOCMergeTests`（原 `spike/toc-merge-test.swift`）（19 项）。
 > web 与安卓照它实现，别各自照着这段文字再推一遍——三端差一条规则，同一本书两端长得就不一样。
 
 #### 入口
@@ -335,7 +335,7 @@
 | 安卓模式1 | 同上（同一份抽屉）| 同上 | 本机库（写完读回来再喂抽屉）|
 
 - 协议：`bookmarks`(0x4D) / `bookmarkEdit`(0x4E) 已在 `PROTOCOL.md`，跨端向量 #86~#90。
-- 合并规则四份实现同源：`TOCMerge.swift`（**参照实现** + `spike/toc-merge-test.swift` 19 项）
+- 合并规则四份实现同源：`TOCMerge.swift`（**参照实现** + 模块测试 `TOCMergeTests`（原 `spike/toc-merge-test.swift`） 19 项）
   ↔ `web/src/lib/tocMerge.ts` ↔ `android/shared/TocMerge.kt`（`TocMergeTest` 7 项逐条对应）。
 - **页面上的红缎带四端都有**（安卓两模式 2026-09-02 同日补上：`PadOverlays.drawBookmarkRibbon` +
   `PageCanvasView` 的标记层，两模式共用一份——书签的身份两端都是 UUID 串，不像草稿纸图钉那样

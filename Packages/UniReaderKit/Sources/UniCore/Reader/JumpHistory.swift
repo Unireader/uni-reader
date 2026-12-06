@@ -1,7 +1,7 @@
 import Foundation
 
 /// 跳转的来源类别 —— **只**用来在历史列表里分辨图标与语义，不参与任何跨端协议、不落库。
-enum JumpKind: String, Equatable {
+public enum JumpKind: String, Equatable {
     /// 跳走之前停留的阅读位置（历史轨迹里的「离开点」）。
     case reading
     /// 目录条目（Mac 侧栏/弹窗的目录，或平板下发的同款跳转）。
@@ -11,7 +11,7 @@ enum JumpKind: String, Equatable {
     /// 其它列表跳转：缩略图、笔迹/注解/高亮/草稿纸列表、参考窗「在主视图显示这一页」。
     case list
 
-    var symbol: String {
+    public var symbol: String {
         switch self {
         case .reading: return "book.pages"
         case .toc: return "list.bullet.indent"
@@ -25,17 +25,17 @@ enum JumpKind: String, Equatable {
 ///
 /// 位置口径与 `ScrollAnchor` 完全一致（页 + 页内归一化比例，与缩放/视口无关），
 /// 于是「回到这一条」就是原样发一次锚点，不必再算任何几何。
-struct JumpMark: Identifiable, Equatable {
-    let id: UUID
-    var page: Int
-    var frac: Double
-    var kind: JumpKind
+public struct JumpMark: Identifiable, Equatable {
+    public let id: UUID
+    public var page: Int
+    public var frac: Double
+    public var kind: JumpKind
     /// 人给的名字（目录条目名 / 搜索词）。**空 = 让 UI 按页去推导章节名**——
     /// 缩略图、笔记列表这类跳转本来就没有现成的名字，与其写死「第 N 页」不如显示它落在哪一章。
-    var label: String
-    var at: Date
+    public var label: String
+    public var at: Date
 
-    init(page: Int, frac: Double, kind: JumpKind, label: String = "",
+    public init(page: Int, frac: Double, kind: JumpKind, label: String = "",
          id: UUID = UUID(), at: Date = Date()) {
         self.id = id
         self.page = page
@@ -46,7 +46,7 @@ struct JumpMark: Identifiable, Equatable {
     }
 
     /// 同一处位置：同页且页内比例几乎相同。折叠重复记录用（阈值 1% 页高 ≈ 一两行字）。
-    func samePlace(as o: JumpMark) -> Bool { page == o.page && abs(frac - o.frac) < 0.01 }
+    public func samePlace(as o: JumpMark) -> Bool { page == o.page && abs(frac - o.frac) < 0.01 }
 }
 
 /// 一篇文档的跳转历史（浏览器式：一条线性轨迹 + 一个游标）。
@@ -58,20 +58,22 @@ struct JumpMark: Identifiable, Equatable {
 /// 🔴 **一份也不落库**（同参考窗的视口状态）：它描述的是「这次阅读的来路」，关掉就该忘掉；
 /// 也**一个字节不上线**——平板下发的跳转会在 Mac 这边记一条，但历史本身不镜像回去，
 /// 故本类不碰 `PROTOCOL.md` 也不碰 schema。
-struct JumpHistory: Equatable {
+public struct JumpHistory: Equatable {
     /// 最多留多少条（超了从最旧的删）。
-    static let limit = 60
+    public static let limit = 60
 
-    private(set) var marks: [JumpMark] = []
+    public init() {}
+
+    public private(set) var marks: [JumpMark] = []
     /// 当前处在第几条（-1 = 空）。后退/前进就是在这条轴上移动游标。
-    private(set) var cursor = -1
+    public private(set) var cursor = -1
 
-    var isEmpty: Bool { marks.isEmpty }
-    var current: JumpMark? { marks.indices.contains(cursor) ? marks[cursor] : nil }
-    var canGoBack: Bool { cursor > 0 }
-    var canGoForward: Bool { cursor >= 0 && cursor + 1 < marks.count }
+    public var isEmpty: Bool { marks.isEmpty }
+    public var current: JumpMark? { marks.indices.contains(cursor) ? marks[cursor] : nil }
+    public var canGoBack: Bool { cursor > 0 }
+    public var canGoForward: Bool { cursor >= 0 && cursor + 1 < marks.count }
 
-    mutating func reset() {
+    public mutating func reset() {
         marks = []
         cursor = -1
     }
@@ -84,7 +86,7 @@ struct JumpHistory: Equatable {
     ///  ② 后退到中途再跳，后面那截**前进分支作废**（浏览器语义）。
     ///  ③ 落到同一处、或同一个搜索词的连续命中 → **就地更新当前条**，不新增：
     ///     按 20 次「下一个」不该在历史里留 20 条。
-    mutating func record(leaving from: JumpMark, to target: JumpMark) {
+    public mutating func record(leaving from: JumpMark, to target: JumpMark) {
         if cursor + 1 < marks.count { marks.removeSubrange((cursor + 1)...) }   // ②
         if !(current?.samePlace(as: from) ?? false) {                            // ①
             marks.append(from)
@@ -115,21 +117,21 @@ struct JumpHistory: Equatable {
     }
 
     /// 后退一步，返回要去的位置（已经在最前端则 nil）。
-    mutating func back() -> JumpMark? {
+    public mutating func back() -> JumpMark? {
         guard canGoBack else { return nil }
         cursor -= 1
         return marks[cursor]
     }
 
     /// 前进一步。
-    mutating func forward() -> JumpMark? {
+    public mutating func forward() -> JumpMark? {
         guard canGoForward else { return nil }
         cursor += 1
         return marks[cursor]
     }
 
     /// 直接跳到列表里的某一条（点击浮窗行）。
-    mutating func go(to id: UUID) -> JumpMark? {
+    public mutating func go(to id: UUID) -> JumpMark? {
         guard let i = marks.firstIndex(where: { $0.id == id }) else { return nil }
         cursor = i
         return marks[i]

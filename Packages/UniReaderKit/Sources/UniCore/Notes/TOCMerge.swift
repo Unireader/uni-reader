@@ -11,28 +11,28 @@ import Foundation
 ///    不套任何组，也不造「书签」这种假分组标题。
 /// ③ 组内位置：插在该组直接子项中**第一个页号大于它**的那一项之前（无页号的子项跳过顺延），
 ///    都不大于就排在该组子树末尾。**目录项之间的相对顺序一行不动**——绝不为排序重排 PDF 自己的目录。
-enum TOCMerge {
+public enum TOCMerge {
 
     /// 拍平（先序）后的一行目录。合并算法只需要这两样。
-    struct Row: Equatable {
-        let depth: Int
+    public struct Row: Equatable {
+        public let depth: Int
         /// 0 基页号；nil = 坏书签（destination 解不出目标页，真实 PDF 里很常见）。
-        let page: Int?
+        public let page: Int?
 
-        init(depth: Int, page: Int?) {
+        public init(depth: Int, page: Int?) {
             self.depth = depth
             self.page = page
         }
     }
 
     /// 一枚书签的落位。
-    struct Slot: Equatable {
+    public struct Slot: Equatable {
         /// 插在拍平目录的第几行**之前**；等于行数表示排在最末。
-        let insertBefore: Int
+        public let insertBefore: Int
         /// 缩进深度：0 = 平铺树顶，1 = 挂在某个一级组下。
-        let depth: Int
+        public let depth: Int
         /// 挂在拍平目录的第几行（那个一级组）；nil = 树顶。祖先链由调用方据此拼。
-        let owner: Int?
+        public let owner: Int?
     }
 
     /// 给每枚书签算落位。
@@ -44,7 +44,7 @@ enum TOCMerge {
     ///
     /// 同一个 `insertBefore` 上可能落多枚书签；调用方按输入顺序依次插入即可，
     /// 于是同页多枚的先后仍是 `Bookmark.before` 那个顺序。
-    static func place(rows: [Row], bookmarkPages: [Int]) -> [Slot] {
+    public static func place(rows: [Row], bookmarkPages: [Int]) -> [Slot] {
         guard !bookmarkPages.isEmpty else { return [] }
 
         // 一级组边界：(行下标, 页号) 按**页号**升序。

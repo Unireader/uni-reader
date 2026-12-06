@@ -27,7 +27,7 @@
   去掉添加 / 编辑 / 完成按钮，停手 0.8 秒自动存；离屏测试 `Tests/UniReaderTests/ExerciseNoteTests.swift` 24 项。
 - **⌘P 照 Spotlight 重做（2026-12-02，`QUICK-OPEN-PLAN.md §8`）**：用户报「匹配的太乱了，搜书名结果只有 toc」——原因是目录项 / 单道题靠第二行里的书名就算中、
   书名里的书名号括号挡住匹配、所有结果混成一列。现在结果按类别分组（最佳匹配 / PDF / 笔记 / 画板 / 习题 / 目录 / 正文），输入框右边四枚范围按钮（⌘1–⌘4：文件名 / 正文 / 目录 / 习题），
-  输入里认 `kind:pdf`、`name:…`；新增正文搜索（全工作区搜索索引）。匹配测试 `spike/quick-open-match-test.swift` 75 项。
+  输入里认 `kind:pdf`、`name:…`；新增正文搜索（全工作区搜索索引）。匹配测试 模块测试 `QuickOpenMatchTests`（原 `spike/quick-open-match-test.swift`） 75 项。
 - **文档整理（2026-12-01）**：已被取代的方案移到 `docs/archive/`（`MAC-TABS-PLAN.md`、`APPKIT-WINDOW-PLAN.md`、`SCRATCHPAD-ANDROID-HANDOFF.md`、`superpowers/`）；
   各方案文档文首有「现状摘要」；完成归档拆成 `docs/history/2026-07.md` ~ `2026-12.md`。标签现为系统窗口标签（`NATIVE-TABS-PLAN.md`），不再是自建标签栏。
 - 构建 / 结构 / 红线 / 文档地图见 `AGENTS.md`。两端（Mac / 安卓两模式）+ 服务器与它自带的网页的跨端契约 = `PROTOCOL.md`

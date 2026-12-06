@@ -11,7 +11,7 @@
 - **传输头**：`[u8 ver=1][u8 ptype 1=UNREL 2=REL 3=HELLO 4=BYE][u32 session]` + DATA 再带 `[u32 seq]`，其后是 `PROTOCOL.md §4` 的帧本体原样；两类 seq 各自从 1 递增（§3、§4）。`authOK` 带 `u32 session` + `u16 udpPort`，`nack` 是 opcode `0x50`（§4）。
 - **默认参数**：`udpPort = 8772`（`LANServer.udpPort`）、`stallMs = 200`（`UDPReorder`）、NACK 节流约 30ms、客户端 `ringCap = 512`（`UdpSender.RING_CAP`）（§8）。WS listener 已开 `TCP_NODELAY`（`LANServer`）。
 - **实现偏差（已落地）**：`flushStale` 的卡死判据用「缺口首次出现时刻 `gapSince`」，不用「上次交付时刻」（§13 第 5 条；`UDPReorder.gapSince`）。`strokes` 帧后来加了首字段 `ackRel`（客户端判旧快照用），见 `PROTOCOL.md §4` 与 `ANDROID-STANDALONE-PLAN.md §9.9`（records）——不属于本文原设计。
-- **代码落点**：Mac `Sources/Server/UDPTransport.swift`（NWListener udp、传输头解析、per-session 状态、session 登记表）、`UDPReorder.swift`（纯逻辑，可单测）、`LANServer.swift`（session 登记、NACK 汇总、`authOK`）、`WireCodec.swift`；安卓 `pad/UdpSender.kt`、`pad/MacClient.kt`（收 `nack` → `UdpSender.onNack`）；测试 `spike/udp-reorder-test.swift`、`spike/udp-client-test.js`（+ `spike/udp-harness*.swift`）、`spike/udp-pad-sim.py` / `udp-pad-sim.swift`（真机参考实现），向量 `spike/wire-codec-test.swift` / `spike/wire-cross-test.js` / `spike/wire-vectors-swift.txt`。
+- **代码落点**：Mac `Sources/Server/UDPTransport.swift`（NWListener udp、传输头解析、per-session 状态、session 登记表）、`UDPReorder.swift`（纯逻辑，可单测）、`LANServer.swift`（session 登记、NACK 汇总、`authOK`）、`WireCodec.swift`；安卓 `pad/UdpSender.kt`、`pad/MacClient.kt`（收 `nack` → `UdpSender.onNack`）；测试 模块测试 `UDPReorderTests`（原 `spike/udp-reorder-test.swift`）、`spike/udp-client-test.js`（+ `spike/udp-harness*.swift`）、`spike/udp-pad-sim.py` / `udp-pad-sim.swift`（真机参考实现），向量 `spike/wire-codec-test.swift` / `spike/wire-cross-test.js` / `spike/wire-vectors-swift.txt`。
 - **硬规则**：NACK 绝不走 UDP；带未登记 session 的数据报一律丢弃（防注入）；线格式改动 = 三端同步 + 更新向量（`PROTOCOL.md` 开头红线）；`UDPReorder` 只依赖 Foundation、与网络 I/O 解耦。
 - **已作废**：§7.4 的降级方案（未做）、§7.3 的定时保活（评审定案不做）、所有「浏览器采集页」相关说明（网页采集页已删）。
 
@@ -210,14 +210,14 @@ struct UDPReorder {
 
 ## 10. 测试方案
 
-1. **`spike/udp-reorder-test.swift`（确定性单测，核心）**：喂 `UDPReorder` 打乱/丢包/重复的 REL 序列 → 断言交付顺序连续、NACK 集合正确、`flushStale` 跳过行为符合预期；UNREL 断言最新胜。**无网络、可复现**（参考已有 `scroll-follow-sim` 风格）。
+1. **模块测试 `UDPReorderTests`（原 `spike/udp-reorder-test.swift`）（确定性单测，核心）**：喂 `UDPReorder` 打乱/丢包/重复的 REL 序列 → 断言交付顺序连续、NACK 集合正确、`flushStale` 跳过行为符合预期；UNREL 断言最新胜。**无网络、可复现**（参考已有 `scroll-follow-sim` 风格）。
 2. **`spike/udp-client-test.js`（node dgram 集成，端到端）**：node 用 `dgram` 当原生客户端——先 WS auth 拿 session/udpPort，再经 UDP 发 RT（**人为注入丢包/乱序**），对着一个精简 Swift harness（复用真 `WireCodec` + `UDPReorder` + `LANServer` 收发）验证 Mac 侧最终应用的帧序正确、NACK 能触发重传补齐。node 原生支持 UDP，是理想的测试客户端。
 3. 线格式变更（authOK 扩展 + nack）纳入 `wire-codec-test.swift` / `wire-cross-test.js` 的字节向量比对。
 
 ## 11. 实施步骤（建议分 PR）
 
 1. **协议层**：`PROTOCOL.md §4/§6` 补 authOK 扩展 + nack + UDP 传输头；三端 codec 同步（`WireCodec.swift` + `wire.js` + 向量测试）。
-2. **排序算法**：`UDPReorder`（纯逻辑）+ `spike/udp-reorder-test.swift`。
+2. **排序算法**：`UDPReorder`（纯逻辑）+ 模块测试 `UDPReorderTests`（原 `spike/udp-reorder-test.swift`）。
 3. **Mac 网络层**：`UDPTransport`（NWListener udp）接 `UDPReorder`，就绪帧接 `LANServer` 现有 `routeInbound`；`LANServer` 加 session 登记 + `authOK` 带 session/udpPort + NACK 经 WS 发；`flushStale` 定时器。
 4. **集成测试**：`spike/udp-client-test.js`（node dgram）+ 精简 harness。
 5. **客户端**：并入**安卓模式2**（Kotlin 实现发送端 + 环形缓冲 + nack 重传 + HELLO + WS 降级）。浏览器不动。
@@ -232,7 +232,7 @@ struct UDPReorder {
 | `Sources/Server/LANServer.swift` | session 登记表；authOK 带字段；持有 `UDPTransport`；NACK 经 WS 发；`routeInbound` 抽出供 UDP 复用；**WS listener 的 TCP options 开 `noDelay`（关 Nagle）** |
 | `Sources/Server/UDPTransport.swift`（新） | NWListener udp + 传输头解析 + per-session `UDPReorder` + flushStale 定时器 |
 | `Sources/App/AppModel.swift` | 基本不动（`handleInk`/`onScroll` 复用）；`authOK` 里的 session/udpPort 由 LANServer 生成，AppModel 无感 |
-| `spike/` | `udp-reorder-test.swift`、`udp-client-test.js`；更新 codec 向量测试 |
+| `spike/` | `UDPReorderTests`（原 spike）、`udp-client-test.js`；更新 codec 向量测试 |
 
 ## 13. 待定问题（评审定案 2026-07-25）
 

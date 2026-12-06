@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import UniCore
 
 /// 一个工作区的全部阅读窗口（= 标签，`NATIVE-TABS-PLAN.md §10.3`），挂在 `WorkspaceManager.readers`。
 ///

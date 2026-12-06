@@ -1,21 +1,21 @@
-// UDP 重排（UDPReorder）确定性单测——无网络、可复现。
-// 编译运行（项目根目录）：
-//   swiftc spike/udp-reorder-test.swift Sources/Server/UDPReorder.swift -o /tmp/urt && /tmp/urt
-// 覆盖：REL 顺序交付 / 乱序重排+NACK 缺口 / 重复丢弃 / flushStale 超时跳过 / UNREL 最新胜。
 import Foundation
+import Testing
+@testable import UniCore
 
-var pass = 0, fail = 0
-func check(_ name: String, _ cond: Bool) {
-    if cond { pass += 1 } else { print("✗ \(name)"); fail += 1 }
-}
-func body(_ s: String) -> Data { Data(s.utf8) }
-func strs(_ ds: [Data]) -> [String] { ds.map { String(decoding: $0, as: UTF8.self) } }
+/// UDP 重排（`UDPReorder`）确定性单测——无网络、可复现。
+/// 覆盖：REL 顺序交付 / 乱序重排+NACK 缺口 / 重复丢弃 / flushStale 超时跳过 / UNREL 最新胜。
+/// （由 `spike/udp-reorder-test.swift` 迁来，2026-12-06，清理方案第 49 项。）
+@Suite struct UDPReorderTests {
+    @Test func udpReorder() {
+        var pass = 0
+        func check(_ name: String, _ cond: Bool, sourceLocation: SourceLocation = #_sourceLocation) {
+            if cond { pass += 1 }
+            #expect(cond, Comment(rawValue: name), sourceLocation: sourceLocation)
+        }
+        func body(_ s: String) -> Data { Data(s.utf8) }
+        func strs(_ ds: [Data]) -> [String] { ds.map { String(decoding: $0, as: UTF8.self) } }
+        let t0 = Date(timeIntervalSince1970: 1000)
 
-let t0 = Date(timeIntervalSince1970: 1000)
-
-@main
-struct UDPReorderTest {
-    static func main() {
         // —— 1. REL 顺序直达：无缓冲、无 NACK ——
         do {
             var r = UDPReorder()
@@ -109,8 +109,6 @@ struct UDPReorderTest {
             check("窗口内补齐仍按序", strs(fix.deliver) == ["c", "d"])
         }
 
-        print("—")
-        print("udp-reorder: \(pass) 通过, \(fail) 失败")
-        exit(fail == 0 ? 0 : 1)
+        print("udp-reorder: \(pass) 通过")
     }
 }

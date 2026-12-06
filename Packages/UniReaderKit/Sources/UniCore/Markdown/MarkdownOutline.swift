@@ -7,15 +7,15 @@ import Foundation
 ///  · 围栏代码块（``` / ~~~）里的 `#` 不算；
 ///  · 开头的 frontmatter（`---` … `---`）里的不算。
 /// 只依赖 Foundation。
-struct MarkdownHeading: Equatable {
-    let level: Int
-    let title: String
+public struct MarkdownHeading: Equatable {
+    public let level: Int
+    public let title: String
     /// 在正文里是第几行（0 起）。
-    let line: Int
+    public let line: Int
 }
 
-enum MarkdownOutline {
-    static func headings(in text: String) -> [MarkdownHeading] {
+public enum MarkdownOutline {
+    public static func headings(in text: String) -> [MarkdownHeading] {
         var out: [MarkdownHeading] = []
         var fence: (char: Character, count: Int)?
         var lineNo = -1
@@ -59,15 +59,15 @@ enum MarkdownOutline {
 }
 
 /// 目录树节点（按级别嵌套：级别跳着写也行，如 `#` 后面直接 `###`）。
-final class MarkdownOutlineNode: NSObject {
-    let heading: MarkdownHeading
+public final class MarkdownOutlineNode: NSObject {
+    public let heading: MarkdownHeading
     /// 在 `headings(in:)` 结果里的序号——点了跳转时按它对回编辑区里的第几个标题。
-    let ordinal: Int
+    public let ordinal: Int
     weak var parent: MarkdownOutlineNode?
-    var children: [MarkdownOutlineNode] = []
-    init(_ h: MarkdownHeading, ordinal: Int) { heading = h; self.ordinal = ordinal }
+    public var children: [MarkdownOutlineNode] = []
+    public init(_ h: MarkdownHeading, ordinal: Int) { heading = h; self.ordinal = ordinal }
 
-    static func tree(from headings: [MarkdownHeading]) -> [MarkdownOutlineNode] {
+    public static func tree(from headings: [MarkdownHeading]) -> [MarkdownOutlineNode] {
         var roots: [MarkdownOutlineNode] = []
         var stack: [MarkdownOutlineNode] = []
         for (i, h) in headings.enumerated() {
