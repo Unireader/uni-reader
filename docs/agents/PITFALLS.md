@@ -14,7 +14,7 @@
   任何编译前先 `bash scripts/build-mdcore.sh`（没改动时一两秒）；它不能放进 Xcode 的编译前脚本阶段（那时包早解析完了）。
 - 🔴 **编辑区 `MarkdownEditorView` 不是 `NSText`**：原来按 `firstResponder is NSText` 放行的地方（撤销 / 重做分发 `MenuActions.textEditingHasFocus`、
   阅读区与草稿纸的单键快捷键监听）都要加 `markdownEditorHasFocus()` / `markdownTextHasFocus()`，否则在笔记里打 `e` `b` `1` 会被阅读区当成换工具，
-  ⌘Z 撤到阅读区的笔迹上。网页（`WKWebView`，网页课件 / 网页 AI）同理：它也不是 `NSText`，加 `webViewHasFocus()`（`Window/Web/WebViewFocus.swift`，原名 `aiWebInputHasFocus`）。
+  ⌘Z 撤到阅读区的笔迹上。网页（`WKWebView`，网页课件）同理：它也不是 `NSText`，加 `webViewHasFocus()`（`Window/Web/WebViewFocus.swift`，原名 `aiWebInputHasFocus`）。
 - 🔴 **引擎里的 bug 曾经能把整个 App 带走**（2026-12-02，v0.4.0）：Rust 核心 panic 跨不过 C 接口，进程直接 abort——
   当时是解析裸网址时按字节切 `http://`，切到汉字中间（正文里有「wiki 链接」就崩，打开一段 Agent 会话历史时撞上）。v0.4.1 起
   引擎每个 C 入口都兜住（出错返回默认值，解析出错整篇按纯文字、某块排版出错只这一块按源码显示）。崩溃报告里看到

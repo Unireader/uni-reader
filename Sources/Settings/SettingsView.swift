@@ -44,7 +44,6 @@ struct SettingsView: View {
     @EnvironmentObject private var app: AppModel
     @ObservedObject private var updater = UpdaterService.shared
     @ObservedObject private var agentPanel = AgentPanelModel.shared
-    @ObservedObject private var consultPanel = AIPanelModel.shared
 
     @AppStorage("autoNightMode") private var autoNightMode = false
     @AppStorage("shareTab.pdf") private var shareTabPDF = true
@@ -218,19 +217,14 @@ struct SettingsView: View {
 
             updatesSection
 
-            // 两种 AI 各自一个总开关（用户 2026-09-19）。关掉的那个：工具栏开关不显示、菜单项灰掉、
-            // 框选截图不再问要不要发给它；开着的面板 / 进程当场关掉。
+            // Agent 总开关（用户 2026-09-19）。关掉：工具栏开关不显示、菜单项灰掉、框选截图不再问要不要发给它；进程当场关掉。
             Section {
                 Toggle(L("Agent Panel"), isOn: Binding(get: { agentPanel.enabled },
                                                        set: { agentPanel.setEnabled($0) }))
-                if AIPanelModel.available {   // 网页 AI 整体停用期间不给开关（见 `AIPanelModel.available`）
-                    Toggle(L("Web AI Panel"), isOn: Binding(get: { consultPanel.enabled },
-                                                            set: { consultPanel.setEnabled($0) }))
-                }
             } header: {
                 Text(L("AI"))
             } footer: {
-                Text(L("Turning one off hides its toolbar button and menu item, and ⌥-drag screenshots are no longer offered to it. Open panels and running agents are closed."))
+                Text(L("Turning it off hides the Agent toolbar button and menu item, and ⌥-drag screenshots are no longer offered to it. A running agent is closed."))
             }
 
             // 工具栏的显隐/排序改走**系统那套**（`.toolbar(id: "reader")`，见 `ContentView.toolbarContent`），

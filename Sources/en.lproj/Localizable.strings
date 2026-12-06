@@ -309,40 +309,15 @@
 
 /* AI 面板（S1） */
 "AI" = "AI";
-"AI Panel" = "AI Panel";
-"No AI Platform" = "No AI Platform";
-"Pick a platform from the toolbar to get started." = "Pick a platform from the toolbar to get started.";
-"Platform" = "Platform";
-"Switch AI Platform" = "Switch AI Platform";
-"Back" = "Back";
-"Forward" = "Forward";
 "Reload" = "Reload";
 "Stop" = "Stop";
 "New Chat" = "New Chat";
-"Keep Panel on Top" = "Keep Panel on Top";
 "More" = "More";
 "Open in Browser" = "Open in Browser";
 "Copy Link" = "Copy Link";
-"Clear Login Data…" = "Clear Login Data…";
-"Clear login data for this platform?" = "Clear login data for this platform?";
-"Cookies and local data for %@ will be removed. You will need to sign in again." = "Cookies and local data for %@ will be removed. You will need to sign in again.";
 "Clear" = "Clear";
-"Platforms: Built-in" = "Platforms: Built-in";
-"Platforms: External Config" = "Platforms: External Config";
-"Reveal Config File…" = "Reveal Config File…";
-"Reload Config" = "Reload Config";
-"Google may reject in-app login" = "Google may reject in-app login";
 
 /* AI 会话绑定（S2） */
-"AI Chats" = "AI Chats";
-"No AI chats yet. Right-click in the page to start one." = "No AI chats yet. Right-click in the page to start one.";
-"Untitled chat" = "Untitled chat";
-"Unbind" = "Unbind";
-"Unbind (the conversation itself stays on the platform)" = "Unbind (the conversation itself stays on the platform)";
-"Bound to this conversation" = "Bound to this conversation";
-"This conversation may no longer exist." = "This conversation may no longer exist.";
-"waiting for first message" = "waiting for first message";
-"Discuss This Page with %@" = "Discuss This Page with %@";
 "p.%d" = "p.%d";
 
 /* 框选截图（S3+S4） */
@@ -350,29 +325,13 @@
 "Capturing…" = "Capturing…";
 "Added to %@" = "Added to %@";
 "Could not capture that area." = "Could not capture that area.";
-"Couldn't put it in the chat box." = "Couldn't put it in the chat box.";
-"%@ isn't ready yet (still loading, or not signed in)." = "%@ isn't ready yet (still loading, or not signed in).";
-"Waiting for %@ to load…" = "Waiting for %@ to load…";
-"Ask %@ About This" = "Ask %@ About This";
-"Mode for new chats" = "Mode for new chats";
-"Follow Content" = "Follow Content";
-
-/* 选区回填笔记（S5） */
-"Add to Text Notes" = "Add to Text Notes";
-"Added to notes" = "Added to notes";
-"Open the AI conversation this came from" = "Open the AI conversation this came from";
 
 /* 面板快捷键与页内查找 */
-"Find on Page" = "Find on Page";
 "Next Match" = "Next Match";
 "Previous Match" = "Previous Match";
 
 /* 吸附与内置模式 */
-"Dock to Reading Window" = "Dock to Reading Window";
-"Sit at the right edge of the reading window and follow it. Off while that window is maximized." = "Sit at the right edge of the reading window and follow it. Off while that window is maximized.";
 "Show Inside the Window" = "Show Inside the Window";
-"Shown Inside the Window" = "Shown Inside the Window";
-"The AI panel is docked inside the reading window." = "The AI panel is docked inside the reading window.";
 "Open as Separate Window" = "Open as Separate Window";
 "Open AI Panel" = "Open AI Panel";
 "Collapse" = "Collapse";
@@ -479,7 +438,6 @@
 "Clear History" = "Clear History";
 "Right-click the toolbar in a reading window and choose “Customize Toolbar…” to add, remove or rearrange buttons." = "Right-click the toolbar in a reading window and choose “Customize Toolbar…” to add, remove or rearrange buttons.";
 "Customize Toolbar…" = "Customize Toolbar…";
-"Platform: %@" = "Platform: %@";
 
 /* Bookmarks (REQUIREMENTS.md §1.9) */
 "Add Bookmark" = "Add Bookmark";
@@ -717,7 +675,6 @@
 "With background loading on, each reading window starts the agent as soon as it has a workspace, so the Agent page is ready when you open it. The agent keeps running even if you never open the page." = "With background loading on, each reading window starts the agent as soon as it has a workspace, so the Agent page is ready when you open it. The agent keeps running even if you never open the page.";
 
 /* Snip → Agent / Web AI (2026-09-19) */
-"Web AI" = "Web AI";
 "Remove" = "Remove";
 "Ask about the image…" = "Ask about the image…";
 "%@ does not accept images." = "%@ does not accept images.";
@@ -740,8 +697,7 @@
 "Press Return to send after this reply…" = "Press Return to send after this reply…";
 
 /* Settings › General › AI (2026-09-19) */
-"Web AI Panel" = "Web AI Panel";
-"Turning one off hides its toolbar button and menu item, and ⌥-drag screenshots are no longer offered to it. Open panels and running agents are closed." = "Turning one off hides its toolbar button and menu item, and ⌥-drag screenshots are no longer offered to it. Open panels and running agents are closed.";
+"Turning it off hides the Agent toolbar button and menu item, and ⌥-drag screenshots are no longer offered to it. A running agent is closed." = "Turning it off hides the Agent toolbar button and menu item, and ⌥-drag screenshots are no longer offered to it. A running agent is closed.";
 
 /* Markdown 笔记（v15，MARKDOWN-NOTES-PLAN.md）*/
 "New Markdown Note" = "New Markdown Note";

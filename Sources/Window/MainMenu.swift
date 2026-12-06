@@ -251,10 +251,6 @@ enum MainMenu {
 
     private static func aiMenu(_ a: MenuActions) -> NSMenuItem {
         let (item0, m) = container(L("AI"))
-        if AIPanelModel.available {   // 网页 AI 停用期间不给入口（`AIPanelModel.available`）
-            m.addItem(item(L("AI Panel"), #selector(MenuActions.aiPanel(_:)),
-                           target: a, shortcut: .aiPanel))
-        }
         m.addItem(send(L("Agent Panel"), #selector(R.toggleAgentPanel(_:)), shortcut: .agentPanel))
         m.addItem(.separator())
         // 框选截图工具（同笔架上那一格）：全 App 一份的指针工具
@@ -316,14 +312,6 @@ final class MenuActions: NSObject {
     @objc func padMode(_ sender: NSMenuItem) {
         guard let mode = sender.representedObject as? String else { return }
         app.setPadMode(mode)
-    }
-
-    @objc func aiPanel(_ sender: Any?) {
-        // 内置模式下 ⌘⇧A 是展开/收起那块侧面板，而不是凭空开一扇窗（那扇窗此刻不该存在）。
-        // 浮窗模式下是**显示/隐藏**（用户 2026-09-13）：隐藏只是把窗口撤下屏幕，网页与对话都还在，再按就回来。
-        guard AIPanelModel.shared.enabled else { return }
-        if AIPanelModel.shared.mode == .inline { AIPanelModel.shared.toggleInlineActive() }
-        else { AIPanelWindowController.toggle() }
     }
 
     /// 书写锁定：设备级全局状态（平板上的笔），不用哪扇窗口认领。
@@ -420,8 +408,6 @@ extension MenuActions: NSMenuItemValidation {
         switch menuItem.action {
         case #selector(undo(_:)): return validateUndoItem(menuItem, redo: false)
         case #selector(redo(_:)): return validateUndoItem(menuItem, redo: true)
-        // 设置里关掉的 AI 功能：菜单项灰掉（快捷键随之失效）
-        case #selector(aiPanel(_:)): return AIPanelModel.shared.enabled
         // 没有最近记录时灰掉（菜单开着自动启用，手动设 isEnabled 会被这里盖掉，原来永远可点，P0-26）
         case #selector(clearRecents(_:)): return !WorkspaceRegistry.shared.recents.isEmpty
         case #selector(toggleWritingLock(_:)):

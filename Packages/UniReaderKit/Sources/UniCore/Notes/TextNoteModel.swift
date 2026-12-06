@@ -8,22 +8,19 @@ import UniStore
 ///  · `quote`  = 被选中的原文（可能跨页；注解锚到选区起始页，原文完整保留）。
 ///  · `text`   = 用户写的批注内容。
 /// 落 `note` 表 kind=0（挂逻辑文档，全版本共用；payload=JSON 跨平台可读）。
-/// 一条笔记的来源。目前只有一种：从 AI 面板里选中一段回答回填过来的。
-///
-/// 有了它，笔记能**点回原对话**，也能筛出「哪些笔记是 AI 来的」。
+/// 一条笔记的来源：外部 Agent 经 MCP 写进来的（`agent`），或旧版网页 AI 面板回填的（`ai`，网页 AI 2026-12-06 删掉，
+/// 库里已有的原样保留、照常读写回去）。
 /// 旧 payload 没有这个键 → nil，**零迁移**（与 `type_id` 完全同一个先例）。
 public struct NoteSource: Equatable {
-    public static let aiKind = "ai"
     /// 外部 Agent 经 MCP 写进来的（`MCP-PLAN.md §9.2`）：`provider` = 客户端名（如 claude-code），`url` 空串。
     public static let agentKind = "agent"
 
-    public var kind: String            // "ai"（AI 面板回填）/ "agent"（MCP 写入）
-    public var provider: String        // AIProvider.id / MCP 客户端名
+    public var kind: String            // "ai"（旧版网页 AI 面板回填）/ "agent"（MCP 写入）
+    public var provider: String        // 网页 AI 的平台 id / MCP 客户端名
     public var url: String             // 那次对话的唯一链接；agent 来源为空串
     public var threadId: UUID?         // 对应的 AIThread（note kind=1）；解绑过就可能为 nil
     public var at: Date
 
-    public var isAI: Bool { kind == Self.aiKind }
     public var isAgent: Bool { kind == Self.agentKind }
 
     public init(kind: String, provider: String, url: String, threadId: UUID? = nil, at: Date) {

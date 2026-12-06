@@ -2,14 +2,11 @@ import AppKit
 import UniCore
 import UniStore
 
-/// 问 AI 与框选截图（逻辑同 SwiftUI 版 `ReaderSurface+Snip` 与划字发送，逐条移植）：
-///  · ⌥ 拖（或常驻截图工具）框一块 → 松手在指针处弹一个菜单：问 Agent / 问网页 AI / 复制图片 / 存为图片笔记
-///    （2026-09-24 用户要求三件事并到一个菜单里，不用再记修饰键）→ 按页重渲成图；
-///  · ⌥⇧ 拖（或拖到一半按上 ⇧）→ 直接存为图片笔记，不问（老快捷方式，留着）；
-///  · 划字「问 AI」、右键「和 AI 讨论本页」。
+/// 框选截图：
+///  · ⌥ 拖（或常驻截图工具）框一块 → 松手在指针处弹一个菜单：问 Agent / 复制图片 / 存为图片笔记
+///    （2026-09-24 用户要求几件事并到一个菜单里，不用再记修饰键）→ 按页重渲成图；
+///  · ⌥⇧ 拖（或拖到一半按上 ⇧）→ 直接存为图片笔记，不问（老快捷方式，留着）。
 extension ReaderView {
-
-    var aiProviderName: String { AIPanelModel.shared.currentProvider?.name ?? L("AI") }
 
     // MARK: 截图框（覆盖层）
 
@@ -72,7 +69,6 @@ extension ReaderView {
             self.updateSnipOverlay()
             switch target {
             case .agent: self.finishSnipToAgent(start: s.start, end: s.end)
-            case .consult: self.finishSnipToConsult(start: s.start, end: s.end)
             case .copy: self.finishSnipCopy(start: s.start, end: s.end)
             case .imageNote: self.finishSnipAsImageNote(start: s.start, end: s.end)
             case nil: break
@@ -80,18 +76,13 @@ extension ReaderView {
         }
     }
 
-    /// 在指针处弹系统菜单：上一组是问 AI（Agent / 网页 AI，哪个可用列哪个），下一组是复制图片、存为图片笔记。
+    /// 在指针处弹系统菜单：上一组是问 Agent（可用时），下一组是复制图片、存为图片笔记。
     /// 「复制图片」永远在，所以菜单永远弹（不再有「只有一个选项就不问」）。
     func chooseSnipTarget() -> SnipTarget? {
-        let web = AIPanelModel.shared.currentProvider
         var ask: [(SnipTarget, String, String?, String)] = []
         if AgentPanelModel.shared.canAttach(from: session.windowID) {
             ask.append((.agent, String(format: L("Ask %@"), AgentPanelModel.shared.agentName(for: session.windowID)),
                         L("Agent"), "sparkles"))
-        }
-        if AIPanelModel.shared.enabled {
-            ask.append((.consult, String(format: L("Ask %@"), web?.name ?? L("AI")), L("Web AI"),
-                        web?.icon ?? "bubble.left.and.text.bubble.right"))
         }
         var keep: [(SnipTarget, String, String?, String)] = [(.copy, L("Copy Image"), nil, "doc.on.doc")]
         if session.documentId != nil {
@@ -178,38 +169,6 @@ extension ReaderView {
         return s
     }
 
-    /// 发给网页 AI：面板开起来、绑定对齐到这一页，图塞进当前对话的输入框。
-    func finishSnipToConsult(start: CGPoint, end: CGPoint) {
-        guard let pdf = session.pdf, let docId = session.documentId,
-              let (region, first) = snipRegion(start: start, end: end) else { return }
-        AIPanelModel.shared.present(window: session.windowID)
-        AIPanelModel.shared.prepareForSend(AIBindContext(sessionID: session.id, documentId: docId, docTitle: session.title,
-                                                         page: first.page, anchor: first.rect))
-        showToast(.working, L("Capturing…"))
-        let prompt = aiContextPrefix(page: first.page)
-        let name = "unireader-p\(first.page + 1)-\(UUID().uuidString.prefix(6)).jpg"
-        let provider = aiProviderName
-        let align = session.scanAlign
-        PageRenderEngine.shared.renderOffMain {
-            PageSnip.render(pdf: pdf, region: region, align: align)
-        } completion: { [weak self] shot in
-            guard let self else { return }
-            guard let shot else { self.showToast(.fail, L("Could not capture that area.")); return }
-            Task { @MainActor in
-                let out = await AIPanelModel.shared.attach(imageJPEG: shot.data, fileName: name, prompt: prompt)
-                if out.ok {
-                    AIPanelModel.shared.noteSentContext(AIContext(kind: .region, page: first.page, rect: first.rect))
-                    self.showToast(.ok, String(format: L("Added to %@"), provider))
-                } else {
-                    DiagLog.ws("[SNIP] 投递失败 tried=\(out.tried) text=\(out.textOK) notReady=\(out.notReady)")
-                    self.showToast(.fail, out.notReady
-                        ? String(format: L("%@ isn't ready yet (still loading, or not signed in)."), provider)
-                        : L("Couldn't put it in the chat box."))
-                }
-            }
-        }
-    }
-
     /// ⌥⇧ 框选：同一条渲染路径出 PNG 存进工作区，锚 = 框在起始页上的那一段。
     func finishSnipAsImageNote(start: CGPoint, end: CGPoint) {
         guard let pdf = session.pdf, session.documentId != nil,
@@ -229,7 +188,7 @@ extension ReaderView {
         }
     }
 
-    // MARK: 划字发送 / 讨论本页
+    // MARK: 上下文
 
     /// 上下文前缀：书名 + 页码 + 章节（没有书名页码的裸截图，模型答得明显差）。
     func aiContextPrefix(page: Int) -> String {
@@ -252,44 +211,5 @@ extension ReaderView {
         walk(session.toc)
         let label = best?.label.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return label.isEmpty ? nil : label
-    }
-
-    /// 划字「问 AI」：选中原文 + 一行上下文填进网页 AI 的输入框（不自动发送）。
-    func askAIAboutSelection() {
-        guard let docId = session.documentId, let sel = selection else { return }
-        let text = sel.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-        let page = sel.rects.keys.min() ?? session.currentPageIndex
-        let union = (sel.rects[page] ?? []).reduce(CGRect.null) { $0.union($1) }
-        let rect = union.isNull ? CGRect.zero : union
-        let prompt = aiContextPrefix(page: page) + "\n" + text
-        let provider = aiProviderName
-        clearSelection()
-        AIPanelModel.shared.present(window: session.windowID)
-        AIPanelModel.shared.prepareForSend(AIBindContext(sessionID: session.id, documentId: docId, docTitle: session.title,
-                                                         page: page, anchor: rect))
-        showToast(.working, L("Capturing…"))
-        Task { @MainActor in
-            let out = await AIPanelModel.shared.attachText(prompt)
-            if out.ok {
-                AIPanelModel.shared.noteSentContext(AIContext(kind: .quote, page: page, rect: rect == .zero ? nil : rect, text: text))
-                self.showToast(.ok, String(format: L("Added to %@"), provider))
-            } else {
-                DiagLog.ws("[ASK] 划字发送失败 tried=\(out.tried) notReady=\(out.notReady)")
-                self.showToast(.fail, out.notReady
-                    ? String(format: L("%@ isn't ready yet (still loading, or not signed in)."), provider)
-                    : L("Couldn't put it in the chat box."))
-            }
-        }
-    }
-
-    /// 「和 AI 讨论本页」：开面板 → 新对话 → 绑到右键处那一页（等捕到会话 URL 再落库）。
-    func discussPageWithAI() {
-        guard let docId = session.documentId else { return }
-        let page = cursorDoc.flatMap { pageNorm(atDoc: $0)?.page } ?? session.currentPageIndex
-        clearSelection()
-        AIPanelModel.shared.present(window: session.windowID)
-        AIPanelModel.shared.beginBind(AIBindContext(sessionID: session.id, documentId: docId,
-                                                    docTitle: session.title, page: page))
     }
 }

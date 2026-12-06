@@ -140,7 +140,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     // 笔与模式（菜单，带 ⌥）
     case penSlot1, penSlot2, penSlot3, penSlot4, eraser, pageTurn, write, writingLock
     // AI
-    case aiPanel, agentPanel, snipToAI
+    case agentPanel, snipToAI
     // 阅读区单键（不带修饰键也行；文本框/AI 面板打字时一律放行）
     case highlightSelection, underlineSelection, boxSelection, strikeSelection, noteFromSelection
     case keyEraser, keyWrite, keyPageTurn, keyLasso, keyLocalInk, keyTextSelect
@@ -181,7 +181,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
             return .view
         case .penSlot1, .penSlot2, .penSlot3, .penSlot4, .eraser, .pageTurn, .write, .writingLock:
             return .pens
-        case .aiPanel, .agentPanel, .snipToAI:
+        case .agentPanel, .snipToAI:
             return .ai
         default:
             return .readerKeys
@@ -213,7 +213,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .pageTurn: return L("Page Turn")
         case .write: return L("Write")
         case .writingLock: return L("Writing Lock")
-        case .aiPanel: return L("AI Panel")
         case .agentPanel: return L("Agent Panel")
         case .snipToAI: return L("Snip to AI")
         case .highlightSelection: return L("Highlight Selection")
@@ -255,7 +254,6 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .pageTurn: return KeyCombo("v", .option)
         case .write: return KeyCombo("b", .option)
         case .writingLock: return KeyCombo("l", [.command, .option])
-        case .aiPanel: return KeyCombo("a", [.command, .shift])
         case .agentPanel: return KeyCombo("k", [.command, .shift])
         case .snipToAI: return KeyCombo("s", .option)
         case .highlightSelection: return KeyCombo("h")

@@ -787,7 +787,7 @@ final class MCPFacade {
             lines += ims.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] \($0.caption.isEmpty ? "(no caption)" : $0.caption.prefix(80))" }
         }
         if kinds.contains("ai_thread") {
-            let ts = (s?.aiThreads ?? ws.aiThreads(documentId: id)).filter { inPages($0.page) }.sorted { $0.page < $1.page }
+            let ts = ws.aiThreads(documentId: id).filter { inPages($0.page) }.sorted { $0.page < $1.page }
             out["ai_threads"] = ts.map { t -> MCPObject in
                 ["id": t.id.uuidString, "page": PageNo.external(t.page), "provider": t.provider, "url": t.url,
                  "title": t.title, "state": t.state == .ok ? "ok" : "suspect", "created_at": MCPJSON.iso(t.createdAt),

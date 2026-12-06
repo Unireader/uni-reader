@@ -5,9 +5,13 @@
 >
 > 本版**只做 macOS**。跨端（安卓/Windows）不实现，但存储 payload 按跨端可读设计（与 schema 一贯做法一致）。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-06）
 
-**结论：这个功能目前是「整体停用、代码保留」。** `AIPanelModel.available = false`（`Sources/AI/AIPanelModel.swift`，用户 2026-09-19「先停用 web 网页 AI，入口先停掉」）：
+**已整块删除**（清理方案第 57 项，决策 1；本文挪进 `archive/`，不再维护）：面板、平台表、网页视图、浮窗、各处入口与 `ai-adapters.js` 都删了，
+要找回看 git 里 `f3c86e8` 及之前的版本。库里已有的「AI 会话绑定」（note kind=1）留着、照常同步，MCP `list_annotations` 的 `ai_thread`
+还读得出来（只读模型 `UniCore/Notes/AIThread.swift`，测试 `AIThreadTests`）；旧版回填的笔记来源 `NoteSource.kind == "ai"` 也原样保留。
+
+以下是删除前的状态（2026-12-01 核对）：这个功能当时「整体停用、代码保留」。 `AIPanelModel.available = false`（`Sources/AI/AIPanelModel.swift`，用户 2026-09-19「先停用 web 网页 AI，入口先停掉」）：
 `enabled` 恒为假，「AI」菜单里的「AI Panel」、工具栏开关、设置里的开关、Inspector 笔记页的「AI 对话」分区、框选截图 / 划字右键里发给网页 AI 的几项都不出现。
 要恢复先把它改回 `true`，且内置形态（Inspector 里的 AI 页）随 AppKit 重写时已删，恢复前要先给它安排位置（`APPKIT-REWRITE-PLAN.md §9.2`）。
 **它没有被 Agent 面板（`ACP-AGENT-PLAN.md`，`Sources/Agent/`）取代**：两者当初定位不同（网页版 AI 问答 vs 本机 Agent 的原生对话，`ACP-AGENT-PLAN.md §0`），是用户另行决定先停网页 AI；用户的话是「现有 AI 只能使用网页进行问答，这部分保留作为咨询 AI 模块」。目前日常用的是 Agent 面板。

@@ -465,7 +465,7 @@
   - ⬜ **S5 长按切笔手势**：重压 + 静止 >2s；Mac 笔尖处进度环（>300ms 起）+ 切笔工具；那一笔**预测性立即清除**
 - ✅ **阅读区页图流 v2**（2026-07-20 重写完成，编译通过 + 4 组 spike 全绿，待用户真机手感验证）：v1 因缩放跳位/闪烁被删；v2 纯 SwiftUI 重写（`PageStreamView`+`PageLayout`+`PageBitmap`+`PageRenderEngine`+tick 版 `ScrollFollower`），pinch 双相锚定缩放、⌘±/⌘0、resize 冻结+原子 refit、自研虚拟化、高倍贴片、后台渲染+预缓存。设计与 spike 实测结论见 `PDF-VIEWER-REBUILD-PLAN.md`。
 - ✅ **文字搜索 / 文字选择 / 扫描版 OCR**（2026-07-21 完成）：选择走 PDFKit 原生选择引擎（`PageGeometry.swift`），搜索复用 `PDFDocument.findString`（`TextSearch.swift`），OCR 接 Paddle PP-OCRv6（`PaddleOCR.swift`，`ocr_page` 缓存表 schema v3）。详见 `TODO.md` §T1/T2、§T3。
-- ⬜ **M3 三种笔记**：文字注解 / 手写笔记的编辑与渲染、重定位提示（原「会话笔记」一栏已由 **AI 会话绑定**取代并于 2026-08-25 落地，见 `AI-PLAN.md`）
+- ⬜ **M3 三种笔记**：文字注解 / 手写笔记的编辑与渲染、重定位提示（原「会话笔记」一栏已由 **AI 会话绑定**取代并于 2026-08-25 落地，见 `archive/AI-PLAN.md`）
 
 ## 7. 客户端页面显示与数据流（方案 B 现状，2026-07-20 对齐）
 

@@ -6,9 +6,9 @@ import UniCore
 /// Inspector 顶部分段的各页。`agent` = Agent 对话（2026-09-19 起 Agent 面板只住在这里，不再有浮层 / 独立窗口）。
 enum InspectorTab: Hashable { case info, thumbnails, contents, notes, links, today, agent }
 
-/// 「笔记」页的二级分区（文字 / 高亮 / 图片 / 书签 / 笔迹 / 草稿纸 / AI 全堆一页太多，一次只显示一类）。
+/// 「笔记」页的二级分区（文字 / 高亮 / 图片 / 书签 / 回顾 / 笔迹 / 草稿纸全堆一页太多，一次只显示一类）。
 enum NotesSection: String, CaseIterable, Identifiable {
-    case text, highlight, image, bookmark, review, ink, scratch, ai
+    case text, highlight, image, bookmark, review, ink, scratch
 
     var id: String { rawValue }
 
@@ -22,7 +22,6 @@ enum NotesSection: String, CaseIterable, Identifiable {
         case .review: return "arrow.trianglehead.2.clockwise"
         case .ink: return "scribble"
         case .scratch: return "square.and.pencil"
-        case .ai: return "bubble.left.and.bubble.right"
         }
     }
 
@@ -35,7 +34,6 @@ enum NotesSection: String, CaseIterable, Identifiable {
         case .review: return L("Reviews")
         case .ink: return L("Ink")
         case .scratch: return L("Scratchpads")
-        case .ai: return L("AI Chats")
         }
     }
 }

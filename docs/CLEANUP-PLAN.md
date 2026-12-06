@@ -531,7 +531,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 >   `render-rotation`（探针改成旋转页回归）、`wire-codec`（改成比对向量、要重写才设变量）、`mcp-server`（只用回环）。
 > - 🔴 `mcp-server` 原来那段「所有接口模式有口令 → 真绑 0.0.0.0、经本机每个局域网地址连进来」没有迁：要取本机局域网地址逐个连接，
 >   这个开发环境不许用 Mac 探本机真实网络。这一段没有自动测试，需要时由用户在自己的网络里手工试。
-> - 还剩没迁的：~~`anim-test`~~（第 50 项已迁，见下）、`ai-thread-store-test`（第 57 项删完网页 AI 再定）；`markdown-properties-test` 作废、第 2 阶段连代码删。
+> - 还剩没迁的：~~`anim-test`~~（第 50 项已迁，见下）、~~`ai-thread-store-test`~~（第 57 项删了：写入与网址正则随网页 AI 删掉，还有意义的「旧行回读」改成模块测试 `AIThreadTests`）；~~`markdown-properties-test`~~ 第 56 项连代码删了。
 > - 编译命令里路径已改、但单文件 `swiftc` 编不过的工具：`ocr-local-test`、`ocr-watermark-real`（要 App 里带 `import UniCore` 的文件），第 52 项清单里标成「要整个 App」。
 > - 2026-12-06（§2.3 第 7 条）：`MCPServer` 不再拼 `MCPTools` 的说明（`MCPGuidance` 进 `UniCore`），`mcp-server-test` 去掉了假的 `MCPTools`；但它编的 `MCPServer.swift` 现在 `import UniCore`，单文件 `swiftc` 编不过 → 第 49 项迁进界面测试（起真服务、只连回环）。
 > - 2026-12-06（§2.3 第 4 条）：`mcp-quote-locator`、`ocr-char-select`、`ocr-watermark` 随文件进 `UniCore/OCR/` 迁成 `OCRLinesTests` / `OCRTextSelectTests` / `OCRWatermarkTests`（15 / 61 / 29 条，与原 spike 实跑一致）；`ocr-parse`、`ocr-local`、`ocr-watermark-real`、`text-search` 编译命令里的路径已改到 `UniCore/OCR/`，但它们还要编 App 里带 `import UniCore` 的文件，单文件 `swiftc` 编不过了 → 第 49 项一起处理。
@@ -632,7 +632,12 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 
 ## 3.2 用户已拍板的（2026-12-05，见 §6）
 
-- **网页 AI 整个模块**（决策 1）：`Sources/AI/AIPanel*`、`AIWebView`、`AIProvider`、`ConsultPanelNSView`、`AIPanelWindowController`（`AuxWindows.swift:87-457`）；窗口 / 菜单 / Inspector 入口（WC A11 列全了行号）；阅读区入口 `ReaderView+Snip.swift:10,90-93,180-209,256-292`、`ReaderView+Menus.swift:47-53,70-77`（RD A15）；`AIPanelDock.swift`、`DocTabModel.swift:353-358,1283-1306`（AS A12）；`Sources/Resources/ai-adapters.js`、`scripts/ai-mem.sh`、`spike/ai-adapter-test.html`、`SettingsView.swift:224-227`（AM A.8）。`AIThread`（库里 note kind=1）不随之删：库里有数据，MCP / 回收站在读。**决策 1 已定：整块删。**
+- **网页 AI 整个模块**（决策 1；**第 57 项已做**，结果见本条末尾）：`Sources/AI/AIPanel*`、`AIWebView`、`AIProvider`、`ConsultPanelNSView`、`AIPanelWindowController`（`AuxWindows.swift:87-457`）；窗口 / 菜单 / Inspector 入口（WC A11 列全了行号）；阅读区入口 `ReaderView+Snip.swift:10,90-93,180-209,256-292`、`ReaderView+Menus.swift:47-53,70-77`（RD A15）；`AIPanelDock.swift`、`DocTabModel.swift:353-358,1283-1306`（AS A12）；`Sources/Resources/ai-adapters.js`、`scripts/ai-mem.sh`、`spike/ai-adapter-test.html`、`SettingsView.swift:224-227`（AM A.8）。`AIThread`（库里 note kind=1）不随之删：库里有数据，MCP / 回收站在读。**决策 1 已定：整块删。**
+  > 第 57 项结果（2026-12-06）：上面列的全删（核对清单 11 条，修前全在、修后 0），连同 §3.1 的「内置形态」那一行、`.readerFind` /
+  > `.auxPanelVisibilityChanged` 两个通知、只被它们用的 42 个本地化键、`spike/ai-thread-store-test.swift`；方案文档挪到 `archive/AI-PLAN.md`。
+  > `AIThread` 收成只读模型挪进 `UniCore/Notes/`（只剩 MCP `list_annotations` 读；`DocSession.aiThreads` 那套镜像 / 落库 / 远端刷新没有写入方了，一并删，
+  > MCP 改成直接从库里读），模块测试 `AIThreadTests` 钉住「旧版写的 kind=1 行读得出来、别的 kind 与坏行不认」。
+  > 设置页「AI」那节只剩 Agent 一个开关，说明文字改成单数（中英两份）。
 - **「打开集」与旧格式兼容**（决策 6，**已定去掉**）：`WorkspaceManager.swift:60-62,215-216,293-338` + `DocTabModel.swift:383,482,616` + `TabsModel.restoreTabs` 第三条分支，唯一用途是从没有 v2 标签记录的版本升级，每换一次文档还多一次 WAL 写（AS A10）；v1 标签存档 `TabsModel.swift:493,518-523`、`exs:` 前缀 `:395,410-412`、老最近列表迁移 `WorkspaceRegistry.swift:67,428-436,448-474`（AS A11）。
 - **frontmatter 别名**（决策 7，**已定接上**）：`MarkdownLink.swift:307-343` 没人调，App 从没把它放进解析索引——接进 `NoteIndex` 的解析，测试：带 `aliases:` 的笔记能被 `[[别名]]` 解析到、改名联动不改别名。另：旧引擎的别名表补丁（`NoteTree.swift:245-256,289-298,336,372-374`、`WorkspaceManager+Markdown.swift:285-303`，每次 `refreshNotes()` 读全部笔记正文，AL D2）——先写「带别名的链接不靠别名表也能解析」的测试，过了就删（这条不需要拍板）。
 - **给将来留的口子**（决策 12）：Inspector 打开时加宽窗口（`ReaderWindowController.swift:449,465-466,702-703,711-743`，WC A2）；阅读区右侧叠放面板让位 `panelInset`（`ReaderView.swift:50`、`ReaderPaneController.swift:617-623`、`ReaderView+Overlay.swift:359`、`ReaderView+Canvas.swift:26-28`、`ReaderClipView`，RD A10）；图片标签「同名图片被替换后刷新」（`ImageTabView.swift:59-60`，WF 一·A14）。

@@ -76,13 +76,11 @@ final class InspectorViewController: NSViewController {
     private static let sectionKey = "inspectorNotesSection"
     private var notesSection: NotesSection {
         get {
-            let s = NotesSection(rawValue: UserDefaults.standard.string(forKey: Self.sectionKey) ?? "") ?? .text
-            return sections.contains(s) ? s : .text
+            NotesSection(rawValue: UserDefaults.standard.string(forKey: Self.sectionKey) ?? "") ?? .text
         }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.sectionKey) }
     }
-    /// 二级分区：网页 AI 停用期间没有「AI 对话」（`AIPanelModel.available`）。
-    private let sections = NotesSection.allCases.filter { $0 != .ai || AIPanelModel.available }
+    private let sections = NotesSection.allCases
 
     init(tabs: TabsModel, workspace: WorkspaceManager) {
         self.tabs = tabs
@@ -1007,8 +1005,6 @@ final class InspectorViewController: NSViewController {
         case .scratch:
             for p in s.scratchPads { h.combine(p.id) }
             h.combine(s.scratchStrokes.count)
-        case .ai:
-            for t in s.aiThreads { h.combine(t.id); h.combine(t.title); h.combine(t.state) }
         }
         return String(h.finalize())
     }
@@ -1022,7 +1018,6 @@ final class InspectorViewController: NSViewController {
         case .review: return reviewRows()
         case .ink: return inkRows()
         case .scratch: return scratchRows()
-        case .ai: return aiRows()
         }
     }
 
@@ -1063,10 +1058,7 @@ final class InspectorViewController: NSViewController {
             lines.append(q)
         }
         var buttons: [NSButton] = []
-        if let src = n.source, src.isAI, AIPanelModel.shared.enabled {
-            buttons.append(iconButton("bubble.left.and.text.bubble.right", L("Open the AI conversation this came from"),
-                                      tint: .labelColor) { [weak self] in self?.openAISource(src) })
-        } else if let src = n.source, src.isAgent {
+        if let src = n.source, src.isAgent {
             let b = iconButton("terminal", String(format: L("Written by an agent (%@)"), src.provider), tint: .labelColor) {}
             b.isEnabled = false
             buttons.append(b)
@@ -1115,20 +1107,6 @@ final class InspectorViewController: NSViewController {
         }
         b.menu = menu
         return b
-    }
-
-    private func openAIThread(_ t: AIThread) {
-        guard let docId = documentId else { return }
-        let s = session
-        AIPanelModel.shared.present(window: s.windowID)
-        AIPanelModel.shared.openThread(t, in: AIBindContext(sessionID: s.id, documentId: docId, docTitle: s.title,
-                                                            page: t.page, anchor: t.anchor))
-    }
-
-    private func openAISource(_ src: NoteSource) {
-        if let tid = src.threadId, let t = session.aiThreads.first(where: { $0.id == tid }) { openAIThread(t); return }
-        AIPanelModel.shared.present(window: session.windowID)
-        AIPanelModel.shared.openLoose(src.url, provider: src.provider)
     }
 
     private func highlightRows() -> InspectorRows {
@@ -1519,33 +1497,6 @@ final class InspectorViewController: NSViewController {
                                            }], plain: true)
         card.toolTip = String(format: L("Open · anchored on page %d"), pad.anchorPage + 1)
         card.onTap = { [weak self] in self?.session.openPadID = id }
-        return card
-    }
-
-    private func aiRows() -> InspectorRows {
-        let s = session
-        var head: [NSView] = [sectionTitle("\(L("AI Chats")) · \(s.aiThreads.count)")]
-        guard !s.aiThreads.isEmpty else {
-            head.append(hint(L("No AI chats yet. Right-click in the page to start one.")))
-            return InspectorRows(head: head)
-        }
-        return InspectorRows(head: head, items: lazyItems(s.aiThreads) { me, t in me.aiCard(t) })
-    }
-
-    private func aiCard(_ t: AIThread) -> NSView {
-        let p = label(String(format: L("p.%d"), t.page + 1), .caption1)
-        p.textColor = .labelColor
-        let icon = t.state == .suspect ? "exclamationmark.bubble" : "bubble.left.and.text.bubble.right"
-        let id = t.id
-        let card = InspectorCard(content: hstack([symbolLabel(icon, t.hasTitle ? t.title : L("Untitled chat")), flexible(), p]),
-                                 buttons: [iconButton("scope", L("Go to anchor"), tint: .labelColor) { [weak self] in
-                                               self?.jump(t.page, Double(t.anchor.minY))
-                                           },
-                                           iconButton("xmark.circle.fill", L("Unbind (the conversation itself stays on the platform)")) { [weak self] in
-                                               self?.session.aiThreads.removeAll { $0.id == id }
-                                           }], plain: true)
-        card.toolTip = t.state == .suspect ? L("This conversation may no longer exist.") : t.url
-        card.onTap = { [weak self] in self?.openAIThread(t) }
         return card
     }
 

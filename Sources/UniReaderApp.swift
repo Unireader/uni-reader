@@ -564,8 +564,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension Notification.Name {
-    /// 咨询 AI / Agent 的独立窗口显示、隐藏或关闭了（阅读窗口工具栏两枚开关据此刷按下态）。
-    static let auxPanelVisibilityChanged = Notification.Name("com.xvan.UniReader.auxPanelVisibilityChanged")
     /// 有卷挂上了 —— 可能就是那块源盘插回来了，提示条该重算一次
     static let volumeDidMount = Notification.Name("com.xvan.UniReader.volumeDidMount")
     /// 某个卷**就要**卸载（点了弹出）。`object` = 卷的 URL。
@@ -573,6 +571,4 @@ extension Notification.Name {
     static let volumeWillUnmount = Notification.Name("com.xvan.UniReader.volumeWillUnmount")
     /// 某个卷**已经**卸载（点弹出之后 / 硬拔）。`object` = 卷的 URL。这时候才可以重算。
     static let volumeDidUnmount = Notification.Name("com.xvan.UniReader.volumeDidUnmount")
-    /// ⌘F 给内置网页 AI 面板的输入框（`ConsultPanelNSView`；网页 AI 停用期间没有人发，`AIPanelModel.available`）。
-    static let readerFind = Notification.Name("com.xvan.UniReader.readerFind")
 }

@@ -39,8 +39,7 @@ final class RefWindowModel: ObservableObject {
     /// 关闭→重开**回到进度**（视口记忆刻意分两级，见方案 §6）。
     @Published var collapsed = false
 
-    /// 当前形态（覆盖层 / 独立窗口）。偏好是**全 app 一份**（`UserDefaults`，同 AI 面板的
-    /// `aiPanelMode`），但每扇阅读窗的 model 各持一份内存值：在这扇窗口弹成独立窗口，
+    /// 当前形态（覆盖层 / 独立窗口）。偏好是**全 app 一份**（`UserDefaults`），但每扇阅读窗的 model 各持一份内存值：在这扇窗口弹成独立窗口，
     /// 不会把另一扇窗口正开着的覆盖层也拽出去——它下次**从关闭状态打开**时才沿用最新偏好（见 `open`）。
     @Published private(set) var mode: RefWindowMode = RefWindowModel.storedMode()
 

@@ -71,8 +71,6 @@
 
 - `MCP-PLAN.md` — MCP 服务（App 内置 HTTP 端点给外部 Agent）；文首现状摘要有全部工具清单。
 - `ACP-AGENT-PLAN.md` — Agent 面板（ACP 客户端）；§2 fork 做法、§7 / §19 Markdown 正文按段显示、§8 `@` 选文件、§12 Agent 上下文（v23）、§13 多 Agent 并行、§21–22 工作区记忆与对话记录（v25）。
-- `AI-PLAN.md` — 咨询 AI 面板（内嵌 AI 网页版，不接 API key；代码 `Sources/AI/`）。**2026-09-19 起整体停用、代码保留**（`AIPanelModel.available = false`）；
-  框选截图 `PageSnip` 原在这里、被阅读区和 Agent 面板借用，2026-12-06 已挪出（几何进 `UniCore/Reader/`，出图在 `Sources/App/PageSnipRender`）。与 Agent 面板是两回事，别混。
 - **`ANDROID-AGENT-PLAN.md`** — 安卓 Agent（模式1）：平板直连 OpenAI 兼容接口（JetBrains Koog 的客户端），工具在本机用 Kotlin 实现、名字参数照 Mac MCP。
 - **`SEARCH-PLAN.md`** — 全工作区搜索（MCP `search`）+ 语义搜索；索引是**派生数据**，单独放 `~/Library/Application Support/UniReader/SearchIndex/`，🔴 不进 `library.sqlite`、不同步（`Sources/Search/`）。
 - **`SEMANTIC-SYNC-PLAN.md`** — 块向量经服务器同步 + 安卓语义搜索：🔴 **按块正文 SHA-256 内容寻址**；线格式 `PROTOCOL.md §9.7`；**改 `SearchText` 切块要两端一起改**。
@@ -95,5 +93,6 @@
 
 - `archive/MAC-TABS-PLAN.md` — 自建底部标签栏（被 `NATIVE-TABS-PLAN.md` 取代）。
 - `archive/APPKIT-WINDOW-PLAN.md` — 窗口层迁到 AppKit（已完成，被 `APPKIT-REWRITE-PLAN.md` 取代）。
+- `archive/AI-PLAN.md` — 网页 AI 面板（内嵌各家 AI 网页版）：2026-09-19 停用，2026-12-06 整块删除（清理方案第 57 项）；库里的会话绑定（note kind=1）留着、MCP 只读。
 - `archive/SCRATCHPAD-ANDROID-HANDOFF.md` — 草稿纸安卓端交接稿（2026-08，契约部分仍被安卓文档引用）。
 - `archive/superpowers/` — 2026-07-26 文字笔记类型的一次性设计与实施计划。

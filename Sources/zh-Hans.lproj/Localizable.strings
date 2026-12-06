@@ -315,40 +315,15 @@
 
 /* AI 面板（S1） */
 "AI" = "AI";
-"AI Panel" = "AI 面板";
-"No AI Platform" = "没有可用平台";
-"Pick a platform from the toolbar to get started." = "从工具栏选一个平台开始。";
-"Platform" = "平台";
-"Switch AI Platform" = "切换 AI 平台";
-"Back" = "后退";
-"Forward" = "前进";
 "Reload" = "重新载入";
 "Stop" = "停止";
 "New Chat" = "新对话";
-"Keep Panel on Top" = "面板置顶";
 "More" = "更多";
 "Open in Browser" = "在浏览器中打开";
 "Copy Link" = "拷贝链接";
-"Clear Login Data…" = "清除登录数据…";
-"Clear login data for this platform?" = "清除该平台的登录数据？";
-"Cookies and local data for %@ will be removed. You will need to sign in again." = "%@ 的 Cookie 与本地数据将被清除，需要重新登录。";
 "Clear" = "清除";
-"Platforms: Built-in" = "平台表：内置";
-"Platforms: External Config" = "平台表：外部配置";
-"Reveal Config File…" = "在访达中显示配置文件…";
-"Reload Config" = "重新载入配置";
-"Google may reject in-app login" = "Google 可能拒绝应用内登录";
 
 /* AI 会话绑定（S2） */
-"AI Chats" = "AI 会话";
-"No AI chats yet. Right-click in the page to start one." = "还没有 AI 会话。在页面上右键即可发起一次。";
-"Untitled chat" = "未命名对话";
-"Unbind" = "解绑";
-"Unbind (the conversation itself stays on the platform)" = "解绑（平台上那个对话本身不会被删）";
-"Bound to this conversation" = "已绑定到这次对话";
-"This conversation may no longer exist." = "这个对话可能已经不存在了。";
-"waiting for first message" = "等待第一条消息";
-"Discuss This Page with %@" = "用 %@ 讨论本页";
 "p.%d" = "第 %d 页";
 
 /* 框选截图（S3+S4） */
@@ -356,29 +331,13 @@
 "Capturing…" = "正在截取…";
 "Added to %@" = "已加到 %@";
 "Could not capture that area." = "这块区域截不出来。";
-"Couldn't put it in the chat box." = "没能放进输入框，去 AI 面板看看。";
-"%@ isn't ready yet (still loading, or not signed in)." = "%@ 还没就绪（没加载完，或者没登录）。";
-"Waiting for %@ to load…" = "正在等 %@ 加载…";
-"Ask %@ About This" = "问 %@（选中文字）";
-"Mode for new chats" = "新对话用哪档模式";
-"Follow Content" = "跟内容走（有图识图 / 无图专家）";
-
-/* 选区回填笔记（S5） */
-"Add to Text Notes" = "添加到文字笔记";
-"Added to notes" = "已加到笔记";
-"Open the AI conversation this came from" = "打开这条笔记的出处对话";
 
 /* 面板快捷键与页内查找 */
-"Find on Page" = "在页面中查找";
 "Next Match" = "下一个";
 "Previous Match" = "上一个";
 
 /* 吸附与内置模式 */
-"Dock to Reading Window" = "吸附到阅读窗口";
-"Sit at the right edge of the reading window and follow it. Off while that window is maximized." = "贴在阅读窗口右侧并跟随移动；该窗口最大化时自动松开。";
 "Show Inside the Window" = "改为窗口内置";
-"Shown Inside the Window" = "已内置到窗口";
-"The AI panel is docked inside the reading window." = "AI 面板正显示在阅读窗口里面。";
 "Open as Separate Window" = "弹出为独立窗口";
 "Open AI Panel" = "打开 AI 面板";
 "Collapse" = "收起";
@@ -481,7 +440,6 @@
 "Clear History" = "清空历史";
 "Right-click the toolbar in a reading window and choose “Customize Toolbar…” to add, remove or rearrange buttons." = "在阅读窗口的工具栏上点右键，选「自定工具栏…」就能增删、拖动重排那些按钮。";
 "Customize Toolbar…" = "自定工具栏…";
-"Platform: %@" = "平台：%@";
 
 /* 书签（REQUIREMENTS.md §1.9） */
 "Add Bookmark" = "添加书签";
@@ -719,7 +677,6 @@
 "With background loading on, each reading window starts the agent as soon as it has a workspace, so the Agent page is ready when you open it. The agent keeps running even if you never open the page." = "开启后台加载后，阅读窗口一打开工作区就启动 Agent，切到 Agent 页时已经连好。即使从没打开过 Agent 页，Agent 也会一直在运行。";
 
 /* 框选截图 → Agent / 网页 AI（2026-09-19） */
-"Web AI" = "网页 AI";
 "Remove" = "移除";
 "Ask about the image…" = "针对图片提问…";
 "%@ does not accept images." = "%@ 不支持接收图片。";
@@ -742,8 +699,7 @@
 "Press Return to send after this reply…" = "回答完再发：输入后按回车排队…";
 
 /* 设置 › 通用 › AI（2026-09-19） */
-"Web AI Panel" = "网页 AI 面板";
-"Turning one off hides its toolbar button and menu item, and ⌥-drag screenshots are no longer offered to it. Open panels and running agents are closed." = "关掉后，它的工具栏按钮不再显示、菜单项变灰，⌥ 拖截图也不会再发给它；已打开的面板和正在运行的 Agent 会被关闭。";
+"Turning it off hides the Agent toolbar button and menu item, and ⌥-drag screenshots are no longer offered to it. A running agent is closed." = "关掉后，Agent 的工具栏按钮不再显示、菜单项变灰，⌥ 拖截图也不会再发给它；正在运行的 Agent 会被关闭。";
 
 /* Markdown 笔记（v15，MARKDOWN-NOTES-PLAN.md）*/
 "New Markdown Note" = "新建 Markdown 笔记";

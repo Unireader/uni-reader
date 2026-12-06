@@ -203,7 +203,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     ///   发送的，同步回调里 `session.x` 读到的还是**旧值**，而下面这些 `persist*` /
     ///   `app.broadcast*` 全都直接读 `session.x`。异步跳一拍、等值落定之后再跑，语义才与
     ///   `onChange` 一致。顺带还解决了「在 willSet 里反手改另一个 `@Published`」的重入问题
-    ///   （`aiPanel.consumeUpsert()`、`app.padCanvasRequest = nil` 都是这种）。
+    ///   （`app.padCanvasRequest = nil` 就是这种）。
     ///
     /// ⚠️ 与 `onChange` 唯一的语义差：**同一轮里对同一个属性赋 N 次值 = N 次回调**
     /// （`onChange` 会合并成一次带最终值的回调）。因为异步跳拍，这 N 次读到的都是同一份最终状态，
@@ -334,9 +334,6 @@ final class DocTabModel: ObservableObject, Identifiable {
             // 本标签不是它就等于重发同值——同 broadcastNotes 的惯例）
             s.app.broadcastBookmarks()
         }
-        on(session.$aiThreads) { s in
-            s.persistAIThreads()         // 新建/改标题/改失效状态/解绑时增量落库
-        }
         on(session.$scratchPads) { s in
             s.persistScratchPads()       // 草稿纸新建/改名/删除时增量落库
             s.app.broadcastScratchPads() // 列表变了 → 平板的草稿纸列表跟着变
@@ -363,13 +360,6 @@ final class DocTabModel: ObservableObject, Identifiable {
             guard let req = s.app.padCanvasRequest, req.sessionID == s.session.id else { return }
             s.app.padCanvasRequest = nil
             s.setCanvasMode(req.on)      // 与工具栏按钮同一条路径（改 session + 逐文档落库）
-        }
-        // AI 面板捕到会话 URL / 选中一段回答建笔记：只有发起绑定的那个标签认领落库。
-        on(AIPanelModel.shared.$threadUpsert) { s in
-            s.applyAIThreadUpsert(AIPanelModel.shared.threadUpsert)
-        }
-        on(AIPanelModel.shared.$noteRequest) { s in
-            s.applyAINoteRequest(AIPanelModel.shared.noteRequest)
         }
     }
 
@@ -438,7 +428,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         persistHighlights()
         persistImageNotes()
         persistBookmarks()
-        persistAIThreads()
         persistScratchPads()
         persistScratchStrokes()
         persistBoardImages()
@@ -643,8 +632,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         // 换文档 = 撤销链作废：栈里存的是**上一篇**那些条目的增量，套到新文档上就是凭空造笔迹。
         session.inkUndo.reset()
         session.scratchUndo.reset()
-        // 换文档 → 本标签发起的那条 AI 绑定上下文作废，否则面板的上下文条会一直显示上一本书。
-        AIPanelModel.shared.noteDocumentChanged(sessionID: session.id, documentId: id)
         session.store = workspace.store   // OCR 缓存读写用（仅主线程）
         session.restoreZoom = 1; session.readZoom = 1   // 默认 fit-width；成功路径按库覆盖
         session.restoreHFrac = 0; session.readHFrac = 0
@@ -688,7 +675,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         trace.phase("高亮", detail: "\(session.highlights.count)条") { loadHighlights(documentId: id) }   // 恢复该文档已落库的高亮
         trace.phase("图片", detail: "\(session.imageNotes.count)条") { loadImageNotes(documentId: id) }  // 恢复该文档已落库的图片笔记
         trace.phase("书签", detail: "\(session.bookmarks.count)条") { loadBookmarks(documentId: id) }    // 恢复该文档已落库的书签（与目录合并显示）
-        trace.phase("AI", detail: "\(session.aiThreads.count)条") { loadAIThreads(documentId: id) }      // 恢复该文档已落库的 AI 会话绑定
         trace.phase("草稿纸", detail: "\(session.scratchPads.count)张") { loadScratch(documentId: id) }  // 恢复该文档的草稿纸（纸上笔迹后台读，默认不打开任何一张）
         // 恢复阅读进度：缩放倍率 + 定页 + 精确滚到页内比例（restore 锚点，阅读区会跟随）。
         let p = trace.phase("进度") { workspace.progress(documentId: id) }
@@ -733,7 +719,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.contentHash = ""
         session.pdfTOC = []; session.customTOC = []; session.tocShowsPDF = false; session.reviewMarks = []; session.toc = []
         clearInk(); clearInkLayers(); clearTextNotes(); clearHighlights(); clearBookmarks(); clearScratch()
-        clearAIThreads(); clearImageNotes()
+        clearImageNotes()
         session.reloadOCRState()
         openedFile = nil            // 回前台时别再拿上一篇的文件去核对「开着的时候被改过没有」
         changedWhileOpen = false
@@ -1263,53 +1249,6 @@ final class DocTabModel: ObservableObject, Identifiable {
             delete: { gone, _ in try ws.deleteTextNote(id: gone) }))
     }
 
-    // MARK: - AI 会话绑定持久化（note kind=1）
-
-    /// 清空内存 AI 会话与对账集（对账集先于列表赋值，同 loadTextNotes 防切档误删）。
-    private func clearAIThreads() {
-        session.persistedAIThreads.clear()
-        session.aiThreads = []
-    }
-
-    private func loadAIThreads(documentId id: String) {
-        let loaded = workspace.aiThreads(documentId: id)
-        session.persistedAIThreads.load(loaded)
-        session.aiThreads = loaded
-    }
-
-    private func persistAIThreads() {
-        guard let id = session.documentId else { return }
-        let current = session.aiThreads, ws = workspace
-        logPersistFailure("AI 会话绑定", session.persistedAIThreads.write(current,
-            upsert: { try ws.saveAIThread(documentId: id, $0) },
-            delete: { gone, _ in try ws.deleteAIThread(id: gone) }))
-    }
-
-    /// 应用 AI 面板发来的落库请求。
-    ///
-    /// **为什么要绕这一圈**：面板是 App 级单例（一个浮窗服务所有窗口），而 `LibraryStore` 是
-    /// 工作区级且同一个库只许一个连接（`REQUIREMENTS.md §8.1` 红线）。面板不碰库，只发请求，
-    /// 由**发起这次绑定的那个标签**认领落库——认领条件是 `sessionID` + `documentId` 双对
-    /// （同 `padOpenDocRequest` 带 sessionID 的理由：不带的话每个标签都会执行一遍）。
-    /// 写进 `session.aiThreads` 之后，上面的订阅会增量对账写库，不在这里直接写。
-    private func applyAIThreadUpsert(_ req: AIThreadUpsert?) {
-        guard let req, req.sessionID == session.id, req.documentId == session.documentId else { return }
-        if let i = session.aiThreads.firstIndex(where: { $0.id == req.thread.id }) {
-            session.aiThreads[i] = req.thread
-        } else {
-            session.aiThreads.append(req.thread)
-        }
-        AIPanelModel.shared.consumeUpsert()
-    }
-
-    /// 认领 AI 面板发来的建笔记请求（S5）。认领条件与 `applyAIThreadUpsert` 一样是
-    /// **sessionID + documentId 双对**；写进 `session.textNotes` 之后，既有订阅会增量对账落库。
-    private func applyAINoteRequest(_ req: AINoteRequest?) {
-        guard let req, req.sessionID == session.id, req.documentId == session.documentId else { return }
-        session.textNotes.append(req.note)
-        AIPanelModel.shared.consumeNoteRequest()
-    }
-
     // MARK: - 文字高亮持久化（note kind=3）
 
     /// 清空内存高亮与对账集（对账集先于列表赋值，同 loadTextNotes 防切档误删）。
@@ -1468,7 +1407,7 @@ extension DocTabModel {
     /// 本机正在改的优先，别的类不受影响。阅读进度、窗口位置一概不碰——**不把正在读的人拽走**。
     func applyRemote(_ rows: [SyncWire.PulledRow]) {
         guard let docId = session.documentId, noteRef == nil else { return }
-        enum Kind { case text, ai, highlight, image, bookmark, layers, noteTypes, customTOC, review }
+        enum Kind { case text, highlight, image, bookmark, layers, noteTypes, customTOC, review }
         var kinds = Set<Kind>()
         var inkPages = Set<Int>()
         var inkDeletes = Set<UUID>()
@@ -1482,14 +1421,12 @@ extension DocTabModel {
                     else if session.persistedHighlights[u] != nil { kinds.insert(.highlight) }
                     else if session.persistedImageNotes[u] != nil { kinds.insert(.image) }
                     else if session.persistedBookmarks[u] != nil { kinds.insert(.bookmark) }
-                    else if session.persistedAIThreads[u] != nil { kinds.insert(.ai) }
                     else if session.persistedStrokes[u] != nil { inkDeletes.insert(u) }
                     else if session.customTOC.contains(where: { $0.id == u }) { kinds.insert(.customTOC) }
                     else if session.reviewMarks.contains(where: { $0.id == u }) { kinds.insert(.review) }
                 } else if let row = r.row.map(SyncWire.sqliteRow), row["document_id"] as? String == docId {
                     switch row["kind"] as? Int64 {
                     case Int64(TextNote.noteKind): kinds.insert(.text)
-                    case Int64(AIThread.noteKind): kinds.insert(.ai)
                     case Int64(Highlight.noteKind): kinds.insert(.highlight)
                     case Int64(ImageNote.noteKind): kinds.insert(.image)
                     case Int64(Bookmark.noteKind): kinds.insert(.bookmark)
@@ -1519,13 +1456,6 @@ extension DocTabModel {
             if !session.persistedTextNotes.isClean(loaded), session.persistedTextNotes.isClean(session.textNotes) {
                 session.persistedTextNotes.load(loaded)
                 session.textNotes = loaded
-            }
-        }
-        if kinds.contains(.ai) {
-            let loaded = workspace.aiThreads(documentId: docId)
-            if !session.persistedAIThreads.isClean(loaded), session.persistedAIThreads.isClean(session.aiThreads) {
-                session.persistedAIThreads.load(loaded)
-                session.aiThreads = loaded
             }
         }
         if kinds.contains(.highlight) {

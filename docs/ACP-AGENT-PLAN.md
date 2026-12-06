@@ -6,7 +6,7 @@
 
 ## 现状摘要（2026-12-01 对照代码核对）
 
-**是什么**：App 做 ACP（Agent Client Protocol）客户端，把本机的 Agent 当子进程拉起来，只负责对话界面；Agent 读写阅读器的能力全走 MCP 服务（`MCP-PLAN.md`），不另开接口（文首、§3.3）。网页版「咨询 AI」（`AI-PLAN.md`）目前整体停用，日常用的就是这个面板（`AIPanelModel.available = false`）。
+**是什么**：App 做 ACP（Agent Client Protocol）客户端，把本机的 Agent 当子进程拉起来，只负责对话界面；Agent 读写阅读器的能力全走 MCP 服务（`MCP-PLAN.md`），不另开接口（文首、§3.3）。网页版「咨询 AI」（`archive/AI-PLAN.md`）2026-12-06 已整块删掉，日常用的就是这个面板。
 
 **形态与入口**
 - **只住在 Inspector 的「Agent」页**（2026-09-19 起，`APPKIT-REWRITE-PLAN.md §9.2`）。独立窗口 `AgentWindowController`、内置并排面板 `AgentInlineLayer`、气泡、窗口吸附都已删；§3 的结构图与 §5 的 A4 等写它们的地方是历史（§0）。入口：「AI」菜单 › Agent Panel，快捷键默认 ⌘⇧K（`ShortcutAction.agentPanel`）；总开关 `agentEnabled`。

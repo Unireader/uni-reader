@@ -102,7 +102,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 
 - MCP：`MCPFacade` 是唯一碰 App 活状态处；页码对外 1 起、对内 0 起，换算只在 `PageNo`。
 - DeepLink/MCP：🔴 「让某篇显示出来」只有 `AppDelegate.showDocument` 一份（Markdown 笔记 / 画板是同规矩的 `showMarkdown` / `showBoard`），别在两边各写找标签/挑窗口。
-- Agent 面板：只住 Inspector「Agent」页；流式碎片只就地换文字、不重建视图；与咨询 AI（`Sources/AI/`）别混。
+- Agent 面板：只住 Inspector「Agent」页；流式碎片只就地换文字、不重建视图。
 - Markdown 笔记：`DocTabModel.noteRef` 与 `docID` 互斥；`WorkspaceWikiIndex` 一个工作区一个；存正文刻意不调 `refreshNotes()`。
 - OCR：消费方一律 `DocSession.ocrVisibleRuns(page:)`（已滤水印块），`ocrRuns` 只给落库、别直接消费。
 - OCR 引擎：选择只在 `OCRBackend`（云端与本机服务共用 `PaddleOCR` 那套 job 客户端），缓存 provider 按引擎分开，别在调用处比 `"paddle"` 字面量。

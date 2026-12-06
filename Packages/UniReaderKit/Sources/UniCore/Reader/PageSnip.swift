@@ -35,7 +35,7 @@ public enum PageSnip {
         public init(page: Int, rect: CGRect) { self.page = page; self.rect = rect }
     }
 
-    /// 目标长边像素上限。各平台都会再压一道，发得更大只是白白慢（`AI-PLAN.md §4`）。
+    /// 目标长边像素上限。各平台都会再压一道，发得更大只是白白慢（`archive/AI-PLAN.md §4`）。
     public static let maxLongEdge: Double = 2000
     /// 重渲倍率区间：小块区域别被拉到离谱倍数，大块也别糊。
     static let minScale: Double = 1.5

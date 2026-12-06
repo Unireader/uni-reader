@@ -47,7 +47,7 @@
 - **`unireader://` 链接 + Obsidian**（`URL-SCHEME-PLAN.md`，2026-09-14）：从 Obsidian / Agent 清单点回 App 的某页某条笔记；
   MCP 的文档 / 批注 / 位置 DTO 都带 `link`。**导出不做进 App**，Agent 按 `skills/unireader-obsidian-export/SKILL.md` 做。
 - **Agent 面板（ACP）**（`ACP-AGENT-PLAN.md`，2026-09-18 第一批 A1）：把本机 `kimi acp` 当子进程拉起，App 只做界面，
-  能力走 MCP；客户端 = 自家 fork `Unireader/swift-acp`；会话不落库；与网页版「咨询 AI」并存。A2~A4 见「接下来」第 6 条。
+  能力走 MCP；客户端 = 自家 fork `Unireader/swift-acp`；会话不落库（网页版「咨询 AI」2026-12-06 已删，`archive/AI-PLAN.md`）。A2~A4 见「接下来」第 6 条。
 - **界面整体改写为 AppKit**（`APPKIT-REWRITE-PLAN.md`，2026-09-19）：含阅读区，已合并进 `main`；SwiftUI 只剩红线②列的两处。
 
 - **网页（静态 HTML 课件）**（`WEB-DOC-PLAN.md`，2026-11-19）：Mac + 离线镜像 / 服务器同步 + 安卓模式1 + 两端 Agent 工具（含删除）已写完、**待用户实测**（清单 §8.1，安卓 §9；
@@ -148,7 +148,7 @@
      | H2 | 扫描页对齐的测量与开关 | 只能读 Mac 测好的 | 可做（`ScanAlignDetector` / `Solver` 是纯算法），优先级低 |
      | H3 | 本机跑 OCR | 只用 Mac 同步过来的结果 | 云端 PaddleOCR 可做（与 Mac 同一套 job 客户端，要配 key），优先级低；Vision 那条跳过（macOS 专有） |
      | H4 | `unireader://` 链接 | 没有 | 可做（安卓 intent-filter，Obsidian 安卓版点回来），优先级低 |
-     | H5 | 咨询 AI（网页 AI 面板 + 截页） | 没有 | 可做（WebView），建议暂缓：平板分屏开浏览器效果接近，请用户定 |
+     | H5 | 咨询 AI（网页 AI 面板 + 截页） | 没有 | 不做：Mac 端 2026-12-06 已整块删掉（清理方案第 57 项） |
      | A7 | Markdown 笔记：新建文件夹（Mac 2026-11-12，`MARKDOWN-NOTES-PLAN.md §13`） | 没有 | 可做：笔记页加入口，建空目录后重扫 |
      | F4 | 习题：自己框原题区域（Mac 2026-11-12，`EXERCISE-PLAN.md §25` / §26 跨页） | 看原题按 `region` + `next_regions` 裁并拼接（Mac 框的同步过来就生效），自己不能框 | 可做：整页上拖框写 `payload.region`；跨页时选页数、每页一框写 `next_regions`、不显示的页写 `skip_pages`（§30，照 Mac `ExerciseRegionPicker`） |
      | ✗ | 目录跳到页内位置 | 只能跳到页顶 | 跳过：pdfiumandroid 2.0.1 的书签 API 只给页号；该库锁版本（见 `android/AGENTS.md`） |
@@ -241,10 +241,6 @@
   ④ 切换时**清掉这份内容的 OCR 结果**（按用户定的「不换算」），用网络 OCR 的书要重新花一次识别费用；
   ⑤ MCP 的文档 DTO 没带「是否开了对齐」字段（出图 / 命中框已按对齐后的页面给，Agent 用不着这个标记）。
 
-- **网页 AI（咨询面板）已停用，待定去留**（2026-09-19 用户：「先停用 web 网页 AI，入口先停掉」）。
-  开关 = `AIPanelModel.available`（false 时 `enabled` 恒假，工具栏 / 菜单 / 右键 / 框选截图 / 设置 / Inspector「AI 对话」分区全藏）。
-  代码原样留着，但它的「内置」形态随 Agent 进 Inspector 时已删（`InlineAIPanelsView`），恢复前要先定它住哪：
-  放进 Inspector 的话，WKWebView 切页取下再挂回有 2026-08-26 那类「同一网页挂两个视图」的崩溃风险，要做成常驻只隐藏。
 - **Inspector 玻璃底上的字看不清**（2026-09-19 用户报，「先不管」）：macOS 26 的 Inspector 是透明玻璃，
   底下是白页面时暗色模式的白字几乎看不见。可选：给系统玻璃设 `tintColor` 压低透明度 / 页面不进 Inspector 底下 /
   系统不透明材质。现在阅读区已按 Inspector 宽度让开，只有放大后页面比可视区宽时才会滚进它底下。

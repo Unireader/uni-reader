@@ -45,13 +45,6 @@ extension ReaderView {
                 let name = AgentPanelModel.shared.agentName(for: session.windowID)
                 m.addItem(ClosureMenuItem(String(format: L("Quote in %@"), name)) { [weak self] in self?.quoteSelectionInAgent() })
             }
-            if AIPanelModel.shared.enabled {
-                let ask = ClosureMenuItem(String(format: L("Ask %@ About This"), aiProviderName)) { [weak self] in
-                    self?.askAIAboutSelection()
-                }
-                ask.isEnabled = docOK
-                m.addItem(ask)
-            }
         } else {
             m.addItem(ClosureMenuItem(L("Add Note Here")) { [weak self] in self?.beginAddNoteAtCursor() })
             m.addItem(ClosureMenuItem(L("Copy Link")) { [weak self] in self?.copyLinkAtCursor() })
@@ -68,14 +61,6 @@ extension ReaderView {
         tocItem.isEnabled = docOK
         m.addItem(tocItem)
         m.addItem(ClosureMenuItem(L("New Scratchpad Here")) { [weak self] in self?.newScratchPadAtCursor() })
-        if AIPanelModel.shared.enabled {
-            m.addItem(.separator())
-            let discuss = ClosureMenuItem(String(format: L("Discuss This Page with %@"), aiProviderName)) { [weak self] in
-                self?.discussPageWithAI()
-            }
-            discuss.isEnabled = docOK
-            m.addItem(discuss)
-        }
         return m
     }
 

@@ -217,7 +217,7 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         }
     }
 
-    /// 图标显式定尺寸（`.small`）：紧凑工具栏里默认大号会顶到上下边缘（`AIPanelWindowController` 那笔账）。
+    /// 图标显式定尺寸（`.small`）：紧凑工具栏里默认大号会顶到上下边缘。
     private static func icon(_ symbol: String, _ label: String) -> NSImage? {
         NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
             .withSymbolConfiguration(.init(scale: .small))

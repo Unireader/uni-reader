@@ -490,14 +490,10 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshToolbarStates() }
             .store(in: &bag)
-        // Agent / 咨询 AI 两枚开关：总开关（模型发布）、咨询 AI 形态切换与浮窗显示 / 隐藏 / 关闭（通知）。
-        // Agent 开关的按下态 = Inspector 开着且在 Agent 页，由 `setInspector` / `onTabChange` 刷
-        let agent = AgentPanelModel.shared, consult = AIPanelModel.shared
-        Publishers.Merge3(consult.$inlineOpenWindows.map { _ in () }, consult.$mode.map { _ in () },
-                          NotificationCenter.default.publisher(for: .auxPanelVisibilityChanged).map { _ in () })
-            .merge(with: agent.$enabled.map { _ in () }, consult.$enabled.map { _ in () })
+        // Agent 开关：总开关（模型发布）。按下态 = Inspector 开着且在 Agent 页，由 `setInspector` / `onTabChange` 刷
+        AgentPanelModel.shared.$enabled
             .receive(on: RunLoop.main)
-            .sink { [weak self] in self?.refreshToolbarStates() }
+            .sink { [weak self] _ in self?.refreshToolbarStates() }
             .store(in: &bag)
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: RunLoop.main)
@@ -752,10 +748,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         applyTabBarPreferenceOnce()
         workspace.readers.cameToFront(self)
         tabs.bringToFront()
-        AIPanelDock.shared.setHost(window)
-        if AIPanelModel.shared.mode == .inline {
-            AIPanelModel.shared.setActiveHost(.inline(session.windowID))
-        }
     }
 
     func windowDidResignKey(_ notification: Notification) { chrome.isKeyWindow = false }
@@ -790,8 +782,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         refWindow.close()
         dismissRefWindow()   // 订阅要下一拍才跑，关窗/退出等不起，这里直接关
         dismissNoteWindows() // 先存再关（退出时 `willTerminate` 也会补存，这里不依赖它）
-        AIPanelModel.shared.releaseHost(.inline(session.windowID))
-        AIPanelModel.shared.forgetInline(session.windowID)
         // 这个工作区的最后一个标签也关了：Agent 对话才一并结束，几组习题的进度也放掉（P0-27）
         if workspace.readers.unregister(self) {
             AgentPanelModel.shared.workspaceClosed(workspace)
@@ -1041,7 +1031,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         static let reference = NSToolbarItem.Identifier("aux.reference")
         static let tablet = NSToolbarItem.Identifier("aux.tablet")
         static let agent = NSToolbarItem.Identifier("aux.agent")
-        static let consult = NSToolbarItem.Identifier("aux.consult")
         static let search = NSToolbarItem.Identifier("search")
         static let inspector = NSToolbarItem.Identifier("inspector")
     }
@@ -1072,8 +1061,9 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             }
             index += 1
         }
-        // Agent / 咨询 AI 两枚（2026-09-19 加）：接在平板 / 参考窗后面；两枚都被拖走了就放到弹性空白前
-        for id in [ToolID.agent, ToolID.consult] where !adopted.contains(id.rawValue) {
+        // Agent（2026-09-19 加）：接在平板 / 参考窗后面；都被拖走了就放到弹性空白前
+        // （同一天加的网页 AI 按钮 `aux.consult` 随网页 AI 删了：老配置里存着它的，系统拿不到这一项就跳过）
+        for id in [ToolID.agent] where !adopted.contains(id.rawValue) {
             adopted.insert(id.rawValue)
             guard !tb.items.contains(where: { $0.itemIdentifier == id }) else { continue }
             let ids = tb.items.map(\.itemIdentifier)
@@ -1107,7 +1097,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
          ToolID.contents, ToolID.jumpBack, ToolID.jumpHistory, .space,
          ToolID.ocr, ToolID.canvas, ToolID.night, .space,
          ToolID.reference, ToolID.tablet, .space,
-         ToolID.agent, ToolID.consult,
+         ToolID.agent,
          .flexibleSpace, ToolID.search, .inspectorTrackingSeparator, ToolID.inspector]
     }
 
@@ -1117,7 +1107,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
          ToolID.zoom,
          ToolID.contents, ToolID.jumpBack, ToolID.jumpHistory,
          ToolID.ocr, ToolID.canvas, ToolID.night,
-         ToolID.reference, ToolID.tablet, ToolID.agent, ToolID.consult,
+         ToolID.reference, ToolID.tablet, ToolID.agent,
          ToolID.search, .inspectorTrackingSeparator, ToolID.inspector]
     }
 
@@ -1161,8 +1151,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             return popoverButton(id, L("Tablet"), "wifi", #selector(showTablet(_:)))
         case ToolID.agent:
             return toggleButton(id, L("Agent Panel"), "sparkles", #selector(toggleAgentPanel(_:)))
-        case ToolID.consult:
-            return toggleButton(id, L("AI Panel"), "bubble.left.and.text.bubble.right", #selector(toggleConsultPanel))
         case ToolID.inspector:
             return button(id, L("Inspector"), "sidebar.right", #selector(inspectorToggled))
         case ToolID.search:
@@ -1304,13 +1292,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                     it.isHidden = !p.enabled
                 }
                 setState(btn, inspectorItem?.isCollapsed == false && inspectorVC?.currentTab == .agent)
-            case ToolID.consult:
-                let p = AIPanelModel.shared
-                if it.isHidden == p.enabled {
-                    DiagLog.ws("[TB] AI 按钮 isHidden → \(!p.enabled)")
-                    it.isHidden = !p.enabled
-                }
-                setState(btn, p.mode == .inline ? p.isInlineOpen(tabs.windowID) : AIPanelWindowController.isShown)
             default: break
             }
         }
@@ -1368,20 +1349,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     @objc private func toggleJumpHistory() { jumpPanel.toggle() }
     @objc private func toggleCanvas() { tabs.tab.toggleCanvasMode() }
     @objc private func inspectorToggled() { toggleInspector() }
-
-
-    /// 咨询 AI 开关（网页 AI 停用期间按钮藏着，见 `AIPanelModel.available`）。
-
-    @objc private func toggleConsultPanel() {
-        let p = AIPanelModel.shared
-        if p.mode == .inline {
-            p.setActiveHost(.inline(tabs.windowID))
-            p.toggleInline(tabs.windowID)
-        } else {
-            AIPanelWindowController.toggle()
-        }
-        refreshToolbarStates()
-    }
 
     @objc private func toggleNight() {
         let d = UserDefaults.standard

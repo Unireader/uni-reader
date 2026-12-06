@@ -21,10 +21,8 @@ web-ink-vectors.txt	保留（向量）	—	server/web/test/inkmath.test 读	网�
 web-ink-vectors.swift	保留（生成器）	无	见文件头（swiftc → web-ink-vectors.txt）	生成上面那份向量
 ocr-wordbox-vector.jsonl	保留（数据）	—	界面测试 OCRParseTests 读	云端 OCR 真实响应样本（字段契约）
 ink-math-truth.tsv	保留（数据）	—	ink-math-eval 用	手写数学识别的标准答案
-ai-thread-store-test.swift	保留（低优先）	无	见文件头	AI 会话绑定 note kind=1 回环；第 57 项删完网页 AI 再定去留
 acp-notify-probe.py	工具	本机装了对应 Agent	见文件头	观察 Kimi / Qwen / Claude 推来的 ACP 通知
 agent-history-replay.swift	工具	build-dev + 工作区库导出	见文件头	把 agent_turn 逐条喂 Markdown 引擎找 panic
-ai-adapter-test.html	工具	浏览器	浏览器打开	网页 AI 发送适配器；第 57 项删网页 AI 时一起删
 embed-bench	工具	本机语义模型	见目录里的说明	本机向量模型速度
 ink-cross	工具	平板	ink-cross/run.sh	Mac / 安卓笔迹出图逐像素比对；第 70 项
 ink-math-eval	工具	真数据	见目录里的说明	手写数学识别评测
