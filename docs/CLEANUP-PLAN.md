@@ -106,7 +106,7 @@
 | 39 | P0-31 性能这轮留下的缺口（参考窗夜间切换那半随 T15） | ✅ `372bb14`（前三处；参考窗那处随 T15） |
 | 40 | P0-33 编码失败写成空、报错显示原始错误 | ✅ `d6c8cfc` |
 | 41 | P0-34 服务器补下载图片后一直显示缺图（先实测确认） | ✅ `823c5fa` |
-| 42 | P0-38 Anim 静态图倍率取错屏幕（`kit` 后跟制表符那半改报错文字，随安卓那一轮） | ⬜ |
+| 42 | P0-38 Anim 静态图倍率取错屏幕（`kit` 后跟制表符那半改报错文字，随安卓那一轮） | ✅ `477ba6e`（倍率那半） |
 | 43 | P0-39 局域网服务查询串不解码 | ⬜ |
 | 44 | P0-40 「从服务器打开」关面板后下载不停（决策 20：关面板即取消） | ⬜ |
 | 45 | P0-41 习题草稿纸靠手动 `acquire` / `release` | ⬜ |
@@ -432,7 +432,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | ~~P0-35~~ ✅ | 同一批里既删文档又更新被摘下的题时，题与作答被当孤儿跳过，之后不会再被拉到 | `Sources/Store/MirrorApply.swift:127-136,169-173` | 先写测试确认再改。**结果**：确认是真的，而且比报告说的重——离线副本合并完基线按副本重算，副本里那些作答下一轮被静默删掉。`MirrorApply.write` 把指着已删的书的题摘下来照写、作答照写；服务器存进去的跟推上来的不一样时回 `keptServer` 并带回去。`DetachedExerciseMergeTests` 2 条修前失败，服务器 `testExerciseOfADeletedBookIsDetachedNotSkipped`；安卓 `MirrorApply.kt` 同处要跟着改 | DS G.12 |
 | P0-36 | 缺页面尺寸时的兜底纵横比 1.4 与 1.4142 两套 | `PageLayout.swift:21-22`、`InkClipboard.swift:114`、`ScratchPadModel.swift:89` | 一个常量 | AL G10 / B20 |
 | ~~P0-37~~ ✅ | 文件哈希缓存键用整秒的修改时间，同一秒内改过、大小没变的文件拿到旧哈希（认错同一本书） | `Sources/Services/FileHasher.swift:39` | 纳秒精度或加 inode；随 `sha256` 并入 `UniStore`。**结果**：键 = 路径 + 大小 + inode + 带小数的修改时间（`FileHashCache`，并入 `UniStore`）；SHA-256 收成一份 `ContentHash`（App `FileHasher`、服务器 `ServerCrypto`、`WebAssets`、`SyncNotes`、`ImageAssets` 五份删掉）；`Sources/Services/` 没了。`FileHashCacheTests` 两条修前失败 | AM G.8 |
-| P0-38 | Anim：静态图倍率取 `NSScreen.main`（外接屏时糊或白费内存）；`kit` 后面跟制表符的行被当成普通行 | `AnimBlocks.swift:29`、`GrapherBlocks.swift:37`、`AnimKits.swift:19,24-26,45-47` | 用窗口的 `backingScaleFactor`；分词规则统一（跨端：安卓同一处要一起改，报错文字进向量） | AM G.7 / G.9 |
+| P0-38 | Anim：静态图倍率取 `NSScreen.main`（外接屏时糊或白费内存）；`kit` 后面跟制表符的行被当成普通行 | `AnimBlocks.swift:29`、`GrapherBlocks.swift:37`、`AnimKits.swift:19,24-26,45-47` | 用窗口的 `backingScaleFactor`；分词规则统一（跨端：安卓同一处要一起改，报错文字进向量） | AM G.7 / G.9。**结果**（`477ba6e`）：倍率那半做完（两个静态图缓存按宿主窗口倍率出，`NoteCustomBlocks.make` 带 `host`；界面测试 `BlockPictureScaleTests`）；制表符那半随安卓那一轮 |
 | P0-39 | 局域网服务查询串不做百分号解码 | `LANServer.swift:375-385` | `URLComponents` 解析；测试 `splitQuery`（DS F.6） | DS G.8 |
 | P0-40 | 「从服务器打开」的 `Task` 没保存，关面板后下载继续、完成后还会打开工作区 | `ServerSheets.swift:126-147` | 默认关面板即取消（决策 20 一并确认） | WF 三·G11 |
 | P0-41 | `ExerciseScratchHost` 靠手动 `acquire` / `release`，漏一次就一直挂在静态字典里 | `ExerciseScratch.swift:35-53` | 由持有者析构时释放 | AS G9 |
