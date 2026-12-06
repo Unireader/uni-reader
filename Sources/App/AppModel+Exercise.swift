@@ -237,13 +237,13 @@ extension AppModel {
             let d = ExerciseDeck.shared(scope: sub.scope, workspace: ws, reload: false)
             if d.items.indices.contains(d.index) { want = (d.items[d.index].id, ws) }
         }
-        let same = padExerciseScratch?.exerciseId == want?.id
+        let same = padExerciseScratch?.host.exerciseId == want?.id
         if !same {
             let old = padExerciseScratch
-            if let old, old.session.scratchLive != nil { scratchInkCancel(in: old.session) }   // 换题时正写着的那一笔不落到别的题上
+            if let old, old.host.session.scratchLive != nil { scratchInkCancel(in: old.host.session) }   // 换题时正写着的那一笔不落到别的题上
             padExerciseScratch = want.flatMap { ExerciseScratchHost.acquire(exerciseId: $0.id, workspace: $0.ws, app: self) }
-            padExerciseScratchSession = padExerciseScratch?.session
-            old?.release()
+            padExerciseScratchSession = padExerciseScratch?.host.session
+            withExtendedLifetime(old) {}   // 先占着新的再放旧的
         }
         guard !same || force, server.hasClients else { return }
         broadcastScratchPads()

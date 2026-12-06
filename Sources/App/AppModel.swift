@@ -72,7 +72,8 @@ final class AppModel: ObservableObject {
     /// 平板习题页上眼前这道题的草稿纸（`EXERCISE-PLAN.md §29`，`AppModel+Exercise.syncPadExerciseScratch` 维护）。
     /// 平板开着习题页时，草稿纸那条链路（`scratchpads` / `scratchStrokes` 下行、`ink` / `erase` / 撤销 / 纸样上行）
     /// 都对着它的会话（`padScratchSession`），不再对着被跟随的那个标签。
-    var padExerciseScratch: ExerciseScratchHost?
+    /// 平板开着的那道题的草稿纸（租约：换题时换成新的，旧的放手即结清，清理方案 P0-41）。
+    var padExerciseScratch: ExerciseScratchHost.Lease?
     var padExerciseScratchSession: DocSession?
     /// 整份 `exDeck` 已排着待发（同一轮里多次变化只发一次）。
     var exerciseDeckPushScheduled = false

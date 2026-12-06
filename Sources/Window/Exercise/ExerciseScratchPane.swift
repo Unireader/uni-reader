@@ -8,7 +8,9 @@ import UniCore
 final class ExerciseScratchPane: NSView {
     private let app: AppModel
     private weak var workspace: WorkspaceManager?
-    private(set) var host: ExerciseScratchHost?
+    /// 占着的那道题的草稿纸（放手 = 把它设成 nil，`ExerciseScratchHost.Lease` 析构时结清）。
+    private var lease: ExerciseScratchHost.Lease?
+    var host: ExerciseScratchHost? { lease?.host }
     private var padView: ScratchPadNSView?
     /// 浮在纸上的题目卡片（题干 + 选项；能拖、点标题收成一行）。
     private let card = ExerciseQuestionCard()
@@ -43,11 +45,12 @@ final class ExerciseScratchPane: NSView {
         }
         padView?.removeFromSuperview()
         padView = nil
-        let old = host
-        host = nil
+        let old = lease   // 先占着新的再放旧的（同一道题平板也开着时，会话不会中途被结清）
+        lease = nil
         if let id = exerciseId, let ws = workspace,
-           let h = ExerciseScratchHost.acquire(exerciseId: id, workspace: ws, app: app) {
-            host = h
+           let l = ExerciseScratchHost.acquire(exerciseId: id, workspace: ws, app: app) {
+            lease = l
+            let h = l.host
             let v = ScratchPadNSView(app: app, session: h.session, padID: h.padID, docKey: BoardNote.rowPrefix + h.padID.uuidString)
             v.workspace = ws
             v.fixedTitle = title
@@ -57,7 +60,7 @@ final class ExerciseScratchPane: NSView {
             addSubview(v, positioned: .below, relativeTo: card)
             padView = v
         }
-        old?.release()
+        withExtendedLifetime(old) {}   // 旧的到这里才放手
         onSessionChange()
     }
 

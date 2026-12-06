@@ -34,14 +34,23 @@ final class ExerciseScratchHost {
         (ws.folder?.standardizedFileURL.path ?? "") + "|" + id.uppercased()
     }
 
-    /// 取这道题的草稿纸会话（已经有人开着就共用那一个）。题目 id 不是 UUID → nil。用完必须 `release()`。
-    static func acquire(exerciseId: String, workspace ws: WorkspaceManager, app: AppModel) -> ExerciseScratchHost? {
+    /// 占着一道题的草稿纸：持有者拿着它就一直开着，放手（它析构）时自动结清——最后一个放手的落库、从登记表里摘掉。
+    /// 原来要持有者记得调 `release()`，漏一次就一直挂在静态字典里（清理方案 P0-41）。
+    @MainActor
+    final class Lease {
+        let host: ExerciseScratchHost
+        fileprivate init(_ host: ExerciseScratchHost) { self.host = host }
+        isolated deinit { host.release() }
+    }
+
+    /// 取这道题的草稿纸会话（已经有人开着就共用那一个）。题目 id 不是 UUID → nil。拿着返回的租约就占着，放手即放掉。
+    static func acquire(exerciseId: String, workspace ws: WorkspaceManager, app: AppModel) -> Lease? {
         guard ws.store != nil, let uuid = UUID(uuidString: exerciseId) else { return nil }
         let k = key(ws, exerciseId)
-        if let h = live[k] { h.uses += 1; return h }
+        if let h = live[k] { h.uses += 1; return Lease(h) }
         let h = ExerciseScratchHost(exerciseId: exerciseId, uuid: uuid, workspace: ws, app: app)
         live[k] = h
-        return h
+        return Lease(h)
     }
 
     /// 某个工作区里正开着的题目草稿纸（关工作区前结清用）。
@@ -49,7 +58,8 @@ final class ExerciseScratchHost {
         live.values.filter { $0.workspace === ws }
     }
 
-    func release() {
+    /// 只由 `Lease` 析构时调。
+    fileprivate func release() {
         uses -= 1
         guard uses <= 0, let ws = workspace else { return }
         flush()
