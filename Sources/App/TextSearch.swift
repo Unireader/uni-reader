@@ -225,7 +225,7 @@ enum TextSearch {
         return out
     }
 
-    /// 折大小写后追加标量，返回追加了几个。与 `MCPQuoteLocator.fold` 同口径：小写后仍是单个字符才用小写形式；
+    /// 折大小写后追加标量，返回追加了几个。与 `OCRLines.fold` 同口径：小写后仍是单个字符才用小写形式；
     /// ASCII 与汉字这类不分大小写的字走快路（不建临时字符串——整本书几十万字，每次建一个就慢下来了）。
     private static func appendFolded(_ c: Character, to out: inout [UInt32]) -> Int {
         if let a = c.asciiValue {

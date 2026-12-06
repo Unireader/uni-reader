@@ -198,7 +198,7 @@ extension MCPTools {
             let includeTOC = try args.bool("include_toc", default: true)
             let tocSource = try args.string("toc_source") ?? "auto"
             guard ["auto", "custom", "pdf"].contains(tocSource) else { throw MCPInvalidParams("toc_source must be auto, custom or pdf") }
-            let reader = MCPDocReader.shared
+            let reader = DocReader.shared
             let summary = try await reader.summary(path: target.path, includeTOC: includeTOC, align: target.align)
             let sample = try await reader.nativeSample(path: target.path, count: 5)
             var ocrCached = 0
@@ -273,14 +273,14 @@ extension MCPTools {
             }
             let query = try args.requiredString("query")
             let maxHits = try args.int("max_hits") ?? 50
-            let reader = MCPDocReader.shared
+            let reader = DocReader.shared
             let pageCount = try await reader.withDocument(path: target.path) { $0.pageCount }
             var pageSet: Set<Int>? = nil
             if let spec = try args.pages("pages") { pageSet = Set(try PageNo.parse(spec, pageCount: pageCount, limit: Int.max)) }
 
-            // OCR 缓存优先（2026-10-03 用户拍板，理由见 `MCPDocReader.locate`）；OCR 是逐行匹配，跨行的词组
+            // OCR 缓存优先（2026-10-03 用户拍板，理由见 `DocReader.locate`）；OCR 是逐行匹配，跨行的词组
             // 和没识别的页还得靠原生补
-            var hits: [MCPDocReader.Hit] = []
+            var hits: [DocReader.Hit] = []
             if let store = target.store {
                 hits = await reader.searchOCR(store: store, contentHash: target.contentHash, query: query, pages: pageSet, maxHits: maxHits + 1)
             }
@@ -338,7 +338,7 @@ extension MCPTools {
             guard fmt == "jpeg" || fmt == "png" else { throw MCPInvalidParams("format must be jpeg or png") }
             let format: PageRenderer.Format = fmt == "png" ? .png : .jpeg(quality: PageRenderer.defaultJPEGQuality)
             let withMarks = try args.bool("include_marks", default: false)
-            let reader = MCPDocReader.shared
+            let reader = DocReader.shared
             let pageCount = try await reader.withDocument(path: target.path) { $0.pageCount }
             let idx = try PageNo.index(page, pageCount: pageCount)
             let marks = withMarks ? await MainActor.run { MCPFacade.shared.pageMarks(target, index: idx) } : nil
@@ -396,7 +396,7 @@ extension MCPTools {
             let prefer = try args.string("prefer") ?? "auto"
             guard ["auto", "native", "ocr"].contains(prefer) else { throw MCPInvalidParams("prefer must be auto, native or ocr") }
             let maxChars = try args.int("max_chars") ?? 200_000
-            let reader = MCPDocReader.shared
+            let reader = DocReader.shared
             let pageCount = try await reader.withDocument(path: target.path) { $0.pageCount }
             let pages: [Int]
             if let spec = try args.pages("pages") {
@@ -406,7 +406,7 @@ extension MCPTools {
             }
 
             let native = try await reader.nativeTexts(path: target.path, pages: pages)
-            // auto 也是 OCR 缓存优先（2026-10-03 用户拍板，理由见 `MCPDocReader.locate`）：
+            // auto 也是 OCR 缓存优先（2026-10-03 用户拍板，理由见 `DocReader.locate`）：
             // Agent 从这里抄的引文要能在 OCR 行里定位，两边得是同一份文字
             let wantOCR = prefer == "native" ? [] : pages
             var ocr: [Int: String] = [:]
@@ -423,7 +423,7 @@ extension MCPTools {
                 var source = "none"
                 var body = ""
                 if let o = ocr[p.index] { source = "ocr"; body = o }
-                else if prefer != "ocr", p.native.count >= MCPDocReader.nativeMinChars { source = "native"; body = p.native }
+                else if prefer != "ocr", p.native.count >= DocReader.nativeMinChars { source = "native"; body = p.native }
                 else if prefer == "native", !p.native.isEmpty { source = "native"; body = p.native }
                 let external = PageNo.external(p.index)
                 var cut = false

@@ -144,13 +144,13 @@ enum SearchSources {
                                       pageCount: Int) async -> [SearchIndex.Chunk] {
         guard pageCount > 0 else { return [] }
         let all = Array(0..<pageCount)
-        var texts = await MCPDocReader.shared.ocrTexts(store: store, contentHash: hash, pages: all)
+        var texts = await DocReader.shared.ocrTexts(store: store, contentHash: hash, pages: all)
         let missing = all.filter { (texts[$0]?.count ?? 0) < 8 }
         // 没 OCR 的页取 PDF 自带文字。每 40 页一批：读 PDF 的队列与 `read_pages` / `render_page` 共用，别让建索引一口气占住几十秒
         if let path {
             for start in stride(from: 0, to: missing.count, by: 40) {
                 let batch = Array(missing[start..<min(start + 40, missing.count)])
-                guard let native = try? await MCPDocReader.shared.nativeTexts(path: path, pages: batch) else { break }
+                guard let native = try? await DocReader.shared.nativeTexts(path: path, pages: batch) else { break }
                 for p in native where !p.native.isEmpty { texts[p.index] = p.native }
             }
         }

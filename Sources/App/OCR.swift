@@ -1,7 +1,8 @@
 import CoreGraphics
 import Foundation
+import UniCore
 
-/// OCR 引擎抽象：给一页的位图，返回归一化文本框（喂给 `PageTextLayer`）。**可插拔**。
+/// OCR 引擎抽象：给一页的位图，返回归一化文本框（`TextRun`）。**可插拔**。
 /// 结果由上层按 `(content_hash, page, provider)` 缓存进工作区 SQLite（`ocr_page` 表，跨平台、换机复用）。
 ///
 /// ⚠️ 下面这套是最初的骨架，**至今没接进运行路径**：真正在用的引擎选择与入口是 `OCRBackend`

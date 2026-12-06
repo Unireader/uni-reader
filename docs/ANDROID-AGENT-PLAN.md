@@ -98,7 +98,7 @@
 | `create_markdown` | 在 `Notes/`（可带子目录，没有就建）新建一篇；重名不写、返回已有那篇的 note_ref；写完重扫目录树、服务器工作区马上推 |
 | `edit_markdown` | 查找替换 / 按行插入，一条或多条（`edits`），全成或全不成；规则逐条照 Mac `MCPMarkdownText.apply`（`MdEdit`，JVM 单测 `MdEditTest`）。🔴 **开着那篇时改的是编辑器里的字**（用户没存的输入保留）并马上存（`MdNoteController.liveText` / `applyExternalText`）；没开着读写文件。守红线 9：只改模型要改的那几处 |
 
-- 找原文（`AgentToolset.locate`）同 Mac `MCPDocReader.locate`：那页有 OCR 在 OCR 行里找（与手划高亮同一套框），否则 PDF 自带文字层 + `PdfSource.charRects`；忽略大小写、空白与换行。要那本书在标签里装载着（没开就替用户开）。
+- 找原文（`AgentToolset.locate`）同 Mac `DocReader.locate`：那页有 OCR 在 OCR 行里找（与手划高亮同一套框），否则 PDF 自带文字层 + `PdfSource.charRects`；忽略大小写、空白与换行。要那本书在标签里装载着（没开就替用户开）。
 - 批注 / 高亮写进**开着的**那篇时走画布 `LocalCanvasView.writeNotesExternally`：先 `pushNoteUndo()`（用户能撤销）、写库、回推显示，同界面新建；没开着的直接写库。宿主口 `AgentHost.writeNotes`。
 - 没做：`update_markdown`（整篇覆盖，有 `edit_markdown` 够用）、改名 / 挪目录。
 

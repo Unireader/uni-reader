@@ -3,11 +3,11 @@ import PDFKit
 import UniCore
 import UniStore
 
-/// 离主线程读 PDF（方案 §5.1 `MCPDocReader` / §5.3 第 1 条）：
+/// 离主线程读 PDF（`MCP-PLAN.md` §5.1 当初叫 `MCPDocReader` / §5.3 第 1 条；MCP 与全工作区搜索共用，2026-12-06 挪出 MCP 目录改名，清理方案 §2.3 第 4 条）：
 /// 🔴 `session.pdf` 只许主线程碰，所以这里**按路径另开一份 `PDFDocument`**，LRU 缓存 4 份，
 /// 全部工作在自己的串行队列 `mcp.doc` 上。它只读文件、不持有会话，文档/工作区关闭时不必同步清。
-final class MCPDocReader {
-    static let shared = MCPDocReader()
+final class DocReader {
+    static let shared = DocReader()
 
     private let queue = DispatchQueue(label: "tech.xvanturing.unireader.mcp.doc", qos: .userInitiated)
 
@@ -30,7 +30,7 @@ final class MCPDocReader {
     private var ocrBooks: [String: OCRBook] = [:]
     private let maxOCRBooks = 2
 
-    /// 判「这一页有没有原生文本」的门槛（与 `NativePDFTextProvider.isLikelyScanned` 同一条）。
+    /// 判「这一页有没有原生文本」的门槛。
     static let nativeMinChars = 8
 
     // MARK: - 队列
@@ -165,7 +165,7 @@ final class MCPDocReader {
                     for (r, isWM) in zip(runs, mask) where !isWM {
                         guard r.text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { continue }
                         // 框按命中的字符裁（同 add_highlight 的口径），裁不出来才给整行
-                        let rects = MCPQuoteLocator.locate(quote: query, in: [r]) ?? [r.rect]
+                        let rects = OCRLines.locate(quote: query, in: [r]) ?? [r.rect]
                         out.append(Hit(index: idx, snippet: Self.flatten(r.text), rects: rects, source: "ocr"))
                         if out.count >= maxHits { cont.resume(returning: out); return }
                     }
@@ -190,8 +190,8 @@ final class MCPDocReader {
                     guard let runs = book.pages[index] else { cont.resume(returning: nil); return }
                     let mask = OCRWatermark.mask(runs: runs, profile: book.profile)
                     let visible = zip(runs, mask).compactMap { $1 ? nil : $0 }
-                    // 🔴 按字符裁剪，不给整行（整行的末端是行末，图钉会跑到最右边；见 `MCPQuoteLocator`）
-                    cont.resume(returning: MCPQuoteLocator.locate(quote: quote, in: visible))
+                    // 🔴 按字符裁剪，不给整行（整行的末端是行末，图钉会跑到最右边；见 `OCRLines.locate`）
+                    cont.resume(returning: OCRLines.locate(quote: quote, in: visible))
                 }
             }
             if let ocr { return ocr }
@@ -278,7 +278,7 @@ final class MCPDocReader {
                     guard let runs = book.pages[i], !runs.isEmpty else { continue }
                     let mask = OCRWatermark.mask(runs: runs, profile: book.profile)
                     let kept = zip(runs, mask).compactMap { $1 ? nil : $0 }
-                    let text = Self.joinRuns(kept)
+                    let text = OCRLines.text(kept)
                     if !text.isEmpty { out[i] = text }
                 }
                 cont.resume(returning: out)
@@ -321,33 +321,4 @@ final class MCPDocReader {
         return book
     }
 
-    /// 把 OCR 行拼成可读文本：按 y 分行（垂直中心落在上一行高度的一半以内算同一行），行内按 x 排，
-    /// 行内相邻块中文直接接、西文补空格（与 `String.flattenedQuote` 同一条判据），行间换行。
-    static func joinRuns(_ runs: [TextRun]) -> String {
-        let sorted = runs.sorted { $0.y != $1.y ? $0.y < $1.y : $0.x < $1.x }
-        var lines: [[TextRun]] = []
-        var lineCenter = 0.0, lineH = 0.0
-        for r in sorted {
-            let c = r.y + r.h / 2
-            if let last = lines.last, !last.isEmpty, abs(c - lineCenter) <= max(lineH, r.h) * 0.5 {
-                lines[lines.count - 1].append(r)
-                lineH = max(lineH, r.h)
-            } else {
-                lines.append([r])
-                lineCenter = c; lineH = r.h
-            }
-        }
-        var out: [String] = []
-        for line in lines {
-            var s = ""
-            for r in line.sorted(by: { $0.x < $1.x }) {
-                let t = r.text.trimmingCharacters(in: .whitespaces)
-                if t.isEmpty { continue }
-                if let a = s.last, let b = t.first, !(a.isCJKLike && b.isCJKLike) { s += " " }
-                s += t
-            }
-            if !s.isEmpty { out.append(s) }
-        }
-        return out.joined(separator: "\n")
-    }
 }

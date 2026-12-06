@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import UniCore
 
 /// OCR 行的「文字流」分析：把一页的行聚成列/块分组（同组 = 空间上连续、可作一段连续选择的块）。
 /// 供调试可视化（同组同色）用，也是后续把选择做成「分组感知」的基础。

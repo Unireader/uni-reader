@@ -3,7 +3,7 @@
 // 改 `OCRWatermark` 的阈值后拿它回归，别只信手造样本。运行：
 //
 //   cp spike/ocr-watermark-real.swift /tmp/main.swift && \
-//     swiftc Sources/App/PageText.swift Sources/App/OCR.swift Sources/App/OCRWatermark.swift /tmp/main.swift \
+//     swiftc Packages/UniReaderKit/Sources/UniCore/OCR/TextRun.swift Sources/App/OCR.swift Packages/UniReaderKit/Sources/UniCore/OCR/OCRWatermark.swift /tmp/main.swift \
 //       -lsqlite3 -o /tmp/owmr && \
 //     /tmp/owmr "/Volumes/SSD/2027考研/408/408学习区.unrd/UniReader/library.sqlite"
 //

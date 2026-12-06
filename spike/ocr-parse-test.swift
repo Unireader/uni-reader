@@ -1,6 +1,6 @@
 // PaddleOCR.parse 端到端测试：真实 PP-OCRv6(returnWordBox) 响应 → [TextRun] + 单字框。运行：
-//   cp spike/ocr-parse-test.swift /tmp/main.swift && swiftc Sources/App/PageText.swift \
-//     Sources/App/OCRTextSelect.swift Sources/Support/Keychain.swift Sources/App/PaddleOCR.swift \
+//   cp spike/ocr-parse-test.swift /tmp/main.swift && swiftc Packages/UniReaderKit/Sources/UniCore/OCR/TextRun.swift \
+//     Packages/UniReaderKit/Sources/UniCore/OCR/OCRTextSelect.swift Sources/Support/Keychain.swift Sources/App/PaddleOCR.swift \
 //     /tmp/main.swift -o /tmp/ocrparse && /tmp/ocrparse spike/ocr-wordbox-vector.jsonl
 // （须命名为 main.swift：swiftc 多文件时顶层代码只允许在 main.swift）
 //

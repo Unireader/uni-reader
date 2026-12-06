@@ -2,7 +2,7 @@ import Foundation
 import UniCore
 
 /// 工具目录的装配（方案 §7）。每个工具 = 一个 `MCPTool`（说明 / schema / 处理函数），处理函数很薄：
-/// 活状态 `await MainActor.run { MCPFacade… }`，读 PDF 走 `MCPDocReader`，然后拼 `MCPToolResult`。
+/// 活状态 `await MainActor.run { MCPFacade… }`，读 PDF 走 `DocReader`，然后拼 `MCPToolResult`。
 enum MCPTools {
     /// 全部装配（App 启动时调一次）。
     static func registerAll(into server: MCPServer) {

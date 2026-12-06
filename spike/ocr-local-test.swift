@@ -1,7 +1,7 @@
 // 本机 OCR 服务（github.com/xVanTuring/ocr-services）接入的端到端测试。运行（仓库根目录）：
 //   python3 spike/ocr-stub-server.py 8790 &            # 假服务：验异步 job 语义
-//   cp spike/ocr-local-test.swift /tmp/main.swift && swiftc Sources/App/PageText.swift \
-//     Sources/App/OCRTextSelect.swift Sources/Support/Keychain.swift Sources/App/PaddleOCR.swift \
+//   cp spike/ocr-local-test.swift /tmp/main.swift && swiftc Packages/UniReaderKit/Sources/UniCore/OCR/TextRun.swift \
+//     Packages/UniReaderKit/Sources/UniCore/OCR/OCRTextSelect.swift Sources/Support/Keychain.swift Sources/App/PaddleOCR.swift \
 //     Sources/App/LocalOCR.swift Sources/App/OCRBackend.swift /tmp/main.swift -o /tmp/ocrlocal && /tmp/ocrlocal
 // （须命名为 main.swift：swiftc 多文件时顶层代码只允许在 main.swift）
 //

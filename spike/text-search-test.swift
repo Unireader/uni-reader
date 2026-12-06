@@ -1,7 +1,7 @@
 // TextSearch（⌘F 全文搜索）测试：全书 OCR 缓存（不只内存里那几页）/ 跨行命中 / 一行多处 / 去空白折大小写 /
 // 水印过滤 / OCR 与原生合并去重 / 摘要与命中位置 / 作废。运行：
-//   cp spike/text-search-test.swift /tmp/main.swift && swiftc Sources/App/PageText.swift Sources/App/OCRWatermark.swift \
-//     Sources/App/OCRTextSelect.swift Sources/App/TextSearch.swift /tmp/main.swift -o /tmp/tst && /tmp/tst
+//   cp spike/text-search-test.swift /tmp/main.swift && swiftc Packages/UniReaderKit/Sources/UniCore/OCR/TextRun.swift Packages/UniReaderKit/Sources/UniCore/OCR/OCRWatermark.swift \
+//     Packages/UniReaderKit/Sources/UniCore/OCR/OCRTextSelect.swift Sources/App/TextSearch.swift /tmp/main.swift -o /tmp/tst && /tmp/tst
 // （须命名为 main.swift：swiftc 多文件时顶层代码只允许在 main.swift）
 // App 里的 `TextMatch` / `LibraryStore` / `PageGeometry` 等在下面用最小替身顶上（只留 TextSearch 碰到的那几个成员）。
 import AppKit

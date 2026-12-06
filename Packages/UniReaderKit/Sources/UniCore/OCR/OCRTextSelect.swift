@@ -1,19 +1,20 @@
 import CoreGraphics
+import Foundation
 
-/// OCR 行内字符级选择的纯函数（无 UI 依赖，spike/ocr-char-select-test.swift 可测）。
+/// OCR 行内字符级选择的纯函数（无 UI 依赖，模块测试 `OCRTextSelectTests`）。
 ///
 /// 行内定位有两条精度路径，`bounds(_:)` 是**唯一入口**（命中与裁剪都走它，两边口径才一致）：
 ///
 /// 1. **单字框**（`TextRun.chars`）——PP-OCRv6 `returnWordBox` 给的真实字位，首选；
 /// 2. **等宽权重近似**（没有单字框时兜底）：CJK/全宽标点 1.0，ASCII 字母数字 0.55，空格 0.3，其余 0.8。
 ///    注意这条路对标点密集的行会系统性偏——全角标点排版实际比一个字窄，权重却按 1.0 算。
-enum OCRTextSelect {
+public enum OCRTextSelect {
 
     // MARK: - 字符边界
 
     /// 这一行的字符边界：**行框内比例 0~1**，单调不减，`count == 字数 + 1`，首 0 末 1。
     /// 有可信的单字框就用单字框，否则按权重摊。
-    static func bounds(_ run: TextRun) -> [Double] {
+    public static func bounds(_ run: TextRun) -> [Double] {
         let n = run.text.count
         guard n > 0 else { return [0] }
         if let c = run.chars, c.count == n + 1, isMonotonic(c) { return c }
@@ -21,13 +22,13 @@ enum OCRTextSelect {
     }
 
     /// 边界数组是否可信：夹在 [0,1] 内且单调不减（落库的数据也可能来自别的端/旧版本，别信）。
-    static func isMonotonic(_ b: [Double]) -> Bool {
+    public static func isMonotonic(_ b: [Double]) -> Bool {
         guard let f = b.first, let l = b.last, f >= -0.001, l <= 1.001 else { return false }
         return !zip(b, b.dropFirst()).contains { $0 > $1 + 1e-9 }
     }
 
     /// 每个字符的显示权重（无单字框时的兜底摊分）。
-    static func charWeights(_ text: String) -> [Double] {
+    public static func charWeights(_ text: String) -> [Double] {
         text.map { c in
             guard let s = c.unicodeScalars.first else { return 0.8 }
             if s == " " { return 0.3 }
@@ -36,7 +37,7 @@ enum OCRTextSelect {
     }
 
     /// 权重摊出的字符边界（同 `bounds` 的约定：0~1、count = 字数+1）。
-    static func weightBounds(_ text: String) -> [Double] {
+    public static func weightBounds(_ text: String) -> [Double] {
         let w = charWeights(text)
         guard !w.isEmpty else { return [0] }
         let total = w.reduce(0, +)
@@ -55,7 +56,7 @@ enum OCRTextSelect {
     ///
     /// 校验不过（字数对不上 / 拼不回行文本 / 行框退化）返回 nil，上层回落权重近似。
     /// 坐标系无关：`boxes` 与 `lineBox` 同系即可（像素或归一化都行），出参永远是行框内比例。
-    static func boundsFromWordBoxes(lineText: String, words: [String],
+    public static func boundsFromWordBoxes(lineText: String, words: [String],
                                     boxes: [CGRect], lineBox: CGRect) -> [Double]? {
         let n = lineText.count
         guard n > 0, !words.isEmpty, words.count == boxes.count,
@@ -100,7 +101,7 @@ enum OCRTextSelect {
     // MARK: - 命中与裁剪
 
     /// 行内 x（页内归一化）→ 字符边界下标（0...count）。中点吸附：落点越过某字符中线即算到它后面。
-    static func charOffset(in run: TextRun, atNX nx: Double) -> Int {
+    public static func charOffset(in run: TextRun, atNX nx: Double) -> Int {
         let n = run.text.count
         guard n > 0, run.w > 0 else { return 0 }
         let b = bounds(run)
@@ -112,7 +113,7 @@ enum OCRTextSelect {
 
     /// 行内字符区间 [lo, hi) → 子文本 + 子行框（高亮/批注锚框同步收窄）；空区间返回 nil。
     /// 单字框会一并切下来并按子区间重新归一化，子行框还能继续被裁。
-    static func clip(run: TextRun, from lo: Int, to hi: Int) -> TextRun? {
+    public static func clip(run: TextRun, from lo: Int, to hi: Int) -> TextRun? {
         let chars = Array(run.text)
         let lo = max(0, min(lo, chars.count)), hi = max(lo, min(hi, chars.count))
         guard lo < hi else { return nil }

@@ -385,7 +385,7 @@ extension MCPTools {
             var keptFlat = false
             if mode != .flat, let t, let path = t.path,
                items.contains(where: { if case .success(let d) = $0 { d.chapter == nil } else { false } }) {
-                let toc = (try? await MCPDocReader.shared.withDocument(path: path) { ExerciseChapterNode.toc(of: $0) }) ?? []
+                let toc = (try? await DocReader.shared.withDocument(path: path) { ExerciseChapterNode.toc(of: $0) }) ?? []
                 if !toc.isEmpty {
                     let existing = await MainActor.run {
                         t.ws.exercises(in: .document(t.id)).map { (page: $0.page, chapter: $0.chapter) }

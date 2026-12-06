@@ -520,6 +520,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 > 测复制品的 `agent-transcript` / `agent-permission-card` 先从 `AgentChatNSView` 拆出 `AgentTranscriptView`、`AgentPermissionCardsView` 再改测真视图（临时改坏真代码，测试当场红），
 > 过期的 `agent-flat-row` 正文换成真的 `AgentToolOutputView` 后迁入，三个样张工具合成 `SampleSheetsTests`（每次出图、断言画得出来）。
 > 实测 Swift Testing 的 `@MainActor` 测试里转主循环时主队列的活执行不了，界面测试因此用 XCTest（模块测试照旧 Swift Testing）。
+> - 2026-12-06（§2.3 第 4 条）：`mcp-quote-locator`、`ocr-char-select`、`ocr-watermark` 随文件进 `UniCore/OCR/` 迁成 `OCRLinesTests` / `OCRTextSelectTests` / `OCRWatermarkTests`（15 / 61 / 29 条，与原 spike 实跑一致）；`ocr-parse`、`ocr-local`、`ocr-watermark-real`、`text-search` 编译命令里的路径已改到 `UniCore/OCR/`，但它们还要编 App 里带 `import UniCore` 的文件，单文件 `swiftc` 编不过了 → 第 49 项一起处理。
 > - 其余不在本批：`text-search`（要 `PageGeometry`、`ScanAlign`、PDFKit）→ 第 49 项；`ai-thread-store`（编着要删的 `AIProvider`）→ 第 57 项删完网页 AI 再迁；工具 `ink-cross`（要 `InkRenderCG`）→ 第 70 项；
 >   `page-buckets-cost`、`workspace-open-profile` → 第 90 项；`mcp-server-test` 仍是已知编不过（§2.3 第 7 条）。
 
@@ -589,7 +590,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | `TabsModel.swift:341`；`DocTabModel.swift:450-453` | `noteWorkspacePath` | 零调用 | AS A8 |
 | `AppModel.swift:1009` | 无条件 `NSLog` | 改用 `DiagLog` | AS A9 |
 | `Sources/Models/`、`Sources/Views/`；`Sources/Services/` | 空目录；只剩一个文件的目录 | `git ls-files` 为空；`FileHasher` 并入 `UniStore` | AS A13，AM A.7 / A.10 |
-| `OCR.swift:14-54`；`PageText.swift:22-52` | 没接入的 OCR / 文字层骨架（留 `OCRPagePayload`、`TextRun`） | 文件头自称未接入 | AL A1 / A2 / A15 |
+| `OCR.swift:14-54`；~~`PageText.swift:22-52`~~ | 没接入的 OCR / 文字层骨架（留 `OCRPagePayload`、`TextRun`） | 文件头自称未接入 | AL A1 / A2 / A15。`PageText.swift` 那一半已随 §2.3 第 4 条删（`TextRun` 进了 `UniCore/OCR/`），剩 `OCR.swift` |
 | `MarkdownProperties.swift` + `spike/markdown-properties-test.swift` | frontmatter 属性读写 | 最后调用方在 `c26f00f` 删掉 | AL A3 |
 | `MarkdownLink.swift:166-169`；`MarkdownImport.swift:14,19-24`；`PenPreset.swift:40-42`；`TOCEntry.swift:15`；`PageRenderEngine.swift:113,138-141`；`ScanAlign.swift:28`；`InkPaste.swift:22`；`NoteTree.swift:180` | `dropExtension`、`notesDir` / `stripNotesDir` / `normalizeRel`、`opacityMultiplier`、`childrenOrNil`、`cacheUsageMB` / `debugSummary`、`rawSize`、参数 `sourceAspect`、别名 `hasAnything` | 零调用或只有 spike | AL A5-A12 / A14 |
 | `ReaderView+Actions.swift:475`；`ReaderView.swift:96,155`；`ReaderSupportTypes.swift:28-33,159`；`ReaderLayers.swift:67,99,237`；`ReaderScrollView.swift:31,82`；`ReaderPaneController.swift:812-817`；`ReaderView+Follow.swift:95` | `revealNoteBubble`、`activeHighlight` / `HighlightTap`、`isCorner`、`pageIndex`、`shouldSwallowWheel`、`PopoverCloseRelay`、`beginMatchPulse` 转手、`nightFlipTo` 改 `Bool`、计数 `ink.layer.px` | 零读取 | RD A1-A6 / A12 / A14 / A16 |

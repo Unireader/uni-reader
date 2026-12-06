@@ -478,7 +478,7 @@ extension MCPTools {
                 let doc = try MCPFacade.shared.resolveTarget(documentId: docId, path: nil, workspacePath: nil)
                 return (note, doc)
             }
-            let reader = MCPDocReader.shared
+            let reader = DocReader.shared
             let pageCount = try await reader.withDocument(path: doc.path) { $0.pageCount }
             let idx = try PageNo.index(page, pageCount: pageCount)
             let marks = withMarks ? await MainActor.run { MCPFacade.shared.pageMarks(doc, index: idx) } : nil

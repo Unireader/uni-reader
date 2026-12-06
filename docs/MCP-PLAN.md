@@ -12,7 +12,7 @@
 **是什么**：App 内置的 MCP 服务器（Streamable HTTP），外部 Agent 与 App 内置 Agent 面板（`ACP-AGENT-PLAN.md`）都经它读写 UniReader。只做 macOS（§0、§3）。
 
 **服务与协议**（代码 `Sources/MCP/`，共约 1.06 万行）
-- `MCPServer`（`NWListener`，默认 `127.0.0.1:8773`，可改为所有接口，后者必须有口令，没口令回落回环；`/health` 探活）、`MCPHTTP`（纯函数：Origin / Bearer 口令校验）、`MCPProtocol`（`MCPDispatcher`、`MCPSessionStore`）、`MCPCatalog`（工具注册表 + 分级 + 写入拦截）、`MCPFacade*`（`@MainActor`，唯一碰 App 活状态处）、`MCPDocReader`（私有 `PDFDocument`，读 PDF 不占主线程）、`MCPResources`、`MCPModels`（`PageNo` 对外 1 起 / 对内 0 起的唯一换算点）（§5、§6、§15.1）。
+- `MCPServer`（`NWListener`，默认 `127.0.0.1:8773`，可改为所有接口，后者必须有口令，没口令回落回环；`/health` 探活）、`MCPHTTP`（纯函数：Origin / Bearer 口令校验）、`MCPProtocol`（`MCPDispatcher`、`MCPSessionStore`）、`MCPCatalog`（工具注册表 + 分级 + 写入拦截）、`MCPFacade*`（`@MainActor`，唯一碰 App 活状态处）、`DocReader`（私有 `PDFDocument`，读 PDF 不占主线程）、`MCPResources`、`MCPModels`（`PageNo` 对外 1 起 / 对内 0 起的唯一换算点）（§5、§6、§15.1）。
 - 口令存 Keychain（`MCPToken`）；写入开关 `mcpAllowWrites`（默认关，关着时写入工具照常列出、调用被拦）；自启 `mcpAutoStart`；端口 `mcpPort`（§9、§10）。设置页是 `Sources/Settings/MCPSettingsView.swift`（§15.1 写的 `Sources/Views/` 是当时的位置）。
 - 协议版本：实际接受 `2025-11-25` / `2025-06-18` / `2025-03-26` 三个（`MCPVersions.supported`）；只回单个 JSON，不做 SSE；`resources/*` 已实现；**批 1b（stdio 桥接）、批 1c（2026-07-28 新版协议 `server/discover`）都没做**（§1、§4.1）。
 - 会话：不认识的会话 id 一律接纳（不再回 404），监听器失败自动重开，≤ 500 字的 text 抄进结构化结果的 `message` 键（§25）。所有接口模式认得本机全部 IP（§23）。
@@ -238,7 +238,7 @@ Sources/MCP/
   MCPTools+Reader.swift      get_state / get_current_view / goto
   MCPTools+Notes.swift       list_annotations / add_bookmark / add_note / add_highlight
   MCPFacade.swift        🔴 全项目唯一碰 App 活状态的地方（@MainActor）：把 AppDelegate/WorkspaceRegistry/TabsModel/DocSession 拼成 DTO；写操作也只经它
-  MCPDocReader.swift     离主线程读 PDF：私有 PDFDocument 缓存（LRU 4 份）、文本抽取、OCR 缓存读取、页图渲染
+  （DocReader.swift）    离主线程读 PDF（2026-12-06 起在 Sources/App/，原名 MCPDocReader，与全工作区搜索共用）：私有 PDFDocument 缓存（LRU 4 份）、文本抽取、OCR 缓存读取、页图渲染
   MCPModels.swift        DTO（Codable）、id 规则、页码 1 起 ↔ 0 起换算（只在这里换）
 ```
 
@@ -252,7 +252,7 @@ NWListener(127.0.0.1 或 0.0.0.0 : port) ──serial queue "mcp.net"──▶ �
         ├─ 纯协议方法（initialize/ping/tools/list）：原地应答
         └─ tools/call → MCPCatalog[name].handler(args) async throws
                  ├─ 要活状态 → await MainActor.run { MCPFacade... }   （只拼 DTO，几十微秒；绝不在主线程读 PDF）
-                 └─ 要读 PDF → MCPDocReader（serial queue "mcp.doc"，私有 PDFDocument）
+                 └─ 要读 PDF → DocReader（serial queue "mcp.doc"，私有 PDFDocument）
 ```
 
 - `dispatch` 是**纯函数**：`(会话, 请求) → 应答`，不碰网络。spike 就测它（§11）。
@@ -263,9 +263,9 @@ NWListener(127.0.0.1 或 0.0.0.0 : port) ──serial queue "mcp.net"──▶ �
 ### 5.3 三条线程红线
 
 1. 🔴 **`session.pdf` 只许主线程碰**（现有纪律，OCR 渲染已经为此单开了 `ocrRenderPDF`）。MCP 读文本/渲页图
-   一律在 `MCPDocReader` 里**按路径另开一份 `PDFDocument`**，LRU 缓存 4 份（键 = 路径 + 内容 hash），
+   一律在 `DocReader` 里**按路径另开一份 `PDFDocument`**，LRU 缓存 4 份（键 = 路径 + 内容 hash），
    文档关闭/工作区关闭时不必同步清（它只读文件，不持有会话）。
-   OCR 文字同样整本读进 `MCPDocReader` 的内存（键 = 内容 hash + 引擎，留两本，水印指纹要跨页统计）。🔴 **每次用之前核对库里的版本戳**
+   OCR 文字同样整本读进 `DocReader` 的内存（键 = 内容 hash + 引擎，留两本，水印指纹要跨页统计）。🔴 **每次用之前核对库里的版本戳**
    （`LibraryStore.ocrStamp` = 页数 + 最近写入时间）：原先读进来就一直用，Agent 先读还没识别的页 → `run_ocr` → 再读，
    拿到的永远是识别之前那份，库里有字却一直回「还没有 OCR 文字」（2026-10-11 / 10-07 的 Kimi 会话日志里都有，用户 2026-10-27 报）。
    `add_highlight` / `add_note` 的引文定位与 `search_text` 用的是同一份，也一并修好。spike `OCRStoreTests.swift` 第 8 节。
@@ -305,7 +305,7 @@ NWListener(127.0.0.1 或 0.0.0.0 : port) ──serial queue "mcp.net"──▶ �
 ### 6.2 页码：对外 1 起，对内 0 起
 
 - 所有工具的入参、出参、文本里的「Page N」都是 **1 起**（D2）。
-- 换算只在 `MCPModels.swift` 的 `PageNo` 一处做；`MCPFacade` / `MCPDocReader` 接口全部用内部 0 起。
+- 换算只在 `MCPModels.swift` 的 `PageNo` 一处做；`MCPFacade` / `DocReader` 接口全部用内部 0 起。
 - 出参另带 `label`（`PDFPage.label`，书自己印的页码，如 `xii` / `37`），与序号不同才带；**入参不接受 label**。
 
 ### 6.3 坐标
@@ -421,7 +421,7 @@ Markdown 活动标签时返回编辑器的实时正文（包括尚未自动保�
 ```
 
 - `toc` 来自 `TOCEntry.build(from:)`（现成）；没有目录 → `[]`。
-- `text` 是给 Agent 判断「这书能不能直接读文字」的：抽样前 5 页看原生文本（`NativePDFTextProvider.isLikelyScanned`），
+- `text` 是给 Agent 判断「这书能不能直接读文字」的：抽样前 5 页看原生文本（`DocReader.nativeMinChars` 那条 8 字门槛），
   再数 `ocr_page` 里有几页缓存（`ocrPageCount`）。扫描件没 OCR 时 Agent 就知道该提醒用户先跑 OCR（批 3 `run_ocr`）。
 
 ### 7.7 `read_pages`（批 1）— 核心
@@ -655,10 +655,10 @@ curl -si http://<本机IP>:8773/mcp -H 'Content-Type: application/json' -H 'Auth
 | 导入 PDF | `ReaderWindowController.ingest(urls:)` 内联了 hash + 入库 + 开标签 | 批 3 再拆函数三处共用 |
 | 口令存储 | `Pairing.persistentToken()` / `resetToken()`（Keychain，`Sources/Support/Keychain.swift`） | 照抄成 `MCPToken`，另一个 Keychain 键 |
 | 本机局域网 IP | `NetInfo.wifiIPv4()`（`LANServer.pageURL` 在用；2026-10-07 起换成 `NetWatch` 全部地址，见 §23） | 所有接口模式的配置片段直接用 |
-| 页文本 | `PDFPage.string`（PDFKit）；`NativePDFTextProvider.textLayer` 至今是 TODO 骨架 | 不动它，MCP 自己在 `MCPDocReader` 抽 |
+| 页文本 | `PDFPage.string`（PDFKit）；原来的 `NativePDFTextProvider.textLayer` 是 TODO 骨架（2026-12-06 已删） | 不动它，MCP 自己在 `DocReader` 抽 |
 | OCR 缓存 | `LibraryStore.ocrPage(contentHash:page:provider:)` 单页；`OCRWatermark` 是纯函数 | 加批量读；水印过滤直接复用 |
 | 目录 | `TOCEntry.build(from:)`（`Sources/Views/TOCView.swift`）| 直接用（它住在 Views 里但不依赖视图；顺手挪不挪到 App/ 随意） |
-| 全文搜索 | `TextSearch.find` + `DocSession.searchOCR`（私有） | 前者直接用；后者的逻辑复制到 `MCPDocReader`（十几行） |
+| 全文搜索 | `TextSearch.find` + `DocSession.searchOCR`（私有） | 前者直接用；后者的逻辑复制到 `DocReader`（十几行） |
 | 页图 | `PageRenderer.image(page:pixelWidth:format:)` + `LANServer.pageWidthSteps` | 直接用 |
 | 跳转 | `DocSession.jump(page:frac:kind:label:origin:)`；`origin` 消费方只判 `!= "mac"` / `!= "pad"` | 加 `"mcp"` 取值即可 |
 | 笔记来源 | `NoteSource.kind` 目前只有 `"ai"` | 加 `"agent"`，零迁移 |
@@ -675,7 +675,7 @@ curl -si http://<本机IP>:8773/mcp -H 'Content-Type: application/json' -H 'Auth
 | 1 | `MCPServer` 监听（回环/所有接口）+ HTTP 解析 + 口令校验 + 会话表；`MCPToken`；`/health`；设置页（开关 / 监听地址 / 端口 / 口令） | ~400 行 |
 | 2 | `MCPProtocol` 调度器 + `MCPCatalog` + spike 骨架 | ~300 行 |
 | 3 | `MCPFacade` + §5.4 的访问器/拆函数；`get_state` / `list_workspaces` / `open_workspace` / `list_documents` / `open_document` | ~350 行 |
-| 4 | `MCPDocReader` + `get_document` / `read_pages`（含 OCR 缓存与水印过滤） | ~300 行 |
+| 4 | `DocReader` + `get_document` / `read_pages`（含 OCR 缓存与水印过滤） | ~300 行 |
 | 5 | 设置页配置片段（随模式/口令变化）+ 最近调用列表 + 双语文案；用户按 §11.3 实测 | ~150 行 |
 | — | **批 1 交付** | ≈ 1500 行 |
 | 6 | 批 2：`search_text` / `render_page` / `get_current_view` / `list_annotations` / `goto` / resources | ~500 行 |
@@ -690,7 +690,7 @@ curl -si http://<本机IP>:8773/mcp -H 'Content-Type: application/json' -H 'Auth
 
 1. 🔴 默认只绑 `127.0.0.1`；绑所有接口**必须有口令，没口令不启动**（回落回环）；校验 `Origin`；不复用 `LANServer` 的端口与队列。
 2. 🔴 不在 App 之外再开 `LibraryStore`；`list_documents` 等一律要求工作区已开着；批 1 不往书库写任何行（导入在批 3）。
-3. 🔴 `session.pdf` 不出主线程；MCP 读 PDF 用 `MCPDocReader` 的私有 `PDFDocument`。
+3. 🔴 `session.pdf` 不出主线程；MCP 读 PDF 用 `DocReader` 的私有 `PDFDocument`。
 4. 🔴 主线程只拼 DTO，不遍历笔迹点、不编码大数组。
 5. 🔴 写入按「文档开没开」分两条路（§9.3），开着时只改 `DocSession` 数组。
 6. 🔴 页码换算只在 `MCPModels.PageNo` 一处；对外 1 起。
