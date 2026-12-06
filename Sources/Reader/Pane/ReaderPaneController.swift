@@ -824,6 +824,8 @@ final class PopoverCloseRelay: NSObject, NSPopoverDelegate {
 // MARK: - 自测（`Sources/SelfTest/`）
 extension ReaderPaneController {
     #if DEBUG
+    /// 画板 / 草稿纸视图（自测平移它）。
+    var selfTestScratchPad: ScratchPadNSView? { scratchPad }
     /// 自测窗口不抢前台、当不了真正的前台窗口；要量「前台窗口」的行为（实化范围多一屏）时把它当作前台窗口。只许自测改。
     static var treatAsKeyWindowForSelfTest = false
     #else

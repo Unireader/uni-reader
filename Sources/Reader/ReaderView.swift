@@ -592,8 +592,7 @@ final class ReaderView: NSView {
             g.image.contents = images[i]
             if let t = tiles[i] { g.setTile(t.normRect, image: t.image) }
             configureInkLayer(g.ink, strokes: strokes[i] ?? [], background: inkRendersInBackground(page: i))
-            configureInkLayer(g.live, strokes: live.flatMap { $0.page == i ? [$0] : nil } ?? [])
-            g.layoutLive(scale: g.live.contentsScale)
+            updateLive(g, strokes: live.flatMap { $0.page == i ? [$0] : nil } ?? [])
             docView.layer?.addSublayer(g)
             groups[i] = g
         }
@@ -704,14 +703,20 @@ final class ReaderView: NSView {
                !g.ink.strokes.contains(where: { $0.id == prev.id }), session.strokes.contains(where: { $0.id == prev.id }) {
                 configureInkLayer(g.ink, strokes: session.visibleStrokesByPage(in: realized)[i] ?? [])
             }
-            g.live.strokes = want
-            // 密度按整层（= 已落笔迹层）算：按这一小块算会比落笔后清楚，收笔那一下看得出变糊
-            let scale = inkContentsScale(for: g.ink.bounds.size)
-            g.layoutLive(scale: scale)   // 图层只占这一笔的外框、起点在整像素上（见 `PageLayerGroup.layoutLive`）
-            if abs(g.live.contentsScale - scale) > 0.01 { g.live.contentsScale = scale }
-            if want.isEmpty { g.live.contents = nil } else { g.live.setNeedsDisplay() }
+            updateLive(g, strokes: want)
         }
         CATransaction.commit()
+    }
+
+    /// 「正在写」那层换成这几笔（实化新页与 `refreshLive` 共用）：**先**定外框（只占这一笔、起点在整像素上，`PageLayerGroup.layoutLive`），
+    /// **再**标记重画——原来实化时走 `configureInkLayer` 当场按整页出一张图，之后才缩到外框（清理方案 P0-31，自测 `liveOnNewPage`）。
+    private func updateLive(_ g: PageLayerGroup, strokes want: [InkStroke]) {
+        g.live.strokes = want
+        // 密度按整层（= 已落笔迹层）算：按这一小块算会比落笔后清楚，收笔那一下看得出变糊
+        let scale = inkContentsScale(for: g.ink.bounds.size)
+        g.layoutLive(scale: scale)
+        if abs(g.live.contentsScale - scale) > 0.01 { g.live.contentsScale = scale }
+        if want.isEmpty { g.live.contents = nil } else { g.live.setNeedsDisplay() }
     }
 
     /// 缩放停下后：笔迹层按新倍率重画一次（由糊变清）。已落的笔迹在后台画、画好再换（先糊一会儿，见

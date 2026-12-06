@@ -99,8 +99,6 @@ extension ReaderView {
             var dirty = false
             if l.marks != marks { l.marks = marks; dirty = true }
             if l.matchRects != matchRects { l.matchRects = matchRects; dirty = true }
-            if l.activeMatchRects != activeRects { l.activeMatchRects = activeRects; dirty = true }
-            if l.matchPulse != pulse { l.matchPulse = pulse; dirty = true }
             if l.ocrBlocks != ocrBlocks { l.ocrBlocks = ocrBlocks; dirty = true }
             if l.ocrGroups != ocrGroups { l.ocrGroups = ocrGroups; dirty = true }
             if l.ocrWatermarks != ocrWatermarks { l.ocrWatermarks = ocrWatermarks; dirty = true }
@@ -113,8 +111,32 @@ extension ReaderView {
                 l.setNeedsDisplay()
             }
             applySelection(g, rects: selection?.rects[i] ?? [], pt: pt, color: selColor)
+            applyActiveMatch(g, rects: activeRects, pulse: pulse, pt: pt)
         }
         CATransaction.commit()
+    }
+
+    /// 当前命中那层矢量：橙色，切换瞬间更亮更大（纯色 + 尺寸变化，无阴影渐变；与原来标记层里的画法同一组数）。
+    /// 闪烁每帧只调它（`stepMatchPulse`），不重画标记层整页位图（清理方案 P0-31，自测 `matchPulse`）。
+    private func applyActiveMatch(_ g: PageLayerGroup, rects: [CGRect], pulse: CGFloat, pt: CGFloat) {
+        let l = g.activeMatch
+        guard !rects.isEmpty else {
+            if l.path != nil { l.path = nil }
+            return
+        }
+        let ease = 1 - pulse, grow = ease * 3
+        var color: CGColor = NSColor.systemOrange.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance { color = NSColor.systemOrange.withAlphaComponent(0.55 + ease * 0.45).cgColor }
+        l.fillColor = color
+        let s = l.bounds.size
+        let path = CGMutablePath()
+        for r in rects {
+            let px = CGRect(x: r.minX * s.width, y: r.minY * s.height, width: r.width * s.width, height: r.height * s.height)
+                .insetBy(dx: (-1 - grow) * pt, dy: (-0.5 - grow * 0.4) * pt)
+            let radius = (4 + grow * 0.5) * pt
+            path.addRoundedRect(in: px, cornerWidth: min(radius, px.width / 2), cornerHeight: min(radius, px.height / 2))
+        }
+        l.path = path
     }
 
     /// 选区那层矢量路径：行框外扩（横 1pt、竖 0.5pt，屏幕点）、圆角 2pt——与原来标记层里的画法同一组数。
@@ -159,8 +181,10 @@ extension ReaderView {
         guard let active = session.currentMatchIndex.flatMap({
             session.searchMatches.indices.contains($0) ? session.searchMatches[$0] : nil
         }), let g = groups[active.page] else { return }
-        g.marks.matchPulse = t
-        g.marks.setNeedsDisplay()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        applyActiveMatch(g, rects: active.rects, pulse: t, pt: 1 / max(0.0001, zoom))
+        CATransaction.commit()
     }
 
     var isMatchPulsing: Bool { matchPulseT < 1 }

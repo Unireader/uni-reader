@@ -238,6 +238,8 @@ final class PageLayerGroup: QuietLayer {
     let tile = QuietLayer()
     /// 标记层：高亮 / 批注标记 / 搜索命中 / 选区（`PageMarksLayer`）。
     let marks = PageMarksLayer()
+    /// 当前搜索命中（矢量：切换时那 0.45 秒的闪烁每帧只改路径和颜色，不重画标记层整页位图，清理方案 P0-31）。在标记层之上、选区之下。
+    let activeMatch = QuietShapeLayer()
     /// 当前选区（矢量：拖选时只换路径，不重画位图）。紧贴在标记层之上、笔迹之下——原来选区就是标记层最后画的那一样。
     let selection = QuietShapeLayer()
     let ink = PageInkLayer()
@@ -253,7 +255,7 @@ final class PageLayerGroup: QuietLayer {
     override init() {
         super.init()
         masksToBounds = false          // 画板页边的纸与笔迹要伸出页外
-        for l in [paper, image, tile, marks, selection, ink, live] { addSublayer(l) }
+        for l in [paper, image, tile, marks, activeMatch, selection, ink, live] { addSublayer(l) }
         image.contentsGravity = .resize
         tile.contentsGravity = .resize
         // 缩小时用三线性 + mipmap 避免密集文字页出现噪点（同 SwiftUI 版不许用 `.low` 那条教训）
@@ -280,6 +282,10 @@ final class PageLayerGroup: QuietLayer {
         if selection.frame != local {
             selection.frame = local
             selection.path = nil   // 路径按页尺寸算的，等下一次 `refreshMarks` 重算
+        }
+        if activeMatch.frame != local {
+            activeMatch.frame = local
+            activeMatch.path = nil   // 同上
         }
         if ink.frame != wide || ink.margin != margin {
             // 只改尺寸：内容先拉伸着，按新尺寸重画由阅读区决定（`ink.needsResize` → `ReaderView.refreshResizedInk`：
@@ -362,7 +368,7 @@ final class PageLayerGroup: QuietLayer {
         marks.contents = nil
         marks.marks = []
         marks.matchRects = []
-        marks.activeMatchRects = []
+        activeMatch.path = nil
         selection.path = nil
         marks.ocrBlocks = []
         marks.ocrGroups = []

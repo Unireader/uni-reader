@@ -17,10 +17,8 @@ final class PageMarksLayer: QuietLayer {
     }
 
     var marks: [Mark] = []                  // 高亮 + 批注标记（批注画在高亮之上，顺序即层序）
+    /// 搜索命中（全部，淡黄）。当前那一处另在 `PageLayerGroup.activeMatch` 上（矢量，闪烁不重画这里）。
     var matchRects: [CGRect] = []
-    var activeMatchRects: [CGRect] = []
-    /// 当前命中切换闪烁：0 = 刚切换（最亮最大）… 1 = 落定。
-    var matchPulse: CGFloat = 1
     /// OCR 调试上色（设置里的「显示识别块」）。
     var ocrBlocks: [TextRun] = []
     var ocrGroups: [Int] = []
@@ -31,8 +29,7 @@ final class PageMarksLayer: QuietLayer {
     var appearanceKey = ""
 
     var isEmpty: Bool {
-        marks.isEmpty && matchRects.isEmpty && activeMatchRects.isEmpty
-            && ocrBlocks.isEmpty && ocrWatermarks.isEmpty
+        marks.isEmpty && matchRects.isEmpty && ocrBlocks.isEmpty && ocrWatermarks.isEmpty
     }
 
     override func draw(in ctx: CGContext) {
@@ -119,19 +116,10 @@ final class PageMarksLayer: QuietLayer {
             }
         }
 
-        // 搜索命中：全部淡黄；当前命中橙色，切换瞬间更亮更大（纯色 + 尺寸变化，无阴影渐变）
+        // 搜索命中：全部淡黄（当前那一处的橙色在 `PageLayerGroup.activeMatch` 上）
         for r in matchRects {
             fillRound(px(r).insetBy(dx: -pt, dy: -0.5 * pt), radius: 4 * pt,
                       color: NSColor.systemYellow.withAlphaComponent(0.35).cgColor)
-        }
-        if !activeMatchRects.isEmpty {
-            let ease = 1 - matchPulse
-            let opacity = 0.55 + ease * 0.45
-            let grow = ease * 3
-            for r in activeMatchRects {
-                let g = px(r).insetBy(dx: (-1 - grow) * pt, dy: (-0.5 - grow * 0.4) * pt)
-                fillRound(g, radius: (4 + grow * 0.5) * pt, color: NSColor.systemOrange.withAlphaComponent(opacity).cgColor)
-            }
         }
     }
 

@@ -91,9 +91,11 @@ final class SelfTest {
             Case(key: "inkFullPage", title: "在写满字的页上接着写（收笔时整页重画花多少，只量不判）", body: caseInkFullPage),
             Case(key: "scrollInk", title: "连续滚过写满字的页（主线程画笔迹花多少）", body: caseScrollInk),
             Case(key: "wheelZoom", title: "⌘+滚轮缩放（缩放中不拆页、不在主线程画笔迹、不排队出图）", body: caseWheelZoom),
+            Case(key: "liveOnNewPage", title: "跳到正在写的那一页（新实化的页上「正在写」那层不先按整页画）", body: caseLiveOnNewPage),
             Case(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", body: caseExercise),
             Case(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", body: caseSearch),
             Case(key: "findInDoc", title: "在文档里查找（⌘F 的结果在主线程上写进会话、跳过去）", body: caseFindInDoc),
+            Case(key: "matchPulse", title: "当前搜索命中闪烁（每帧只改那一处的矢量层，不重画标记层整页位图）", body: caseMatchPulse),
             Case(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录）", body: caseImport),
             Case(key: "persistRetry", title: "写库失败（失败的那条不算已存，下次改动时补写）", body: casePersistRetry),
             Case(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", body: caseSmoke),
@@ -102,6 +104,7 @@ final class SelfTest {
             Case(key: "inkCompaction", title: "打开时整理笔迹（在自己的连接上跑，期间主线程写库不卡）", body: caseInkCompaction),
             // 会新开一个画板标签，放最后（别的用例都在 PDF 那个标签上做）
             Case(key: "boardBatch", title: "画板一次改一大批笔迹（一次对账一个事务）", body: caseBoardBatch),
+            Case(key: "scratchPanEmpty", title: "平移空着的画板（正在写 / 分页 / 框选这几张全屏图层没内容就不重画）", body: caseScratchPanEmpty),
             Case(key: "mdEmbed", title: "Markdown 自动保存（只有嵌了存的那篇的笔记才重画嵌入）", body: caseMarkdownEmbed),
             // 会新开几个标签（各是一扇窗口），用完关掉
             Case(key: "mcpSchemas", title: "MCP「现在开着什么」（每种标签的 get_state / get_current_view 都符合声明的结构；Agent 认得出是什么标签）", body: caseMCPSchemas),
@@ -916,6 +919,26 @@ final class SelfTest {
 
     /// ⌘F：结果写进会话、跳到命中处、发锚点（进度落库 + 平板广播）都得在主线程（清理方案 P0-9：原来 `await` 搜完之后
     /// 在线程池上接着写 `@Published`、调进 `DocTabModel`）。
+    /// 清理方案 P0-31：页刚实化时，「正在写」那层原来先按整页出一张图（`configureInkLayer` 当场画，之后才 `layoutLive` 缩到这一笔的外框）。
+    /// 在一页还没实化的页上开始写一笔，再跳过去让它实化：那一页没有已落的笔迹，主线程上整页出图一次都不该有。
+    private func caseLiveOnNewPage(_ x: Ctx) async throws {
+        let s = x.s
+        let far = x.pageCount - 1
+        s.jump(page: 0, frac: 0, kind: .toc)
+        await sleep(0.6)
+        app.inkBegin(in: s, page: far, color: .defaultInk, width: 2.5, type: .ballpoint, points: [InkPoint(0.4, 0.5, 0.5)])
+        app.inkAppend((1..<20).map { InkPoint(0.4 + Double($0) * 0.01, 0.5, 0.5) }, in: s)
+        _ = Probe.take()
+        s.jump(page: far, frac: 0, kind: .toc)
+        await sleep(0.8)
+        let c = Probe.take()
+        app.inkEnd(in: s)
+        check((c["realize.add"] ?? 0) > 0, "跳过去实化了新页（\(c["realize.add"] ?? 0) 页）")
+        check((c["ink.layer.render"] ?? 0) == 0, "主线程上整页出图 \(c["ink.layer.render"] ?? 0) 次（应为 0：正在写的那层只画这一笔的外框）")
+        s.jump(page: 0, frac: 0, kind: .toc)
+        await sleep(0.4)
+    }
+
     private func caseFindInDoc(_ x: Ctx) async throws {
         let s = x.s
         defer { s.clearSearch() }
@@ -929,6 +952,23 @@ final class SelfTest {
         check(s.searchMatches.contains { $0.page == 12 }, "搜到第 13 页（\(s.searchMatches.count) 处，\(Self.ms(since: t0))）")
         check((c["anchor.emit"] ?? 0) >= 1, "跳到了命中处（发锚点 \(c["anchor.emit"] ?? 0) 次，至少 1 次）")
         check((c["anchor.offMain"] ?? 0) == 0, "锚点都在主线程发（后台线程上 \(c["anchor.offMain"] ?? 0) 次，应为 0）")
+    }
+
+    /// 清理方案 P0-31：切到一处命中时那 0.45 秒的闪烁，原来每帧都重画一次标记层整页位图。
+    private func caseMatchPulse(_ x: Ctx) async throws {
+        let s = x.s
+        let rv = try x.rv()
+        defer { s.clearSearch() }
+        s.searchQuery = "lazy dog 1233"
+        s.scheduleSearch()
+        guard await wait(10, { !s.searchMatches.isEmpty && !s.isSearching }) else { throw Failure("没搜到") }
+        await sleep(1.0)   // 跳过去、落位、第一次闪烁都过去
+        _ = Probe.take()
+        rv.beginMatchPulseAnimation()
+        await sleep(0.8)
+        let c = Probe.take()
+        check(!rv.isMatchPulsing, "闪烁结束了")
+        check((c["marks.draw"] ?? 0) == 0, "闪烁期间标记层整页位图重画 \(c["marks.draw"] ?? 0) 次（应为 0）")
     }
 
     private func caseImport(_ x: Ctx) async throws {
@@ -1327,6 +1367,29 @@ final class SelfTest {
         let note = try x.ws.createNote(title: "自测-换走")
         tab.openMarkdown(note)
         await expectCleared("PDF 标签改开笔记")
+    }
+
+    /// 清理方案 P0-31：画板每次视口变化，「正在写」「分页」「框选」三张全屏图层原来都整屏重画一遍，空的也画。
+    private func caseScratchPanEmpty(_ x: Ctx) async throws {
+        let b = try x.ws.createBoard(title: "自测平移")
+        guard let delegate = AppDelegate.shared else { throw Failure("没有 AppDelegate") }
+        let (bc, tab) = try delegate.showBoard(b.id, in: x.ws, activate: false)
+        defer { if bc !== x.c { bc.window?.close() } }
+        guard await wait(5, { tab.session.isBoard && bc.selfTestScratchPad != nil }), let pad = bc.selfTestScratchPad else {
+            throw Failure("画板没开出来")
+        }
+        await sleep(0.5)
+        _ = Probe.take()
+        for i in 0..<30 {
+            pad.selfTestPan(dx: CGFloat(i % 2 == 0 ? 12 : -9), dy: 7)
+            pad.displayIfNeeded()
+            await sleep(0.01)
+        }
+        await sleep(0.2)
+        let c = Probe.take()
+        let draws = (c["scratch.liveDraw"] ?? 0) + (c["scratch.pagesDraw"] ?? 0) + (c["scratch.lassoDraw"] ?? 0)
+        check(draws == 0, "平移 30 次：空着的「正在写」/ 分页 / 框选层重画 \(draws) 次（应为 0；正在写 \(c["scratch.liveDraw"] ?? 0)、"
+              + "分页 \(c["scratch.pagesDraw"] ?? 0)、框选 \(c["scratch.lassoDraw"] ?? 0)）")
     }
 
     private func caseMarkdownEmbed(_ x: Ctx) async throws {

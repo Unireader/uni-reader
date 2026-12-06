@@ -1886,5 +1886,6 @@ extension ReaderWindowController {
     var selfTestInspector: InspectorViewController { inspectorVC }
     var selfTestInspectorCollapsed: Bool { inspectorItem.isCollapsed }
     var selfTestSidebar: SidebarViewController? { sidebarVC }
+    var selfTestScratchPad: ScratchPadNSView? { readerPane?.selfTestScratchPad }
 }
 #endif

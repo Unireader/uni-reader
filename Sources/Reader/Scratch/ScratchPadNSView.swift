@@ -341,14 +341,14 @@ final class ScratchPadNSView: NSView {
     /// 分页画板的页变了（加页 / 插页 / 删页 / 改背景 / 改尺寸）：页面层重画，视口夹回页范围内。
     private func pagesChanged() {
         pagesLayer.pages = paged ? session.boardPages : []
-        pagesLayer.setNeedsDisplay()
+        redraw(pagesLayer, empty: pagesLayer.isEmpty)
         padChanged()
         if paged, didPlace { clampViewport(); viewportChanged() }
     }
 
     private func refreshLive() {
         if let live = session.scratchLive, live.padId == padID { liveLayer.strokes = [live] } else { liveLayer.strokes = [] }
-        liveLayer.setNeedsDisplay()
+        redraw(liveLayer, empty: liveLayer.isEmpty)
         refreshHint()
     }
 
@@ -394,11 +394,11 @@ final class ScratchPadNSView: NSView {
         grid.setNeedsDisplay()
         inkLayer.update(viewport: vp, size: bounds.size, scale: backingScale)
         liveLayer.viewport = vp
-        liveLayer.setNeedsDisplay()
+        redraw(liveLayer, empty: liveLayer.isEmpty)
         imagesLayer.viewport = vp
         imagesLayer.relayout()
         pagesLayer.viewport = vp
-        pagesLayer.setNeedsDisplay()
+        redraw(pagesLayer, empty: pagesLayer.isEmpty)
         layoutPage()
         refreshPageImage()
         refreshLasso()
@@ -1323,7 +1323,16 @@ extension ScratchPadNSView {
             lassoLayer.handles = []
         }
         lassoLayer.path = lassoPath ?? []
-        lassoLayer.setNeedsDisplay()
+        redraw(lassoLayer, empty: lassoLayer.isEmpty)
+    }
+
+    /// 全屏的几张图层：有内容才重画，空的直接清掉（原来每次视口变化都整屏重画一遍，空的也画，清理方案 P0-31，自测 `scratchPanEmpty`）。
+    private func redraw(_ layer: CALayer, empty: Bool) {
+        if empty {
+            if layer.contents != nil { layer.contents = nil }
+        } else {
+            layer.setNeedsDisplay()
+        }
     }
 }
 
@@ -1731,3 +1740,14 @@ final class PaperPickerView: NSView {
         if let hit = colorSwatches.first(where: { $0.1.frame.insetBy(dx: -3, dy: -3).contains(p) }) { onColor(hit.0) }
     }
 }
+
+#if DEBUG
+// MARK: - 自测用的访问口（`Sources/SelfTest/`，只在 Debug 包里有）
+extension ScratchPadNSView {
+    /// 平移视口（同滚动时的那条路：改视口 → `viewportChanged`）。
+    func selfTestPan(dx: CGFloat, dy: CGFloat) {
+        vp = ScratchViewport(origin: CGPoint(x: vp.origin.x + dx, y: vp.origin.y + dy), zoom: vp.zoom)
+        viewportChanged()
+    }
+}
+#endif
