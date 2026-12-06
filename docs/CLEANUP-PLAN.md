@@ -126,7 +126,7 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 50 | 建 `UniAnim` 模块，`anim-test` 迁入，向量照过 | ✅ `4836d7a`（`AnimTests` 505 条；向量改成比对、要重写才设变量） |
 | 52 | `spike/MANIFEST.tsv` + `scripts/check.sh` + `scripts/lint-rules.sh`（§2.5） | ✅ `5c5f6c0`（`check.sh` 8 项全过；lint 15 条；`check-docs.sh` 第 4 阶段做） |
 | 53 | 每次推送都跑的 CI（决策 15；只加文件，推不推由用户定） | ✅ `4a0d623`（`.github/workflows/ci.yml`：Linux 服务器测试 / macOS 模块测试 / 网页；还没推，GitHub 上没跑过） |
-| 54 | 自测模式整理（§2.6：拆文件、`ProbeKey`、带种子的随机数、每个用例收拾自己的现场） | ⬜ |
+| 54 | 自测模式整理（§2.6：拆文件、`ProbeKey`、带种子的随机数、每个用例收拾自己的现场） | ✅ `7d2e936`（拆成入口 / 用例表 / 现场 / 报告 / 测试数据 / `Probes/` / `Cases/`；每项跑完核对现场，修前 16 项没收拾干净；界面测试 `SelfTestPartsTests` 9 条，修前 2 条失败；lint 加 `probe-keys` 到 16 条；自测 171 条全过） |
 | 55 | 收紧 `public`：只留 App / 服务器真正用到的 | ⬜ |
 | 93 | 自测里另开一个标签（`spawnTab` / `showBoard` / `showMarkdown`）后，PDF 那扇窗口上移 33pt、关掉标签也不回原位（第 54 项时现场核对查出来，原因没查）：先查是不是新标签按存下的窗口位置开、标签组跟着它挪；用户真用时也会挪就按 `NATIVE-TABS-PLAN.md §10` 修，否则在自测里说明 | ⬜ |
 
