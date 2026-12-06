@@ -7,9 +7,9 @@ import Foundation
 // 竖式的列：第 p 位（0 起）在第 p + p / 8 列，每 8 位后一列是点，一个地址占 35 列。
 
 extension AnimKits {
-    static let names5 = ["ipclass", "ipaddr", "supernet", "subnet", "lpm"]
+    public static let names5 = ["ipclass", "ipaddr", "supernet", "subnet", "lpm"]
 
-    static func generate5(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    public static func generate5(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "ipclass": return try ipclassKit(&a, L)
         case "ipaddr": return try ipaddrKit(&a, L)
@@ -26,7 +26,7 @@ extension AnimKits {
 
     // MARK: - 公用
 
-    static func parseIPv4(_ s: String) throws -> Int {
+    public static func parseIPv4(_ s: String) throws -> Int {
         let parts = s.trimmingCharacters(in: .whitespaces).components(separatedBy: ".")
         guard parts.count == 4 else { throw AnimParseError("“\(s)” is not an IPv4 address like 192.168.1.10") }
         var v = 0
@@ -40,7 +40,7 @@ extension AnimKits {
     }
 
     /// `a.b.c.d` 或 `a.b.c.d/n`。
-    static func parseCIDR(_ s: String) throws -> (addr: Int, len: Int?) {
+    public static func parseCIDR(_ s: String) throws -> (addr: Int, len: Int?) {
         let t = s.trimmingCharacters(in: .whitespaces)
         guard let slash = t.firstIndex(of: "/") else { return (try parseIPv4(t), nil) }
         let lenText = String(t[t.index(after: slash)...])
@@ -50,18 +50,18 @@ extension AnimKits {
         return (try parseIPv4(String(t[..<slash])), n)
     }
 
-    static func ipMask(_ n: Int) -> Int { n == 0 ? 0 : (0xFFFF_FFFF << (32 - n)) & 0xFFFF_FFFF }
+    public static func ipMask(_ n: Int) -> Int { n == 0 ? 0 : (0xFFFF_FFFF << (32 - n)) & 0xFFFF_FFFF }
 
-    static func ipText(_ v: Int) -> String { [24, 16, 8, 0].map { String((v >> $0) & 255) }.joined(separator: ".") }
+    public static func ipText(_ v: Int) -> String { [24, 16, 8, 0].map { String((v >> $0) & 255) }.joined(separator: ".") }
 
     /// 掩码 → 前缀长度（必须是连续的 1）。
-    static func maskLength(_ m: Int) throws -> Int {
+    public static func maskLength(_ m: Int) throws -> Int {
         for n in 0...32 where ipMask(n) == m { return n }
         throw AnimParseError("\(ipText(m)) is not a valid mask (the 1s must be contiguous from the left)")
     }
 
     /// 35 列的二进制写法（每 8 位一个点）；第 upTo 位起写空格（竖式里空格 = 那一格不写）。
-    static func ipBinary(_ v: Int, upTo: Int = 32) -> String {
+    public static func ipBinary(_ v: Int, upTo: Int = 32) -> String {
         var out = ""
         for c in 0..<35 {
             if c % 9 == 8 {
@@ -75,10 +75,10 @@ extension AnimKits {
         return out
     }
 
-    static func ipCol(_ p: Int) -> Int { p + p / 8 }
+    public static func ipCol(_ p: Int) -> Int { p + p / 8 }
 
     /// 第 a 位到第 b 位（不含）的列范围，按字节切开（不含中间的点）。
-    static func ipColRanges(_ a: Int, _ b: Int) -> [String] {
+    public static func ipColRanges(_ a: Int, _ b: Int) -> [String] {
         var out: [String] = []
         var p = a
         while p < b {
@@ -89,10 +89,10 @@ extension AnimKits {
         return out
     }
 
-    static func sup(_ n: Int) -> String { String(String(n).map { superscript[$0]! }) }
+    public static func sup(_ n: Int) -> String { String(String(n).map { superscript[$0]! }) }
 
     /// 类别：字母、前导位数。
-    static func ipClass(_ v: Int) -> (String, Int) {
+    public static func ipClass(_ v: Int) -> (String, Int) {
         let b = v >> 24
         if b < 128 { return ("A", 1) }
         if b < 192 { return ("B", 2) }
@@ -102,7 +102,7 @@ extension AnimKits {
     }
 
     /// 私有 / 特殊地址的一句说明（没有就空）。
-    static func ipSpecial(_ v: Int, _ L: Words) -> String {
+    public static func ipSpecial(_ v: Int, _ L: Words) -> String {
         let b0 = v >> 24, b1 = (v >> 16) & 255
         if b0 == 10 || (b0 == 172 && (16...31).contains(b1)) || (b0 == 192 && b1 == 168) {
             return L.t("；这是私有地址（10.0.0.0/8、172.16.0.0/12、192.168.0.0/16），只在内部网络用，路由器不转发到因特网",

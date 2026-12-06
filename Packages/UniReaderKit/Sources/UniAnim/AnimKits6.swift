@@ -7,9 +7,9 @@ import Foundation
 // 模型与画面一一对应。规矩同 `AnimKits.swift`；生成的文字与安卓 `AnimKits6.kt` 逐字相同（跨端向量）。
 
 extension AnimKits {
-    static let names6 = ["bst", "avl", "rbt"]
+    public static let names6 = ["bst", "avl", "rbt"]
 
-    static func generate6(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    public static func generate6(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "bst", "avl", "rbt": return try searchTreeKit(name, &a, L)
         default: return nil
@@ -18,33 +18,33 @@ extension AnimKits {
 
     // MARK: - 模型
 
-    final class BNode {
-        var key: Int
-        var left: BNode?
-        var right: BNode?
-        var red = false
-        init(_ key: Int) { self.key = key }
+    public final class BNode {
+        public var key: Int
+        public var left: BNode?
+        public var right: BNode?
+        public var red = false
+        public init(_ key: Int) { self.key = key }
     }
 
-    final class BTree {
-        var root: BNode?
+    public final class BTree {
+        public var root: BNode?
 
-        func find(_ k: Int) -> BNode? {
+        public func find(_ k: Int) -> BNode? {
             var n = root
             while let c = n { if k == c.key { return c }; n = k < c.key ? c.left : c.right }
             return nil
         }
 
-        func parent(of x: BNode) -> BNode? {
+        public func parent(of x: BNode) -> BNode? {
             var n = root, p: BNode? = nil
             while let c = n, c !== x { p = c; n = x.key < c.key ? c.left : c.right }
             return n == nil ? nil : p
         }
 
-        func height(_ n: BNode?) -> Int { n.map { 1 + max(height($0.left), height($0.right)) } ?? 0 }
-        func bf(_ n: BNode) -> Int { height(n.left) - height(n.right) }
+        public func height(_ n: BNode?) -> Int { n.map { 1 + max(height($0.left), height($0.right)) } ?? 0 }
+        public func bf(_ n: BNode) -> Int { height(n.left) - height(n.right) }
 
-        func inorder() -> [BNode] {
+        public func inorder() -> [BNode] {
             var out: [BNode] = []
             func walk(_ n: BNode?) { guard let n else { return }; walk(n.left); out.append(n); walk(n.right) }
             walk(root)
@@ -52,7 +52,7 @@ extension AnimKits {
         }
 
         /// 把 `old` 在父结点（或根）上的位置换成 `new`。
-        func replace(_ old: BNode, with new: BNode?) {
+        public func replace(_ old: BNode, with new: BNode?) {
             if let p = parent(of: old) {
                 if p.left === old { p.left = new } else { p.right = new }
             } else {
@@ -61,7 +61,7 @@ extension AnimKits {
         }
 
         /// 左旋：右孩子 y 上来，y 的左子树挂到 x 的右边。返回 y。
-        @discardableResult func rotateLeft(_ x: BNode) -> BNode {
+        @discardableResult public func rotateLeft(_ x: BNode) -> BNode {
             let y = x.right!
             replace(x, with: y)
             x.right = y.left
@@ -69,7 +69,7 @@ extension AnimKits {
             return y
         }
 
-        @discardableResult func rotateRight(_ x: BNode) -> BNode {
+        @discardableResult public func rotateRight(_ x: BNode) -> BNode {
             let y = x.left!
             replace(x, with: y)
             x.left = y.right
@@ -78,7 +78,7 @@ extension AnimKits {
         }
 
         /// 二叉排序树插入：返回比较路径（不含新结点）与新结点。
-        func insert(_ k: Int) -> (path: [BNode], node: BNode) {
+        public func insert(_ k: Int) -> (path: [BNode], node: BNode) {
             let node = BNode(k)
             var path: [BNode] = []
             var n = root
@@ -87,7 +87,7 @@ extension AnimKits {
             return (path, node)
         }
 
-        func decl() -> String? {
+        public func decl() -> String? {
             func d(_ n: BNode) -> String {
                 if n.left == nil && n.right == nil { return "\(n.key)" }
                 return "(\(n.key) " + (n.left.map(d) ?? "_") + (n.right.map { " " + d($0) } ?? "") + ")"
@@ -149,22 +149,22 @@ extension AnimKits {
     }
 
     /// 推演 + 写 anim 文字。每一步开头取消上一步的标色；结点小字（平衡因子）只写变了的。
-    final class TreeKitGen {
-        let kind: String
-        let L: Words
-        let usePred: Bool
-        let t = BTree()
-        var lines: [String] = []
+    public final class TreeKitGen {
+        public let kind: String
+        public let L: Words
+        public let usePred: Bool
+        public let t = BTree()
+        public var lines: [String] = []
         private var acts: [String] = []
         private var marked = Set<Int>()
         private var shownLabel: [Int: String] = [:]
         private var shownRed: [Int: Bool] = [:]
         private var pointers: [String: Int] = [:]
         private let pointerNames: [String]
-        var avl: Bool { kind == "avl" }
-        var rbt: Bool { kind == "rbt" }
+        public var avl: Bool { kind == "avl" }
+        public var rbt: Bool { kind == "rbt" }
 
-        init(kind: String, L: Words, usePred: Bool) {
+        public init(kind: String, L: Words, usePred: Bool) {
             self.kind = kind
             self.L = L
             self.usePred = usePred
@@ -173,7 +173,7 @@ extension AnimKits {
 
         // MARK: 输出
 
-        func declare() {
+        public func declare() {
             lines.append("tree T" + (t.decl().map { " = " + $0 } ?? ""))
             for p in pointerNames { lines.append("pointer \(p)") }
             for n in t.inorder() {
@@ -241,7 +241,7 @@ extension AnimKits {
 
         // MARK: 初始树（不出步骤）
 
-        func silentInsert(_ k: Int) {
+        public func silentInsert(_ k: Int) {
             let (_, node) = t.insert(k)
             if avl {
                 var cur = t.parent(of: node)
@@ -276,7 +276,7 @@ extension AnimKits {
 
         // MARK: 插入
 
-        func insert(_ k: Int) {
+        public func insert(_ k: Int) {
             begin()
             clearPointers()
             let (path, node) = t.insert(k)
@@ -310,7 +310,7 @@ extension AnimKits {
 
         // MARK: 删除（bst / avl）
 
-        func delete(_ k: Int) {
+        public func delete(_ k: Int) {
             begin()
             clearPointers()
             var path: [BNode] = []
@@ -563,7 +563,7 @@ extension AnimKits {
             }
         }
 
-        func finish() {
+        public func finish() {
             begin()
             clearPointers()
             if !acts.isEmpty {

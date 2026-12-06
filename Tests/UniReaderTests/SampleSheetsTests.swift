@@ -3,6 +3,7 @@ import MarkdownEngineNative
 import XCTest
 @testable import UniReader
 import UniCore
+import UniAnim
 
 /// 样张（给人看观感用；断言只管「画得出来、尺寸对」——画不出来或崩溃也算回归）：
 ///  · ```anim：写法说明里的示例与 `spike/anim-compare.anim` 逐个画成图（缩略图拼板 深 / 浅、第 1 步、最后一步、补间中途），示例本身不许有错；

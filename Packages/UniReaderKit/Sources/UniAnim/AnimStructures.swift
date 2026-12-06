@@ -3,41 +3,41 @@ import Foundation
 // A2 的几种结构（`ANIM-BLOCK-PLAN.md §3.2`）：链表、树、图、指针、二维表的状态与动作。只依赖 Foundation。
 // 节点都有稳定 id：改指向、插入、旋转时画面按 id 配对，节点滑到新位置。
 
-struct AnimListNode: Equatable {
-    let id: Int
-    var value: String
-    var tone: AnimTone
+public struct AnimListNode: Equatable {
+    public let id: Int
+    public var value: String
+    public var tone: AnimTone
     /// 指向哪个节点（id）；nil = 空。
-    var next: Int?
+    public var next: Int?
 }
 
-struct AnimListState: Equatable {
+public struct AnimListState: Equatable {
     /// 画的顺序（从左到右）。指向关系另记在 `next`，可以和顺序不一致（反转链表时就是）。
-    var nodes: [AnimListNode]
+    public var nodes: [AnimListNode]
 
-    func index(of id: Int) -> Int? { nodes.firstIndex { $0.id == id } }
+    public func index(of id: Int) -> Int? { nodes.firstIndex { $0.id == id } }
 }
 
-struct AnimTreeNode: Equatable {
-    let id: Int
-    var value: String
+public struct AnimTreeNode: Equatable {
+    public let id: Int
+    public var value: String
     /// 值的身份：`swap` 交换值时它跟着值走，画面上是两个值互相飞过去。
-    var valueID: Int
-    var tone: AnimTone
+    public var valueID: Int
+    public var tone: AnimTone
     /// 孩子槽位：二叉树里 0 = 左、1 = 右；nil = 空位。
-    var children: [Int?]
+    public var children: [Int?]
     /// 结点右上角的小字（`label T[8] "-1"`：平衡因子、高度等）；空 = 不画。
-    var label = ""
+    public var label = ""
     /// 红黑树的颜色；nil = 不着色。
-    var color: AnimNodeColor? = nil
+    public var color: AnimNodeColor? = nil
 }
 
-struct AnimTreeState: Equatable {
-    var nodes: [Int: AnimTreeNode] = [:]
-    var root: Int?
+public struct AnimTreeState: Equatable {
+    public var nodes: [Int: AnimTreeNode] = [:]
+    public var root: Int?
 
     /// 按值找节点（先序第一个）。
-    func find(_ value: String) -> Int? {
+    public func find(_ value: String) -> Int? {
         func walk(_ id: Int?) -> Int? {
             guard let id, let n = nodes[id] else { return nil }
             if n.value == value { return id }
@@ -47,19 +47,19 @@ struct AnimTreeState: Equatable {
         return walk(root)
     }
 
-    func parent(of id: Int) -> (parent: Int, slot: Int)? {
+    public func parent(of id: Int) -> (parent: Int, slot: Int)? {
         for (pid, n) in nodes {
             if let slot = n.children.firstIndex(where: { $0 == id }) { return (pid, slot) }
         }
         return nil
     }
 
-    func subtree(_ id: Int) -> [Int] {
+    public func subtree(_ id: Int) -> [Int] {
         guard let n = nodes[id] else { return [] }
         return [id] + n.children.compactMap { $0 }.flatMap(subtree)
     }
 
-    var depth: Int {
+    public var depth: Int {
         func d(_ id: Int?) -> Int {
             guard let id, let n = nodes[id] else { return 0 }
             return 1 + (n.children.map(d).max() ?? 0)
@@ -67,7 +67,7 @@ struct AnimTreeState: Equatable {
         return d(root)
     }
 
-    mutating func setChild(_ parent: Int, slot: Int, _ child: Int?) {
+    public mutating func setChild(_ parent: Int, slot: Int, _ child: Int?) {
         guard var p = nodes[parent] else { return }
         while p.children.count <= slot { p.children.append(nil) }
         p.children[slot] = child
@@ -75,26 +75,26 @@ struct AnimTreeState: Equatable {
         nodes[parent] = p
     }
 
-    func child(_ id: Int, _ slot: Int) -> Int? {
+    public func child(_ id: Int, _ slot: Int) -> Int? {
         guard let n = nodes[id], slot < n.children.count else { return nil }
         return n.children[slot]
     }
 }
 
-struct AnimGraphNode: Equatable {
-    var tone: AnimTone = .normal
+public struct AnimGraphNode: Equatable {
+    public var tone: AnimTone = .normal
     /// 节点下方的小字（`set G[A] = "d=3"`）。
-    var label = ""
+    public var label = ""
 }
 
-struct AnimGraphEdge: Equatable {
-    let a: String
-    let b: String
-    let directed: Bool
-    var weight: String?
-    var tone: AnimTone = .normal
+public struct AnimGraphEdge: Equatable {
+    public let a: String
+    public let b: String
+    public let directed: Bool
+    public var weight: String?
+    public var tone: AnimTone = .normal
 
-    func matches(_ key: String) -> Bool {
+    public func matches(_ key: String) -> Bool {
         if key.contains("->") {
             let p = key.components(separatedBy: "->").map { $0.trimmingCharacters(in: .whitespaces) }
             return p.count == 2 && p[0] == a && p[1] == b
@@ -106,93 +106,93 @@ struct AnimGraphEdge: Equatable {
     }
 }
 
-struct AnimGraphState: Equatable {
-    var order: [String]
-    var nodes: [String: AnimGraphNode]
-    var edges: [AnimGraphEdge]
+public struct AnimGraphState: Equatable {
+    public var order: [String]
+    public var nodes: [String: AnimGraphNode]
+    public var edges: [AnimGraphEdge]
 }
 
-struct AnimGridState: Equatable {
-    var values: [[String]]
-    var tones: [[AnimTone]]
-    let rowLabels: [String]
-    let colLabels: [String]
+public struct AnimGridState: Equatable {
+    public var values: [[String]]
+    public var tones: [[AnimTone]]
+    public let rowLabels: [String]
+    public let colLabels: [String]
 
-    var rows: Int { values.count }
-    var cols: Int { values.first?.count ?? 0 }
+    public var rows: Int { values.count }
+    public var cols: Int { values.first?.count ?? 0 }
 }
 
 /// 竖式（草算纸）：按（行, 列）放单个字符，加横线、往下落的箭头、行尾注释。
-struct AnimSheetCell: Equatable {
-    var char: String
-    var tone: AnimTone = .normal
+public struct AnimSheetCell: Equatable {
+    public var char: String
+    public var tone: AnimTone = .normal
 }
 
-struct AnimSheetRule: Equatable {
-    let row: Int
-    let from: Int
-    let to: Int
-    let above: Bool
+public struct AnimSheetRule: Equatable {
+    public let row: Int
+    public let from: Int
+    public let to: Int
+    public let above: Bool
 }
 
-struct AnimSheetArrow: Equatable {
-    let col: Int
-    let fromRow: Int
-    let toRow: Int
+public struct AnimSheetArrow: Equatable {
+    public let col: Int
+    public let fromRow: Int
+    public let toRow: Int
 }
 
-struct AnimSheetState: Equatable {
-    var cells: [Int: [Int: AnimSheetCell]] = [:]     // 行 → 列 → 字
-    var rules: [AnimSheetRule] = []
-    var arrows: [AnimSheetArrow] = []
-    var labels: [Int: String] = [:]
+public struct AnimSheetState: Equatable {
+    public var cells: [Int: [Int: AnimSheetCell]] = [:]     // 行 → 列 → 字
+    public var rules: [AnimSheetRule] = []
+    public var arrows: [AnimSheetArrow] = []
+    public var labels: [Int: String] = [:]
 
     /// 用到的行数 / 列数（含横线、箭头、注释占的行）。
-    var rowCount: Int {
+    public var rowCount: Int {
         max((cells.keys.max() ?? -1), (rules.map(\.row).max() ?? -1), (arrows.map(\.toRow).max() ?? -1), (labels.keys.max() ?? -1)) + 1
     }
-    var colCount: Int {
+    public var colCount: Int {
         max((cells.values.compactMap { $0.keys.max() }.max() ?? -1), (rules.map(\.to).max() ?? -1), (arrows.map(\.col).max() ?? -1)) + 1
     }
 }
 
 /// 首部格式图：字段本身来自声明（不变），这里只记每个字段的值、颜色与行尾注释。
-struct AnimBitsState: Equatable {
-    var values: [String]
-    var tones: [AnimTone]
-    var labels: [Int: String] = [:]
+public struct AnimBitsState: Equatable {
+    public var values: [String]
+    public var tones: [AnimTone]
+    public var labels: [Int: String] = [:]
 }
 
-struct AnimSegment: Equatable {
-    let id: Int
-    var name: String
-    var length: String
-    var tone: AnimTone
+public struct AnimSegment: Equatable {
+    public let id: Int
+    public var name: String
+    public var length: String
+    public var tone: AnimTone
 }
 
 /// 分组图下方的括号：按两端那一段的 id 记（前后插入新段时括号跟着段走；端点那段被删了，括号也就没了）。
-struct AnimSegmentGroup: Equatable {
-    let id: Int
-    let from: Int
-    let to: Int
-    let label: String
+public struct AnimSegmentGroup: Equatable {
+    public let id: Int
+    public let from: Int
+    public let to: Int
+    public let label: String
 }
 
-struct AnimPacketState: Equatable {
-    var segments: [AnimSegment]
-    var groups: [AnimSegmentGroup] = []
+public struct AnimPacketState: Equatable {
+    public var segments: [AnimSegment]
+    public var groups: [AnimSegmentGroup] = []
 
-    func index(of id: Int) -> Int? { segments.firstIndex { $0.id == id } }
+    public func index(of id: Int) -> Int? { segments.firstIndex { $0.id == id } }
 }
 
 /// 指针指着什么。
-enum AnimPointerTarget: Equatable {
+public enum AnimPointerTarget: Equatable {
     case index(element: String, Int)          // 数组 / 栈 / 队列的下标
     case node(element: String, id: Int)       // 链表 / 树的节点
     case graphNode(element: String, String)
     case grid(element: String, row: Int, col: Int)
 
-    var element: String {
+    public var element: String {
         switch self {
         case .index(let e, _), .node(let e, _), .graphNode(let e, _), .grid(let e, _, _): return e
         }
@@ -201,7 +201,7 @@ enum AnimPointerTarget: Equatable {
 
 extension AnimEngine {
 
-    static func initialStructure(_ element: AnimElement, into state: inout AnimSceneState, newID: () -> Int) {
+    public static func initialStructure(_ element: AnimElement, into state: inout AnimSceneState, newID: () -> Int) {
         switch element.kind {
         case .list(let values):
             var nodes = values.map { AnimListNode(id: newID(), value: $0, tone: .normal, next: nil) }
@@ -237,7 +237,7 @@ extension AnimEngine {
     }
 
     /// 声明里的指针目标：在初始状态上解析（目标元素要先声明）。
-    static func initialPointer(_ element: AnimElement, into state: inout AnimSceneState, kinds: [String: AnimElementKind], errors: inout [AnimDiagnostic]) {
+    public static func initialPointer(_ element: AnimElement, into state: inout AnimSceneState, kinds: [String: AnimElementKind], errors: inout [AnimDiagnostic]) {
         guard case .pointer(let target) = element.kind else { return }
         state.pointers[element.name] = .some(nil)
         guard let target else { return }
@@ -248,7 +248,7 @@ extension AnimEngine {
         } catch {}
     }
 
-    static func resolvePointer(_ t: AnimTarget, _ state: AnimSceneState, kinds: [String: AnimElementKind]) throws -> AnimPointerTarget {
+    public static func resolvePointer(_ t: AnimTarget, _ state: AnimSceneState, kinds: [String: AnimElementKind]) throws -> AnimPointerTarget {
         guard let kind = kinds[t.name] else { throw AnimParseError("no element “\(t.name)” to point at") }
         guard let key = t.key else { throw AnimParseError("point at one cell or node, like \(t.name)[0]") }
         switch kind {
@@ -281,7 +281,7 @@ extension AnimEngine {
     }
 
     /// 这几种结构上的动作。返回 false = 不归这里管（交给通用的处理）。
-    static func applyStructure(_ action: AnimAction, _ state: inout AnimSceneState, kinds: [String: AnimElementKind],
+    public static func applyStructure(_ action: AnimAction, _ state: inout AnimSceneState, kinds: [String: AnimElementKind],
                                newID: () -> Int, fail: (String) -> Void) -> Bool {
         func kind(_ name: String) -> AnimElementKind? { kinds[name] }
         func isStructure(_ name: String) -> Bool {
@@ -573,7 +573,7 @@ extension AnimEngine {
     }
 
     /// 首部字段的目标：`H[总长度]`（字段名）、`H[3]` / `H[0..2]`（第几个字段，0 起）。名字优先。
-    static func bitFields(_ t: AnimTarget, _ fields: [AnimBitField]) throws -> ClosedRange<Int> {
+    public static func bitFields(_ t: AnimTarget, _ fields: [AnimBitField]) throws -> ClosedRange<Int> {
         guard let key = t.key else { return 0...(fields.count - 1) }
         if let i = fields.firstIndex(where: { $0.name == key }) { return i...i }
         guard let lo = t.lower, let hi = t.upper else { throw AnimParseError("\(t.name) has no field “\(key)”") }

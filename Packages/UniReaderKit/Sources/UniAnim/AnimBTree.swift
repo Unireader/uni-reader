@@ -5,27 +5,27 @@ import Foundation
 // 孩子数 = 关键字数 + 1 是 B 树写法（孩子挂在关键字之间的缝里）；孩子数 = 关键字数是 408 的 B+ 树写法
 // （分支结点里每个关键字是对应子树的最大值，孩子挂在那一格正下方）。动作按父结点是哪种写法各自处理。
 
-struct AnimBKey: Equatable {
-    let id: Int
-    var value: String
-    var tone: AnimTone
+public struct AnimBKey: Equatable {
+    public let id: Int
+    public var value: String
+    public var tone: AnimTone
 }
 
-struct AnimBNode: Equatable {
-    let id: Int
-    var keys: [AnimBKey]
-    var children: [Int]
-    var tone: AnimTone
+public struct AnimBNode: Equatable {
+    public let id: Int
+    public var keys: [AnimBKey]
+    public var children: [Int]
+    public var tone: AnimTone
     /// 结点右上角的小字（`label T[@20] "…"`）；空 = 不画。
-    var label = ""
+    public var label = ""
 }
 
-struct AnimBTreeState: Equatable {
-    var nodes: [Int: AnimBNode] = [:]
-    var root: Int?
+public struct AnimBTreeState: Equatable {
+    public var nodes: [Int: AnimBNode] = [:]
+    public var root: Int?
 
     /// 按层（自根而下、每层从左到右）列出结点和它在第几层。
-    func levels() -> [(id: Int, depth: Int)] {
+    public func levels() -> [(id: Int, depth: Int)] {
         guard let root else { return [] }
         var out: [(Int, Int)] = []
         var queue = [(root, 0)]
@@ -39,7 +39,7 @@ struct AnimBTreeState: Equatable {
     }
 
     /// 关键字的写法：`25` = 离根最近的那个（同层取最左），`25/2` = 第 2 层（根是第 0 层）的那个。返回（结点, 第几个关键字）。
-    func locate(_ ref: String) -> (node: Int, index: Int)? {
+    public func locate(_ ref: String) -> (node: Int, index: Int)? {
         var value = ref
         var depth: Int?
         if let slash = ref.lastIndex(of: "/"), let d = Int(ref[ref.index(after: slash)...]) {
@@ -54,7 +54,7 @@ struct AnimBTreeState: Equatable {
 
     /// 结点的写法：`25` / `25/2` = 这个关键字所在的结点；`<30` / `>30`（也可带 `/层`）= 关键字 30 左边 / 右边的那个孩子
     /// （空结点里没有关键字可写，借它父结点里的关键字指过去）。
-    func locateNode(_ ref: String) -> Int? {
+    public func locateNode(_ ref: String) -> Int? {
         if let c = ref.first, c == "<" || c == ">" {
             guard let (n, i) = locate(String(ref.dropFirst())), let node = nodes[n] else { return nil }
             let slot = c == "<" ? i : i + 1
@@ -63,19 +63,19 @@ struct AnimBTreeState: Equatable {
         return locate(ref)?.node
     }
 
-    func parent(of id: Int) -> (parent: Int, slot: Int)? {
+    public func parent(of id: Int) -> (parent: Int, slot: Int)? {
         for (pid, n) in nodes {
             if let slot = n.children.firstIndex(of: id) { return (pid, slot) }
         }
         return nil
     }
 
-    var depth: Int { (levels().map(\.depth).max() ?? -1) + 1 }
+    public var depth: Int { (levels().map(\.depth).max() ?? -1) + 1 }
 
-    var keyCount: Int { nodes.values.reduce(0) { $0 + $1.keys.count } }
+    public var keyCount: Int { nodes.values.reduce(0) { $0 + $1.keys.count } }
 
     /// 叶子（没有孩子的结点）从左到右。
-    func leaves() -> [Int] {
+    public func leaves() -> [Int] {
         var out: [Int] = []
         func walk(_ id: Int) {
             guard let n = nodes[id] else { return }
@@ -86,7 +86,7 @@ struct AnimBTreeState: Equatable {
     }
 
     /// 整棵树的括号写法（状态摘要用）：`值|值:色(孩子 …)`。
-    func serialized(_ keyText: (AnimBKey) -> String, _ nodeText: (AnimBNode) -> String) -> String {
+    public func serialized(_ keyText: (AnimBKey) -> String, _ nodeText: (AnimBNode) -> String) -> String {
         func ser(_ id: Int) -> String {
             guard let n = nodes[id] else { return "?" }
             return n.keys.map(keyText).joined(separator: "|") + nodeText(n) + "(" + n.children.map(ser).joined(separator: " ") + ")"
@@ -97,7 +97,7 @@ struct AnimBTreeState: Equatable {
 
 extension AnimEngine {
 
-    static func initialBTree(_ decl: AnimTreeDecl?, newID: () -> Int) -> AnimBTreeState {
+    public static func initialBTree(_ decl: AnimTreeDecl?, newID: () -> Int) -> AnimBTreeState {
         var t = AnimBTreeState()
         func build(_ d: AnimTreeDecl?) -> Int? {
             guard case .node(let value, let children)? = d else { return nil }
@@ -112,13 +112,13 @@ extension AnimEngine {
     }
 
     /// 两个关键字比大小：都是数就按数比，否则按字符串比。
-    static func bkeyLess(_ a: String, _ b: String) -> Bool {
+    public static func bkeyLess(_ a: String, _ b: String) -> Bool {
         if let x = Double(a), let y = Double(b) { return x < y }
         return a < b
     }
 
     /// `btree` 上的动作。返回 false = 不是 btree 的（交给别处）。
-    static func applyBTree(_ action: AnimAction, _ state: inout AnimSceneState, kinds: [String: AnimElementKind],
+    public static func applyBTree(_ action: AnimAction, _ state: inout AnimSceneState, kinds: [String: AnimElementKind],
                            newID: () -> Int) throws -> Bool {
         func isB(_ name: String) -> Bool { if case .btree? = kinds[name] { return true }; return false }
         func key(_ t: AnimBTreeState, _ name: String, _ ref: String) throws -> (node: Int, index: Int) {

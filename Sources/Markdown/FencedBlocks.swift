@@ -1,6 +1,7 @@
 import AppKit
 import GrapherEmbed
 import MarkdownEngineNative
+import UniAnim
 
 // 笔记里「画成图、还能操作」的围栏块（```grapher `GRAPHER-BLOCK-PLAN.md`、```anim `ANIM-BLOCK-PLAN.md`）：
 // 引擎包的自定义块（`MDCustomBlocks`）——引擎按宿主报的高度给块留出地方：

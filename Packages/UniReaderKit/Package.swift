@@ -13,6 +13,8 @@ import PackageDescription
 //                  （调度 `ServerSyncCoordinator` 带界面状态，留在 App）
 //   UniCore   App 的纯逻辑（不碰界面，只 macOS）：笔迹 / 批注 / 画板 / 草稿纸模型、习题、日程、Markdown 链接与笔记树、
 //             搜索索引、MCP 统计、Agent 上下文文字、对账快照 `PersistedList` 等，随清理逐批挪进来（服务器不依赖它）
+//   UniAnim   Markdown 笔记里 ```anim 分步演示块的解析 / 套件 / 执行 / 布局（只 macOS，要 CoreText；画图的 `AnimPainter` /
+//             `AnimBlockView` 留在 App）。安卓 `shared/anim/` 是它的对照实现，跨端向量 `spike/anim-vectors.txt`（`AnimVectorsTests`）
 //
 // 开发用工具（不是产品）：`Tools/ServerClientE2E`（App 侧客户端对真服务器的端到端，`spike/server-client-test.sh` 起服务器后跑它）、
 // `Tools/AndroidServerInterop`（Mac ↔ 安卓经服务器互通，`spike/android-server-e2e.sh` 用）。
@@ -35,6 +37,7 @@ let package = Package(
         .library(name: "UniSync", targets: ["UniSync"]),
         .library(name: "UniSyncClient", targets: ["UniSyncClient"]),
         .library(name: "UniCore", targets: ["UniCore"]),
+        .library(name: "UniAnim", targets: ["UniAnim"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0"),
@@ -45,6 +48,7 @@ let package = Package(
         .target(name: "UniSync", dependencies: ["UniStore"] + linuxDeps),
         .target(name: "UniSyncClient", dependencies: ["UniStore", "UniSync"]),
         .target(name: "UniCore", dependencies: ["UniStore", "UniSync"]),
+        .target(name: "UniAnim"),
         .executableTarget(name: "ServerClientE2E", dependencies: ["UniStore", "UniSync", "UniSyncClient"],
                           path: "Tools/ServerClientE2E"),
         .executableTarget(name: "AndroidServerInterop", dependencies: ["UniStore", "UniSync", "UniSyncClient"],
@@ -55,6 +59,7 @@ let package = Package(
         .testTarget(name: "UniSyncTests", dependencies: ["UniSync", "UniStore", "UniTestSupport"]),
         .testTarget(name: "UniSyncClientTests", dependencies: ["UniSyncClient", "UniSync", "UniStore"]),
         .testTarget(name: "UniCoreTests", dependencies: ["UniCore", "UniStore", "UniSync", "UniTestSupport"]),
+        .testTarget(name: "UniAnimTests", dependencies: ["UniAnim", "UniTestSupport"]),
     ],
     swiftLanguageModes: [.v5]
 )

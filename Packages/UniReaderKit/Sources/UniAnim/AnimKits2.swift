@@ -5,9 +5,9 @@ import Foundation
 // 网络：TCP 拥塞控制 tcp。规矩同 `AnimKits.swift`：结果由算法算出来，每一步说明讲「为什么」；生成的文字与安卓 `AnimKits2.kt` 逐字相同（跨端向量）。
 
 extension AnimKits {
-    static let names2 = ["page", "disk", "cache", "base", "kmp", "hash", "heap", "bsearch", "tcp"]
+    public static let names2 = ["page", "disk", "cache", "base", "kmp", "hash", "heap", "bsearch", "tcp"]
 
-    static func generate2(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    public static func generate2(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "page": return try pageKit(&a, L)
         case "disk": return try diskKit(&a, L)
@@ -25,7 +25,7 @@ extension AnimKits {
     // MARK: - 公用
 
     /// `7,0,1` 或 `[7, 0, 1]`：逗号分隔的整数。
-    static func intList(_ a: inout Args, _ k: String, usage: String) throws -> [Int] {
+    public static func intList(_ a: inout Args, _ k: String, usage: String) throws -> [Int] {
         guard let s = a.string(k) else { throw AnimParseError(usage) }
         var out: [Int] = []
         for part in s.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).components(separatedBy: ",") {
@@ -38,14 +38,14 @@ extension AnimKits {
         return out
     }
 
-    static func choice(_ a: inout Args, _ k: String, _ options: [String], default d: String) throws -> String {
+    public static func choice(_ a: inout Args, _ k: String, _ options: [String], default d: String) throws -> String {
         guard let v = a.string(k)?.lowercased() else { return d }
         guard options.contains(v) else { throw AnimParseError("\(k)= takes \(options.joined(separator: " / "))") }
         return v
     }
 
     /// 两位小数、去掉多余的 0：27.5、3、0.33。
-    static func num(_ x: Double) -> String {
+    public static func num(_ x: Double) -> String {
         let r = (x * 100).rounded() / 100
         if r == r.rounded() { return String(Int(r)) }
         var s = String(format: "%.2f", r)
@@ -405,7 +405,7 @@ extension AnimKits {
         return Kit(title: L.t("进制转换：\(n) 转 \(base) 进制（除基取余）", "Base conversion: \(n) to base \(base)"), lines: lines)
     }
 
-    static func subscriptDigits(_ n: Int) -> String {
+    public static func subscriptDigits(_ n: Int) -> String {
         let sub: [Character: Character] = ["0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉"]
         return String(String(n).map { sub[$0]! })
     }

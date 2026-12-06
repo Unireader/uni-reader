@@ -7,9 +7,9 @@ import Foundation
 // 规矩同 `AnimKits.swift`：结果由算法算出来；生成的文字与安卓 `AnimKits4.kt` 逐字相同（跨端向量）。
 
 extension AnimKits {
-    static let names4 = ["header", "encap", "frag"]
+    public static let names4 = ["header", "encap", "frag"]
 
-    static func generate4(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    public static func generate4(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "header": return try headerKit(&a, L)
         case "encap": return try encapKit(&a, L)
@@ -25,19 +25,19 @@ extension AnimKits {
     // MARK: - 公用
 
     /// 两位大写十六进制。
-    static func hex2(_ b: Int) -> String {
+    public static func hex2(_ b: Int) -> String {
         let s = String(b, radix: 16).uppercased()
         return s.count < 2 ? "0" + s : s
     }
 
     /// `0x` + 大写十六进制，左补 0 到 digits 位。
-    static func hexN(_ v: Int, _ digits: Int) -> String {
+    public static func hexN(_ v: Int, _ digits: Int) -> String {
         let s = String(v, radix: 16).uppercased()
         return "0x" + String(repeating: "0", count: max(digits - s.count, 0)) + s
     }
 
     /// `45 00 00 3c`、`4500003C`、`45:00:00:3c`、`0x45 0x00`：去掉空白、逗号、冒号、短横与 0x 前缀后按两位一字节。
-    static func parseHex(_ s: String) throws -> [Int] {
+    public static func parseHex(_ s: String) throws -> [Int] {
         var t = s.replacingOccurrences(of: "0x", with: "").replacingOccurrences(of: "0X", with: "")
         t = String(t.filter { !$0.isWhitespace && $0 != "," && $0 != ":" && $0 != "-" })
         guard !t.isEmpty, t.count % 2 == 0, t.allSatisfy({ $0.isHexDigit && $0.isASCII }) else {
@@ -54,7 +54,7 @@ extension AnimKits {
     }
 
     /// 从字节串里取第 offset 位起的 count 位（大端，count ≤ 32）。
-    static func bitValue(_ bytes: [Int], _ offset: Int, _ count: Int) -> Int {
+    public static func bitValue(_ bytes: [Int], _ offset: Int, _ count: Int) -> Int {
         var v = 0
         for k in 0..<count {
             let bit = offset + k
@@ -63,12 +63,12 @@ extension AnimKits {
         return v
     }
 
-    static func dotted(_ bytes: [Int], _ at: Int) -> String {
+    public static func dotted(_ bytes: [Int], _ at: Int) -> String {
         (0..<4).map { String(bytes[at + $0]) }.joined(separator: ".")
     }
 
     /// IPv6 地址的标准写法（RFC 5952）：每组去掉前导 0、小写；最长的一段（≥ 2 组）连续全 0 组写成 `::`，一样长取最前面的。
-    static func ipv6Text(_ bytes: [Int], _ at: Int) -> String {
+    public static func ipv6Text(_ bytes: [Int], _ at: Int) -> String {
         let groups = (0..<8).map { (bytes[at + 2 * $0] << 8) | bytes[at + 2 * $0 + 1] }
         var bestStart = -1, bestLen = 0, k = 0
         while k < 8 {
@@ -88,7 +88,7 @@ extension AnimKits {
     }
 
     /// 首部检验和验算：按 16 位相加、进位回卷到最低位。
-    static func onesSum(_ bytes: [Int], _ count: Int) -> Int {
+    public static func onesSum(_ bytes: [Int], _ count: Int) -> Int {
         var sum = 0
         var i = 0
         while i < count {
@@ -99,7 +99,7 @@ extension AnimKits {
         return sum
     }
 
-    static func portName(_ p: Int, _ L: Words) -> String? {
+    public static func portName(_ p: Int, _ L: Words) -> String? {
         switch p {
         case 20: return L.t("FTP 数据", "FTP data")
         case 21: return "FTP"
@@ -119,7 +119,7 @@ extension AnimKits {
         }
     }
 
-    static func protocolName(_ p: Int) -> String? {
+    public static func protocolName(_ p: Int) -> String? {
         switch p {
         case 0: return "Hop-by-Hop"
         case 1: return "ICMP"
@@ -141,12 +141,12 @@ extension AnimKits {
     // MARK: - 首部格式
 
     private struct HField {
-        let zh: String
-        let en: String
-        let bits: Int
-        var variable = false
-        let dz: String
-        let de: String
+        public let zh: String
+        public let en: String
+        public let bits: Int
+        public var variable = false
+        public let dz: String
+        public let de: String
     }
 
     private static func headerFields(_ proto: String) -> [HField] {

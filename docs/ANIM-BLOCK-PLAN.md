@@ -27,7 +27,7 @@
 - 安卓模式2 / 网页阅读器 / PDF 页面上的演示批注：未做；模式2 不显示笔记正文里的 anim（§11）。
 - Agent 面板：anim 块显示第 0 步静态图（§4.2）。
 
-**测试**：`spike/anim-test.swift`（§17 记 505 项）、`anim-vectors.swift` + `anim-vectors.txt`（§17 记 224 组）、界面测试 `SampleSheetsTests.testAnimExamples`（出图目检，示例不许有错；`scripts/uitest.sh --samples <目录>`）、`anim-compare.anim`（用户认可的三场景样例）。
+**测试**：模块测试 `UniAnimTests/AnimTests`（原 `spike/anim-test.swift`，505 项）、`AnimVectorsTests` 与仓库里的 `spike/anim-vectors.txt` 比对（原生成器 `anim-vectors.swift`；改了解析 / 套件 / 执行设 `UNIREADER_WRITE_VECTORS=1` 重写）、界面测试 `SampleSheetsTests.testAnimExamples`（出图目检，示例不许有错；`scripts/uitest.sh --samples <目录>`）、`anim-compare.anim`（用户认可的三场景样例）。
 
 **未实测（状态保留原样）**：§7 A1、§13、§14、§16.4、§17.8 都写着「待用户实测」；§0 三条默认（只放笔记里 / 安卓先只显示文字 / 不做 HTML 通道）原写「待用户确认」，其中安卓一条已被 §11 超过。
 
@@ -209,15 +209,15 @@ step 帧 2 超时：回退，2~5 全部重发
 
 | 位置 | 内容 |
 |---|---|
-| `Sources/Anim/AnimText.swift` | 解析：文字 → 场景描述 + 按行的错误；`reference`（写法全文，MCP 直接给） |
-| `Sources/Anim/AnimState.swift` | 状态与动作：`state(at: step)` 纯函数；动作作用到不存在的目标时报错（带行号） |
-| `Sources/Anim/AnimLayout.swift` | 布局：状态 + 画布宽度 → 每个可见物件的位置大小（文字量宽经注入的测量函数，便于测试） |
+| `UniAnim/AnimText.swift` | 解析：文字 → 场景描述 + 按行的错误；`reference`（写法全文，MCP 直接给） |
+| `UniAnim/AnimState.swift` | 状态与动作：`state(at: step)` 纯函数；动作作用到不存在的目标时报错（带行号） |
+| `UniAnim/AnimLayout.swift` | 布局：状态 + 画布宽度 → 每个可见物件的位置大小（文字量宽经注入的测量函数，便于测试） |
 | `Sources/Anim/AnimPainter.swift` | Core Graphics 绘制：`draw(from: 第 k 步布局, to: 第 k+1 步布局, t: 0…1, in: CGContext, dark:)`；物件按身份配对插值，新出现的淡入、消失的淡出 |
 | `Sources/Anim/AnimBlockView.swift` | 实时视图（AppKit）：画布 `NSView` + 步骤说明 + 控制条（系统 `NSButton` / `NSSlider` / `NSPopUpButton`，不自绘）；动画用 `NSView.displayLink` 驱动 |
 | `Sources/Markdown/AnimBlocks.swift` | `AnimFencedRenderer`（静态图 + 缓存）；编辑区里盖实时视图的是公共的 `FencedBlockOverlay`（`FencedBlocks.swift`，见 §4.2、§7）（2026-12-01 核对更正） |
 | `Sources/MCP/MCPTools+Anim.swift` | `get_anim_reference`、`render_anim` |
 
-`Sources/Anim/` 前四个文件只依赖 Foundation / CoreGraphics / CoreText，spike 可以直接编：`swift spike/anim-test.swift`（解析、状态、布局不重叠等）。
+解析 / 状态 / 布局只依赖 Foundation / CoreGraphics / CoreText，2026-12-06 起在 `UniAnim` 模块（清理方案第 50 项），测试 `swift test --package-path Packages/UniReaderKit --filter AnimTests`。
 
 ### 4.2 和 grapher 块共用的部分（顺带整理）
 
@@ -260,9 +260,9 @@ step 帧 2 超时：回退，2~5 全部重发
 
 | 文件 | 内容 |
 |---|---|
-| `Sources/Anim/AnimText.swift` | 词法 + 解析（按行报错）；`AnimReference.swift` 是写法全文 `reference` 与 4 个示例（MCP 原样给） |
-| `Sources/Anim/AnimState.swift` | `AnimEngine.run`：逐步执行出每一步的状态；时序图时间用单位记（`travel` 6、`gap` 1.6、两步间 1） |
-| `Sources/Anim/AnimLayout.swift` | 状态 → 物件（框 / 字 / 线 / 叉，带稳定 id），高度取所有步的最大，各场景时间轴对齐 |
+| `UniAnim/AnimText.swift` | 词法 + 解析（按行报错）；`AnimReference.swift` 是写法全文 `reference` 与 4 个示例（MCP 原样给） |
+| `UniAnim/AnimState.swift` | `AnimEngine.run`：逐步执行出每一步的状态；时序图时间用单位记（`travel` 6、`gap` 1.6、两步间 1） |
+| `UniAnim/AnimLayout.swift` | 状态 → 物件（框 / 字 / 线 / 叉，带稳定 id），高度取所有步的最大，各场景时间轴对齐 |
 | `Sources/Anim/AnimPainter.swift` | 按 id 配对插值（新线「长出来」、横向换位走弧线、改字交叉淡入淡出）；`AnimBlockMetrics`（画布 + 错误行 + 控制条 32pt）；`AnimSnapshot`（单步图 / 拼板） |
 | `Sources/Anim/AnimBlockView.swift` | 实时视图：不透明底（盖住下面的静态图）、控制条用系统按钮与滑块、`displayLink` 驱动补间与自动播放（每步停 1.4 秒） |
 | `Sources/Markdown/FencedBlocks.swift` | `NoteFencedRenderer`（按语言分派）、`FencedBlockScan`、`FencedBlockOverlay`（原 `GrapherBlockOverlay` 抽成通用，grapher 与 anim 共用） |
@@ -289,9 +289,9 @@ step 帧 2 超时：回退，2~5 全部重发
 
 ## 8. 实现记录（A2，2026-11-13）
 
-- `Sources/Anim/AnimStructures.swift`：链表 / 树 / 图 / 二维表 / 指针的状态与动作（`applyStructure`，目标是这几种元素时由它处理）。
+- `UniAnim/AnimStructures.swift`：链表 / 树 / 图 / 二维表 / 指针的状态与动作（`applyStructure`，目标是这几种元素时由它处理）。
   节点有稳定 id；树的值另有 `valueID`，`swap` 时跟着值走（画面上两个值互相飞过去）；节点删了，指着它的指针变成不指。
-- `Sources/Anim/AnimLayout+Structures.swift`：各结构的高度与物件、指针（`AnimAnchor`：每种元素登记可被指的位置，同一处几个指针错开排）。
+- `UniAnim/AnimLayout+Structures.swift`：各结构的高度与物件、指针（`AnimAnchor`：每种元素登记可被指的位置，同一处几个指针错开排）。
 - 目标 `AnimTarget` 改成「方括号里原样记 `key`」，执行时按元素种类解释；词法里方括号内的 `->` 不拆（`G[A->B]`）。
 - 动画上的两处讲究（出图目检时发现的）：树的边记成「连着哪两个节点」（`AnimItem.link`），补间时端点按节点此刻的位置现算，
   旋转时边一直连在节点上；链表箭头的 id 带上指向谁，改指向 = 旧箭头淡出、新箭头长出来（直线硬插值成弧线会缩成一团）。
@@ -299,7 +299,7 @@ step 帧 2 超时：回退，2~5 全部重发
 
 ## 9. 实现记录（A3 套件，2026-11-13）
 
-一行 `kit 名字 参数…` 由引擎推演出整套步骤（`Sources/Anim/AnimKits.swift`）。做法：**解析前展开**（`AnimKits.expand`）成普通 anim 文字，
+一行 `kit 名字 参数…` 由引擎推演出整套步骤（`UniAnim/AnimKits.swift`）。做法：**解析前展开**（`AnimKits.expand`）成普通 anim 文字，
 之后的执行 / 布局 / 绘制不变；展开出来的行都记在 kit 那一行上（报错行号指它）。顶层的 kit 没有标题时补一行 `title`；放在 `scene` 里就填满那个场景。
 说明文字跟系统语言，`lang=zh|en` 可指定。MCP `render_anim` 用了套件时多给一份 `expanded`（展开后的文字，Agent 想在套件外改几步就拿它改）。
 
@@ -352,7 +352,7 @@ step 帧 2 超时：回退，2~5 全部重发
 ## 12. 套件第二批：408 四门课（2026-11-14）
 
 用户：「最近就是数据结构、计算机组成原理、计算机网络、操作系统这几个；操作系统的 cache 缓存的替换可以做一下可视化，其他的你看着都可以多加些」。
-Mac `Sources/Anim/AnimKits2.swift`，安卓 `shared/anim/AnimKits2.kt`（逐行照抄，跨端向量扩到 99 组）。
+Mac `UniAnim/AnimKits2.swift`，安卓 `shared/anim/AnimKits2.kt`（逐行照抄，跨端向量扩到 99 组）。
 
 | 套件 | 科目 | 内容 | 核对过的教材答案 |
 |---|---|---|---|
@@ -371,7 +371,7 @@ spike `anim-test.swift` 231 项。
 
 ## 13. 套件第三批：定点数的乘除运算（2026-11-14）
 
-用户：「动画组件做一下计算机组成原理的『定点数的乘除运算』支持」。Mac `Sources/Anim/AnimKits3.swift`，安卓 `shared/anim/AnimKits3.kt`（逐行照抄，跨端向量扩到 115 组）。
+用户：「动画组件做一下计算机组成原理的『定点数的乘除运算』支持」。Mac `UniAnim/AnimKits3.swift`，安卓 `shared/anim/AnimKits3.kt`（逐行照抄，跨端向量扩到 115 组）。
 
 | 套件 | 参数 | 画法与规则 |
 |---|---|---|
@@ -411,7 +411,7 @@ spike `anim-test.swift` 231 项。
 每层按写的顺序排，只在 `layers=` 里出现的节点补成孤立节点，边里有而 `layers=` 没列的报错）。同一层里隔着别的节点的边往外弯（控制点偏移 2 ×（半径 + 12）），不从中间节点身上穿过。
 名字放不进圆（「控制器」「交换机S1」）的节点拉成两头圆的长条，边从框边出发（`nodeExit`：直边 + 半圆的精确交点）。
 
-**套件**（`Sources/Anim/AnimKits4.swift`，安卓 `AnimKits4.kt`；原有 `tcp` 已是拥塞控制，所以首部叫 `header`）：
+**套件**（`UniAnim/AnimKits4.swift`，安卓 `AnimKits4.kt`；原有 `tcp` 已是拥塞控制，所以首部叫 `header`）：
 
 | 套件 | 参数 | 内容 |
 |---|---|---|
@@ -434,7 +434,7 @@ Mac Debug 包编译通过；安卓 `AnimVectorsTest` + `AnimLayoutTest` 通过�
 
 ## 15. IP 地址分类与 CIDR（2026-11-17）
 
-用户：「然后就是 IP 地址分类的可视化支持 ABCDE 和 CIDR」。只加套件（`Sources/Anim/AnimKits5.swift`，安卓 `AnimKits5.kt`），元素沿用 §14 的 `bits` 与 §10 的竖式 `sheet`：
+用户：「然后就是 IP 地址分类的可视化支持 ABCDE 和 CIDR」。只加套件（`UniAnim/AnimKits5.swift`，安卓 `AnimKits5.kt`），元素沿用 §14 的 `bits` 与 §10 的竖式 `sheet`：
 一个地址在竖式里占 35 列（第 p 位在第 p + p/8 列，每 8 位后一列写点），教材「按位与」的竖式照原样画。
 
 | 套件 | 参数 | 内容 |
@@ -464,7 +464,7 @@ Mac Debug 包编译通过；安卓 `AnimVectorsTest` + `AnimLayoutTest` 通过�
 
 两个孩子的删除用 `swap T[k] T[后继]`（两个值互相飞过去）+ `splice T k`，与教材「用直接后继替代，再删去后继」一致。
 
-**套件**（Mac `Sources/Anim/AnimKits6.swift`，安卓 `AnimKits6.kt`，逐行照抄）：套件里自带一份二叉树模型，按算法推演，同时写出对应的 anim 动作。
+**套件**（Mac `UniAnim/AnimKits6.swift`，安卓 `AnimKits6.kt`，逐行照抄）：套件里自带一份二叉树模型，按算法推演，同时写出对应的 anim 动作。
 
 | 套件 | 参数 | 每次操作的步骤 |
 |---|---|---|
@@ -561,7 +561,7 @@ btree T [order=3] [leaves=linked] [dir=down|up] = (30 (10|20) (40|50))
 
 ### 17.7 实现记录（2026-12-01）
 
-**文件**：Mac `Sources/Anim/AnimBTree.swift`（状态 `AnimBTreeState` / `AnimBNode` / `AnimBKey` + `applyBTree`，在 `applyStructure` 最前面先过一遍）、
+**文件**：Mac `UniAnim/AnimBTree.swift`（状态 `AnimBTreeState` / `AnimBNode` / `AnimBKey` + `applyBTree`，在 `applyStructure` 最前面先过一遍）、
 `AnimLayout+Structures.swift` 的 `btreeItems`、`AnimKits7.swift`（`BKitGen`：结点、关键字都是对象，身份与画面上的 id 一致）、`AnimReference` 补元素 / 动作 / 套件三处；
 安卓 `shared/anim/AnimBTree.kt`、`AnimKits7.kt`，`AnimText` / `AnimEngine` / `AnimLayout` 对应处逐条照抄（本端状态是就地改的，每个动作都先校验完再动手，出错时状态不变）。
 

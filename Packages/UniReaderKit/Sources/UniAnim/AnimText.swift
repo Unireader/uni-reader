@@ -1,89 +1,89 @@
 import Foundation
 
 // 笔记里 ```anim 分步演示块的文字 → 场景描述（方案 `ANIM-BLOCK-PLAN.md`）。
-// 只依赖 Foundation：spike 直接编（`swift spike/anim-test.swift`）。写法全文在 `AnimText.reference`（MCP 原样给 Agent）。
+// 只依赖 Foundation（`UniAnim` 模块，模块测试 `AnimTests`）。写法全文在 `AnimText.reference`（MCP 原样给 Agent）。
 
 /// 某一行的问题。行号从 1 起，按块里的文字算（不含围栏行）。
-struct AnimDiagnostic: Equatable {
-    let line: Int
-    let message: String
+public struct AnimDiagnostic: Equatable {
+    public let line: Int
+    public let message: String
 }
 
 /// 语义颜色状态：不写色值，由画的时候映射到系统动态色。
-enum AnimTone: String, CaseIterable {
+public enum AnimTone: String, CaseIterable {
     case normal, active, done, wrong, muted, new
 }
 
 /// 红黑树结点的颜色（`color T[8] red|black`），与标色 `mark` 互不影响：颜色画成实心底，标色画成外圈。
-enum AnimNodeColor: String {
+public enum AnimNodeColor: String {
     case red, black
 }
 
 /// 动作的目标：`A`、`A[2]`、`A[1..3]`、`T[8]`（树：按值）、`G[A]` / `G[A-B]`（图：节点 / 边）、`D[1,2]` / `D[0..2,1]`（二维表）、
 /// 消息的 `as=` 名字、变量名。方括号里原样记在 `key`，按元素种类到执行时再解释。
-struct AnimTarget: Equatable {
-    let name: String
-    let key: String?
+public struct AnimTarget: Equatable {
+    public let name: String
+    public let key: String?
 
-    init(name: String, key: String? = nil) {
+    public init(name: String, key: String? = nil) {
         self.name = name
         self.key = key
     }
 
     /// `key` 是数字或数字范围时的上下界（数组、序号条、链表下标）。
-    var lower: Int? { key.flatMap(AnimText.parseRange)?.0 }
-    var upper: Int? { key.flatMap(AnimText.parseRange)?.1 }
-    var isRange: Bool { lower != nil }
+    public var lower: Int? { key.flatMap(AnimText.parseRange)?.0 }
+    public var upper: Int? { key.flatMap(AnimText.parseRange)?.1 }
+    public var isRange: Bool { lower != nil }
 
     /// 二维表：`r,c`、`r1..r2,c1..c2`（任一边可以是单个数）。
-    var gridRange: (rows: ClosedRange<Int>, cols: ClosedRange<Int>)? {
+    public var gridRange: (rows: ClosedRange<Int>, cols: ClosedRange<Int>)? {
         guard let parts = key?.components(separatedBy: ","), parts.count == 2,
               let r = AnimText.parseRange(parts[0].trimmingCharacters(in: .whitespaces)),
               let c = AnimText.parseRange(parts[1].trimmingCharacters(in: .whitespaces)), r.0 <= r.1, c.0 <= c.1 else { return nil }
         return (r.0...r.1, c.0...c.1)
     }
 
-    var text: String { key.map { "\(name)[\($0)]" } ?? name }
+    public var text: String { key.map { "\(name)[\($0)]" } ?? name }
 }
 
 /// 树的括号写法解析结果：`(值 孩子…)`，孩子是值、`_`（空）或子树。
-indirect enum AnimTreeDecl: Equatable {
+public indirect enum AnimTreeDecl: Equatable {
     case node(String, [AnimTreeDecl?])
 }
 
-struct AnimGraphEdgeDecl: Equatable {
-    let a: String
-    let b: String
-    let directed: Bool
-    let weight: String?
+public struct AnimGraphEdgeDecl: Equatable {
+    public let a: String
+    public let b: String
+    public let directed: Bool
+    public let weight: String?
 }
 
-enum AnimGraphLayout: String {
+public enum AnimGraphLayout: String {
     case circle, layers
 }
 
 /// 树 / 分层图往哪边长：`down` 根（第一层）在上，`up` 在下，`right` 在左、往右长，`left` 反过来。
-enum AnimDirection: String {
+public enum AnimDirection: String {
     case down, up, right, left
 
-    var horizontal: Bool { self == .right || self == .left }
+    public var horizontal: Bool { self == .right || self == .left }
 }
 
 /// 首部格式图（`bits`）的一个字段：占几位；`variable` = 长度可变（虚线框，`*` 写法）。
-struct AnimBitField: Equatable {
-    let name: String
-    let bits: Int
-    let variable: Bool
-    let value: String
+public struct AnimBitField: Equatable {
+    public let name: String
+    public let bits: Int
+    public let variable: Bool
+    public let value: String
 }
 
 /// 分组图（`packet`）的一段：名字 + 长度（原样显示；宽度按开头的数字算）。
-struct AnimSegmentDecl: Equatable {
-    let name: String
-    let length: String
+public struct AnimSegmentDecl: Equatable {
+    public let name: String
+    public let length: String
 }
 
-enum AnimElementKind: Equatable {
+public enum AnimElementKind: Equatable {
     case lanes([String])
     case seq(lower: Int, upper: Int, window: Int, modulo: Int?, lane: String?)
     case array([String])
@@ -108,25 +108,25 @@ enum AnimElementKind: Equatable {
     case btree(AnimTreeDecl?, order: Int?, linked: Bool)
 }
 
-struct AnimElement: Equatable {
-    let name: String
-    let kind: AnimElementKind
-    let line: Int
+public struct AnimElement: Equatable {
+    public let name: String
+    public let kind: AnimElementKind
+    public let line: Int
 }
 
-enum AnimLaneEventKind: String {
+public enum AnimLaneEventKind: String {
     case deliver, discard, buffer, note
 }
 
-enum AnimTimerOp: String {
+public enum AnimTimerOp: String {
     case start, stop, expire
 }
 
-enum AnimSide: String {
+public enum AnimSide: String {
     case left, right
 }
 
-enum AnimAction: Equatable {
+public enum AnimAction: Equatable {
     case mark(AnimTarget, AnimTone)
     case unmark(AnimTarget)
     case set(AnimTarget, String)
@@ -171,42 +171,42 @@ enum AnimAction: Equatable {
     case borrow(String, key: String, side: AnimSide)
 }
 
-struct AnimStepDecl: Equatable {
-    let caption: String
-    var actions: [(line: Int, action: AnimAction)]
-    let line: Int
+public struct AnimStepDecl: Equatable {
+    public let caption: String
+    public var actions: [(line: Int, action: AnimAction)]
+    public let line: Int
 
-    static func == (a: AnimStepDecl, b: AnimStepDecl) -> Bool {
+    public static func == (a: AnimStepDecl, b: AnimStepDecl) -> Bool {
         a.caption == b.caption && a.line == b.line && a.actions.map(\.line) == b.actions.map(\.line)
             && a.actions.map(\.action) == b.actions.map(\.action)
     }
 }
 
-struct AnimSceneDecl: Equatable {
-    var title: String?
-    var elements: [AnimElement] = []
+public struct AnimSceneDecl: Equatable {
+    public var title: String?
+    public var elements: [AnimElement] = []
     /// 写在第一个 `step` 之前的动作（write / rule / arrow / label / mark / unmark，只对竖式、链表、树、图、二维表）：第 0 步就有的内容。
-    var setup: [AnimStepDecl] = []
+    public var setup: [AnimStepDecl] = []
     /// 排版：每一行是几个元素名（`row` 声明的横排；其余一个元素一行），按声明顺序。
-    var rows: [[String]] = []
-    var steps: [AnimStepDecl] = []
+    public var rows: [[String]] = []
+    public var steps: [AnimStepDecl] = []
 }
 
-struct AnimScript: Equatable {
-    var title: String?
-    var scenes: [AnimSceneDecl] = []
-    var errors: [AnimDiagnostic] = []
+public struct AnimScript: Equatable {
+    public var title: String?
+    public var scenes: [AnimSceneDecl] = []
+    public var errors: [AnimDiagnostic] = []
 
     /// 步数（含第 0 步初始画面）：各场景里最多的那个。
-    var stepCount: Int { (scenes.map(\.steps.count).max() ?? 0) + 1 }
+    public var stepCount: Int { (scenes.map(\.steps.count).max() ?? 0) + 1 }
 }
 
-enum AnimText {
-    static let language = "anim"
+public enum AnimText {
+    public static let language = "anim"
 
     // MARK: - 解析
 
-    static func parse(_ source: String) -> AnimScript {
+    public static func parse(_ source: String) -> AnimScript {
         var script = AnimScript()
         var scene: AnimSceneDecl?
         var explicitScenes = false
@@ -674,7 +674,7 @@ enum AnimText {
 
     /// 按空白切词；双引号里的是一个词（去掉引号）；引号外的 `#` 起是注释；`->` `=` `[` … `]` 的写法见各处。
     /// `A->B` 不加空格也行：引号外的 `->` 先补成独立的词。`key=value` 保持一个词。
-    static func tokenize(_ line: String) throws -> [String] {
+    public static func tokenize(_ line: String) throws -> [String] {
         var tokens: [String] = []
         var current = ""
         var inQuote = false
@@ -732,14 +732,14 @@ enum AnimText {
         return out
     }
 
-    static func parseRange(_ s: String) -> (Int, Int)? {
+    public static func parseRange(_ s: String) -> (Int, Int)? {
         let parts = s.components(separatedBy: "..")
         if parts.count == 1, let v = Int(parts[0]) { return (v, v) }
         guard parts.count == 2, let a = Int(parts[0]), let b = Int(parts[1]) else { return nil }
         return (a, b)
     }
 
-    static func parseTarget(_ s: String) throws -> AnimTarget {
+    public static func parseTarget(_ s: String) throws -> AnimTarget {
         guard let open = s.firstIndex(of: "[") else { return AnimTarget(name: try checkedName(s)) }
         guard s.hasSuffix("]"), open != s.startIndex else { throw AnimParseError("bad target “\(s)” (use A, A[2], A[1..3], T[8], G[A-B] or D[1,2])") }
         let name = String(s[..<open])
@@ -750,7 +750,7 @@ enum AnimText {
     }
 
     /// 树：`(8 (3 1 6) (10 _ 14))`、单个值、`_`（空树）。
-    static func parseTree(_ s: String) throws -> AnimTreeDecl? {
+    public static func parseTree(_ s: String) throws -> AnimTreeDecl? {
         var tokens: [String] = []
         var word = ""
         for c in s {
@@ -796,7 +796,7 @@ enum AnimText {
 
     /// B 树的括号写法：每个结点的关键字用 `|` 分隔、都不空；孩子不能是 `_`；孩子数 = 0、关键字数或关键字数 + 1；
     /// 给了阶数时关键字不超过 m − 1（`linked` 的 B+ 树按 408 写法不超过 m）。关键字合计至多 60 个。
-    static func checkBTree(_ d: AnimTreeDecl?, order: Int?, linked: Bool) throws {
+    public static func checkBTree(_ d: AnimTreeDecl?, order: Int?, linked: Bool) throws {
         var total = 0
         func walk(_ d: AnimTreeDecl?) throws {
             guard case .node(let value, let children)? = d else { throw AnimParseError("btree: no empty children (_)") }
@@ -818,7 +818,7 @@ enum AnimText {
     }
 
     /// 图：逗号分隔的 `A-B`、`A->B`、`A-B:4`、单独的 `D`。
-    static func parseGraph(_ s: String) throws -> ([String], [AnimGraphEdgeDecl]) {
+    public static func parseGraph(_ s: String) throws -> ([String], [AnimGraphEdgeDecl]) {
         var nodes: [String] = []
         var edges: [AnimGraphEdgeDecl] = []
         func node(_ n: String) throws {
@@ -853,7 +853,7 @@ enum AnimText {
     }
 
     /// `[[a, b], [c, d]]`。
-    static func parseNestedList(_ s: String) throws -> [[String]] {
+    public static func parseNestedList(_ s: String) throws -> [[String]] {
         let t = s.trimmingCharacters(in: .whitespaces)
         guard t.hasPrefix("["), t.hasSuffix("]") else { throw AnimParseError("rows look like [[a, b], [c, d]]") }
         let inner = String(t.dropFirst().dropLast())
@@ -894,7 +894,7 @@ enum AnimText {
     }
 
     /// `[a, b, "c d"]`：逗号分隔，项两边空白去掉；项里的双引号去掉。
-    static func parseList(_ s: String) throws -> [String] {
+    public static func parseList(_ s: String) throws -> [String] {
         let t = s.trimmingCharacters(in: .whitespaces)
         guard t.hasPrefix("["), t.hasSuffix("]") else { throw AnimParseError("a list looks like [a, b, c]") }
         let inner = t.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
@@ -911,7 +911,7 @@ enum AnimText {
     }
 
     /// 首部字段：`名字:位数`、`名字:位数=值`、`名字:*`（长度可变，占到这一行末尾）、`名字:*24`（长度可变，画 24 位宽）。逗号分隔。
-    static func parseBitFields(_ s: String, width: Int) throws -> [AnimBitField] {
+    public static func parseBitFields(_ s: String, width: Int) throws -> [AnimBitField] {
         var fields: [AnimBitField] = []
         var offset = 0
         for raw in s.components(separatedBy: ",") {
@@ -944,7 +944,7 @@ enum AnimText {
     }
 
     /// 分组图的一段：`名字:长度`（长度原样显示）或只有名字。
-    static func parseSegment(_ s: String) throws -> AnimSegmentDecl {
+    public static func parseSegment(_ s: String) throws -> AnimSegmentDecl {
         let t = s.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
         guard !t.isEmpty else { throw AnimParseError("packet: empty part") }
         if let colon = t.lastIndex(of: ":"), colon != t.startIndex {
@@ -962,7 +962,7 @@ enum AnimText {
     }
 }
 
-struct AnimParseError: Error {
-    let message: String
-    init(_ message: String) { self.message = message }
+public struct AnimParseError: Error {
+    public let message: String
+    public init(_ message: String) { self.message = message }
 }

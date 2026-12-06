@@ -57,7 +57,7 @@
 - **`BOARD-NOTE-PLAN.md`** — 画板笔记（v16 无限白板 + v17 分页模式）：运行时 = 会话里一张永远开着的草稿纸；协议 0x52~0x55；§8/§9 是实现记录。
 - `IMAGE-NOTE-PLAN.md` — 图片笔记（note kind=6 + `image` 表 v13 + `Images/`，内容寻址、待删除 30 天）。
 - `GRAPHER-BLOCK-PLAN.md` — 笔记里的函数图形（```grapher 围栏块，点击进入操作、保存视角）。
-- **`ANIM-BLOCK-PLAN.md`** — 笔记里的分步演示（```anim 块，自绘画布 + 语义 DSL；覆盖层与 grapher 共用 `FencedBlocks.swift`）；套件分在 `AnimKits*.swift`，测试 `spike/anim-test.swift`；
+- **`ANIM-BLOCK-PLAN.md`** — 笔记里的分步演示（```anim 块，自绘画布 + 语义 DSL；覆盖层与 grapher 共用 `FencedBlocks.swift`）；解析 / 套件 / 执行 / 布局在 `UniAnim` 模块（`Packages/UniReaderKit/Sources/UniAnim/`），测试 `AnimTests` + 跨端向量 `AnimVectorsTests`；
   🔴 解析 / 套件 / 执行改了要重生成 `spike/anim-vectors.txt` 并让安卓 `AnimVectorsTest` 过。各阶段实测状态见文首现状摘要。
 - **`WEB-DOC-PLAN.md`** — 网页（静态 HTML 课件）：导入文件夹进 `Web/<sha256>` + `web_doc` 清单，第六种标签内容（`WKWebView` + `unireader-web://`，不开端口）/「在浏览器中打开」（只听 127.0.0.1）；
   页面里的 `window.unireader` 键值存 `web_kv`、随同步走。

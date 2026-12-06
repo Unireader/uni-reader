@@ -1,10 +1,10 @@
 import Foundation
 
 // ```anim 块的写法全文（MCP `get_anim_reference` 原样给 Agent；`ANIM-BLOCK-PLAN.md §3` 以它为准）。
-// 示例都要能无错运行：`spike/anim-test.swift` 逐个检查。
+// 示例都要能无错运行：模块测试 `AnimTests` 逐个检查。
 
 extension AnimText {
-    static let examples: [String] = [
+    public static let examples: [String] = [
         """
         title Go-Back-N: window 4, frame 2 lost
         lanes Sender Receiver
@@ -201,7 +201,7 @@ extension AnimText {
         """,
     ]
 
-    static let reference: String = """
+    public static let reference: String = """
     # UniReader ```anim blocks — step-by-step animations in Markdown notes
 
     A fenced code block whose language is `anim` is drawn as a step-by-step animation the reader can play, pause \

@@ -1,5 +1,6 @@
 import AppKit
 import UniCore
+import UniAnim
 
 /// 编辑区里盖在 ```anim 静态图上的实时视图（`ANIM-BLOCK-PLAN.md §1`）：画布 + 底下一行控制条（上一步 / 播放 / 下一步 / 进度 / 步号 / 编辑文字）。
 ///

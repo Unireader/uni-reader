@@ -70,7 +70,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
   - 扫描页对齐的变换 / `page_align` / `displayKey` 是三端契约（`SCAN-ALIGN-PLAN.md`）
   - 搜索索引是派生数据，不进 `library.sqlite`、不同步（`SEARCH-PLAN.md`）；块向量按块正文 SHA-256 寻址，**改 `SearchText` 切块要两端一起改**（`SEMANTIC-SYNC-PLAN.md`）
   - 知识关联只从正文里的链接认、不另存关系表（`KNOWLEDGE-LINKS-PLAN.md`）
-  - ```anim 解析 / 套件 / 执行改了要重生成 `spike/anim-vectors.txt` 并让安卓 `AnimVectorsTest` 过（`ANIM-BLOCK-PLAN.md`）
+  - ```anim 解析 / 套件 / 执行（`UniAnim` 模块）改了：`UNIREADER_WRITE_VECTORS=1 swift test --package-path Packages/UniReaderKit --filter AnimVectorsTests` 重生成 `spike/anim-vectors.txt`，并让安卓 `AnimVectorsTest` 过（`ANIM-BLOCK-PLAN.md`）
   - 删 PDF 不删题（`MirrorApply.write` 删文档前先把题摘下来，`EXERCISE-PLAN.md §33`）
 - 子目录可自带 `AGENTS.md`（`android/` 即独立 git 仓库 + 自带规则，`server/` 同理）；新子工程照此办理，跨端契约仍留 `docs/`，见 `docs/agents/BUILD-DETAILS.md`
 

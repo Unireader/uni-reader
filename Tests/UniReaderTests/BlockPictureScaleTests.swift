@@ -2,6 +2,7 @@ import AppKit
 import XCTest
 @testable import UniReader
 import UniCore
+import UniAnim
 
 /// 笔记里 ```anim / ```grapher 的静态图按显示它的那扇窗口的倍率出（清理方案 P0-38）：原来取 `NSScreen.main`，
 /// 窗口在倍率不同的外接屏上时，图要么糊（主屏 1x、窗口在 2x 屏）要么白费内存（反过来）。

@@ -6,9 +6,9 @@ import Foundation
 // 模型与画面一一对应（结点、关键字都是对象，身份与画面上的 id 一致）。生成的文字与安卓 `AnimKits7.kt` 逐字相同（跨端向量）。
 
 extension AnimKits {
-    static let names7 = ["btree", "bplus"]
+    public static let names7 = ["btree", "bplus"]
 
-    static func generate7(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    public static func generate7(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "btree", "bplus": return try bTreeKit(name, &a, L)
         default: return nil
@@ -17,17 +17,17 @@ extension AnimKits {
 
     // MARK: - 模型
 
-    final class MKey {
-        var v: Int
-        init(_ v: Int) { self.v = v }
+    public final class MKey {
+        public var v: Int
+        public init(_ v: Int) { self.v = v }
     }
 
-    final class MNode {
-        var keys: [MKey]
-        var kids: [MNode]
-        init(_ keys: [MKey], _ kids: [MNode] = []) { self.keys = keys; self.kids = kids }
-        var leaf: Bool { kids.isEmpty }
-        var text: String { "[" + keys.map { String($0.v) }.joined(separator: ", ") + "]" }
+    public final class MNode {
+        public var keys: [MKey]
+        public var kids: [MNode]
+        public init(_ keys: [MKey], _ kids: [MNode] = []) { self.keys = keys; self.kids = kids }
+        public var leaf: Bool { kids.isEmpty }
+        public var text: String { "[" + keys.map { String($0.v) }.joined(separator: ", ") + "]" }
     }
 
     // MARK: - 套件
@@ -80,19 +80,19 @@ extension AnimKits {
     }
 
     /// 推演 + 写 anim 文字。每一步开头取消上一步的标色。`quiet` = 只改模型、不写（`init=` 建初始树）。
-    final class BKitGen {
-        let plus: Bool
-        let m: Int
-        let L: Words
-        let useSucc: Bool
-        var quiet = false
-        var root: MNode?
-        var lines: [String] = []
+    public final class BKitGen {
+        public let plus: Bool
+        public let m: Int
+        public let L: Words
+        public let useSucc: Bool
+        public var quiet = false
+        public var root: MNode?
+        public var lines: [String] = []
         private var acts: [String] = []
         private var markedNodes: [MNode] = []
         private var markedKeys: [MKey] = []
 
-        init(plus: Bool, m: Int, L: Words, useSucc: Bool) {
+        public init(plus: Bool, m: Int, L: Words, useSucc: Bool) {
             self.plus = plus
             self.m = m
             self.L = L
@@ -100,13 +100,13 @@ extension AnimKits {
         }
 
         /// 一个结点最多几个关键字：B 树 m − 1，408 的 B+ 树 m。
-        var maxKeys: Int { plus ? m : m - 1 }
+        public var maxKeys: Int { plus ? m : m - 1 }
         /// 非根结点至少几个关键字：⌈m/2⌉ − 1（只有 B 树的删除用）。
-        var minKeys: Int { (m + 1) / 2 - 1 }
+        public var minKeys: Int { (m + 1) / 2 - 1 }
 
         // MARK: 模型上的查询
 
-        func parent(of n: MNode) -> (MNode, Int)? {
+        public func parent(of n: MNode) -> (MNode, Int)? {
             func walk(_ x: MNode) -> (MNode, Int)? {
                 if let i = x.kids.firstIndex(where: { $0 === n }) { return (x, i) }
                 for c in x.kids { if let hit = walk(c) { return hit } }
@@ -115,13 +115,13 @@ extension AnimKits {
             return root.flatMap(walk)
         }
 
-        func depth(of n: MNode) -> Int {
+        public func depth(of n: MNode) -> Int {
             var d = 0, x = n
             while let (p, _) = parent(of: x) { d += 1; x = p }
             return d
         }
 
-        func node(of k: MKey) -> MNode? {
+        public func node(of k: MKey) -> MNode? {
             func walk(_ x: MNode) -> MNode? {
                 if x.keys.contains(where: { $0 === k }) { return x }
                 for c in x.kids { if let hit = walk(c) { return hit } }
@@ -130,7 +130,7 @@ extension AnimKits {
             return root.flatMap(walk)
         }
 
-        func leaves() -> [MNode] {
+        public func leaves() -> [MNode] {
             var out: [MNode] = []
             func walk(_ x: MNode) { if x.leaf { out.append(x) } else { x.kids.forEach(walk) } }
             if let root { walk(root) }
@@ -138,13 +138,13 @@ extension AnimKits {
         }
 
         /// 动作里怎么写这个关键字：B 树关键字不重复，写值就行；B+ 树分支结点里有同值的索引，带上层号（`50/2`）。
-        func ref(_ k: MKey) -> String {
+        public func ref(_ k: MKey) -> String {
             guard plus, let n = node(of: k) else { return String(k.v) }
             return "\(k.v)/\(depth(of: n))"
         }
 
         /// 动作里怎么写这个结点：写它的第一个关键字；空结点借父结点里的关键字（`<30` / `>30`）。
-        func nodeRef(_ n: MNode) -> String {
+        public func nodeRef(_ n: MNode) -> String {
             if let k = n.keys.first { return ref(k) }
             guard let (p, i) = parent(of: n) else { return "?" }
             return i < p.keys.count ? "<" + ref(p.keys[i]) : ">" + ref(p.keys[i - 1])
@@ -152,7 +152,7 @@ extension AnimKits {
 
         // MARK: 输出
 
-        func declare() {
+        public func declare() {
             func d(_ n: MNode) -> String {
                 let keys = n.keys.map { String($0.v) }.joined(separator: "|")
                 return n.leaf ? keys : "(\(keys) " + n.kids.map(d).joined(separator: " ") + ")"
@@ -215,7 +215,7 @@ extension AnimKits {
 
         // MARK: 查找
 
-        func search(_ k: Int) {
+        public func search(_ k: Int) {
             guard let r = root else {
                 begin()
                 emit(L.t("查找 \(k)：树为空，查找失败", "Search \(k): the tree is empty, not found"))
@@ -284,7 +284,7 @@ extension AnimKits {
 
         // MARK: 插入
 
-        func insert(_ k: Int) {
+        public func insert(_ k: Int) {
             begin()
             let key = MKey(k)
             guard let r = root else {
@@ -394,7 +394,7 @@ extension AnimKits {
 
         // MARK: 删除（只有 B 树）
 
-        func delete(_ k: Int) {
+        public func delete(_ k: Int) {
             begin()
             var n = root!
             var why: [String] = []
@@ -508,7 +508,7 @@ extension AnimKits {
             }
         }
 
-        func finish() {
+        public func finish() {
             begin()
             if !acts.isEmpty {
                 let h = root == nil ? 0 : depth(of: leaves()[0]) + 1

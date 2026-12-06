@@ -6,9 +6,9 @@ import Foundation
 // 数值全部用整数（按 2ⁿ 缩放）算，位串由它格式化出来。规矩同 `AnimKits.swift`；生成的文字与安卓 `AnimKits3.kt` 逐字相同（跨端向量）。
 
 extension AnimKits {
-    static let names3 = ["mul", "div"]
+    public static let names3 = ["mul", "div"]
 
-    static func generate3(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    public static func generate3(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "mul": return try mulKit(&a, L)
         case "div": return try divKit(&a, L)
@@ -19,7 +19,7 @@ extension AnimKits {
     // MARK: - 公用
 
     /// 定点小数 `-0.1101` / `0.1011` / `.101`（也认 `+`、`−`）；`allowInt` 时也认定点整数 `-1101`。返回符号、数值位、是不是整数。
-    static func fraction(_ a: inout Args, _ k: String, usage: String, allowInt: Bool) throws -> (neg: Bool, bits: String, isInt: Bool) {
+    public static func fraction(_ a: inout Args, _ k: String, usage: String, allowInt: Bool) throws -> (neg: Bool, bits: String, isInt: Bool) {
         guard var s = a.string(k) else { throw AnimParseError(usage) }
         var neg = false
         if s.hasPrefix("-") || s.hasPrefix("−") { neg = true; s.removeFirst() } else if s.hasPrefix("+") { s.removeFirst() }
@@ -33,25 +33,25 @@ extension AnimKits {
     }
 
     /// 无符号位串，左补 0 到 width 位。
-    static func binary(_ u: Int, _ width: Int) -> String {
+    public static func binary(_ u: Int, _ width: Int) -> String {
         let s = String(u, radix: 2)
         return String(repeating: "0", count: max(width - s.count, 0)) + s
     }
 
     /// 定点位串：小数点前 intBits 位（补码的符号位，或原码乘法的进位位）、后 n 位；v 按 2ⁿ 缩放，负数取补码。
     /// 定点整数时 sep 传 `,`（教材写法 `11,0011`：逗号前是符号位，后面是数值位）。
-    static func fixed(_ v: Int, _ intBits: Int, _ n: Int, _ sep: String = ".") -> String {
+    public static func fixed(_ v: Int, _ intBits: Int, _ n: Int, _ sep: String = ".") -> String {
         let m = 1 << (intBits + n)
         let s = binary(((v % m) + m) % m, intBits + n)
         return String(s.prefix(intBits)) + sep + String(s.suffix(n))
     }
 
     /// 真值：-0.1101；定点整数（sep = `,`）是 -1101。
-    static func trueValue(_ v: Int, _ n: Int, _ sep: String = ".") -> String {
+    public static func trueValue(_ v: Int, _ n: Int, _ sep: String = ".") -> String {
         (v < 0 ? "-" : "") + (sep == "," ? binary(abs(v), n) : fixed(abs(v), 1, n))
     }
 
-    static func superscriptMinus(_ n: Int) -> String { "⁻" + String(String(n).map { superscript[$0]! }) }
+    public static func superscriptMinus(_ n: Int) -> String { "⁻" + String(String(n).map { superscript[$0]! }) }
 
     private static func s3(_ caption: String, _ actions: [String]) -> [String] {
         ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + actions.map { "  " + $0 }

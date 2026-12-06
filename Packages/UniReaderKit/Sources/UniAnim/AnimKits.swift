@@ -4,17 +4,17 @@ import Foundation
 // 做法：解析前把 kit 行展开成普通的 anim 文字（`expand`），之后的执行 / 布局 / 绘制照旧；展开出来的行都记在 kit 那一行上（报错时行号指它）。
 // 只依赖 Foundation。
 
-enum AnimKits {
-    static let names = ["stopwait", "gbn", "sr", "bubble", "selection", "insertion", "quick", "crc",
+public enum AnimKits {
+    public static let names = ["stopwait", "gbn", "sr", "bubble", "selection", "insertion", "quick", "crc",
                         "preorder", "inorder", "postorder", "levelorder", "bfs", "dfs", "dijkstra"]
 
-    struct Kit {
-        var title: String
-        var lines: [String]
+    public struct Kit {
+        public var title: String
+        public var lines: [String]
     }
 
     /// 展开整块文字里的 kit 行。返回展开后的文字、展开后每一行对应原文第几行（1 起）、kit 本身的错误。
-    static func expand(_ source: String) -> (text: String, lineMap: [Int], errors: [AnimDiagnostic]) {
+    public static func expand(_ source: String) -> (text: String, lineMap: [Int], errors: [AnimDiagnostic]) {
         let lines = source.components(separatedBy: "\n")
         guard lines.contains(where: { isKitLine($0) }) else { return (source, Array(1...max(lines.count, 1)), []) }
         var out: [String] = [], map: [Int] = [], errors: [AnimDiagnostic] = []
@@ -48,19 +48,19 @@ enum AnimKits {
 
     // MARK: - 参数
 
-    struct Args {
-        var values: [String: String] = [:]
-        var used = Set<String>()
+    public struct Args {
+        public var values: [String: String] = [:]
+        public var used = Set<String>()
 
-        mutating func string(_ k: String) -> String? { used.insert(k); return values[k] }
+        public mutating func string(_ k: String) -> String? { used.insert(k); return values[k] }
 
-        mutating func int(_ k: String, default d: Int, _ range: ClosedRange<Int>) throws -> Int {
+        public mutating func int(_ k: String, default d: Int, _ range: ClosedRange<Int>) throws -> Int {
             guard let s = string(k) else { return d }
             guard let v = Int(s), range.contains(v) else { throw AnimParseError("\(k)= takes a whole number in \(range.lowerBound)…\(range.upperBound)") }
             return v
         }
 
-        mutating func ints(_ k: String) throws -> Set<Int> {
+        public mutating func ints(_ k: String) throws -> Set<Int> {
             guard let s = string(k) else { return [] }
             var out = Set<Int>()
             for part in s.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).components(separatedBy: ",") where !part.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -70,7 +70,7 @@ enum AnimKits {
             return out
         }
 
-        func checkUnused(_ allowed: [String]) throws {
+        public func checkUnused(_ allowed: [String]) throws {
             for k in values.keys where !used.contains(k) && k != "lang" {
                 throw AnimParseError("unknown option “\(k)=” (allowed: \(allowed.joined(separator: ", ")))")
             }
@@ -78,7 +78,7 @@ enum AnimKits {
     }
 
     /// `名字 k=v k=[…] k=(…) k="…"`：值可以带括号（里面有空格也行）或双引号。
-    static func parseArgs(_ s: String) throws -> (String, Args) {
+    public static func parseArgs(_ s: String) throws -> (String, Args) {
         var chars = Array(s.trimmingCharacters(in: .whitespaces))
         // 去掉引号外的注释
         var inQuote = false
@@ -128,7 +128,7 @@ enum AnimKits {
         return (name, args)
     }
 
-    static func generate(_ text: String) throws -> Kit {
+    public static func generate(_ text: String) throws -> Kit {
         var (name, args) = try parseArgs(text)
         let zh: Bool
         switch args.values["lang"]?.lowercased() {
@@ -159,20 +159,20 @@ enum AnimKits {
     // MARK: - 文字
 
     /// 套件生成的说明文字：中英两份。
-    struct Words {
-        let zh: Bool
-        func t(_ z: String, _ e: String) -> String { zh ? z : e }
-        var sep: String { zh ? "；" : "; " }
-        var listSep: String { zh ? "、" : ", " }
+    public struct Words {
+        public let zh: Bool
+        public func t(_ z: String, _ e: String) -> String { zh ? z : e }
+        public var sep: String { zh ? "；" : "; " }
+        public var listSep: String { zh ? "、" : ", " }
 
         /// 连号写成 2~5，否则 2、4、7。
-        func list(_ xs: [Int], _ label: (Int) -> String = { "\($0)" }) -> String {
+        public func list(_ xs: [Int], _ label: (Int) -> String = { "\($0)" }) -> String {
             guard xs.count > 2, zip(xs, xs.dropFirst()).allSatisfy({ $1 == $0 + 1 }) else { return xs.map(label).joined(separator: listSep) }
             return label(xs.first!) + "~" + label(xs.last!)
         }
     }
 
-    static func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "'") + "\"" }
+    public static func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "'") + "\"" }
 
     private static func step(_ caption: String, _ actions: [String]) -> [String] {
         ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + actions.map { "  " + $0 }
@@ -603,10 +603,10 @@ enum AnimKits {
         return Kit(title: L.t("CRC 循环冗余检验", "CRC") + "：\(data) / \(gen)", lines: lines)
     }
 
-    static let superscript: [Character: Character] = ["0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"]
+    public static let superscript: [Character: Character] = ["0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"]
 
     /// 1101 → x³ + x² + 1。
-    static func polynomial(_ gen: String) -> String {
+    public static func polynomial(_ gen: String) -> String {
         let sup = superscript
         let terms = gen.enumerated().compactMap { i, c -> String? in
             guard c == "1" else { return nil }

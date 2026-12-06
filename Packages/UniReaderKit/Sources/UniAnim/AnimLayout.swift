@@ -7,7 +7,7 @@ import Foundation
 // 只依赖 CoreGraphics / CoreText：spike 能直接编。
 
 /// 颜色角色：画的时候按深浅色映射到系统动态色。
-enum AnimRole: Equatable {
+public enum AnimRole: Equatable {
     case ink, secondary, grid, background
     case fill(AnimTone)
     case stroke(AnimTone)
@@ -16,9 +16,9 @@ enum AnimRole: Equatable {
     case nodeRed, nodeBlack, onNode
 }
 
-enum AnimAlign { case left, center, right }
+public enum AnimAlign { case left, center, right }
 
-enum AnimShape: Equatable {
+public enum AnimShape: Equatable {
     case box(CGRect, radius: CGFloat, fill: AnimRole?, stroke: AnimRole?, lineWidth: CGFloat, dashed: Bool)
     case text(String, frame: CGRect, size: CGFloat, bold: Bool, role: AnimRole, align: AnimAlign, backdrop: Bool)
     /// 折线；`progress` 0…1 = 画到全长的几成（消息在飞）；`arrow` 在画到的末端加箭头。
@@ -26,42 +26,44 @@ enum AnimShape: Equatable {
     case cross(CGPoint, size: CGFloat, role: AnimRole)
 }
 
-struct AnimItem: Equatable {
-    let id: String
-    var shape: AnimShape
-    var alpha: CGFloat = 1
+public struct AnimItem: Equatable {
+    public let id: String
+    public var shape: AnimShape
+    public var alpha: CGFloat = 1
     /// 连着两个节点的边（树）：补间时端点按两个节点「此刻」的位置现算，边始终连在节点上（`AnimPainter`）。
-    var link: AnimLink? = nil
+    public var link: AnimLink? = nil
 }
 
 /// 边的两端：两个圆形节点框的 id（端点在圆周上）。
-struct AnimLink: Equatable {
-    let from: String
-    let to: String
+public struct AnimLink: Equatable {
+    public let from: String
+    public let to: String
 }
 
-struct AnimFrame {
-    let size: CGSize
-    let items: [AnimItem]
+public struct AnimFrame {
+    public let size: CGSize
+    public let items: [AnimItem]
+
+    public init(size: CGSize, items: [AnimItem]) { self.size = size; self.items = items }
 }
 
-enum AnimMetrics {
-    static let pad: CGFloat = 12
-    static let body: CGFloat = 12
-    static let small: CGFloat = 10
-    static let titleSize: CGFloat = 13
-    static let unit: CGFloat = 10          // 时序图：每个时间单位多少点
-    static let sceneGap: CGFloat = 16
-    static let rowGap: CGFloat = 12
-    static let minSceneWidth: CGFloat = 300
+public enum AnimMetrics {
+    public static let pad: CGFloat = 12
+    public static let body: CGFloat = 12
+    public static let small: CGFloat = 10
+    public static let titleSize: CGFloat = 13
+    public static let unit: CGFloat = 10          // 时序图：每个时间单位多少点
+    public static let sceneGap: CGFloat = 16
+    public static let rowGap: CGFloat = 12
+    public static let minSceneWidth: CGFloat = 300
 
-    static func font(_ size: CGFloat, bold: Bool) -> CTFont {
+    public static func font(_ size: CGFloat, bold: Bool) -> CTFont {
         CTFontCreateUIFontForLanguage(bold ? .emphasizedSystem : .system, size, nil)
             ?? CTFontCreateWithName("Helvetica" as CFString, size, nil)
     }
 
     /// 文字在 `maxWidth` 内折行后的大小。
-    static func measure(_ text: String, size: CGFloat, bold: Bool = false, maxWidth: CGFloat = .greatestFiniteMagnitude) -> CGSize {
+    public static func measure(_ text: String, size: CGFloat, bold: Bool = false, maxWidth: CGFloat = .greatestFiniteMagnitude) -> CGSize {
         guard !text.isEmpty else { return .zero }
         let attr = NSAttributedString(string: text, attributes: [kCTFontAttributeName as NSAttributedString.Key: font(size, bold: bold)])
         let setter = CTFramesetterCreateWithAttributedString(attr)
@@ -71,25 +73,25 @@ enum AnimMetrics {
     }
 }
 
-struct AnimLayout {
-    let run: AnimRun
-    let width: CGFloat
-    private(set) var height: CGFloat = 0
+public struct AnimLayout {
+    public let run: AnimRun
+    public let width: CGFloat
+    public private(set) var height: CGFloat = 0
 
     private struct SceneBox {
-        var origin: CGPoint
-        var width: CGFloat
-        var titleHeight: CGFloat = 0
-        var elements: [String: CGRect] = [:]
-        var saysTop: CGFloat = 0
-        var saysHeight: CGFloat = 0
-        var captionTop: CGFloat = 0
-        var captionHeight: CGFloat = 0
-        var height: CGFloat = 0
+        public var origin: CGPoint
+        public var width: CGFloat
+        public var titleHeight: CGFloat = 0
+        public var elements: [String: CGRect] = [:]
+        public var saysTop: CGFloat = 0
+        public var saysHeight: CGFloat = 0
+        public var captionTop: CGFloat = 0
+        public var captionHeight: CGFloat = 0
+        public var height: CGFloat = 0
         /// 时序图：竖线 x、时间轴起点 y、挂在竖线上的序号条的位置。
-        var laneX: [String: CGFloat] = [:]
-        var timelineTop: CGFloat = 0
-        var attachedSeqs: [String: CGRect] = [:]
+        public var laneX: [String: CGFloat] = [:]
+        public var timelineTop: CGFloat = 0
+        public var attachedSeqs: [String: CGRect] = [:]
     }
 
     private var scenes: [SceneBox] = []
@@ -97,7 +99,7 @@ struct AnimLayout {
     /// 并排时：各场景时序图里挂在一条竖线上最多几条序号条，都按它留高度，各场景的时间轴从同一高度开始（上下排时不需要）。
     private var seqRowsAcrossScenes = 0
 
-    init(run: AnimRun, width: CGFloat) {
+    public init(run: AnimRun, width: CGFloat) {
         self.run = run
         self.width = width
         compute()
@@ -185,7 +187,7 @@ struct AnimLayout {
         return box
     }
 
-    static let nameHeight: CGFloat = 14
+    public static let nameHeight: CGFloat = 14
 
     private func elementHeight(_ e: AnimElement, width w: CGFloat, states: [AnimSceneState], sceneIndex: Int, decl: AnimSceneDecl,
                                box: inout SceneBox, x: CGFloat, y: CGFloat) -> CGFloat {
@@ -247,14 +249,14 @@ struct AnimLayout {
         }
     }
 
-    static func cellSize(width: CGFloat, count: Int, max m: CGFloat) -> CGFloat {
+    public static func cellSize(width: CGFloat, count: Int, max m: CGFloat) -> CGFloat {
         guard count > 0 else { return m }
         return min(m, max(14, floor(width / CGFloat(count))))
     }
 
     // MARK: - 某一步的画面
 
-    func frame(step: Int) -> AnimFrame {
+    public func frame(step: Int) -> AnimFrame {
         var items: [AnimItem] = []
         let pad = AnimMetrics.pad
         if let title = run.script.title, !title.isEmpty {

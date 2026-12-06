@@ -1,4 +1,5 @@
 import AppKit
+import UniAnim
 
 // 笔记里的 ```anim 分步演示块（`ANIM-BLOCK-PLAN.md`）。2026-12-02 起由引擎包的自定义块接（`FencedBlocks.swift` 的
 // `AnimBlockProvider`）：编辑区里盖能播放的 `AnimBlockView`，只读处画这里缓存的第 0 步静态图。
