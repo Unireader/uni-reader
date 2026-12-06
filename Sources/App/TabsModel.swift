@@ -116,7 +116,8 @@ final class TabsModel: ObservableObject {
     /// 「同一目录 / 分组下打开的占用同一个标签」（用户 2026-11-21 定，设置里按 PDF / 习题 / 笔记各一个开关，默认开）。
     /// 侧栏**单击**打开：
     ///  · 已经有标签开着它 → 切过去（`independent` 时顺带把那个共用标签转成独立的，别再被换掉）；
-    ///  · 开着开关、且这个目录已有共用标签 → 在它里面换成这一项；
+    ///  · 开着开关、且这个目录已有共用标签 → 在它里面换成这一项；但那个标签里的笔记存盘失败、还有没落盘的正文时不换
+    ///    （换了编辑区就拆掉、正文没了，清理方案 P0-45）：它不再当共用标签，往下走新开一个；
     ///  · 否则同 `open(_:)`：当前标签空着就就地开，再否则新开一个——开关开着时它成为这个目录的共用标签。
     /// ⌘ 单击 / 右键「在新标签页中打开」= `independent`：开出来的是独立标签。
     @discardableResult
@@ -131,6 +132,9 @@ final class TabsModel: ObservableObject {
             return hit.tab
         }
         let share = !independent && kind.isOn
+        if share, let shared = group.first(where: { $0.tab.shareKey == key }), shared.holdsUnsavedText {
+            shared.tab.shareKey = nil   // 留着它（失败提示条还挂着，关窗 / 退出时会问），这一项另开标签
+        }
         if share, let shared = group.first(where: { $0.tab.shareKey == key }) {
             if shared === self { noteLeaving(); noteArrival() }   // 就在眼下这个标签里换内容
             load(shared.tab)
@@ -217,6 +221,9 @@ final class TabsModel: ObservableObject {
 
     /// 本窗口的 NSWindow（标签组排序 / 选中用）。
     var nsWindow: NSWindow? { window }
+
+    /// 这个标签里的笔记有存盘失败、还没落盘的正文（内容换掉就丢，见 `openShared`）。
+    var holdsUnsavedText: Bool { window.map { MarkdownDocView.holdsUnsavedText(in: $0) } ?? false }
 
     /// 把本窗口这个标签切到前面：系统标签组里选中它；App 在前台时顺带成为 key（平板跟随随之拉过来）。
     func focusWindow() {

@@ -511,11 +511,23 @@ final class MarkdownDocView: NSView {
         all.allObjects.filter { $0.hasUnsavedFailure && (window == nil || $0.window === window) }
     }
 
+    /// 某扇窗口（nil = 所有开在窗口里的）的编辑区先把还在 800ms 等待里的那几个字当场存一次，再交出存盘失败、还有没落盘正文的那几个。
+    private static func saveAndCollectUnsaved(in window: NSWindow?) -> [MarkdownDocView] {
+        for e in all.allObjects where window == nil ? e.window != nil : e.window === window { e.save() }
+        return unsavedAfterFailure(in: window)
+    }
+
+    /// 这扇窗口里有存盘失败、还没落盘的正文：这个标签的内容不能换掉——换掉 = 编辑区拆掉、正文就没了。
+    /// 「同一目录共用一个标签」换内容之前问它，有就改开新标签（`TabsModel.openShared`，清理方案 P0-45）。
+    static func holdsUnsavedText(in window: NSWindow) -> Bool { !saveAndCollectUnsaved(in: window).isEmpty }
+
+    /// 这扇窗口里开着的编辑区（自测用）。
+    static func selfTestEditors(in window: NSWindow) -> [MarkdownDocView] { all.allObjects.filter { $0.window === window } }
+
     /// 关窗前（`windowShouldClose`）：有没存上的笔记就以 sheet 问一句——重试 / 取消 / 不存储并关闭。
     /// 返回 true = 没什么要问的，直接关；false = 已经在问了，用户选了关（或重试都存上了）再调 `close`。
     static func askBeforeClosing(_ window: NSWindow, close: @escaping () -> Void) -> Bool {
-        for e in all.allObjects where e.window === window { e.save() }   // 还在 800ms 等待里的那几个字当场存一次
-        let pending = unsavedAfterFailure(in: window)
+        let pending = saveAndCollectUnsaved(in: window)
         guard !pending.isEmpty else { return true }
         unsavedAlert(pending, destructive: L("Close Without Saving")).beginSheetModal(for: window) { resp in
             if settle(pending, resp) { close() }
@@ -525,8 +537,7 @@ final class MarkdownDocView: NSView {
 
     /// 退出前（`applicationShouldTerminate`）：同上，当场问（退出时没有哪扇窗口是主角）。返回 true = 可以退。
     static func confirmQuit() -> Bool {
-        for e in all.allObjects where e.window != nil { e.save() }
-        let pending = unsavedAfterFailure(in: nil)
+        let pending = saveAndCollectUnsaved(in: nil)
         guard !pending.isEmpty else { return true }
         return settle(pending, unsavedAlert(pending, destructive: L("Quit Anyway")).runModal())
     }

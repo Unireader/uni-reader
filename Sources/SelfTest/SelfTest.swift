@@ -110,6 +110,7 @@ final class SelfTest {
             Case(key: "mcpSchemas", title: "MCP「现在开着什么」（每种标签的 get_state / get_current_view 都符合声明的结构；Agent 认得出是什么标签）", body: caseMCPSchemas),
             Case(key: "leaveContent", title: "标签换走（改开笔记 / 文件找不到）时不留上一篇的内容哈希与 OCR 文字", body: caseLeaveContent),
             Case(key: "highlightUndo", title: "高亮进撤销栈（铺 / 改色 / 改画法 / 删都撤得回、重做得了，库里的行跟着变）", body: caseHighlightUndo),
+            Case(key: "sharedTabKeepsUnsaved", title: "共用标签里的笔记没存上时，点同目录的另一篇另开标签（编辑区不拆、正文不丢）", body: caseSharedTabKeepsUnsaved),
             // 会关掉工作区（换了库文件），必须放在最后
             Case(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", body: caseBackupRestore),
         ]
@@ -1329,6 +1330,46 @@ final class SelfTest {
     /// 改开笔记后 `reloadOCRState` 拿上一篇的哈希把 OCR 重新开起来、重建水印指纹；文件找不到那条连 OCR 都不重置，上一篇的识别文字留在内存里。
     /// 高亮的四种改动都进撤销栈（决策 10，清理方案 P0-42）：原来批注进、高亮不进，⌘Z 撤不回刚铺的高亮。
     /// 走阅读区的 ⌘Z 那条路（`performUndo`），每一步同时核对会话里的高亮与库里的行。
+    /// 「同一目录共用一个标签」时，那个标签里的笔记存盘失败、还有没落盘的正文，点同目录的另一篇不在它里面换（清理方案 P0-45）：
+    /// 原来照换，编辑区一拆，没存上的正文就没了（关窗 / 退出 P0-7 已经会问，换内容这条没拦）。用只读目录造存盘失败。
+    private func caseSharedTabKeepsUnsaved(_ x: Ctx) async throws {
+        guard let delegate = AppDelegate.shared else { throw Failure("没有 AppDelegate") }
+        let ws = x.ws, fm = FileManager.default
+        let a = try ws.createNote(title: "自测共用标签甲"), b = try ws.createNote(title: "自测共用标签乙")
+        guard let dir = ws.noteURL(a)?.deletingLastPathComponent() else { throw Failure("笔记目录不在") }
+        var spawned: [ReaderWindowController] = []
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+            for c in spawned where c !== x.c {
+                for e in c.window.map(MarkdownDocView.selfTestEditors) ?? [] { e.flush() }
+                c.window?.close()
+            }
+            x.c.tabs.focusWindow()
+        }
+        let tA = x.c.tabs.openMarkdownShared(a)
+        guard let cA = delegate.controller(owning: tA), let winA = cA.window else { throw Failure("甲没开出标签") }
+        spawned.append(cA)
+        var editors: [MarkdownDocView] = []
+        _ = await wait(3) { editors = MarkdownDocView.selfTestEditors(in: winA).filter { $0.ref == a }; return !editors.isEmpty }
+        guard let ed = editors.first else { throw Failure("甲的编辑区没出来") }
+
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        ed.box.text = "还没存上的一段"
+        ed.flush()
+        check(ed.hasUnsavedFailure, "目录只读：存盘失败，正文留在编辑区")
+        let tB = cA.tabs.openMarkdownShared(b)
+        if let cB = delegate.controller(owning: tB) { spawned.append(cB) }
+        check(tB !== tA, "点同目录的另一篇：另开标签（共用的那个里有没存上的正文，不在它里面换）")
+        check(tA.noteRef == a, "原来的标签还显示甲（现在显示 \(tA.noteRef?.title ?? "别的")）")
+        check(tB.noteRef == b, "乙开在新标签里")
+        await sleep(0.3)
+        check(ed.window === winA && ed.box.text == "还没存上的一段", "甲的编辑区还在、没存上的正文还在")
+
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+        ed.flush()
+        check(ws.noteBody(a) == "还没存上的一段", "目录能写了：存得上")
+    }
+
     private func caseHighlightUndo(_ x: Ctx) async throws {
         let s = x.s, rv = try x.rv()
         func mine(_ id: UUID) -> Highlight? { s.highlights.first { $0.id == id } }
