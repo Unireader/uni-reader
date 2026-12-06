@@ -3,9 +3,9 @@ import UniCore
 
 /// 环形选笔盘（平板长按呼出，页锚定于笔尖处；纯显示，扇区判定由 Mac 按笔位算好放进 `RadialState.highlight`）。
 /// 形制、半径、角度、配色全部同 SwiftUI 版 `RadialMenuView`（布局契约 `RadialLayout`，平板 `capture.html` 画同一个盘）。
-/// 盘底 = 系统最薄一档材质 + 很淡的压暗（底下页面要透出来），对比度靠各图标自带的色片。
+/// 盘底 = 深色的系统玻璃（原来是深色 HUD 材质；边和阴影由系统画，决策 9）+ 很淡的压暗，对比度靠各图标自带的色片。
 final class RadialMenuNSView: NSView {
-    private let base = NSVisualEffectView()
+    private let base = GlassShell()
     private let drawing = RadialDrawingView()
 
     override var isFlipped: Bool { true }
@@ -16,19 +16,9 @@ final class RadialMenuNSView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        base.material = .hudWindow
-        base.blendingMode = .withinWindow
-        base.state = .active
-        base.wantsLayer = true
+        base.appearance = NSAppearance(named: .darkAqua)   // 盘上是白字：玻璃取深色（同原来的 HUD）
         addSubview(base)
         addSubview(drawing)
-        shadow = {
-            let s = NSShadow()
-            s.shadowColor = NSColor.black.withAlphaComponent(0.3)
-            s.shadowBlurRadius = 16
-            s.shadowOffset = NSSize(width: 0, height: -4)
-            return s
-        }()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
@@ -39,8 +29,7 @@ final class RadialMenuNSView: NSView {
         frame = NSRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
         let r = RadialLayout.outerRadius
         base.frame = NSRect(x: side / 2 - r, y: side / 2 - r, width: r * 2, height: r * 2)
-        base.layer?.cornerRadius = r
-        base.layer?.masksToBounds = true
+        base.cornerRadius = r
         drawing.frame = bounds
         drawing.radial = radial
         drawing.items = items
@@ -117,15 +106,11 @@ private final class RadialDrawingView: NSView {
         ctx.strokeEllipse(in: hub.insetBy(dx: 1, dy: 1))
         let title = hubTitle(sel)
         let sub = hubSubtitle(sel)
-        let shadow = NSShadow()
-        shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
-        shadow.shadowBlurRadius = 3
-        shadow.shadowOffset = NSSize(width: 0, height: -1)
+        // 白字直接画在压暗的中心圆上（原来还给字加了投影，决策 9 去掉）
         let tAttr: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-                                                     .foregroundColor: NSColor.white.withAlphaComponent(sel == nil ? 0.85 : 1),
-                                                     .shadow: shadow]
+                                                     .foregroundColor: NSColor.white.withAlphaComponent(sel == nil ? 0.85 : 1)]
         let sAttr: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .medium),
-                                                     .foregroundColor: NSColor.white.withAlphaComponent(0.7), .shadow: shadow]
+                                                     .foregroundColor: NSColor.white.withAlphaComponent(0.7)]
         let maxW = hubR * 2 - 16
         let ts = fitted(title, tAttr, maxW)
         let tSize = ts.size()

@@ -49,5 +49,9 @@ rule secondary-color "界面里别用 secondaryLabelColor / tertiaryLabelColor�
 rule drag-gap "表格 / 大纲的拖动反馈别用 .gap，用 .regular（PITFALLS「侧栏拖拽」）" \
     'draggingDestinationFeedbackStyle *= *\.gap' Sources --
 
+# P0-43 / 决策 9：浮层的边和阴影由系统画（系统玻璃 GlassShell），App 不自己画投影；用户规矩「界面扁平、严禁拟物」。
+rule no-shadow "别自己画投影（NSShadow / 图层 shadow*），浮层用 GlassShell（系统玻璃，边和阴影由系统画）" \
+    'NSShadow\(|\.shadowOpacity|\.shadowRadius|\.shadowPath|\.shadowColor *=|\.shadowOffset *=|[^a-zA-Z]shadow *= *[{N]' Sources --
+
 printf '\n规则：%d 条通过，%d 条不过\n' "$passed" "$failed"
 [ $failed -eq 0 ]

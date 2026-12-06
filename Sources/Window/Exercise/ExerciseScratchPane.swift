@@ -82,7 +82,7 @@ final class ExerciseScratchPane: NSView {
 final class ExerciseQuestionCard: NSView {
     var onChange: () -> Void = {}
 
-    private let material = NSVisualEffectView()
+    private let material = GlassShell(cornerRadius: 12)
     private let titleLabel = NSTextField(labelWithString: "")
     private let chevron = NSImageView()
     private let scroll = NSScrollView()
@@ -101,19 +101,6 @@ final class ExerciseQuestionCard: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        shadow = {
-            let s = NSShadow()
-            s.shadowColor = NSColor.black.withAlphaComponent(0.25)
-            s.shadowBlurRadius = 8
-            s.shadowOffset = NSSize(width: 0, height: -2)
-            return s
-        }()
-        material.material = .popover
-        material.blendingMode = .withinWindow
-        material.state = .active
-        material.wantsLayer = true
-        material.layer?.cornerRadius = 12
-        material.layer?.masksToBounds = true
         addSubview(material)
         titleLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         titleLabel.textColor = .labelColor
@@ -125,7 +112,7 @@ final class ExerciseQuestionCard: NSView {
         scroll.autohidesScrollers = true
         scroll.documentView = body
         body.onHeightChange = { [weak self] in self?.onChange() }
-        for v in [titleLabel, chevron, scroll] as [NSView] { material.addSubview(v) }
+        for v in [titleLabel, chevron, scroll] as [NSView] { material.content.addSubview(v) }   // 翻转坐标：标题条在顶部（拖动区按顶部算）
         setAccessibilityRole(.group)
         setAccessibilityLabel(L("Question"))
         syncChevron()

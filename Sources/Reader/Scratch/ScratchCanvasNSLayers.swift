@@ -344,7 +344,7 @@ final class ScratchMinimapView: NSView {
     private func redraw() { canvas.needsDisplay = true }
     var onJump: (CGPoint) -> Void = { _ in }
 
-    private let shell = NSVisualEffectView()
+    private let shell = GlassShell(cornerRadius: 10)
     private let canvas = MinimapCanvas()
     private static let inset: CGFloat = 9
 
@@ -353,25 +353,9 @@ final class ScratchMinimapView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        shadow = {
-            let s = NSShadow()
-            s.shadowColor = NSColor.black.withAlphaComponent(0.3)
-            s.shadowBlurRadius = 6
-            s.shadowOffset = NSSize(width: 0, height: -2)
-            return s
-        }()
-        shell.material = .popover
-        shell.blendingMode = .withinWindow
-        shell.state = .active
-        shell.wantsLayer = true
-        shell.layer?.cornerRadius = 10
-        shell.layer?.cornerCurve = .continuous
-        shell.layer?.masksToBounds = true
-        shell.layer?.borderWidth = 0.5
-        shell.layer?.borderColor = NSColor.white.withAlphaComponent(0.15).cgColor
         addSubview(shell)
         canvas.owner = self
-        shell.addSubview(canvas)
+        shell.content.addSubview(canvas)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 

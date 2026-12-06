@@ -80,6 +80,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 2. **SwiftUI 只用在设置窗每页表单**（`Sources/Settings/`），其余界面一律 AppKit。（原来的另一处——Markdown 引擎的 SwiftUI 包装——2026-12-02 换引擎后没有了：
    新引擎包 markdown-engine-native 的编辑 / 只读视图都是纯 AppKit。编号与「两处」的历史见 `docs/APPKIT-REWRITE-PLAN.md`。）
 3. UI 外观**严禁自绘仿系统样式**：系统观感只能用标准控件与材质（`NSVisualEffectView` 等），做不到就用系统默认。
+   浮在内容上的卡片 / 工具条 / 圆钮一律用 `GlassShell`（系统玻璃，边和阴影由系统画；2026-12-06 用户看过演示定），**不自己画投影、不画描边**（`scripts/lint-rules.sh` 的 `no-shadow` 规则查）。
 4. **材质/玻璃底上的文字与按钮别用次要色/无边框淡样式**（`secondaryLabelColor`、不设 `contentTintColor` 的 borderless）——系统画得极淡、看不见。层级差异用**字号**表达，颜色一律显式 `labelColor`。
    浮窗、侧栏、sheet、弹出框都算材质底（决策 8）；「不可用」：图标设 `isEnabled = false` 交给系统画，文字用 `disabledControlTextColor`（2026-12-06 用户看过演示定；文字标签设 `isEnabled` 不会变淡）。`scripts/lint-rules.sh` 的 `secondary-color` 规则查。
 5. **显示页图的窗口 `colorSpace` 必须 = 页图色彩空间（sRGB）**（`ReaderWindowController`/`RefWindowController` 都设 `win.colorSpace = .sRGB`）：不一致时每张页图被 CA 整张重画转色，连滚 10 秒多 600MB。新开带页图的窗口照此设。

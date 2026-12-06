@@ -28,7 +28,7 @@ final class PenRackNSView: NSView {
     private static let height: CGFloat = 44
     private static let edgeMargin: CGFloat = 6
 
-    private let shell = NSVisualEffectView()
+    private let shell = GlassShell(cornerRadius: PenRackNSView.height / 2)
     private let grip = NSImageView()
     private let window_ = NSView()          // 取景窗（唯一的裁剪边界）
     private let row = FlippedView()          // 整排格子
@@ -70,30 +70,16 @@ final class PenRackNSView: NSView {
         if d.object(forKey: K.moved) == nil, d.object(forKey: K.fx) != nil { d.set(true, forKey: K.moved) }
 
         wantsLayer = true
-        shadow = {
-            let s = NSShadow()
-            s.shadowColor = NSColor.black.withAlphaComponent(0.3)
-            s.shadowBlurRadius = 6
-            s.shadowOffset = NSSize(width: 0, height: -2)
-            return s
-        }()
-        shell.material = .popover
-        shell.blendingMode = .withinWindow
-        shell.state = .active
-        shell.wantsLayer = true
-        shell.layer?.masksToBounds = true
-        shell.layer?.borderWidth = 0.5
-        shell.layer?.borderColor = NSColor.white.withAlphaComponent(0.15).cgColor
         addSubview(shell)
         grip.image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)
         grip.symbolConfiguration = .init(pointSize: 10, weight: .regular)
         grip.contentTintColor = NSColor.labelColor.withAlphaComponent(0.55)
-        shell.addSubview(grip)
+        shell.content.addSubview(grip)
         window_.wantsLayer = true
         window_.layer?.masksToBounds = true
-        shell.addSubview(window_)
+        shell.content.addSubview(window_)
         window_.addSubview(row)
-        shell.addSubview(toggle)
+        shell.content.addSubview(toggle)
 
         for c in [addCell, divider, eraserCell, pageCell, lockCell, relCell, inkCell, lassoCell, snipCell, layersCell] as [RackCell] {
             row.addSubview(c)
@@ -140,11 +126,6 @@ final class PenRackNSView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
     deinit { for o in observers { NotificationCenter.default.removeObserver(o) } }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        shell.layer?.borderColor = NSColor.white.withAlphaComponent(0.15).cgColor
-    }
 
     func bind(_ s: DocSession) {
         guard s !== session else { return }
@@ -319,7 +300,6 @@ final class PenRackNSView: NSView {
         }
         toggle.setRotation(rot, duration: animated ? 0.3 : 0)
         grip.frame = NSRect(x: 10, y: 8, width: 14, height: 28)
-        shell.layer?.cornerRadius = Self.height / 2
         if animated {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.3

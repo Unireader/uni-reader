@@ -464,7 +464,7 @@ private final class WebToolCapsule: NSView {
     /// 滚轮转给网页（压在网页上，别把滚动吃掉）。
     weak var web: NSView?
 
-    private let shell = CapsuleMaterialView()
+    private let shell = GlassShell(capsule: true)
     private let grip = NSImageView()
     /// 能摆的区域（`WebDocView` 坐标，已让开工具栏 / 提示条）。
     private var area: NSRect = .zero
@@ -482,18 +482,11 @@ private final class WebToolCapsule: NSView {
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.height))
         wantsLayer = true
-        shadow = {
-            let s = NSShadow()
-            s.shadowColor = NSColor.black.withAlphaComponent(0.3)
-            s.shadowBlurRadius = 6
-            s.shadowOffset = NSSize(width: 0, height: -2)
-            return s
-        }()
         addSubview(shell)
         grip.image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)
         grip.symbolConfiguration = .init(pointSize: 10, weight: .regular)
         grip.contentTintColor = NSColor.labelColor.withAlphaComponent(0.55)
-        shell.addSubview(grip)
+        shell.content.addSubview(grip)
         for (b, symbol, tip) in [(home, "house", L("Go to Start Page")), (reload, "arrow.clockwise", L("Reload")),
                                  (browser, "safari", L("Open this web page in your default browser (served from this Mac only)"))] {
             b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)
@@ -504,7 +497,7 @@ private final class WebToolCapsule: NSView {
             b.toolTip = tip
             b.refusesFirstResponder = true      // 不接键盘焦点，免得一直套着焦点框
             b.focusRingType = .none
-            shell.addSubview(b)
+            shell.content.addSubview(b)
         }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }

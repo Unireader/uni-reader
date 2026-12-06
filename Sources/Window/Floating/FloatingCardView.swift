@@ -26,8 +26,8 @@ final class FloatingCardView: NSView {
     private(set) var shownSize: CGSize = .zero
     private var shownOffset: CGSize = .zero
 
-    private let shell = NSVisualEffectView()
     private let content = FlippedView()
+    private lazy var shell = GlassShell(content: content, cornerRadius: Self.corner)
     private let topLine = NSBox()
     private let bottomLine = NSBox()
     private let left = EdgeHandle(horizontal: true, vertical: false)
@@ -41,26 +41,9 @@ final class FloatingCardView: NSView {
         self.geometry = geometry
         super.init(frame: .zero)
         wantsLayer = true
-        shadow = {
-            let s = NSShadow()
-            s.shadowColor = NSColor.black.withAlphaComponent(0.22)
-            s.shadowBlurRadius = 12
-            s.shadowOffset = NSSize(width: 0, height: -4)
-            return s
-        }()
-        shell.material = .popover
-        shell.blendingMode = .withinWindow
-        shell.state = .active
-        shell.wantsLayer = true
-        shell.layer?.cornerRadius = Self.corner
-        shell.layer?.masksToBounds = true
-        shell.layer?.borderWidth = 0.5
-        shell.layer?.borderColor = NSColor.separatorColor.cgColor
         topLine.boxType = .separator
         bottomLine.boxType = .separator
-        addSubview(shell)
-        // 材质视图不是翻转坐标系：内容放进一层翻转容器，标题条才在顶部
-        shell.addSubview(content)
+        addSubview(shell)   // 内容在翻转容器 `content` 里（玻璃自己贴满它），标题条在顶部
         for v in [header, topLine, body, bottomLine, footer] as [NSView] { content.addSubview(v) }
         for h in [left, top, corner] { content.addSubview(h) }
 
@@ -73,11 +56,6 @@ final class FloatingCardView: NSView {
         }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        shell.layer?.borderColor = NSColor.separatorColor.cgColor
-    }
 
     /// 在容器里摆好（容器每次布局都调）：按当前容器夹出显示的尺寸与摆位，不改 `geometry`。
     func place(in container: CGSize) {
@@ -95,7 +73,6 @@ final class FloatingCardView: NSView {
         super.layout()
         let b = bounds
         shell.frame = b
-        content.frame = b
         header.frame = NSRect(x: 0, y: 0, width: b.width, height: headerHeight)
         topLine.frame = NSRect(x: 0, y: headerHeight, width: b.width, height: 1)
         let fh = footerHeight

@@ -1464,7 +1464,7 @@ final class ScratchToolbarView: NSView, NSTextFieldDelegate {
     private var closeDivider: NSView!
     private var imageBtn: NSButton!
 
-    private let capsule = CapsuleMaterialView()
+    private let capsule = GlassShell(capsule: true)
     private let stack = NSStackView()
     private let titleButton = NSButton()
     private let titleField = NSTextField()
@@ -1481,13 +1481,6 @@ final class ScratchToolbarView: NSView, NSTextFieldDelegate {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        shadow = {
-            let s = NSShadow()
-            s.shadowColor = NSColor.black.withAlphaComponent(0.3)
-            s.shadowBlurRadius = 6
-            s.shadowOffset = NSSize(width: 0, height: -2)
-            return s
-        }()
         addSubview(capsule)
         titleButton.isBordered = false
         titleButton.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: nil)
@@ -1533,12 +1526,12 @@ final class ScratchToolbarView: NSView, NSTextFieldDelegate {
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 7, left: 12, bottom: 7, right: 12)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        capsule.addSubview(stack)
+        capsule.content.addSubview(stack)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: capsule.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: capsule.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: capsule.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: capsule.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: capsule.content.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: capsule.content.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: capsule.content.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: capsule.content.bottomAnchor),
         ])
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }

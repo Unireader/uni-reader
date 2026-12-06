@@ -444,6 +444,13 @@
   正在进行的那一次加载（`loading`），`unload()` 在 `busy > 0` 时只记下、等最后一个调用算完再卸。
   新增任何 MLX 用法都必须经过 `LocalEmbedding` 这一个入口。
 
+## 浮层外壳（系统玻璃）
+
+- 🔴 **`NSVisualEffectView` / `NSGlassEffectView` 都不是翻转坐标**（左下原点）：往里面按「左上原点」摆子视图，标题会画到底部。
+  草稿纸上的题目卡片就这样摆反过（标题画在卡片底部，拖动 / 点按却按顶部算，2026-12-06 清理方案 P0-43 发现）。浮层一律用 `GlassShell`，它的 `content` 默认是翻转容器。
+- **玻璃的子视图要加进 `contentView`**（`GlassShell.content`）：SDK 头写明只保证 `contentView` 在玻璃里面，直接加在玻璃上的子视图前后次序没有保证。
+  `contentView` 由玻璃自己用约束贴满（它挂在玻璃内部的一层上，不是玻璃的直接子视图），别再给它设 frame；外面按 `fittingSize` 摆的（查找条）照样能从里面的约束撑出尺寸。
+
 ## 光标区域（resetCursorRects）
 
 - 🔴 **`addCursorRect` 的矩形必须有限且非空**（2026-11-14 20:03 崩溃，`ExerciseRegionCanvas`）：`insetBy` 把窄矩形变成

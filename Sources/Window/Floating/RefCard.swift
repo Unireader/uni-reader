@@ -228,34 +228,20 @@ enum RefTOCPopover {
     }
 }
 
-/// 折叠后的气泡：系统材质圆钮 + 描边 + 阴影，点一下展开。
+/// 折叠后的气泡：系统玻璃圆钮（边和阴影由系统画），点一下展开。
 final class RefBubbleButton: NSView {
     var onClick: () -> Void = {}
-    private let shell = NSVisualEffectView()
+    private let shell = GlassShell()
     private let icon = NSImageView()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        shadow = {
-            let s = NSShadow()
-            s.shadowColor = NSColor.black.withAlphaComponent(0.18)
-            s.shadowBlurRadius = 6
-            s.shadowOffset = NSSize(width: 0, height: -2)
-            return s
-        }()
-        shell.material = .popover
-        shell.blendingMode = .withinWindow
-        shell.state = .active
-        shell.wantsLayer = true
-        shell.layer?.masksToBounds = true
-        shell.layer?.borderWidth = 0.5
-        shell.layer?.borderColor = NSColor.separatorColor.cgColor
         icon.image = NSImage(systemSymbolName: "doc.text.magnifyingglass", accessibilityDescription: L("Reference Window"))
         icon.symbolConfiguration = .init(pointSize: 17, weight: .medium)
         icon.contentTintColor = .labelColor
         addSubview(shell)
-        shell.addSubview(icon)
+        shell.content.addSubview(icon)
         toolTip = L("Reference Window")
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
@@ -263,12 +249,8 @@ final class RefBubbleButton: NSView {
     override func layout() {
         super.layout()
         shell.frame = bounds
-        shell.layer?.cornerRadius = bounds.width / 2
+        shell.cornerRadius = bounds.width / 2
         icon.frame = bounds
-    }
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        shell.layer?.borderColor = NSColor.separatorColor.cgColor
     }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
