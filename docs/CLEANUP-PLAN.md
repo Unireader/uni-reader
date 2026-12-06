@@ -124,7 +124,7 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 48 | 切断其余反向依赖（§2.3 共 13 条，随 `UniCore` 各批做） | ✅ 2026-12-06（每条的提交号记在 §2.3 表里；剩下指向 MCP 层的只有 App 启动注册、MCP 设置页、自测经 MCP 起场景，属正当依赖） |
 | 49 | 其余纯逻辑 spike 迁进 `UniCoreTests`（§2.4） | ✅ `359eb14` `2f996b3`（纯逻辑 9 个连文件进 `UniCore` 成模块测试；要 PDFKit / AppKit 的 11 个成界面测试；`mcp-server` 的局域网那段不迁，见 §2.4） |
 | 50 | 建 `UniAnim` 模块，`anim-test` 迁入，向量照过 | ✅ `4836d7a`（`AnimTests` 505 条；向量改成比对、要重写才设变量） |
-| 52 | `spike/MANIFEST.tsv` + `scripts/check.sh` + `scripts/lint-rules.sh`（§2.5） | ✅ HASH（`check.sh` 8 项全过；lint 15 条；`check-docs.sh` 第 4 阶段做） |
+| 52 | `spike/MANIFEST.tsv` + `scripts/check.sh` + `scripts/lint-rules.sh`（§2.5） | ✅ `5c5f6c0`（`check.sh` 8 项全过；lint 15 条；`check-docs.sh` 第 4 阶段做） |
 | 53 | 每次推送都跑的 CI（决策 15；只加文件，推不推由用户定） | ⬜ |
 | 54 | 自测模式整理（§2.6：拆文件、`ProbeKey`、带种子的随机数、每个用例收拾自己的现场） | ⬜ |
 | 55 | 收紧 `public`：只留 App / 服务器真正用到的 | ⬜ |
