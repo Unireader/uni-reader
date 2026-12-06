@@ -158,7 +158,7 @@ final class WorkspaceRegistry: ObservableObject {
         if SemanticSearchSettings.current() != nil {
             Task {
                 try? await Task.sleep(for: .seconds(10))
-                await MCPFacade.warmUpSearchIndexes()
+                await SearchService.warmUpOpenWorkspaces()
             }
         }
         return m

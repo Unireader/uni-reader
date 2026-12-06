@@ -897,9 +897,7 @@ final class SelfTest {
     }
 
     private func caseSearch(_ x: Ctx) async throws {
-        guard let id = SearchSources.indexID(x.ws), let index = try? SearchIndex.shared(workspaceID: id) else {
-            throw Failure("开不了搜索索引")
-        }
+        guard let index = SearchService.index(for: x.ws) else { throw Failure("开不了搜索索引") }
         let books = x.ws.documents.count
         _ = Probe.take()
         let t0 = Date()

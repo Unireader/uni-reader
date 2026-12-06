@@ -111,12 +111,15 @@ final class SearchIndexWindowController: NSWindowController, NSWindowDelegate, N
             index = nil; groups = []; outline.reloadData()
             summary.stringValue = message
         }
-        guard let ws = key ?? WorkspaceRegistry.shared.openManagers.first, let id = SearchSources.indexID(ws) else {
+        guard let ws = key ?? WorkspaceRegistry.shared.openManagers.first else {
             show(L("No workspace is open"))
             return
         }
         let opened: SearchIndex
-        do { opened = try SearchIndex.shared(workspaceID: id) } catch {
+        do {
+            guard let o = try SearchService.openIndex(for: ws) else { show(L("No workspace is open")); return }
+            opened = o
+        } catch {
             // 打不开索引（库文件坏了 / 没权限）：照实说，别说成「没有开着的工作区」
             show(String(format: L("Couldn’t open the search index: %@"), error.localizedDescription))
             return

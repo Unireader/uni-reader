@@ -385,8 +385,7 @@ final class ServerSyncCoordinator: ObservableObject {
 
     /// 索引里本机模型的向量和上次传成功时不一样 → 问服务器缺哪些、只传缺的。安卓搜索时用（它只算查询向量）。
     private func uploadVectors(_ m: WorkspaceManager, _ s: Session) async {
-        guard let folder = m.folder, let id = SearchSources.indexID(m),
-              let index = try? SearchIndex.shared(workspaceID: id),
+        guard let folder = m.folder, let index = SearchService.index(for: m),
               let sig = await index.vectorSignature(), sig != s.vectorSig,
               let ep = endpoint(for: folder), let export = await index.vectorExport() else { return }
         do {

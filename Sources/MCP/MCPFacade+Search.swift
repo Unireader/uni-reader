@@ -6,10 +6,10 @@ extension MCPFacade {
 
     func searchPrepare(workspacePath: String?) throws -> (index: SearchIndex, sources: [SearchIndex.Source], ws: WorkspaceManager) {
         let ws = try manager(workspacePath: workspacePath)
-        guard let id = SearchSources.indexID(ws) else { throw MCPToolError("the workspace is not open") }
-        let index: SearchIndex
-        do { index = try SearchIndex.shared(workspaceID: id) }
+        let opened: SearchIndex?
+        do { opened = try SearchService.openIndex(for: ws) }
         catch { throw MCPToolError("cannot open the search index: \(error)") }
+        guard let index = opened else { throw MCPToolError("the workspace is not open") }
         return (index, SearchSources.all(for: ws), ws)
     }
 
@@ -54,48 +54,5 @@ extension MCPFacade {
         default: break
         }
         return o
-    }
-}
-
-// MARK: - 设置页用：预热 / 重建 / 状态
-
-extension MCPFacade {
-    /// 开着的各工作区：要进索引的来源与它们的索引。
-    private static func openIndexes() -> [(name: String, index: SearchIndex, sources: [SearchIndex.Source])] {
-        WorkspaceRegistry.shared.openManagers.compactMap { ws in
-            guard let id = SearchSources.indexID(ws), let index = try? SearchIndex.shared(workspaceID: id) else { return nil }
-            return (ws.name, index, SearchSources.all(for: ws))
-        }
-    }
-
-    /// 让开着的工作区在后台把索引（和语义搜索打开时的向量）建起来，不等它建完。设置里改了语义搜索时调。
-    static func warmUpSearchIndexes() async {
-        let embedder = SemanticSearchSettings.current()
-        for x in openIndexes() { _ = await x.index.refresh(x.sources, budget: 0, embedder: embedder) }
-    }
-
-    /// 整个丢掉重建（设置 › Agent › 搜索 › 重建索引）。
-    static func rebuildSearchIndexes() async {
-        for x in openIndexes() { await x.index.reset() }
-        await warmUpSearchIndexes()
-    }
-
-    /// 设置页那一行：key 窗口的工作区（没有就第一个开着的）的索引状态。
-    static func searchIndexStatus() async -> String {
-        let key = AppDelegate.shared?.frontmostReader?.workspace
-        guard let ws = key ?? WorkspaceRegistry.shared.openManagers.first,
-              let id = SearchSources.indexID(ws), let index = try? SearchIndex.shared(workspaceID: id) else {
-            return L("No workspace is open")
-        }
-        let stats = await index.stats, p = await index.progress, e = await index.embedProgress
-        let vectors = await index.vectorCount
-        var s = stats.chunks == 0 && !p.building ? L("Not built yet")
-            : (SemanticSearchSettings.enabled
-               ? String(format: L("%@: %d pieces of text, %d with vectors"), ws.name, stats.chunks, vectors)
-               : String(format: L("%@: %d pieces of text"), ws.name, stats.chunks))
-        if p.building || e.running { s += " · " + L("building…") }
-        if SemanticSearchSettings.unavailableReason != nil { s += "\n" + L("Search by meaning waits for the model to be downloaded.") }
-        if let err = e.lastError ?? p.lastError { s += "\n" + String(format: L("Last error: %@"), err) }
-        return s
     }
 }

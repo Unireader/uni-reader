@@ -17,6 +17,7 @@
    → 抽一个通用的对账函数（输入当前列表 + 上次快照，输出变了的 / 没了的），各处只留「怎么写库」。
 2. **「后台对一遍搜索索引」两处各写一遍**：`QuickOpenController`（⌘P）与 `NoteLinkCompleter`（`[[` 补全）都是
    `indexKicked` 标记 + `SearchSources.all` + `Task { index.refresh(…) }`。→ 收进 `SearchIndex` / `SearchSources` 一个函数。
+   **已做**（2026-12-06，清理方案 §2.3 第 3 条）：`SearchService.index(for:refreshInBackground:)`，连同其余 7 处「认 id + 开索引」一起收了。
 
 ## 二、补丁式写法 / 层次不对
 

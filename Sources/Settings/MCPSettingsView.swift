@@ -170,7 +170,7 @@ struct MCPSettingsView: View {
                     Button(L("Show Indexed Content…")) { SearchIndexWindowController.show() }
                     Button(L("Rebuild Index")) {
                         Task {
-                            await MCPFacade.rebuildSearchIndexes()
+                            await SearchService.rebuildOpenWorkspaces()
                             await refreshIndexStatus()
                         }
                     }
@@ -281,13 +281,13 @@ struct MCPSettingsView: View {
 
     private func kickSearchIndex() {
         Task {
-            await MCPFacade.warmUpSearchIndexes()
+            await SearchService.warmUpOpenWorkspaces()
             await refreshIndexStatus()
         }
     }
 
     private func refreshIndexStatus() async {
-        indexStatus = await MCPFacade.searchIndexStatus()
+        indexStatus = await SearchService.status()
         modelLoaded = await LocalEmbedding.shared.isLoaded
     }
 

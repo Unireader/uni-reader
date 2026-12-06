@@ -217,7 +217,7 @@ EmbedBench 新增 `--export-queries` / `--compare`；llama.cpp build 12359 `b1b7
 「同时按意思搜索」开关；模型（本机：下载地址、下载 / 进度 / 删除；OpenAI 兼容接口：地址、模型名称、API 密钥）；搜索索引一行（key 窗口工作区的块数、已算向量数、正在建、上次出错）+「重建索引」。
 「查看索引内容…」→ 单独一扇 AppKit 窗口（`Sources/Window/SearchIndexWindow.swift`）：种类 → 来源 → 每一块（页码 / 行号 + 开头的字 + 有没有向量），
 来源展开时才读块；顶上一行是来源数 / 块数 / 已算向量 / 向量模型，右上「刷新」（不自动刷新：会把展开的层收起来）。数据走 `SearchIndex.sourceSummaries` / `chunkSummaries`。
-改开关 / 换模型会让开着的工作区在后台把索引与向量建起来（`MCPFacade.warmUpSearchIndexes`）。中英文案都在 `Localizable.strings`。
+改开关 / 换模型会让开着的工作区在后台把索引与向量建起来（`SearchService.warmUpOpenWorkspaces`；打开索引、后台对账、设置页的重建与状态都在 `Sources/Search/SearchService.swift`）。中英文案都在 `Localizable.strings`。
 
 ## 8. 验证
 

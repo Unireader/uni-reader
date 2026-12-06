@@ -578,17 +578,12 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         contentKey = key
         contentTask?.cancel()
         let ws = c.workspace
-        guard let id = SearchSources.indexID(ws), let index = try? SearchIndex.shared(workspaceID: id) else {
+        guard let index = SearchService.index(for: ws, refreshInBackground: !indexKicked) else {
             contentPending = false
             return
         }
+        indexKicked = true   // 这个面板第一次搜时在后台对过一遍账了
         contentPending = true
-        if !indexKicked {
-            // 索引在后台对一遍（不等）：刚改的笔记 / 新加的批注也能搜到
-            indexKicked = true
-            let sources = SearchSources.all(for: ws)
-            Task { _ = await index.refresh(sources, budget: 0, embedder: SemanticSearchSettings.current()) }
-        }
         let text = q.text
         // 打开后填进查找框的词：输入里最长的那一段（查找框按整串找，多段拼起来找不到）
         let term = text.split(whereSeparator: { $0.isWhitespace }).map(String.init).max { $0.count < $1.count } ?? text

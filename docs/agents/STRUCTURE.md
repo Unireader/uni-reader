@@ -114,7 +114,7 @@
   同一轮里紧跟着切标签的跳页算同一步；回去时标签还开着就切过去，关了就按内容重新打开）。PDF「跳转历史」浮窗自己的前进后退仍只在这本书里。
 
 - **补：其余模块**（2026-12-01 核对补充，上面没列到的目录 / 文件）：
-  - `Sources/Search/` — 全工作区搜索（`SEARCH-PLAN.md`）：`SearchIndex`（索引库，放 `~/Library/Application Support/UniReader/SearchIndex/<workspace_id>.sqlite`，派生数据、不进 `library.sqlite`、不同步）、
+  - `Sources/Search/` — 全工作区搜索（`SEARCH-PLAN.md`）：🔴 **打开索引一律走 `SearchService`**（`index(for:refreshInBackground:)` / `openIndex(for:)`，设置页的预热 / 重建 / 状态也在它上面；别再自己拼 `SearchSources.indexID` + `SearchIndex.shared`）；`SearchIndex`（索引库，放 `~/Library/Application Support/UniReader/SearchIndex/<workspace_id>.sqlite`，派生数据、不进 `library.sqlite`、不同步）、
     `SearchSources`（要进索引的清单）、`SearchText`（归一化 / 切段 / 打分，只依赖 Foundation，测试 `Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift`；🔴 改切块要与安卓同步，`SEMANTIC-SYNC-PLAN.md`）、
     `Embedding` / `LocalEmbedding`（语义向量：本机 MLX 模型或 OpenAI 兼容接口）、`SemanticSearchSettings`、`KnowledgeGraph`（知识关联的读取，`KNOWLEDGE-LINKS-PLAN.md §4`；链接记在索引的 `edge` 表）。
     「查看索引内容」窗口在 `Window/SearchIndexWindow.swift`；块向量经服务器同步的 App 一侧在 `ServerSync/ServerVectorSync`、线格式 `Sync/SyncVecWire`。

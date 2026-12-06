@@ -249,13 +249,8 @@ final class NoteLinkCompleter {
         guard q != searchedQuery else { return }
         searchedQuery = q
         searchTask?.cancel()
-        guard let id = SearchSources.indexID(ws), let index = try? SearchIndex.shared(workspaceID: id) else { return }
-        if !indexKicked {
-            // 索引在后台对一遍（不等）：刚改的笔记 / 新加的批注也能搜到
-            indexKicked = true
-            let sources = SearchSources.all(for: ws)
-            Task { _ = await index.refresh(sources, budget: 0, embedder: SemanticSearchSettings.current()) }
-        }
+        guard let index = SearchService.index(for: ws, refreshInBackground: !indexKicked) else { return }
+        indexKicked = true   // 这个补全框第一次搜时在后台对过一遍账了
         searchTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard !Task.isCancelled else { return }

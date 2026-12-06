@@ -119,7 +119,7 @@ final class LocalModelDownloader: ObservableObject {
         }
         state = .idle
         installed = true
-        await MCPFacade.warmUpSearchIndexes()
+        await SearchService.warmUpOpenWorkspaces()
     }
 
     /// 设置页出现时对一下磁盘（用户可能在 App 外面把文件放进去或删掉了）。只看大小，不算校验和。
@@ -165,7 +165,7 @@ final class LocalModelDownloader: ObservableObject {
             }
             state = .idle
             installed = LocalEmbeddingModel.isInstalled
-            await MCPFacade.warmUpSearchIndexes()   // 装好就在后台把向量算起来
+            await SearchService.warmUpOpenWorkspaces()   // 装好就在后台把向量算起来
         } catch is CancellationError {
             state = .idle
         } catch {

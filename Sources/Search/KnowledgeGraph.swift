@@ -46,7 +46,7 @@ enum KnowledgeGraph {
     /// 索引里的全部链接（先把笔记与批注对一遍账，最多等 `wait` 秒），按当前清单解析。
     @MainActor
     static func load(_ ws: WorkspaceManager, wait: TimeInterval) async -> [Link] {
-        guard let id = SearchSources.indexID(ws), let index = try? SearchIndex.shared(workspaceID: id) else { return [] }
+        guard let index = SearchService.index(for: ws) else { return [] }
         let sources = SearchSources.all(for: ws, kinds: ["md", "ann"])
         let ctx = context(ws)
         // 单独那一路：不排在全量建索引后面（`SearchIndex.refreshLinks` 的注释）
