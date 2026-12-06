@@ -484,7 +484,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | ~~3~~ ✅ `3d1d3d5` | `Search/LocalEmbedding`、`WorkspaceRegistry`、设置页调 `MCPFacade.warmUpSearchIndexes/rebuild/status` | `Search` 里的 `SearchService`；顺带收 9 处「开索引 + 刷新」（CN 一.2，MS B9） | MS D10 / B9 |
 | ~~4~~ ✅ `174ec1a`（`DocReader` 要 PDFKit，挪到 `Sources/App/` 而不是 `UniCore`；`OCRLines` 等进了 `UniCore/OCR/`） | `SearchSources` 用 `MCPDocReader`；`TextSearch` 用 `MCPQuoteLocator`；`ExerciseScratch` 用 `ExerciseInkRender` | `MCPDocReader` 文字部分 → `UniCore` 的 `DocTextReader`；引文定位与 OCR 行分组 → `UniCore` 的 `OCRLines`；`ExerciseInkRender` → `Sources/App/` | MS D10 / B7 |
 | ~~5~~ ✅ `c421e83` | `ExerciseDeck`、`ExerciseOriginal` 在 `Window/Exercise/`，被 `App/`、`MCP/`、`Agent/` 用；`ExercisePracticeView.kindName` 被 `Agent/` 用 | `ExerciseDeck` → `UniCore`（对工作区只用七八个方法，抽成协议，测试给假实现）；`ExerciseOriginal` → `Sources/App/`；`kindName` → `Exercise+Display` | WF 二·D.4 / F.1 / B.6 |
-| 6 | `ScheduleFormat` 在 `ScheduleMonthView.swift` 里，被 Inspector 用 | 单独文件进 `UniCore` | WF 三·B12 / F1 |
+| ~~6~~ ✅ `d24c714` | `ScheduleFormat` 在 `ScheduleMonthView.swift` 里，被 Inspector 用 | 单独文件进 `UniCore` | WF 三·B12 / F1 |
 | 7 | `MCPServer.instructions` 拼 `MCPTools.graphWriting` / `animWriting` / `AgentMemoryText.instructions`（`mcp-server-test` 因此编不过） | `MCPGuidance` 每个主题一个常量，`MCPServer` 只收一个字符串；Agent 提示词也拼它 | MS F1 / B8 |
 | ~~8~~ ✅ | `DocSession.swift` 里的值类型（`ScrollAnchor`、`RadialLayout` 等），`follower-step-test` 用 `sed` 截 | 单独文件进 `UniCore`（第 20 项做了，`UniCore/Reader/`） | AS F10 |
 | 9 | `PageLayerGroup.layoutLive` 的外框计算，`live-ink-box-test` 用 `sed` 截 `ReaderLayers.swift` | 纯函数 `LiveInkBox` 进 `UniCore` | CN 四.1 |
