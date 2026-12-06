@@ -499,7 +499,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     // 打点写 ws 日志（`[SIDEBAR]`，`touch ~/Library/Logs/UniReader-ws.log` 开）：每次重建、用户点三角都记一笔；
     // 停下 0.5 秒后核对可见的每一行——行视图的位置和 `rect(ofRow:)` 对不上、或行与行叠着，就把现场写进日志，并整棵重建一次兜底。
 
-    private func sbLog(_ s: String) { wsLog("[SIDEBAR] " + s) }
+    private func sbLog(_ s: String) { DiagLog.ws("[SIDEBAR] " + s) }
 
     /// 0.5 秒后核对一次（期间又来的合并成一次；动画一般 0.25 秒内走完）。
     private func scheduleAudit(_ reason: String) {
@@ -1572,7 +1572,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             self.expand(source, parent)
             do {
                 let rel = try self.workspace.createNoteFolder(named: name, in: source.id, parent: parent)
-                wsLog("[MD] 新建文件夹 \(source.id):\(rel)")
+                DiagLog.ws("[MD] 新建文件夹 \(source.id):\(rel)")
             } catch {
                 Alerts.report(error, in: self.view.window)
             }

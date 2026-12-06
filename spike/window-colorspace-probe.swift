@@ -22,10 +22,6 @@ import SwiftUI
 import CoreGraphics
 import PDFKit
 
-enum PadLog {
-    static func log(_ s: @autoclosure () -> String) {}
-    static func ms(_ t: Double) -> String { String(format: "%.1fms", t * 1000) }
-}
 
 func regions() -> [(addr: String, desc: String)] {
     let p = Process()

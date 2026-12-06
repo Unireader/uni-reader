@@ -140,7 +140,7 @@ final class WorkspaceRegistry: ObservableObject {
         let k = Self.key(folder)
         if let m = byPath[k]?.manager {
             retain[k, default: 0] += 1
-            wsLog("acquire：复用实例 \(folder.lastPathComponent) retain=\(retain[k] ?? 0)")
+            DiagLog.ws("acquire：复用实例 \(folder.lastPathComponent) retain=\(retain[k] ?? 0)")
             return m
         }
         evacuated.remove(k)
@@ -151,7 +151,7 @@ final class WorkspaceRegistry: ObservableObject {
         retain[finalKey, default: 0] += 1
         rememberRecent(m.folder ?? folder)
         UserDefaults.standard.set(finalKey, forKey: lastKey)
-        wsLog("acquire：新建实例 \(folder.lastPathComponent) retain=\(retain[finalKey] ?? 0)")
+        DiagLog.ws("acquire：新建实例 \(folder.lastPathComponent) retain=\(retain[finalKey] ?? 0)")
         ServerSyncCoordinator.shared.workspaceOpened(m)   // 服务器工作区：开着时只推不拉（`SERVER-MODE-PLAN.md §4.3`）
         // 语义搜索开着：打开工作区 10 秒后（窗口先排好、页图先出）在后台把索引与没算完的向量接着算——
         // 不然上次退出时没算完的，要等下一次搜索才接着算（`SEARCH-PLAN.md §5.4`）
@@ -175,7 +175,7 @@ final class WorkspaceRegistry: ObservableObject {
 
     func release(_ manager: WorkspaceManager) {
         guard let k = byPath.first(where: { $0.value.manager === manager })?.key else {
-            wsLog("release：⚠️ 实例不在池中，什么都没做（\(manager.folder?.lastPathComponent ?? "nil")）")
+            DiagLog.ws("release：⚠️ 实例不在池中，什么都没做（\(manager.folder?.lastPathComponent ?? "nil")）")
             return
         }
         releaseKey(k)
@@ -183,10 +183,10 @@ final class WorkspaceRegistry: ObservableObject {
 
     private func releaseKey(_ k: String) {
         retain[k, default: 1] -= 1
-        wsLog("release：\((k as NSString).lastPathComponent) retain=\(retain[k] ?? 0)")
+        DiagLog.ws("release：\((k as NSString).lastPathComponent) retain=\(retain[k] ?? 0)")
         guard retain[k, default: 0] <= 0 else { return }
         retain.removeValue(forKey: k)
-        wsLog("release：窗口数归零，归还「已恢复过」记号")
+        DiagLog.ws("release：窗口数归零，归还「已恢复过」记号")
         // 「本工作区已恢复过整组文档」的记号跟着窗口数归零一起还回去：否则同一次运行里关掉某工作区的
         // 全部窗口再打开它，会得到一个空窗口 —— 而「打开集」在关最后一个窗口时是特意保留的
         // （`WorkspaceManager.closeWindow`），两边的时间尺度必须一致。
@@ -219,7 +219,7 @@ final class WorkspaceRegistry: ObservableObject {
         if wasServer { ServerSyncCoordinator.shared.workspaceClosed(URL(fileURLWithPath: k)) }
         // 诊断：连接已关，弹盘不再受阻；实例本身若迟迟不释放说明别处还强引用着它（只记一笔，不影响功能）。
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak m] in
-            if m != nil { wsLog("teardown：⚠️ manager 仍存活（连接已关，仅记录）\((k as NSString).lastPathComponent)") }
+            if m != nil { DiagLog.ws("teardown：⚠️ manager 仍存活（连接已关，仅记录）\((k as NSString).lastPathComponent)") }
         }
     }
 
@@ -261,7 +261,7 @@ final class WorkspaceRegistry: ObservableObject {
               let sid = windowPaths.first(where: { $0.value == k })?.key,
               let win = windowsBySession[sid] else { return }
         pendingActivation = nil
-        wsLog("激活等待中的窗口：\((k as NSString).lastPathComponent)")
+        DiagLog.ws("激活等待中的窗口：\((k as NSString).lastPathComponent)")
         NSApp.activate(ignoringOtherApps: true)
         win.makeKeyAndOrderFront(nil)
     }
@@ -302,18 +302,18 @@ final class WorkspaceRegistry: ObservableObject {
     func route(to url: URL, strict: Bool) throws {
         if strict {
             do { try WorkspaceManager.validate(url) } catch {
-                wsLog("route 校验失败：\(error.localizedDescription)")
+                DiagLog.ws("route 校验失败：\(error.localizedDescription)")
                 throw error
             }
         }
         if hasWindow(forWorkspace: url) {
-            wsLog("route：该工作区已有窗口，激活它 \(url.path)")
+            DiagLog.ws("route：该工作区已有窗口，激活它 \(url.path)")
             activateWindow(forWorkspace: url)
             return
         }
         // 服务器工作区：先开窗、后台同步（`ServerSyncCoordinator.readyToOpen`，2026-11-28 用户定）
         if ServerSyncCoordinator.serverURL(of: url) != nil {
-            wsLog("route：服务器工作区，开窗后再同步 \(url.path)")
+            DiagLog.ws("route：服务器工作区，开窗后再同步 \(url.path)")
             let path = url.standardizedFileURL.path
             Task { @MainActor in
                 await ServerSyncCoordinator.shared.readyToOpen(url)
@@ -322,7 +322,7 @@ final class WorkspaceRegistry: ObservableObject {
             }
             return
         }
-        wsLog("route：开新窗口 \(url.path)")
+        DiagLog.ws("route：开新窗口 \(url.path)")
         AppDelegate.shared?.openReaderWindow(workspacePath: url.standardizedFileURL.path, docId: nil)
     }
 
@@ -364,7 +364,7 @@ final class WorkspaceRegistry: ObservableObject {
     func evacuate(_ folder: URL) {
         let k = Self.key(folder)
         evacuated.insert(k)   // 这是 App 替用户关的窗：别当成「用户关了最后一扇窗」清掉它的标签（`AppDelegate.forget`）
-        wsLog("evacuate：盘要弹了，撤离 \((k as NSString).lastPathComponent)")
+        DiagLog.ws("evacuate：盘要弹了，撤离 \((k as NSString).lastPathComponent)")
         byPath[k]?.manager?.teardown()
         for (sid, path) in windowPaths where path == k {
             windowsBySession[sid]?.close()
@@ -403,7 +403,7 @@ final class WorkspaceRegistry: ObservableObject {
     func closeRootWindow(_ id: UUID) {
         let known = rootWindows.remove(id) != nil
         let manager = rootWindowWorkspace.removeValue(forKey: id)
-        wsLog("closeRootWindow：登记过=\(known) 工作区=\(manager?.folder?.lastPathComponent ?? "无")")
+        DiagLog.ws("closeRootWindow：登记过=\(known) 工作区=\(manager?.folder?.lastPathComponent ?? "无")")
         if let manager { release(manager) }
     }
 
@@ -417,7 +417,7 @@ final class WorkspaceRegistry: ObservableObject {
     /// （它要的是一个空窗口，不是再恢复一遍）。
     func claimRestore(_ folder: URL) -> Bool {
         let ok = restoredWorkspaces.insert(Self.key(folder)).inserted
-        wsLog("claimRestore(\(folder.lastPathComponent)) = \(ok)")
+        DiagLog.ws("claimRestore(\(folder.lastPathComponent)) = \(ok)")
         return ok
     }
 

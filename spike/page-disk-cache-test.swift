@@ -1,9 +1,8 @@
 // Mac 阅读区磁盘页图缓存的两条纪律测试（2026-09-02 加）。运行：
 //   cp spike/page-disk-cache-test.swift /tmp/main.swift && \
 //   swiftc -O Sources/App/PageBitmap.swift Sources/App/PageRenderEngine.swift Sources/App/ScanAlign.swift \
-//          Sources/App/PageDiskCache.swift Sources/Server/PageRenderer.swift \
+//          Sources/App/PageDiskCache.swift Sources/App/DiagLog.swift Sources/Server/PageRenderer.swift \
 //          /tmp/main.swift -o /tmp/pdc && /tmp/pdc [某个.pdf]
-// （`PadLog` 住在 `UniReaderApp.swift` 里、带整个 app 一起走，所以本文件末尾给了个桩。）
 // （须命名为 main.swift：swiftc 多文件时顶层代码只允许在 main.swift）
 //
 // 覆盖：
@@ -66,9 +65,3 @@ if let doc = PDFDocument(url: URL(fileURLWithPath: pdfPath)), let page = doc.pag
 print("\n结果：\(pass) 通过，\(fail) 失败")
 exit(fail == 0 ? 0 : 1)
 
-/// `PadLog` 的桩：真身在 `UniReaderApp.swift`（带整个 app 一起走，spike 里编不进来）。
-/// 只要签名对得上即可——本测试不看日志。
-enum PadLog {
-    static func log(_ s: @autoclosure () -> String) {}
-    static func ms(_ t: Double) -> String { String(format: "%.1fms", t * 1000) }
-}

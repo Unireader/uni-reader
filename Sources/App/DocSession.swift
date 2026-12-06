@@ -43,7 +43,7 @@ struct RefDocInfo: Equatable {
 @MainActor
 final class DocSession: ObservableObject, Identifiable {
     /// 关标签/关窗后会话是否真的释放（笔迹字典、OCR 文本层、撤销栈都跟它走）：看这一行来不来。
-    isolated deinit { wsLog("会话释放 \(title)") }
+    isolated deinit { DiagLog.ws("会话释放 \(title)") }
     let id = UUID()
 
     /// **本会话所在窗口的身份**（由 `DocTabModel` 在建标签时写入，之后不变）。
@@ -236,7 +236,7 @@ final class DocSession: ObservableObject, Identifiable {
     /// 上一次收笔的时刻（`AppModel.inkEnd` 写，`ContentView.persistInk` 读）。**非 @Published**——
     /// 纯诊断用：它与 `persistInk` 开跑那一刻的差 = 「SwiftUI 从 `strokes` 变到把 onChange 派下来」
     /// 花了多久（含它对整个 `[InkStroke]` 数组做的相等性比较，那是 O(笔迹数 × 点数)）。
-    /// 只有开了 `PadLog` 才会被读，平时零成本。
+    /// 只有开了 `DiagLog.pad` 才会被读，平时零成本。
     var lastInkEndAt: CFAbsoluteTime = 0
 
     /// 「有笔迹被原地挪动/缩放过」的计数器（平板发起的框选提交，`AppModel.lassoApply` 递增）。
@@ -950,9 +950,9 @@ final class DocSession: ObservableObject, Identifiable {
         weak var probe = pdf
         pdf = nil
         // 诊断：`pdf` 置 nil 后这份文档理应立刻销毁；若 SwiftUI 视图树还吊着它（阅读区/缩略图列表
-        // 是按值传进去的），文件就还开着 —— 静默失效最难查，留个可开关的观察窗口（见 `wsLog`）。
+        // 是按值传进去的），文件就还开着 —— 静默失效最难查，留个可开关的观察窗口（见 `DiagLog.ws`）。
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            if probe != nil { wsLog("teardown：⚠️ PDFDocument 仍存活（文件未关闭）\(self?.title ?? "")") }
+            if probe != nil { DiagLog.ws("teardown：⚠️ PDFDocument 仍存活（文件未关闭）\(self?.title ?? "")") }
         }
     }
 }

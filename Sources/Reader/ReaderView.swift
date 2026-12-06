@@ -4,7 +4,7 @@ import PDFKit
 import QuartzCore
 import UniCore
 
-/// 阅读区竖滚动条的几何打点。**默认关**（同 `wsLog` 的文件开关）：
+/// 阅读区竖滚动条的几何打点。**默认关**（同 `DiagLog.ws` 的文件开关）：
 /// ```
 /// touch ~/Library/Logs/UniReader-scroller.log    # 开启
 /// rm    ~/Library/Logs/UniReader-scroller.log    # 关闭
@@ -662,10 +662,10 @@ final class ReaderView: NSView {
         for (i, g) in groups {
             let new = byPage[i] ?? []
             // 诊断（2026-12-05 用户报「写几笔就有一笔闪一下」）：有笔从整页层里消失 = 那一帧这笔不在屏幕上
-            if g.ink.strokes.count > new.count || (PadLog.enabled && g.ink.strokes != new) {
+            if g.ink.strokes.count > new.count || (DiagLog.padEnabled && g.ink.strokes != new) {
                 let gone = Set(g.ink.strokes.map(\.id)).subtracting(new.map(\.id))
                 if !gone.isEmpty { Probe.hit("ink.strokeGone", gone.count) }
-                PadLog.log("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) p\(i) 整页层 \(g.ink.strokes.count)→\(new.count)笔"
+                DiagLog.pad("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) p\(i) 整页层 \(g.ink.strokes.count)→\(new.count)笔"
                            + (gone.isEmpty ? "" : " 少了\(gone.count)笔⚠️") + (g.ink.isRenderingInBackground ? " 原有后台出图在途" : ""))
             }
             configureInkLayer(g.ink, strokes: new)
@@ -694,7 +694,7 @@ final class ReaderView: NSView {
                 let inInk = g.ink.strokes.contains { $0.id == prev.id }
                 if !inInk && session.strokes.contains(where: { $0.id == prev.id }) { Probe.hit("live.handoffMissing") }
                 if g.ink.isRenderingInBackground { Probe.hit("live.handoffInkPending") }
-                PadLog.log("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) p\(i) 正在写那层\(want.isEmpty ? "清空" : "换笔")"
+                DiagLog.pad("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) p\(i) 正在写那层\(want.isEmpty ? "清空" : "换笔")"
                            + " 上一笔\(prev.points.count)点 整页层里\(inInk ? "有" : "没有⚠️")"
                            + "（整页层\(g.ink.strokes.count)笔\(g.ink.isRenderingInBackground ? " 后台出图在途⚠️" : "")）")
             }

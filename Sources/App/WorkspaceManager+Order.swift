@@ -25,7 +25,7 @@ extension WorkspaceManager {
 
     /// 改名 / 挪走之后顺带改手动顺序：笔记本身已经挪好了，顺序没存上只是那篇在目录里排到最前，不算这次操作失败——记日志。
     private func setNoteOrderAfterMove(_ all: [String: [String: [String]]]) {
-        do { try setMetaJSON(Self.noteOrderKey, all) } catch { wsLog("[MD] 笔记挪动后手动顺序没存上：\(error)") }
+        do { try setMetaJSON(Self.noteOrderKey, all) } catch { DiagLog.ws("[MD] 笔记挪动后手动顺序没存上：\(error)") }
     }
 
     // MARK: 画板

@@ -534,7 +534,7 @@ final class AppModel: ObservableObject {
             guard dx != 0 || dy != 0 else { return }
             // 打点（touch ~/Library/Logs/UniReader-pad.log 开）：这条一行就能判「压缩」出在哪一侧——
             // 夹后位移与原始位移差很多 = 撞了边界；x 区间是 0...1 = 画板没开到 Mac 这边。
-            PadLog.log("框选移动 page=\(page) 命中 笔迹=\(changed.strokes.count) 注解=\(changed.notes.count) "
+            DiagLog.pad("框选移动 page=\(page) 命中 笔迹=\(changed.strokes.count) 注解=\(changed.notes.count) "
                        + "d=(\(String(format: "%.4f", rawDx)),\(String(format: "%.4f", rawDy)))"
                        + "→(\(String(format: "%.4f", dx)),\(String(format: "%.4f", dy))) "
                        + "canvas=\(s.canvasMode) x区间=\(String(format: "%.1f…%.1f", xr.lowerBound, xr.upperBound)) "
@@ -633,7 +633,7 @@ final class AppModel: ObservableObject {
     private func applyUndo(_ obj: [String: Any], to s: DocSession) {
         let redo = (obj["redo"] as? Bool) ?? ((obj["redo"] as? NSNumber)?.boolValue ?? false)
         if s.openPadID != nil { undoScratch(in: s, redo: redo) } else { undoInk(in: s, redo: redo) }
-        PadLog.log("平板\(redo ? "重做" : "撤销")：\(s.openPadID != nil ? "草稿纸" : "页内")")
+        DiagLog.pad("平板\(redo ? "重做" : "撤销")：\(s.openPadID != nil ? "草稿纸" : "页内")")
     }
 
     /// 平板发起的剪切/复制/粘贴。剪贴板是 **Mac 的系统剪贴板**，线上不传数据（`PROTOCOL.md §4.1`）
@@ -647,12 +647,12 @@ final class AppModel: ObservableObject {
 
         // 草稿纸开着时到不了这里：`handleScratchInput` 先把 clip 截走，按画布坐标处理（`applyScratchClip`）。
         let (hitS, hitN) = lassoHits(obj, in: s, page: page)
-        guard !hitS.isEmpty || !hitN.isEmpty else { PadLog.log("平板 clip \(op)：零命中"); return }
+        guard !hitS.isEmpty || !hitN.isEmpty else { DiagLog.pad("平板 clip \(op)：零命中"); return }
         let strokes = hitS.map { s.strokes[$0] }
         let notes = hitN.map { s.textNotes[$0] }
         InkClipboard.write(strokes: strokes, notes: notes, space: .page,
                            aspect: pageAspect(of: s, page: page))
-        PadLog.log("平板 clip \(op)：笔迹 \(strokes.count) 注解 \(notes.count)")
+        DiagLog.pad("平板 clip \(op)：笔迹 \(strokes.count) 注解 \(notes.count)")
         guard op == "cut" else { return }
         let goneS = Set(strokes.map(\.id)), goneN = Set(notes.map(\.id))
         s.inkEdit("Delete", kind: .delete) {
@@ -666,7 +666,7 @@ final class AppModel: ObservableObject {
     /// 粘贴：落点 = 平板给的页内归一化点（内容包围盒中心对齐到它）。摆放数学走 `InkPaste`
     /// （与 Mac 本机 ⌘V 同一份纯函数）。只管页内；纸开着时走 `AppModel+Scratch.applyScratchClip`。
     private func applyClipPaste(_ obj: [String: Any], to s: DocSession, page: Int) {
-        guard let clip = InkClipboard.read() else { PadLog.log("平板 clip paste：剪贴板空"); return }
+        guard let clip = InkClipboard.read() else { DiagLog.pad("平板 clip paste：剪贴板空"); return }
         s.inkEnsureLoaded?(page)   // 粘贴进未装载的页：先把那页读进来，新笔迹才按「后画在上」排在库批之后
         let nx = (obj["nx"] as? NSNumber)?.doubleValue ?? 0.5
         let ny = (obj["ny"] as? NSNumber)?.doubleValue ?? 0.5
@@ -683,7 +683,7 @@ final class AppModel: ObservableObject {
             s.strokes.append(contentsOf: out.strokes)
             s.textNotes.append(contentsOf: out.notes)
         }
-        PadLog.log("平板 clip paste：页 \(page) 落 \(out.strokes.count) 笔 \(out.notes.count) 注解")
+        DiagLog.pad("平板 clip paste：页 \(page) 落 \(out.strokes.count) 笔 \(out.notes.count) 注解")
         s.inkMovedRev &+= 1   // 可能粘到了页边更远处，软边界要跟上（同 lassoApply）
         if s.id == padSession?.id { broadcastStrokes(); broadcastNotes() }
     }
@@ -1048,7 +1048,7 @@ final class AppModel: ObservableObject {
         broadcastStrokeAppended(st, in: s)
         // 收笔那一刻记时（诊断用，见 `DocSession.lastInkEndAt` / `ContentView.persistInk`）
         s.lastInkEndAt = CFAbsoluteTimeGetCurrent()
-        PadLog.log("收笔 广播 \(PadLog.ms(s.lastInkEndAt - t0))（本笔 \(st.points.count) 点）")
+        DiagLog.pad("收笔 广播 \(DiagLog.ms(s.lastInkEndAt - t0))（本笔 \(st.points.count) 点）")
     }
     func inkErase(_ pts: [InkPoint], page: Int, in session: DocSession? = nil) {
         guard let s = session ?? padSession else { return }
@@ -1099,9 +1099,9 @@ final class AppModel: ObservableObject {
         let vis = s.visibleLayerIDs
         let list = strokeDicts(s.strokes.filter { vis.contains($0.layerId) })
         server.broadcast(["type": "strokes", "list": list])
-        // 全量镜像的建帧成本（`PadLog`，默认关）：擦除时每收一批点就走一遍这里，
+        // 全量镜像的建帧成本（`DiagLog.pad`，默认关）：擦除时每收一批点就走一遍这里，
         // 每个点都要装箱成 `[NSNumber]`——这是「已知 Bug」里那条尾巴的现场读数。
-        PadLog.log("全量镜像 \(list.count)条：建 \(PadLog.ms(CFAbsoluteTimeGetCurrent() - t0))")
+        DiagLog.pad("全量镜像 \(list.count)条：建 \(DiagLog.ms(CFAbsoluteTimeGetCurrent() - t0))")
     }
 
     /// 只把**新追加的这几条**推给平板（`strokesAppend`, `PROTOCOL.md §4.2`）。

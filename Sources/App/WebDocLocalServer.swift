@@ -86,11 +86,11 @@ final class WebDocLocalServer {
         switch state {
         case .ready:
             port = listener?.port?.rawValue ?? 0
-            wsLog("[WEB] 本机网页服务已起：127.0.0.1:\(port)")
+            DiagLog.ws("[WEB] 本机网页服务已起：127.0.0.1:\(port)")
             let w = readyWaiters; readyWaiters = []
             for f in w { f(.success(port)) }
         case .failed(let e):
-            wsLog("[WEB] ⚠️ 本机网页服务出错：\(e)")
+            DiagLog.ws("[WEB] ⚠️ 本机网页服务出错：\(e)")
             listener?.cancel()
             listener = nil
             port = 0

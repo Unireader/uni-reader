@@ -141,7 +141,7 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     private func noteTreeChanged() {
         guard workspace.note(ref: ref) != nil else {
-            wsLog("[MD] 小窗那篇已不在（\(ref.key)），关窗")
+            DiagLog.ws("[MD] 小窗那篇已不在（\(ref.key)），关窗")
             window?.close()
             return
         }

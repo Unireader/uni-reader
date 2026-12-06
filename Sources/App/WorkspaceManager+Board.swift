@@ -20,7 +20,7 @@ extension WorkspaceManager {
 
     /// 库里一行 → 画板；id 坏了的跳过并记日志（清理方案 P0-18）。
     private static func boardNote(_ row: LibBoard) -> BoardNote? {
-        guard let b = BoardNote(row: row) else { wsLog("[DATA] ⚠️ 画板行的 id 不是 UUID，跳过：\(row.id)"); return nil }
+        guard let b = BoardNote(row: row) else { DiagLog.ws("[DATA] ⚠️ 画板行的 id 不是 UUID，跳过：\(row.id)"); return nil }
         return b
     }
 

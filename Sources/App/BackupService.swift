@@ -93,11 +93,11 @@ final class BackupService {
             let tmp = dir.appendingPathComponent(".\(UUID().uuidString).tmp")
             try store.snapshotInto(tmp.path)   // WAL 下走只读连接，不挡主线程读写（见方法注释）
             try fm.moveItem(at: tmp, to: target)
-            wsLog("[BACKUP] \(folder.lastPathComponent) → \(target.lastPathComponent)")
+            DiagLog.ws("[BACKUP] \(folder.lastPathComponent) → \(target.lastPathComponent)")
             prune(in: folder, now: now)
             return .done(target)
         } catch {
-            wsLog("[BACKUP] ⚠️ 备份失败 \(folder.lastPathComponent)：\(error)")
+            DiagLog.ws("[BACKUP] ⚠️ 备份失败 \(folder.lastPathComponent)：\(error)")
             return .failed(error)
         }
     }
@@ -109,10 +109,10 @@ final class BackupService {
         for i in plan.drop {
             do {
                 try FileManager.default.removeItem(at: all[i].url)
-                wsLog("[BACKUP] 稀释掉 \(all[i].url.lastPathComponent)")
+                DiagLog.ws("[BACKUP] 稀释掉 \(all[i].url.lastPathComponent)")
             } catch {
                 // 后台整理，没有可以报的窗口：记下来（多留一份备份不丢数据，下次再删）
-                wsLog("[BACKUP] ⚠️ 稀释 \(all[i].url.lastPathComponent) 没删掉：\(error)")
+                DiagLog.ws("[BACKUP] ⚠️ 稀释 \(all[i].url.lastPathComponent) 没删掉：\(error)")
             }
         }
     }
@@ -231,10 +231,10 @@ final class BackupService {
             try LibraryFileSwap.commit(staged: staged, into: dbURL)
         } catch {
             LibraryFileSwap.discard(staged)
-            wsLog("[BACKUP] 还原没换成 \(folder.lastPathComponent)：\(error)；原库没动，还原点 \(point.lastPathComponent)")
+            DiagLog.ws("[BACKUP] 还原没换成 \(folder.lastPathComponent)：\(error)；原库没动，还原点 \(point.lastPathComponent)")
             throw RestoreError.swapFailed(restorePoint: point.lastPathComponent, reason: error.localizedDescription)
         }
-        wsLog("[BACKUP] 已还原 \(folder.lastPathComponent) ← \(item.url.lastPathComponent)，还原点 \(point.lastPathComponent)")
+        DiagLog.ws("[BACKUP] 已还原 \(folder.lastPathComponent) ← \(item.url.lastPathComponent)，还原点 \(point.lastPathComponent)")
         return point
     }
 }

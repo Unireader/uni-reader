@@ -288,7 +288,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         //（2026-12-04 用户报：后台网页标签第一次切过去，日志里晚一秒才出现「AI 按钮 isHidden → true」）。
         // 放在 `buildPanes` 之后：刷新要读 Inspector 的状态。
         refreshToolbarStates()
-        if frameRestored { wsLog("后台标签建界面：\(tabs.tab.tabTitle)") }
+        if frameRestored { DiagLog.ws("后台标签建界面：\(tabs.tab.tabTitle)") }
     }
 
     /// 两侧栏的最小宽度（pt）。用户 2026-09-03 定：原来的 200/240 太窄，信息页里
@@ -360,7 +360,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     private func logFrame(_ tag: String) {
         guard let w = window else { return }
         let saved = UserDefaults.standard.string(forKey: "NSWindow Frame \(Self.frameAutosaveName)") ?? "无"
-        wsLog(String(format: "窗口 %@：frame=%.0f,%.0f %.0fx%.0f 屏=%.0fx%.0f 存档=[%@]",
+        DiagLog.ws(String(format: "窗口 %@：frame=%.0f,%.0f %.0fx%.0f 屏=%.0fx%.0f 存档=[%@]",
                      tag, w.frame.minX, w.frame.minY, w.frame.width, w.frame.height,
                      w.screen?.frame.width ?? 0, w.screen?.frame.height ?? 0, saved))
     }
@@ -369,7 +369,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     /// 关窗结清后 controller 本身应当立刻释放（`AppDelegate.forget` 放掉最后一个强引用）。
     /// 没来这一行 = 又有谁攥着它；来了但 `TabsModel 释放` 没来 = 窗口对象图里还有环（见 `TabsModel.window`）。
-    deinit { wsLog("ReaderWindowController 释放") }
+    deinit { DiagLog.ws("ReaderWindowController 释放") }
 
     /// 三段分栏：侧栏 / 阅读区 / Inspector，各装一个 `NSHostingController`。
     ///
@@ -547,7 +547,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             subtitle = s.pdf.map { "\(s.currentPageIndex + 1)/\($0.pageCount)" } ?? ""
         }
         if let w = window, w.title != title || w.subtitle != subtitle {
-            wsLog("[TB] 窗口标题 → \(title) · \(subtitle)")
+            DiagLog.ws("[TB] 窗口标题 → \(title) · \(subtitle)")
             if w.title != title { w.title = title }
             if w.subtitle != subtitle { w.subtitle = subtitle }
         }
@@ -822,10 +822,10 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         if let id = launchDocId { _ = tabs.open(id); return }
         guard let folder = workspace.folder else { return }
         guard WorkspaceRegistry.shared.claimRestore(folder) else {
-            wsLog("decideInitialContent：本工作区已恢复过，留空窗口")
+            DiagLog.ws("decideInitialContent：本工作区已恢复过，留空窗口")
             return
         }
-        wsTime("恢复标签(读库+开 PDF)") { tabs.restoreTabs() }
+        DiagLog.time("恢复标签(读库+开 PDF)") { tabs.restoreTabs() }
     }
 
     // MARK: - 原生窗口标签（`NATIVE-TABS-PLAN.md`）
@@ -1282,7 +1282,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         if let g = zoomItem {
             let on = session.pdf != nil
             if g.isEnabled != on {
-                wsLog("[TB] 缩放组 isEnabled → \(on)")
+                DiagLog.ws("[TB] 缩放组 isEnabled → \(on)")
                 g.isEnabled = on
             }
             for sub in g.subitems where sub.isEnabled != on { sub.isEnabled = on }
@@ -1303,7 +1303,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 setState(btn, night)
                 let symbol = night ? "sun.max.fill" : "moon.fill"
                 if nightSymbol != symbol {
-                    wsLog("[TB] 夜间按钮图标 → \(symbol)")
+                    DiagLog.ws("[TB] 夜间按钮图标 → \(symbol)")
                     nightSymbol = symbol
                     btn.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
                 }
@@ -1320,14 +1320,14 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 let p = AgentPanelModel.shared
                 // 设置里关掉了就不显示（自定工具栏里仍在，打开后原位回来）
                 if it.isHidden == p.enabled {
-                    wsLog("[TB] Agent 按钮 isHidden → \(!p.enabled)")
+                    DiagLog.ws("[TB] Agent 按钮 isHidden → \(!p.enabled)")
                     it.isHidden = !p.enabled
                 }
                 setState(btn, inspectorItem?.isCollapsed == false && inspectorVC?.currentTab == .agent)
             case ToolID.consult:
                 let p = AIPanelModel.shared
                 if it.isHidden == p.enabled {
-                    wsLog("[TB] AI 按钮 isHidden → \(!p.enabled)")
+                    DiagLog.ws("[TB] AI 按钮 isHidden → \(!p.enabled)")
                     it.isHidden = !p.enabled
                 }
                 setState(btn, p.mode == .inline ? p.isInlineOpen(tabs.windowID) : AIPanelWindowController.isShown)
@@ -1341,7 +1341,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         let wsSymbol = workspace.isServerWorkspace ? "server.rack"
             : workspace.isMirror ? "externaldrive.badge.timemachine" : "folder"
         if let item = workspaceItem, workspaceSymbol != wsSymbol {
-            wsLog("[TB] 工作区按钮图标 → \(wsSymbol)")
+            DiagLog.ws("[TB] 工作区按钮图标 → \(wsSymbol)")
             workspaceSymbol = wsSymbol
             item.image = NSImage(systemSymbolName: wsSymbol, accessibilityDescription: nil)
         }
@@ -1780,7 +1780,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         _ = vc.view
         p.contentSize = vc.preferredContentSize != .zero ? vc.preferredContentSize : vc.view.fittingSize
         let inWindow = view.superview?.convert(view.frame, to: nil) ?? .zero
-        wsLog("popover 锚点：bounds=\(view.bounds) 窗口内=\(inWindow)"
+        DiagLog.ws("popover 锚点：bounds=\(view.bounds) 窗口内=\(inWindow)"
               + " 翻转=\(view.isFlipped) 尺寸=\(p.contentSize)"
               + " 屏幕高=\(view.window?.screen?.frame.height ?? -1)"
               + " 窗口frame=\(view.window?.frame ?? .zero)")

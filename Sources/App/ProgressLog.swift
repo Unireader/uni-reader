@@ -3,7 +3,7 @@ import Foundation
 /// **阅读进度排查通道**（`[PROG]` 前缀，2026-09-21 加，起因：用户报「有时候阅读进度丢了，
 /// 跑到不知道什么地方去」——这种偶发、事后才发现的问题没法靠复现调试，只能先把现场记下来）。
 ///
-/// 开关口径同 `PadLog` / `ZoomProbe` / `wsLog`——**文件在不在就是开关**：
+/// 开关口径同 `DiagLog.pad` / `ZoomProbe` / `DiagLog.ws`——**文件在不在就是开关**：
 /// ```
 /// touch ~/Library/Logs/UniReader-progress.log    # 开启
 /// rm    ~/Library/Logs/UniReader-progress.log    # 关闭

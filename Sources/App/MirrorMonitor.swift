@@ -102,7 +102,7 @@ final class MirrorMonitor {
                 show(r.pendingToSource > 0 ? .unsynced(mirror, r.pendingToSource) : nil, epoch)
             case .failure(let error):
                 // 静默：不打扰用户，下次再跑一遍（合并本身可重入）；真有东西没过去，副本那侧打开时的提示会兜住
-                wsLog("[MIRROR] 自动推给副本没做成，下次再来：\(error)")
+                DiagLog.ws("[MIRROR] 自动推给副本没做成，下次再来：\(error)")
             }
         } else {
             show(nil, epoch)

@@ -170,7 +170,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 就不会发新锚点。真出现就在日志里带「⚠️ 锚点早于本次装载」，一眼可辨。
     private var anchorSeqAtLoad = 0
 
-    deinit { wsLog("标签释放") }
+    deinit { DiagLog.ws("标签释放") }
 
     init(app: AppModel, workspace: WorkspaceManager, windowID: UUID) {
         let s = DocSession()
@@ -959,7 +959,7 @@ final class DocTabModel: ObservableObject, Identifiable {
                 guard let self else { return }
                 if self.scanAlignCancel === flag { self.scanAlignCancel = nil; self.scanAlignProgress = nil }
                 guard let table, !flag.isSet, !self.closed, self.docID == id, self.session.contentHash == hash else { return }
-                wsLog(String(format: "扫描页对齐：测完 %d 页 %.1fs，戳 %@", n, secs, table.stamp))
+                DiagLog.ws(String(format: "扫描页对齐：测完 %d 页 %.1fs，戳 %@", n, secs, table.stamp))
                 self.workspace.saveScanAlign(contentHash: hash, table: table)
                 self.finishScanAlignSwitch(hash)
             }
@@ -1175,7 +1175,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         // 自测：对账 + 写库一共花了多少（微秒）、写了几条
         Probe.hit("persistInk.us", Int((CFAbsoluteTimeGetCurrent() - t0) * 1_000_000))
         Probe.hit("persistInk.rows", diff.count)
-        // 每收一笔主线程要花的账（`PadLog`，默认关；开关见 UniReaderApp.swift）。
+        // 每收一笔主线程要花的账（`DiagLog.pad`，默认关；开关见 UniReaderApp.swift）。
         // 三段各自的量纲不同，要分开看：
         // - **派发**＝ `strokes` 变了到这里开跑（现在是 Combine 订阅跳一拍，见 `on()`）；
         // - **对账**＝ 本函数自身：逐条整值比较（比的是全部点）+ 重建整张 id→笔迹 快照；
@@ -1183,9 +1183,9 @@ final class DocTabModel: ObservableObject, Identifiable {
         if session.lastInkEndAt > 0 {
             let dispatch = t0 - session.lastInkEndAt
             let reconcile = CFAbsoluteTimeGetCurrent() - t0
-            // 字符串（含那个数点数的 reduce）在 PadLog 的 @autoclosure 里，关着的时候一行都不跑
-            PadLog.log("收笔对账 \(current.count)条/\(current.reduce(0) { $0 + $1.points.count })点："
-                + "派发 \(PadLog.ms(dispatch))，对账 \(PadLog.ms(reconcile))（写 \(upserts) 删 \(deletes)）")
+            // 字符串（含那个数点数的 reduce）在 `DiagLog.pad` 的 @autoclosure 里，关着的时候一行都不跑
+            DiagLog.pad("收笔对账 \(current.count)条/\(current.reduce(0) { $0 + $1.points.count })点："
+                + "派发 \(DiagLog.ms(dispatch))，对账 \(DiagLog.ms(reconcile))（写 \(upserts) 删 \(deletes)）")
             session.lastInkEndAt = 0   // 只量收笔那一次；擦除/框选也会进来，别混进同一条读数
         }
     }
@@ -1382,7 +1382,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         // 打点（`touch ~/Library/Logs/UniReader-ws.log` 才写盘）：页右缘那枚旗标只画在**书签自己
         // 那一页**上，所以「看不到」时第一件要分清的事就是「库里有没有、在第几页」。
         if !loaded.isEmpty {
-            wsLog("书签装载 \(loaded.count) 枚，页码 \(loaded.map { $0.page + 1 })")
+            DiagLog.ws("书签装载 \(loaded.count) 枚，页码 \(loaded.map { $0.page + 1 })")
         }
     }
 

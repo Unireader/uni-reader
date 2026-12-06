@@ -126,7 +126,7 @@ final class PageDiskCache {
         let files = (try? FileManager.default.contentsOfDirectory(
             at: dir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
         total = files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
-        PadLog.log("页图磁盘缓存 \(files.count) 张/\(total / 1024 / 1024)MB，上限 \(maxBytes / 1024 / 1024)MB → \(dir.path)")
+        DiagLog.pad("页图磁盘缓存 \(files.count) 张/\(total / 1024 / 1024)MB，上限 \(maxBytes / 1024 / 1024)MB → \(dir.path)")
         trim()
     }
 
@@ -148,7 +148,7 @@ final class PageDiskCache {
             let size = (try? f.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             if (try? FileManager.default.removeItem(at: f)) != nil { total -= size; dropped += 1 }
         }
-        if dropped > 0 { PadLog.log("页图磁盘缓存超额，删掉最旧的 \(dropped) 张 → \(total / 1024 / 1024)MB") }
+        if dropped > 0 { DiagLog.pad("页图磁盘缓存超额，删掉最旧的 \(dropped) 张 → \(total / 1024 / 1024)MB") }
     }
 
     /// 键含 `/` 与任意长度，一律折成 SHA-256 十六进制当文件名。

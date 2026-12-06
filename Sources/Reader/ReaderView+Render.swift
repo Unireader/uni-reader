@@ -149,7 +149,7 @@ extension ReaderView {
         guard let layout = pageLayout, let pdf = session.pdf, didSetup else { return }
         if session.liveStroke != nil {   // 诊断：写字途中来了一次停手补渲（会动实化范围 / 笔迹层倍率）
             Probe.hit("settle.whileWriting")
-            PadLog.log("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) 写字途中停手补渲 倍率\(String(format: "%.2f", zoom))")
+            DiagLog.pad("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) 写字途中停手补渲 倍率\(String(format: "%.2f", zoom))")
         }
         adoptBaseWidth(currentBaseWidth())
         let settled = updateRealized()

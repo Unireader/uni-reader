@@ -311,7 +311,7 @@ extension AppDelegate {
             c.window?.makeKeyAndOrderFront(nil)
             return tab
         } catch {
-            wsLog("[EX] 到原页失败：\(error)")
+            DiagLog.ws("[EX] 到原页失败：\(error)")
             NSSound.beep()
             return nil
         }

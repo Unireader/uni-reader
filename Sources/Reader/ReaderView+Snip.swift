@@ -201,7 +201,7 @@ extension ReaderView {
                     AIPanelModel.shared.noteSentContext(AIContext(kind: .region, page: first.page, rect: first.rect))
                     self.showToast(.ok, String(format: L("Added to %@"), provider))
                 } else {
-                    wsLog("[SNIP] 投递失败 tried=\(out.tried) text=\(out.textOK) notReady=\(out.notReady)")
+                    DiagLog.ws("[SNIP] 投递失败 tried=\(out.tried) text=\(out.textOK) notReady=\(out.notReady)")
                     self.showToast(.fail, out.notReady
                         ? String(format: L("%@ isn't ready yet (still loading, or not signed in)."), provider)
                         : L("Couldn't put it in the chat box."))
@@ -275,7 +275,7 @@ extension ReaderView {
                 AIPanelModel.shared.noteSentContext(AIContext(kind: .quote, page: page, rect: rect == .zero ? nil : rect, text: text))
                 self.showToast(.ok, String(format: L("Added to %@"), provider))
             } else {
-                wsLog("[ASK] 划字发送失败 tried=\(out.tried) notReady=\(out.notReady)")
+                DiagLog.ws("[ASK] 划字发送失败 tried=\(out.tried) notReady=\(out.notReady)")
                 self.showToast(.fail, out.notReady
                     ? String(format: L("%@ isn't ready yet (still loading, or not signed in)."), provider)
                     : L("Couldn't put it in the chat box."))

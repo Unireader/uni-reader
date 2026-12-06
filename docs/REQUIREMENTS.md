@@ -568,7 +568,7 @@ fd、`DocSession.pdf`/OCR 渲染副本这两份 `PDFDocument`，强引用全在 
 `ContentView` 里的 `onChange` 增量对账，清空 = 对账认定「用户删光了」→ 把整篇笔记从库里删掉。
 teardown 只碰文件引用。
 
-诊断：teardown 后 2s 各查一次 weak 探针，`PDFDocument` 或 manager 仍存活就写 `wsLog`（默认关闭的通道，
+诊断：teardown 后 2s 各查一次 weak 探针，`PDFDocument` 或 manager 仍存活就写 `DiagLog.ws`（默认关闭的通道，
 见下文「诊断通道」）—— 这类「以为放掉了其实没放」正是只能靠打点发现的静默失效。
 
 ### 🔴 「窗口关闭」只能听 AppKit 的 `willClose`，不能用 SwiftUI 的 `onDisappear`
@@ -702,7 +702,7 @@ applicationDidFinishLaunching   ← AppKit 保证 open 事件在它之前投递�
 ### 诊断通道
 
 这条链路横跨 LaunchServices → AppDelegate → 通知 → RootView → ContentView，任一环静默断掉都只表现为
-「双击没反应」，为此改错过三轮。`wsLog()` 打点常驻代码，**默认关闭**，只在日志文件已存在时才写：
+「双击没反应」，为此改错过三轮。`DiagLog.ws()` 打点常驻代码（原名 `wsLog()`），**默认关闭**，只在日志文件已存在时才写：
 
 ```
 touch ~/Library/Logs/UniReader-ws.log    # 开启

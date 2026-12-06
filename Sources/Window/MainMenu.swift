@@ -365,7 +365,7 @@ final class MenuActions: NSObject {
     /// （默认关，`touch ~/Library/Logs/UniReader-pad.log` 开）。
     private func route(_ sel: Selector, to fallback: Notification.Name, sender: Any?) {
         let accepted = NSApp.sendAction(sel, to: nil, from: sender)
-        PadLog.log("Edit 菜单 \(NSStringFromSelector(sel)) → \(accepted ? "响应者链" : "阅读区")")
+        DiagLog.pad("Edit 菜单 \(NSStringFromSelector(sel)) → \(accepted ? "响应者链" : "阅读区")")
         if !accepted { NotificationCenter.default.post(name: fallback, object: nil) }
     }
 
@@ -379,7 +379,7 @@ final class MenuActions: NSObject {
     @objc func redo(_ sender: Any?) { dispatchUndo(redo: true, sender: sender) }
 
     private func dispatchUndo(redo: Bool, sender: Any?) {
-        PadLog.log("Edit 菜单 \(redo ? "重做" : "撤销") → \(MenuActions.textEditingHasFocus ? "响应者链" : "阅读区")")
+        DiagLog.pad("Edit 菜单 \(redo ? "重做" : "撤销") → \(MenuActions.textEditingHasFocus ? "响应者链" : "阅读区")")
         if MenuActions.textEditingHasFocus {
             NSApp.sendAction(Selector(redo ? "redo:" : "undo:"), to: nil, from: sender)
             return

@@ -1,98 +1,6 @@
 import AppKit
 import UniCore
 
-/// 工作区打开链路的诊断日志（`[WS-OPEN]` 前缀）。**文件通道默认关闭**——只在日志文件已存在时才追加：
-/// ```
-/// touch ~/Library/Logs/UniReader-ws.log    # 开启
-/// rm    ~/Library/Logs/UniReader-ws.log    # 关闭
-/// ```
-/// 为什么要自建通道而不用系统日志：双击启动的 app 不挂在 Xcode 控制台下（`print` 看不到），
-/// 而 unified logging（`log show`/`log stream`）在这台机器上**抓不到本 app 的任何输出**
-/// （2026-07-29 实测：按进程过滤零条记录，连系统框架的日志都没有）。这条链路又横跨
-/// LaunchServices → AppDelegate → 通知/冷启动缓冲 → RootView → ContentView，任一环静默断掉都只
-/// 表现为「双击没反应」，已为此改错三轮——留个随时可开、平时零开销的观察窗口。答案往往是
-/// **日志里该有却没有的那一行**。
-let wsLogURL = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Logs/UniReader-ws.log")
-
-func wsLog(_ msg: String) {
-    NSLog("[WS-OPEN] %@", msg)   // Xcode 里跑时直接可见
-    guard let h = try? FileHandle(forWritingTo: wsLogURL) else { return }   // 文件不存在 = 通道关闭
-    defer { try? h.close() }
-    let line = "\(Date.now.formatted(date: .omitted, time: .standard)) [\(ProcessInfo.processInfo.processIdentifier)] \(msg)\n"
-    guard let data = line.data(using: .utf8) else { return }
-    _ = try? h.seekToEnd()
-    try? h.write(contentsOf: data)
-}
-
-/// 启动分段计时，写 [wsLog] 那条通道（`touch ~/Library/Logs/UniReader-ws.log` 开）。
-///
-/// 冷启动「卡一下、第二次就不卡」的排查全指望它：先分清慢在**我们自己的主线程 IO**
-/// （开库/读书库/加载 PDF——工作区常在移动硬盘上，首次没有 page cache）还是 **exec 之前**
-/// （Gatekeeper 首次扫描新构建的二进制、dyld 冷绑定，与代码无关）。
-/// 后者的判据：下面这些分段加起来很短，而人感觉卡了好几秒。
-@discardableResult
-func wsTime<T>(_ tag: String, _ body: () throws -> T) rethrows -> T {
-    let t0 = CFAbsoluteTimeGetCurrent()
-    defer { wsLog(String(format: "耗时 %@ %.0fms", tag, (CFAbsoluteTimeGetCurrent() - t0) * 1000)) }
-    return try body()
-}
-
-/// 平板链路的耗时日志（`[PAD]` 前缀）：页图渲染 + **每收一笔的主线程账**（对账/落库/广播）。
-/// 开关口径同 [wsLog]——**文件在不在就是开关**：
-/// ```
-/// touch ~/Library/Logs/UniReader-pad.log    # 开启
-/// rm    ~/Library/Logs/UniReader-pad.log    # 关闭
-/// ```
-/// 为什么单开一支而不并进 `wsLog`：这条是**每张页图都写一行**的高频通道，混进工作区打开链路的
-/// 日志里会把那份冲没；而且它量的就是渲染延迟本身，所以：
-/// - **不发 `NSLog`**（unified logging 在这台机器上抓不到，还白付一次格式化）；
-/// - **写盘甩到独立队列**——`LANServer` 那条服务 queue 是串行的，日志 I/O 落在上面等于把
-///   被测对象也算进读数里；
-/// - 关着的时候只剩一次「每秒最多一遍」的 `fileExists`，热路径上零开销。
-enum PadLog {
-    static let url = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Logs/UniReader-pad.log")
-
-    private static let queue = DispatchQueue(label: "com.xvan.UniReader.padlog", qos: .utility)
-    private static var handle: FileHandle?      // 只在 queue 上碰
-    /// 以下两个由 [gate] 保护：调用方不止一条线程（`LANServer` 服务 queue 的页图账 +
-    /// 主线程的收笔对账账），裸静态变量在这里就是数据竞争。
-    private static var checkedAt: CFAbsoluteTime = 0
-    private static var isOn = false
-    private static let gate = NSLock()
-
-    /// 每张页图 / 每次收笔都会问一遍，故探盘节流到 1s 一次（开关是给人用的，秒级生效足够）。
-    /// 不是 private：要先算一堆东西才拼得出那行日志的地方（`ReaderView.refreshLive` 的 `[LIVE]`）先问它。
-    static var enabled: Bool {
-        gate.lock(); defer { gate.unlock() }
-        let now = CFAbsoluteTimeGetCurrent()
-        if now - checkedAt > 1 {
-            checkedAt = now
-            let on = FileManager.default.fileExists(atPath: url.path)
-            if on != isOn {
-                isOn = on
-                queue.async { handle = nil }   // 关掉/被 rm 过 → 下次写重新开句柄
-            }
-        }
-        return isOn
-    }
-
-    static func log(_ msg: @autoclosure () -> String) {
-        guard enabled else { return }
-        let line = "\(Date.now.formatted(date: .omitted, time: .standard)) [PAD] \(msg())\n"
-        queue.async {
-            if handle == nil {
-                handle = try? FileHandle(forWritingTo: url)
-                _ = try? handle?.seekToEnd()
-            }
-            guard let h = handle, let d = line.data(using: .utf8) else { return }
-            try? h.write(contentsOf: d)
-        }
-    }
-
-    /// 秒 → 毫秒的统一格式（日志里的数都是 `12.3ms` 这个样子）
-    static func ms(_ seconds: CFAbsoluteTime) -> String { String(format: "%.1fms", seconds * 1000) }
-}
-
 /// 阅读区**每帧成本**探针（`[ZOOM]` 前缀）。开关口径同上两支——**文件在不在就是开关**：
 /// ```
 /// touch ~/Library/Logs/UniReader-zoom.log    # 开启
@@ -288,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// （`openFile:`/`openFiles:` 都是 deprecated 的旧签名）。两个都留着并各自打点，日志即可判明
     /// 系统实际投递到了哪一条。
     func application(_ application: NSApplication, open urls: [URL]) {
-        wsLog("application(open:) urls=\(urls.map(\.absoluteString))")
+        DiagLog.ws("application(open:) urls=\(urls.map(\.absoluteString))")
         if let u = urls.first(where: { $0.isFileURL && $0.pathExtension == WorkspaceManager.packageExtension }) {
             Self.deliverWorkspace(u.path)
             return
@@ -297,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Self.deliverDeepLink(u)
             return
         }
-        wsLog("application(open:) 里既没有 .\(WorkspaceManager.packageExtension) 包也没有 \(DeepLink.scheme):// 链接，忽略")
+        DiagLog.ws("application(open:) 里既没有 .\(WorkspaceManager.packageExtension) 包也没有 \(DeepLink.scheme):// 链接，忽略")
     }
 
     /// `unireader://` 链接的统一投递：热启动直接路由，冷启动缓冲到 `didFinishLaunching`。
@@ -306,14 +214,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func deliverDeepLink(_ url: URL) {
         guard didFinishLaunching, let me = shared else {
             pendingDeepLinkURL = url
-            wsLog("链接 → 冷启动缓冲：\(url.absoluteString)")
+            DiagLog.ws("链接 → 冷启动缓冲：\(url.absoluteString)")
             return
         }
-        wsLog("链接 → 路由：\(url.absoluteString)")
+        DiagLog.ws("链接 → 路由：\(url.absoluteString)")
         do {
             DeepLinkRouter.open(try DeepLink.parse(url))
         } catch {
-            wsLog("链接解析失败：\(url.absoluteString) \(error)")
+            DiagLog.ws("链接解析失败：\(url.absoluteString) \(error)")
             if me.readerWindows.isEmpty { me.openReaderWindow(workspacePath: nil, docId: nil) }
             DeepLinkRouter.alert(url: url, error: error)
         }
@@ -321,7 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 同上的旧签名入口（保留兜底：万一某条路径/某个系统版本仍走它）。
     func application(_ sender: NSApplication, openFile filename: String) -> Bool {
-        wsLog("application(openFile:) \(filename)")
+        DiagLog.ws("application(openFile:) \(filename)")
         Self.deliverWorkspace(filename)
         return true
     }
@@ -336,16 +244,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     static func deliverWorkspace(_ path: String) {
         let now = Date.now
         if let last = lastDelivered, last.path == path, now.timeIntervalSince(last.at) < 1 {
-            wsLog("重复投递，忽略：\(path)")
+            DiagLog.ws("重复投递，忽略：\(path)")
             return
         }
         lastDelivered = (path, now)
         guard didFinishLaunching, let me = shared else {
             pendingWorkspacePath = path
-            wsLog("投递 → 冷启动缓冲：\(path)")
+            DiagLog.ws("投递 → 冷启动缓冲：\(path)")
             return
         }
-        wsLog("投递 → 直接路由：\(path)")
+        DiagLog.ws("投递 → 直接路由：\(path)")
         me.routeWorkspace(URL(fileURLWithPath: path), strict: true)
     }
 
@@ -367,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let me = NSRunningApplication.current
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
             .filter { $0.processIdentifier != me.processIdentifier && !$0.isTerminated }
-        wsLog("willFinishLaunching：单实例守卫将终止 \(others.count) 个旧实例")
+        DiagLog.ws("willFinishLaunching：单实例守卫将终止 \(others.count) 个旧实例")
         for other in others { other.terminate() }   // 优雅退出：旧实例走正常关窗流程（存进度）并释放端口
     }
 
@@ -375,10 +283,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// AppKit 保证「双击文档启动」的 open 事件在本回调**之前**投递，故此刻 `pendingWorkspacePath`
     /// 必然已经就位（若确实是双击启动）。
     func applicationDidFinishLaunching(_ notification: Notification) {
-        wsLog("didFinishLaunching：pendingWorkspacePath=\(Self.pendingWorkspacePath ?? "nil")")
+        DiagLog.ws("didFinishLaunching：pendingWorkspacePath=\(Self.pendingWorkspacePath ?? "nil")")
         // 进程创建到这一刻 = dyld 加载 + 静态初始化（Gatekeeper 扫描在进程创建之前，不计在内）。
         if let launched = NSRunningApplication.current.launchDate {
-            wsLog(String(format: "耗时 进程启动→didFinishLaunching %.0fms",
+            DiagLog.ws(String(format: "耗时 进程启动→didFinishLaunching %.0fms",
                          Date().timeIntervalSince(launched) * 1000))
         }
         Self.didFinishLaunching = true
@@ -495,8 +403,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         do {
             if strict { try WorkspaceManager.validate(folder) }
-            let ws = try wsTime("开工作区(SQLite)") { try WorkspaceRegistry.shared.acquire(folder: folder) }
-            let c = wsTime("建窗(含恢复标签/开 PDF)") {
+            let ws = try DiagLog.time("开工作区(SQLite)") { try WorkspaceRegistry.shared.acquire(folder: folder) }
+            let c = DiagLog.time("建窗(含恢复标签/开 PDF)") {
                 ReaderWindowController(app: appModel, workspace: ws, launchDocId: docId,
                                        lazyChrome: host != nil && !select, initialFrame: host?.frame)
             }
@@ -513,13 +421,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             readerWindows.append(c)
             persistOpenWindows()
             if host == nil || select {
-                wsTime("上屏(showWindow)") { c.showWindow(nil) }
+                DiagLog.time("上屏(showWindow)") { c.showWindow(nil) }
             }
             if activate { NSApp.activate(ignoringOtherApps: true) }
-            wsLog("开窗：\(folder.lastPathComponent) doc=\(docId ?? "nil")")
+            DiagLog.ws("开窗：\(folder.lastPathComponent) doc=\(docId ?? "nil")")
             return c
         } catch {
-            wsLog("开窗失败：\(error.localizedDescription)")
+            DiagLog.ws("开窗失败：\(error.localizedDescription)")
             throw error
         }
     }
@@ -693,15 +601,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let registry = WorkspaceRegistry.shared
         let affected = registry.openWorkspaces(onVolume: vol)
         guard !affected.isEmpty else { return }
-        wsLog("卷 \(vol.lastPathComponent) 要卸载，受影响的工作区：\(affected.count) 个")
+        DiagLog.ws("卷 \(vol.lastPathComponent) 要卸载，受影响的工作区：\(affected.count) 个")
         for folder in affected {
             if let mirror = registry.mirrorPath(forSource: folder, id: nil) {
-                wsLog("→ 切到离线副本 \((mirror as NSString).lastPathComponent)")
+                DiagLog.ws("→ 切到离线副本 \((mirror as NSString).lastPathComponent)")
                 deliverWorkspace(mirror)
                 // 这扇窗是替用户开的，不能开在别人后面（弹出是在 Finder 里点的，此刻前台是它）
                 registry.requestActivation(forWorkspace: URL(fileURLWithPath: mirror))
             } else {
-                wsLog("→ 没有离线副本，关掉这扇窗")
+                DiagLog.ws("→ 没有离线副本，关掉这扇窗")
             }
             registry.evacuate(folder)
         }
@@ -730,19 +638,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 而结清里有写库，越早越稳；此刻 `isTerminating` 已置位，「打开集」照旧原样保留。
         let windows = readerWindows          // 结清里会 `forget(self)` 改这个数组，先取一份快照
         // 退出耗时打点（`NATIVE-TABS-PLAN.md`：一个标签一扇窗口后用户报退出变慢，先量清楚慢在哪一步）
-        wsLog("退出：\(windows.count) 扇阅读窗口")
-        wsTime("退出·全部窗口结清") {
-            for c in windows { wsTime("退出·结清 \(c.tabs.tab.tabTitle)") { c.shutdown() } }
+        DiagLog.ws("退出：\(windows.count) 扇阅读窗口")
+        DiagLog.time("退出·全部窗口结清") {
+            for c in windows { DiagLog.time("退出·结清 \(c.tabs.tab.tabTitle)") { c.shutdown() } }
         }
         // Agent 子进程（`kimi acp` 等）连进程组同步杀掉，别留孤儿进程
-        wsTime("退出·Agent 收尾") { AgentPanelModel.shared.teardownAll() }
+        DiagLog.time("退出·Agent 收尾") { AgentPanelModel.shared.teardownAll() }
         // 进度/打开集这类小写在后台队列里排着（`WorkspaceManager.bookkeeping`），进程退出前同步落地。
-        wsTime("退出·落地记账") { WorkspaceRegistry.shared.flushAllBookkeeping() }
+        DiagLog.time("退出·落地记账") { WorkspaceRegistry.shared.flushAllBookkeeping() }
         // 资料库快照（`BACKUP-PLAN.md §3.2`）。**放在结清之后**：刚才那些写要在快照里。
         // 节流照旧生效（距上次不足 30 分钟就跳过），所以频繁开关 app 不会每次都写一份。
-        wsTime("退出·备份") { BackupService.shared.backupBeforeQuit() }
+        DiagLog.time("退出·备份") { BackupService.shared.backupBeforeQuit() }
         let waitSync = ServerSyncCoordinator.syncBeforeQuit && ServerSyncCoordinator.shared.hasPendingWork
-        wsLog("退出：等服务器同步=\(waitSync)（设置=\(ServerSyncCoordinator.syncBeforeQuit)）")
+        DiagLog.ws("退出：等服务器同步=\(waitSync)（设置=\(ServerSyncCoordinator.syncBeforeQuit)）")
         // 服务器工作区：窗口结清时各自起了「关闭后那一轮」同步（推 + 拉），进程一退它就断了——等它收尾再退，最多 4 秒
         // （`SERVER-MODE-PLAN.md §13.13`；连不上 / 太慢就不等，改动没丢，下次打开前照常同步）。
         // 设置「退出前与服务器同步」默认关：不等（没推出去的改动下次打开前再同步）
@@ -750,7 +658,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 let t0 = CFAbsoluteTimeGetCurrent()
                 await ServerSyncCoordinator.shared.waitForQuit(timeout: 4)
-                wsLog(String(format: "耗时 退出·等服务器同步 %.0fms", (CFAbsoluteTimeGetCurrent() - t0) * 1000))
+                DiagLog.ws(String(format: "耗时 退出·等服务器同步 %.0fms", (CFAbsoluteTimeGetCurrent() - t0) * 1000))
                 NSApp.reply(toApplicationShouldTerminate: true)
             }
             return .terminateLater
@@ -801,7 +709,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Dock 菜单点击 → 走与「双击 .unrd」完全相同的投递链路（已有窗口则激活，否则开新窗口）。
     @objc private func openWorkspaceFromDock(_ sender: NSMenuItem) {
         guard let path = sender.representedObject as? String else { return }
-        wsLog("Dock 菜单：打开最近工作区 \(path)")
+        DiagLog.ws("Dock 菜单：打开最近工作区 \(path)")
         Self.deliverWorkspace(path)
     }
 }

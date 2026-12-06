@@ -4,7 +4,7 @@ import Foundation
 ///
 /// 用户 2026-09-10 报「有时候打开 tab 挺久才显示完整页面 + 笔迹」——这种「有时候」只能靠逐次记账
 /// 才抓得住：每次打开一条记录，同步分段（开 PDF / 读库各项）+ 里程碑（种子 / 布局 / 定基准 /
-/// 首批请求 / 每页页图落地 / 每页笔迹首绘），完成或中断时一行摘要进 `wsLog`
+/// 首批请求 / 每页页图落地 / 每页笔迹首绘），完成或中断时一行摘要进 `DiagLog.ws`
 /// （`touch ~/Library/Logs/UniReader-ws.log` 开），同时留在 `OpenStats.records` 里给设置页看。
 ///
 /// 完成判定：`visible`（最近一次几何回报的可见页范围）里每一页都有**当前宽度**的页图，
@@ -209,6 +209,6 @@ enum OpenStats {
         for (k, t) in active where t === trace { active.removeValue(forKey: k) }
         records.insert(rec, at: 0)
         if records.count > keep { records.removeLast(records.count - keep) }
-        wsLog(rec.summary)
+        DiagLog.ws(rec.summary)
     }
 }

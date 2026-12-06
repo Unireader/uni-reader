@@ -325,7 +325,7 @@ final class MarkdownDocView: NSView {
         guard let url = workspace.noteURL(ref), paths.contains(NoteFileWatcher.canonicalPath(url)) else { return }
         guard let disk = workspace.noteBody(ref), disk != savedText else { return }
         guard box.text == savedText else {
-            wsLog("[MD] \(ref.key) 外部有改动，但本地还有未保存的输入，保留本地")
+            DiagLog.ws("[MD] \(ref.key) 外部有改动，但本地还有未保存的输入，保留本地")
             return
         }
         applySavedText(disk)
@@ -482,7 +482,7 @@ final class MarkdownDocView: NSView {
         guard !discardedUnsaved, text != savedText, !workspace.isMirrorSource(ref.sourceID) else { return }
         // 文件已经不在了（被删 / 在 App 外改了名）：别自动存——那会把它在旧路径上凭空建回来。
         guard let url = workspace.noteURL(ref), FileManager.default.fileExists(atPath: url.path) else {
-            wsLog("[MD] \(ref.key) 文件已不在，不自动保存")
+            DiagLog.ws("[MD] \(ref.key) 文件已不在，不自动保存")
             return
         }
         do {

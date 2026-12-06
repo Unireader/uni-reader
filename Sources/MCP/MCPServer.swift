@@ -4,7 +4,7 @@ import Foundation
 import Network
 import UniCore
 
-/// MCP 服务的日志通道（`[MCP]` 前缀），开关口径同 `wsLog`——**文件在不在就是开关**：
+/// MCP 服务的日志通道（`[MCP]` 前缀），开关口径同 `DiagLog.ws`——**文件在不在就是开关**：
 /// ```
 /// touch ~/Library/Logs/UniReader-mcp.log    # 开启
 /// rm    ~/Library/Logs/UniReader-mcp.log    # 关闭

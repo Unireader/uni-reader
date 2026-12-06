@@ -28,5 +28,5 @@ func logPersistFailure(_ what: String, count: Int, _ error: Error) {
     Probe.hit("persist.failed", count)
     var why = "\(error)"
     if case SQLiteError.closed = error { why = "库已经关了（关工作区之后还有写）" }
-    wsLog("[PERSIST] \(what)：\(count) 条没写成，留到下次改动时再写：\(why)")
+    DiagLog.ws("[PERSIST] \(what)：\(count) 条没写成，留到下次改动时再写：\(why)")
 }

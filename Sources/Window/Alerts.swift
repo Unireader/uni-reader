@@ -17,7 +17,7 @@ enum Alerts {
         a.addButton(withTitle: L("OK"))
         guard let win = window ?? NSApp.keyWindow ?? NSApp.mainWindow else {
             NSSound.beep()
-            wsLog("[ALERT] 没有窗口可挂，只记日志：\(message)")
+            DiagLog.ws("[ALERT] 没有窗口可挂，只记日志：\(message)")
             return
         }
         a.beginSheetModal(for: win)

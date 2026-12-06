@@ -39,7 +39,7 @@ enum DeepLinkRouter {
     /// 冷启动被链接拉起却失败时，仍然开一扇默认窗口——不然 App 起来了却一扇窗都没有。
     static func open(_ link: DeepLink) {
         do { try route(link) } catch {
-            wsLog("链接路由失败：\(link.absoluteString) — \(error.localizedDescription)")
+            DiagLog.ws("链接路由失败：\(link.absoluteString) — \(error.localizedDescription)")
             if let d = AppDelegate.shared, d.readerWindowControllers.isEmpty {
                 d.openReaderWindow(workspacePath: nil, docId: nil)
             }
@@ -66,7 +66,7 @@ enum DeepLinkRouter {
             let (c, _) = try delegate.showMarkdown(item.ref, in: ws, activate: true)
             NSApp.activate(ignoringOtherApps: true)
             c.window?.makeKeyAndOrderFront(nil)
-            wsLog("链接到位：\(ws.name) md=\(mdID)")
+            DiagLog.ws("链接到位：\(ws.name) md=\(mdID)")
             return
         }
 
@@ -74,7 +74,7 @@ enum DeepLinkRouter {
         if let exID = link.exerciseId {
             guard let e = ws.exercise(id: exID) else { throw RouteError.exerciseNotFound(exID) }
             _ = try delegate.showExercises(e.homeScope, at: e.id, mode: .practice, in: ws, window: c0, activate: true)
-            wsLog("链接到位：\(ws.name) ex=\(exID)")
+            DiagLog.ws("链接到位：\(ws.name) ex=\(exID)")
             return
         }
 
@@ -93,7 +93,7 @@ enum DeepLinkRouter {
 
         NSApp.activate(ignoringOtherApps: true)
         c.window?.makeKeyAndOrderFront(nil)
-        wsLog("链接到位：\(ws.name) doc=\(tab.docID ?? "nil") page=\(tab.session.currentPageIndex + 1)")
+        DiagLog.ws("链接到位：\(ws.name) doc=\(tab.docID ?? "nil") page=\(tab.session.currentPageIndex + 1)")
     }
 
     // MARK: - 工作区
@@ -209,7 +209,7 @@ enum DeepLinkRouter {
                 c.window?.makeKeyAndOrderFront(nil)
             }
         } catch {
-            wsLog("打开链接失败：\(error)")
+            DiagLog.ws("打开链接失败：\(error)")
         }
     }
 
@@ -221,7 +221,7 @@ enum DeepLinkRouter {
             if let n = s.imageNotes.first(where: { $0.id == id }) { return Target(page: n.page, frac: above(n.anchor), reveal: n.id) }
             if let h = s.highlights.first(where: { $0.id == id }) { return Target(page: h.page, frac: above(h.anchor), reveal: nil) }
             if let b = s.bookmarks.first(where: { $0.id == id }) { return Target(page: b.page, frac: b.frac, reveal: nil) }
-            wsLog("链接里的笔记不在这篇文档里，退回页码：\(id.uuidString)")
+            DiagLog.ws("链接里的笔记不在这篇文档里，退回页码：\(id.uuidString)")
         }
         guard link.page != nil || link.frac != nil else { return nil }
         let count = s.pdf?.pageCount ?? 0

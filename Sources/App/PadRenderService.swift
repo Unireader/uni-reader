@@ -152,7 +152,7 @@ final class PadRenderService: @unchecked Sendable {   // 可变状态全在 `loc
         let ck = "\(key)#\(idx)@\(req.width)/\(req.format.name)" as NSString
         if let cached = pageCache.object(forKey: ck) {
             lock.unlock()
-            PadLog.log("页图 #\(idx)@\(req.width) 缓存命中 \(PadLog.ms(CFAbsoluteTimeGetCurrent() - t0))，\(cached.length / 1024)KB")
+            DiagLog.pad("页图 #\(idx)@\(req.width) 缓存命中 \(DiagLog.ms(CFAbsoluteTimeGetCurrent() - t0))，\(cached.length / 1024)KB")
             return cached as Data
         }
         lock.unlock()
@@ -161,21 +161,21 @@ final class PadRenderService: @unchecked Sendable {   // 可变状态全在 `loc
         // 见 `PageDiskCache`）。读几百 KB 是几毫秒，而重渲是 100~300ms 且压着本条串行 queue。
         if let disk = PageDiskCache.shared.data(for: ck as String), !disk.isEmpty {
             lock.lock(); pageCache.setObject(disk as NSData, forKey: ck, cost: disk.count); lock.unlock()
-            PadLog.log("页图 #\(idx)@\(req.width) 磁盘命中 \(PadLog.ms(CFAbsoluteTimeGetCurrent() - t0))，\(disk.count / 1024)KB")
+            DiagLog.pad("页图 #\(idx)@\(req.width) 磁盘命中 \(DiagLog.ms(CFAbsoluteTimeGetCurrent() - t0))，\(disk.count / 1024)KB")
             return disk
         }
 
-        PadLog.log("页图 #\(idx)@\(req.width) 未命中，开渲…")
+        DiagLog.pad("页图 #\(idx)@\(req.width) 未命中，开渲…")
         guard let pdf, idx >= 0, idx < pdf.pageCount, let page = pdf.page(at: idx),
               let data = PageRenderer.image(page: page, pixelWidth: CGFloat(req.width), format: req.format,
                                             align: align?.page(idx)) else {
-            PadLog.log("页图 #\(idx)@\(req.width) 渲染失败（\(PadLog.ms(CFAbsoluteTimeGetCurrent() - t0))）")
+            DiagLog.pad("页图 #\(idx)@\(req.width) 渲染失败（\(DiagLog.ms(CFAbsoluteTimeGetCurrent() - t0))）")
             return nil
         }
         // cost = 字节数：档位化之后同一页可能有好几份，按条数记的 NSCache 拦不住内存
         lock.lock(); pageCache.setObject(data as NSData, forKey: ck, cost: data.count); lock.unlock()
         PageDiskCache.shared.store(data, for: ck as String)   // 异步落盘，不占本条服务 queue
-        PadLog.log("页图 #\(idx)@\(req.width) 渲染完成 \(PadLog.ms(CFAbsoluteTimeGetCurrent() - t0))，\(data.count / 1024)KB")
+        DiagLog.pad("页图 #\(idx)@\(req.width) 渲染完成 \(DiagLog.ms(CFAbsoluteTimeGetCurrent() - t0))，\(data.count / 1024)KB")
         return data
     }
 

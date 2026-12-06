@@ -113,7 +113,7 @@ enum NoteRelink {
         }
         if !report.notes.isEmpty {
             ws.refreshNotes()   // 别名表按正文建，链接改了要重扫
-            wsLog("[MD] 改名联动：\(report.notes.count) 篇里改了 \(report.linkCount) 处链接")
+            DiagLog.ws("[MD] 改名联动：\(report.notes.count) 篇里改了 \(report.linkCount) 处链接")
         }
         return report
     }

@@ -80,7 +80,7 @@ extension WorkspaceManager {
         w.bytes = entries.reduce(0) { $0 + $1.n }
         w.updatedAt = now
         do { try store.upsertWebDoc(w) } catch { throw WebImportFailure.other("\(error)") }
-        wsLog("[WEB] 导入网页「\(w.title)」：\(entries.count) 个文件，\(w.bytes) 字节，入口 \(w.entry)")
+        DiagLog.ws("[WEB] 导入网页「\(w.title)」：\(entries.count) 个文件，\(w.bytes) 字节，入口 \(w.entry)")
         refreshWebDocs()
         return w
     }
@@ -144,7 +144,7 @@ extension WorkspaceManager {
         guard let store, let folder else { return }
         guard let live = try? store.webFileHashes() else { return }
         let n = WebAssets.purge(in: folder, keep: live.union(trashHeldWebFiles), olderThan: Date().addingTimeInterval(-86_400))
-        if n > 0 { wsLog("[WEB] 清理了 \(n) 个没人用的网页文件") }
+        if n > 0 { DiagLog.ws("[WEB] 清理了 \(n) 个没人用的网页文件") }
     }
 
     // MARK: - 按文件改（Agent 经 MCP，`WEB-DOC-PLAN.md §7.1`）

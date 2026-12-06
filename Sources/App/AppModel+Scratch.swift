@@ -127,7 +127,7 @@ extension AppModel {
                 }
             }
         }
-        PadLog.log("纸上框选\(isScale ? "缩放" : "移动") 命中 \(hits.count) 条")
+        DiagLog.pad("纸上框选\(isScale ? "缩放" : "移动") 命中 \(hits.count) 条")
         broadcastScratchStrokes()
     }
 
@@ -136,25 +136,25 @@ extension AppModel {
     private func applyScratchClip(_ obj: [String: Any], in s: DocSession, pad: UUID) {
         let op = obj["op"] as? String ?? "copy"
         if op == "paste" {
-            guard let clip = InkClipboard.read() else { PadLog.log("平板 clip paste：剪贴板空"); return }
+            guard let clip = InkClipboard.read() else { DiagLog.pad("平板 clip paste：剪贴板空"); return }
             let center = CGPoint(x: (obj["nx"] as? NSNumber)?.doubleValue ?? 0, y: (obj["ny"] as? NSNumber)?.doubleValue ?? 0)
             let out = InkPaste.placeOnCanvas(strokes: clip.strokes, space: clip.space,
                                              sourceAspect: clip.aspect, pad: pad, center: center)
             guard !out.isEmpty else { return }
             s.scratchEdit("Paste", kind: .paste) { s.scratchStrokes.append(contentsOf: out) }
-            PadLog.log("平板 clip paste：纸上 \(out.count) 条")
+            DiagLog.pad("平板 clip paste：纸上 \(out.count) 条")
             broadcastScratchStrokes()
             return
         }
         let hits = scratchLassoHits(obj, in: s, pad: pad)
         guard !hits.isEmpty else {
-            PadLog.log("平板 clip \(op)：纸上零命中")
+            DiagLog.pad("平板 clip \(op)：纸上零命中")
             if op == "cut" { broadcastScratchStrokes() }   // 平板剪切时已乐观删掉，零命中要把它们送回去
             return
         }
         let picked = hits.map { s.scratchStrokes[$0] }
         InkClipboard.write(strokes: picked, space: .canvas)
-        PadLog.log("平板 clip \(op)：纸上 \(picked.count) 条")
+        DiagLog.pad("平板 clip \(op)：纸上 \(picked.count) 条")
         guard op == "cut" else { return }
         let gone = Set(picked.map(\.id))
         s.scratchEdit("Delete", kind: .delete) { s.scratchStrokes.removeAll { gone.contains($0.id) } }

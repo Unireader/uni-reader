@@ -344,7 +344,7 @@ extension ReaderView {
     @discardableResult
     func addImageNote(_ p: ImageAssets.Prepared, page: Int, anchor: CGRect, source: ImageNote.Source) -> Bool {
         do { try workspace.storeImage(p) } catch {
-            wsLog("[IMAGE] 存图失败 \(p.sha256.prefix(8))：\(error)")
+            DiagLog.ws("[IMAGE] 存图失败 \(p.sha256.prefix(8))：\(error)")
             return false
         }
         session.inkEdit("Image Note", kind: .note) {

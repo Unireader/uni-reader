@@ -82,7 +82,7 @@ final class ServerSyncCoordinator: ObservableObject {
         var list = conflicts[k] ?? []
         list.append(contentsOf: texts.map { ConflictEntry(at: now, text: $0) })
         conflicts[k] = Array(list.suffix(200))
-        wsLog("[SYNC] 冲突 \(texts.count) 处：" + texts.prefix(5).joined(separator: "；"))
+        DiagLog.ws("[SYNC] 冲突 \(texts.count) 处：" + texts.prefix(5).joined(separator: "；"))
     }
 
     /// 推送时服务器报回来的冲突 → 一句话。
@@ -157,7 +157,7 @@ final class ServerSyncCoordinator: ObservableObject {
         while !done, Date() < deadline { await Self.pause(0.05) }
         if !done {
             for t in closing { t.cancel() }
-            wsLog("[SYNC] 退出前同步没在 \(Int(timeout)) 秒内做完，不等了（下次打开前会再同步）")
+            DiagLog.ws("[SYNC] 退出前同步没在 \(Int(timeout)) 秒内做完，不等了（下次打开前会再同步）")
         }
     }
 
@@ -252,7 +252,7 @@ final class ServerSyncCoordinator: ObservableObject {
                 result = .synced(Date())
             } catch let blocked as SyncDeleteGuard.Blocked {
                 // 没有界面可问：先不同步，等工作区开着时在菜单里确认
-                wsLog("[SYNC] 关着时这一轮要删 \(blocked.excess.total) 行，超过阈值，先不同步（等用户确认）")
+                DiagLog.ws("[SYNC] 关着时这一轮要删 \(blocked.excess.total) 行，超过阈值，先不同步（等用户确认）")
                 result = .needsConfirm(blocked.excess.total)
             } catch {
                 result = Self.classify(error)
@@ -393,14 +393,14 @@ final class ServerSyncCoordinator: ObservableObject {
                 model: export.model, dim: export.dim, entries: export.entries, complete: export.complete))
             s.vectorSig = sig
             if r.uploaded > 0 || r.pruned {
-                wsLog("[SYNC-VEC] \(folder.lastPathComponent): 本机 \(r.local) 条，上传 \(r.uploaded)，服务器 \(r.serverTotal)\(r.pruned ? "，已清理孤儿" : "")")
+                DiagLog.ws("[SYNC-VEC] \(folder.lastPathComponent): 本机 \(r.local) 条，上传 \(r.uploaded)，服务器 \(r.serverTotal)\(r.pruned ? "，已清理孤儿" : "")")
             }
         } catch let e as ServerClient.Failure where e.isUnsupportedRoute {
             s.vectorsRetryAt = Date().addingTimeInterval(Self.vectorRetryUnsupported)
-            wsLog("[SYNC-VEC] \(folder.lastPathComponent): 服务器没有向量接口（程序太旧），\(Int(Self.vectorRetryUnsupported / 60)) 分钟后再试")
+            DiagLog.ws("[SYNC-VEC] \(folder.lastPathComponent): 服务器没有向量接口（程序太旧），\(Int(Self.vectorRetryUnsupported / 60)) 分钟后再试")
         } catch is CancellationError {
         } catch {
-            wsLog("[SYNC-VEC] \(folder.lastPathComponent): 上传失败 \(error.localizedDescription)")
+            DiagLog.ws("[SYNC-VEC] \(folder.lastPathComponent): 上传失败 \(error.localizedDescription)")
         }
     }
 
@@ -424,7 +424,7 @@ final class ServerSyncCoordinator: ObservableObject {
             } catch is CancellationError {
                 return
             } catch let e as ServerClient.Failure where e.isUnsupportedRoute {
-                wsLog("[SYNC-LIVE] 服务器程序太旧，没有 wait 接口：开着时不收通知（升级服务器后重新打开工作区）")
+                DiagLog.ws("[SYNC-LIVE] 服务器程序太旧，没有 wait 接口：开着时不收通知（升级服务器后重新打开工作区）")
                 return
             } catch {
                 failures += 1
@@ -467,7 +467,7 @@ final class ServerSyncCoordinator: ObservableObject {
                 s.seenChanges += db.totalChanges - before      // 同步自己写的不算「本机改动」
             }
             let ms = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)
-            wsLog("[SYNC-LIVE] \(folder.lastPathComponent): 补拉了 \(rows.count) 行（\(want.sorted().joined(separator: ","))），\(ms)ms")
+            DiagLog.ws("[SYNC-LIVE] \(folder.lastPathComponent): 补拉了 \(rows.count) 行（\(want.sorted().joined(separator: ","))），\(ms)ms")
             guard !rows.isEmpty else { return }
             m.applyRemoteRows(rows)
             record(k, rep.conflicts.map(Self.describe))
@@ -478,7 +478,7 @@ final class ServerSyncCoordinator: ObservableObject {
         } catch is CancellationError {
         } catch let e as URLError where e.code == .cancelled {
         } catch {
-            wsLog("[SYNC-LIVE] \(folder.lastPathComponent): 补拉新表没做完（下次打开再来）：\(error.localizedDescription)")
+            DiagLog.ws("[SYNC-LIVE] \(folder.lastPathComponent): 补拉新表没做完（下次打开再来）：\(error.localizedDescription)")
         }
     }
 
@@ -514,7 +514,7 @@ final class ServerSyncCoordinator: ObservableObject {
             newBooks = fetched.rows.contains { $0.table == "variant" && !$0.deleted }
             newWeb = fetched.rows.contains { $0.table == "web_doc" && !$0.deleted }
             if !fetched.rows.isEmpty {
-                wsLog("[SYNC-LIVE] 拉到 \(fetched.rows.count) 行（冲突 \(rep.conflicts) 跳过 \(rep.skipped)）"
+                DiagLog.ws("[SYNC-LIVE] 拉到 \(fetched.rows.count) 行（冲突 \(rep.conflicts) 跳过 \(rep.skipped)）"
                       + " \(Set(fetched.rows.map(\.table)).sorted().joined(separator: ","))")
             }
         }
@@ -537,7 +537,7 @@ final class ServerSyncCoordinator: ObservableObject {
         guard sessions[k] === s else { return }
         status[k] = .synced(Date())
         let ms = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)
-        if ms > 500 { wsLog("[SYNC-LIVE] 一次拉取用了 \(ms)ms") }
+        if ms > 500 { DiagLog.ws("[SYNC-LIVE] 一次拉取用了 \(ms)ms") }
     }
 
     func pushAll() {
@@ -566,13 +566,13 @@ final class ServerSyncCoordinator: ObservableObject {
                 try SyncClient.localChanges(db, folder: folder)
             }.value : []
             let compareMs = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)
-            if compareMs > 300 { wsLog("[SYNC-LIVE] 找本机改动用了 \(compareMs)ms（\(changes.count) 处）") }
+            if compareMs > 300 { DiagLog.ws("[SYNC-LIVE] 找本机改动用了 \(compareMs)ms（\(changes.count) 处）") }
             if !changes.isEmpty {
                 // 删得太多先问（§4.6）：这一批删除没被确认过就整批先不推（别的改动也一起等——同一次推送是一个事务，
                 // 拆开推会让子行先于父行的删除到服务器，判成孤儿）
                 if let x = SyncDeleteGuard.excess(in: changes, baseCounts: ServerSyncIO.baseCounts(db),
                                                   allowed: allowedDeletes[k] ?? []) {
-                    if pendingDeletes[k] != x { wsLog("[SYNC] 这次推送要删 \(x.total) 行，超过阈值，等用户确认") }
+                    if pendingDeletes[k] != x { DiagLog.ws("[SYNC] 这次推送要删 \(x.total) 行，超过阈值，等用户确认") }
                     pendingDeletes[k] = x
                     status[k] = .needsConfirm(x.total)
                     return
@@ -605,9 +605,9 @@ final class ServerSyncCoordinator: ObservableObject {
     /// 笔记文件这一步做了什么：有动静或有失败才写日志（`[SYNC-NOTES]`），免得每分钟刷一行。
     nonisolated static func logNotes(_ r: ServerNoteSync.Report, folder: URL, round: String) {
         guard r.touched || !r.failed.isEmpty else { return }
-        wsLog("[SYNC-NOTES] \(round) \(folder.lastPathComponent): \(r.summary)")
-        for c in r.conflicts { wsLog("[SYNC-NOTES]   冲突副本 \(c)") }
-        for f in r.failed.prefix(10) { wsLog("[SYNC-NOTES]   失败 \(f)") }
+        DiagLog.ws("[SYNC-NOTES] \(round) \(folder.lastPathComponent): \(r.summary)")
+        for c in r.conflicts { DiagLog.ws("[SYNC-NOTES]   冲突副本 \(c)") }
+        for f in r.failed.prefix(10) { DiagLog.ws("[SYNC-NOTES]   失败 \(f)") }
     }
 
     // MARK: - PDF
@@ -764,7 +764,7 @@ final class ServerSyncCoordinator: ObservableObject {
         ServerOfflinePrefs.setOnlineOnly([documentId], true, wid: m.workspaceId)
         defer { m.refreshLocalFileFlags() }
         for f in files { try FileManager.default.removeItem(at: f.url) }
-        wsLog("[SYNC] 移除本机文件：\(m.document(id: documentId)?.title ?? documentId)（\(files.count) 份，服务器上都在）")
+        DiagLog.ws("[SYNC] 移除本机文件：\(m.document(id: documentId)?.title ?? documentId)（\(files.count) 份，服务器上都在）")
     }
 
     /// 这本书眼下有没有被显示着（阅读窗口的标签、参考窗）。

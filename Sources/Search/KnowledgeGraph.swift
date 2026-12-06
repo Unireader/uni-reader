@@ -66,7 +66,7 @@ enum KnowledgeGraph {
                 return Link(from: from, to: resolve(o, ctx), line: e.fromLine, raw: e.raw, context: e.context)
             }
         }.value
-        wsLog("[关联] 读链接：\(edges.count) 条，认出 \(links.filter { $0.to != nil }.count) 条，书单 \(ctx.index.documentTable.count) 本，对账\(complete ? "完成" : "未完（后台接着）")")
+        DiagLog.ws("[关联] 读链接：\(edges.count) 条，认出 \(links.filter { $0.to != nil }.count) 条，书单 \(ctx.index.documentTable.count) 本，对账\(complete ? "完成" : "未完（后台接着）")")
         return links
     }
 

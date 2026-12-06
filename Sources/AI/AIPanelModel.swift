@@ -688,7 +688,7 @@ final class AIPanelModel: ObservableObject {
         guard let d = r as? [String: Any] else { return false }
         let found = d["found"] as? Bool ?? false
         // 静默失效是这条链路最难查的形态（适配器腐坏 = 站点改了文案），照旧留一行日志。
-        wsLog("[AI] 模式 \(m.id)(\(m.name)) found=\(found) clicked=\(d["clicked"] as? Bool ?? false) "
+        DiagLog.ws("[AI] 模式 \(m.id)(\(m.name)) found=\(found) clicked=\(d["clicked"] as? Bool ?? false) "
               + "selected=\(String(describing: d["selected"] ?? "nil"))")
         return found
     }

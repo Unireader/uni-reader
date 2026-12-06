@@ -51,7 +51,7 @@ final class TabsModel: ObservableObject {
     private weak var window: NSWindow?
 
     /// 关窗后整扇窗的对象图是否真的释放了，看这一行有没有来（`touch ~/Library/Logs/UniReader-ws.log`）。
-    deinit { wsLog("TabsModel 释放（窗口对象图已回收）") }
+    deinit { DiagLog.ws("TabsModel 释放（窗口对象图已回收）") }
 
     init(app: AppModel, workspace: WorkspaceManager) {
         self.app = app
@@ -537,7 +537,7 @@ final class TabsModel: ObservableObject {
         savedTabs = savedTabs.filter(isRestorable)   // 已删掉 / 引用源已移除的内容不恢复
         guard !savedTabs.isEmpty else { return }
         let restoring = Array(savedTabs.prefix(max))
-        wsLog("restoreTabs：\(savedTabs.count) 项 → 本窗口开 \(restoring.count) 个标签（PDF 只装活动项）")
+        DiagLog.ws("restoreTabs：\(savedTabs.count) 项 → 本窗口开 \(restoring.count) 个标签（PDF 只装活动项）")
         // PDF 一律 `stage`（只记 id 不装），最后由下面的 `bringToFront` 把用户上次停在的那一个装出来。
         // 从前这里是逐个 `select`，等于冷启动就把每一篇的 PDF、目录、笔迹全读一遍——而窗口里
         // 只有一个标签看得见（2026-09-02 剖析：大书一篇 0.33s，冷盘上近 1s）。

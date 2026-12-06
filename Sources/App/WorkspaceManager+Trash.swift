@@ -36,11 +36,11 @@ extension Trash {
             m.images = a.images
             m.contentHashes = a.contentHashes
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] 已移入回收站：\(title)（\(m.counts.total) 条）")
+            DiagLog.ws("[TRASH] 已移入回收站：\(title)（\(m.counts.total) 条）")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ 归档失败，删除已放弃：\(title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ 归档失败，删除已放弃：\(title) — \(error)")
             return nil
         }
     }
@@ -64,11 +64,11 @@ extension Trash {
             m.counts = a.counts
             m.images = a.images
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] 图层已移入回收站：\(layerName)（《\(documentTitle)》\(a.counts.ink) 笔）")
+            DiagLog.ws("[TRASH] 图层已移入回收站：\(layerName)（《\(documentTitle)》\(a.counts.ink) 笔）")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ 图层归档失败，删除已放弃：\(layerName) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ 图层归档失败，删除已放弃：\(layerName) — \(error)")
             return nil
         }
     }
@@ -89,11 +89,11 @@ extension Trash {
             m.counts = a.counts
             m.webFiles = a.webFiles
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] 网页已移入回收站：\(title)")
+            DiagLog.ws("[TRASH] 网页已移入回收站：\(title)")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ 网页归档失败，删除已放弃：\(title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ 网页归档失败，删除已放弃：\(title) — \(error)")
             return nil
         }
     }
@@ -111,11 +111,11 @@ extension Trash {
             m.counts = a.counts
             m.images = a.images
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] 画板已移入回收站：\(title)（\(m.counts.total) 条）")
+            DiagLog.ws("[TRASH] 画板已移入回收站：\(title)（\(m.counts.total) 条）")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ 画板归档失败，删除已放弃：\(title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ 画板归档失败，删除已放弃：\(title) — \(error)")
             return nil
         }
     }
@@ -142,11 +142,11 @@ extension Trash {
             m.counts = a.counts
             m.images = a.images
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] 批注已移入回收站：\(title)（《\(documentTitle)》\(ids.count) 条）")
+            DiagLog.ws("[TRASH] 批注已移入回收站：\(title)（《\(documentTitle)》\(ids.count) 条）")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ 批注归档失败，删除已放弃：\(title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ 批注归档失败，删除已放弃：\(title) — \(error)")
             return nil
         }
     }
@@ -168,11 +168,11 @@ extension Trash {
             m.documentTitle = documentTitle
             m.counts = a.counts
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] 习题已移入回收站：\(title)（\(ids.count) 道）")
+            DiagLog.ws("[TRASH] 习题已移入回收站：\(title)（\(ids.count) 道）")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ 习题归档失败，删除已放弃：\(title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ 习题归档失败，删除已放弃：\(title) — \(error)")
             return nil
         }
     }
@@ -195,11 +195,11 @@ extension Trash {
             m.documentTitle = documentTitle
             m.counts = a.counts
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] 做题记录已移入回收站：\(title)（\(ids.count) 道）")
+            DiagLog.ws("[TRASH] 做题记录已移入回收站：\(title)（\(ids.count) 道）")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ 做题记录归档失败，清除已放弃：\(title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ 做题记录归档失败，清除已放弃：\(title) — \(error)")
             return nil
         }
     }
@@ -220,11 +220,11 @@ extension Trash {
             m.title = title
             m.counts = a.counts
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] Agent 上下文已移入回收站：\(title)（\(ids.count) 份）")
+            DiagLog.ws("[TRASH] Agent 上下文已移入回收站：\(title)（\(ids.count) 份）")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ Agent 上下文归档失败，删除已放弃：\(title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ Agent 上下文归档失败，删除已放弃：\(title) — \(error)")
             return nil
         }
     }
@@ -245,11 +245,11 @@ extension Trash {
             m.title = title
             m.counts = a.counts
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] Agent 记忆已移入回收站：\(title)（\(ids.count) 条）")
+            DiagLog.ws("[TRASH] Agent 记忆已移入回收站：\(title)（\(ids.count) 条）")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ Agent 记忆归档失败，删除已放弃：\(title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ Agent 记忆归档失败，删除已放弃：\(title) — \(error)")
             return nil
         }
     }
@@ -273,11 +273,11 @@ extension Trash {
             m.title = title
             m.counts = a.counts
             try encode(m).write(to: dir.appendingPathComponent(manifestName))
-            wsLog("[TRASH] 日程已移入回收站：\(title)（计划 \(planIds.count) 份、事项 \(a.counts.scheduleItem) 件）")
+            DiagLog.ws("[TRASH] 日程已移入回收站：\(title)（计划 \(planIds.count) 份、事项 \(a.counts.scheduleItem) 件）")
             return dir
         } catch {
             try? FileManager.default.removeItem(at: dir)
-            wsLog("[TRASH] ⚠️ 日程归档失败，删除已放弃：\(title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ 日程归档失败，删除已放弃：\(title) — \(error)")
             return nil
         }
     }
@@ -395,9 +395,9 @@ extension WorkspaceManager {
                 ? try store.trashMergeTarget(snapshot: entry.snapshotURL.path)
                 : nil
             let n = try store.restoreTrash(snapshot: entry.snapshotURL.path, remapDocumentId: remap)
-            wsLog("[TRASH] 已恢复 \(entry.manifest.title)：\(n) 行\(remap.map { "（并入 \($0)）" } ?? "")")
+            DiagLog.ws("[TRASH] 已恢复 \(entry.manifest.title)：\(n) 行\(remap.map { "（并入 \($0)）" } ?? "")")
         } catch {
-            wsLog("[TRASH] ⚠️ 恢复失败：\(entry.manifest.title) — \(error)")
+            DiagLog.ws("[TRASH] ⚠️ 恢复失败：\(entry.manifest.title) — \(error)")
             throw error
         }
         try? FileManager.default.removeItem(at: entry.url)
@@ -438,7 +438,7 @@ extension WorkspaceManager {
         let gone = Trash.expired(trashEntries, retention: Self.trashRetention, now: now)
         var n = 0
         for e in gone where (try? FileManager.default.removeItem(at: e.url)) != nil { n += 1 }
-        if n > 0 { wsLog("[TRASH] 清理到期条目 \(n) 条") }
+        if n > 0 { DiagLog.ws("[TRASH] 清理到期条目 \(n) 条") }
         return n
     }
 }

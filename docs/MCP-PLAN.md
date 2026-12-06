@@ -269,7 +269,7 @@ NWListener(127.0.0.1 或 0.0.0.0 : port) ──serial queue "mcp.net"──▶ �
    （`LibraryStore.ocrStamp` = 页数 + 最近写入时间）：原先读进来就一直用，Agent 先读还没识别的页 → `run_ocr` → 再读，
    拿到的永远是识别之前那份，库里有字却一直回「还没有 OCR 文字」（2026-10-11 / 10-07 的 Kimi 会话日志里都有，用户 2026-10-27 报）。
    `add_highlight` / `add_note` 的引文定位与 `search_text` 用的是同一份，也一并修好。spike `OCRStoreTests.swift` 第 8 节。
-2. 🔴 **不上 `LANServer` 的串行队列**。那条队列是平板取页图的热路径（`PadLog` 里「距上次页图请求结束」那笔账），
+2. 🔴 **不上 `LANServer` 的串行队列**。那条队列是平板取页图的热路径（`DiagLog.pad` 里「距上次页图请求结束」那笔账），
    一次 40 页文本抽取塞进去平板就卡半秒。MCP 自己两条队列（`mcp.net` / `mcp.doc`）。
 3. 🔴 **主线程只做拼装**：`MCPFacade` 里不许有循环遍历几千条笔迹、不许 `JSONEncoder` 大数组。
    笔迹只给「每页几条」的汇总（库里 `inkPageSummaries` 一条 GROUP BY，现成的）。
@@ -601,7 +601,7 @@ Inspector 里 `isAI` 的角标逻辑加一个 Agent 角标（图标 `terminal`�
 
 ### 11.1 日志
 
-`mcpLog`，同 `wsLog`/`PadLog` 的开关方式：`touch ~/Library/Logs/UniReader-mcp.log` 开、删文件关。
+`mcpLog`，同 `DiagLog`（ws / pad 两条通道）的开关方式：`touch ~/Library/Logs/UniReader-mcp.log` 开、删文件关。
 记每个请求一行：方法 / 工具名 / 参数摘要（**不记 `text` 全文**）/ 耗时 / 结果。
 
 ### 11.2 spike（我能自证的部分）

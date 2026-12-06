@@ -140,7 +140,7 @@ final class WorkspaceManager: ObservableObject {
             return target
         } catch {
             // 改不成包名不影响打开：照旧用原来的文件夹（显示为普通文件夹），下次打开再试
-            wsLog("把 \(folder.lastPathComponent) 改成工作区包没做成，照旧打开：\(error)")
+            DiagLog.ws("把 \(folder.lastPathComponent) 改成工作区包没做成，照旧打开：\(error)")
             return folder
         }
     }
@@ -223,11 +223,11 @@ final class WorkspaceManager: ObservableObject {
         // 删掉，同步带给别的设备。标记是本机私有的 meta 键（不在 `MirrorFp.syncedMetaKeys` 里，不同步）。
         if store.meta(Self.variantRepairKey) == nil, let n = try? store.dropSupersededVariants() {
             try? store.setMeta(Self.variantRepairKey, "1")
-            if n > 0 { wsLog("[VARIANT] \(folder.lastPathComponent)：删掉 \(n) 个被原地改过内容取代的旧版本") }
+            if n > 0 { DiagLog.ws("[VARIANT] \(folder.lastPathComponent)：删掉 \(n) 个被原地改过内容取代的旧版本") }
         }
         // 老的默认图层行（v29 前全库共用一个 id，见 `LibraryStore.inkLayerRowID`）改成所属文档的 id，同步带给别的设备
         if let n = try? store.normalizeDefaultInkLayers(), n > 0 {
-            wsLog("[LAYER] \(folder.lastPathComponent)：老的默认图层行改成按文档区分")
+            DiagLog.ws("[LAYER] \(folder.lastPathComponent)：老的默认图层行改成按文档区分")
         }
         refresh()
         purgeExpiredTrash()                      // 回收站：清掉过了保留期的条目（`BACKUP-PLAN.md §2.6`）
@@ -244,7 +244,7 @@ final class WorkspaceManager: ObservableObject {
         inkCompaction?.cancel()
         let db: SQLiteDB
         do { db = try store.openBackgroundConnection() } catch {
-            wsLog("笔迹转二进制：开不了后台连接，这次不整理：\(error)")
+            DiagLog.ws("笔迹转二进制：开不了后台连接，这次不整理：\(error)")
             return
         }
         let name = folder?.lastPathComponent ?? "?"
@@ -253,7 +253,7 @@ final class WorkspaceManager: ObservableObject {
             let t0 = CFAbsoluteTimeGetCurrent()
             let n = InkCompaction.run(db, jsonPoints: InkStroke.jsonPoints(payload:), isCancelled: { Task.isCancelled })
             if n > 0 {
-                wsLog("笔迹转二进制：\(name) 整理了 \(n) 行，\(Int((CFAbsoluteTimeGetCurrent() - t0) * 1000))ms")
+                DiagLog.ws("笔迹转二进制：\(name) 整理了 \(n) 行，\(Int((CFAbsoluteTimeGetCurrent() - t0) * 1000))ms")
             }
         }
     }
@@ -289,7 +289,7 @@ final class WorkspaceManager: ObservableObject {
         flushBookkeeping()   // 排队里的进度/打开集先落地，再关连接（否则那几条写就丢了）
         store?.close()
         store = nil
-        wsLog("teardown：已关闭库连接 \(folder?.lastPathComponent ?? "?")")
+        DiagLog.ws("teardown：已关闭库连接 \(folder?.lastPathComponent ?? "?")")
     }
 
     // MARK: - 元数据小写走后台（进度 / 打开集 / 最近打开 / 路径有效性）
@@ -390,7 +390,7 @@ final class WorkspaceManager: ObservableObject {
             ServerSyncCoordinator.shared.folderMoved(from: folder, to: url)  // 服务器工作区的同步按路径记账
             self.folder = url
         } catch {
-            wsLog("工作区改名后文件夹没跟着改成 \(url.lastPathComponent)：\(error)")
+            DiagLog.ws("工作区改名后文件夹没跟着改成 \(url.lastPathComponent)：\(error)")
         }
     }
 
@@ -840,7 +840,7 @@ final class WorkspaceManager: ObservableObject {
                     try? store.copyContentCaches(from: old.contentHash, to: newHash)
                 }
                 if (try? store.deleteVariantIfUnused(id: old.id)) == true {
-                    wsLog("[VARIANT] 关联为新版本：删掉被取代的旧版本 \(old.contentHash.prefix(8)) → \(newHash.prefix(8))")
+                    DiagLog.ws("[VARIANT] 关联为新版本：删掉被取代的旧版本 \(old.contentHash.prefix(8)) → \(newHash.prefix(8))")
                 }
             }
             if pageCount > 0 { try? store.setPageCount(documentId: documentId, pageCount: pageCount) }
@@ -902,7 +902,7 @@ final class WorkspaceManager: ObservableObject {
     /// 读取某文档的全部草稿纸（按创建序）。
     func scratchPads(documentId: String) -> [ScratchPad] {
         ((try? store?.scratchPads(documentId: documentId)) ?? []).compactMap { row in
-            guard let p = ScratchPad(row: row) else { wsLog("[DATA] ⚠️ 草稿纸行的 id 不是 UUID，跳过：\(row.id)"); return nil }
+            guard let p = ScratchPad(row: row) else { DiagLog.ws("[DATA] ⚠️ 草稿纸行的 id 不是 UUID，跳过：\(row.id)"); return nil }
             return p
         }
     }
@@ -929,7 +929,7 @@ final class WorkspaceManager: ObservableObject {
     func inkLayers(documentId: String) -> [InkLayer] {
         // id 坏了的跳过并记日志：别拿新 UUID 顶上——每次打开换一个新 id，对账把它当新图层写一行，坏行永远删不掉（清理方案 P0-18）
         ((try? store?.inkLayers(documentId: documentId)) ?? []).compactMap { row in
-            guard let id = UUID(uuidString: row.id) else { wsLog("[DATA] ⚠️ 图层行的 id 不是 UUID，跳过：\(row.id)"); return nil }
+            guard let id = UUID(uuidString: row.id) else { DiagLog.ws("[DATA] ⚠️ 图层行的 id 不是 UUID，跳过：\(row.id)"); return nil }
             return InkLayer(id: id, name: row.name, colorKey: row.colorKey, sortOrder: row.sortOrder, visible: row.visible)
         }
     }
@@ -1135,7 +1135,7 @@ final class WorkspaceManager: ObservableObject {
             imageInfoCache.removeValue(forKey: im.sha256)
             n += 1
         }
-        if n > 0 { wsLog("[IMAGE] 清理待删除图片 \(n) 张") }
+        if n > 0 { DiagLog.ws("[IMAGE] 清理待删除图片 \(n) 张") }
         return n
     }
 

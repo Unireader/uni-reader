@@ -79,7 +79,7 @@ enum PageRenderer {
         let data = encode(cg, format: format)
         let t2 = CFAbsoluteTimeGetCurrent()
         // 拆开报：栅格化慢是 PDF 本身重（扫描件/大图/透明组），编码慢是像素多。两者的治法不一样。
-        PadLog.log("  栅格 \(PadLog.ms(t1 - t0)) + \(format.name) 编码 \(PadLog.ms(t2 - t1))"
+        DiagLog.pad("  栅格 \(DiagLog.ms(t1 - t0)) + \(format.name) 编码 \(DiagLog.ms(t2 - t1))"
             + "，\(cg.width)×\(cg.height)px → \((data?.count ?? 0) / 1024)KB")
         return data
     }

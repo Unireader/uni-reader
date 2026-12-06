@@ -254,13 +254,13 @@ final class LANServer: ObservableObject {
             let target = LANServer.requestTarget(request)
             let t0 = CFAbsoluteTimeGetCurrent()
             let (status, contentType, body) = self.route(target)
-            // 页图请求的耗时账（`PadLog`，默认关；开关见 UniReaderApp.swift）。
+            // 页图请求的耗时账（`DiagLog.pad`，默认关；开关见 UniReaderApp.swift）。
             // 「距上次结束」是关键的第二个数：本 queue 是**串行**的，页图渲染、WS 收发、广播全排在
             // 同一条上。这个数逼近 0 就说明请求是背靠背排队的——平板等的其实是队列，不是单页渲染。
             if target.hasPrefix("/page.png") {
                 let t1 = CFAbsoluteTimeGetCurrent()
-                PadLog.log("HTTP \(target) → \(status)，\(body.count / 1024)KB，"
-                    + "占用服务队列 \(PadLog.ms(t1 - t0))（距上次页图请求结束 \(PadLog.ms(t0 - self.lastPagePNGEnd))）")
+                DiagLog.pad("HTTP \(target) → \(status)，\(body.count / 1024)KB，"
+                    + "占用服务队列 \(DiagLog.ms(t1 - t0))（距上次页图请求结束 \(DiagLog.ms(t0 - self.lastPagePNGEnd))）")
                 self.lastPagePNGEnd = t1
             }
             var head = "HTTP/1.1 \(status)\r\n"

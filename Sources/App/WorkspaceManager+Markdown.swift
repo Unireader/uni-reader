@@ -275,7 +275,7 @@ extension WorkspaceManager {
 
         let scan = scanNoteSources()
         if Self.noteSignature(of: scan) != noteSignature {
-            wsLog("[MD] 笔记目录有外部变动，重扫（\(external.count) 个路径）")
+            DiagLog.ws("[MD] 笔记目录有外部变动，重扫（\(external.count) 个路径）")
             refreshNotes()
         } else if !changedNotes.isEmpty {
             var index = noteBaseIndex
@@ -353,7 +353,7 @@ extension WorkspaceManager {
             selfWrittenNotes[NoteFileWatcher.canonicalPath(url)] = text
             try MarkdownImport.writeAtomically(text, to: url)
         } catch {
-            wsLog("[MD] 存正文失败 \(ref.key): \(error)")
+            DiagLog.ws("[MD] 存正文失败 \(ref.key): \(error)")
             throw error
         }
         // 🔴 **不调 `refreshNotes()`**：这里只有正文变了，而自动保存是打字时每 0.8 秒一次
@@ -512,7 +512,7 @@ extension WorkspaceManager {
                 try fm.createDirectory(at: dir, withIntermediateDirectories: true)
                 try data.write(to: url, options: .atomic)
             } catch {
-                wsLog("[MD] 粘贴的图片存不进 \(dir.path)：\(error.localizedDescription)")
+                DiagLog.ws("[MD] 粘贴的图片存不进 \(dir.path)：\(error.localizedDescription)")
                 return nil
             }
             refreshNotes()   // 附件进 `[[…]]` 索引（`addFile`），编辑器里的 `![[…]]` 才找得到它（同步，返回时已经认得）
@@ -595,7 +595,7 @@ extension WorkspaceManager {
         } catch {
             throw NoteAgentError(message: "could not move the note: \(error.localizedDescription)")
         }
-        wsLog("[MD] Agent 改名 \(ref.key) → \(targetID):\(rel)")
+        DiagLog.ws("[MD] Agent 改名 \(ref.key) → \(targetID):\(rel)")
         if crossing { remapNoteOrder(source: ref.sourceID, remove: [ref.relPath]) { _ in nil } }
         else { remapNoteOrder(source: ref.sourceID) { $0 == ref.relPath ? rel : nil } }
         refreshNotes()
@@ -636,7 +636,7 @@ extension WorkspaceManager {
             if p == old { return new }
             return p.hasPrefix(prefix) ? new + "/" + p.dropFirst(prefix.count) : nil
         }
-        wsLog("[MD] Agent 挪目录 \(sourceID):\(old) → \(new)（\(inside.count) 篇）")
+        DiagLog.ws("[MD] Agent 挪目录 \(sourceID):\(old) → \(new)（\(inside.count) 篇）")
         remapNoteOrder(source: sourceID, remap)
         refreshNotes()
         return (new, inside.map { ($0, NoteRef(sourceID: sourceID, relPath: remap($0.relPath) ?? $0.relPath)) })
@@ -663,7 +663,7 @@ extension WorkspaceManager {
         catch {
             throw NoteAgentError(message: "could not move the note to the Trash: \(error.localizedDescription)")
         }
-        wsLog("[MD] Agent 删笔记 \(ref.key) → 废纸篓")
+        DiagLog.ws("[MD] Agent 删笔记 \(ref.key) → 废纸篓")
         remapNoteOrder(source: ref.sourceID, remove: [ref.relPath]) { _ in nil }
         refreshNotes()
         return out as URL?
@@ -736,7 +736,7 @@ extension WorkspaceManager {
 
         refreshNotes()
         report.unresolved = unresolvedLinks(underPrefix: name)
-        wsLog("[MD] 导入「\(name)」\(report.merged ? "（合并）" : "")：\(report.notes) 篇、\(report.files) 个文件、"
+        DiagLog.ws("[MD] 导入「\(name)」\(report.merged ? "（合并）" : "")：\(report.notes) 篇、\(report.files) 个文件、"
               + "未变 \(report.unchanged)、覆盖 \(report.replaced.count)、目录外图片 \(report.externalImages)、"
               + "缺图 \(report.missingImages.count)、\(report.unresolved.count) 个链接没解析到")
         return report
@@ -760,14 +760,14 @@ extension WorkspaceManager {
         let before = allNotes.filter { $0.ref.sourceID == id }.map(\.ref)
         let report = try importMarkdown(from: root, folderName: source.name)
         guard report.failed.isEmpty else {
-            wsLog("[MD] 引用转导入「\(source.name)」：\(report.failed.count) 个文件没复制成功，保留引用")
+            DiagLog.ws("[MD] 引用转导入「\(source.name)」：\(report.failed.count) 个文件没复制成功，保留引用")
             return (report, false, [])
         }
         let name = report.folderName
         moveNoteOrderIntoNotes(source: id, folder: name)
         saveReferencedSources(referencedNoteSources.filter { $0.id != id }, store: store)
         refreshNotes()
-        wsLog("[MD] 引用转导入「\(source.name)」→ Notes/\(name)：\(report.notes) 篇，已取消引用")
+        DiagLog.ws("[MD] 引用转导入「\(source.name)」→ Notes/\(name)：\(report.notes) 篇，已取消引用")
         let moves = before.map { ($0, NoteRef(sourceID: NoteRoot.workspaceID, relPath: name + "/" + $0.relPath)) }
         return (report, true, moves)
     }

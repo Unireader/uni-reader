@@ -280,7 +280,7 @@
   要改 fork、打 `v0.1.0-unireader.2`、改 `project.yml` 的版本、再由用户跑一次包解析（`ACP-AGENT-PLAN.md §2`、
   `docs/agents/BUILD-DETAILS.md`「第三方包」）。同一轮查出并已修的几条见 `docs/agents/PITFALLS.md`「Agent 面板」。
 
-- **每收一笔主线程还有 ~11.5ms 的 O(笔迹×点) 开销**（2026-08-28 实测，`PadLog` 打点已在树上）。
+- **每收一笔主线程还有 ~11.5ms 的 O(笔迹×点) 开销**（2026-08-28 实测，`DiagLog.pad` 打点已在树上）。
   它解释不了百毫秒 e2e 尖峰（写字才 1~2 笔/秒；尖峰更像 WiFi 抖动——e2e 跳时看一眼顶栏 `rtt`
   就能分辨：rtt 跟着跳=链路，rtt 平稳而 e2e 独跳=Mac 侧）。但它**随文档长**（1233 条笔迹 /
   9.5 万点时 11.5ms，写到 5000 条就是 ~45ms 一笔，那时 Mac 端写字会开始掉帧）。
