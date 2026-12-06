@@ -108,7 +108,7 @@
 | 41 | P0-34 服务器补下载图片后一直显示缺图（先实测确认） | ✅ `823c5fa` |
 | 42 | P0-38 Anim 静态图倍率取错屏幕（`kit` 后跟制表符那半改报错文字，随安卓那一轮） | ✅ `477ba6e`（倍率那半） |
 | 43 | P0-39 局域网服务查询串不解码 | ✅ `f2aa787` |
-| 44 | P0-40 「从服务器打开」关面板后下载不停（决策 20：关面板即取消） | ⬜ |
+| 44 | P0-40 「从服务器打开」关面板后下载不停（决策 20：关面板即取消） | ✅ `b293e43` |
 | 45 | P0-41 习题草稿纸靠手动 `acquire` / `release` | ⬜ |
 | 46 | P0-42 高亮进撤销栈（决策 10） | ⬜ |
 | 47 | P0-43 去掉自绘投影、改用系统面板外观（决策 9；外观由用户看） | ⬜ |
@@ -434,7 +434,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | ~~P0-37~~ ✅ | 文件哈希缓存键用整秒的修改时间，同一秒内改过、大小没变的文件拿到旧哈希（认错同一本书） | `Sources/Services/FileHasher.swift:39` | 纳秒精度或加 inode；随 `sha256` 并入 `UniStore`。**结果**：键 = 路径 + 大小 + inode + 带小数的修改时间（`FileHashCache`，并入 `UniStore`）；SHA-256 收成一份 `ContentHash`（App `FileHasher`、服务器 `ServerCrypto`、`WebAssets`、`SyncNotes`、`ImageAssets` 五份删掉）；`Sources/Services/` 没了。`FileHashCacheTests` 两条修前失败 | AM G.8 |
 | P0-38 | Anim：静态图倍率取 `NSScreen.main`（外接屏时糊或白费内存）；`kit` 后面跟制表符的行被当成普通行 | `AnimBlocks.swift:29`、`GrapherBlocks.swift:37`、`AnimKits.swift:19,24-26,45-47` | 用窗口的 `backingScaleFactor`；分词规则统一（跨端：安卓同一处要一起改，报错文字进向量） | AM G.7 / G.9。**结果**（`477ba6e`）：倍率那半做完（两个静态图缓存按宿主窗口倍率出，`NoteCustomBlocks.make` 带 `host`；界面测试 `BlockPictureScaleTests`）；制表符那半随安卓那一轮 |
 | ~~P0-39~~ ✅ | 局域网服务查询串不做百分号解码 | `LANServer.swift:375-385` | `URLComponents` 解析；测试 `splitQuery`（DS F.6） | DS G.8。**结果**（`f2aa787`）：照此做完；界面测试 `LANQueryTests`（修前失败） |
-| P0-40 | 「从服务器打开」的 `Task` 没保存，关面板后下载继续、完成后还会打开工作区 | `ServerSheets.swift:126-147` | 默认关面板即取消（决策 20 一并确认） | WF 三·G11 |
+| ~~P0-40~~ ✅ | 「从服务器打开」的 `Task` 没保存，关面板后下载继续、完成后还会打开工作区 | `ServerSheets.swift:126-147` | 默认关面板即取消（决策 20 一并确认） | WF 三·G11。**结果**（`b293e43`）：照此做完（`viewWillDisappear` 取消 + `cancelOpenFromServer` 停资料库下载、取消后不打开）。**没有自动测试**：要真服务器与钥匙串里的账号；取消后的清理走启动页「停止下载」已在用的那条路 |
 | P0-41 | `ExerciseScratchHost` 靠手动 `acquire` / `release`，漏一次就一直挂在静态字典里 | `ExerciseScratch.swift:35-53` | 由持有者析构时释放 | AS G9 |
 | P0-42 | 高亮的增删改不进撤销栈（批注进），⌘Z 撤不回刚铺的高亮 | `ReaderView+Actions.swift:263-292`（对比 `:80,98,103` 批注包在 `session.inkEdit` 里）；`InkUndo.swift`、`DocSession+InkUndo.swift` 里没有高亮 | 决策 10：高亮的四种改动都走撤销栈；自测：铺高亮 → 撤销 → 重做，断言高亮列表与库里的行 | RD G9，决策 10 |
 | P0-43 | 自绘投影（`NSShadow`）与「界面扁平、不仿系统样式」的规矩冲突 | `FloatingCardView.swift:45`、`RefCard.swift:243`、`RadialMenuNSView.swift:25,119`、`PenRackNSView.swift:73`、`ScratchPadNSView.swift:1470`、`ScratchCanvasNSLayers.swift:344`、`WebDocView.swift:477`、`ExerciseScratchPane.swift:101` | 决策 9：改用系统面板外观（`NSVisualEffectView` 等），做不到就去掉投影；lint 规则禁 `NSShadow(`；外观由用户看 | RD G11，决策 9 |
