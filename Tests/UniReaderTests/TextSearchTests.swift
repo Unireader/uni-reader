@@ -103,7 +103,7 @@ final class TextSearchTests: XCTestCase {
         check(m.filter { $0.page == 0 }.count == 3, "一行里多处都算（第 0 页 3 处，实际 \(m.filter { $0.page == 0 }.count)）")
         m = await search(corpus, "cpu", store: store)
         check(m.filter { $0.page == 1 }.count == 2, "折大小写：CPU / cpu 都命中")
-        let reads = Probe.take()["textSearch.ocrLoad"] ?? 0
+        let reads = Probe.take()[.textSearchOCRLoad]
         check(reads == 1, "全书 OCR 只读一次库（实际 \(reads) 次）")
 
         // 内存里有、库里没有的页（刚识别完）也要搜

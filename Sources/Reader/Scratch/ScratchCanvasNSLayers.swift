@@ -76,7 +76,7 @@ final class ScratchInkCALayer: QuietLayer {
     var isEmpty: Bool { strokes.isEmpty }
 
     override func draw(in ctx: CGContext) {
-        Probe.hit("scratch.liveDraw")   // 自测：空着平移不该来
+        Probe.hit(.scratchLiveDraw)   // 自测：空着平移不该来
         guard !strokes.isEmpty else { return }
         yDown(ctx)
         let o = viewport.origin, z = viewport.zoom
@@ -143,7 +143,7 @@ final class BoardPagesCALayer: QuietLayer {
     var isEmpty: Bool { pages.isEmpty }
 
     override func draw(in ctx: CGContext) {
-        Probe.hit("scratch.pagesDraw")   // 自测：无限画板平移不该来
+        Probe.hit(.scratchPagesDraw)   // 自测：无限画板平移不该来
         guard !pages.isEmpty else { return }
         yDown(ctx)
         let layout = BoardLayout(pages: pages)
@@ -267,7 +267,7 @@ final class ScratchLassoCALayer: QuietLayer {
     var isEmpty: Bool { halo.isEmpty && box == nil && handles.isEmpty && path.isEmpty }
 
     override func draw(in ctx: CGContext) {
-        Probe.hit("scratch.lassoDraw")   // 自测：没框选时平移不该来
+        Probe.hit(.scratchLassoDraw)   // 自测：没框选时平移不该来
         yDown(ctx)
         let accent = NSColor.controlAccentColor
         ctx.setLineCap(.round)

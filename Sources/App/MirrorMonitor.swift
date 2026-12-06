@@ -92,7 +92,7 @@ final class MirrorMonitor {
             show(.sourceBack(src, n), epoch)
         } else if let p = WorkspaceRegistry.shared.mirrorPath(forSource: folder, id: ws.workspaceId) {
             let mirror = URL(fileURLWithPath: p)
-            Probe.hit("mirror.autoPush")
+            Probe.hit(.mirrorAutoPush)
             let outcome = await Task.detached(priority: .utility) {
                 Result { try MirrorSync.autoPush(source: folder, mirror: mirror) }
             }.value

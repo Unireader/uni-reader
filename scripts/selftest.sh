@@ -2,7 +2,8 @@
 # UniReader 自测（Debug 包专用，说明见 docs/SELFTEST.md）。在 Mac 上跑：
 #   bash scripts/selftest.sh                  # 编 Debug 包 → 复制成自测副本 → 后台跑全部用例 → 打印报告
 #   bash scripts/selftest.sh --no-build       # 不重新编，直接用 build/dev 里现有的包
-#   bash scripts/selftest.sh --only ink,tiles # 只跑这几项（键见 Sources/SelfTest/SelfTest.swift 的 cases）
+#   bash scripts/selftest.sh --only ink,tiles # 只跑这几项（键见 Sources/SelfTest/SelfTestCase.swift）
+#   bash scripts/selftest.sh --seed 12345     # 随机用例用这个种子（报告抬头写着上一次的种子，照填就重跑同一遍）
 #
 # 不碰用户的东西：
 #   · 副本放在 build/dev/SelfTest/，包名改成 tech.xvanturing.UniReader.selftest —— 偏好设置另存一份，
@@ -16,10 +17,12 @@ ROOT=$(pwd)
 
 BUILD=1
 ONLY=""
+SEED=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --no-build) BUILD=0 ;;
         --only) ONLY="${2:-}"; shift ;;
+        --seed) SEED="${2:-}"; shift ;;
         *) echo "未知参数：${1}"; exit 64 ;;
     esac
     shift
@@ -29,8 +32,16 @@ APP="$ROOT/build/dev/Build/Products/Debug/UniReader.app"
 if [ "$BUILD" = 1 ]; then
     echo "编译 Debug 包（build/dev）…"
     mkdir -p build/dev
+    # 新增 / 拆分了源文件时工程要重新生成；Markdown 引擎包没编过时 Xcode 解析包会失败（两步没改动时都只要一两秒）
+    if ! bash scripts/build-mdcore.sh > build/dev/selftest-mdcore.log 2>&1; then
+        echo "Markdown 引擎包没准备好（全文 build/dev/selftest-mdcore.log）"; exit 1
+    fi
+    if ! USER="${USER:-$(whoami)}" xcodegen generate > build/dev/selftest-xcodegen.log 2>&1; then
+        echo "xcodegen 失败（全文 build/dev/selftest-xcodegen.log）"; exit 1
+    fi
     if ! xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform=macOS' \
-        -configuration Debug -derivedDataPath build/dev build CODE_SIGNING_ALLOWED=NO > build/dev/selftest-build.log 2>&1; then
+        -configuration Debug -derivedDataPath build/dev build CODE_SIGNING_ALLOWED=NO -disableAutomaticPackageResolution \
+        > build/dev/selftest-build.log 2>&1; then
         echo "编译失败（全文 build/dev/selftest-build.log）："
         grep -E 'error:' build/dev/selftest-build.log | head -20
         exit 1
@@ -58,16 +69,18 @@ codesign --force --deep -s - "$COPY" >/dev/null 2>&1
 # 输出目录（Mac 本机 /tmp，只留最近 5 次）
 BASE=/tmp/unireader-selftest
 mkdir -p "$BASE"
-ls -dt "$BASE"/run-* 2>/dev/null | tail -n +5 | while IFS= read -r d; do rm -rf "$d"; done
+find "$BASE" -maxdepth 1 -name 'run-*' | sort -r | tail -n +5 | while IFS= read -r d; do rm -rf "$d"; done   # 目录名带时间，按名字倒排 = 新的在前
 OUT="$BASE/run-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT/home/Library/Logs"
 touch "$OUT/home/Library/Logs/UniReader-ws.log"   # 打开工作区 / 窗口那条日志，排查用
 touch "$OUT/home/Library/Logs/UniReader-pad.log"  # 平板 / 笔迹那条日志（含 [LIVE] 收笔交接），排查用
 
 LABEL=$(git rev-parse --short HEAD 2>/dev/null || echo "?")
-git diff --quiet 2>/dev/null || LABEL="$LABEL+未提交改动"
+# 已暂存的、没跟踪的新文件也算（git diff 只看没暂存的）
+[ -n "$(git status --porcelain 2>/dev/null)" ] && LABEL="$LABEL+未提交改动"
 ARGS=(-UniReaderSelfTest "$OUT" -SelfTestLabel "$LABEL")
 [ -n "$ONLY" ] && ARGS+=(-SelfTestOnly "$ONLY")
+[ -n "$SEED" ] && ARGS+=(-SelfTestSeed "$SEED")
 
 echo "启动自测副本（后台，不抢前台）…输出在 ${OUT}"
 open -g -n --env "CFFIXED_USER_HOME=$OUT/home" "$COPY" --args "${ARGS[@]}"

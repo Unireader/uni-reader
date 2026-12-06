@@ -1,0 +1,243 @@
+#if DEBUG
+import AppKit
+import UniCore
+import UniStore
+
+/// 别的标签上的用例：画板、Markdown 笔记、MCP「现在开着什么」、标签换内容。每项都把自己开的标签关掉。
+@MainActor
+enum TabCases {
+    static func boardBatch(_ x: SelfTestContext) async throws {
+        let b = try x.ws.createBoard(title: "自测画板")
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let (bc, tab) = try delegate.showBoard(b.id, in: x.ws, activate: false)
+        defer { x.dismiss(bc) }
+        let s = tab.session
+        guard await x.wait(5, { s.isBoard && s.board?.id == b.id }) else { throw SelfTestFailure("画板没开出来") }
+        await x.sleep(0.5)
+        let n = 150
+        let batch = (0..<n).map { k -> InkStroke in
+            let x0 = Double(k % 15) * 60, y0 = Double(k / 15) * 40
+            let pts = (0..<40).map { i in InkPoint(x0 + Double(i), y0 + 5 * sin(Double(i) / 4), 0.5) }
+            return InkStroke(page: 0, color: .defaultInk, width: 2, type: .ballpoint, points: pts, padId: b.id)
+        }
+        func rows() -> Int { ((try? x.ws.store?.boardItems(boardId: b.id.uuidString)) ?? []).filter { $0.kind == InkStroke.boardItemKind }.count }
+        func measure(_ label: String, expectRows: Int, inDB: Int, _ change: () -> Void) async {
+            let t0 = Date()
+            // 落库是订阅里跳一拍才做的：等内存和「已落库」快照对上（只看条数不够：挪动前后条数一样）
+            let (c, settled) = await x.counting(change, until: { s.persistedScratchStrokes.isClean(s.scratchStrokes) && rows() == inDB })
+            x.check(settled && c[.boardStrokeBatch] == 1 && c[.boardStrokeRows] == expectRows,
+                  "\(label)：一个事务写了 \(c[.boardStrokeRows]) 条（应为 \(expectRows)，事务 \(c[.boardStrokeBatch]) 次），库里 \(rows()) 条（\(x.ms(since: t0))）")
+        }
+        await measure("一次加 \(n) 笔", expectRows: n, inDB: n) { s.scratchStrokes.append(contentsOf: batch) }
+        let ids = Set(batch.map(\.id))
+        await measure("整体挪一下", expectRows: n, inDB: n) {
+            s.scratchStrokes = s.scratchStrokes.map { st in
+                guard ids.contains(st.id) else { return st }
+                var m = st
+                m.points = st.points.map { InkPoint(Double($0.x) + 7, Double($0.y), Double($0.z)) }
+                return m
+            }
+        }
+        let moved = ((try? x.ws.store?.boardItems(boardId: b.id.uuidString)) ?? []).compactMap { InkStroke(boardItem: $0, padId: b.id) }
+        let want = Dictionary(uniqueKeysWithValues: s.scratchStrokes.map { ($0.id, $0.points) })
+        x.check(moved.count == n && moved.allSatisfy { want[$0.id] == $0.points }, "库里读回的点就是挪过之后的（\(moved.count) 笔逐点相同）")
+        await measure("收一笔", expectRows: 1, inDB: n + 1) {
+            s.scratchStrokes.append(InkStroke(page: 0, color: .defaultInk, width: 2, type: .ballpoint,
+                                              points: [InkPoint(0, 0, 0.5), InkPoint(30, 30, 0.5)], padId: b.id))
+        }
+        await measure("全部删掉", expectRows: n + 1, inDB: 0) { s.scratchStrokes.removeAll() }
+    }
+
+    /// 清理方案 P0-31：画板每次视口变化，「正在写」「分页」「框选」三张全屏图层原来都整屏重画一遍，空的也画。
+    static func scratchPanEmpty(_ x: SelfTestContext) async throws {
+        let b = try x.ws.createBoard(title: "自测平移")
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let (bc, tab) = try delegate.showBoard(b.id, in: x.ws, activate: false)
+        defer { x.dismiss(bc) }
+        guard await x.wait(5, { tab.session.isBoard && bc.selfTestScratchPad != nil }), let pad = bc.selfTestScratchPad else {
+            throw SelfTestFailure("画板没开出来")
+        }
+        await x.sleep(0.5)
+        _ = Probe.take()
+        for i in 0..<30 {
+            pad.selfTestPan(dx: CGFloat(i % 2 == 0 ? 12 : -9), dy: 7)
+            pad.displayIfNeeded()
+            await x.sleep(0.01)
+        }
+        await x.sleep(0.2)
+        let c = Probe.take()
+        let draws = c[.scratchLiveDraw] + c[.scratchPagesDraw] + c[.scratchLassoDraw]
+        x.check(draws == 0, "平移 30 次：空着的「正在写」/ 分页 / 框选层重画 \(draws) 次（应为 0；正在写 \(c[.scratchLiveDraw])、"
+              + "分页 \(c[.scratchPagesDraw])、框选 \(c[.scratchLassoDraw])）")
+    }
+
+    static func markdownEmbed(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("App 没就绪") }
+        let src = NoteRoot.workspaceID
+        let a = try x.ws.createNote(named: "自测甲", text: "甲的正文\n", in: src, folder: "")
+        let b = try x.ws.createNote(named: "自测乙", text: "乙嵌了甲：\n\n![[自测甲]]\n", in: src, folder: "")
+        let c = try x.ws.createNote(named: "自测丙", text: "丙的正文\n", in: src, folder: "")
+        let (bc, _) = try delegate.showMarkdown(b, in: x.ws, activate: false)
+        defer { x.dismiss(bc) }
+        await x.sleep(1.0)   // 等笔记标签装好（编辑器订阅存盘通知）
+        _ = Probe.take()
+        for k in 1...5 {   // 在丙里「打字」：自动保存 5 次
+            try x.ws.saveNoteBody(c, text: "丙的正文 \(k)\n")
+            await x.sleep(0.1)
+        }
+        var n = Probe.take()[.mdReloadEmbeds]
+        x.check(n == 0, "开着嵌了「甲」的乙，丙存了 5 次：乙重画嵌入 \(n) 次（应为 0）")
+        try x.ws.saveNoteBody(a, text: "甲的正文（改过）\n")
+        await x.sleep(0.3)
+        n = Probe.take()[.mdReloadEmbeds]
+        x.check(n == 1, "甲存了 1 次：乙重画嵌入 \(n) 次（应为 1）")
+    }
+
+    /// 清理方案 P0-11：严格校验的客户端（Kimi）发现结构化结果里多一个没声明的键、或枚举外的值，就判整次调用失败。
+    /// 原来网页 / 图片标签的 `content_type` 不在枚举里、`web_id` / `note_ref` 没声明，不关联 PDF 的习题组多一个 `group`，
+    /// 画板在 `get_current_view` 里报成 empty；Agent 面板给 Agent 的上下文对画板 / 网页 / 图片写「No document is open」。
+    static func mcpSchemas(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let ws = x.ws
+        guard let stateSchema = MCPTools.getState(x.app.mcp).outputSchema, let viewSchema = MCPTools.getCurrentView().outputSchema else {
+            throw SelfTestFailure("get_state / get_current_view 没有 outputSchema")
+        }
+        let bad = MCPSchemaCheck.malformed(stateSchema) + MCPSchemaCheck.malformed(viewSchema)
+        x.check(bad.isEmpty, "两份 outputSchema 本身写得对" + (bad.isEmpty ? "" : "：\(bad.prefix(5))"))
+
+        // 每种内容各备一份
+        let note = try ws.createNote(title: "自测-MCP-笔记")
+        let board = try ws.createBoard(title: "自测-MCP-画板")
+        let web = try ws.createWebDoc(title: "自测-MCP-网页", files: ["index.html": Data("<p>自测</p>".utf8)], entry: "index.html")
+        guard let noteURL = ws.noteURL(note) else { throw SelfTestFailure("笔记没有文件") }
+        let png = noteURL.deletingLastPathComponent().appendingPathComponent("自测-MCP-图片.png")
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        try rep?.representation(using: .png, properties: [:])?.write(to: png)
+        let dir = (note.relPath as NSString).deletingLastPathComponent
+        let image = NoteRef(sourceID: note.sourceID, relPath: dir.isEmpty ? png.lastPathComponent : dir + "/" + png.lastPathComponent)
+        let input = ExerciseInput(page: nil, type: "single", number: "1", section: nil, stem: "1 + 1 = ?",
+                                  options: [(key: "A", text: "2"), (key: "B", text: "3")], answer: "A", answerSource: "book",
+                                  explanation: nil, region: nil, figure: nil)
+        _ = try ws.importExercises(documentId: nil, group: "自测MCP", [try ExerciseImport.validate(input, seq: 0).get()], source: "selftest")
+        let group = ExerciseScope.chapter(ExerciseScope.looseId, ["自测MCP"])   // 不关联 PDF 的一组
+
+        let opens: [(kind: String, open: () throws -> DocTabModel)] = [
+            ("pdf", { x.c.tabs.open(x.docId) }),
+            ("markdown", { x.c.tabs.openMarkdown(note) }),
+            ("board", { x.c.tabs.openBoard(board.id) }),
+            ("exercises", { x.c.tabs.openExercises(group, newTab: true) }),
+            ("schedule", { x.c.tabs.openSchedule() }),
+            ("web", { x.c.tabs.openWebDoc(web.id) }),
+            ("image", { x.c.tabs.openImage(image) }),
+        ]
+        func detail(_ e: [String]) -> String { e.isEmpty ? "" : "：" + e.prefix(4).joined(separator: "；") }
+        for (kind, open) in opens {
+            let tab = try open()
+            await x.sleep(0.3)
+            guard let c = delegate.readerWindowControllers.first(where: { $0.tabs.tab === tab }) else {
+                x.check(false, "\(kind) 标签没开出来"); continue
+            }
+            defer { x.dismiss(c) }
+            let state = MCPFacade.shared.state(mcp: x.app.mcp)
+            var e = MCPSchemaCheck.errors(state, against: stateSchema)
+            x.check(e.isEmpty, "\(kind) 标签：get_state 符合声明的结构" + detail(e))
+            let dto = ((state["windows"] as? [MCPObject]) ?? []).flatMap { ($0["tabs"] as? [MCPObject]) ?? [] }
+                .first { $0["session_id"] as? String == tab.id.uuidString }
+            x.check(dto?["content_type"] as? String == kind, "\(kind) 标签：get_state 报的是 \(dto?["content_type"] ?? "（没找到这个标签）")")
+            let view = try MCPFacade.shared.currentView(windowId: c.windowId.uuidString)
+            e = MCPSchemaCheck.errors(view, against: viewSchema)
+            x.check(e.isEmpty, "\(kind) 标签：get_current_view 符合声明的结构" + detail(e))
+            x.check(view["content_type"] as? String == kind, "\(kind) 标签：get_current_view 报的是 \(view["content_type"] ?? "nil")")
+            let prompt = AgentPanelModel.context(of: c)?.promptText ?? ""
+            x.check(!prompt.isEmpty && !prompt.contains("No document is open"), "\(kind) 标签：发给 Agent 的上下文说得出开着什么")
+        }
+        try? FileManager.default.removeItem(at: png)
+    }
+
+    /// 清理方案 P0-14：`DocTabModel.load` 换成空标签 / 文件找不到的两条分支原来都不清 `contentHash`——
+    /// 改开笔记后 `reloadOCRState` 拿上一篇的哈希把 OCR 重新开起来、重建水印指纹；文件找不到那条连 OCR 都不重置，上一篇的识别文字留在内存里。
+    static func leaveContent(_ x: SelfTestContext) async throws {
+        let tab = x.pdfTab
+        let s = tab.session
+        guard let store = x.ws.store else { throw SelfTestFailure("库没开") }
+        if tab.docID != x.docId { tab.select(x.docId) }
+        let hash = s.contentHash
+        guard !hash.isEmpty else { throw SelfTestFailure("自测那本书没有内容哈希") }
+        // 给这本书塞三页 OCR 缓存，让它像「识别过的书」一样一打开就启用 OCR
+        let payload = try JSONEncoder().encode(OCRPagePayload(w: 595, h: 842, runs: [TextRun(text: "自测识别的一行", x: 0.1, y: 0.1, w: 0.5, h: 0.03)]))
+        let provider = OCRBackend.current.providerID
+        for p in 0..<3 { try store.upsertOCRPage(OCRPage(contentHash: hash, page: p, provider: provider, payload: payload, createdAt: Date())) }
+        defer {
+            try? store.deleteOCRPages(contentHash: hash)
+            if tab.docID != x.docId { tab.select(x.docId) }
+            s.reloadOCRState()
+        }
+        func openWithOCR() async throws {
+            if tab.docID != x.docId { tab.select(x.docId) } else { s.reloadOCRState() }
+            s.enqueueOCR([0, 1, 2])
+            guard await x.wait(5, { s.ocrEnabled && !s.ocrRuns.isEmpty }) else { throw SelfTestFailure("有 OCR 缓存的书没自动启用 OCR（前提不成立）") }
+        }
+        func expectCleared(_ what: String) async {
+            await x.sleep(0.5)   // 后台的缓存读 / 水印指纹若还按上一篇跑，这段时间里会回来写
+            x.check(s.contentHash.isEmpty, "\(what)：内容哈希清空（还是 \(s.contentHash.prefix(8))…）")
+            x.check(!s.ocrEnabled && s.ocrRuns.isEmpty, "\(what)：OCR 关着、没有上一篇的识别文字（开着 \(s.ocrEnabled)，\(s.ocrRuns.count) 页）")
+        }
+
+        // ① 换到一本文件找不到的书
+        try await openWithOCR()
+        let missing = try store.findOrCreate(hash: "selftest-missing-\(UUID().uuidString)", title: "自测-找不到的书", pageCount: 3,
+                                             path: "/nonexistent/selftest-missing.pdf").document
+        x.ws.reloadDocumentList()
+        tab.select(missing.id)
+        x.check(tab.missingDoc != nil, "文件找不到：显示重新定位提示")
+        await expectCleared("换到文件找不到的书")
+
+        // ② 换回来，再在同一个标签里改开一篇笔记
+        try await openWithOCR()
+        let note = try x.ws.createNote(title: "自测-换走")
+        tab.openMarkdown(note)
+        await expectCleared("PDF 标签改开笔记")
+    }
+
+    /// 「同一目录共用一个标签」时，那个标签里的笔记存盘失败、还有没落盘的正文，点同目录的另一篇不在它里面换（清理方案 P0-45）：
+    /// 原来照换，编辑区一拆，没存上的正文就没了（关窗 / 退出 P0-7 已经会问，换内容这条没拦）。用只读目录造存盘失败。
+    static func sharedTabKeepsUnsaved(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let ws = x.ws, fm = FileManager.default
+        let a = try ws.createNote(title: "自测共用标签甲"), b = try ws.createNote(title: "自测共用标签乙")
+        guard let dir = ws.noteURL(a)?.deletingLastPathComponent() else { throw SelfTestFailure("笔记目录不在") }
+        var spawned: [ReaderWindowController] = []
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+            for c in spawned {
+                for e in c.window.map(MarkdownDocView.selfTestEditors) ?? [] { e.flush() }
+                x.dismiss(c)
+            }
+            x.c.tabs.focusWindow()
+        }
+        let tA = x.c.tabs.openMarkdownShared(a)
+        guard let cA = delegate.controller(owning: tA), let winA = cA.window else { throw SelfTestFailure("甲没开出标签") }
+        spawned.append(cA)
+        var editors: [MarkdownDocView] = []
+        _ = await x.wait(3) { editors = MarkdownDocView.selfTestEditors(in: winA).filter { $0.ref == a }; return !editors.isEmpty }
+        guard let ed = editors.first else { throw SelfTestFailure("甲的编辑区没出来") }
+
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        ed.box.text = "还没存上的一段"
+        ed.flush()
+        x.check(ed.hasUnsavedFailure, "目录只读：存盘失败，正文留在编辑区")
+        let tB = cA.tabs.openMarkdownShared(b)
+        if let cB = delegate.controller(owning: tB) { spawned.append(cB) }
+        x.check(tB !== tA, "点同目录的另一篇：另开标签（共用的那个里有没存上的正文，不在它里面换）")
+        x.check(tA.noteRef == a, "原来的标签还显示甲（现在显示 \(tA.noteRef?.title ?? "别的")）")
+        x.check(tB.noteRef == b, "乙开在新标签里")
+        await x.sleep(0.3)
+        x.check(ed.window === winA && ed.box.text == "还没存上的一段", "甲的编辑区还在、没存上的正文还在")
+
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+        ed.flush()
+        x.check(ws.noteBody(a) == "还没存上的一段", "目录能写了：存得上")
+    }
+}
+#endif

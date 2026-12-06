@@ -111,8 +111,8 @@ extension WorkspaceManager {
     func saveBoardStrokes(boardId: UUID, upserts: [(stroke: InkStroke, page: (id: UUID, origin: CGPoint)?)],
                           deletes: [UUID]) throws -> [UUID: Error] {
         let store = try openStore()
-        Probe.hit("board.strokeBatch")                        // 画板笔迹落库一次（一个事务）
-        Probe.hit("board.strokeRows", upserts.count + deletes.count)
+        Probe.hit(.boardStrokeBatch)                        // 画板笔迹落库一次（一个事务）
+        Probe.hit(.boardStrokeRows, upserts.count + deletes.count)
         let now = Date.now
         let failed = try store.writeBoardItemsBatch(
             upserts: upserts.compactMap { $0.stroke.toBoardItem(boardId: boardId.uuidString, createdAt: now, now: now, page: $0.page) },

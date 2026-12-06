@@ -463,8 +463,8 @@ final class DocSession: ObservableObject, Identifiable {
     /// 上一条记进 `[PROG]` 日志的位置（页 + 页内比例合成的连续进度），用来只记「跳变」的本机滚动。
     private var lastLoggedAnchor: Double = -1
     func emitAnchor(page: Int, frac: Double, origin: String, senderT: Double = 0, centerSpan: Double? = nil) {
-        Probe.hit("anchor.emit")
-        if !Thread.isMainThread { Probe.hit("anchor.offMain") }   // 锚点只许在主线程发（回调进 DocTabModel 存进度、给平板广播；清理方案 P0-9）
+        Probe.hit(.anchorEmit)
+        if !Thread.isMainThread { Probe.hit(.anchorOffMain) }   // 锚点只许在主线程发（回调进 DocTabModel 存进度、给平板广播；清理方案 P0-9）
         anchorSeq += 1
         let a = ScrollAnchor(page: page, frac: min(max(0, frac), 1), seq: anchorSeq,
                              origin: origin, senderT: senderT, centerSpan: centerSpan)

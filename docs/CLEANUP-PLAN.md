@@ -128,6 +128,7 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 53 | 每次推送都跑的 CI（决策 15；只加文件，推不推由用户定） | ✅ `4a0d623`（`.github/workflows/ci.yml`：Linux 服务器测试 / macOS 模块测试 / 网页；还没推，GitHub 上没跑过） |
 | 54 | 自测模式整理（§2.6：拆文件、`ProbeKey`、带种子的随机数、每个用例收拾自己的现场） | ⬜ |
 | 55 | 收紧 `public`：只留 App / 服务器真正用到的 | ⬜ |
+| 93 | 自测里另开一个标签（`spawnTab` / `showBoard` / `showMarkdown`）后，PDF 那扇窗口上移 33pt、关掉标签也不回原位（第 54 项时现场核对查出来，原因没查）：先查是不是新标签按存下的窗口位置开、标签组跟着它挪；用户真用时也会挪就按 `NATIVE-TABS-PLAN.md §10` 修，否则在自测里说明 | ⬜ |
 
 **戊、第 2 阶段·删死代码与按决定增删**（§3）
 
@@ -574,6 +575,8 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 - 每个用例收拾自己的现场；`Ctx` 固定持有那篇 PDF 的会话（AM D.6）；「算不算前台窗口」只留一个口子（AM D.8）。
 - 修 `HandoffWatch` 一拍记两次（AM G.2）、`MainBusyMeter` 用 `unowned` 又不摘观察者（AM G.3）；`SelfTest.swift:89` 的标题「只量不判」改掉（AM E.8）。
 - `scripts/selftest.sh` 编译前跑 `build-mdcore.sh` 与 `xcodegen generate`，改用 `git status --porcelain` 判断未提交改动（AM G.6）。
+
+**结果**（第 54 项）：结构按上面拆，用例表是一个值数组（`SelfTestCase`，键 / 标题 / 本体 / `closesWorkspace`），没另立协议——每项一个类型只多出样板。「应为 0 的键本轮必须出现过」没有照做：`anchor.offMain`、`ink.layer.draw`、`search.fileLookupOnMain` 这类键在代码对的时候本来就一次都不该来，要求「出现过」做不到；改成键用 `ProbeKey` 枚举（改名编译器管）+ lint `probe-keys` 查每个键都有埋点、都有测试读（删了埋点就查出来）。「现场」除了界面（窗口、标签内容、倍率、Inspector、查找词、窗口位置、前台窗口），还比库里这篇的笔迹 / 批注 / 高亮条数；笔迹删除走 `removeInk(addedSince:)`（库里多出来的连库一起删：`session.strokes` 只装着看得见附近的页）。两组重复没硬收：`inkBatch` 与 `boardBatch` 的「改一批再量」查的东西不同，只共用了 `counting`。
 
 ---
 

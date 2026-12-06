@@ -29,7 +29,7 @@ struct WebDocFiles {
 
     /// [path] = URL 里的路径（已百分号解码，可以带开头的 `/`）；[rangeHeader] = 请求的 `Range` 头。
     func reply(path: String, rangeHeader: String?) -> Reply {
-        if Thread.isMainThread { Probe.hit("web.fileOnMain") }   // 本机网页服务读文件别在主线程（界面测试数它，清理方案 P0-30）
+        if Thread.isMainThread { Probe.hit(.webFileOnMain) }   // 本机网页服务读文件别在主线程（界面测试数它，清理方案 P0-30）
         guard let e = WebAssets.resolve(path, in: entries) else {
             return Reply(status: 404, headers: ["Content-Type": "text/plain; charset=utf-8"], file: nil, range: nil,
                          body: Data("Not found: \(path)".utf8))

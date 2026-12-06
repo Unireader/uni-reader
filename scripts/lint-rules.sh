@@ -99,9 +99,9 @@ rule paddle-literal "别比 \"paddle\" 字面量，问 OCRBackend.current（AGEN
     Sources/App/OCRBackend.swift
 
 # OCR 文字一律消费 ocrVisibleRuns（已滤水印块），ocrRuns 只给落库（AGENTS.md「OCR」）。
-# 白名单：DocSession 自己（读写缓存）；自测核对缓存有没有清空
+# 白名单：DocSession 自己（读写缓存）；自测 leaveContent 核对缓存有没有清空
 rule ocr-runs "消费 OCR 文字用 DocSession.ocrVisibleRuns(page:)，别直接读 ocrRuns（AGENTS.md「OCR」）" '\.ocrRuns\b' Sources -- \
-    Sources/App/DocSession.swift Sources/SelfTest/SelfTest.swift
+    Sources/App/DocSession.swift Sources/SelfTest/Cases/TabCases.swift
 
 # 测试里别写死结构版本号（P0-0 改成 == LibraryStore.schemaVersion）
 rule schema-literal "别写死 schemaVersion == 数字，比 LibraryStore.schemaVersion" 'schemaVersion *== *[0-9]' Sources Packages server/Sources server/Tests spike Tests --
@@ -109,6 +109,16 @@ rule schema-literal "别写死 schemaVersion == 数字，比 LibraryStore.schema
 # 红线 ⑤：显示页图的窗口 colorSpace 必须 = 页图色彩空间（sRGB）。新开带页图的窗口加进这里
 require window-srgb "带页图的窗口要设 win.colorSpace = .sRGB（AGENTS.md 红线 ⑤）" 'colorSpace = \.sRGB' \
     Sources/Window/ReaderWindowController.swift Sources/Window/RefWindowController.swift
+
+# 埋点的键（第 54 项，AM D.5）：埋点与检查共用 ProbeKey 枚举，改名编译器管；这里管「删了埋点、枚举还在」——
+# 那样「应为 0」的检查永远通过。每个键都要有埋点（App 代码里 Probe.hit / time / elapsed），也都要有测试读它（自测或界面测试）。
+probe_bad=""
+while IFS= read -r k; do
+    grep -rqE "Probe\.(hit|time|elapsed)\(\.$k\b" --include='*.swift' --exclude-dir=SelfTest Sources || probe_bad="${probe_bad}${k}：App 代码里没有埋点"$'\n'
+    grep -rqE "\.$k\b" --include='*.swift' Sources/SelfTest Tests/UniReaderTests || probe_bad="${probe_bad}${k}：自测 / 界面测试里没人读"$'\n'
+done < <(sed -nE 's/^ *case ([a-zA-Z]+) = ".*/\1/p' Sources/Support/Probe.swift)
+if [ -n "$probe_bad" ]; then printf '✘ probe-keys：ProbeKey 的每个键都要有埋点、有测试读（Sources/Support/Probe.swift）\n%s' "$probe_bad"; failed=$((failed + 1))
+else printf '✔ probe-keys\n'; passed=$((passed + 1)); fi
 
 # spike/ 里每个文件都登记在 spike/MANIFEST.tsv（清理方案 §2.5）
 manifest_bad=""

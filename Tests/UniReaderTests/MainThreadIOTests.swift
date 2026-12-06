@@ -45,7 +45,7 @@ final class MainThreadIOTests: XCTestCase {
         XCTAssertTrue(html.body.contains("自测页面") && html.body.contains("window.unireader"), "入口页带着塞进去的桥接脚本")
         let css = try fetch(url.deletingLastPathComponent().appendingPathComponent("style.css"))
         XCTAssertEqual(css.body, "p { color: red }")
-        XCTAssertEqual(Probe.take()["web.fileOnMain"] ?? 0, 0, "读文件都不在主线程")
+        XCTAssertEqual(Probe.take()[.webFileOnMain], 0, "读文件都不在主线程")
     }
 
     @MainActor func testPracticeFeedbackIsLookedUpOncePerAttempt() throws {
@@ -61,9 +61,9 @@ final class MainThreadIOTests: XCTestCase {
         defer { ExerciseDeck.forget(workspace: ws) }
         _ = Probe.take()
         for _ in 0..<5 { XCTAssertEqual(deck.feedback(attemptId: aid), "差一点：1 + 1 = 2") }   // 练习页每次刷新都会问
-        XCTAssertEqual(Probe.take()["ws.exerciseAttempt"] ?? 0, 1, "同一条作答只查一次库")
+        XCTAssertEqual(Probe.take()[.wsExerciseAttempt], 1, "同一条作答只查一次库")
         deck.reload()
         XCTAssertEqual(deck.feedback(attemptId: aid), "差一点：1 + 1 = 2")
-        XCTAssertEqual(Probe.take()["ws.exerciseAttempt"] ?? 0, 1, "重新加载之后再取一次（Agent 可能改过评语）")
+        XCTAssertEqual(Probe.take()[.wsExerciseAttempt], 1, "重新加载之后再取一次（Agent 可能改过评语）")
     }
 }

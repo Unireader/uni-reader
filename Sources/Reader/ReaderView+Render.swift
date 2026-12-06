@@ -148,7 +148,7 @@ extension ReaderView {
     func settleRender(nightRadius: Int = 0) {
         guard let layout = pageLayout, let pdf = session.pdf, didSetup else { return }
         if session.liveStroke != nil {   // 诊断：写字途中来了一次停手补渲（会动实化范围 / 笔迹层倍率）
-            Probe.hit("settle.whileWriting")
+            Probe.hit(.settleWhileWriting)
             DiagLog.pad("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) 写字途中停手补渲 倍率\(String(format: "%.2f", zoom))")
         }
         adoptBaseWidth(currentBaseWidth())
@@ -219,7 +219,7 @@ extension ReaderView {
     }
 
     func requestBase(key: String, doc: PDFDocument, index: Int, width: Int) {
-        Probe.hit("base.request")   // 页图发出一次出图请求（缩放中不该来）
+        Probe.hit(.baseRequest)   // 页图发出一次出图请求（缩放中不该来）
         let night = nightLive, enhance = enhanceLive
         PageRenderEngine.shared.request(.init(key: key, doc: doc, index: index, pixelWidth: width,
                                               night: night, diskCache: !isZooming,
@@ -297,7 +297,7 @@ extension ReaderView {
             let sub = CGRect(x: norm.minX * natural.width, y: norm.minY * natural.height,
                              width: norm.width * natural.width, height: norm.height * natural.height)
             let tileScale = (pageW * scale) / max(1, natural.width)
-            Probe.hit("tile.request")   // 高清贴片发出一次出图请求（自测：放大后小幅平移不该来）
+            Probe.hit(.tileRequest)   // 高清贴片发出一次出图请求（自测：放大后小幅平移不该来）
             Probe.note("贴片出图 第\(i)页 要\(norm) \(wantPx)px；原有\(tiles[i].map { "\($0.normRect) \($0.image.width)px" } ?? "无")"
                        + (staleTiles.contains(i) ? " 参数过时" : "") + (imagesNight != nightLive ? " 夜间切换" : ""))
             PageRenderEngine.shared.request(.init(key: key, page: page, pixelWidth: nil,

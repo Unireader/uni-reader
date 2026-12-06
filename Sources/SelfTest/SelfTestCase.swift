@@ -1,0 +1,56 @@
+#if DEBUG
+import Foundation
+
+/// 一项用例：键（`-SelfTestOnly` 用）、标题、本体。
+///
+/// 🔴 每项用例自己收拾现场：开了的标签关掉、改了的倍率 / Inspector / 查找词摆回去、加的数据删掉。
+/// 跑完一项，`SelfTest` 拿 `SelfTestContext.scene()` 和开跑前比，对不上记一条失败并替它摆回（`expectScene`），
+/// 所以用例之间不靠顺序或注释保持现场。唯一的例外是 `closesWorkspace`（关掉了工作区，没法摆回），它们排在最后跑。
+struct SelfTestCase {
+    let key: String
+    let title: String
+    var closesWorkspace = false
+    let run: @MainActor (SelfTestContext) async throws -> Void
+
+    /// 跑的顺序：表里的顺序，会关工作区的挪到最后。
+    static var ordered: [SelfTestCase] { all.filter { !$0.closesWorkspace } + all.filter(\.closesWorkspace) }
+
+    static let all: [SelfTestCase] = [
+        // 笔迹（`Cases/InkCases.swift`）
+        .init(key: "ink", title: "平板写字（每个笔点不惊动整扇窗口；正在写的那一笔只画外框）", run: InkCases.ink),
+        .init(key: "inkHandoff", title: "按手写节奏连写（收笔交接时这一笔一直在屏幕上）", run: InkCases.handoff),
+        .init(key: "inkBatch", title: "一次改一大批笔迹（框选移动 / 擦除：落库对账在主线程花多久）", run: InkCases.batch),
+        // Inspector / 侧栏 / 窗口（`Cases/PanelCases.swift`）
+        .init(key: "inspector", title: "Inspector（收起时不刷新；翻页只改进度；「今天」页不跟着写字查库）", run: PanelCases.inspector),
+        // 阅读区（`Cases/ReaderCases.swift`）
+        .init(key: "tiles", title: "放大后平移（贴片盖得住就不重新出图）", run: ReaderCases.tiles),
+        .init(key: "marks", title: "标记层与拖选（滚动停下 / 拖选不重画标记层位图）", run: ReaderCases.marks),
+        .init(key: "frame", title: "拖动窗口（停手才存位置）", run: PanelCases.windowFrame),
+        .init(key: "thumbs", title: "缩略图（用现成页高；只改高度不重报行高）", run: PanelCases.thumbs),
+        .init(key: "inkFullPage", title: "在写满字的页上接着写（收笔只补画新的一笔、不整页重画；补画后与整页重画逐字节相同）", run: InkCases.fullPage),
+        .init(key: "scrollInk", title: "连续滚过写满字的页（主线程画笔迹花多少）", run: InkCases.scrollInk),
+        .init(key: "wheelZoom", title: "⌘+滚轮缩放（缩放中不拆页、不在主线程画笔迹、不排队出图）", run: ReaderCases.wheelZoom),
+        .init(key: "liveOnNewPage", title: "跳到正在写的那一页（新实化的页上「正在写」那层不先按整页画）", run: InkCases.liveOnNewPage),
+        .init(key: "exercise", title: "做习题（答对一道新题只改侧栏那几行的数，不整棵重建）", run: PanelCases.exercise),
+        .init(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", run: PanelCases.search),
+        .init(key: "findInDoc", title: "在文档里查找（⌘F 的结果在主线程上写进会话、跳过去）", run: ReaderCases.findInDoc),
+        .init(key: "matchPulse", title: "当前搜索命中闪烁（每帧只改那一处的矢量层，不重画标记层整页位图）", run: ReaderCases.matchPulse),
+        .init(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录）", run: PanelCases.importBooks),
+        // 落库 / 离线副本 / 备份（`Cases/StoreCases.swift`）
+        .init(key: "persistRetry", title: "写库失败（失败的那条不算已存，下次改动时补写）", run: StoreCases.persistRetry),
+        .init(key: "smoke", title: "冒烟（整本翻一遍、缩放来回）", run: ReaderCases.smoke),
+        .init(key: "mirrorPush", title: "离线副本（开着三个标签，切到后台只推一次）", run: StoreCases.mirrorPush),
+        .init(key: "mirrorMerge", title: "离线副本合并回来（开着的文档跟着库重读，删掉的批注不会被写回去）", run: StoreCases.mirrorMerge),
+        .init(key: "inkCompaction", title: "打开时整理笔迹（在自己的连接上跑，期间主线程写库不卡）", run: StoreCases.inkCompaction),
+        // 别的标签：画板 / 笔记 / MCP（`Cases/TabCases.swift`）
+        .init(key: "boardBatch", title: "画板一次改一大批笔迹（一次对账一个事务）", run: TabCases.boardBatch),
+        .init(key: "scratchPanEmpty", title: "平移空着的画板（正在写 / 分页 / 框选这几张全屏图层没内容就不重画）", run: TabCases.scratchPanEmpty),
+        .init(key: "mdEmbed", title: "Markdown 自动保存（只有嵌了存的那篇的笔记才重画嵌入）", run: TabCases.markdownEmbed),
+        .init(key: "mcpSchemas", title: "MCP「现在开着什么」（每种标签的 get_state / get_current_view 都符合声明的结构；Agent 认得出是什么标签）", run: TabCases.mcpSchemas),
+        .init(key: "leaveContent", title: "标签换走（改开笔记 / 文件找不到）时不留上一篇的内容哈希与 OCR 文字", run: TabCases.leaveContent),
+        .init(key: "highlightUndo", title: "高亮进撤销栈（铺 / 改色 / 改画法 / 删都撤得回、重做得了，库里的行跟着变）", run: ReaderCases.highlightUndo),
+        .init(key: "sharedTabKeepsUnsaved", title: "共用标签里的笔记没存上时，点同目录的另一篇另开标签（编辑区不拆、正文不丢）", run: TabCases.sharedTabKeepsUnsaved),
+        .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),
+    ]
+}
+#endif

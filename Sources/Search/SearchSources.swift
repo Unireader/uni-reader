@@ -17,8 +17,8 @@ final class SearchPDFFileLookup: @unchecked Sendable {
     func get() -> (hash: String, path: String?) {
         lock.lock(); defer { lock.unlock() }
         if let cached { return cached }
-        Probe.hit("search.fileLookup")   // 搜索来源查一本书的文件位置一次（应在索引线程上、每份清单每本书最多一次）
-        if Thread.isMainThread { Probe.hit("search.fileLookupOnMain") }
+        Probe.hit(.searchFileLookup)   // 搜索来源查一本书的文件位置一次（应在索引线程上、每份清单每本书最多一次）
+        if Thread.isMainThread { Probe.hit(.searchFileLookupOnMain) }
         let f = WorkspaceManager.fileInfo(store: store, folder: folder, documentId: documentId)
         let r = (f.hash, f.exists ? f.path : nil)
         cached = r

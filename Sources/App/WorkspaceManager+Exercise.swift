@@ -486,7 +486,7 @@ extension WorkspaceManager {
     }
 
     func exerciseAttempt(id: String) -> LibExerciseAttempt? {
-        Probe.hit("ws.exerciseAttempt")   // 查一条作答（自测 / 界面测试数它：练习页刷新不该每次都来）
+        Probe.hit(.wsExerciseAttempt)   // 查一条作答（自测 / 界面测试数它：练习页刷新不该每次都来）
         return (try? store?.exerciseAttempt(id: id)) ?? nil
     }
 

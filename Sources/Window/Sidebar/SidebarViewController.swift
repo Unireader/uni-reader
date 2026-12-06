@@ -321,7 +321,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private func reload(_ reason: String = "") {
         // 拖拽排序进行中别重建（行在手上，节点换掉了会乱）：记一笔，拖完再建（`draggingSession(endedAt:)`）
         if draggingRows { reloadAfterDrag = true; return }
-        Probe.hit("sidebar.reload")   // 侧栏整棵重建一次
+        Probe.hit(.sidebarReload)   // 侧栏整棵重建一次
         // 整树重建前记下滚动位置：新节点先是全收起的，收起那一下内容变矮、位置被压回顶上；
         // 展开完再放回去（用户 2026-10-31：Agent 改习题时侧栏不要跳回顶上）
         let scrolledTo = scroll.contentView.bounds.origin
@@ -446,7 +446,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// 于是刚点的那行先亮、被改回去、B 出来后（B 的侧栏）又亮（用户 2026-11-28：「点了侧边栏入口高亮，新 tab 还没出来就被刷新回去」）。
     /// 不在最前面时留到切回来、露面之前再摆正（`prepareToShow`）。
     private func syncSelectionFromTabs(force: Bool = false) {
-        Probe.hit("sidebar.sync")   // 侧栏按标签摆选中一次（同 `pane.refresh`）
+        Probe.hit(.sidebarSync)   // 侧栏按标签摆选中一次（同 `pane.refresh`）
         guard !syncingSelection else { return }
         guard force || isFrontTab else { return }
         let want = Set([tabs.tab.rowID].compactMap { $0 })
@@ -649,7 +649,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             return true
         }
         guard walk(sec.children, groups) else { queueReload(); return }
-        Probe.hit("sidebar.exerciseRows", changed.count)   // 就地改了几行「已做 / 共」
+        Probe.hit(.sidebarExerciseRows, changed.count)   // 就地改了几行「已做 / 共」
         for n in changed { outline.reloadItem(n, reloadChildren: false) }
     }
 

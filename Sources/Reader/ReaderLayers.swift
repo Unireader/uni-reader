@@ -67,10 +67,13 @@ final class PageInkLayer: QuietLayer {
     /// 整页层不走这里——一律画成位图再换上（`redraw` / `append` / `redrawInBackground`），见 `redraw` 的说明。
     override func draw(in ctx: CGContext) {
         guard !strokes.isEmpty else { return }
-        // 自测：画了几次、每次多少像素（正在写的那一笔只占外框，见 `PageLayerGroup.layoutLive`）
-        let px = Int(bounds.width * bounds.height * contentsScale * contentsScale)
-        if paintBox != nil { Probe.hit("ink.live.draw"); Probe.hit("ink.live.px", px) }
-        else { Probe.hit("ink.layer.draw"); Probe.hit("ink.layer.px", px) }   // 整页层不该走到这里（自测会数到）
+        // 自测：正在写的那一笔画了几次、每次多少像素（只占外框，见 `PageLayerGroup.layoutLive`）；整页层不该走到这里（自测会数到）
+        if paintBox != nil {
+            Probe.hit(.inkLiveDraw)
+            Probe.hit(.inkLivePx, Int(bounds.width * bounds.height * contentsScale * contentsScale))
+        } else {
+            Probe.hit(.inkLayerDraw)
+        }
         yDown(ctx)
         if let box = paintBox {
             ctx.translateBy(x: -box.minX, y: -box.minY)
@@ -100,10 +103,9 @@ final class PageInkLayer: QuietLayer {
         pending = nil
         targetScale = scale
         targetSize = bounds.size
-        let img = Probe.time("ink.layer.render") {   // 自测：整页层在主线程上整页画一次（次数 / 微秒）
+        let img = Probe.time(.inkLayerRender) {   // 自测：整页层在主线程上整页画一次（次数 / 微秒）
             Self.renderImage(strokes, size: bounds.size, margin: margin, scale: scale, fast: fast)
         }
-        if Probe.enabled { Probe.hit("ink.layer.px", Int(bounds.width * bounds.height * scale * scale)) }
         contentsScale = scale
         contents = img
     }
@@ -125,7 +127,7 @@ final class PageInkLayer: QuietLayer {
             redraw(scale: scale)
             return
         }
-        let img: CGImage? = Probe.time("ink.layer.append") {   // 自测：收笔补画一次（次数 / 微秒）
+        let img: CGImage? = Probe.time(.inkLayerAppend) {   // 自测：收笔补画一次（次数 / 微秒）
             ctx.setBlendMode(.copy)
             ctx.interpolationQuality = .none
             ctx.draw(shown, in: CGRect(x: 0, y: 0, width: w, height: h))   // 原样拷过来（同格式，逐字节相同）

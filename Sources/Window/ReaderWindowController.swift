@@ -333,7 +333,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         guard frameRestored, let w = window,
               !w.styleMask.contains(.fullScreen)   // 全屏时 frame = 整块屏，记下来下次会开出一扇巨窗
         else { return }
-        Probe.hit("window.saveFrame")   // 真的存了一次窗口位置（自测：拖窗口时停手才存）
+        Probe.hit(.windowSaveFrame)   // 真的存了一次窗口位置（自测：拖窗口时停手才存）
         w.saveFrame(usingName: Self.frameAutosaveName)
     }
 
@@ -514,7 +514,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     }
 
     private func refreshTitle() {
-        Probe.hit("window.title")   // 窗口标题刷新一次（同上）
+        Probe.hit(.windowTitle)   // 窗口标题刷新一次（同上）
         let s = session
         let tab = tabs.tab
         // 各种标签的名字都只在工具栏上显示一处（2026-11-28 用户：「不同 tab 打开后的统一…全部统一到 toolbar」）：

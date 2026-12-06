@@ -66,7 +66,7 @@ final class ThumbnailListNSView: NSView, NSTableViewDataSource, NSTableViewDeleg
         // 行高只随宽度变：宽度没变就别让整表重报一遍（原来每次布局都来，拖分隔条 / 窗口时每帧一千页 × 回调）
         guard abs(bounds.width - heightsWidth) > 0.5 else { return }
         heightsWidth = bounds.width
-        Probe.hit("thumbs.noteHeights")   // 整表重报行高一次
+        Probe.hit(.thumbsNoteHeights)   // 整表重报行高一次
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows))
     }
 
@@ -128,7 +128,7 @@ final class ThumbnailListNSView: NSView, NSTableViewDataSource, NSTableViewDeleg
             aspects[i] = a
             return a
         }
-        Probe.hit("thumbs.aspectPDF")   // 没有现成页高，逐页取 PDFPage 算宽高比
+        Probe.hit(.thumbsAspectPDF)   // 没有现成页高，逐页取 PDFPage 算宽高比
         guard let p = pdf?.page(at: i) else { return 0.75 }
         let s = PageBitmap.displaySize(p, align: align?.page(i))
         let a = s.height > 0 ? s.width / s.height : 0.75

@@ -455,7 +455,7 @@ final class MarkdownDocView: NSView {
         let names = embeddedNoteNames()
         guard !names.isEmpty else { return }
         if let changed, !names.contains(where: { workspace.wiki.note(for: $0)?.key == changed }) { return }
-        Probe.hit("md.reloadEmbeds")   // 让引擎重问一遍嵌入（重画嵌进来的笔记）
+        Probe.hit(.mdReloadEmbeds)   // 让引擎重问一遍嵌入（重画嵌进来的笔记）
         editor.reloadEmbeds()
     }
 

@@ -431,7 +431,7 @@ final class InspectorViewController: NSViewController {
     // MARK: 刷新
 
     private func refresh() {
-        Probe.hit("inspector.refresh")   // Inspector 刷新一次（自测：收起 / 后台时不该来）
+        Probe.hit(.inspectorRefresh)   // Inspector 刷新一次（自测：收起 / 后台时不该来）
         bindSession()
         let s = session
         thumbs.isHidden = tab != .thumbnails
@@ -507,7 +507,7 @@ final class InspectorViewController: NSViewController {
     private weak var todayAddField: NSTextField?
 
     private func refreshToday() {
-        Probe.hit("inspector.today")   // 「今天」页重读日程一次（要查三遍库）
+        Probe.hit(.inspectorToday)   // 「今天」页重读日程一次（要查三遍库）
         todayDirty = false
         guard workspace.store != nil else {
             todayShown = ""
@@ -831,7 +831,7 @@ final class InspectorViewController: NSViewController {
     /// 首屏 30 条就是 70ms 上下，切到「笔记」页会明显顿一下（用户 2026-09-20 报）。
     /// 所以切过去先把页面切开、列表留空，条目按拍补（`scheduleBatch`），每拍只建一小批。
     private func rebuild(_ rows: InspectorRows) {
-        Probe.hit("inspector.rebuild")   // 列表整个拆掉重建一次
+        Probe.hit(.inspectorRebuild)   // 列表整个拆掉重建一次
         for v in listStack.arrangedSubviews { listStack.removeArrangedSubview(v); v.removeFromSuperview() }
         for v in rows.head { addRow(v) }
         pendingItems = rows.items
@@ -909,7 +909,7 @@ final class InspectorViewController: NSViewController {
     }
 
     private func loadInkSummaries() {
-        Probe.hit("inspector.inkSummary")   // 笔迹按页汇总查一次库
+        Probe.hit(.inspectorInkSummary)   // 笔迹按页汇总查一次库
         inkSummariesStale = false
         inkLoadToken += 1
         let token = inkLoadToken

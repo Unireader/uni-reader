@@ -25,7 +25,7 @@ func logPersistFailure<Item>(_ what: String, _ failure: PersistedList<Item>.Fail
 }
 
 func logPersistFailure(_ what: String, count: Int, _ error: Error) {
-    Probe.hit("persist.failed", count)
+    Probe.hit(.persistFailed, count)
     var why = "\(error)"
     if case SQLiteError.closed = error { why = "库已经关了（关工作区之后还有写）" }
     DiagLog.ws("[PERSIST] \(what)：\(count) 条没写成，留到下次改动时再写：\(why)")

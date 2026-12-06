@@ -151,7 +151,7 @@ enum TextSearch {
 
         /// 读库 + 解 JSON（一本 340 页的书约 3MB），一份语料只读一次。
         private static func loadOCR(store: LibraryStore, contentHash: String, provider: String) -> [Int: [TextRun]] {
-            Probe.hit("textSearch.ocrLoad")   // 界面测试 `TextSearchTests` 数它：同一份语料只读一次
+            Probe.hit(.textSearchOCRLoad)   // 界面测试 `TextSearchTests` 数它：同一份语料只读一次
             guard !contentHash.isEmpty,
                   let raw = try? store.allOCRPayloads(contentHash: contentHash, provider: provider) else { return [:] }
             let dec = JSONDecoder()

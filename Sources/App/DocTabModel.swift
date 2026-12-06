@@ -294,7 +294,7 @@ final class DocTabModel: ObservableObject, Identifiable {
             .sink { [weak self] range in
                 MainActor.assumeIsolated {
                     guard let self, !self.closed else { return }
-                    Probe.time("ink.window") { self.ensureInkWindow(realized: range) }   // 自测：按页装卸笔迹在主线程上花多少
+                    Probe.time(.inkWindow) { self.ensureInkWindow(realized: range) }   // 自测：按页装卸笔迹在主线程上花多少
                 }
             }
             .store(in: &bag)
@@ -1173,8 +1173,8 @@ final class DocTabModel: ObservableObject, Identifiable {
             }
         }
         // 自测：对账 + 写库一共花了多少（微秒）、写了几条
-        Probe.hit("persistInk.us", Int((CFAbsoluteTimeGetCurrent() - t0) * 1_000_000))
-        Probe.hit("persistInk.rows", diff.count)
+        Probe.elapsed(.persistInk, since: t0)
+        Probe.hit(.persistInkRows, diff.count)
         // 每收一笔主线程要花的账（`DiagLog.pad`，默认关；开关见 UniReaderApp.swift）。
         // 三段各自的量纲不同，要分开看：
         // - **派发**＝ `strokes` 变了到这里开跑（现在是 Combine 订阅跳一拍，见 `on()`）；

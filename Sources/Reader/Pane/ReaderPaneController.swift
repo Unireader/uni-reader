@@ -260,7 +260,7 @@ final class ReaderPaneController: NSViewController {
     // MARK: 刷新
 
     func refresh() {
-        Probe.hit("pane.refresh")   // 阅读窗格整体刷新一次（自测：平板写字时不该每个笔点都来）
+        Probe.hit(.paneRefresh)   // 阅读窗格整体刷新一次（自测：平板写字时不该每个笔点都来）
         bindSession()
         let s = session
         // 习题标签（v20）：换一组就重建（练到哪了在 `ExerciseDeck.shared` 里，拆了不丢）
@@ -496,7 +496,7 @@ final class ReaderPaneController: NSViewController {
             penRack = nil
         }
         if let r = readerView {
-            r.isActiveWindow = chrome.isKeyWindow || Self.treatAsKeyWindowForSelfTest
+            r.isActiveWindow = chrome.isKeyWindow   // 「算不算前台窗口」只认窗口外壳这一个输入（自测也只改它）
             r.interpEnabled = UserDefaults.standard.object(forKey: "scrollInterp") as? Bool ?? true
         }
 
@@ -826,9 +826,5 @@ extension ReaderPaneController {
     #if DEBUG
     /// 画板 / 草稿纸视图（自测平移它）。
     var selfTestScratchPad: ScratchPadNSView? { scratchPad }
-    /// 自测窗口不抢前台、当不了真正的前台窗口；要量「前台窗口」的行为（实化范围多一屏）时把它当作前台窗口。只许自测改。
-    static var treatAsKeyWindowForSelfTest = false
-    #else
-    static let treatAsKeyWindowForSelfTest = false
     #endif
 }

@@ -52,7 +52,7 @@
    截一段源码来编译（改了文件结构就会断）。→ 纯逻辑模块（Store、Sync、InkEdit、Exercise 的分组树、搜索切块…）建正式的测试 target，spike 里能迁的迁过去。
 2. **spike 里写死的旧断言**：`spike/ink-blob-test.swift` 断言结构版本「= 18」，v19 起就一直不过（2026-12-05 跑到才发现，已改成「≥ 18」）。
    说明 spike 平时没人整套跑。→ 迁进测试 target 后进 CI / 一条命令全跑；迁之前先整套跑一遍，把同类过期断言都找出来。
-3. **自测模式**（`Sources/SelfTest/SelfTest.swift`）用例都在一个文件里，会越写越长。→ 每个用例一个文件，共用动作单独一份。
+3. **自测模式**（`Sources/SelfTest/SelfTest.swift`）用例都在一个文件里，会越写越长。→ 每个用例一个文件，共用动作单独一份。（2026-12-06 清理方案第 54 项已拆：用例按主题分进 `Sources/SelfTest/Cases/`，结构见 `SELFTEST.md`「代码在哪」。）
 
 ## 五、文档
 
