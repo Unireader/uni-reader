@@ -45,10 +45,12 @@ final class LANServer: ObservableObject {
     /// 鉴权用的那份，**只在服务 queue 上读写**（HTTP 路由拼采集页、WS `auth` 比对）。
     private var authToken: String
 
-    let httpPort: UInt16 = 8770
-    let wsPort: UInt16 = 8771
+    /// 默认端口（平板按这几个连）。测试另给一组（`spike/udp-client-test.js` 用 18770~18772），免得连到用户正开着的 App。
+    static let defaultPorts = (http: UInt16(8770), ws: UInt16(8771), udp: UInt16(8772))
+    let httpPort: UInt16
+    let wsPort: UInt16
     /// UDP 监听端口（仅原生客户端 RT 上行；浏览器永远 WS）。随 authOK 下发。
-    let udpPort: UInt16 = 8772
+    let udpPort: UInt16
 
     /// 收到平板已鉴权消息（如手写笔画）的回调，在主线程调用。
     var onMessage: (([String: Any]) -> Void)?
@@ -121,7 +123,11 @@ final class LANServer: ObservableObject {
         "http://\(host ?? NetWatch.shared.host()):\(httpPort)/?token=\(token)"
     }
 
-    init() {
+    init(httpPort: UInt16 = LANServer.defaultPorts.http, wsPort: UInt16 = LANServer.defaultPorts.ws,
+         udpPort: UInt16 = LANServer.defaultPorts.udp) {
+        self.httpPort = httpPort
+        self.wsPort = wsPort
+        self.udpPort = udpPort
         let t = Pairing.persistentToken()
         token = t
         authToken = t

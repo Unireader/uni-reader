@@ -2,7 +2,7 @@
 // 人为注入丢包/乱序，验证 Mac 侧帧序、NACK 重传补齐、flushStale 兜底、UNREL 最新胜。
 // 运行（项目根目录，零依赖）：
 //   node spike/udp-client-test.js
-// （内部自动编译 spike/udp-harness.swift + 真 LANServer/WireCodec/UDPReorder/UDPTransport；
+// （内部自动编译 spike/udp-harness.swift + 真 LANServer/WireCodec/UDPTransport/DiagLog 与 UniCore 的 UDPReorder；
 //   node < 22 无全局 WebSocket 时会自动带 --experimental-websocket 重启自身。）
 "use strict";
 const { spawnSync, spawn } = require("child_process");
@@ -29,12 +29,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 编译并拉起 harness ----
 function buildHarness() {
+  // UDPTransport 依赖 UniCore 里的 UDPReorder：先把它单独编成一个叫 UniCore 的小模块（只有这一个文件，纯 Foundation），
+  // 再编 harness（单文件 swiftc 编不了整个包；清理方案第 52 项修）。
+  const MOD = "/tmp/udp-harness-mod";
+  require("fs").mkdirSync(MOD, { recursive: true });
+  const m = spawnSync("swiftc", ["-parse-as-library", "-emit-module", "-emit-object", "-module-name", "UniCore",
+    "Packages/UniReaderKit/Sources/UniCore/LAN/UDPReorder.swift",
+    "-emit-module-path", MOD + "/UniCore.swiftmodule", "-o", MOD + "/UniCore.o"], { stdio: "inherit" });
+  if (m.status !== 0) { console.log("✗ UniCore 小模块编译失败"); process.exit(1); }
   const srcs = [
     "spike/udp-harness.swift", "spike/udp-harness-stubs.swift",
     "Sources/Server/LANServer.swift", "Sources/Server/WireCodec.swift",
-    "Sources/Server/UDPReorder.swift", "Sources/Server/UDPTransport.swift",
+    "Sources/Server/UDPTransport.swift", "Sources/App/DiagLog.swift",
   ];
-  const r = spawnSync("swiftc", [...srcs, "-o", BIN], { stdio: "inherit" });
+  const r = spawnSync("swiftc", ["-I", MOD, ...srcs, MOD + "/UniCore.o", "-o", BIN], { stdio: "inherit" });
   if (r.status !== 0) { console.log("✗ harness 编译失败"); process.exit(1); }
 }
 
@@ -59,6 +67,7 @@ async function main() {
     while ((i = buf.indexOf("\n")) >= 0) {
       const line = buf.slice(0, i); buf = buf.slice(i + 1);
       if (line.startsWith("READY")) ready = line;
+      if (line.startsWith("FAILED")) { console.log("✗ " + line); process.exit(1); }
       else if (line.startsWith("EV")) { evLines.push(line); }
     }
   });
@@ -70,6 +79,8 @@ async function main() {
   if (!ready) { console.log("✗ harness 未就绪"); kill(); process.exit(1); }
   const wsPort = +/ws=(\d+)/.exec(ready)[1];
   const udpPort = +/udp=(\d+)/.exec(ready)[1];
+  // 保险：8770~8772 是正式 App 的端口，用户开着 UniReader 时连过去就是往它发包（2026-12-06 发生过）
+  if (wsPort < 10000 || udpPort < 10000) { console.log("✗ harness 报的是正式端口，停下"); kill(); process.exit(1); }
 
   // ---- WS auth ----
   const ws = new WebSocket(`ws://127.0.0.1:${wsPort}`);

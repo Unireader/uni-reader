@@ -1,0 +1,60 @@
+# spike/ 清单（清理方案 §2.5，第 52 项，2026-12-06）。迁进模块测试 / 界面测试的都已删，这里只剩保留、工具与待删的作废件。
+# 「需要 = 无」的保留集成件由 scripts/check.sh 默认跑；其余按「需要」那一列准备好条件再跑。新加 spike 要在这里登记（lint 规则 spike-manifest 查）。
+文件	分类	需要	运行命令	测什么 / 覆盖
+udp-client-test.js	保留（集成）	无	node spike/udp-client-test.js（check.sh 的 udp-client）	UDP 实时上行端到端：丢包 / 乱序 / NACK / flushStale / 坏会话（PROTOCOL §6）；harness 用测试端口 18770~18772
+udp-harness.swift	保留（集成）	无	由 udp-client-test.js 编并拉起	上面那个的 Mac 侧：起真 LANServer
+udp-harness-stubs.swift	保留（集成）	无	同上	上面那个的替身（Pairing / NetWatch / PageRenderer）
+wire-cross-test.js	保留（集成）	无	node spike/wire-cross-test.js（check.sh 的 wire-cross）	局域网二进制线格式 JS ↔ Swift 逐字节一致（PROTOCOL）
+wire.js	保留（集成）	无	由 wire-cross-test.js 用	JS 版编解码器（只给 node 测试）
+server-client-test.sh	保留（集成）	无（本机编服务器）	bash spike/server-client-test.sh（check.sh 的 server-client）；REMOTE 模式见 server/AGENTS.md	App 侧客户端对真服务器端到端（临时服务器 18790，SERVER-MODE-PLAN §9）
+ocr-local-test.swift	保留（集成）	无（真服务组要 UNIREADER_REAL_OCR=1）	check.sh 的 ocr-local（起假服务、编小模块、跑）；手工步骤见文件头	本机 OCR 服务接入：地址归一化、引擎选择、异步 job 语义
+ocr-stub-server.py	保留（夹具）	无	python3 spike/ocr-stub-server.py 8790	假 OCR 服务（只听 127.0.0.1）
+android-server-e2e.sh	保留（集成）	平板（adb 恰好一台）	bash scripts/check.sh --device	安卓 ↔ 服务器端到端 + Mac ↔ 安卓互通
+anim-vectors.txt	保留（向量）	—	Mac 模块测试 AnimVectorsTests 比对 / 重写；安卓 AnimVectorsTest 读	```anim 跨端向量
+anim-compare.anim	保留（数据）	—	界面测试 SampleSheetsTests 读	anim 写法对照样例（用户认可）
+ink-blob-vectors.txt	保留（向量）	—	模块测试 InkBlobTests；安卓 InkPointsBlobTest 读	笔迹点集二进制列
+mirror-fp-vectors.txt	保留（向量）	—	模块测试 MirrorFpTests；安卓读	离线副本行指纹
+mirror-checkout-vector.json	保留（向量）	—	安卓 MirrorStore.kt 读	离线副本 checkout
+sync-wire-vectors.txt	保留（向量）	—	模块测试 SyncWire*；安卓 SyncWireTest 读	服务器同步线格式（PROTOCOL §9）
+wire-vectors-swift.txt	保留（向量）	—	界面测试 WireCodecTests 比对 / 重写；wire-cross-test.js 读	局域网线格式
+web-ink-vectors.txt	保留（向量）	—	server/web/test/inkmath.test 读	网页阅读器笔迹数学
+web-ink-vectors.swift	保留（生成器）	无	见文件头（swiftc → web-ink-vectors.txt）	生成上面那份向量
+ocr-wordbox-vector.jsonl	保留（数据）	—	界面测试 OCRParseTests 读	云端 OCR 真实响应样本（字段契约）
+ink-math-truth.tsv	保留（数据）	—	ink-math-eval 用	手写数学识别的标准答案
+ai-thread-store-test.swift	保留（低优先）	无	见文件头	AI 会话绑定 note kind=1 回环；第 57 项删完网页 AI 再定去留
+acp-notify-probe.py	工具	本机装了对应 Agent	见文件头	观察 Kimi / Qwen / Claude 推来的 ACP 通知
+agent-history-replay.swift	工具	build-dev + 工作区库导出	见文件头	把 agent_turn 逐条喂 Markdown 引擎找 panic
+ai-adapter-test.html	工具	浏览器	浏览器打开	网页 AI 发送适配器；第 57 项删网页 AI 时一起删
+embed-bench	工具	本机语义模型	见目录里的说明	本机向量模型速度
+ink-cross	工具	平板	ink-cross/run.sh	Mac / 安卓笔迹出图逐像素比对；第 70 项
+ink-math-eval	工具	真数据	见目录里的说明	手写数学识别评测
+ink-math-export.swift	工具	库副本	见文件头	导出每题草稿纸笔迹
+ink-math-sheet.swift	工具	无	见文件头	拼总览图
+mcp-schema-audit.py	工具	App 开着 + MCP 服务开着	见文件头	对运行中的 App 调全部只读工具按 outputSchema 校验；get_state / get_current_view 两个已由自测 mcpSchemas 覆盖
+native-tabs-menu-probe.swift	工具	Mac 前台	swift spike/native-tabs-menu-probe.swift	系统给窗口标签补哪些菜单项（PITFALLS 引用）
+native-tabs-probe.swift	工具	Mac 前台	swift spike/native-tabs-probe.swift	系统标签事件次序
+tabbar-always-probe.swift	工具	Mac 前台	见文件头	「始终显示标签栏」系统行为
+ocr-watermark-real.swift	工具	真数据（用户工作区）	见文件头（要编 App 里带 import UniCore 的文件，照 ocr-local 的小模块办法）	真库跑水印判定，改阈值必跑
+scan-align-real.swift	工具	真 PDF	见文件头	真 PDF 扫描页对齐 + 对比图
+scan-enhance-look.swift	工具	真 PDF	见文件头	增强样张 + 贴片一致
+semantic-eval.swift	工具	真索引	见文件头	语义搜索质量
+page-buckets-cost.swift	工具	无	见文件头	逐页分桶成本；第 90 项
+workspace-open-profile.swift	工具	库副本	见文件头	打开工作区逐段计时；第 90 项
+markdown-properties-test.swift	作废	—	—	测的 MarkdownProperties 是死代码，第 2 阶段连代码一起删
+window-colorspace-probe.swift	作废	—	—	红线⑤改由 lint 规则 window-srgb 守；第 2 阶段删
+appkit-reader-spike.swift	作废	—	—	早期 PDFView 可行性实验；第 2 阶段删
+appkit-reader-spike.copy.swift	作废	—	—	同上
+atomic-commit-probe.swift	作废	—	—	SwiftUI 时代的探针；第 2 阶段删
+legacy-scroller-probe.swift	作废	—	—	同上
+reader-zoom-probe.swift	作废	—	—	同上
+scroll-api-probe.swift	作废	—	—	同上
+scroll-x-probe.swift	作废	—	—	同上
+swiftui-api-probe.swift	作废	—	—	同上
+swiftui-glass-spike.swift	作废	—	—	同上
+scroll-follow-sim.swift	作废	—	—	旧跟随算法模拟；第 2 阶段删
+scroll-follow-interp-sim.swift	作废	—	—	同上
+docres-look.py	作废	—	—	DocRes 样张；第 2 阶段删
+esrgan-look.swift	作废	—	—	Real-ESRGAN 样张；第 2 阶段删
+pen-test.html	作废	—	—	平板浏览器触控笔能力（网页采集页已删）；第 2 阶段删
+udp-pad-sim.py	作废	—	—	局域网 UDP 平板模拟器；第 2 阶段删
+udp-pad-sim.swift	作废	—	—	同上 Swift 版

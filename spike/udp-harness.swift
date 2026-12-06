@@ -11,7 +11,8 @@ func emit(_ s: String) {
 @main
 struct UDPHarness {
     static func main() {
-        let server = LANServer()
+        // 用测试端口：8770~8772 是正式 App 的，用户开着 UniReader 时会连到它（2026-12-06 实际发生过，清理方案第 52 项修）
+        let server = LANServer(httpPort: 18770, wsPort: 18771, udpPort: 18772)
         server.onScroll = { page, frac, _ in
             emit("EV scroll page=\(page) frac=\(String(format: "%.3f", frac))")
         }
@@ -24,6 +25,11 @@ struct UDPHarness {
             emit(line)
         }
         server.start()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))   // isRunning 是异步回主线程设的
+        guard server.isRunning else {   // 端口被占等：别让 node 端接着发包（发出去就可能落到别的程序上）
+            emit("FAILED LANServer 没起来（端口 18770~18772 被占？）")
+            exit(1)
+        }
         emit("READY ws=\(server.wsPort) udp=\(server.udpPort) token=\(server.token)")
         RunLoop.main.run()
     }

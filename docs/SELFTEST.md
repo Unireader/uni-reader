@@ -23,6 +23,7 @@ bash scripts/selftest.sh --only ink,tiles # 只跑这几项
   App 里再守一道：带了自测参数但包名不以 `.selftest` 结尾就直接退出（`SelfTest.configure`）。
 - **临时家目录**：`open --env CFFIXED_USER_HOME=…`，工作区 / 缓存 / 日志都落在那里（App 里取路径都走 `NSHomeDirectory()`）。
 - **不开服务**：自测启动不开平板局域网服务、MCP、自动更新，也不恢复上次的窗口（端口和用户开着的那个冲突）。
+- 🔴 **要起服务的测试一律用测试端口**（2026-12-06 清理方案第 52 项：`udp-client-test.js` 原来让 harness 用正式端口 8770~8772，用户开着 UniReader 时 harness 起不来、node 端连上的是用户的 App，往它发了鉴权和 UDP 包）：UDP harness 18770~18772、MCP 界面测试 18773、临时服务器 18790、假 OCR 服务 8790，都只连本机回环；起服务的一方先确认自己真的起来了再让对面发包。`LANServer` 的端口为此可在构造时传入（默认值是正式端口）。
 - **不动鼠标、不抢前台**：`open -g` 启动；模拟输入直接调 App 内部接口——平板笔迹走 `AppModel.inkBegin / inkAppend / inkEnd`
   （和平板消息同一段代码），拖选把合成的 `NSEvent` 直接交给 `ReaderView.readerMouseDown / Dragged / Up`，不进系统事件队列，光标不动。
   屏幕上会出现一扇窗口，别去点它。

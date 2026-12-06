@@ -1,9 +1,13 @@
 // 本机 OCR 服务（github.com/xVanTuring/ocr-services）接入的端到端测试。运行（仓库根目录）：
+//   bash scripts/check.sh 里有这一步（起假服务、编、跑、收掉假服务）。手工跑：
 //   python3 spike/ocr-stub-server.py 8790 &            # 假服务：验异步 job 语义
-//   cp spike/ocr-local-test.swift /tmp/main.swift && swiftc Packages/UniReaderKit/Sources/UniCore/OCR/TextRun.swift \
-//     Packages/UniReaderKit/Sources/UniCore/OCR/OCRTextSelect.swift Sources/Support/Keychain.swift Sources/App/PaddleOCR.swift \
-//     Sources/App/LocalOCR.swift Sources/App/OCRBackend.swift /tmp/main.swift -o /tmp/ocrlocal && /tmp/ocrlocal
+//   U=Packages/UniReaderKit/Sources/UniCore; M=/tmp/ocrlocal-mod; mkdir -p $M
+//   swiftc -wmo -parse-as-library -emit-module -emit-object -module-name UniCore $U/OCR/TextRun.swift $U/OCR/OCRTextSelect.swift \
+//     $U/Support/L.swift -emit-module-path $M/UniCore.swiftmodule -o $M/UniCore.o   # App 文件带 import UniCore：只把用到的几个编成小模块
+//   cp spike/ocr-local-test.swift $M/main.swift && swiftc -I $M Sources/Support/Keychain.swift Sources/App/PaddleOCR.swift \
+//     Sources/App/LocalOCR.swift Sources/App/OCRBackend.swift $M/main.swift $M/UniCore.o -o $M/t && $M/t
 // （须命名为 main.swift：swiftc 多文件时顶层代码只允许在 main.swift）
+// 🔴 默认**不连本机正在跑的真 OCR 服务**（那是用户自己的服务）：健康检查与真实识别两组要 `UNIREADER_REAL_OCR=1` 才跑。
 //
 // 四组的依赖各不相同，连不上的组自动跳过：
 //  · 地址归一化 / 配置与引擎选择 / 健康检查 —— 离线可跑（健康检查连不上只记 skip）。
@@ -50,7 +54,9 @@ check(LocalOCR.baseURL == nil, "没有 host 的地址算没配好")
 d.set(LocalOCR.defaultAddress, forKey: LocalOCR.addressKey)
 
 print("健康检查")
-let h = await LocalOCR.checkHealth()
+let realAllowed = ProcessInfo.processInfo.environment["UNIREADER_REAL_OCR"] == "1"
+let h: LocalOCR.Health = realAllowed ? await LocalOCR.checkHealth() : .offline
+if !realAllowed { print("  （没设 UNIREADER_REAL_OCR=1：不连本机真服务）") }
 switch h {
 case .badAddress: check(false, "地址合法却报 badAddress")
 case .offline:    skip("服务没在跑（healthz 无响应），跳过在线断言与真实识别")

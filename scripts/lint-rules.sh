@@ -16,11 +16,15 @@ rule() {
     while [ $# -gt 0 ] && [ "$1" != "--" ]; do dirs+=("$1"); shift; done
     [ "$1" = "--" ] && shift
     allow=("$@")
-    local hits line file ok a bad=""
+    local hits line file ok a code bad=""
     hits=$(grep -rnE --include='*.swift' "$pattern" "${dirs[@]}" 2>/dev/null)
     while IFS= read -r line; do
         [ -z "$line" ] && continue
         file="${line%%:*}"
+        # 只出现在注释里的不算：去掉 `file:行号:` 和行内 `//` 之后的部分再比一次（`//` 前面是空白或行首才算注释，免得把网址切了）
+        code="${line#*:}"; code="${code#*:}"
+        code=$(printf '%s' "$code" | sed -E 's#(^|[[:space:]])//.*$##')
+        printf '%s' "$code" | grep -qE "$pattern" || continue
         ok=0
         for a in "${allow[@]}"; do [ "$file" = "$a" ] && ok=1; done
         [ $ok -eq 0 ] && bad="$bad$line"$'\n'
@@ -52,6 +56,69 @@ rule drag-gap "表格 / 大纲的拖动反馈别用 .gap，用 .regular（PITFAL
 # P0-43 / 决策 9：浮层的边和阴影由系统画（系统玻璃 GlassShell），App 不自己画投影；用户规矩「界面扁平、严禁拟物」。
 rule no-shadow "别自己画投影（NSShadow / 图层 shadow*），浮层用 GlassShell（系统玻璃，边和阴影由系统画）" \
     'NSShadow\(|\.shadowOpacity|\.shadowRadius|\.shadowPath|\.shadowColor *=|\.shadowOffset *=|[^a-zA-Z]shadow *= *[{N]' Sources --
+
+# require <名字> <说明> <扩展正则> <文件…>：这些文件里**必须**出现。
+require() {
+    local name="$1" why="$2" pattern="$3"
+    shift 3
+    local f bad=""
+    for f in "$@"; do grep -qE "$pattern" "$f" 2>/dev/null || bad="$bad$f"$'\n'; done
+    if [ -n "$bad" ]; then printf '✘ %s：%s\n%s' "$name" "$why" "$bad"; failed=$((failed + 1))
+    else printf '✔ %s\n' "$name"; passed=$((passed + 1)); fi
+}
+
+# —— 以下按清理方案 §2.5 第 5 条（DOC §2.4）加，2026-12-06 第 52 项 ——
+
+# 红线 ①：阅读区严禁 PDFView（PDFKit 只用 PDFDocument / PDFPage 解析与出图）
+rule pdfview "别用 PDFView（AGENTS.md 红线 ①）" '\bPDFView\b' Sources --
+
+# 红线 ②：SwiftUI 只用在设置窗每页表单（Sources/Settings/）；AuxWindows 用 NSHostingController 装那几页表单
+rule swiftui-import "SwiftUI 只许出现在 Sources/Settings/（AGENTS.md 红线 ②）" '^import SwiftUI' Sources/App Sources/Agent Sources/AI \
+    Sources/Anim Sources/Markdown Sources/MCP Sources/Reader Sources/Search Sources/Server Sources/ServerSync Sources/Support Sources/Window -- \
+    Sources/Window/AuxWindows.swift
+
+# 红线 ⑥：存储弃用 SwiftData
+rule swiftdata "别用 SwiftData，存储用工作区 SQLite（AGENTS.md 红线 ⑥）" '^import SwiftData' Sources Packages/UniReaderKit/Sources server/Sources --
+
+# 本机语义模型（MLX）只经 LocalEmbedding 这一个入口（PITFALLS「本机语义搜索」）
+rule mlx-import "MLX 只许在 Search/LocalEmbedding.swift 里用（PITFALLS「本机语义搜索」）" '^import MLX' Sources -- \
+    Sources/Search/LocalEmbedding.swift
+
+# 滚动条：异步高度变化后只能 needsLayout + reflectScrolledClipView，别手动 tile()（PITFALLS「滚动条」）。
+# 白名单：ReaderView 的 retileIfScrollersOverlapContent 是 legacy 滚动条压住内容时的修正，不是那一种情况
+rule scroll-tile "别手动 tile()，异步高度变化后 needsLayout + reflectScrolledClipView（PITFALLS「滚动条」）" '\.tile\(\)' Sources -- \
+    Sources/Reader/ReaderView.swift
+
+# 「重排 + 钉回」只走 ReaderView.relayout { }（AGENTS.md「已知关键坑」）。
+# 白名单：relayout 本身；ReaderView 的首次落位同一语义（flag 由 defer 收），改走 relayout 会多一次 geometryChanged、动首帧显示，要先与用户确认（红线 ⑧）
+rule relayouting "relayouting = true 只在 ReaderView.relayout { } 里（AGENTS.md「已知关键坑」）" 'relayouting = true' Sources -- \
+    Sources/Reader/ReaderView+Zoom.swift Sources/Reader/ReaderView.swift
+
+# OCR 引擎选择只在 OCRBackend，别在调用处比 "paddle" 字面量（AGENTS.md「OCR 引擎」）
+rule paddle-literal "别比 \"paddle\" 字面量，问 OCRBackend.current（AGENTS.md「OCR 引擎」）" '"paddle"' Sources -- \
+    Sources/App/OCRBackend.swift
+
+# OCR 文字一律消费 ocrVisibleRuns（已滤水印块），ocrRuns 只给落库（AGENTS.md「OCR」）。
+# 白名单：DocSession 自己（读写缓存）；自测核对缓存有没有清空
+rule ocr-runs "消费 OCR 文字用 DocSession.ocrVisibleRuns(page:)，别直接读 ocrRuns（AGENTS.md「OCR」）" '\.ocrRuns\b' Sources -- \
+    Sources/App/DocSession.swift Sources/SelfTest/SelfTest.swift
+
+# 测试里别写死结构版本号（P0-0 改成 == LibraryStore.schemaVersion）
+rule schema-literal "别写死 schemaVersion == 数字，比 LibraryStore.schemaVersion" 'schemaVersion *== *[0-9]' Sources Packages server/Sources server/Tests spike Tests --
+
+# 红线 ⑤：显示页图的窗口 colorSpace 必须 = 页图色彩空间（sRGB）。新开带页图的窗口加进这里
+require window-srgb "带页图的窗口要设 win.colorSpace = .sRGB（AGENTS.md 红线 ⑤）" 'colorSpace = \.sRGB' \
+    Sources/Window/ReaderWindowController.swift Sources/Window/RefWindowController.swift
+
+# spike/ 里每个文件都登记在 spike/MANIFEST.tsv（清理方案 §2.5）
+manifest_bad=""
+for f in spike/*; do
+    b="${f#spike/}"
+    [ "$b" = "MANIFEST.tsv" ] && continue
+    cut -f1 spike/MANIFEST.tsv | grep -qxF "$b" || manifest_bad="$manifest_bad$b"$'\n'
+done
+if [ -n "$manifest_bad" ]; then printf '✘ spike-manifest：spike/ 里新加的文件要在 spike/MANIFEST.tsv 登记\n%s' "$manifest_bad"; failed=$((failed + 1))
+else printf '✔ spike-manifest\n'; passed=$((passed + 1)); fi
 
 printf '\n规则：%d 条通过，%d 条不过\n' "$passed" "$failed"
 [ $failed -eq 0 ]

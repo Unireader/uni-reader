@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import MarkdownEngineNative
-import SwiftUI
 import UniCore
 import UniStore
 

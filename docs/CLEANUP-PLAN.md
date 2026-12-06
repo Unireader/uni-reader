@@ -124,7 +124,7 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 48 | 切断其余反向依赖（§2.3 共 13 条，随 `UniCore` 各批做） | ✅ 2026-12-06（每条的提交号记在 §2.3 表里；剩下指向 MCP 层的只有 App 启动注册、MCP 设置页、自测经 MCP 起场景，属正当依赖） |
 | 49 | 其余纯逻辑 spike 迁进 `UniCoreTests`（§2.4） | ✅ `359eb14` `2f996b3`（纯逻辑 9 个连文件进 `UniCore` 成模块测试；要 PDFKit / AppKit 的 11 个成界面测试；`mcp-server` 的局域网那段不迁，见 §2.4） |
 | 50 | 建 `UniAnim` 模块，`anim-test` 迁入，向量照过 | ✅ `4836d7a`（`AnimTests` 505 条；向量改成比对、要重写才设变量） |
-| 52 | `spike/MANIFEST.tsv` + `scripts/check.sh` + `scripts/lint-rules.sh`（§2.5） | ⬜ |
+| 52 | `spike/MANIFEST.tsv` + `scripts/check.sh` + `scripts/lint-rules.sh`（§2.5） | ✅ HASH（`check.sh` 8 项全过；lint 15 条；`check-docs.sh` 第 4 阶段做） |
 | 53 | 每次推送都跑的 CI（决策 15；只加文件，推不推由用户定） | ⬜ |
 | 54 | 自测模式整理（§2.6：拆文件、`ProbeKey`、带种子的随机数、每个用例收拾自己的现场） | ⬜ |
 | 55 | 收紧 `public`：只留 App / 服务器真正用到的 | ⬜ |
@@ -559,6 +559,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
   3. 界面测试：`bash scripts/uitest.sh`（hosted 测试目标 `UniReaderTests`，宿主是另起包名的副本；第 51 项建）
   4. MANIFEST 里「保留」且「需要 = 无」的：`node spike/wire-cross-test.js`、`node spike/udp-client-test.js`、`bash spike/server-client-test.sh`、`ocr-local-test`（配 `ocr-stub-server.py`）
      - ⚠️ 2026-12-06 实测 `udp-client-test.js` 编不过（P0-9 时发现，与 P0-9 无关）：harness 的编译清单缺 `Sources/Server/PageRenderer.swift`（2026-08-13 `PageImageRequest` 加了 `format` 起），补上之后桩 `udp-harness-stubs.swift` 还缺 `PadLog`、`Pairing.fingerprint`。做 MANIFEST 时先修好它再进 `check.sh`。
+     - ✅ 第 52 项修了：`UDPReorder` 编成 UniCore 小模块、桩补 `fingerprint` 与 `PageRenderer.Format`、`DiagLog` 编真文件；🔴 还发现它用正式端口 8770~8772——用户开着 App 时连上的是用户的 App（2026-12-06 实际发生，往它发了鉴权与 UDP 包，按代码会被丢掉）。`LANServer` 端口改成可传入，harness 用 18770~18772、先确认起来了再发包。6 条全过。
   5. `scripts/lint-rules.sh`（DOC §2.4 的 grep 规则：`PDFView`、`import SwiftUI` 白名单、`import SwiftData`、`import MLX` 白名单、`tile()` 白名单、`relayouting = true` 只在 `relayout`、`addCursorRect(`、`"paddle"` 字面量、`.ocrRuns` 白名单、`@Quiet` 名单、`schemaVersion == 数字`、浮窗次要色）
   6. `scripts/check-docs.sh`（见第 4 阶段）
   - 选项：`--device`（`android-server-e2e.sh`、`ink-cross/run.sh`，`adb devices` 恰好一台才跑）、`--selftest`（`scripts/selftest.sh`）、`--linux`（服务器远端模式 + `server/scripts/build-linux.sh`；改了 `UniStore` / `UniSync` 必跑）。
