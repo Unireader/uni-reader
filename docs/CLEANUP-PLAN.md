@@ -96,7 +96,7 @@
 | 29 | P0-15 浮窗卡片把临时夹取的尺寸写回模型 | ✅ `19585f1` |
 | 30 | P0-16 同步预览大纲每问一次就换一批条目 | ✅ `1305711` |
 | 31 | P0-17 材质底上的次要色（决策 8：浮窗、侧栏、sheet、弹出框一起改） | ✅ `f486469` |
-| 32 | P0-18 坏数据用新值兜底（`?? UUID()`、时间变「现在」） | ⬜ |
+| 32 | P0-18 坏数据用新值兜底（`?? UUID()`、时间变「现在」） | ✅ `e7470d2` |
 | 33 | P0-23 写死中文的界面文字 | ⬜ |
 | 34 | P0-26 「清除最近」永远可点；菜单动作的隐式解包 | ⬜ |
 | 35 | P0-27 只增不减的缓存与订阅 | ⬜ |
@@ -411,7 +411,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 
 | 编号 | 问题 | 位置 | 改法 / 验证 | 来源 |
 |---|---|---|---|---|
-| P0-18 | 坏数据用新值兜底：id 解析不出就 `?? UUID()`，下次落库写出新行、旧行永远删不掉；时间解析失败变成「现在」并在改写时覆盖 `created_at` | `ScratchPadModel.swift:219`、`BoardModel.swift:215`、`WorkspaceManager.swift:891`、`ExerciseScratch.swift:26`、`LibraryStore.swift:2219-2420` | 改成可失败构造，坏行跳过并记日志；测试：坏 id 的行持久化后不多出一行 | AL G4 / D9，AS G5，DS G.11 |
+| ~~P0-18~~ ✅ | 坏数据用新值兜底：id 解析不出就 `?? UUID()`，下次落库写出新行、旧行永远删不掉；时间解析失败变成「现在」并在改写时覆盖 `created_at` | `ScratchPadModel.swift:219`、`BoardModel.swift:215`、`WorkspaceManager.swift:891`、`ExerciseScratch.swift:26`、`LibraryStore.swift:2219-2420` | 改成可失败构造，坏行跳过并记日志；测试：坏 id 的行持久化后不多出一行 | AL G4 / D9，AS G5，DS G.11。**结果**（`e7470d2`）：id 那半照此做完（画板 / 草稿纸可失败构造、图层跳过、`padID` 改 `let`；`BadRowIdTests` 与界面测试 `BadInkLayerIdTests` 修前失败）。时间那半实测「改写覆盖 `created_at`」不成立（`CreatedAtPreservedTests`：五张表 upsert 都不改它），只剩「显示成现在」，归 T10 行映射 |
 | ~~P0-19~~ ✅ | 「变回本地工作区」留下 `meta.srv_catchup`（私有 meta 键没有一份清单） | `Sources/Sync/SyncClient.swift:124-131`、`ServerExport.swift:223-234` | `SyncClient.clientPrivateMetaKeys` 一份，`detach` 用它，`makeStandalone` 只调 `detach`；测试：detach 后无 `srv_*`。**结果**：照此做完；App 两处「detach + 删 `note-sync.json`」合成 `ServerSyncIO.detach`；`SyncDetachTests` 修前失败、`ServerDetachTests`、服务器 `testDetachMakesItLocalAgain` 改用清单 | DS G.4 / D.6 |
 | ~~P0-20~~ ✅ | 服务器回收站删文档时多归档一份习题（v28 起题是摘下而不是删） | `server/Sources/UniServerCore/ServerTrash.swift:14-16` | 外键关系一份来源（T10）；服务器测试断言删文档后回收站不含题。**结果**：`UniStore.TableRelations` 一份（父表 → 子表 + 删父行时子行跟着删还是摘下来），`ServerTrash` 与 `HostedWorkspace.parentTables` 从它来；`TableRelationsTests` 核对它与建表语句里的外键一一对上、`TrashStore` 恢复顺序父表在前；服务器 `testTrashDoesNotArchiveTheExercisesOfADeletedBook` 修前失败。顺带：`build-linux.sh` 带 `--disable-build-manifest-caching`（新加文件时 SwiftPM 发现不了） | DS G.10 / B.13 |
 | ~~P0-21~~ ✅ | 「偷看」工作区库：`peekWorkspaceName` 靠 `deinit` 关连接（可移动硬盘可能弹不出）；用读写连接偷看，只读卷上被当成「不是工作区」；每次推送 / 长轮询都开两条短连接 | `LibraryStore.swift:621-660`、`ServerSyncIO.swift:20-30`、`ServerSyncCoordinator.swift:162-168` | 一个只读的 `LibraryStore.peek(folder:)`，当场关；`endpoint` 在会话开始时算一次；测试：只读副本上能偷看且连接已关。**结果**：`LibraryStore.peekMeta`（只读、当场关）一份，`peekIdentity` / `ServerSyncIO.serverLink` 都建在它上面，删掉 `peekWorkspaceName`；开着的工作区由会话从自己那条连接读一次服务器记录（`ServerLink`），推送 / 长轮询不再每次另开两条连接。实测更正：只读的盘本身不坏事（SQLite 会自动退成只读打开），坏的是 `VACUUM INTO` 出来的库（备份、离线副本刚建好）——读写打开会把它切成 WAL：只读处打不开、可写处被改了文件头；`PeekTests` 两条修前失败 | DS G.5 / G.6 / G.7 / B.7 |
