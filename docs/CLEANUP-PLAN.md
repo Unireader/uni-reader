@@ -122,7 +122,7 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | # | 项 | 状态 |
 |---|---|---|
 | 48 | 切断其余反向依赖（§2.3 共 13 条，随 `UniCore` 各批做） | ✅ 2026-12-06（每条的提交号记在 §2.3 表里；剩下指向 MCP 层的只有 App 启动注册、MCP 设置页、自测经 MCP 起场景，属正当依赖） |
-| 49 | 其余纯逻辑 spike 迁进 `UniCoreTests`（§2.4） | ⬜ |
+| 49 | 其余纯逻辑 spike 迁进 `UniCoreTests`（§2.4） | ✅ `359eb14` `2f996b3`（纯逻辑 9 个连文件进 `UniCore` 成模块测试；要 PDFKit / AppKit 的 11 个成界面测试；`mcp-server` 的局域网那段不迁，见 §2.4） |
 | 50 | 建 `UniAnim` 模块，`anim-test` 迁入，向量照过 | ⬜ |
 | 52 | `spike/MANIFEST.tsv` + `scripts/check.sh` + `scripts/lint-rules.sh`（§2.5） | ⬜ |
 | 53 | 每次推送都跑的 CI（决策 15；只加文件，推不推由用户定） | ⬜ |
@@ -520,6 +520,16 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 > 测复制品的 `agent-transcript` / `agent-permission-card` 先从 `AgentChatNSView` 拆出 `AgentTranscriptView`、`AgentPermissionCardsView` 再改测真视图（临时改坏真代码，测试当场红），
 > 过期的 `agent-flat-row` 正文换成真的 `AgentToolOutputView` 后迁入，三个样张工具合成 `SampleSheetsTests`（每次出图、断言画得出来）。
 > 实测 Swift Testing 的 `@MainActor` 测试里转主循环时主队列的活执行不了，界面测试因此用 XCTest（模块测试照旧 Swift Testing）。
+> **第四批（第 49 项，2026-12-06）**：审计归为「迁入」的全部迁完。
+> - 纯逻辑 9 个连同被测文件进 `UniCore`、成模块测试（`agent-usage`、`jump-history`、`markdown-outline`、`mcp-markdown-text`、`nav-history`、
+>   `quick-open-match`、`toc-merge`、`udp-reorder`、`volume-scope`；条数与原 spike 实跑一致）。
+> - 要 PDFKit / AppKit 或体量大、挪模块要加一大片 `public` 的（`WireCodec`、`ScanAlign`，挪模块归第 3 阶段按主题做）11 个成界面测试：
+>   `scan-align`、`note-markdown`、`night-invert`、`page-layout`、`pairing-fp`、`ocr-parse`、`page-disk-cache`、`text-search`（替身全换真的）、
+>   `render-rotation`（探针改成旋转页回归）、`wire-codec`（改成比对向量、要重写才设变量）、`mcp-server`（只用回环）。
+> - 🔴 `mcp-server` 原来那段「所有接口模式有口令 → 真绑 0.0.0.0、经本机每个局域网地址连进来」没有迁：要取本机局域网地址逐个连接，
+>   这个开发环境不许用 Mac 探本机真实网络。这一段没有自动测试，需要时由用户在自己的网络里手工试。
+> - 还剩没迁的：`anim-test`（第 50 项建 `UniAnim` 时迁）、`ai-thread-store-test`（第 57 项删完网页 AI 再定）；`markdown-properties-test` 作废、第 2 阶段连代码删。
+> - 编译命令里路径已改、但单文件 `swiftc` 编不过的工具：`ocr-local-test`、`ocr-watermark-real`（要 App 里带 `import UniCore` 的文件），第 52 项清单里标成「要整个 App」。
 > - 2026-12-06（§2.3 第 7 条）：`MCPServer` 不再拼 `MCPTools` 的说明（`MCPGuidance` 进 `UniCore`），`mcp-server-test` 去掉了假的 `MCPTools`；但它编的 `MCPServer.swift` 现在 `import UniCore`，单文件 `swiftc` 编不过 → 第 49 项迁进界面测试（起真服务、只连回环）。
 > - 2026-12-06（§2.3 第 4 条）：`mcp-quote-locator`、`ocr-char-select`、`ocr-watermark` 随文件进 `UniCore/OCR/` 迁成 `OCRLinesTests` / `OCRTextSelectTests` / `OCRWatermarkTests`（15 / 61 / 29 条，与原 spike 实跑一致）；`ocr-parse`、`ocr-local`、`ocr-watermark-real`、`text-search` 编译命令里的路径已改到 `UniCore/OCR/`，但它们还要编 App 里带 `import UniCore` 的文件，单文件 `swiftc` 编不过了 → 第 49 项一起处理。
 > - 其余不在本批：`text-search`（要 `PageGeometry`、`ScanAlign`、PDFKit）→ 第 49 项；`ai-thread-store`（编着要删的 `AIProvider`）→ 第 57 项删完网页 AI 再迁；工具 `ink-cross`（要 `InkRenderCG`）→ 第 70 项；
