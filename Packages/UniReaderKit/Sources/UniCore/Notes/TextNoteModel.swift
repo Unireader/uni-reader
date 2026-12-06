@@ -155,7 +155,7 @@ private struct TextNotePayload: Codable {
 
 extension TextNote {
     /// 文字注解的笔记类型（对齐 `LibNote.kind`：0 text / 1 chat / 2 ink）。
-    public static let noteKind = 0
+    public static let noteKind = NoteKind.text
 
     /// 序列化为一条 text 笔记（挂逻辑文档，全版本共用）。
     public func toNote(documentId: String) -> LibNote? {

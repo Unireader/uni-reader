@@ -25,7 +25,7 @@ public struct CustomTOCItem: Identifiable, Equatable {
     public var createdAt: Date = .now
     public var updatedAt: Date = .now
 
-    public static let noteKind = 7
+    public static let noteKind = NoteKind.tocEntry
     public static let maxLevel = 5
 
     /// 排序口径：页 → 页内位置 → seq → 建立时刻。

@@ -101,7 +101,7 @@ private struct AIThreadPayload: Codable {
 
 extension AIThread {
     /// 会话笔记的 kind（对齐 `LibNote.kind`：0 text / **1 chat** / 2 ink / 3 highlight / 4 scratch ink）。
-    static let noteKind = 1
+    static let noteKind = NoteKind.aiThread
 
     /// 序列化为一条 chat 笔记（挂逻辑文档，全版本共用）。
     func toNote(documentId: String) -> LibNote? {

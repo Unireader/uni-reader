@@ -25,7 +25,7 @@ struct Bookmark: Identifiable, Equatable {
 
 extension Bookmark {
     /// 笔记类型（对齐 `LibNote.kind`：0 text / 1 chat / 2 ink / 3 highlight / 4 scratchInk / 5 bookmark）。
-    static let noteKind = 5
+    static let noteKind = NoteKind.bookmark
 
     /// 排序口径（**三端一致**）：页 → 页内位置 → 建立时刻。最后那道是为了同页同位置时顺序稳定，
     /// 否则每次读库出来的先后可能不一样，「第 2 个书签」就不是同一个。

@@ -93,7 +93,7 @@ import Testing
 
         /// 造一条图片笔记（payload 只放契约要的键）。
         func imageNote(_ id: String, sha: String) -> LibNote {
-            LibNote(id: id, documentId: doc.id, kind: LibraryStore.imageNoteKind, page: 3,
+            LibNote(id: id, documentId: doc.id, kind: NoteKind.image, page: 3,
                     anchor: CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.2),
                     payload: Data("{\"image\":\"\(sha)\",\"caption\":\"图\",\"display\":\"tap\",\"source\":{\"kind\":\"file\",\"name\":\"a.png\"}}".utf8),
                     createdAt: now, updatedAt: now)

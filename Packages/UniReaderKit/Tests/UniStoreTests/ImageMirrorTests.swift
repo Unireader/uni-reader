@@ -46,7 +46,7 @@ import Testing
             return p.sha256
         }
         func imageNote(_ id: String, doc: String, sha: String, at: Date = .now) -> LibNote {
-            LibNote(id: id, documentId: doc, kind: LibraryStore.imageNoteKind, page: 1,
+            LibNote(id: id, documentId: doc, kind: NoteKind.image, page: 1,
                     anchor: CGRect(x: 0.1, y: 0.1, width: 0, height: 0),
                     payload: Data("{\"image\":\"\(sha)\",\"caption\":\"\",\"source\":{\"kind\":\"file\",\"name\":\"x.png\"}}".utf8),
                     createdAt: at, updatedAt: at)

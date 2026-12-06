@@ -146,10 +146,10 @@ private struct InkStrokePayload: Codable {
 
 extension InkStroke {
     /// 手写笔迹的笔记类型（对齐 `LibNote.kind`：0 text / 1 chat / 2 ink / 3 highlight / 4 草稿纸笔迹）。
-    public static let noteKind = 2
+    public static let noteKind = NoteKind.ink
     /// 草稿纸上的笔迹（v8）。与 kind=2 分开是为了让「读某文档的页内笔迹」这条最热的路径
     /// 一个 `kind ==` 就筛干净，不必每条都去 payload 里翻有没有 `padId`。
-    public static let scratchNoteKind = 4
+    public static let scratchNoteKind = NoteKind.scratchInk
 
     /// 归一化点的包围盒（0~1 页面坐标），作 `note` 的 anchor；空笔画为 .zero。
     public var normalizedBounds: CGRect {
@@ -266,7 +266,7 @@ extension InkStrokePayload {
 
 extension InkStroke {
     /// 画板笔记上笔迹条目的 kind（`board_item.kind`；2 = 图片，见 `BoardImage.itemKind`）。
-    public static let boardItemKind = 1
+    public static let boardItemKind = BoardItemKind.ink
 
     /// 序列化为画板笔记的一条笔迹。payload 与草稿纸 kind=4 **同一份 JSON**，只是不写 `padId`
     /// （归属在 `board_item.board_id` 列上，`BOARD-NOTE-PLAN.md §2.2`）。空笔画返回 nil。

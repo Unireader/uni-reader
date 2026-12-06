@@ -71,7 +71,7 @@ extension Character {
 
 extension Highlight {
     /// 高亮的笔记类型（对齐 `LibNote.kind`：0 text / 1 chat / 2 ink / 3 highlight）。
-    public static let noteKind = 3
+    public static let noteKind = NoteKind.highlight
 
     /// 预设荧光色（存基色，渲染统一 `fillOpacity`）。第一项为默认色。
     public static let palette: [(name: String, color: InkColor)] = [

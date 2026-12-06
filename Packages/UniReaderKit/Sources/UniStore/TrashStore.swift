@@ -34,7 +34,6 @@ public enum TrashStore {
     public static let webDocTables = ["web_doc", "web_kv"]
 
     /// 页内笔迹的 note.kind（与 `InkStroke.noteKind` 同值，这里不引 App 层的类型）。
-    private static let inkKind = 2
 
     // MARK: - 统计（写进 manifest 的那几个数）
 
@@ -214,7 +213,7 @@ public enum TrashStore {
             try db.run("""
             CREATE TABLE \(t).note AS SELECT * FROM main.note
             WHERE document_id=? AND kind=? AND \(cond)
-            """, [.text(documentId), .int(Int64(inkKind)), .text(layerId)])
+            """, [.text(documentId), .int(Int64(NoteKind.ink)), .text(layerId)])
             return try summarize(db, schema: t)
         }
     }
@@ -368,29 +367,29 @@ public enum TrashStore {
             for (kind, n) in try db.query("SELECT kind, COUNT(*) FROM \(t).note GROUP BY kind",
                                           row: { r in (Int(r.int64(0)), Int(r.int64(1))) }) {
                 switch kind {
-                case 0: out.counts.text = n
-                case 1: out.counts.aiThread = n
-                case 2: out.counts.ink = n
-                case 3: out.counts.highlight = n
-                case 4: out.counts.scratchInk = n
-                case 5: out.counts.bookmark = n
-                case 6: out.counts.image = n
-                case 7: out.counts.tocEntry = n
-                case 8: out.counts.review = n
+                case NoteKind.text: out.counts.text = n
+                case NoteKind.aiThread: out.counts.aiThread = n
+                case NoteKind.ink: out.counts.ink = n
+                case NoteKind.highlight: out.counts.highlight = n
+                case NoteKind.scratchInk: out.counts.scratchInk = n
+                case NoteKind.bookmark: out.counts.bookmark = n
+                case NoteKind.image: out.counts.image = n
+                case NoteKind.tocEntry: out.counts.tocEntry = n
+                case NoteKind.reviewMark: out.counts.review = n
                 default: break
                 }
             }
             out.images = try db.query("""
-            SELECT DISTINCT json_extract(payload, '$.image') FROM \(t).note WHERE kind=6
+            SELECT DISTINCT json_extract(payload, '$.image') FROM \(t).note WHERE kind=\(NoteKind.image)
             """, row: { $0.text(0) }).filter { !$0.isEmpty }.sorted()
         }
         if present.contains("board_item") {
             for (kind, n) in try db.query("SELECT kind, COUNT(*) FROM \(t).board_item GROUP BY kind",
                                           row: { r in (Int(r.int64(0)), Int(r.int64(1))) }) {
-                if kind == 1 { out.counts.boardInk = n } else if kind == 2 { out.counts.boardImage = n }
+                if kind == BoardItemKind.ink { out.counts.boardInk = n } else if kind == BoardItemKind.image { out.counts.boardImage = n }
             }
             let imgs = try db.query("""
-            SELECT DISTINCT json_extract(payload, '$.image') FROM \(t).board_item WHERE kind=2
+            SELECT DISTINCT json_extract(payload, '$.image') FROM \(t).board_item WHERE kind=\(BoardItemKind.image)
             """, row: { $0.text(0) }).filter { !$0.isEmpty }
             out.images = Array(Set(out.images + imgs)).sorted()
         }

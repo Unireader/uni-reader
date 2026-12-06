@@ -103,9 +103,7 @@ private struct ImageNotePayload: Codable {
 
 extension ImageNote {
     /// 图片笔记的笔记类型（对齐 `LibNote.kind`：0 text / 1 chat / 2 ink / 3 highlight / 4 scratch ink / 5 bookmark / 6 image）。
-    /// 与 `LibraryStore.imageNoteKind` 是同一个数（那边算引用计数的 SQL 要用；这里写字面量是为了
-    /// `Packages/UniReaderKit/Tests/UniCoreTests/InkUndoTests.swift` 不必把整个 Store 层编进来）。
-    public static let noteKind = 6
+    public static let noteKind = NoteKind.image
 
     public func toNote(documentId: String) -> LibNote? {
         let src: ImageNotePayload.Src

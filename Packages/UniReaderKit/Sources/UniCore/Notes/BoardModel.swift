@@ -78,8 +78,8 @@ public struct BoardImage: Identifiable, Equatable {
     public var createdAt: Date = .now
     public var updatedAt: Date = .now
 
-    /// `board_item.kind`。与 `LibraryStore.boardImageKind` 是同一个数（那边算引用计数的 SQL 要用）。
-    public static let itemKind = 2
+    /// `board_item.kind`。
+    public static let itemKind = BoardItemKind.image
     /// 新加进来的图默认最长边（画布点）：大图不至于一贴进来就铺满好几屏。
     public static let defaultMaxSide: CGFloat = 400
 

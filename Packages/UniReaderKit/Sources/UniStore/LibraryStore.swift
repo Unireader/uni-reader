@@ -1387,9 +1387,6 @@ public final class LibraryStore {
 
     // MARK: - 画板笔记（board_note / board_item，v16；`BOARD-NOTE-PLAN.md §2`）
 
-    /// 画板笔记里的图片条目 kind（同 `imageNoteKind`：引用计数的 SQL 要用）。
-    public static let boardImageKind = 2
-
     /// 题目草稿纸（`EXERCISE-PLAN.md §29`）：一道题一张，存成画板（`board_note.id` = 题目 id），
     /// `group_name` 记这个值——不是画板笔记，列表 / 统计里都不算。
     public static let exerciseScratchGroup = "exercise"
@@ -1474,8 +1471,6 @@ public final class LibraryStore {
 
     // MARK: - 图片本体（image，v13；`IMAGE-NOTE-PLAN.md §2~3`）
 
-    /// 图片笔记的 note kind。定义在 Store 层而不是 App 层：引用计数是 SQL 算的，这个数字 DAO 自己要用。
-    public static let imageNoteKind = 6
     /// 待删除多久后真删（秒）：30 天。
     public static let imagePurgeAfter: TimeInterval = 30 * 86_400
 
@@ -1509,7 +1504,7 @@ public final class LibraryStore {
           UNION ALL
           SELECT json_extract(payload, '$.image') AS img FROM board_item WHERE kind=?
         ) GROUP BY img
-        """, [.int(Int64(Self.imageNoteKind)), .int(Int64(Self.boardImageKind))],
+        """, [.int(Int64(NoteKind.image)), .int(Int64(BoardItemKind.image))],
              row: { r in (r.text(0), Int(r.int64(1))) }) where !sha.isEmpty {
             out[sha] = n
         }
@@ -1519,8 +1514,8 @@ public final class LibraryStore {
         let r = try db.query("""
         SELECT (SELECT COUNT(*) FROM note WHERE kind=? AND json_extract(payload, '$.image')=?)
              + (SELECT COUNT(*) FROM board_item WHERE kind=? AND json_extract(payload, '$.image')=?)
-        """, [.int(Int64(Self.imageNoteKind)), .text(sha256),
-              .int(Int64(Self.boardImageKind)), .text(sha256)]) { r in Int(r.int64(0)) }
+        """, [.int(Int64(NoteKind.image)), .text(sha256),
+              .int(Int64(BoardItemKind.image)), .text(sha256)]) { r in Int(r.int64(0)) }
         return r.first ?? 0
     }
 

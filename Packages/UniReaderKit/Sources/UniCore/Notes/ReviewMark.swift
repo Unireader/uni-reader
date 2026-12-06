@@ -25,7 +25,7 @@ public struct ReviewMark: Identifiable, Equatable {
     public var createdAt: Date = .now
     public var updatedAt: Date = .now
 
-    public static let noteKind = 8
+    public static let noteKind = NoteKind.reviewMark
 
     /// 列表口径：期号 → 页 → 页内位置 → 建立时刻（同一文档内；跨文档时调用方先按文档分）。
     public static func before(_ a: ReviewMark, _ b: ReviewMark) -> Bool {

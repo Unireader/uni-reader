@@ -104,13 +104,13 @@ public enum StatsStore {
 
         public mutating func add(kind: Int, _ n: Int) {
             switch kind {
-            case 0: text += n
-            case 1: aiThreads += n
-            case 2: ink += n
-            case 3: highlights += n
-            case 4: scratchInk += n
-            case 5: bookmarks += n
-            case 6: images += n
+            case NoteKind.text: text += n
+            case NoteKind.aiThread: aiThreads += n
+            case NoteKind.ink: ink += n
+            case NoteKind.highlight: highlights += n
+            case NoteKind.scratchInk: scratchInk += n
+            case NoteKind.bookmark: bookmarks += n
+            case NoteKind.image: images += n
             default: break
             }
         }
@@ -363,7 +363,7 @@ public enum StatsStore {
         }
         let inkW = doc == nil ? "" : " AND document_id=?"
         for (id, pages) in try db.query("""
-        SELECT document_id, COUNT(DISTINCT page) FROM note WHERE kind = 2\(inkW) GROUP BY document_id
+        SELECT document_id, COUNT(DISTINCT page) FROM note WHERE kind = \(NoteKind.ink)\(inkW) GROUP BY document_id
         """, docArgs(doc), row: { r in (r.text(0), Int(r.int64(1))) }) {
             out.pagesWithInk += pages
             perDoc[id]?.pagesWithInk = pages
@@ -386,8 +386,8 @@ public enum StatsStore {
         let t = try ints(db, """
         SELECT (SELECT COUNT(*) FROM board_note WHERE group_name <> ?1), (SELECT COUNT(DISTINCT board_id) FROM board_page),
                (SELECT COUNT(*) FROM board_page),
-               (SELECT COUNT(*) FROM board_item WHERE kind = 1 AND board_id NOT IN (SELECT id FROM board_note WHERE group_name = ?1)),
-               (SELECT COUNT(*) FROM board_item WHERE kind = 2 AND board_id NOT IN (SELECT id FROM board_note WHERE group_name = ?1))
+               (SELECT COUNT(*) FROM board_item WHERE kind = \(BoardItemKind.ink) AND board_id NOT IN (SELECT id FROM board_note WHERE group_name = ?1)),
+               (SELECT COUNT(*) FROM board_item WHERE kind = \(BoardItemKind.image) AND board_id NOT IN (SELECT id FROM board_note WHERE group_name = ?1))
         """, [.text(LibraryStore.exerciseScratchGroup)], 5)
         return Boards(boards: t[0], pagedBoards: t[1], pages: t[2], inkItems: t[3], imageItems: t[4])
     }
