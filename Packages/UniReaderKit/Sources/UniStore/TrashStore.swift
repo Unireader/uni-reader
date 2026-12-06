@@ -20,18 +20,18 @@ public enum TrashStore {
     /// location 则 `REFERENCES variant(id)`。
     /// 习题（v20，`EXERCISE-PLAN.md §5`）排在最后：`exercise REFERENCES document(id)`，作答记录再挂在题下面。
     /// 删习题那种条目（`archiveExercises`）只有后两张表，恢复走同一个循环。
-    public static let documentTables = ["document", "variant", "location", "ink_layer", "scratch_pad", "note",
+    static let documentTables = ["document", "variant", "location", "ink_layer", "scratch_pad", "note",
                                  "exercise", "exercise_attempt"]
     /// 画板笔记条目（v16）要搬的表，同样父表在前（`board_item REFERENCES board_note(id)`）。
-    public static let boardTables = ["board_note", "board_page", "board_item"]
+    static let boardTables = ["board_note", "board_page", "board_item"]
     /// Agent 上下文条目（v23，`ACP-AGENT-PLAN.md §12`）：一张表、没有子表。
-    public static let agentContextTables = ["agent_context"]
+    static let agentContextTables = ["agent_context"]
     /// Agent 记忆条目（v25，`ACP-AGENT-PLAN.md §21`）：一张表、没有子表。
-    public static let agentMemoryTables = ["agent_memory"]
+    static let agentMemoryTables = ["agent_memory"]
     /// 日程条目（v26，`SCHEDULE-PLAN.md`）：几份计划连同它们的事项，或单独几件事项。计划在前（恢复时先有计划）。
-    public static let scheduleTables = ["schedule_plan", "schedule_item"]
+    static let scheduleTables = ["schedule_plan", "schedule_item"]
     /// 网页条目（`WEB-DOC-PLAN.md §6`）：那一行 + 页面存的数据。文件本体留在 `Web/`，清理时护住（`Archived.webFiles`）。
-    public static let webDocTables = ["web_doc", "web_kv"]
+    static let webDocTables = ["web_doc", "web_kv"]
 
     /// 页内笔迹的 note.kind（与 `InkStroke.noteKind` 同值，这里不引 App 层的类型）。
 
@@ -255,7 +255,7 @@ public enum TrashStore {
     ///
     /// 返回主库里占着同一个 `content_hash` 的那篇文档 id（并入目标）；没有就是 nil（照常整份放回）。
     /// 快照里没有 `variant` 表（图层级条目）时也返回 nil。
-    public static func mergeTarget(_ db: SQLiteDB, snapshot path: String) throws -> String? {
+    static func mergeTarget(_ db: SQLiteDB, snapshot path: String) throws -> String? {
         try withAttached(db, path: path, create: false) { t in
             let tables = try tableNames(db, schema: t)
             guard tables.contains("variant"), tables.contains("document") else { return nil }

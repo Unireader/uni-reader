@@ -24,9 +24,9 @@ public enum SyncRows {
     private static let sep: Character = "\u{1F}"
 
     /// `ocr_page` 是三列复合主键，同步里用一个串当行 id：`content_hash␟page␟provider`（0x1F 分隔）。
-    public static func ocrRowId(_ k: MirrorDiff.OCRKey) -> String { "\(k.contentHash)\(sep)\(k.page)\(sep)\(k.provider)" }
+    static func ocrRowId(_ k: MirrorDiff.OCRKey) -> String { "\(k.contentHash)\(sep)\(k.page)\(sep)\(k.provider)" }
 
-    public static func ocrKey(rowId: String) -> MirrorDiff.OCRKey? {
+    static func ocrKey(rowId: String) -> MirrorDiff.OCRKey? {
         let parts = rowId.split(separator: sep, omittingEmptySubsequences: false)
         guard parts.count == 3, let page = Int(parts[1]) else { return nil }
         return MirrorDiff.OCRKey(contentHash: String(parts[0]), page: page, provider: String(parts[2]))

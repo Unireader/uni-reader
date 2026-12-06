@@ -32,14 +32,14 @@ public enum ServerNoteSync {
     public struct Report: Equatable {
         public var pushed = 0              // 上传了几个文件
         public var pulled = 0              // 下载了几个
-        public var removedLocal = 0        // 别的设备删了，本机挪进了 .trash
+        var removedLocal = 0        // 别的设备删了，本机挪进了 .trash
         public var removedRemote = 0       // 本机删了，服务器上也删了
         public var skipped = 0             // 服务器上又变过，这轮没动，留给下一轮
         public var conflicts: [String] = []    // 另存的冲突副本（相对路径）
         public var failed: [String] = []       // 单个文件出错（读写、路径不对、太大）：「路径：原因」
-        public var mirrorPushed = 0        // 引用目录镜像：上传 / 下载 / 本机多出来的清掉
-        public var mirrorPulled = 0
-        public var mirrorRemoved = 0
+        var mirrorPushed = 0        // 引用目录镜像：上传 / 下载 / 本机多出来的清掉
+        var mirrorPulled = 0
+        var mirrorRemoved = 0
 
         /// 这一轮对文件有没有任何改动。
         public var touched: Bool {
@@ -316,7 +316,7 @@ public enum ServerNoteSync {
             base[path] = Base(rev: rev, sha: sha, size: item.size, mtime: item.mtime)
         }
 
-        public func tempURL(near url: URL) -> URL {
+        func tempURL(near url: URL) -> URL {
             url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).part")
         }
 
@@ -363,7 +363,7 @@ public enum ServerNoteSync {
         }
 
         /// 别的设备删了、本机没动：挪进 `<根>/.trash/<时间>/`（不是抹掉）。
-        public func trashLocal(_ tree: Tree, _ path: String) throws {
+        func trashLocal(_ tree: Tree, _ path: String) throws {
             let f = DateFormatter()
             f.locale = Locale(identifier: "en_US_POSIX")
             f.dateFormat = "yyyyMMdd-HHmmss"
@@ -435,14 +435,14 @@ public enum ServerNoteSync {
 
     // MARK: - 基线文件
 
-    public static func baseFile(_ folder: URL) -> URL { folder.appendingPathComponent("UniReader/note-sync.json") }
+    static func baseFile(_ folder: URL) -> URL { folder.appendingPathComponent("UniReader/note-sync.json") }
 
-    public static func loadBase(_ folder: URL) -> [String: Base] {
+    static func loadBase(_ folder: URL) -> [String: Base] {
         guard let data = try? Data(contentsOf: baseFile(folder)) else { return [:] }
         return (try? JSONDecoder().decode([String: Base].self, from: data)) ?? [:]
     }
 
-    public static func saveBase(_ base: [String: Base], folder: URL) {
+    static func saveBase(_ base: [String: Base], folder: URL) {
         let enc = JSONEncoder()
         enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         guard let data = try? enc.encode(base) else { return }
@@ -464,7 +464,7 @@ public enum ServerNoteSync {
     }
 
     /// 源 id 会拼进服务器上的路径：只许普通字符。
-    public static func isSafeSourceID(_ id: String) -> Bool {
+    static func isSafeSourceID(_ id: String) -> Bool {
         !id.isEmpty && !id.hasPrefix(".") && !id.contains("/") && !id.contains("\0")
     }
 

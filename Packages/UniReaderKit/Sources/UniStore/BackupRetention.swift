@@ -58,8 +58,8 @@ public enum BackupRetention {
 
     public struct Policy: Equatable {
         public var recent = 5
-        public var dailyDays = 7
-        public var weeklyWeeks = 4
+        var dailyDays = 7
+        var weeklyWeeks = 4
 
         public static let standard = Policy()
     }

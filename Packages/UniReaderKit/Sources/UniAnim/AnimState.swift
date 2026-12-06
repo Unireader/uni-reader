@@ -13,10 +13,10 @@ public struct AnimCell: Equatable {
 public struct AnimSeqState: Equatable {
     public let lower: Int
     public let upper: Int
-    public let modulo: Int?
+    let modulo: Int?
     public var window: Int
     public var start: Int
-    public var tones: [Int: AnimTone] = [:]
+    var tones: [Int: AnimTone] = [:]
 
     public func label(_ n: Int) -> String { String(modulo.map { ((n % $0) + $0) % $0 } ?? n) }
 }
@@ -43,7 +43,7 @@ public enum AnimMarkKind: Equatable {
 /// 竖线旁的一个标记（交付 / 丢弃 / 缓存 / 说明 / 计时器起止）。
 public struct AnimLaneMark: Equatable {
     public let id: Int
-    public let lane: String
+    let lane: String
     public let label: String
     public let kind: AnimMarkKind
     public let tone: AnimTone
@@ -54,7 +54,7 @@ public struct AnimLaneMark: Equatable {
 /// 计时器：从启动到停止 / 超时，画成竖线外侧的一道竖条。
 public struct AnimTimer: Equatable {
     public let id: Int
-    public let lane: String
+    let lane: String
     public let label: String
     public let start: Double
     public var end: Double?
@@ -69,24 +69,24 @@ public struct AnimVar: Equatable {
 public struct AnimSceneState: Equatable {
     public var step = 0
     public var caption = ""
-    public var cells: [String: [AnimCell]] = [:]
-    public var vars: [String: AnimVar] = [:]
+    var cells: [String: [AnimCell]] = [:]
+    var vars: [String: AnimVar] = [:]
     public var seqs: [String: AnimSeqState] = [:]
     /// 整个元素的颜色（`mark A done` 不带下标）。
-    public var elementTones: [String: AnimTone] = [:]
+    var elementTones: [String: AnimTone] = [:]
     public var lists: [String: AnimListState] = [:]
     public var trees: [String: AnimTreeState] = [:]
-    public var btrees: [String: AnimBTreeState] = [:]
+    var btrees: [String: AnimBTreeState] = [:]
     public var graphs: [String: AnimGraphState] = [:]
-    public var grids: [String: AnimGridState] = [:]
-    public var sheets: [String: AnimSheetState] = [:]
+    var grids: [String: AnimGridState] = [:]
+    var sheets: [String: AnimSheetState] = [:]
     public var bits: [String: AnimBitsState] = [:]
-    public var packets: [String: AnimPacketState] = [:]
+    var packets: [String: AnimPacketState] = [:]
     /// 指针 → 指着什么（nil = 不指向任何东西）。
     public var pointers: [String: AnimPointerTarget?] = [:]
     public var messages: [AnimMessage] = []
     public var marks: [AnimLaneMark] = []
-    public var timers: [AnimTimer] = []
+    var timers: [AnimTimer] = []
     /// 只在这一步出现的提示。
     public var says: [String] = []
     /// 时序图「现在」到哪了（时间单位）：消息只画到这里，于是步与步之间插值就是消息在飞。
@@ -96,9 +96,9 @@ public struct AnimSceneState: Equatable {
 public struct AnimRun {
     public let script: AnimScript
     /// `states[场景][步]`；步数不够的场景停在最后一步。
-    public let states: [[AnimSceneState]]
+    let states: [[AnimSceneState]]
     /// 每个场景时序图的总长（时间单位）；没有时序图是 0。
-    public let timelineLength: [Double]
+    let timelineLength: [Double]
     /// 解析错误 + 执行时发现的错误（按行号排、去重）。
     public let errors: [AnimDiagnostic]
 
@@ -121,9 +121,9 @@ public struct AnimRun {
 
 public enum AnimEngine {
     /// 时序图的时间单位。
-    public static let travel: Double = 6      // 一条消息从发出到到达（斜一点才看得出先后）
+    static let travel: Double = 6      // 一条消息从发出到到达（斜一点才看得出先后）
     public static let gap: Double = 1.6       // 同一条竖线上两件事之间（相邻两条消息的标签别挤在一起）
-    public static let slotPad: Double = 1     // 两步之间留白
+    static let slotPad: Double = 1     // 两步之间留白
 
     public static func run(_ script: AnimScript) -> AnimRun {
         var errors = script.errors

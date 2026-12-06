@@ -17,7 +17,7 @@ public enum SearchText {
     }
 
     /// 同上，另给每个归一化字符对应原文第几个字符（`Character` 下标），摘要要从命中位置回到原文。
-    public static func normalizeWithMap(_ s: String) -> (norm: [Character], map: [Int]) {
+    static func normalizeWithMap(_ s: String) -> (norm: [Character], map: [Int]) {
         var norm: [Character] = [], map: [Int] = []
         for (i, c) in s.enumerated() {
             var piece = ""
@@ -146,7 +146,7 @@ public enum SearchText {
             + clean(chars[hit.end..<b]) + (b < chars.count ? "…" : "")
     }
 
-    public static func firstRange(of needle: [Character], in hay: [Character]) -> Range<Int>? {
+    static func firstRange(of needle: [Character], in hay: [Character]) -> Range<Int>? {
         guard !needle.isEmpty, needle.count <= hay.count else { return nil }
         let first = needle[0]
         var i = 0

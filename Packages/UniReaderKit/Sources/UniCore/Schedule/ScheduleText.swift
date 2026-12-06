@@ -182,7 +182,7 @@ public enum ScheduleText {
     }
 
     /// 一个 `[[…]]` 显示成什么：有别名用别名；书页（`#page=N` / `#p=N`）用 `pageLabel`；其余是名字（去掉 `#…`）。
-    public static func linkLabel(_ inner: String, pageLabel: (String, Int) -> String) -> String {
+    static func linkLabel(_ inner: String, pageLabel: (String, Int) -> String) -> String {
         let parts = inner.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false)
         if parts.count == 2 {
             let alias = parts[1].trimmingCharacters(in: .whitespaces)

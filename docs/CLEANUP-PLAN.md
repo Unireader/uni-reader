@@ -449,7 +449,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 
 - 纯逻辑做成真正的 Swift 包 `UniReaderKit`，接口 `public`；App（xcodegen）与服务器包都依赖它；单元测试在包里 `swift test`。
 - 这条推翻 `server/Package.swift:4-9` 的注释、`server/AGENTS.md:120-123` 与 `SERVER-MODE-PLAN.md §9` 的「符号链接 + 不加 public」规矩，相关文字在第 4 阶段改。
-- `public` 只开给 App / 服务器真正用到的接口，其余保持 `internal`，测试用 `@testable import`。
+- `public` 只开给 App / 服务器真正用到的接口，其余保持 `internal`，测试用 `@testable import`。第 55 项按名字收了一遍（外面 = App、服务器、别的模块与工具、别的模块的测试、界面测试、spike），lint `public-unused`（`scripts/check-public.py`）守着。
 
 ## 2.2 包的位置与模块划分
 

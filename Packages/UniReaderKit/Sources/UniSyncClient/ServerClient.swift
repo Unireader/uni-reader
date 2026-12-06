@@ -116,21 +116,21 @@ public struct ServerClient: Sendable {
 
     // MARK: 块向量（`SEMANTIC-SYNC-PLAN.md §3`，线格式 `PROTOCOL.md §9.7`）
 
-    public func vectorsMissing(_ ws: String, _ m: SyncWire.VecHashes) async throws -> SyncWire.VecMissing {
+    func vectorsMissing(_ ws: String, _ m: SyncWire.VecHashes) async throws -> SyncWire.VecMissing {
         var req = try request("v1/workspaces/\(ws)/vectors/missing", method: "POST")
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 120
         return try SyncWire.decodeVecMissing(try await send(req, body: SyncWire.encode(m)).0)
     }
 
-    public func putVectors(_ ws: String, _ m: SyncWire.VecPut) async throws {
+    func putVectors(_ ws: String, _ m: SyncWire.VecPut) async throws {
         var req = try request("v1/workspaces/\(ws)/vectors", method: "POST")
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 120
         _ = try await send(req, body: SyncWire.encode(m))
     }
 
-    public func pruneVectors(_ ws: String, _ m: SyncWire.VecHashes) async throws {
+    func pruneVectors(_ ws: String, _ m: SyncWire.VecHashes) async throws {
         var req = try request("v1/workspaces/\(ws)/vectors/prune", method: "POST")
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 120
@@ -147,7 +147,7 @@ public struct ServerClient: Sendable {
     }
 
     /// 下载快照到 [dst]（不能已存在），返回快照对应的修订号。[progress] 收到（已下载，总字节数；不知道总数时为 -1）。
-    public func downloadSnapshot(_ ws: String, to dst: URL,
+    func downloadSnapshot(_ ws: String, to dst: URL,
                           progress: (@Sendable (Int64, Int64) -> Void)? = nil) async throws -> UInt64 {
         let resp = try await download(request("v1/workspaces/\(ws)/snapshot"), to: dst, progress: progress)
         guard let rev = resp.value(forHTTPHeaderField: "X-UniReader-Rev").flatMap({ UInt64($0) }) else {
@@ -172,20 +172,20 @@ public struct ServerClient: Sendable {
         try await resumableUpload(path: "v1/workspaces/\(ws)/pdf/\(hash)", query: [], file: file, progress: progress)
     }
 
-    public func downloadImage(_ ws: String, sha: String, ext: String, to dst: URL) async throws {
+    func downloadImage(_ ws: String, sha: String, ext: String, to dst: URL) async throws {
         _ = try await download(request("v1/workspaces/\(ws)/image/\(sha).\(ext)"), to: dst)
     }
 
-    public func uploadImage(_ ws: String, sha: String, ext: String, file: URL) async throws {
+    func uploadImage(_ ws: String, sha: String, ext: String, file: URL) async throws {
         try await resumableUpload(path: "v1/workspaces/\(ws)/image/\(sha).\(ext)", query: [], file: file, progress: nil)
     }
 
     /// 网页文件（`Web/<sha256>`，`WEB-DOC-PLAN.md §4`）。服务器程序太旧没有这个接口 → `Failure.isUnsupportedRoute`。
-    public func downloadWebFile(_ ws: String, sha: String, to dst: URL) async throws {
+    func downloadWebFile(_ ws: String, sha: String, to dst: URL) async throws {
         _ = try await download(request("v1/workspaces/\(ws)/web/\(sha)"), to: dst)
     }
 
-    public func uploadWebFile(_ ws: String, sha: String, file: URL) async throws {
+    func uploadWebFile(_ ws: String, sha: String, file: URL) async throws {
         try await resumableUpload(path: "v1/workspaces/\(ws)/web/\(sha)", query: [], file: file, progress: nil)
     }
 
@@ -286,7 +286,7 @@ public struct ServerClient: Sendable {
         try decode(Upload.self, try await send(request("v1/uploads", method: "POST")).0).upload
     }
 
-    public func uploadFile(upload: String, path: String, file: URL, progress: ((Int64, Int64) -> Void)? = nil) async throws {
+    func uploadFile(upload: String, path: String, file: URL, progress: ((Int64, Int64) -> Void)? = nil) async throws {
         try await resumableUpload(path: "v1/uploads/\(upload)/file", query: [URLQueryItem(name: "path", value: path)],
                                   file: file, progress: progress)
     }
@@ -455,7 +455,7 @@ private final class DownloadWatcher: NSObject, URLSessionTaskDelegate, @unchecke
     private var observation: NSKeyValueObservation?
     private var last: TimeInterval = 0
 
-    public init(_ report: @escaping @Sendable (Int64, Int64) -> Void) { self.report = report }
+    init(_ report: @escaping @Sendable (Int64, Int64) -> Void) { self.report = report }
 
     public func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
         let o = task.observe(\.countOfBytesReceived) { [weak self] t, _ in

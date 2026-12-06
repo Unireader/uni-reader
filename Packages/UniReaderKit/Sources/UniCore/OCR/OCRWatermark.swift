@@ -30,15 +30,15 @@ public enum OCRWatermark {
     // MARK: 参数（改动前先用 spike 在真实工作区上回归，阈值是实测卡出来的）
 
     /// 候选门槛：行高 ≥ 这个倍数的页内行高中位数。
-    public static let bigRatio = 2.5
+    static let bigRatio = 2.5
     /// 候选门槛：包围盒 w/h 的上下界（斜排 ≈1，竖排 ≪1，整行水平大字 ≫1）。
-    public static let whLo = 0.7, whHi = 3.5
+    static let whLo = 0.7, whHi = 3.5
     /// 位置网格边长（页内归一化）。判定时查 3×3 邻域，所以实际容差 ≈ ±1 格。
     public static let cell = 0.04
     /// 跨页重复的绝对下限——低于它一律不判，否则「每章一次」的章标题会被当水印。
     public static let minRepeatPages = 8
     /// 跨页重复的相对阈值（占样本页数的比例）。
-    public static let repeatFraction = 0.06
+    static let repeatFraction = 0.06
 
     /// 位置格（页内归一化中心 / `cell`）。
     public struct Cell: Hashable {
@@ -49,8 +49,8 @@ public enum OCRWatermark {
     /// 全书水印指纹：候选块的位置格 / 文本各出现在哪些页。由 `buildProfile` 一次性统计。
     /// 空指纹（`sampledPages == 0`）时 `mask` 只剩同页伙伴那条判据。
     public struct Profile: Equatable {
-        public var cellPages: [Cell: Set<Int>] = [:]
-        public var textPages: [String: Set<Int>] = [:]
+        var cellPages: [Cell: Set<Int>] = [:]
+        var textPages: [String: Set<Int>] = [:]
         public var sampledPages = 0
         public var isEmpty: Bool { sampledPages == 0 }
         public init() {}
@@ -74,13 +74,13 @@ public enum OCRWatermark {
     }
 
     /// 归一化文本：去掉全部空白（OCR 对同一水印的空格切分不稳定）。
-    public static func normalizedText(_ s: String) -> String {
+    static func normalizedText(_ s: String) -> String {
         String(s.unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) })
     }
 
     /// 两段文本是否有 ≥2 字的公共子串（单字文本退化为「完全相同」）。
     /// 用来把同一水印的各种残缺/错认变体（「算机教育」「卓机教育」「算机」）认成一家。
-    public static func shareBigram(_ a: String, _ b: String) -> Bool {
+    static func shareBigram(_ a: String, _ b: String) -> Bool {
         let ca = Array(a), cb = Array(b)
         guard ca.count >= 2, cb.count >= 2 else { return !ca.isEmpty && ca == cb }
         var grams = Set<String>()
@@ -90,7 +90,7 @@ public enum OCRWatermark {
     }
 
     /// 该块中心落在哪个位置格。
-    public static func cellOf(_ run: TextRun) -> Cell {
+    static func cellOf(_ run: TextRun) -> Cell {
         Cell(cx: Int(floor((run.x + run.w / 2) / cell)), cy: Int(floor((run.y + run.h / 2) / cell)))
     }
 
@@ -118,7 +118,7 @@ public enum OCRWatermark {
 
     /// 该块所在位置（含 3×3 邻域）在多少页出现过候选块。
     /// 邻域容错是必需的：同一水印在不同页的中心会因 OCR 切分长短漂移小半格。
-    public static func repeatPages(of run: TextRun, in profile: Profile) -> Int {
+    static func repeatPages(of run: TextRun, in profile: Profile) -> Int {
         let c = cellOf(run)
         var pages = Set<Int>()
         for dx in -1...1 {

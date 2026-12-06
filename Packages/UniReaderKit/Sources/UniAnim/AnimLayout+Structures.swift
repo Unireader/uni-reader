@@ -6,10 +6,10 @@ import Foundation
 
 /// 指针要指的位置：箭头尖 `point`，标签中心 `label`；同一处有几个指针时沿 `spread` 方向错开。
 public struct AnimAnchor {
-    public enum Spread { case horizontal, vertical }
+    enum Spread { case horizontal, vertical }
     public let point: CGPoint
     public let label: CGPoint
-    public let spread: Spread
+    let spread: Spread
     /// 二维表：直接框住那一格。
     public var cell: CGRect?
 }
@@ -26,24 +26,24 @@ extension AnimPointerTarget: Hashable {
 }
 
 extension AnimLayout {
-    public static let pointerBand: CGFloat = 26
+    static let pointerBand: CGFloat = 26
 
     // 链表
-    public static let listNodeHeight: CGFloat = 30
-    public static let listArc: CGFloat = 22
+    static let listNodeHeight: CGFloat = 30
+    static let listArc: CGFloat = 22
     // 树
-    public static let treeLevel: CGFloat = 52
+    static let treeLevel: CGFloat = 52
     // 图
-    public static let graphNode: CGFloat = 30
+    static let graphNode: CGFloat = 30
 
     /// 某元素在任一步被指针指过（要给它留指针那一条）。
-    public static func pointedElements(_ states: [AnimSceneState]) -> Set<String> {
+    static func pointedElements(_ states: [AnimSceneState]) -> Set<String> {
         var out = Set<String>()
         for s in states { for case let t? in s.pointers.values { out.insert(t.element) } }
         return out
     }
 
-    public func structureHeight(_ e: AnimElement, width w: CGFloat, states: [AnimSceneState], nameH: CGFloat, pointed: Bool) -> CGFloat {
+    func structureHeight(_ e: AnimElement, width w: CGFloat, states: [AnimSceneState], nameH: CGFloat, pointed: Bool) -> CGFloat {
         let band = pointed ? Self.pointerBand : 0
         switch e.kind {
         case .list:
@@ -79,7 +79,7 @@ extension AnimLayout {
 
     // MARK: - 链表
 
-    public func listItems(_ id: String, name: String, rect: CGRect, state: AnimSceneState, tone: AnimTone, anchors: inout [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
+    func listItems(_ id: String, name: String, rect: CGRect, state: AnimSceneState, tone: AnimTone, anchors: inout [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
         guard let list = state.lists[name] else { return [] }
         var items: [AnimItem] = []
         let capacity = max(run.states.flatMap { $0 }.map { $0.lists[name]?.nodes.count ?? 0 }.max() ?? 0, 1)
@@ -122,7 +122,7 @@ extension AnimLayout {
     }
 
     /// 链表箭头：相邻往右是直线；其余走弧线（往右跳过的从上面绕，往回指的从下面绕）。一律 12 个点，换形状时也能插值。
-    public static func listArrow(from a: CGRect, to b: CGRect, forward: Bool) -> [CGPoint] {
+    static func listArrow(from a: CGRect, to b: CGRect, forward: Bool) -> [CGPoint] {
         let n = 12
         if forward {
             let p0 = CGPoint(x: a.maxX, y: a.midY), p1 = CGPoint(x: b.minX - 1, y: b.midY)
@@ -157,7 +157,7 @@ extension AnimLayout {
     }
 
     /// 每个节点排在第几格（沿「兄弟」方向）、第几层：二叉按中序排（左子树、自己、右子树），多叉的放在孩子中间。
-    public static func treeSlots(_ tree: AnimTreeState) -> TreeSlots {
+    static func treeSlots(_ tree: AnimTreeState) -> TreeSlots {
         var out = TreeSlots()
         var counter: CGFloat = 0
         func place(_ nid: Int, _ depth: Int) {
@@ -183,14 +183,14 @@ extension AnimLayout {
     }
 
     /// 竖着长的树有结点小字（平衡因子等，画在结点右上角）时，顶上多留的高度（最上层的小字不压到名字）。
-    public static func treeLabelPad(_ name: String, _ states: [AnimSceneState]) -> CGFloat {
+    static func treeLabelPad(_ name: String, _ states: [AnimSceneState]) -> CGFloat {
         states.contains { $0.trees[name]?.nodes.values.contains { !$0.label.isEmpty } ?? false } ? 8 : 0
     }
 
     /// 横着长的树：兄弟方向每格多高（被指针指过的留出节点上方的标签位置）。
-    public static func treeSlotH(pointed: Bool) -> CGFloat { pointed ? 50 : 40 }
+    static func treeSlotH(pointed: Bool) -> CGFloat { pointed ? 50 : 40 }
 
-    public func treeItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone, anchors: inout [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
+    func treeItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone, anchors: inout [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
         let name = e.name
         guard let tree = state.trees[name] else { return [] }
         let dir: AnimDirection = { if case .tree(_, let d) = e.kind { return d }; return .down }()
@@ -280,16 +280,16 @@ extension AnimLayout {
 
     // MARK: - B 树（§17）
 
-    public static let bCellH: CGFloat = 24
+    static let bCellH: CGFloat = 24
 
-    public static func btreeLabelPad(_ name: String, _ states: [AnimSceneState]) -> CGFloat {
+    static func btreeLabelPad(_ name: String, _ states: [AnimSceneState]) -> CGFloat {
         states.contains { $0.btrees[name]?.nodes.values.contains { !$0.label.isEmpty } ?? false } ? 8 : 0
     }
 
     /// 一个结点一行格子（每个关键字一格，格宽全树统一、按所有步里最长的关键字定）；孩子按子树宽度从左到右排，
     /// 父结点摆在孩子中间。所有步里最宽的那一步放不下时整体按比例缩小（格子、间距一起），各步缩放相同。
     /// 边从格子之间的缝（B 树）或那一格正下方（408 的 B+ 树）引出；`leaves=linked` 时叶子之间画横向箭头。
-    public func btreeItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone, anchors: inout [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
+    func btreeItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone, anchors: inout [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
         let name = e.name
         guard let tree = state.btrees[name], case .btree(_, _, let linked) = e.kind else { return [] }
         var items: [AnimItem] = []
@@ -406,9 +406,9 @@ extension AnimLayout {
 
     // MARK: - 图
 
-    public static let graphLayerGap: CGFloat = 72
+    static let graphLayerGap: CGFloat = 72
 
-    public func graphCanvasHeight(_ e: AnimElement, width w: CGFloat) -> CGFloat {
+    func graphCanvasHeight(_ e: AnimElement, width w: CGFloat) -> CGFloat {
         guard case .graph(let nodes, _, let layout, let dir, _) = e.kind else { return 0 }
         switch layout {
         case .circle:
@@ -423,7 +423,7 @@ extension AnimLayout {
     }
 
     /// 分层排法的每一层（层里按顺序）：写了 `layers=` 就照它，否则从第一个节点广度优先、层里按声明顺序。
-    public static func graphLayers(_ e: AnimElement) -> [[String]] {
+    static func graphLayers(_ e: AnimElement) -> [[String]] {
         guard case .graph(let nodes, _, _, _, let ranks) = e.kind else { return [] }
         if !ranks.isEmpty { return ranks }
         let level = graphLevels(e)
@@ -433,14 +433,14 @@ extension AnimLayout {
     }
 
     /// 节点框的半宽：名字放得进圆就是圆（半径 = graphNode / 2），放不下就拉成两头圆的长条（「控制器」「交换机 S1」）。
-    public static func graphHalfWidth(_ name: String) -> CGFloat {
+    static func graphHalfWidth(_ name: String) -> CGFloat {
         let r = graphNode / 2
         let w = AnimMetrics.measure(name, size: AnimMetrics.body, bold: true).width
         return w <= graphNode - 4 ? r : ceil(w / 2) + 7
     }
 
     /// 从框中心沿单位方向 (ux, uy) 走多远到框边：长条 = 中间一段直边 + 两头半圆；圆是它的特例。
-    public static func nodeExit(_ ux: CGFloat, _ uy: CGFloat, hw: CGFloat, hh: CGFloat) -> CGFloat {
+    static func nodeExit(_ ux: CGFloat, _ uy: CGFloat, hw: CGFloat, hh: CGFloat) -> CGFloat {
         let a = max(hw - hh, 0)
         let ax = abs(ux), ay = abs(uy)
         if ay > 1e-6 {
@@ -451,7 +451,7 @@ extension AnimLayout {
     }
 
     /// 按层排：从第一个节点出发广度优先（边当无向），够不着的接在后面。
-    public static func graphLevels(_ e: AnimElement) -> [String: Int] {
+    static func graphLevels(_ e: AnimElement) -> [String: Int] {
         guard case .graph(let nodes, let edges, _, _, _) = e.kind, let first = nodes.first else { return [:] }
         var level: [String: Int] = [first: 0]
         var queue = [first]
@@ -481,7 +481,7 @@ extension AnimLayout {
 
     /// 环形排列的顺序：≤ 8 个节点时在所有顺序里挑边交叉最少的（第一个节点固定在顶上；同样少时取声明顺序在前的），否则按声明顺序。
     /// 每帧都要用，结果缓存。
-    public static func circleOrder(_ nodes: [String], _ edges: [AnimGraphEdgeDecl]) -> [String] {
+    static func circleOrder(_ nodes: [String], _ edges: [AnimGraphEdgeDecl]) -> [String] {
         guard nodes.count >= 4, nodes.count <= 8, edges.count >= 2 else { return nodes }
         let key = nodes.joined(separator: ",") + "|" + edges.map { "\($0.a)-\($0.b)" }.joined(separator: ",")
         circleLock.lock()
@@ -535,7 +535,7 @@ extension AnimLayout {
     nonisolated(unsafe) private static var circleCache: [String: [String]] = [:]
     private static let circleLock = NSLock()
 
-    public func graphPositions(_ e: AnimElement, rect: CGRect) -> [String: CGPoint] {
+    func graphPositions(_ e: AnimElement, rect: CGRect) -> [String: CGPoint] {
         guard case .graph(let declared, let edges, let layout, let dir, _) = e.kind else { return [:] }
         let r = Self.graphNode / 2
         var out: [String: CGPoint] = [:]
@@ -581,7 +581,7 @@ extension AnimLayout {
         return out
     }
 
-    public func graphItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone, anchors: inout [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
+    func graphItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone, anchors: inout [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
         guard let g = state.graphs[e.name] else { return [] }
         let pos = graphPositions(e, rect: rect)
         let r = Self.graphNode / 2
@@ -657,12 +657,12 @@ extension AnimLayout {
 
     public struct GridGeometry {
         public let cell: CGFloat
-        public let rowLabelW: CGFloat
-        public let colLabelH: CGFloat
+        let rowLabelW: CGFloat
+        let colLabelH: CGFloat
     }
 
     /// 行标题宽按最长的那个量（最多 80 点）：写死 28 时「模式串」「nextval」「cwnd」都被挤成两行。
-    public func gridGeometry(width w: CGFloat, cols: Int, rowLabels: [String], colLabels: Bool) -> GridGeometry {
+    func gridGeometry(width w: CGFloat, cols: Int, rowLabels: [String], colLabels: Bool) -> GridGeometry {
         let rowLabelW: CGFloat = rowLabels.isEmpty ? 0 : min(80, (rowLabels.map { AnimMetrics.measure($0, size: AnimMetrics.small, bold: true).width }.max() ?? 0) + 8)
         let cell = min(40, max(11, floor((w - rowLabelW) / CGFloat(max(cols, 1)))))   // 窄屏放 20 列：最小 11（字号跟着变小）
         return GridGeometry(cell: cell, rowLabelW: rowLabelW, colLabelH: colLabels ? 16 : 0)
@@ -701,10 +701,10 @@ extension AnimLayout {
 
     // MARK: - 竖式
 
-    public static let sheetRow: CGFloat = 22
+    static let sheetRow: CGFloat = 22
 
     /// 列宽：所有步里最宽的列数 + 最长的行尾注释都要放下；字号跟着列宽。
-    public func sheetGeometry(_ name: String, width w: CGFloat) -> (cell: CGFloat, font: CGFloat) {
+    func sheetGeometry(_ name: String, width w: CGFloat) -> (cell: CGFloat, font: CGFloat) {
         let all = run.states.flatMap { $0 }.compactMap { $0.sheets[name] }
         let cols = max(all.map(\.colCount).max() ?? 1, 1)
         let labelW = all.flatMap { $0.labels.values }.map { AnimMetrics.measure($0, size: AnimMetrics.small).width }.max().map { $0 + 12 } ?? 0
@@ -713,7 +713,7 @@ extension AnimLayout {
         return (cell, cell >= 14 ? AnimMetrics.body + 1 : cell >= 9 ? AnimMetrics.small : AnimMetrics.small - 2)
     }
 
-    public func sheetItems(_ id: String, name: String, rect: CGRect, state: AnimSceneState, tone: AnimTone) -> [AnimItem] {
+    func sheetItems(_ id: String, name: String, rect: CGRect, state: AnimSceneState, tone: AnimTone) -> [AnimItem] {
         guard let sheet = state.sheets[name] else { return [] }
         let (cw, font) = sheetGeometry(name, width: rect.width)
         let rh = Self.sheetRow
@@ -754,8 +754,8 @@ extension AnimLayout {
 
     // MARK: - 首部格式图
 
-    public static let bitsRow: CGFloat = 34
-    public static let bitsRuler: CGFloat = 14
+    static let bitsRow: CGFloat = 34
+    static let bitsRuler: CGFloat = 14
 
     public struct BitsGeometry {
         public let bw: CGFloat        // 每一位多宽
@@ -764,7 +764,7 @@ extension AnimLayout {
         public let width: Int
     }
 
-    public func bitsGeometry(_ e: AnimElement, width w: CGFloat) -> BitsGeometry {
+    func bitsGeometry(_ e: AnimElement, width w: CGFloat) -> BitsGeometry {
         guard case .bits(let fields, let width) = e.kind else { return BitsGeometry(bw: 10, leftW: 0, rows: 1, width: 32) }
         let total = fields.map(\.bits).reduce(0, +)
         let rows = max((total + width - 1) / width, 1)
@@ -776,13 +776,13 @@ extension AnimLayout {
     }
 
     /// 放得下的最大字号（都放不下就用最小的，折行）。
-    public static func fitSize(_ s: String, width: CGFloat, sizes: [CGFloat], bold: Bool = false) -> CGFloat {
+    static func fitSize(_ s: String, width: CGFloat, sizes: [CGFloat], bold: Bool = false) -> CGFloat {
         for size in sizes where AnimMetrics.measure(s, size: size, bold: bold).width <= width { return size }
         return sizes.last ?? AnimMetrics.small
     }
 
     /// 字段名：放得下就横排；1 位宽的控制位（URG、ACK……）放不下时像教材那样一个字母一行竖排。
-    public static func fieldName(_ name: String, width: CGFloat, height: CGFloat, sizes: [CGFloat]) -> (String, CGFloat) {
+    static func fieldName(_ name: String, width: CGFloat, height: CGFloat, sizes: [CGFloat]) -> (String, CGFloat) {
         let size = fitSize(name, width: width, sizes: sizes)
         if AnimMetrics.measure(name, size: size).width <= width { return (name, size) }
         let chars = name.map(String.init)
@@ -791,7 +791,7 @@ extension AnimLayout {
     }
 
     /// 一个字段占的框：跨整行的连成一个高框（128 位地址 = 4 行一个框），其余按行切段。
-    public static func bitFieldBoxes(offset: Int, bits: Int, width: Int) -> [(row: Int, col: Int, cols: Int, rows: Int)] {
+    static func bitFieldBoxes(offset: Int, bits: Int, width: Int) -> [(row: Int, col: Int, cols: Int, rows: Int)] {
         var out: [(Int, Int, Int, Int)] = []
         var o = offset, n = bits
         while n > 0 {
@@ -809,7 +809,7 @@ extension AnimLayout {
         return out
     }
 
-    public func bitsItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone) -> [AnimItem] {
+    func bitsItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone) -> [AnimItem] {
         guard case .bits(let fields, let width) = e.kind, let b = state.bits[e.name] else { return [] }
         let g = bitsGeometry(e, width: rect.width)
         let bw = g.bw, rh = Self.bitsRow
@@ -881,12 +881,12 @@ extension AnimLayout {
 
     // MARK: - 分组（封装）图
 
-    public static let packetBar: CGFloat = 30
-    public static let packetLen: CGFloat = 14
-    public static let packetGroup: CGFloat = 22
+    static let packetBar: CGFloat = 30
+    static let packetLen: CGFloat = 14
+    static let packetGroup: CGFloat = 22
 
     /// 括号排第几层（1 起，贴着长度那一行的是 1）：从短的排起，与已排的有重叠就往下一层。
-    public static func packetGroupLevels(_ p: AnimPacketState) -> [Int: Int] {
+    static func packetGroupLevels(_ p: AnimPacketState) -> [Int: Int] {
         var spans: [(id: Int, lo: Int, hi: Int)] = []
         for g in p.groups {
             guard let a = p.index(of: g.from), let b = p.index(of: g.to) else { continue }
@@ -903,13 +903,13 @@ extension AnimLayout {
     }
 
     /// 长度开头的数字（`1480`、`20 B` → 20）；没有数字 = 0。
-    public static func leadingNumber(_ s: String) -> Double {
+    static func leadingNumber(_ s: String) -> Double {
         Double(String(s.trimmingCharacters(in: .whitespaces).prefix { $0.isNumber || $0 == "." })) ?? 0
     }
 
     /// 各段的宽：每段先给够名字的宽，余下的按长度的平方根分（20 字节的首部和 1000 字节的数据都看得见）。
     /// 比例尺按这个元素所有步里最长的那一帧定：封装时一条越加越长，而不是同一条宽度里越挤越窄。
-    public func packetWidths(_ name: String, segments: [AnimSegment], width w: CGFloat) -> [CGFloat] {
+    func packetWidths(_ name: String, segments: [AnimSegment], width w: CGFloat) -> [CGFloat] {
         func mins(_ segs: [AnimSegment]) -> [CGFloat] { segs.map { max(AnimMetrics.measure($0.name, size: AnimMetrics.small).width + 10, 28) } }
         func weight(_ seg: AnimSegment) -> CGFloat { CGFloat(Self.leadingNumber(seg.length).squareRoot()) }
         let all = run.states.flatMap { $0 }.compactMap { $0.packets[name]?.segments }
@@ -930,7 +930,7 @@ extension AnimLayout {
         return zip(m, segments).map { $0 + scale * weight($1) }
     }
 
-    public func packetItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone) -> [AnimItem] {
+    func packetItems(_ id: String, element e: AnimElement, rect: CGRect, state: AnimSceneState, tone: AnimTone) -> [AnimItem] {
         guard case .packet(_, let unit) = e.kind, let p = state.packets[e.name] else { return [] }
         var items: [AnimItem] = []
         let widths = packetWidths(e.name, segments: p.segments, width: rect.width)
@@ -975,7 +975,7 @@ extension AnimLayout {
 
     // MARK: - 指针
 
-    public func pointerItems(_ p: String, state: AnimSceneState, anchors: [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
+    func pointerItems(_ p: String, state: AnimSceneState, anchors: [AnimPointerTarget: AnimAnchor]) -> [AnimItem] {
         var groups: [AnimPointerTarget: [String]] = [:]
         for (name, target) in state.pointers {
             if let target, anchors[target] != nil { groups[target, default: []].append(name) }

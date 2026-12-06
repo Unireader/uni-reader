@@ -94,7 +94,7 @@ public enum MarkdownLink {
     /// `[[…]]` / `![[…]]`。内层不许含 `[`、`]` 与换行（与引擎的 `storagePattern` 同口径）。
     public static let wikiRegex = try! NSRegularExpression(pattern: #"!?\[\[([^\[\]\r\n]*)\]\]"#)
     /// `[文字](目标)` / `![文字](目标)`。目标不含空白与右括号（带空格的目标要写成 `<…>`，这里不碰）。
-    public static let inlineLinkRegex = try! NSRegularExpression(pattern: #"!?\[([^\[\]\r\n]*)\]\(([^()\s]*)\)"#)
+    static let inlineLinkRegex = try! NSRegularExpression(pattern: #"!?\[([^\[\]\r\n]*)\]\(([^()\s]*)\)"#)
 
     /// 把 `[[…]]` 里写的那一串收拾成**目标名**：去别名段、去锚点、去 Markdown 转义。
     ///
@@ -139,9 +139,9 @@ public enum MarkdownLink {
     public struct WikiParts: Equatable {
         public var target: String
         public var anchor: String?
-        public var afterPipe: String?
+        var afterPipe: String?
 
-        public init(_ inner: String) {
+        init(_ inner: String) {
             var head = inner
             if let i = inner.firstIndex(of: "|") {
                 head = String(inner[inner.startIndex..<i])
@@ -273,7 +273,7 @@ public enum MarkdownLink {
 
     /// 正文里引用到的图片附件名（`![[图.png]]` 与 `![](子目录/图.png)` 两种写法），去重、按出现顺序。
     /// 保护区里的不算。相对 URL 已做百分号解码；绝对 URL（http/file/…）不算附件。
-    public static func imageReferences(_ text: String) -> [String] {
+    static func imageReferences(_ text: String) -> [String] {
         let ns = text as NSString
         let guarded = protectedRanges(text)
         func isGuarded(_ r: NSRange) -> Bool { guarded.contains { NSIntersectionRange($0, r).length > 0 } }
@@ -304,7 +304,7 @@ public enum MarkdownLink {
 
     /// frontmatter 里的 `aliases:` —— 行内数组 `[a, b]` 与 `- a` 列表两种写法都认。
     /// 不引 YAML 库：笔记的 frontmatter 就这么点东西，为它加个依赖不值。
-    public static func frontmatterAliases(_ text: String) -> [String] {
+    static func frontmatterAliases(_ text: String) -> [String] {
         let ns = text as NSString
         guard let fm = frontmatterRange(ns) else { return [] }
         var out: [String] = []
@@ -360,5 +360,5 @@ extension String {
 }
 
 extension NSString {
-    public var fullRange: NSRange { NSRange(location: 0, length: length) }
+    var fullRange: NSRange { NSRange(location: 0, length: length) }
 }

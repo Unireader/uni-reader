@@ -70,7 +70,7 @@ public enum AnimKits {
             return out
         }
 
-        public func checkUnused(_ allowed: [String]) throws {
+        func checkUnused(_ allowed: [String]) throws {
             for k in values.keys where !used.contains(k) && k != "lang" {
                 throw AnimParseError("unknown option “\(k)=” (allowed: \(allowed.joined(separator: ", ")))")
             }
@@ -78,7 +78,7 @@ public enum AnimKits {
     }
 
     /// `名字 k=v k=[…] k=(…) k="…"`：值可以带括号（里面有空格也行）或双引号。
-    public static func parseArgs(_ s: String) throws -> (String, Args) {
+    static func parseArgs(_ s: String) throws -> (String, Args) {
         var chars = Array(s.trimmingCharacters(in: .whitespaces))
         // 去掉引号外的注释
         var inQuote = false
@@ -163,7 +163,7 @@ public enum AnimKits {
         public let zh: Bool
         public func t(_ z: String, _ e: String) -> String { zh ? z : e }
         public var sep: String { zh ? "；" : "; " }
-        public var listSep: String { zh ? "、" : ", " }
+        var listSep: String { zh ? "、" : ", " }
 
         /// 连号写成 2~5，否则 2、4、7。
         public func list(_ xs: [Int], _ label: (Int) -> String = { "\($0)" }) -> String {
@@ -603,10 +603,10 @@ public enum AnimKits {
         return Kit(title: L.t("CRC 循环冗余检验", "CRC") + "：\(data) / \(gen)", lines: lines)
     }
 
-    public static let superscript: [Character: Character] = ["0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"]
+    static let superscript: [Character: Character] = ["0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"]
 
     /// 1101 → x³ + x² + 1。
-    public static func polynomial(_ gen: String) -> String {
+    static func polynomial(_ gen: String) -> String {
         let sup = superscript
         let terms = gen.enumerated().compactMap { i, c -> String? in
             guard c == "1" else { return nil }

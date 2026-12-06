@@ -4,7 +4,7 @@ import UniStore
 extension LibScheduleItem {
     /// 过期没做完：排了日子、在今天之前、还没打勾。🔴 与 `LibraryStore.overdueScheduleItems` 的 SQL 同一条规矩
     /// （`ScheduleRowsTests` 拿同一批数据核对两边一致）。
-    public func isOverdue(today: String) -> Bool { !isDone && !day.isEmpty && day < today }
+    func isOverdue(today: String) -> Bool { !isDone && !day.isEmpty && day < today }
 }
 
 /// 日程页右边那张表的一行（`SCHEDULE-PLAN.md §4.2`）。

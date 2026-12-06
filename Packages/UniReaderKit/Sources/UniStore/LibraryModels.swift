@@ -40,7 +40,7 @@ public struct LibLocation: Identifiable, Equatable {
     public var variantId: String
     public var path: String
     public var isValid: Bool
-    public var lastValidatedAt: Date?
+    var lastValidatedAt: Date?
     public var inWorkspace: Bool = false
     public var isRelative: Bool = false
 }

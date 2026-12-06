@@ -197,7 +197,7 @@ public enum WebAssets {
     }
 
     /// 导入时跳过的东西：隐藏文件 / 文件夹（`.git`、`.DS_Store`）、系统垃圾。
-    public static func isJunk(_ name: String) -> Bool {
+    static func isJunk(_ name: String) -> Bool {
         name.hasPrefix(".") || name == "Thumbs.db" || name == "desktop.ini" || name == "__MACOSX"
     }
 

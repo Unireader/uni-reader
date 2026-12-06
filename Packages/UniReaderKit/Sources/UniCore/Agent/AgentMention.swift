@@ -166,7 +166,7 @@ public enum AgentMentionMatch {
     }
 
     /// `q` 的字是不是按顺序都出现在 `s` 里；是就返回中间跳过了几个字（越少越像）。
-    public static func subsequenceGaps(_ q: String, in s: String) -> Int? {
+    static func subsequenceGaps(_ q: String, in s: String) -> Int? {
         var it = s.makeIterator()
         var gaps = 0
         var started = false

@@ -6,9 +6,9 @@ import Foundation
 // 数值全部用整数（按 2ⁿ 缩放）算，位串由它格式化出来。规矩同 `AnimKits.swift`；生成的文字与安卓 `AnimKits3.kt` 逐字相同（跨端向量）。
 
 extension AnimKits {
-    public static let names3 = ["mul", "div"]
+    static let names3 = ["mul", "div"]
 
-    public static func generate3(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    static func generate3(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "mul": return try mulKit(&a, L)
         case "div": return try divKit(&a, L)
@@ -47,11 +47,11 @@ extension AnimKits {
     }
 
     /// 真值：-0.1101；定点整数（sep = `,`）是 -1101。
-    public static func trueValue(_ v: Int, _ n: Int, _ sep: String = ".") -> String {
+    static func trueValue(_ v: Int, _ n: Int, _ sep: String = ".") -> String {
         (v < 0 ? "-" : "") + (sep == "," ? binary(abs(v), n) : fixed(abs(v), 1, n))
     }
 
-    public static func superscriptMinus(_ n: Int) -> String { "⁻" + String(String(n).map { superscript[$0]! }) }
+    static func superscriptMinus(_ n: Int) -> String { "⁻" + String(String(n).map { superscript[$0]! }) }
 
     private static func s3(_ caption: String, _ actions: [String]) -> [String] {
         ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + actions.map { "  " + $0 }

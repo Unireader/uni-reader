@@ -141,7 +141,7 @@ public enum MirrorDiff {
         /// 所以上面那条「只应用一半就重算基线会抹掉证据」对它根本不成立。挡住它的唯一效果
         /// 是让"算过一次的页还要再花一次 API 钱"，那正是这张表存在的理由。
         /// 图片本体与 OCR 同一口径（同样是只增不改不删的 additive 通道）。
-        public var isCleanPushToMirror: Bool {
+        var isCleanPushToMirror: Bool {
             !(changes.isEmpty && ocrToSource.isEmpty && ocrToMirror.isEmpty
               && imagesToSource.isEmpty && imagesToMirror.isEmpty && alignToMirror.isEmpty)
                 && conflicts.isEmpty && changes.allSatisfy { $0.side == .mirror } && alignToSource.isEmpty
@@ -164,7 +164,7 @@ public enum MirrorDiff {
 
     /// `page_align` 那条通道（`SCAN-ALIGN-PLAN.md §5`）：纯函数，两侧 `content_hash → updated_at`。
     /// 🔴 跨端契约：与安卓 `local/mirror/MirrorDiff.kt` 的同名规则一致。
-    public static func alignPlan(mine: [String: String], theirs: [String: String]) -> (toSource: [String], toMirror: [String]) {
+    static func alignPlan(mine: [String: String], theirs: [String: String]) -> (toSource: [String], toMirror: [String]) {
         var toSource: [String] = [], toMirror: [String] = []
         for (hash, m) in mine {
             if let t = theirs[hash] {
@@ -297,13 +297,13 @@ public enum MirrorDiff {
         }
     }
 
-    public static let noteSourcesKey = "note_sources"
+    static let noteSourcesKey = "note_sources"
 
     /// `meta.note_sources`（引用的笔记目录，JSON 数组，元素见 App 的 `NoteRoot`）两端都改了：按目录 `id` 合并，
     /// 同一个目录的路径取并集（theirs 的在前），`path` 跟着改成第一条；名字等其余字段以 theirs（源盘 / 服务器）为准，
     /// 只在 mine 里有的目录追加在后面。解不开 → nil，退回通用规则（保留源盘）。
     /// 一边删了某个目录、另一边又给它加了路径，合并后它还在——宁可多留一个，不丢别的电脑上加的路径。
-    public static func mergeNoteSources(mine: String, theirs: String) -> String? {
+    static func mergeNoteSources(mine: String, theirs: String) -> String? {
         guard let m = (try? JSONSerialization.jsonObject(with: Data(mine.utf8))) as? [[String: Any]],
               var out = (try? JSONSerialization.jsonObject(with: Data(theirs.utf8))) as? [[String: Any]] else { return nil }
         func paths(_ o: [String: Any]) -> [String] {

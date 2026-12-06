@@ -35,7 +35,7 @@ public enum MirrorStore {
         public var mirrorId: String
         public var deviceId: String
         public var deviceName: String
-        public var takenAt: String              // ISO-8601
+        var takenAt: String              // ISO-8601
         public var lastSyncedAt: String?        // 从未同步过 = nil
         public var noteCount: Int               // 建镜像那一刻的笔记条数，纯展示用
 
@@ -63,7 +63,7 @@ public enum MirrorStore {
     }
 
     /// 追加/替换一条借出记录（同 `mirrorId` 覆盖）。
-    public static func upsertCheckout(_ list: [Checkout], _ c: Checkout) -> [Checkout] {
+    static func upsertCheckout(_ list: [Checkout], _ c: Checkout) -> [Checkout] {
         var out = list.filter { $0.mirrorId != c.mirrorId }
         out.append(c)
         return out
@@ -279,7 +279,7 @@ public enum MirrorStore {
     ///
     /// `ocr_page` 按**内容 hash** 缓存（随文件走、换机复用），所以它不知道自己属于哪篇文档；
     /// 要说人话就得经 `variant.content_hash → document_id → title` 绕一圈。
-    public static func ocrTitles(mine: MirrorDiff.Snapshot, theirs: MirrorDiff.Snapshot) -> [String: String] {
+    static func ocrTitles(mine: MirrorDiff.Snapshot, theirs: MirrorDiff.Snapshot) -> [String: String] {
         let names = titles(mine: mine, theirs: theirs)
         var out: [String: String] = [:]
         for snap in [theirs, mine] {

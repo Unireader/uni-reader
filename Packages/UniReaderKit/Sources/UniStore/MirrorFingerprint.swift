@@ -42,7 +42,7 @@ public enum MirrorFp {
     public struct Column {
         public let name: String
         public let type: ColType
-        public init(_ name: String, _ type: ColType) { self.name = name; self.type = type }
+        init(_ name: String, _ type: ColType) { self.name = name; self.type = type }
     }
 
     /// 一张参与同步的表：主键列 + 参与指纹的列（**顺序即契约**）+ 冲突时按哪一列判新旧。
@@ -222,7 +222,7 @@ public enum MirrorFp {
     /// 两端各翻过同一本书，这几列就都会变 —— 那是**正常使用**，不是冲突。按 `last_opened_at`
     /// 取最近读过的那次即可，不该弹到用户面前让他裁决（2026-09-01 用户实测："几乎什么都没动"
     /// 却收到一条看不懂的冲突）。除这几列之外还有差异，才是真冲突。
-    public static let progressColumns: Set<String> = ["read_page", "read_frac", "read_zoom", "read_hfrac"]
+    static let progressColumns: Set<String> = ["read_page", "read_frac", "read_zoom", "read_hfrac"]
 
     /// 忽略掉某些列之后这一行的指纹，用来判断「两端的差异是不是只在那几列上」。
     public static func fingerprint(row: [String: Any], spec: TableSpec, ignoring: Set<String>) -> String {
@@ -272,7 +272,7 @@ public enum MirrorFp {
         return d
     }
 
-    public static func le8(_ d: Double) -> [UInt8] {
+    static func le8(_ d: Double) -> [UInt8] {
         let bits = d.bitPattern
         return (0..<8).map { UInt8truncating(bits >> (8 * UInt64($0))) }
     }

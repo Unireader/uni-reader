@@ -136,7 +136,7 @@ public enum Trash {
     }
 
     /// 文件名净化：路径分隔符与前导点去掉，压到 40 个字符以内（HFS+ 的 255 字节上限对中文只有 85 字）。
-    public static func sanitize(_ title: String) -> String {
+    static func sanitize(_ title: String) -> String {
         var s = title
         for bad in ["/", ":", "\\", "\0", "\n", "\r"] { s = s.replacingOccurrences(of: bad, with: "-") }
         s = s.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -180,7 +180,7 @@ public enum Trash {
         return out.sorted { $0.deletedAt > $1.deletedAt }
     }
 
-    public static func directorySize(_ dir: URL) -> Int64 {
+    static func directorySize(_ dir: URL) -> Int64 {
         let fm = FileManager.default
         guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return 0 }
         return names.reduce(0) { sum, n in

@@ -44,7 +44,7 @@ public enum ScheduleFormat {
     }
 
     /// 「今天」「明天」「昨天」，其余「11月14日」。
-    public static func relativeDay(_ d: String, today: String = ScheduleDay.today()) -> String {
+    static func relativeDay(_ d: String, today: String = ScheduleDay.today()) -> String {
         if d.isEmpty { return L("No Date") }
         switch ScheduleDay.days(from: today, to: d) {
         case 0?: return L("Today")

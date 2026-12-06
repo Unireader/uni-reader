@@ -11,15 +11,15 @@ import Foundation
 public enum MarkdownImport {
 
     /// 笔记在工作区内的落脚目录。
-    public static let notesDir = NoteRoot.workspaceDir
+    static let notesDir = NoteRoot.workspaceDir
 
     // MARK: - 路径
 
     /// `./a//b.md` → `a/b.md`；去掉开头的 `/`，丢掉 `..`（不许跳出源目录）。
-    public static func normalizeRel(_ p: String) -> String {
+    static func normalizeRel(_ p: String) -> String {
         p.split(separator: "/").filter { $0 != "." && $0 != ".." && !$0.isEmpty }.joined(separator: "/")
     }
-    public static func stripNotesDir(_ p: String) -> String {
+    static func stripNotesDir(_ p: String) -> String {
         p.hasPrefix(notesDir + "/") ? String(p.dropFirst(notesDir.count + 1)) : p
     }
     /// 撞名就在扩展名前加 `-2`、`-3`…（`md_doc.rel_path` 是 UNIQUE，必须先避让）。
@@ -323,7 +323,7 @@ public enum MarkdownImport {
 
     public struct NewNoteRejected: Error, Equatable {
         public let reason: String
-        public init(_ r: String) { reason = r }
+        init(_ r: String) { reason = r }
     }
 
     /// 文件名里不能出现的字符换成 `-`（同 Obsidian 导出那套口径）。

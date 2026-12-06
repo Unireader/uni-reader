@@ -69,7 +69,7 @@ public struct MCPToolResult {
 
     /// 文字抄进结构化结果用的键名，和多长以内才抄（见类型注释）。
     public static let messageKey = "message"
-    public static let messageLimit = 500
+    static let messageLimit = 500
 
     public static func failure(_ message: String) -> MCPToolResult {
         MCPToolResult(text: message, isError: true)
@@ -106,7 +106,7 @@ public struct MCPToolResult {
     }
 
     /// `outputSchema` 加上可选的 `message` 键（已有就不动）。
-    public static func declaringMessage(_ schema: MCPObject) -> MCPObject {
+    static func declaringMessage(_ schema: MCPObject) -> MCPObject {
         guard var props = schema["properties"] as? MCPObject, props[messageKey] == nil else { return schema }
         props[messageKey] = ["type": "string",
                              "description": "What happened, in a sentence — notices and hints not repeated in the other fields"]

@@ -38,8 +38,8 @@ public enum PageSnip {
     /// 目标长边像素上限。各平台都会再压一道，发得更大只是白白慢（`AI-PLAN.md §4`）。
     public static let maxLongEdge: Double = 2000
     /// 重渲倍率区间：小块区域别被拉到离谱倍数，大块也别糊。
-    public static let minScale: Double = 1.5
-    public static let maxScale: Double = 4
+    static let minScale: Double = 1.5
+    static let maxScale: Double = 4
     /// 跨页切片之间的分隔（像素）。不留的话跨页处会被看成一段连续正文。
     public static let gap = 8
 

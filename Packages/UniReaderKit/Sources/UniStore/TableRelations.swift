@@ -17,7 +17,7 @@ public enum TableRelations {
     public struct Child: Equatable, Sendable {
         public let table: String
         public let foreignKey: String
-        public let whenParentDeleted: WhenParentDeleted
+        let whenParentDeleted: WhenParentDeleted
     }
 
     /// 父表 → 子表。

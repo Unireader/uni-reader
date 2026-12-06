@@ -222,7 +222,7 @@ public enum ServerExport {
     /// 快照库 → 独立的本地工作区：去掉服务器 meta 与基线表（`SyncClient.detach`），
     /// 换新的 `workspace_id`，名字 = 用户起的名字；借出记录（离线副本的血缘信息）不带。返回新 id。
     @discardableResult
-    public static func makeStandalone(_ db: SQLiteDB, name: String) throws -> String {
+    static func makeStandalone(_ db: SQLiteDB, name: String) throws -> String {
         try SyncClient.detach(db)
         let id = UUID().uuidString
         try db.transaction {

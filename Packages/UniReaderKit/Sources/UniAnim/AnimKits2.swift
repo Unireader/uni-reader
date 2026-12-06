@@ -5,9 +5,9 @@ import Foundation
 // 网络：TCP 拥塞控制 tcp。规矩同 `AnimKits.swift`：结果由算法算出来，每一步说明讲「为什么」；生成的文字与安卓 `AnimKits2.kt` 逐字相同（跨端向量）。
 
 extension AnimKits {
-    public static let names2 = ["page", "disk", "cache", "base", "kmp", "hash", "heap", "bsearch", "tcp"]
+    static let names2 = ["page", "disk", "cache", "base", "kmp", "hash", "heap", "bsearch", "tcp"]
 
-    public static func generate2(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    static func generate2(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "page": return try pageKit(&a, L)
         case "disk": return try diskKit(&a, L)
@@ -25,7 +25,7 @@ extension AnimKits {
     // MARK: - 公用
 
     /// `7,0,1` 或 `[7, 0, 1]`：逗号分隔的整数。
-    public static func intList(_ a: inout Args, _ k: String, usage: String) throws -> [Int] {
+    static func intList(_ a: inout Args, _ k: String, usage: String) throws -> [Int] {
         guard let s = a.string(k) else { throw AnimParseError(usage) }
         var out: [Int] = []
         for part in s.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).components(separatedBy: ",") {
@@ -405,7 +405,7 @@ extension AnimKits {
         return Kit(title: L.t("进制转换：\(n) 转 \(base) 进制（除基取余）", "Base conversion: \(n) to base \(base)"), lines: lines)
     }
 
-    public static func subscriptDigits(_ n: Int) -> String {
+    static func subscriptDigits(_ n: Int) -> String {
         let sub: [Character: Character] = ["0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉"]
         return String(String(n).map { sub[$0]! })
     }

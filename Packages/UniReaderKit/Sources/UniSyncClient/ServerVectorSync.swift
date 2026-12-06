@@ -17,10 +17,10 @@ public enum ServerVectorSync {
     }
 
     /// 每次问「缺哪些」最多带多少个哈希（20000 × 32 字节 = 640 KB）。
-    public static let askBatch = 20_000
-    public static let putBatch = 2_000
+    static let askBatch = 20_000
+    static let putBatch = 2_000
     /// 服务器条数超过本机的这个倍数才清理（偶尔多几条孤儿不值得让各设备重拉）。
-    public static let pruneRatio = 1.3
+    static let pruneRatio = 1.3
 
     /// 本机要传的一份（`SearchIndex.vectorExport` 给出；这里不引用 `SearchIndex`，端到端 spike 才能单独编这个文件）。
     public struct Export {

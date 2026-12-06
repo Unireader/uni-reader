@@ -51,7 +51,7 @@ public enum MirrorReport {
     }
 
     /// 一条改动的类别名（`note` 按 kind 细分，其余按表）。
-    public static func categoryName(_ c: MirrorDiff.Change) -> String {
+    static func categoryName(_ c: MirrorDiff.Change) -> String {
         c.table == "note" ? noteKindName(c.kind) : tableName(c.table)
     }
 
@@ -169,12 +169,12 @@ public enum MirrorReport {
     /// 🔴 `document` 表自己那一行**没有 `document_id` 列**，`Change.docId` 因此是 nil ——
     /// 直接拿它归组会把「改了某本书的信息」算成「工作区级设置」（2026-09-01 用户实测截图里
     /// 就是这么显示的）。那一行的主键本身就是文档 id。
-    public static func bookId(_ c: MirrorDiff.Change) -> String? {
+    static func bookId(_ c: MirrorDiff.Change) -> String? {
         c.docId ?? (c.table == "document" ? c.rowId : nil)
     }
 
     /// 按书分组的明细：「《高等数学》：笔迹 +132 −8」。用户是按书来记事的，不是按表。
-    public static func bookBreakdown(_ changes: [MirrorDiff.Change], titles: [String: String]) -> [String] {
+    static func bookBreakdown(_ changes: [MirrorDiff.Change], titles: [String: String]) -> [String] {
         var byBook: [String: [String: (add: Int, del: Int, mod: Int)]] = [:]
         var loose: [String: Int] = [:]
         for c in changes {
@@ -209,7 +209,7 @@ public enum MirrorReport {
     ///
     /// 查不到书名的照样要出现（只是显示成内容指纹的前 8 位）：这批页多半是"两边各自加过、
     /// 但那本书还没同步过来"的情况，静默不提等于让用户对着一个总数猜。
-    public static func ocrBreakdown(_ plan: MirrorDiff.Plan, hashTitles: [String: String]) -> [String] {
+    static func ocrBreakdown(_ plan: MirrorDiff.Plan, hashTitles: [String: String]) -> [String] {
         var byHash: [String: (toSource: Int, toMirror: Int)] = [:]
         for k in plan.ocrToSource { byHash[k.contentHash, default: (0, 0)].toSource += 1 }
         for k in plan.ocrToMirror { byHash[k.contentHash, default: (0, 0)].toMirror += 1 }
@@ -220,7 +220,7 @@ public enum MirrorReport {
     }
 
     /// 一处冲突怎么处理的（离线副本：「硬盘」是源盘那份、「本机」是副本）。Store 层只给结构化的 `Conflict`，话在这里说。
-    public static func conflictNote(_ k: MirrorDiff.Conflict) -> String {
+    static func conflictNote(_ k: MirrorDiff.Conflict) -> String {
         switch k.kind {
         case .deleteVsEdit:
             return k.kept == .source ? L("Deleted on this Mac and changed on the drive; kept the drive’s copy")
@@ -232,7 +232,7 @@ public enum MirrorReport {
     }
 
     /// 冲突明细。**每条都要说清「保留了哪份」**——用户同意的是一个具体结果，不是一个数字。
-    public static func conflictLines(_ plan: MirrorDiff.Plan, titles: [String: String]) -> [String] {
+    static func conflictLines(_ plan: MirrorDiff.Plan, titles: [String: String]) -> [String] {
         // 冲突里没有 docId（Conflict 只带表与 id），从 changes 里回查同一行拿标签
         var label: [String: MirrorDiff.Change] = [:]
         for c in plan.changes { label["\(c.table)/\(c.rowId)"] = c }
@@ -256,7 +256,7 @@ public enum MirrorReport {
     }
 
     /// 这条改动是不是「只差读到哪儿」。**只影响报告，不影响要不要写**（见 `summary`）。
-    public static func isProgressOnly(_ c: MirrorDiff.Change, _ plan: MirrorDiff.Plan) -> Bool {
+    static func isProgressOnly(_ c: MirrorDiff.Change, _ plan: MirrorDiff.Plan) -> Bool {
         c.table == "document" && plan.progressMerges.contains(c.rowId)
     }
 

@@ -84,7 +84,7 @@ public enum VectorMath {
     }
 
     /// 存盘：单位向量量化成 Int8（×127），一维一个字节——向量占的地方是 Float32 的四分之一，排序几乎不受影响。
-    public static func quantize(_ v: [Float]) -> Data {
+    static func quantize(_ v: [Float]) -> Data {
         Data(v.map { UInt8(bitPattern: Int8(max(-127, min(127, ($0 * 127).rounded())))) })
     }
 

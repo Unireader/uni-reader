@@ -7,9 +7,9 @@ import Foundation
 // 规矩同 `AnimKits.swift`：结果由算法算出来；生成的文字与安卓 `AnimKits4.kt` 逐字相同（跨端向量）。
 
 extension AnimKits {
-    public static let names4 = ["header", "encap", "frag"]
+    static let names4 = ["header", "encap", "frag"]
 
-    public static func generate4(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    static func generate4(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "header": return try headerKit(&a, L)
         case "encap": return try encapKit(&a, L)
@@ -25,13 +25,13 @@ extension AnimKits {
     // MARK: - 公用
 
     /// 两位大写十六进制。
-    public static func hex2(_ b: Int) -> String {
+    static func hex2(_ b: Int) -> String {
         let s = String(b, radix: 16).uppercased()
         return s.count < 2 ? "0" + s : s
     }
 
     /// `0x` + 大写十六进制，左补 0 到 digits 位。
-    public static func hexN(_ v: Int, _ digits: Int) -> String {
+    static func hexN(_ v: Int, _ digits: Int) -> String {
         let s = String(v, radix: 16).uppercased()
         return "0x" + String(repeating: "0", count: max(digits - s.count, 0)) + s
     }
@@ -54,7 +54,7 @@ extension AnimKits {
     }
 
     /// 从字节串里取第 offset 位起的 count 位（大端，count ≤ 32）。
-    public static func bitValue(_ bytes: [Int], _ offset: Int, _ count: Int) -> Int {
+    static func bitValue(_ bytes: [Int], _ offset: Int, _ count: Int) -> Int {
         var v = 0
         for k in 0..<count {
             let bit = offset + k
@@ -63,12 +63,12 @@ extension AnimKits {
         return v
     }
 
-    public static func dotted(_ bytes: [Int], _ at: Int) -> String {
+    static func dotted(_ bytes: [Int], _ at: Int) -> String {
         (0..<4).map { String(bytes[at + $0]) }.joined(separator: ".")
     }
 
     /// IPv6 地址的标准写法（RFC 5952）：每组去掉前导 0、小写；最长的一段（≥ 2 组）连续全 0 组写成 `::`，一样长取最前面的。
-    public static func ipv6Text(_ bytes: [Int], _ at: Int) -> String {
+    static func ipv6Text(_ bytes: [Int], _ at: Int) -> String {
         let groups = (0..<8).map { (bytes[at + 2 * $0] << 8) | bytes[at + 2 * $0 + 1] }
         var bestStart = -1, bestLen = 0, k = 0
         while k < 8 {
@@ -88,7 +88,7 @@ extension AnimKits {
     }
 
     /// 首部检验和验算：按 16 位相加、进位回卷到最低位。
-    public static func onesSum(_ bytes: [Int], _ count: Int) -> Int {
+    static func onesSum(_ bytes: [Int], _ count: Int) -> Int {
         var sum = 0
         var i = 0
         while i < count {
@@ -99,7 +99,7 @@ extension AnimKits {
         return sum
     }
 
-    public static func portName(_ p: Int, _ L: Words) -> String? {
+    static func portName(_ p: Int, _ L: Words) -> String? {
         switch p {
         case 20: return L.t("FTP 数据", "FTP data")
         case 21: return "FTP"
@@ -119,7 +119,7 @@ extension AnimKits {
         }
     }
 
-    public static func protocolName(_ p: Int) -> String? {
+    static func protocolName(_ p: Int) -> String? {
         switch p {
         case 0: return "Hop-by-Hop"
         case 1: return "ICMP"
@@ -146,7 +146,7 @@ extension AnimKits {
         public let bits: Int
         public var variable = false
         public let dz: String
-        public let de: String
+        let de: String
     }
 
     private static func headerFields(_ proto: String) -> [HField] {

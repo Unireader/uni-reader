@@ -10,7 +10,7 @@ public enum MCPVersions {
     public static let latest = "2025-11-25"
 
     /// 协商：客户端要的我们有就用它的，否则给我们最新的（协议规定，客户端不接受就自己断开）。
-    public static func negotiate(_ requested: String?) -> String {
+    static func negotiate(_ requested: String?) -> String {
         if let requested, supported.contains(requested) { return requested }
         return latest
     }
@@ -18,15 +18,15 @@ public enum MCPVersions {
 
 /// JSON-RPC 错误码。
 public enum JSONRPCCode {
-    public static let parseError = -32700
+    static let parseError = -32700
     public static let invalidRequest = -32600
-    public static let methodNotFound = -32601
-    public static let invalidParams = -32602
-    public static let internalError = -32603
+    static let methodNotFound = -32601
+    static let invalidParams = -32602
+    static let internalError = -32603
     /// 旧版握手前就来别的请求（协议没给固定码，用服务端保留区）。
     public static let notInitialized = -32002
     /// `resources/read` 找不到 URI（协议规定的码，与上面同值是协议自己的安排）。
-    public static let resourceNotFound = -32002
+    static let resourceNotFound = -32002
 }
 
 /// 一个旧版会话（`Mcp-Session-Id`）。只在 `MCPSessionStore` 的 actor 里改。
@@ -36,10 +36,10 @@ public struct MCPSession {
     public var clientName: String
     public var clientVersion: String
     public let createdAt: Date
-    public var lastSeen: Date
+    var lastSeen: Date
 
     /// 随机 32 字节十六进制；协议只要求可见 ASCII，十六进制最省事。
-    public static func makeID() -> String {
+    static func makeID() -> String {
         (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
     }
 }
@@ -57,10 +57,10 @@ public actor MCPSessionStore {
     private var sessions: [String: MCPSession] = [:]
     private var remembered: [String: MCPSession] = [:]
     /// 多久没动静就从活跃表里清（方案 §4.2：30 分钟）。
-    public let maxIdle: TimeInterval
+    let maxIdle: TimeInterval
     /// `remembered` 存在哪个 UserDefaults 键；nil = 只在内存（测试用，不写 plist）。
     private let defaultsKey: String?
-    public static let rememberLimit = 100
+    static let rememberLimit = 100
 
     public init(maxIdle: TimeInterval = 30 * 60, defaultsKey: String? = "mcpSessions") {
         self.maxIdle = maxIdle

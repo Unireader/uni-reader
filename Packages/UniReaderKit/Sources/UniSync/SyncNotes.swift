@@ -21,7 +21,7 @@ public enum SyncNotes {
     public static let roots = [folderName, mirrorFolderName]
 
     public static func mirrorPrefix(source id: String) -> String { "\(mirrorPrefix)\(id)/" }
-    public static func isMirrorPath(_ p: String) -> Bool { p.hasPrefix(mirrorPrefix) }
+    static func isMirrorPath(_ p: String) -> Bool { p.hasPrefix(mirrorPrefix) }
     /// 单个文件的上限：再大的（几乎只会是误放进来的视频 / 安装包）不同步，也不当成「被删了」。
     public static let maxFileBytes: Int64 = 100 * 1024 * 1024
 
@@ -142,7 +142,7 @@ public enum SyncNotes {
         }
     }
 
-    public static func safeDevice(_ s: String) -> String {
+    static func safeDevice(_ s: String) -> String {
         let bad = CharacterSet(charactersIn: "/\\:?*\"<>|()").union(.controlCharacters)
         let t = s.components(separatedBy: bad).joined(separator: "-").trimmingCharacters(in: .whitespaces)
         return t.isEmpty ? "设备" : t

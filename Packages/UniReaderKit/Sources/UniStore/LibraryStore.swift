@@ -51,7 +51,7 @@ public final class LibraryStore {
     }
 
     /// 写 / 删时用的 id：读到过的非规范 id 换回库里原样，其余原样返回。
-    public func storedID(_ id: String) -> String {
+    func storedID(_ id: String) -> String {
         idAliasLock.lock()
         defer { idAliasLock.unlock() }
         if storedIDs.isEmpty { return id }
@@ -113,13 +113,13 @@ public final class LibraryStore {
     public func mirrorSnapshot() throws -> MirrorDiff.Snapshot { try MirrorStore.snapshot(db) }
 
     /// 本库 `ocr_page` 的全部键（纯 additive 表，不进基线，见 `MirrorStore.ocrKeys`）。
-    public func mirrorOCRKeys() throws -> Set<MirrorDiff.OCRKey> { try MirrorStore.ocrKeys(db) }
+    func mirrorOCRKeys() throws -> Set<MirrorDiff.OCRKey> { try MirrorStore.ocrKeys(db) }
 
     /// 本工作区拿得出来的图片（有行且文件在，见 `MirrorStore.imageKeys`）。同 OCR 那条 additive 通道。
-    public func mirrorImageKeys() throws -> Set<String> { try MirrorStore.imageKeys(db, folder: workspaceFolder) }
+    func mirrorImageKeys() throws -> Set<String> { try MirrorStore.imageKeys(db, folder: workspaceFolder) }
 
     /// 本库 `page_align` 的「内容 hash → updated_at」（扫描页对齐那条通道，见 `MirrorStore.alignStamps`）。
-    public func mirrorAlignStamps() throws -> [String: String] { try MirrorStore.alignStamps(db) }
+    func mirrorAlignStamps() throws -> [String: String] { try MirrorStore.alignStamps(db) }
 
     /// 工作区包的根（`fileURL` 是 `<根>/UniReader/library.sqlite`）。
     public var workspaceFolder: URL { fileURL.deletingLastPathComponent().deletingLastPathComponent() }
@@ -804,7 +804,7 @@ public final class LibraryStore {
                    [.text(title), .text(ISO.string(date)), .text(id)])
     }
     /// 换文件路径（笔记在工作区内挪目录）。同样不碰任何链接。
-    public func setMarkdownPath(id: String, relPath: String, at date: Date = .now) throws {
+    func setMarkdownPath(id: String, relPath: String, at date: Date = .now) throws {
         try db.run("UPDATE md_doc SET rel_path=?, updated_at=? WHERE id=?",
                    [.text(relPath), .text(ISO.string(date)), .text(id)])
     }
@@ -815,10 +815,10 @@ public final class LibraryStore {
     public func updateMarkdownLastOpened(id: String, at date: Date = .now) throws {
         try db.run("UPDATE md_doc SET last_opened_at=? WHERE id=?", [.text(ISO.string(date)), .text(id)])
     }
-    public func setMarkdownGroup(id: String, group: String) throws {
+    func setMarkdownGroup(id: String, group: String) throws {
         try db.run("UPDATE md_doc SET group_name=? WHERE id=?", [.text(group), .text(id)])
     }
-    public func setMarkdownSortOrder(id: String, order: Int) throws {
+    func setMarkdownSortOrder(id: String, order: Int) throws {
         try db.run("UPDATE md_doc SET sort_order=? WHERE id=?", [.int(Int64(order)), .text(id)])
     }
     /// 删行。**不删文件**——文件的去留由 `WorkspaceManager` 决定（同 `deleteLocation` 的分工）。
@@ -1034,7 +1034,7 @@ public final class LibraryStore {
     /// 「关联为同一文档」：把某 variant 挪到目标 document 名下（多 hash 合并，笔记随目标 document 共用）。
     /// 若源 document 变空则删除。返回是否成功。
     @discardableResult
-    public func linkVariant(variantId: String, toDocumentId targetDocId: String) throws -> Bool {
+    func linkVariant(variantId: String, toDocumentId targetDocId: String) throws -> Bool {
         guard let v = try db.query("SELECT * FROM variant WHERE id=?", [.text(variantId)]).first.map(Self.variant),
               try document(id: targetDocId) != nil else { return false }
         let sourceDocId = v.documentId
@@ -1234,14 +1234,14 @@ public final class LibraryStore {
     // MARK: - 笔迹图层（ink_layer，v7）
 
     /// 默认图层的 id（模型里的 `InkLayer.defaultID`；老笔迹 payload 没有 `layerId` 键时也归它）。
-    public static let defaultInkLayerID = "00000000-0000-0000-0000-000000000001"
+    static let defaultInkLayerID = "00000000-0000-0000-0000-000000000001"
 
     /// 🔴 **默认图层在库里的行 id = 所属文档的 id**（v29，2026-11-24，`REQUIREMENTS.md §8`）。
     /// `ink_layer.id` 是全库主键，而默认图层在每篇文档里都叫 `00…01`：v28 及以前只能有一篇占着这一行，
     /// 别的文档「补建默认层」其实是改掉那篇的名字 / 颜色 / 可见性，自己仍然没有图层行，每次打开都再补一次。
     /// 模型与笔迹里照旧用 `00…01`（笔迹一个不改），换算只在这一层：读 = 行 id 等于文档 id → `00…01`，写 / 删反过来。
     /// 安卓 `LibraryStore.inkLayerRowId` 与服务器网页阅读器（`HostedWorkspace+Web`）是同一条规则。
-    public static func inkLayerRowID(_ layerId: String, documentId: String) -> String {
+    static func inkLayerRowID(_ layerId: String, documentId: String) -> String {
         layerId.caseInsensitiveCompare(defaultInkLayerID) == .orderedSame ? documentId : layerId
     }
     public static func inkLayerModelID(rowId: String, documentId: String) -> String {
@@ -1349,7 +1349,7 @@ public final class LibraryStore {
         return out
     }
 
-    public static func webKVId(webId: String, key: String) -> String { webId + "\u{1F}" + key }
+    static func webKVId(webId: String, key: String) -> String { webId + "\u{1F}" + key }
 
     public func webKV(webId: String) throws -> [(key: String, value: String)] {
         try db.query("SELECT key, value FROM web_kv WHERE web_id=? ORDER BY key", [.text(webId)],
@@ -2101,7 +2101,7 @@ public final class LibraryStore {
     /// 离线镜像合并：把这一行**原样**（时间戳字符串逐字，不经 Date 往返）写到另一个库，覆盖对面同键那一行。
     /// 逐字搬是为了下一轮干跑两侧 `updated_at` 相等、不再判出差异。没有这一行 → false。
     @discardableResult
-    public func copyPageAlign(contentHash: String, to other: LibraryStore) throws -> Bool {
+    func copyPageAlign(contentHash: String, to other: LibraryStore) throws -> Bool {
         guard let r = try db.query("SELECT * FROM page_align WHERE content_hash=?", [.text(contentHash)]).first
         else { return false }
         try other.db.run("""
@@ -2134,7 +2134,7 @@ public final class LibraryStore {
     ///
     /// 离线镜像合并专用（方案 §4）。与 `upsertOCRPage` 的差别正是那里要的语义：合并只负责把
     /// 对面缺的页补上，不替用户判断「同一页的两份识别结果哪份更好」——同内容同引擎，本就等价。
-    public func insertOCRPageIfAbsent(_ p: OCRPage) throws {
+    func insertOCRPageIfAbsent(_ p: OCRPage) throws {
         try db.run("""
         INSERT OR IGNORE INTO ocr_page(content_hash,page,provider,payload,lang,created_at)
         VALUES(?,?,?,?,?,?)

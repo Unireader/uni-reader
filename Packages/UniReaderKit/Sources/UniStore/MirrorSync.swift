@@ -33,7 +33,7 @@ public enum MirrorSync {
     }
 
     /// 与 `WorkspaceManager.resolvedPath` 同口径：工作区内 / 同卷相对 → 拼工作区目录；否则是绝对路径。
-    public static func resolver(folder: URL) -> (LibLocation) -> String? {
+    static func resolver(folder: URL) -> (LibLocation) -> String? {
         { loc in (loc.inWorkspace || loc.isRelative) ? folder.appendingPathComponent(loc.path).path : loc.path }
     }
 

@@ -133,8 +133,8 @@ public final class InkUndoStack {
     /// 连续擦除并成一步的时间窗：同一次拖动里每 8ms 就来一批擦除点，一批一条撤销栈会当场爆。
     private let coalesceWindow: CFTimeInterval = 1.2
 
-    public private(set) var undos: [InkPatch] = []
-    public private(set) var redos: [InkPatch] = []
+    private(set) var undos: [InkPatch] = []
+    private(set) var redos: [InkPatch] = []
     /// 正在应用撤销/重做（防呆：此时若有人反手又调 record，那是逻辑错，直接忽略而不是记一笔脏账）。
     private var applying = false
     /// 已封口的合并组：抬笔时置，下一批擦除即另起一条（时间窗之外的兜底靠 `coalesceWindow`）。
@@ -142,8 +142,8 @@ public final class InkUndoStack {
 
     public init() {}
 
-    public var canUndo: Bool { !undos.isEmpty }
-    public var canRedo: Bool { !redos.isEmpty }
+    var canUndo: Bool { !undos.isEmpty }
+    var canRedo: Bool { !redos.isEmpty }
     public var undoLabel: String? { undos.last?.label }
     public var redoLabel: String? { redos.last?.label }
 

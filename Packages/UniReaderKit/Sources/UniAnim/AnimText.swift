@@ -25,7 +25,7 @@ public struct AnimTarget: Equatable {
     public let name: String
     public let key: String?
 
-    public init(name: String, key: String? = nil) {
+    init(name: String, key: String? = nil) {
         self.name = name
         self.key = key
     }
@@ -33,10 +33,10 @@ public struct AnimTarget: Equatable {
     /// `key` 是数字或数字范围时的上下界（数组、序号条、链表下标）。
     public var lower: Int? { key.flatMap(AnimText.parseRange)?.0 }
     public var upper: Int? { key.flatMap(AnimText.parseRange)?.1 }
-    public var isRange: Bool { lower != nil }
+    var isRange: Bool { lower != nil }
 
     /// 二维表：`r,c`、`r1..r2,c1..c2`（任一边可以是单个数）。
-    public var gridRange: (rows: ClosedRange<Int>, cols: ClosedRange<Int>)? {
+    var gridRange: (rows: ClosedRange<Int>, cols: ClosedRange<Int>)? {
         guard let parts = key?.components(separatedBy: ","), parts.count == 2,
               let r = AnimText.parseRange(parts[0].trimmingCharacters(in: .whitespaces)),
               let c = AnimText.parseRange(parts[1].trimmingCharacters(in: .whitespaces)), r.0 <= r.1, c.0 <= c.1 else { return nil }
@@ -54,7 +54,7 @@ public indirect enum AnimTreeDecl: Equatable {
 public struct AnimGraphEdgeDecl: Equatable {
     public let a: String
     public let b: String
-    public let directed: Bool
+    let directed: Bool
     public let weight: String?
 }
 
@@ -739,7 +739,7 @@ public enum AnimText {
         return (a, b)
     }
 
-    public static func parseTarget(_ s: String) throws -> AnimTarget {
+    static func parseTarget(_ s: String) throws -> AnimTarget {
         guard let open = s.firstIndex(of: "[") else { return AnimTarget(name: try checkedName(s)) }
         guard s.hasSuffix("]"), open != s.startIndex else { throw AnimParseError("bad target “\(s)” (use A, A[2], A[1..3], T[8], G[A-B] or D[1,2])") }
         let name = String(s[..<open])
@@ -750,7 +750,7 @@ public enum AnimText {
     }
 
     /// 树：`(8 (3 1 6) (10 _ 14))`、单个值、`_`（空树）。
-    public static func parseTree(_ s: String) throws -> AnimTreeDecl? {
+    static func parseTree(_ s: String) throws -> AnimTreeDecl? {
         var tokens: [String] = []
         var word = ""
         for c in s {
@@ -796,7 +796,7 @@ public enum AnimText {
 
     /// B 树的括号写法：每个结点的关键字用 `|` 分隔、都不空；孩子不能是 `_`；孩子数 = 0、关键字数或关键字数 + 1；
     /// 给了阶数时关键字不超过 m − 1（`linked` 的 B+ 树按 408 写法不超过 m）。关键字合计至多 60 个。
-    public static func checkBTree(_ d: AnimTreeDecl?, order: Int?, linked: Bool) throws {
+    static func checkBTree(_ d: AnimTreeDecl?, order: Int?, linked: Bool) throws {
         var total = 0
         func walk(_ d: AnimTreeDecl?) throws {
             guard case .node(let value, let children)? = d else { throw AnimParseError("btree: no empty children (_)") }
@@ -818,7 +818,7 @@ public enum AnimText {
     }
 
     /// 图：逗号分隔的 `A-B`、`A->B`、`A-B:4`、单独的 `D`。
-    public static func parseGraph(_ s: String) throws -> ([String], [AnimGraphEdgeDecl]) {
+    static func parseGraph(_ s: String) throws -> ([String], [AnimGraphEdgeDecl]) {
         var nodes: [String] = []
         var edges: [AnimGraphEdgeDecl] = []
         func node(_ n: String) throws {
@@ -853,7 +853,7 @@ public enum AnimText {
     }
 
     /// `[[a, b], [c, d]]`。
-    public static func parseNestedList(_ s: String) throws -> [[String]] {
+    static func parseNestedList(_ s: String) throws -> [[String]] {
         let t = s.trimmingCharacters(in: .whitespaces)
         guard t.hasPrefix("["), t.hasSuffix("]") else { throw AnimParseError("rows look like [[a, b], [c, d]]") }
         let inner = String(t.dropFirst().dropLast())
@@ -894,7 +894,7 @@ public enum AnimText {
     }
 
     /// `[a, b, "c d"]`：逗号分隔，项两边空白去掉；项里的双引号去掉。
-    public static func parseList(_ s: String) throws -> [String] {
+    static func parseList(_ s: String) throws -> [String] {
         let t = s.trimmingCharacters(in: .whitespaces)
         guard t.hasPrefix("["), t.hasSuffix("]") else { throw AnimParseError("a list looks like [a, b, c]") }
         let inner = t.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
@@ -911,7 +911,7 @@ public enum AnimText {
     }
 
     /// 首部字段：`名字:位数`、`名字:位数=值`、`名字:*`（长度可变，占到这一行末尾）、`名字:*24`（长度可变，画 24 位宽）。逗号分隔。
-    public static func parseBitFields(_ s: String, width: Int) throws -> [AnimBitField] {
+    static func parseBitFields(_ s: String, width: Int) throws -> [AnimBitField] {
         var fields: [AnimBitField] = []
         var offset = 0
         for raw in s.components(separatedBy: ",") {
@@ -944,7 +944,7 @@ public enum AnimText {
     }
 
     /// 分组图的一段：`名字:长度`（长度原样显示）或只有名字。
-    public static func parseSegment(_ s: String) throws -> AnimSegmentDecl {
+    static func parseSegment(_ s: String) throws -> AnimSegmentDecl {
         let t = s.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
         guard !t.isEmpty else { throw AnimParseError("packet: empty part") }
         if let colon = t.lastIndex(of: ":"), colon != t.startIndex {
@@ -964,5 +964,5 @@ public enum AnimText {
 
 public struct AnimParseError: Error {
     public let message: String
-    public init(_ message: String) { self.message = message }
+    init(_ message: String) { self.message = message }
 }

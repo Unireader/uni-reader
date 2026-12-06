@@ -120,6 +120,10 @@ done < <(sed -nE 's/^ *case ([a-zA-Z]+) = ".*/\1/p' Sources/Support/Probe.swift)
 if [ -n "$probe_bad" ]; then printf '✘ probe-keys：ProbeKey 的每个键都要有埋点、有测试读（Sources/Support/Probe.swift）\n%s' "$probe_bad"; failed=$((failed + 1))
 else printf '✔ probe-keys\n'; passed=$((passed + 1)); fi
 
+# 纯逻辑模块只给外面真正用到的加 public（第 55 项，Package.swift 开头的规矩）：按名字查，规则写在脚本开头
+if public_bad=$(python3 scripts/check-public.py); then printf '✔ public-unused\n'; passed=$((passed + 1))
+else printf '✘ public-unused：Packages/UniReaderKit 里这些 public 外面没用到，去掉（编译器要求的在行末写 // public：原因）\n%s\n' "$public_bad"; failed=$((failed + 1)); fi
+
 # spike/ 里每个文件都登记在 spike/MANIFEST.tsv（清理方案 §2.5）
 manifest_bad=""
 for f in spike/*; do

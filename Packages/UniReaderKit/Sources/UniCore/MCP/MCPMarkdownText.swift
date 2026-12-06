@@ -40,7 +40,7 @@ public enum MCPMarkdownText {
     }
 
     /// 一行在展示里的最大字符数：再长就截断并标出来（Agent 要改那一行时用 `search` 或 `edit_markdown` 的原文片段）。
-    public static let maxLineDisplay = 4000
+    static let maxLineDisplay = 4000
 
     /// `cat -n` 式带行号的一段：`行号\t正文`。
     public static func numbered(_ lines: ArraySlice<Substring>, firstLine: Int) -> String {
@@ -64,7 +64,7 @@ public enum MCPMarkdownText {
         public var numbered: String    // 带行号的同一段，给模型读
         public var startLine: Int      // 1 起；没有内容时为 0
         public var endLine: Int        // 含
-        public var totalLines: Int
+        var totalLines: Int
         public var truncated: Bool     // 后面还有没给的行
     }
 

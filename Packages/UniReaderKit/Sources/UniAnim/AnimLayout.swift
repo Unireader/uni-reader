@@ -51,11 +51,11 @@ public enum AnimMetrics {
     public static let pad: CGFloat = 12
     public static let body: CGFloat = 12
     public static let small: CGFloat = 10
-    public static let titleSize: CGFloat = 13
+    static let titleSize: CGFloat = 13
     public static let unit: CGFloat = 10          // 时序图：每个时间单位多少点
-    public static let sceneGap: CGFloat = 16
+    static let sceneGap: CGFloat = 16
     public static let rowGap: CGFloat = 12
-    public static let minSceneWidth: CGFloat = 300
+    static let minSceneWidth: CGFloat = 300
 
     public static func font(_ size: CGFloat, bold: Bool) -> CTFont {
         CTFontCreateUIFontForLanguage(bold ? .emphasizedSystem : .system, size, nil)
@@ -81,17 +81,17 @@ public struct AnimLayout {
     private struct SceneBox {
         public var origin: CGPoint
         public var width: CGFloat
-        public var titleHeight: CGFloat = 0
+        var titleHeight: CGFloat = 0
         public var elements: [String: CGRect] = [:]
-        public var saysTop: CGFloat = 0
-        public var saysHeight: CGFloat = 0
-        public var captionTop: CGFloat = 0
-        public var captionHeight: CGFloat = 0
+        var saysTop: CGFloat = 0
+        var saysHeight: CGFloat = 0
+        var captionTop: CGFloat = 0
+        var captionHeight: CGFloat = 0
         public var height: CGFloat = 0
         /// 时序图：竖线 x、时间轴起点 y、挂在竖线上的序号条的位置。
-        public var laneX: [String: CGFloat] = [:]
-        public var timelineTop: CGFloat = 0
-        public var attachedSeqs: [String: CGRect] = [:]
+        var laneX: [String: CGFloat] = [:]
+        var timelineTop: CGFloat = 0
+        var attachedSeqs: [String: CGRect] = [:]
     }
 
     private var scenes: [SceneBox] = []
@@ -187,7 +187,7 @@ public struct AnimLayout {
         return box
     }
 
-    public static let nameHeight: CGFloat = 14
+    static let nameHeight: CGFloat = 14
 
     private func elementHeight(_ e: AnimElement, width w: CGFloat, states: [AnimSceneState], sceneIndex: Int, decl: AnimSceneDecl,
                                box: inout SceneBox, x: CGFloat, y: CGFloat) -> CGFloat {

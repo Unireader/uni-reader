@@ -20,7 +20,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - **界面测试**（离屏视图 / 图层）：`bash scripts/uitest.sh`——宿主是另起包名的副本（同自测），🔴 别在 Xcode 里直接 ⌘U（会关掉用户开着的 UniReader）；写法见 `docs/SELFTEST.md`「界面测试」。
 - **推送后 GitHub Actions 自动跑**（`.github/workflows/ci.yml`）：Linux 上服务器测试、macOS 上纯逻辑模块测试、网页阅读器检查；App 与界面测试只在本机跑。
 - **一条命令跑完全部自动检查**：`bash scripts/check.sh`（模块测试、服务器测试、界面测试、`spike/MANIFEST.tsv` 里「需要 = 无」的集成脚本、lint；`--selftest` / `--linux` / `--device` 加跑自测 / Linux 交叉编译 / 平板端到端），提交前跑它。
-- **工程规矩的 grep 检查**：`bash scripts/lint-rules.sh`（16 条：红线 ①②⑤⑥、光标区域、材质底次要色、拖拽 `.gap`、自绘投影、MLX 入口、手动 `tile()`、`relayout`、`"paddle"`、`ocrRuns`、写死结构版本号、spike 登记、埋点的键；规则与白名单写在脚本里）。
+- **工程规矩的 grep 检查**：`bash scripts/lint-rules.sh`（17 条：红线 ①②⑤⑥、光标区域、材质底次要色、拖拽 `.gap`、自绘投影、MLX 入口、手动 `tile()`、`relayout`、`"paddle"`、`ocrRuns`、写死结构版本号、spike 登记、埋点的键、纯逻辑模块用不到的 `public`；规则与白名单写在脚本里）。
 - **自测模式**（2026-12-05）：`bash scripts/selftest.sh`——App 自己跑写字 / 翻页 / 缩放 / 拖选等用例、计数计时、出报告（约 2 分钟；`--seed` 照报告里的种子重跑同一遍）。
   另起包名的副本 + 临时家目录 + 不开服务，**不动鼠标、不碰用户开着的 UniReader**；用法、隔离方式与加用例见 `docs/SELFTEST.md`。
 - 🔴 **测试分工（用户 2026-12-05 定）**：好不好看归用户；**功能对不对、会不会闪、位置对不对、快不快、内存，都是能度量的，必须有自动测试**
@@ -45,7 +45,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - 项目级用户规则：不代用户执行安装（brew/pip/npm 一律给脚本让用户跑）；交流用中文或英文。
 - Android 端（`android/`）：构建 `cd android && ./gradlew assembleDebug`，打包 `android/pack.sh`。**其余规则、结构与坑全在 `android/AGENTS.md`（改安卓代码前先读它；结构全文 / 坑全文拆在 `android/docs/agents/STRUCTURE.md` / `PITFALLS.md`），本文件不重复。**
 - **纯逻辑模块** `Packages/UniReaderKit`（2026-12-05 起，`docs/CLEANUP-PLAN.md` 第 1 阶段）：工作区库 `UniStore`、服务器同步 `UniSync`、
-  App 这一侧连服务器的客户端 `UniSyncClient`（`ServerClient` / `ServerSyncIO` 等）、App 的纯逻辑 `UniCore`（笔迹 / 批注 / 画板模型、习题、日程、Markdown 链接、搜索索引、MCP 协议层等，逐批挪进来，目录见 `docs/agents/STRUCTURE.md` 第一条），App 依赖四个、服务器依赖前两个；单元测试 `swift test --package-path Packages/UniReaderKit`（spike 正在往这里迁）。只给外面要用的加 `public`。
+  App 这一侧连服务器的客户端 `UniSyncClient`（`ServerClient` / `ServerSyncIO` 等）、App 的纯逻辑 `UniCore`（笔迹 / 批注 / 画板模型、习题、日程、Markdown 链接、搜索索引、MCP 协议层等，逐批挪进来，目录见 `docs/agents/STRUCTURE.md` 第一条），App 依赖四个、服务器依赖前两个；单元测试 `swift test --package-path Packages/UniReaderKit`（spike 正在往这里迁）。只给外面要用的加 `public`（`scripts/check-public.py` 按名字查，lint 里跑）。
 - 服务器（`server/`，`docs/SERVER-MODE-PLAN.md`）：`cd server && swift test`。它依赖 `UniStore` / `UniSync`——**改这两个模块要三处都验**
   （模块测试、服务器测试、App 编译）。规则与结构在 `server/AGENTS.md`。
   App 侧客户端对着真服务器的端到端：`bash spike/server-client-test.sh`（自起临时服务器，端口 18790）。

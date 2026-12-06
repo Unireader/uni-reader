@@ -15,7 +15,7 @@ import UniStore
 /// ```
 extension SyncWire {
 
-    public static let vecHashSize = 32
+    static let vecHashSize = 32
 
     public struct VecEntry: Equatable, Sendable {
         /// 32 字节 SHA-256（块正文的 UTF-8）。

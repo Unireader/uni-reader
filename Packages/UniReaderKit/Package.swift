@@ -19,7 +19,8 @@ import PackageDescription
 // 开发用工具（不是产品）：`Tools/ServerClientE2E`（App 侧客户端对真服务器的端到端，`spike/server-client-test.sh` 起服务器后跑它）、
 // `Tools/AndroidServerInterop`（Mac ↔ 安卓经服务器互通，`spike/android-server-e2e.sh` 用）。
 //
-// 只给 App / 服务器真正要用的东西加 `public`；测试用 `@testable import`。
+// 只给 App / 服务器真正要用的东西加 `public`；测试用 `@testable import`。`scripts/check-public.py`（lint 的 `public-unused`）按名字查外面用不到的 public；
+// 编译器要求必须 public、名字却不在外面出现的（协议要求的实现等），在那一行末尾写 `// public：原因`。
 // Linux（服务器静态编译）上没有系统的 SQLite 与 CryptoKit：用 swift-toolchain-sqlite（SQLite 源码随包编进去）
 // 与 swift-crypto（API 同 CryptoKit），只在 Linux 上接到目标；macOS 上用系统库，不链接这两个包。
 // 🔴 第三方包由用户执行 `swift package resolve` 拉取（项目规矩：不代用户安装依赖）。

@@ -168,7 +168,7 @@ public enum ServerSyncIO {
     private static func text(_ v: MirrorFp.Value) -> String? { if case .text(let s) = v { return s } else { return nil } }
 
     /// 这个 variant 在本机能打开的文件（工作区内的优先）。路径口径同 `WorkspaceManager.resolvedPath`。
-    public static func localPDF(db: SQLiteDB, folder: URL, variantId: String) -> URL? {
+    static func localPDF(db: SQLiteDB, folder: URL, variantId: String) -> URL? {
         let rows = (try? db.query("SELECT path, in_workspace, is_relative FROM location WHERE variant_id=? ORDER BY in_workspace DESC",
                                   [.text(variantId)])) ?? []
         for r in rows {
@@ -385,14 +385,14 @@ public enum ServerSyncIO {
         return safeName(host + (u.port.map { "-\($0)" } ?? ""))
     }
 
-    public static func safeName(_ s: String) -> String {
+    static func safeName(_ s: String) -> String {
         let bad = CharacterSet(charactersIn: "/\\:?*\"<>|").union(.controlCharacters)
         let cleaned = s.components(separatedBy: bad).joined(separator: "-").trimmingCharacters(in: .whitespaces)
         let noDot = cleaned.hasPrefix(".") ? "_" + cleaned.dropFirst() : Substring(cleaned)
         return noDot.isEmpty ? "Workspace" : String(noDot)
     }
 
-    public static func uniqueFolder(in dir: URL, name: String) -> URL {
+    static func uniqueFolder(in dir: URL, name: String) -> URL {
         var url = dir.appendingPathComponent("\(name).unrd", isDirectory: true)
         var n = 2
         while FileManager.default.fileExists(atPath: url.path) {

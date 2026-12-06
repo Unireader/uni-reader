@@ -6,9 +6,9 @@ import Foundation
 // 模型与画面一一对应（结点、关键字都是对象，身份与画面上的 id 一致）。生成的文字与安卓 `AnimKits7.kt` 逐字相同（跨端向量）。
 
 extension AnimKits {
-    public static let names7 = ["btree", "bplus"]
+    static let names7 = ["btree", "bplus"]
 
-    public static func generate7(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
+    static func generate7(_ name: String, _ a: inout Args, _ L: Words) throws -> Kit? {
         switch name {
         case "btree", "bplus": return try bTreeKit(name, &a, L)
         default: return nil
@@ -19,13 +19,13 @@ extension AnimKits {
 
     public final class MKey {
         public var v: Int
-        public init(_ v: Int) { self.v = v }
+        init(_ v: Int) { self.v = v }
     }
 
     public final class MNode {
         public var keys: [MKey]
         public var kids: [MNode]
-        public init(_ keys: [MKey], _ kids: [MNode] = []) { self.keys = keys; self.kids = kids }
+        init(_ keys: [MKey], _ kids: [MNode] = []) { self.keys = keys; self.kids = kids }
         public var leaf: Bool { kids.isEmpty }
         public var text: String { "[" + keys.map { String($0.v) }.joined(separator: ", ") + "]" }
     }
@@ -84,7 +84,7 @@ extension AnimKits {
         public let plus: Bool
         public let m: Int
         public let L: Words
-        public let useSucc: Bool
+        let useSucc: Bool
         public var quiet = false
         public var root: MNode?
         public var lines: [String] = []
@@ -92,7 +92,7 @@ extension AnimKits {
         private var markedNodes: [MNode] = []
         private var markedKeys: [MKey] = []
 
-        public init(plus: Bool, m: Int, L: Words, useSucc: Bool) {
+        init(plus: Bool, m: Int, L: Words, useSucc: Bool) {
             self.plus = plus
             self.m = m
             self.L = L
@@ -100,9 +100,9 @@ extension AnimKits {
         }
 
         /// 一个结点最多几个关键字：B 树 m − 1，408 的 B+ 树 m。
-        public var maxKeys: Int { plus ? m : m - 1 }
+        var maxKeys: Int { plus ? m : m - 1 }
         /// 非根结点至少几个关键字：⌈m/2⌉ − 1（只有 B 树的删除用）。
-        public var minKeys: Int { (m + 1) / 2 - 1 }
+        var minKeys: Int { (m + 1) / 2 - 1 }
 
         // MARK: 模型上的查询
 
@@ -144,7 +144,7 @@ extension AnimKits {
         }
 
         /// 动作里怎么写这个结点：写它的第一个关键字；空结点借父结点里的关键字（`<30` / `>30`）。
-        public func nodeRef(_ n: MNode) -> String {
+        func nodeRef(_ n: MNode) -> String {
             if let k = n.keys.first { return ref(k) }
             guard let (p, i) = parent(of: n) else { return "?" }
             return i < p.keys.count ? "<" + ref(p.keys[i]) : ">" + ref(p.keys[i - 1])
@@ -152,7 +152,7 @@ extension AnimKits {
 
         // MARK: 输出
 
-        public func declare() {
+        func declare() {
             func d(_ n: MNode) -> String {
                 let keys = n.keys.map { String($0.v) }.joined(separator: "|")
                 return n.leaf ? keys : "(\(keys) " + n.kids.map(d).joined(separator: " ") + ")"

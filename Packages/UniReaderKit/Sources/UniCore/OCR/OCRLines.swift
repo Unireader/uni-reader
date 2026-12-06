@@ -23,7 +23,7 @@ public enum OCRLines {
     }
 
     /// 阅读顺序（逐行、行内从左到右）。
-    public static func readingOrder(_ runs: [TextRun]) -> [TextRun] { lines(runs).flatMap { $0 } }
+    static func readingOrder(_ runs: [TextRun]) -> [TextRun] { lines(runs).flatMap { $0 } }
 
     /// 拼成可读文本：行内相邻块中文直接接、西文补空格（与 `String.flattenedQuote` 同一条判据），行间换行。
     public static func text(_ runs: [TextRun]) -> String {

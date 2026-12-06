@@ -289,8 +289,8 @@ public enum SyncWire {
         public mutating func raw(_ d: Data) { data.append(d) }
         public mutating func u16(_ v: UInt16) { le(UInt64(v), 2) }
         public mutating func u32(_ v: UInt32) { le(UInt64(v), 4) }
-        public mutating func u64(_ v: UInt64) { le(v, 8) }
-        public mutating func i64(_ v: Int64) { le(UInt64(bitPattern: v), 8) }
+        mutating func u64(_ v: UInt64) { le(v, 8) }
+        mutating func i64(_ v: Int64) { le(UInt64(bitPattern: v), 8) }
         public mutating func f64(_ v: Double) { le(v.bitPattern, 8) }
 
         public mutating func str(_ s: String) {
@@ -316,7 +316,7 @@ public enum SyncWire {
             for k in r.keys.sorted() { str(k); value(r[k]!) }
         }
 
-        public mutating func pulledRows(_ rows: [PulledRow]) {
+        mutating func pulledRows(_ rows: [PulledRow]) {
             u32(UInt32(rows.count))
             for r in rows {
                 str(r.table); str(r.rowId); u64(r.rev); u8(r.deleted ? 1 : 0)
@@ -338,12 +338,12 @@ public enum SyncWire {
 
         public init(_ data: Data) { bytes = [UInt8](data) }
 
-        public mutating func expectVersion() throws {
+        mutating func expectVersion() throws {
             let v = try u8()
             guard v == SyncWire.version else { throw DecodeError.badVersion(v) }
         }
 
-        public func expectEnd() throws { if pos != bytes.count { throw DecodeError.trailingBytes } }
+        func expectEnd() throws { if pos != bytes.count { throw DecodeError.trailingBytes } }
 
         public mutating func u8() throws -> UInt8 {
             guard pos < bytes.count else { throw DecodeError.truncated }
@@ -352,8 +352,8 @@ public enum SyncWire {
         }
         public mutating func u16() throws -> UInt16 { UInt16(try le(2)) }
         public mutating func u32() throws -> UInt32 { UInt32(try le(4)) }
-        public mutating func u64() throws -> UInt64 { try le(8) }
-        public mutating func i64() throws -> Int64 { Int64(bitPattern: try le(8)) }
+        mutating func u64() throws -> UInt64 { try le(8) }
+        mutating func i64() throws -> Int64 { Int64(bitPattern: try le(8)) }
         public mutating func f64() throws -> Double { Double(bitPattern: try le(8)) }
 
         public mutating func str() throws -> String {
@@ -361,7 +361,7 @@ public enum SyncWire {
             return try utf8(take(n))
         }
 
-        public mutating func bytes32() throws -> Data { Data(try take(Int(try u32()))) }
+        mutating func bytes32() throws -> Data { Data(try take(Int(try u32()))) }
         /// 定长 n 字节（向量同步的哈希 / 向量，`SyncVecWire.swift`）。
         public mutating func fixed(_ n: Int) throws -> Data { Data(try take(n)) }
 
@@ -386,7 +386,7 @@ public enum SyncWire {
             return out
         }
 
-        public mutating func pulledRows() throws -> [PulledRow] {
+        mutating func pulledRows() throws -> [PulledRow] {
             var rows: [PulledRow] = []
             for _ in 0..<(try u32()) {
                 let table = try str(), rowId = try str()

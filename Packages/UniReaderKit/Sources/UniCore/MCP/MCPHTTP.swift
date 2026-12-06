@@ -7,7 +7,7 @@ import Foundation
 /// 必须按 `Content-Length` 读满再解。
 public enum MCPHTTP {
     /// 请求体上限（方案 §4.2）：一次 tools/call 的参数不可能到这个量级，超了就是有人乱发。
-    public static let maxBodyBytes = 4 * 1024 * 1024
+    static let maxBodyBytes = 4 * 1024 * 1024
 
     public struct Request {
         public var method: String

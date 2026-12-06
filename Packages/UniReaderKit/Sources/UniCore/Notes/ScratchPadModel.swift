@@ -154,7 +154,7 @@ public struct ScratchViewport: Equatable {
         ScratchViewport(origin: CGPoint(x: -size.width / (2 * z), y: -size.height / (2 * z)), zoom: z)
     }
 
-    public func toScreen(_ p: CGPoint) -> CGPoint {
+    func toScreen(_ p: CGPoint) -> CGPoint {
         CGPoint(x: (p.x - origin.x) * zoom, y: (p.y - origin.y) * zoom)
     }
     public func toCanvas(_ p: CGPoint) -> CGPoint {
@@ -184,10 +184,10 @@ public struct ScratchViewport: Equatable {
 /// 规则只有一条——可见区必须与「内容包围盒外扩 `slackScreens` 个视口」相交；越界即拉回。
 /// 内容为空时退化为「围着原点的一块」，于是新草稿纸只能在原点附近小范围移动。
 public enum ScratchBounds {
-    public static let slackScreens: CGFloat = 1.5
+    static let slackScreens: CGFloat = 1.5
 
     /// 允许 `viewport.origin` 落在的矩形（左上角坐标的可行域）。
-    public static func allowedOriginRect(content: CGRect?, viewport size: CGSize, zoom: CGFloat) -> CGRect {
+    static func allowedOriginRect(content: CGRect?, viewport size: CGSize, zoom: CGFloat) -> CGRect {
         let visW = size.width / max(zoom, 0.0001), visH = size.height / max(zoom, 0.0001)
         let base = (content?.isEmpty == false ? content! : CGRect(x: 0, y: 0, width: 0, height: 0))
         let slackX = visW * slackScreens, slackY = visH * slackScreens

@@ -14,7 +14,7 @@ import UniStore
 public enum SyncClient {
 
     /// 上次拉到的修订号（客户端私有的 meta 键，不在同步白名单里）。
-    public static let metaPulledRev = "srv_pulled_rev"
+    static let metaPulledRev = "srv_pulled_rev"
     /// 这份工作区连的是哪台服务器（基础地址）。**有它 = 服务器工作区**（本机缓存或硬盘副本），没有 = 本地工作区。
     /// 客户端私有（不在同步白名单里），跟着库文件走——拷到别处照样认得出自己是哪台服务器上的哪个工作区。
     public static let metaServerURL = "srv_url"
@@ -137,7 +137,7 @@ public enum SyncClient {
         }
     }
 
-    public static func setBase(_ db: SQLiteDB, _ k: Key, _ fp: String?) throws {
+    static func setBase(_ db: SQLiteDB, _ k: Key, _ fp: String?) throws {
         if let fp {
             try db.run("""
             INSERT INTO sync_base(tbl,row_id,fp) VALUES(?,?,?) ON CONFLICT(tbl,row_id) DO UPDATE SET fp=excluded.fp

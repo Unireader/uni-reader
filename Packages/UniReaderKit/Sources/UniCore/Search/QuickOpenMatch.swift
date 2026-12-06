@@ -114,7 +114,7 @@ public enum QuickOpenMatch {
         /// `kind:` 限定的类别（空 = 不限）。`kind:pdf` 也把正文命中限在 PDF 里（同 Spotlight：名字或内容里有都算）。
         public var kinds: Set<Kind>
         /// 写了 `name:` = 只比名字（不比章节 / 题干，也不搜正文）。
-        public var nameOnly: Bool
+        var nameOnly: Bool
         /// 去掉 `kind:` / `name:` 之后剩下的字（原样，给正文搜索）。
         public var text: String
 
@@ -122,7 +122,7 @@ public enum QuickOpenMatch {
     }
 
     /// `kind:` 后面认的写法（规整后比）。
-    public static let kindWords: [String: Set<Kind>] = {
+    static let kindWords: [String: Set<Kind>] = {
         var m: [String: Set<Kind>] = [:]
         for w in ["pdf"] { m[w] = [.pdf] }
         for w in ["md", "markdown", "note", "notes", "笔记", "markdown笔记"] { m[w] = [.markdown] }
@@ -220,7 +220,7 @@ public enum QuickOpenMatch {
         return total
     }
 
-    public static func pieceHit(_ f: Fields, _ p: Piece, nameOnly: Bool) -> Hit? {
+    static func pieceHit(_ f: Fields, _ p: Piece, nameOnly: Bool) -> Hit? {
         if let h = tokenHit(f, p.whole, nameOnly: nameOnly, part: false) { return h }
         if p.parts.count > 1 {
             var sum = 0, own = false, ok = true
@@ -239,7 +239,7 @@ public enum QuickOpenMatch {
 
     /// 一块（不再拆）的分：名字开头 100 > 名字含 80~60 > 拼音 70~55 > 别的写法 45 > 长内容含 40 > 所在位置含 30（不算自己的字）。
     /// `part` = 这是一段拆开后的一块：数字块不认长内容（「概率9讲」的「9」碰上题干里的 5/9 不算）。
-    public static func tokenHit(_ f: Fields, _ t: String, nameOnly: Bool, part: Bool = false) -> Hit? {
+    static func tokenHit(_ f: Fields, _ t: String, nameOnly: Bool, part: Bool = false) -> Hit? {
         if let pos = find(t, in: f.name) { return Hit(score: pos == 0 ? 100 : 80 - min(pos, 20), own: true) }
         if let py = f.pinyin, t.allSatisfy({ $0.isASCII && $0.isLetter }) {
             if py.initials.hasPrefix(t) { return Hit(score: 70, own: true) }
@@ -365,7 +365,7 @@ public enum QuickOpenMatch {
     }
 
     /// `q` 的字是不是按顺序都出现在 `s` 里；是就返回中间跳过了几个字（越少越像）。
-    public static func subsequenceGaps(_ q: String, in s: String) -> Int? {
+    static func subsequenceGaps(_ q: String, in s: String) -> Int? {
         var it = s.makeIterator()
         var gaps = 0
         var started = false
@@ -438,7 +438,7 @@ public enum QuickOpenMatch {
     private static let ordinalNum = try! NSRegularExpression(pattern: #"^(?:chapter|chap\.?|ch\.?|§|lesson|unit)?\s*([0-9]+(?:\.[0-9]+)*)(?![0-9])"#)
 
     /// 「十二」→ 12、「二十」→ 20、「一百零五」→ 105（99 以上的够用就行）。
-    public static func chineseNumber(_ s: String) -> Int? {
+    static func chineseNumber(_ s: String) -> Int? {
         let digit: [Character: Int] = ["零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
                                        "六": 6, "七": 7, "八": 8, "九": 9]
         var total = 0, cur = 0

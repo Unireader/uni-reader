@@ -7,8 +7,8 @@ import Foundation
 /// 清空前进栈；后退 = 弹出一处、把眼下这处压进前进栈；前进反过来。连着记同一处只留一条。
 /// 只管顺序与去重，「一处」是什么、怎么回去由 `TabsModel`（`NavPlace`）定。
 public struct NavHistory<Place> {
-    public private(set) var backStack: [Place] = []
-    public private(set) var forwardStack: [Place] = []
+    private(set) var backStack: [Place] = []
+    private(set) var forwardStack: [Place] = []
     /// 后退栈最多留多少处（旧的先丢）。
     public static var limit: Int { 100 }
 

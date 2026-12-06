@@ -19,24 +19,24 @@ import Foundation
 public enum MirrorApply {
 
     public struct Result {
-        public var sourceUpserts = 0, sourceDeletes = 0
-        public var mirrorUpserts = 0, mirrorDeletes = 0
+        var sourceUpserts = 0, sourceDeletes = 0
+        var mirrorUpserts = 0, mirrorDeletes = 0
         /// 因为父文档已经不在了而被丢弃的行（见 `livingDocuments`）。
         public var orphansSkipped = 0
         /// 因为**对面已经有同一份内容**而被丢弃的 `variant` 行（见 `write` 里那段）。
         public var hashClashesSkipped = 0
         /// 因为**对面已经有同路径的笔记**而被丢弃的 `md_doc` 行（同上，`rel_path` 是 UNIQUE）。
         public var pathClashesSkipped = 0
-        public var lastOpenedTouched = 0
-        public var filesCopiedToSource = 0
+        var lastOpenedTouched = 0
+        var filesCopiedToSource = 0
         /// 双向补齐的 OCR 缓存页数（见 `fillOCR`）。
-        public var ocrFilledToSource = 0
-        public var ocrFilledToMirror = 0
+        var ocrFilledToSource = 0
+        var ocrFilledToMirror = 0
         /// 双向补齐的图片本体张数（行 + 文件，见 `fillImages`）。
-        public var imagesFilledToSource = 0
-        public var imagesFilledToMirror = 0
+        var imagesFilledToSource = 0
+        var imagesFilledToMirror = 0
         /// 双向补齐的网页文件个数。
-        public var webFilesFilled = 0
+        var webFilesFilled = 0
         /// 双向覆盖的扫描页对齐参数行数（见 `fillAlign`）。
         public var alignToSource = 0
         public var alignToMirror = 0
@@ -87,7 +87,7 @@ public enum MirrorApply {
     ///
     /// 廉价保险：库通常几十 MB，而这一步保护的是用户全部的笔迹。
     /// **失败即中止整次合并** —— 没有备份就动手，是把"最坏情况"从"回滚"变成"没得救"。
-    public static func backupSource(_ store: LibraryStore, folder: URL, keep: Int = 3) throws -> URL {
+    static func backupSource(_ store: LibraryStore, folder: URL, keep: Int = 3) throws -> URL {
         let dir = folder.appendingPathComponent("UniReader/backup", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let stamp = ISO.string(.now).replacingOccurrences(of: ":", with: "-")
@@ -142,7 +142,7 @@ public enum MirrorApply {
     /// 「源盘上把这本书删了、同时我在镜像上给它写了新笔迹」——那条笔迹推到源盘时父文档已经没了，
     /// **整个事务回滚，整次同步失败**。宁可丢掉那一行并报出来，也不要让用户面对一个
     /// 「点了没反应、也不知道为什么」的同步。
-    public static func livingDocuments(_ db: SQLiteDB, changes: [MirrorDiff.Change]) -> Set<String> {
+    static func livingDocuments(_ db: SQLiteDB, changes: [MirrorDiff.Change]) -> Set<String> {
         var live = Set(((try? db.query("SELECT id FROM document")) ?? []).compactMap { $0["id"] as? String })
         for c in changes where c.table == "document" {
             if c.op == .upsert { live.insert(c.rowId) } else { live.remove(c.rowId) }
@@ -151,7 +151,7 @@ public enum MirrorApply {
     }
 
     /// 合并之后目标库里还活着的画板 id（同 `livingDocuments`，给 `board_item` 的 upsert 过滤用）。
-    public static func livingBoards(_ db: SQLiteDB, changes: [MirrorDiff.Change]) -> Set<String> {
+    static func livingBoards(_ db: SQLiteDB, changes: [MirrorDiff.Change]) -> Set<String> {
         var live = Set(((try? db.query("SELECT id FROM board_note")) ?? []).compactMap { $0["id"] as? String })
         for c in changes where c.table == "board_note" {
             if c.op == .upsert { live.insert(c.rowId) } else { live.remove(c.rowId) }
@@ -162,7 +162,7 @@ public enum MirrorApply {
     /// 合并之后目标库里还活着的习题 id（同 `livingBoards`，给 `exercise_attempt` 的 upsert 过滤用，
     /// `EXERCISE-PLAN.md §10.3`）。老库没有这张表 → 空集（那边本来也不会有作答要写）。
     /// 指着已删的书的题**也活着**：删 PDF 不删题，它会被摘下来照写（`write` 的「题」那一条，清理方案 P0-35）。
-    public static func livingExercises(_ db: SQLiteDB, changes: [MirrorDiff.Change]) -> Set<String> {
+    static func livingExercises(_ db: SQLiteDB, changes: [MirrorDiff.Change]) -> Set<String> {
         var live = Set(((try? db.query("SELECT id FROM exercise")) ?? []).compactMap { $0["id"] as? String })
         for c in changes where c.table == "exercise" {
             if c.op == .delete { live.remove(c.rowId) } else { live.insert(c.rowId) }
@@ -281,7 +281,7 @@ public enum MirrorApply {
     ///
     /// **不走 diff**：`location` 是设备本地事实、不参与同步，所以这一步是「合并完之后扫一遍、
     /// 缺什么补什么」。幂等、可重入 —— 拷一半断电再来一次结果一样。
-    public static func fillFilesToSource(mirrorFolder: URL, mirrorStore: LibraryStore,
+    static func fillFilesToSource(mirrorFolder: URL, mirrorStore: LibraryStore,
                                   sourceFolder: URL, sourceStore: LibraryStore,
                                   resolveMirror: (LibLocation) -> String?,
                                   resolveSource: (LibLocation) -> String?) throws -> Int {
@@ -322,7 +322,7 @@ public enum MirrorApply {
     ///
     /// 逐页取而不是一把捞：整库 OCR JSON 是几百 MB 级的，攒在内存里只为写出去没有意义。
     @discardableResult
-    public static func fillOCR(from: LibraryStore, to: LibraryStore, keys: [MirrorDiff.OCRKey]) throws -> Int {
+    static func fillOCR(from: LibraryStore, to: LibraryStore, keys: [MirrorDiff.OCRKey]) throws -> Int {
         var n = 0
         for k in keys {
             guard let page = try from.ocrPage(contentHash: k.contentHash, page: k.page,
@@ -343,7 +343,7 @@ public enum MirrorApply {
     /// 对面已有行（只是文件丢了）时 `INSERT OR IGNORE` 不动那一行——它自己的 `orphaned_at` 更可信。
     @discardableResult
     /// [to] 这边网页清单里要、本机没有、[fromFolder] 有的文件拷过来（幂等）。单个文件拷失败跳过（下次再补）。
-    public static func fillWebFiles(fromFolder: URL, to: LibraryStore, toFolder: URL) -> Int {
+    static func fillWebFiles(fromFolder: URL, to: LibraryStore, toFolder: URL) -> Int {
         var n = 0
         for sha in (try? to.webFileHashes()) ?? [] where !WebAssets.exists(in: toFolder, sha256: sha) {
             let src = WebAssets.url(in: fromFolder, sha256: sha)
@@ -353,7 +353,7 @@ public enum MirrorApply {
         return n
     }
 
-    public static func fillImages(from: LibraryStore, fromFolder: URL, to: LibraryStore, toFolder: URL,
+    static func fillImages(from: LibraryStore, fromFolder: URL, to: LibraryStore, toFolder: URL,
                            keys: [String]) throws -> Int {
         var n = 0
         for sha in keys {
@@ -372,7 +372,7 @@ public enum MirrorApply {
     /// 把 [keys] 这些内容的 `page_align` 行从 [from] 整行覆盖到 [to]（`SCAN-ALIGN-PLAN.md §5`，谁新谁赢已在 plan 里算好）。
     /// 事务外、幂等：再跑一次两侧 `updated_at` 已相等，plan 里就不会再有它。
     @discardableResult
-    public static func fillAlign(from: LibraryStore, to: LibraryStore, keys: [String]) throws -> Int {
+    static func fillAlign(from: LibraryStore, to: LibraryStore, keys: [String]) throws -> Int {
         var n = 0
         for hash in keys where try from.copyPageAlign(contentHash: hash, to: to) { n += 1 }
         return n

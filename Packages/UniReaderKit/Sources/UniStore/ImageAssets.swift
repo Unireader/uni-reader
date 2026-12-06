@@ -71,7 +71,7 @@ public enum ImageAssets {
         return Prepared(data: png, sha256: ContentHash.sha256Hex(png), ext: "png", width: image.width, height: image.height)
     }
 
-    public static func encodePNG(_ image: CGImage) -> Data? {
+    static func encodePNG(_ image: CGImage) -> Data? {
         let out = NSMutableData()
         guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(dest, image, nil)

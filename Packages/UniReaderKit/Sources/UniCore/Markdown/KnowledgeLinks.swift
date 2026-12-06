@@ -51,7 +51,7 @@ public enum KnowledgeLinks {
     }
 
     /// `unireader://` 链接（行内链接 `[文字](…)`、尖括号 `<…>`、光秃的都算）。
-    public static let urlRegex = try! NSRegularExpression(pattern: #"unireader://[^\s<>()\[\]"'`]+"#)
+    static let urlRegex = try! NSRegularExpression(pattern: #"unireader://[^\s<>()\[\]"'`]+"#)
 
     /// 正文里的全部链接（按出现顺序）：`[[…]]`（图片嵌入不算）与 `unireader://…`。代码块 / 行内代码 / frontmatter 里的不算。
     public static func occurrences(in text: String) -> [Occurrence] {

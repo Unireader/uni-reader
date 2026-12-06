@@ -22,7 +22,7 @@ public enum CanvasMargin {
     /// 生长档位（页宽的倍数）。也是画板模式的起步宽度：每侧半个页宽。
     public static let step: Double = 0.5
     /// 触发生长的余量（页宽的倍数）：笔迹离边界不足这么多就跳一档。
-    public static let slack: Double = 0.35
+    static let slack: Double = 0.35
     /// 每侧上限（页宽的倍数）。纯粹防坏数据（某条笔迹的 x 是天文数字）把滚动区推到天边。
     public static let limit: Double = 8
 

@@ -35,7 +35,7 @@ public struct AgentSentContext: Equatable {
     /// 悬停时给人看的：发给 Agent 的原话（链接 / 说明），太长截断（`detailLimit`）。
     public var detail: String = ""
 
-    public static let detailLimit = 400
+    static let detailLimit = 400
 
     /// 写这些说明的地方共用的开头（`AgentReaderContext.promptText`、`ReaderView.quoteSelectionInAgent`、
     /// `ExercisePracticeView.askAgent`、`AgentContextText`）。只往后加，别改已有的——旧对话回放靠它们认。
@@ -46,7 +46,7 @@ public struct AgentSentContext: Equatable {
         public static let quote = "The quoted text above was selected by the user in the PDF"
         public static let grading = "The user wants you to grade their answer."
         public static let handoff = "The user attached a saved context"
-        public static let savedTitle = "Saved context \""
+        static let savedTitle = "Saved context \""
         public static let save = "The user wants to save this conversation as a handoff context"
         public static let memory = "Workspace memories"
         public static let schedule = "Current tab: Schedule"
@@ -134,7 +134,7 @@ public struct AgentSentContext: Equatable {
     }
 
     /// 回放时猜引用的是什么：mime 最准，其次链接（`ex=` 一道题）、扩展名。
-    public static func guessKind(uri: String, mimeType: String?, name: String) -> AgentMention.Kind? {
+    static func guessKind(uri: String, mimeType: String?, name: String) -> AgentMention.Kind? {
         switch mimeType?.lowercased() {
         case "application/pdf"?: return .pdf
         case "text/markdown"?: return .note

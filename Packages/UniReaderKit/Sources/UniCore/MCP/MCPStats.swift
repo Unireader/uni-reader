@@ -23,7 +23,7 @@ public enum MCPStats {
     public static let defaultLimit = 20
     public static let maxLimit = 200
     /// 不给 from 时的范围：含今天在内的最近 7 天。
-    public static let defaultDays = 7
+    static let defaultDays = 7
 
     // MARK: - 入参
 

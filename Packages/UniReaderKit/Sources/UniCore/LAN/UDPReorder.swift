@@ -14,17 +14,17 @@ public struct UDPReorder {
     /// 下一个待交付的 REL seq（从 1）。
     public private(set) var relExpected: UInt32 = 1
     /// REL 重排缓冲：seq → 帧本体。
-    public private(set) var relBuf: [UInt32: Data] = [:]
+    private(set) var relBuf: [UInt32: Data] = [:]
     /// 已放行的最大 UNREL seq。
-    public private(set) var lastUnrel: UInt32 = 0
+    private(set) var lastUnrel: UInt32 = 0
     /// 上次 REL 交付推进时刻。
-    public private(set) var lastAdvance = Date()
+    private(set) var lastAdvance = Date()
     /// 当前缺口首次出现的时刻（flushStale 的卡死判据；无缺口为 nil）。
     /// 不能用 lastAdvance 判卡死：上一笔交付后静置任何 >stallMs 的空档，
     /// 新缺口一出现就会被立即跳过，NACK 重传根本来不及跑。
-    public private(set) var gapSince: Date?
+    private(set) var gapSince: Date?
     /// 缺口卡死多久后放弃跳过（毫秒）。
-    public var stallMs: Double = 200
+    var stallMs: Double = 200
 
     public init(stallMs: Double = 200, now: Date = Date()) {
         self.stallMs = stallMs

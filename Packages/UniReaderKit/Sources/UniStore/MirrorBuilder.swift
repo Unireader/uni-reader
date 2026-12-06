@@ -36,11 +36,11 @@ public enum MirrorBuilder {
         public var url: URL
         public var mirrorId: String
         public var copiedFiles: Int
-        public var copiedBytes: Int64
-        public var internalized: Int      // 外部文件被拷进镜像 PDFs/ 的条数
+        var copiedBytes: Int64
+        var internalized: Int      // 外部文件被拷进镜像 PDFs/ 的条数
         public var baseRows: Int          // sync_base 记下的行数
         public var unresolved: [String]
-        public var copiedImages: Int = 0  // 带过去的图片本体张数（`Images/`）
+        var copiedImages: Int = 0  // 带过去的图片本体张数（`Images/`）
     }
 
     /// 建不成的原因。只给结构化结果，说给人听的话在 App 那一侧拼（`UniCore` 里的 `LocalizedError` 扩展，清理方案 P0-46：
@@ -239,7 +239,7 @@ public enum MirrorBuilder {
     }
 
     /// 挑一条能打开的 location：**工作区内的优先**（那条随文件夹走、最稳），其次外部。
-    public static func pickSource(store: LibraryStore, documentId: String,
+    static func pickSource(store: LibraryStore, documentId: String,
                            resolve: (LibLocation) -> String?) -> (path: String, loc: LibLocation)? {
         let locs = (try? store.locations(documentId: documentId)) ?? []
         for loc in locs.sorted(by: { $0.inWorkspace && !$1.inWorkspace }) {

@@ -565,7 +565,7 @@ public actor SearchIndex {
     }
 
     public struct Hit: Sendable {
-        public var chunkID: Int64
+        var chunkID: Int64
         public var kind: String
         public var owner: String
         public var sub: String
@@ -604,7 +604,7 @@ public actor SearchIndex {
     }
 
     /// PDF 同一页、笔记同一段只留分最高的一块（块是为了语义检索切小的，结果按页 / 段给人看）。
-    public static func dedupe(_ hits: [Hit], limit: Int) -> [Hit] {
+    static func dedupe(_ hits: [Hit], limit: Int) -> [Hit] {
         var seen = Set<String>(), out: [Hit] = []
         for h in hits {
             let key: String

@@ -113,14 +113,14 @@ private struct InkStrokePayload: Codable {
 
     enum CodingKeys: String, CodingKey { case color, width, type, points, layerId, padId, page }
 
-    public init(color: InkColor, width: Double, type: PenBrushType, points: [[Float]], layerId: UUID, padId: UUID?,
+    init(color: InkColor, width: Double, type: PenBrushType, points: [[Float]], layerId: UUID, padId: UUID?,
          page: String? = nil) {
         self.color = color; self.width = width; self.type = type; self.points = points
         self.layerId = layerId; self.padId = padId; self.page = page
     }
 
     /// 旧笔迹（升级前落库的）payload 里没有 `type`/`layerId`/`padId` 键，同 `PenPreset` 一样手动兜底。
-    public init(from decoder: Decoder) throws {
+    init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         color = try c.decode(InkColor.self, forKey: .color)
         width = try c.decode(Double.self, forKey: .width)
@@ -152,7 +152,7 @@ extension InkStroke {
     public static let scratchNoteKind = NoteKind.scratchInk
 
     /// 归一化点的包围盒（0~1 页面坐标），作 `note` 的 anchor；空笔画为 .zero。
-    public var normalizedBounds: CGRect {
+    var normalizedBounds: CGRect {
         guard let first = points.first else { return .zero }
         var minX = first.x, maxX = first.x, minY = first.y, maxY = first.y
         for p in points {

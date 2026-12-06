@@ -28,7 +28,7 @@ public enum OCRTextSelect {
     }
 
     /// 每个字符的显示权重（无单字框时的兜底摊分）。
-    public static func charWeights(_ text: String) -> [Double] {
+    static func charWeights(_ text: String) -> [Double] {
         text.map { c in
             guard let s = c.unicodeScalars.first else { return 0.8 }
             if s == " " { return 0.3 }
@@ -37,7 +37,7 @@ public enum OCRTextSelect {
     }
 
     /// 权重摊出的字符边界（同 `bounds` 的约定：0~1、count = 字数+1）。
-    public static func weightBounds(_ text: String) -> [Double] {
+    static func weightBounds(_ text: String) -> [Double] {
         let w = charWeights(text)
         guard !w.isEmpty else { return [0] }
         let total = w.reduce(0, +)

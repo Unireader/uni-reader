@@ -138,7 +138,7 @@ public struct DeepLink: Equatable {
     }
 
     /// 0…1 的位置写成最多三位小数、去掉尾零（`0.43`、`0`、`1`）。
-    public static func formatFrac(_ f: Double) -> String {
+    static func formatFrac(_ f: Double) -> String {
         let v = min(max(f, 0), 1)
         var s = String(format: "%.3f", v)
         while s.hasSuffix("0") { s.removeLast() }

@@ -10,8 +10,8 @@ public enum SyncDeleteGuard {
     /// 一次推送最多删这么多行，超过就问。
     public static let maxRows = 50
     /// 或者某张表一次删掉它已同步行数的这么大一份（且至少 `minForShare` 行——只有三五行的小表删一两行不算）。
-    public static let maxShare = 0.2
-    public static let minForShare = 10
+    static let maxShare = 0.2
+    static let minForShare = 10
 
     public struct Excess: Equatable {
         /// 这次推送一共要删几行。
