@@ -901,7 +901,10 @@ final class WorkspaceManager: ObservableObject {
 
     /// 读取某文档的全部草稿纸（按创建序）。
     func scratchPads(documentId: String) -> [ScratchPad] {
-        ((try? store?.scratchPads(documentId: documentId)) ?? []).map(ScratchPad.init(row:))
+        ((try? store?.scratchPads(documentId: documentId)) ?? []).compactMap { row in
+            guard let p = ScratchPad(row: row) else { wsLog("[DATA] ⚠️ 草稿纸行的 id 不是 UUID，跳过：\(row.id)"); return nil }
+            return p
+        }
     }
 
     /// 落库/更新一张草稿纸（新建/改名/改底色）。
@@ -924,9 +927,10 @@ final class WorkspaceManager: ObservableObject {
 
     /// 读取某文档已落库的全部图层（按 sortOrder），用于重开恢复。
     func inkLayers(documentId: String) -> [InkLayer] {
-        ((try? store?.inkLayers(documentId: documentId)) ?? []).map {
-            InkLayer(id: UUID(uuidString: $0.id) ?? UUID(), name: $0.name, colorKey: $0.colorKey,
-                     sortOrder: $0.sortOrder, visible: $0.visible)
+        // id 坏了的跳过并记日志：别拿新 UUID 顶上——每次打开换一个新 id，对账把它当新图层写一行，坏行永远删不掉（清理方案 P0-18）
+        ((try? store?.inkLayers(documentId: documentId)) ?? []).compactMap { row in
+            guard let id = UUID(uuidString: row.id) else { wsLog("[DATA] ⚠️ 图层行的 id 不是 UUID，跳过：\(row.id)"); return nil }
+            return InkLayer(id: id, name: row.name, colorKey: row.colorKey, sortOrder: row.sortOrder, visible: row.visible)
         }
     }
 

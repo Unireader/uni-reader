@@ -40,19 +40,19 @@ import Testing
                           lastOpenedAt: t0.addingTimeInterval(10))
         try store.upsertBoard(a.row)
         try store.upsertBoard(b.row)
-        var list = try store.boards().map(BoardNote.init(row:))
+        var list = try store.boards().compactMap(BoardNote.init(row:))
         check(list.count == 2, "两篇都落库（读回 \(list.count)）")
         check(list.first?.id == b.id, "按新建时间排序：后建的在前")
         check(list.contains { $0.id == a.id && $0.title == "极限" && $0.pattern == .grid && $0.bg == a.bg },
               "标题 / 纸样 round-trip")
         check(list.first { $0.id == b.id }?.displayName == "Untitled Board", "空标题显示兜底名")
         try store.touchBoardOpened(id: a.id.uuidString, at: t0.addingTimeInterval(100))
-        list = try store.boards().map(BoardNote.init(row:))
+        list = try store.boards().compactMap(BoardNote.init(row:))
         check(list.first?.id == b.id && list.last?.id == a.id, "记一次打开不挪位置（2026-11-20 起不按最近打开排）")
         check(list.first { $0.id == a.id }?.updatedAt == t0, "🔴 打开不改 updated_at（否则镜像把没改过的画板当成改过）")
         a.title = "极限 2"; a.updatedAt = t0.addingTimeInterval(200)
         try store.upsertBoard(a.row)
-        check((try store.board(id: a.id.uuidString)).map(BoardNote.init(row:))?.title == "极限 2", "改名 upsert")
+        check((try store.board(id: a.id.uuidString)).flatMap(BoardNote.init(row:))?.title == "极限 2", "改名 upsert")
         let pad = a.asPad
         check(pad.id == a.id && !pad.showPage && pad.pattern == .grid, "asPad：id 同画板、不垫页面、纸样照搬")
 

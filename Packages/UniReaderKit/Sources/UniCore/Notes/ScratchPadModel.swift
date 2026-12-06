@@ -245,8 +245,11 @@ public enum ScratchBounds {
 // MARK: - 持久化（scratch_pad 表，v8）
 
 extension ScratchPad {
-    public init(row: LibScratchPad) {
-        self.init(id: UUID(uuidString: row.id) ?? UUID(), title: row.title,
+    /// 库里那行的 id 不是合法 UUID → nil（调用方跳过并记日志）。🔴 别拿新 UUID 顶上：下次落库写出一行新的、坏行永远删不掉，
+    /// 草稿纸悄悄变成两份（清理方案 P0-18，`BadRowIdTests`）。
+    public init?(row: LibScratchPad) {
+        guard let id = UUID(uuidString: row.id) else { return nil }
+        self.init(id: id, title: row.title,
                   anchorPage: row.anchorPage, anchorX: row.anchorX, anchorY: row.anchorY,
                   bg: InkColor.parse(row.bg),
                   pattern: ScratchPattern(rawValue: row.pattern) ?? .dots,   // 未知/老行兜底点阵

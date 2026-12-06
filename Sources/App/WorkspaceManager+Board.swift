@@ -9,13 +9,19 @@ extension WorkspaceManager {
     /// 重读画板列表（侧栏与平板 `boards` 广播用）。增删改名、改纸样之后调；落笔不调。
     func refreshBoards() {
         // 库里按新建时间排（新的在前，打开不挪位置）；拖过的按手动顺序，新建的（没拖过）在最前（`SIDEBAR-DRAG-PLAN.md`）
-        let list = SidebarOrder.apply(((try? store?.boards()) ?? []).map(BoardNote.init(row:)), order: boardOrder,
+        let list = SidebarOrder.apply(((try? store?.boards()) ?? []).compactMap(Self.boardNote), order: boardOrder,
                                       id: { $0.id.uuidString })
         if list != boards { boards = list }
     }
 
     func board(id: UUID) -> BoardNote? {
-        ((try? store?.board(id: id.uuidString)) ?? nil).map(BoardNote.init(row:))
+        ((try? store?.board(id: id.uuidString)) ?? nil).flatMap(Self.boardNote)
+    }
+
+    /// 库里一行 → 画板；id 坏了的跳过并记日志（清理方案 P0-18）。
+    private static func boardNote(_ row: LibBoard) -> BoardNote? {
+        guard let b = BoardNote(row: row) else { wsLog("[DATA] ⚠️ 画板行的 id 不是 UUID，跳过：\(row.id)"); return nil }
+        return b
     }
 
     /// 新建画板时的选项（`BOARD-NOTE-PLAN.md §9.4`）。`paged == nil` = 无限画布。

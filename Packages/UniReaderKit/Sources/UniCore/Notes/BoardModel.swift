@@ -270,8 +270,10 @@ extension BoardPage {
 // MARK: - 持久化
 
 extension BoardNote {
-    public init(row: LibBoard) {
-        self.init(id: UUID(uuidString: row.id) ?? UUID(), title: row.title,
+    /// 库里那行的 id 不是合法 UUID → nil（调用方跳过并记日志）。别拿新 UUID 顶上（理由同 `ScratchPad.init(row:)`，清理方案 P0-18）。
+    public init?(row: LibBoard) {
+        guard let id = UUID(uuidString: row.id) else { return nil }
+        self.init(id: id, title: row.title,
                   bg: InkColor.parse(row.bg), pattern: ScratchPattern(rawValue: row.pattern) ?? .dots,
                   groupName: row.groupName, createdAt: row.createdAt, updatedAt: row.updatedAt,
                   viewport: ScratchViewport(origin: CGPoint(x: row.viewportX, y: row.viewportY),

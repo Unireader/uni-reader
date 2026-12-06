@@ -228,6 +228,6 @@ import Testing
 private extension LibraryStore {
     /// 读回运行时模型（测试便利；生产走 `WorkspaceManager.scratchPads`）。
     func scratchPadsRT(_ documentId: String) -> [ScratchPad] {
-        ((try? scratchPads(documentId: documentId)) ?? []).map(ScratchPad.init(row:))
+        ((try? scratchPads(documentId: documentId)) ?? []).compactMap(ScratchPad.init(row:))
     }
 }

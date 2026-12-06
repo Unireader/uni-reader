@@ -25,7 +25,8 @@ final class ExerciseScratchHost {
     private var rowSaved: Bool
     private var bag = Set<AnyCancellable>()
 
-    var padID: UUID { session.board?.id ?? UUID() }
+    /// 这道题的草稿纸（画板）id = 题目 id，建的时候就定了（原来没画板时返回随机 UUID，清理方案 P0-18）。
+    let padID: UUID
     var hasContent: Bool { !session.scratchStrokes.isEmpty || !session.boardImages.isEmpty }
 
     private static var live: [String: ExerciseScratchHost] = [:]
@@ -58,6 +59,7 @@ final class ExerciseScratchHost {
 
     private init(exerciseId: String, uuid: UUID, workspace ws: WorkspaceManager, app: AppModel) {
         self.exerciseId = exerciseId
+        self.padID = uuid
         self.workspace = ws
         self.app = app
         let s = session
