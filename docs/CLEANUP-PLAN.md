@@ -103,7 +103,7 @@
 | 36 | P0-28 按下标存选择 | ✅ `0a6eea7` |
 | 37 | P0-29 界面小毛病四条 | ✅ `c55482a` |
 | 38 | P0-30 主线程上的慢文件读写 | ✅ `1adb1f2` |
-| 39 | P0-31 性能这轮留下的缺口（参考窗夜间切换那半随 T15） | ⬜ |
+| 39 | P0-31 性能这轮留下的缺口（参考窗夜间切换那半随 T15） | ✅ `372bb14`（前三处；参考窗那处随 T15） |
 | 40 | P0-33 编码失败写成空、报错显示原始错误 | ⬜ |
 | 41 | P0-34 服务器补下载图片后一直显示缺图（先实测确认） | ⬜ |
 | 42 | P0-38 Anim 静态图倍率取错屏幕（`kit` 后跟制表符那半改报错文字，随安卓那一轮） | ⬜ |
@@ -425,7 +425,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | ~~P0-28~~ ✅ | 按下标存选择：新建画板的背景、启动页选中项（列表一变就对错号） | `NewBoardSheet.swift:35,120`、`WorkspacesWelcomeView.swift:32-41` | 存枚举的原始值 / 条目身份 | WF 三·G6，WC G11。**结果**（`0a6eea7`）：照此做完（启动页行带身份、按身份放回选中；画板模板记原始值、旧记法读一次照旧认）；界面测试 `SelectionByIdentityTests`（修前失败） |
 | ~~P0-29~~ ✅ | 界面小毛病：`@` 候选复用单元格时图标残留；「是不是前台标签」两处默认值相反；图层面板 `.gap` 拖动反馈 + 整表重载（PITFALLS 记过会出空白行，需实跑）；任何一张缩略图出好，所有图片气泡都整体重排 | `AgentMentionPopup.swift:194-205`、`AgentChatNSView.swift:164,1319`、`LayerManagerNSView.swift:47-50,243-254`、`ReaderBubbleViews.swift:409-411` | 逐条修；图片气泡只在自己那张到了时换图 | WF 一·G3 / 一·G4，RD G5 / D8。**结果**（`c55482a`）：四条照此修完；图层拖动没去实跑，改成与侧栏一样的插入线并加 lint 规则 `drag-gap`；缩略图缓存改发「哪张图好了」（去掉 `@Published version`）。界面测试 `AgentMentionCellTests`、`ImageThumbSignalTests` |
 | ~~P0-30~~ ✅ | 主线程上做慢的 I/O：本机网页服务每个请求在主线程取文件属性、整份读 html；重定位时主线程解析整份 PDF；练习页每次刷新同步查一次库 | `WebDocLocalServer.swift:96-106,178`、`DocTabModel.swift:804,845`、`ExercisePracticeView.swift:318` | 挪到服务自己的队列 / 已有的 `Task.detached`；评语随 deck 带上 | AL G6，AS G8，WF 二·G.4。**结果**（`1adb1f2`）：三处照此做完（网页服务读文件在服务队列；重定位 / 关联新版本数页数在后台；评语由 deck 按作答记一份）；界面测试 `MainThreadIOTests`（探针 `web.fileOnMain` 为 0、评语只查一次库） |
-| P0-31 | 性能这轮留下的缺口：新实化的页上「正在写」那层先按整页画；草稿纸两张全屏图层每次视口变化都重画（空的也画）；搜索命中闪烁每帧重画整页标记位图；参考窗夜间切换先清空页图（与红线①「只替换不清空」冲突） | `ReaderView.swift:599-600`、`ScratchPadNSView.swift:349,394-395,1323`、`ReaderView+Marks.swift:155-163`、`RefPageStreamView.swift:313-324` | 顺序改成先 `layoutLive` 再画；空层 `contents = nil`；当前命中单独一张 `QuietShapeLayer`；参考窗夜间切换随 T15（需用户确认）；用自测 `inkFullPage` / `scrollInk` 复量 | RD G2 / G3 / G7 / D13 |
+| ~~P0-31~~ ✅ | 性能这轮留下的缺口：新实化的页上「正在写」那层先按整页画；草稿纸两张全屏图层每次视口变化都重画（空的也画）；搜索命中闪烁每帧重画整页标记位图；参考窗夜间切换先清空页图（与红线①「只替换不清空」冲突） | `ReaderView.swift:599-600`、`ScratchPadNSView.swift:349,394-395,1323`、`ReaderView+Marks.swift:155-163`、`RefPageStreamView.swift:313-324` | 顺序改成先 `layoutLive` 再画；空层 `contents = nil`；当前命中单独一张 `QuietShapeLayer`；参考窗夜间切换随 T15（需用户确认）；用自测 `inkFullPage` / `scrollInk` 复量 | RD G2 / G3 / G7 / D13。**结果**（`372bb14`）：前三处照此做完，各加一个自测用例量（`liveOnNewPage` 整页出图 1→0、`scratchPanEmpty` 空层重画 90→0、`matchPulse` 标记层重画 80→0）；参考窗夜间切换随 T15，未动 |
 | P0-32 | 设置 › 诊断里的打开耗时永远是「超时（未齐）」：`inkPending` 只置真、`noteViewport` 等没人调 | `OpenTrace.swift:92-134`、`DocTabModel.swift:1068,1104`、`SettingsView.swift:116` | 接上 AppKit 阅读区的完成点，或删掉完成判定只留分段计时（决策 13） | AL G1 / D1 / A7 |
 | P0-33 | 其它静默失败：`ExercisePayload.data()` 编码失败写成 `"{}"`（把题写空）；`BackupsSheet` 报错显示 `"\(e)"` | `Exercise.swift:134-138`、`BackupsSheet.swift:128` | 抛错 / `localizedDescription` | AL G8，WF 三·G4 |
 | P0-34 | 服务器同步在工作区开着时补下载图片，`imageInfoCache` 连「没有」也缓存、不清，图一直显示缺失 | `WorkspaceManager.swift:73`、`ServerSyncIO.swift:155-166` | 按库的写计数作键（同 `attemptStatsCache`）；需实跑确认 | AS D13 |
