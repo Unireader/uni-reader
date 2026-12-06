@@ -55,7 +55,7 @@ final class WorkspaceManager: ObservableObject {
     var noteWatcher: NoteFileWatcher?
     /// 上次扫描时全部源的「有哪些文件和目录」，外部事件来了拿它比结构变没变。
     var noteSignature: Set<String> = []
-    /// 登记别名之前的那份名字索引：只是正文变了时，在它上面重登别名即可，不用重扫目录。
+    /// 登记 frontmatter 别名之前的那份名字索引：只是正文变了时（别名可能跟着变），在它上面重登别名即可，不用重扫目录。
     var noteBaseIndex = NoteIndex()
     /// 自己最近写下去的正文（路径 = `NoteFileWatcher.canonicalPath`）：事件来了内容一样 = 自己写的，不算外部改动。
     var selfWrittenNotes: [String: String] = [:]

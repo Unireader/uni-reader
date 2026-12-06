@@ -34,7 +34,9 @@
 
 **链接**
 - 按**名字**解析，不写 id：`NoteIndex.note(for:)` 先原样查、再去别名 / 锚点 / 转义重查，次序标题 → 相对路径 → 带扩展名 → 末段文件名 → 忽略大小写；都不中 = 断链；重名取 `key` 字典序最小的（§3）。
-- 引擎对竖线的理解与 Obsidian 相反，靠 `NoteIndex.aliases`（`WorkspaceManager.registerAliases`）补；`WikiLinkResolver.name(forID:)` **必须一律返回 nil**（否则存盘会改文件，§3.0；`Sources/Markdown/WorkspaceWikiIndex.swift`）。
+- `[[名字|显示文字]]`：现在的引擎（markdown-engine-native）与 Obsidian 一样，竖线前是目标、递给解析函数，按名字就认得；
+  `NoteIndex.aliases` 登记的是笔记 frontmatter 的 `aliases:`（决策 7，`WorkspaceManager.registerAliases` 只读每篇开头那段，清理方案第 59 项）；
+  §3.0 讲的旧引擎「竖线后面当 id」与扫正文建别名表的补丁 2026-12-06 删了。（旧引擎时期的一条：）`WikiLinkResolver.name(forID:)` **必须一律返回 nil**（否则存盘会改文件，§3.0；`Sources/Markdown/WorkspaceWikiIndex.swift`）。
 - 点 `[[…]]` 回调给的是名字，`WorkspaceManager.note(key:)` 认 key / UUID / 名字三种；引擎 `onLinkClick` 只在 `makeCoordinator` 捕获一次，用 `LinkRelay` 中转（§3.1）。
 - 链到书页（`[[书名#page=12]]`）、`[[` 选择框、「关联」面板见 `KNOWLEDGE-LINKS-PLAN.md`（§17）。
 
@@ -161,6 +163,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 - **重名**：一个名字对多篇时取 `NoteRef.key` 字典序最小的那篇（稳定、可预期），并在导入报告里列出来。
 
 ### 3.0 🔴 引擎与 Obsidian 对**竖线**的理解正好相反
+
+> **2026-12-02 换引擎后不再成立**：markdown-engine-native 与 Obsidian 一样，竖线前是目标（递给解析函数的就是它），竖线后是显示文字。
+> 本节下面的「别名表」补丁 2026-12-06 随清理方案第 59 项删掉；`NoteIndex.aliases` 改为登记 frontmatter 的 `aliases:`。以下是旧引擎时期的记录。
 
 | | 竖线前 | 竖线后 |
 |---|---|---|
@@ -454,7 +459,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
   - 只挪目录时 `[[名字]]`、`[[旧目录/名字]]` 按名字 / 末段照样连得上，一条都不改。
 - 执行 `NoteRelink.run`（`Sources/Window/Markdown/NoteRelink.swift`）：主线程外读全部笔记挑出要改的，回主线程按**此刻的正文**（开着的编辑器里没存的输入算数）
   再算一遍、`saveNoteBody` 写盘、`applySavedText` 推回编辑器（同 MCP 写笔记那条路）；开着几个编辑器且未存输入不一致的那篇不改、报 `failed`；
-  服务器镜像（只读）与不在这台电脑上的引用目录跳过。改完 `refreshNotes()`（别名表按正文建）。
+  服务器镜像（只读）与不在这台电脑上的引用目录跳过。改完 `refreshNotes()`（重建名字索引与 frontmatter 别名）。
 - 调用方：侧栏「重命名…」（改之前取索引快照，改完 `noteMoved` 之后异步跑）；MCP `rename_markdown` / `move_markdown_folder`（`MCPTools.relink`）。
   `delete_markdown` 不联动（没有新名字可写）。
 - 给 Agent 的说明：两个工具的描述、MCP `instructions` 都写明「已自动改、结果里 `relinked` 列出、不要再改」；

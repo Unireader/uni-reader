@@ -39,9 +39,7 @@ import Testing
         check(idx.target(for: "高等数学#page=5") == .document(id: "D2", page: 4), "同名时带页码 → 书")
         check(idx.target(for: "C#入门") == .document(id: "D3", page: nil), "书名里本来就有 #")
         check(idx.target(for: "没有这本") == nil, "认不出 → nil")
-        idx.addAlias("第十二页", target: .document(id: "D1", page: 11))
-        check(idx.target(for: "第十二页") == .document(id: "D1", page: 11), "别名指向书页")
-        check(idx.note(for: "第十二页") == nil, "指向书页的别名不当成笔记")
+        check(idx.target(for: "马克思主义基本原理#page=12|第十二页") == .document(id: "D1", page: 11), "带显示文字的书页链接按竖线前面认")
         var copy = NoteIndex(); copy.copyDocuments(from: idx)
         check(copy.target(for: "马克思主义基本原理#page=1") == .document(id: "D1", page: 0), "书单能拷进新索引（重扫笔记时不丢）")
 

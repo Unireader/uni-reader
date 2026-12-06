@@ -644,7 +644,13 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
   > 「共用标签」字段（`shared`，v0.3.40 起）不在本条：v0.3.38 / 39 的存档没有它，按目录推的退路留着。
   > 从更早版本直接升上来的结果：第一次打开是空窗口、最近列表可能是空的，文档与笔记不受影响；已记进 `TODO.md`「下次发布日志要写的」。
   > 自测加一项：开了文档后库里没有 `open_documents`（修前不过，原来每换一篇多一次元数据写）。
-- **frontmatter 别名**（决策 7，**已定接上**）：`MarkdownLink.swift:307-343` 没人调，App 从没把它放进解析索引——接进 `NoteIndex` 的解析，测试：带 `aliases:` 的笔记能被 `[[别名]]` 解析到、改名联动不改别名。另：旧引擎的别名表补丁（`NoteTree.swift:245-256,289-298,336,372-374`、`WorkspaceManager+Markdown.swift:285-303`，每次 `refreshNotes()` 读全部笔记正文，AL D2）——先写「带别名的链接不靠别名表也能解析」的测试，过了就删（这条不需要拍板）。
+- **frontmatter 别名**（决策 7，**已定接上**；**第 59 项已做**，结果见本条末尾）：`MarkdownLink.swift:307-343` 没人调，App 从没把它放进解析索引——接进 `NoteIndex` 的解析，测试：带 `aliases:` 的笔记能被 `[[别名]]` 解析到、改名联动不改别名。另：旧引擎的别名表补丁（`NoteTree.swift:245-256,289-298,336,372-374`、`WorkspaceManager+Markdown.swift:285-303`，每次 `refreshNotes()` 读全部笔记正文，AL D2）——先写「带别名的链接不靠别名表也能解析」的测试，过了就删（这条不需要拍板）。
+  > 第 59 项结果（2026-12-06）：先核对引擎源码——markdown-engine-native 递给解析函数的是竖线**前面**的目标（`crates/mdcore/src/wiki.rs` `wiki_target`），
+  > 旧引擎那套「竖线后面当 id」已不存在，补丁删掉（`wikiAliases`、别名存链接目标、整篇读正文；核对清单 3 条，修前全在、修后 0）。
+  > `NoteIndex.aliases` 改为只登记 frontmatter `aliases:`（`addFrontmatterAliases`，只指向笔记、真名优先），App 刷新笔记时只读每篇开头那段
+  > （`MarkdownImport.readFrontmatter`）。测试：界面测试 `NoteAliasTests`（工作区里 `[[别名]]` 解析到那篇，修前 3 条不过）；
+  > 模块测试 `NoteAliasIndexTests`（只读 frontmatter、CRLF、改名时 `[[别名]]` 不被联动改）与 `MarkdownLinkTests` 里的登记规则、
+  > 「`[[名字|显示文字]]` 不登记也能按名字认」。`KnowledgeLinksTests` / `NoteLinkClickTests` 里靠旧别名表凑出的「别名指书页 / 批注」两条改掉。
 - **给将来留的口子**（决策 12）：Inspector 打开时加宽窗口（`ReaderWindowController.swift:449,465-466,702-703,711-743`，WC A2）；阅读区右侧叠放面板让位 `panelInset`（`ReaderView.swift:50`、`ReaderPaneController.swift:617-623`、`ReaderView+Overlay.swift:359`、`ReaderView+Canvas.swift:26-28`、`ReaderClipView`，RD A10）；图片标签「同名图片被替换后刷新」（`ImageTabView.swift:59-60`，WF 一·A14）。
 - **只有 spike 在调的函数**（决策 12）：`ScheduleText.links/sorted`、`ScheduleDay.week(of:)`、`ExerciseTag.parse`、`ScratchViewport.toScreen`、`InkUndoStack.canUndo/canRedo`（AL A13）；`LibraryStore.linkVariant/renameMarkdownDoc/allAgentTurns/trashSummary`、`WebAssets.storedHashes`、`ServerClient.vectorPage`（DS A.6-A.8，spike 改测真正在用的路径）。
 - **诊断代码**（决策 13）：CN 六.1 的收笔交接 `Probe` / `PadLog [LIVE]`；`AgentScrollLog`（`AgentChatNSView.swift:6-22,751-763`）；侧栏行错位核对与整棵重建兜底（`SidebarViewController.swift:48-49,516-603` 与各处 `scheduleAudit`，WC A12 / D12）；`logFrame` 与工具栏 `[TB]` 日志（`ReaderWindowController.swift:354-362,546,1288,1309,1326,1333,1347,1785-1789`）；`ScrollerLog`（`ReaderView.swift:14-23,306-348`）；`search.fileLookup` 计数（`SearchSources.swift:18-19`，自测在读）；`OpenTrace` 的完成判定（P0-32）。

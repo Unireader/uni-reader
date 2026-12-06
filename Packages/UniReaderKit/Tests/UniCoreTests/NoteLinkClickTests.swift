@@ -12,7 +12,7 @@ import Testing
         var idx = NoteIndex()
         idx.add(note: NoteItem(ref: note))
         idx.setDocuments([(id: "D1", title: "高等数学")])
-        idx.addAlias("洛必达那条批注", target: .annotation(documentId: "D1", id: "A1", page: nil))
+        idx.addFrontmatterAliases("---\naliases: [极限的定义]\n---\n", of: note)
         return idx
     }
 
@@ -26,12 +26,12 @@ import Testing
         return NoteLinkClick.resolve(kind: .url, target: s) { idx.target(for: $0) }
     }
 
-    @Test func wikiLinksResolveToNoteBookPageAndAnnotation() {
+    @Test func wikiLinksResolveToNoteBookPageAndAlias() {
         #expect(wiki("极限") == .target(.note(note)), "[[笔记]]")
         #expect(wiki("极限|定义") == .target(.note(note)), "[[笔记|别名]]")
         #expect(wiki("高等数学") == .target(.document(id: "D1", page: nil)), "[[书名]] → 整本书")
         #expect(wiki("高等数学#page=12") == .target(.document(id: "D1", page: 11)), "[[书名#page=12]] → 第 12 页（内部 0 起）")
-        #expect(wiki("洛必达那条批注") == .target(.annotation(documentId: "D1", id: "A1", page: nil)), "[[批注别名]] → 批注")
+        #expect(wiki("极限的定义") == .target(.note(note)), "[[frontmatter 别名]] → 那篇笔记")
         #expect(wiki("没有这篇") == nil, "认不出：交回引擎包")
     }
 

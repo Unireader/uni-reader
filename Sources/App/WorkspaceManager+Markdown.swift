@@ -288,24 +288,15 @@ extension WorkspaceManager {
         }
     }
 
-    /// 扫一遍全部正文，把每条 `[[名字|别名]]` 的**别名**登记到它指的那篇上。
-    ///
-    /// 🔴 少了这一步，所有带别名的链接在 App 里都是灰的、点不动——引擎把竖线后面那段当 id 递给
-    /// `resolve()`，真名它自己留着（详见 `NoteIndex.aliases`）。用户 2026-09-20 的 vault 里
-    /// 47 条链接有 36 条带竖线。
-    ///
-    /// ⚠️ 代价是**要把每篇正文读一遍**。放在建完名字索引之后（否则 `[[名字|别名]]` 的名字还查不到）。
-    /// 现在是同步读：几百篇没问题，上万篇的 vault 会慢，那时再加「按修改时间缓存」这一层。
+    /// 每篇笔记 frontmatter 里的 `aliases:` 登记成别名（决策 7，`NoteIndex.addFrontmatterAliases`）：`[[别名]]` 解析到那篇。
+    /// 放在建完名字索引之后（真名优先）。只读每篇开头那段 frontmatter（`MarkdownImport.readFrontmatter`），不读正文。
+    /// 2026-12-06 之前这里整篇读正文、登记 `[[名字|显示文字]]` 竖线后面那段——那是给旧引擎打的补丁，清理方案第 59 项删了。
     private func registerAliases(into index: inout NoteIndex, trees: [NoteTreeSection]) {
         for section in trees {
             guard let root = noteRootURL(section.source) else { continue }
             for item in section.root.allNotes {
-                guard let text = MarkdownImport.readText(root.appendingPathComponent(item.ref.relPath)),
-                      text.contains("[[") else { continue }
-                for pair in MarkdownLink.wikiAliases(text) {
-                    guard let t = index.target(for: pair.head) else { continue }
-                    index.addAlias(pair.alias, target: t)
-                }
+                guard let head = MarkdownImport.readFrontmatter(root.appendingPathComponent(item.ref.relPath)) else { continue }
+                index.addFrontmatterAliases(head, of: item.ref)
             }
         }
     }

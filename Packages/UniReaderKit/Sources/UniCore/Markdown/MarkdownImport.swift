@@ -81,6 +81,25 @@ public enum MarkdownImport {
         return try? String(contentsOf: url, usedEncoding: &enc)
     }
 
+    /// 只读开头那段 frontmatter（`---` 到下一个 `---` / `...`）：建链接索引要每篇笔记的 `aliases:`，不必把整篇正文读进来。
+    /// 没有 frontmatter → nil；开头 64 KB 里没等到结束行（frontmatter 长得离谱）→ 读整篇。
+    public static func readFrontmatter(_ url: URL) -> String? {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? h.close() }
+        guard let head = try? h.read(upToCount: 64 * 1024), head.starts(with: Array("---".utf8)) else { return nil }
+        let text = String(decoding: head, as: UTF8.self)
+        // 按 isNewline 切：Swift 里 "\r\n" 是一个字符，按 "\n" 切不开 CRLF 的文件
+        var lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).makeIterator()
+        guard lines.next()?.trimmed == "---" else { return nil }
+        var out = "---\n"
+        while let line = lines.next() {
+            out += line + "\n"
+            let t = line.trimmed
+            if t == "---" || t == "..." { return out }
+        }
+        return head.count < 64 * 1024 ? nil : readText(url)   // 读完了也没等到结束行 = 不是 frontmatter
+    }
+
     /// 先写 `.part` 再原子改名（同 `ImageAssets.write`）：中途断电只会留一个 `.part`，
     /// 不会留一份写了一半、看着像好的笔记。换不上去（原文件锁着、没权限）就把 `.part` 删掉再抛错，原文件不动。
     public static func writeAtomically(_ text: String, to url: URL) throws {

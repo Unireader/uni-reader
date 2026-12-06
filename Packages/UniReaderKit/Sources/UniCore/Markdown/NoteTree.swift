@@ -241,18 +241,12 @@ public struct NoteIndex {
     /// 附件（图片等非 md 文件）：相对路径 / 文件名 → 绝对路径。
     private var files: [String: URL] = [:]
     private var filesByName: [String: URL] = [:]
-    /// **别名 → 笔记**（优先级低于真名）。
+    /// **别名 → 笔记**（优先级低于真名）：笔记 frontmatter 里的 `aliases:`（决策 7，清理方案第 59 项），`[[别名]]` 解析到那篇。
     ///
-    /// 🔴 为什么非要有这张表：引擎的 `makeDisplayState` 把 `[[名字|别名]]` 竖线后面那段当成
-    /// **不透明 id**（它自己的格式是 `[[名字|<uuid>]]`），于是 `styleWikiLink` 交给
-    /// `resolve(displayName:)` 的是**别名**，竖线前面那个真名它自己留着当显示文本，根本不给我们。
-    /// 我们又不能让 `name(forID:)` 返回非 nil 去兜（那会让存盘时把显示名写回文件，
-    /// `[[名字|别名]]` 变成 `[[别名|别名]]` —— 那是改文件，红线）。
-    /// 所以只能反过来：扫一遍全部正文，把每条 `[[名字|别名]]` 的别名登记到它指的那篇上。
-    /// 用户 2026-09-20 的 vault 里 47 条链接有 36 条带竖线，不补这张表就全是灰的。
-    /// 2026-11-12 起别名也能指向书页（`[[书名#page=3|第三页]]`，`KNOWLEDGE-LINKS-PLAN.md §2`），所以存的是链接目标。
-    private var aliases: [String: LinkTarget] = [:]
-    private var aliasesFolded: [String: LinkTarget] = [:]
+    /// 2026-12-06 之前这张表登记的是正文里 `[[名字|显示文字]]` 竖线后面那段——旧 Markdown 引擎把它当 id 递给解析函数；
+    /// 现在的引擎（markdown-engine-native）递的是竖线**前面**的目标，那套「整篇读正文登记」的补丁随之删了。
+    private var aliases: [String: NoteRef] = [:]
+    private var aliasesFolded: [String: NoteRef] = [:]
     /// 书库里的书：书名（归一化、小写、去掉 `.pdf`）→ 文档 id。`[[书名]]` / `[[书名#page=12]]` 按它认。
     private var documents: [String: String] = [:]
 
@@ -279,21 +273,22 @@ public struct NoteIndex {
         if folded[k.lowercased()] == nil { folded[k.lowercased()] = ref }
     }
 
-    /// 一篇笔记的三个解析键：标题、相对路径去扩展名、frontmatter 别名（别名由调用方读出来再加）。
+    /// 一篇笔记的两个解析键：标题、相对路径去扩展名（frontmatter 别名另由 `addFrontmatterAliases` 加）。
     public mutating func add(note: NoteItem) {
         add(note.title, note.ref)
         add(MarkdownImport.dropExt(note.ref.relPath), note.ref)
     }
 
-    /// 登记一条别名（`[[名字|别名]]` 里竖线后面那段 → 名字指的那篇）。
-    /// **不覆盖已有的**：同一个别名在不同笔记里指不同目标时，先来的算（稳定、可预期）。
-    public mutating func addAlias(_ alias: String, _ ref: NoteRef) { addAlias(alias, target: .note(ref)) }
-
-    public mutating func addAlias(_ alias: String, target: LinkTarget) {
-        let k = Self.normalize(alias)
-        guard !k.isEmpty, exact[k] == nil else { return }   // 真名优先，别名不许盖掉它
-        if aliases[k] == nil { aliases[k] = target }
-        if aliasesFolded[k.lowercased()] == nil { aliasesFolded[k.lowercased()] = target }
+    /// 登记一篇笔记 frontmatter 里的别名（`text` = 正文，或只有开头那段 frontmatter，见 `MarkdownImport.readFrontmatter`）。
+    /// **真名优先、不覆盖已有的**：别名撞上某篇的真名不算；同一个别名几篇都写了，先登记的算（调用方按固定顺序登记，结果稳定）。
+    /// 所有笔记的真名要先加完再登记别名，否则「真名优先」管不住后加的那篇。
+    public mutating func addFrontmatterAliases(_ text: String, of ref: NoteRef) {
+        for alias in MarkdownLink.frontmatterAliases(text) {
+            let k = Self.normalize(alias)
+            guard !k.isEmpty, exact[k] == nil, folded[k.lowercased()] == nil else { continue }
+            if aliases[k] == nil { aliases[k] = ref }
+            if aliasesFolded[k.lowercased()] == nil { aliasesFolded[k.lowercased()] = ref }
+        }
     }
 
     // MARK: 书（`KNOWLEDGE-LINKS-PLAN.md §2`）
@@ -323,7 +318,7 @@ public struct NoteIndex {
     /// `[[…]]` 里写的东西 → 链到哪（笔记 / 书 / 书的某页）。规矩：
     ///  · 带 `#page=N`（Obsidian 链 PDF 的写法）→ 先当书找，找不到再当笔记；
     ///  · 不带 → 先当笔记找（同名时笔记优先，老链接不受影响），找不到再当书；
-    ///  · 最后查别名表（别名可以指向书页）。
+    ///  · 最后查 frontmatter 别名（只指向笔记）。
     public func target(for raw: String) -> LinkTarget? {
         let (name, page) = Self.pdfAnchor(raw)
         if let page, let d = document(named: name) { return .document(id: d, page: page - 1) }
@@ -331,8 +326,6 @@ public struct NoteIndex {
         // 书名里本来就带 `#` 的（`C#入门`）：整串也试一次
         let whole = raw.split(separator: "|", maxSplits: 1).first.map(String.init) ?? raw
         if let d = document(named: name) ?? document(named: whole) { return .document(id: d, page: page.map { $0 - 1 }) }
-        let k = Self.normalize(raw)
-        if let t = aliases[k] ?? aliasesFolded[k.lowercased()] { return t }
         return nil
     }
 
@@ -368,9 +361,9 @@ public struct NoteIndex {
         if let r = lookup(raw) { return r }
         let t = Self.normalize(MarkdownLink.linkTarget(raw))
         if t != raw, let r = lookup(t) { return r }
-        // 最后才试别名表（引擎把 `[[名字|别名]]` 的别名当 id 递过来，见 `aliases` 的注释）；只认指向笔记的
-        if case .note(let r)? = aliases[raw] ?? aliasesFolded[raw.lowercased()] { return r }
-        if t != raw, case .note(let r)? = aliases[t] ?? aliasesFolded[t.lowercased()] { return r }
+        // 最后才试 frontmatter 别名
+        if let r = aliases[raw] ?? aliasesFolded[raw.lowercased()] { return r }
+        if t != raw, let r = aliases[t] ?? aliasesFolded[t.lowercased()] { return r }
         return nil
     }
 

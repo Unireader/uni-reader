@@ -13,8 +13,8 @@
 
 **硬规则**
 - 🔴 App 从不往正文里自动加链接（红线 9）；加关系 = 用户写、或用户让 Agent 用 `edit_markdown` 写（§1）。
-- 解析次序：带 `#page=` 的先当书找、找不到再当笔记；不带的**先当笔记**（同名笔记优先，老链接不变）、再当书、再查别名表（§2；`NoteIndex.target(for:)`，类型 `LinkTarget` 在 `Sources/App/KnowledgeLinks.swift`）。
-- 别名表存「链接目标」，`[[书名#page=3|第三页]]` 的别名指到那一页（§2）。
+- 解析次序：带 `#page=` 的先当书找、找不到再当笔记；不带的**先当笔记**（同名笔记优先，老链接不变）、再当书、再查 frontmatter 别名（§2；`NoteIndex.target(for:)`，类型 `LinkTarget` 在 `Sources/App/KnowledgeLinks.swift`）。
+- `[[书名#page=3|第三页]]` 按竖线前面认（引擎递的就是它）；别名表只登记笔记 frontmatter 的 `aliases:`、只指向笔记（2026-12-06，清理方案第 59 项）。
 - 书页链接在笔记编辑区只显示 `p.152`、悬停「书名 · 第 N 页」，只改显示不改正文；断链仍显示原文（末节；引擎 fork 的 `WikiLinkResolution.displayText` / `toolTip`，`WorkspaceWikiIndex.resolve` 给）。
 - 🔴 `isWikiLinkActive` 要给能写的绑定（`NoteLinkCompleter.wikiActive`），否则方向键 / 回车 / Esc 到不了候选列表（§3）。
 
@@ -53,10 +53,10 @@
 - `[[…]]` 的索引里加了**书单**（书名归一化、小写、去 `.pdf` → 文档 id；同名挑 id 小的）。重扫笔记时带上；书库变了（导入 / 改名 / 删）
   `WorkspaceManager.refresh()` 直接换书单（`WorkspaceWikiIndex.updateDocuments`），不用重扫笔记。
 - 页码也认简写 `#p=12`（2026-11-13：Agent 在日程说明里这么写过，原来点了只打开书、不跳页）。
-- 次序：**带 `#page=` 的先当书找**，找不到再当笔记；不带的**先当笔记**（同名时笔记优先，老链接一个都不变），再当书；最后查别名表。
+- 次序：**带 `#page=` 的先当书找**，找不到再当笔记；不带的**先当笔记**（同名时笔记优先，老链接一个都不变），再当书；最后查 frontmatter 别名。
   书名里本来就有 `#` 的（`C#入门`）整串也试一次。
-- 别名表改存「链接目标」：`[[书名#page=3|第三页]]` 的别名「第三页」指到那一页（引擎把别名当 id 递给解析器，点击时回调的也是别名）。
-  `MarkdownLink.wikiAliases` 多给竖线前那段（含锚点）。
+- ~~别名表改存「链接目标」~~（旧引擎把别名当 id 递给解析器时的做法；2026-12-02 换引擎后递的是竖线前那段，2026-12-06 删掉，
+  别名表只登记 frontmatter `aliases:`，清理方案第 59 项）。
 - 编辑器 / 气泡：`WorkspaceWikiIndex.resolve` 对书与书页也返回「存在」，画成可点的链接。
 
 ## 3. 输入 `[[` 弹出选择框（`NoteLinkCompleter`）
