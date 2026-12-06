@@ -315,26 +315,9 @@ final class PageLayerGroup: QuietLayer {
     /// 位图密度照旧按整页算（`ReaderView.refreshLive`），落笔后与已落的笔迹一样清晰。
     func layoutLive(scale: CGFloat) {
         live.fullSize = wideRect.size
-        guard !Self.liveFullLayerForDebug,
-              let st = live.strokes.first, !st.points.isEmpty, wideRect.width > live.margin * 2 + 1 else {
-            live.paintBox = nil
-            if live.frame != wideRect { live.frame = wideRect }
-            return
-        }
-        let pw = wideRect.width - live.margin * 2, ph = wideRect.height
-        var x0 = CGFloat.infinity, y0 = CGFloat.infinity, x1 = -CGFloat.infinity, y1 = -CGFloat.infinity
-        for p in st.points {
-            let x = CGFloat(p.x) * pw + live.margin, y = CGFloat(p.y) * ph
-            x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
-        }
-        // 外扩：最粗的笔型（钢笔）满压 ≈ 0.3 + 1.3 × 线宽，半宽之外再留几点余量
-        let pad = CGFloat(st.width) * 1.5 + 4, s = max(scale, 0.01), grid: CGFloat = 64   // grid 单位：像素
-        func down(_ v: CGFloat) -> CGFloat { (v * s / grid).rounded(.down) * grid / s }
-        func up(_ v: CGFloat) -> CGFloat { (v * s / grid).rounded(.up) * grid / s }
-        let bx = down(x0 - pad), by = down(y0 - pad)
-        let full = CGRect(x: bx, y: by, width: up(x1 + pad) - bx, height: up(y1 + pad) - by)
-            .intersection(CGRect(origin: .zero, size: wideRect.size))
-        guard !full.isNull, full.width >= 1, full.height >= 1 else {
+        guard !Self.liveFullLayerForDebug, let st = live.strokes.first,
+              let full = LiveInkBox.box(points: st.points, strokeWidth: st.width, wideSize: wideRect.size,
+                                        margin: live.margin, scale: scale) else {
             live.paintBox = nil
             if live.frame != wideRect { live.frame = wideRect }
             return
