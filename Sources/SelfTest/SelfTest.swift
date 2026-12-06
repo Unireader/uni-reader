@@ -93,6 +93,9 @@ final class SelfTest {
         do {
             let x = try await SelfTestContext.make(app: app, outDir: options.outDir, seed: options.seed, report: report)
             let uiStore = x.ws.store   // 还原备份那一项会关掉工作区，先拿住界面那条连接（计数在连接上，关了也还在）
+            // 开文档不再写库里的「打开集」（清理方案第 58 项：标签恢复只认 `TabsModel` 的记录，原来每换一篇还多一次 WAL 写）
+            x.ws.flushBookkeeping()
+            report.check(uiStore?.meta("open_documents") == nil, "开了文档，库里却写了「打开集」open_documents（应不写）")
             var baseline = x.scene()
             for c in SelfTestCase.ordered where options.only?.contains(c.key) ?? true {
                 report.say("")

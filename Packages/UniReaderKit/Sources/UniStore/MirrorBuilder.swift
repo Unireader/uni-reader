@@ -194,7 +194,7 @@ public enum MirrorBuilder {
                 try mdb.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                             [.text(k), .text(v)])
             }
-            // 「本机开着哪几篇」是源设备的状态，别让镜像一打开就复现源盘的会话
+            // 「本机开着哪几篇」（`open_documents`，v0.3.44 及之前写的，老库里可能还有）是源设备的状态，别带进副本
             try mdb.run("DELETE FROM meta WHERE key IN ('open_documents','offline_checkouts')")
 
             // ⑤ 基线。必须在上面所有写入**之后**——虽然 mirror_* 都不在同步白名单里，

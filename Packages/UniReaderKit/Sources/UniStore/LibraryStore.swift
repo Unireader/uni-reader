@@ -718,17 +718,6 @@ public final class LibraryStore {
         return id
     }
 
-    /// 工作区当前打开的文档集合（多窗口会话，存 meta·JSON，随文件夹移动而保留）。
-    public func openDocuments() -> [String] {
-        guard let s = meta("open_documents"), let data = s.data(using: .utf8),
-              let arr = try? JSONSerialization.jsonObject(with: data) as? [String] else { return [] }
-        return arr
-    }
-    public func setOpenDocuments(_ ids: [String]) throws {
-        let data = (try? JSONSerialization.data(withJSONObject: ids)) ?? Data("[]".utf8)
-        try setMeta("open_documents", String(data: data, encoding: .utf8) ?? "[]")
-    }
-
     // MARK: - Document
 
     public func allDocuments() throws -> [LibDocument] {

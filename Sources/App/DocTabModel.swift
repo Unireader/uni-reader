@@ -26,7 +26,7 @@ import UniSync
 @MainActor
 final class DocTabModel: ObservableObject, Identifiable {
     /// 标签身份 = 会话身份。全项目的跨模块记账（`AppModel.sessions`、平板 `docs`、
-    /// 工作区「打开集」`windowDocs`、`WorkspaceRegistry.windowPaths`）都按这个 id 走，
+    /// `WorkspaceRegistry.windowPaths`）都按这个 id 走，
     /// 标签化之后它们的语义一行不用改——只是条目从「每窗一个」变成「每标签一个」。
     let id: UUID
     let session: DocSession
@@ -40,7 +40,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 本标签当前显示的 **Markdown 笔记**（v15，`MARKDOWN-NOTES-PLAN.md`）：源 + 源内相对路径。
     ///
     /// 🔴 **与 `docID` 互斥**：开 md 笔记前先 `select(nil)` 把 PDF 那边清干净。这样全项目
-    /// 所有按 PDF 记账的地方（平板 `docs` 广播 / 工作区打开集 / MCP / 参考窗 / 笔架 / 草稿纸）
+    /// 所有按 PDF 记账的地方（平板 `docs` 广播 / MCP / 参考窗 / 笔架 / 草稿纸）
     /// 看到的就是一个**空标签**——那是它们本来就支持的状态，一行都不用改。
     @Published private(set) var noteRef: NoteRef? {
         didSet {
@@ -385,7 +385,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         bag.removeAll()          // 先断订阅，避免下面这几步自己又触发一轮
         flushPersist()
         saveProgress(why: "关闭标签")
-        workspace.closeWindow(session.id)
         WorkspaceRegistry.shared.noteWindow(session.id, path: nil)
         app.unregister(session)
         session.teardown()       // 放掉本标签持有的 PDF / 库引用（不然移动硬盘弹不出去）
@@ -478,7 +477,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         // 时那个方法什么都不做——**别在那里兜底成当前文档**，理由见它的红线。
         saveProgress(documentId: old, why: "切走（换文档）")
         load(id)
-        workspace.setWindowDoc(session.id, id)   // 更新工作区打开文档集
         // 换文档 = 标题/书库 open 标记/目录都变；平板发起的 openDoc 也在这里收尾（锁到新会话）。
         // 挂在这里而不是 load 内部：那个函数有三条早退路径（无文档/路径失效/正常），
         // 出口逐个补一遍迟早漏掉一条。
@@ -612,7 +610,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         // 书名先填上：平板那份会话列表（`AppModel` 的 `docs` 广播）读的是 `session.title`，
         // 不填的话后台标签在平板上会显示成「未命名」。纯展示字段，装载时照常被 `load` 覆盖。
         session.title = workspace.document(id: id)?.title ?? ""
-        workspace.setWindowDoc(session.id, id)
     }
 
     /// 真正装载（切到这个标签时调）。已经装过、或本来就没 stage 过 → 空操作。

@@ -59,9 +59,6 @@ final class WorkspaceManager: ObservableObject {
     var noteBaseIndex = NoteIndex()
     /// 自己最近写下去的正文（路径 = `NoteFileWatcher.canonicalPath`）：事件来了内容一样 = 自己写的，不算外部改动。
     var selfWrittenNotes: [String: String] = [:]
-    private(set) var restoreDocIds: [String] = []   // 「上次打开集」快照，供本工作区的多窗口恢复（restoreSession 读一次进本地）
-    private var windowDocs: [UUID: String] = [:]     // 本工作区各窗口当前文档（sessionId → docId）——「打开集」的真相源
-    private var openDocs: [String] = []              // 当前打开的文档集（= 本工作区所有窗口当前文档，去重保序）；持久化供下次恢复
 
     private(set) var store: LibraryStore?
     /// 笔记引擎的 `[[…]]` 解析与 `![[…]]` 图片服务（`MARKDOWN-NOTES-PLAN.md §3`）。
@@ -216,9 +213,6 @@ final class WorkspaceManager: ObservableObject {
         self.store = store
         self.folder = folder
         self.name = store.workspaceName
-        openDocs = store.openDocuments()         // 上次「打开集」（本工作区所有窗口的文档）
-        restoreDocIds = openDocs                 // 启动快照：restoreSession 只读它一次进本地，之后随窗口重同步无碍
-        windowDocs = [:]
         // 2026-11-02 之前「关联为新版本」留下的旧版本行（`dropSupersededVariants` 有认法与为什么只跑一次）：
         // 删掉，同步带给别的设备。标记是本机私有的 meta 键（不在 `MirrorFp.syncedMetaKeys` 里，不同步）。
         if store.meta(Self.variantRepairKey) == nil, let n = try? store.dropSupersededVariants() {
@@ -286,17 +280,17 @@ final class WorkspaceManager: ObservableObject {
         inkCompaction = nil
         mirrorMonitorStorage?.stop()
         mirrorMonitorStorage = nil
-        flushBookkeeping()   // 排队里的进度/打开集先落地，再关连接（否则那几条写就丢了）
+        flushBookkeeping()   // 排队里的进度等先落地，再关连接（否则那几条写就丢了）
         store?.close()
         store = nil
         DiagLog.ws("teardown：已关闭库连接 \(folder?.lastPathComponent ?? "?")")
     }
 
-    // MARK: - 元数据小写走后台（进度 / 打开集 / 最近打开 / 路径有效性）
+    // MARK: - 元数据小写走后台（进度 / 最近打开 / 路径有效性）
 
-    /// 🔴 这四类写各自是一次事务 = 一次 WAL fsync；库在外置硬盘、缓存冷的时候一次几十到一百多毫秒
-    /// （2026-09-10 账本：冷开「王道计组」`装载完成 +92 → select 返回 +242`，中间只有 `setOpenDocuments`
-    /// 那一次写）。它们的语义都是「最后一次为准」，不必卡着主线程等盘：排进这条**串行**队列，
+    /// 🔴 这几类写各自是一次事务 = 一次 WAL fsync；库在外置硬盘、缓存冷的时候一次几十到一百多毫秒
+    /// （2026-09-10 账本：冷开「王道计组」`装载完成 +92 → select 返回 +242`，中间只有一次元数据写——当时是「打开集」，
+    /// 2026-12-06 随旧版升级兼容删了，清理方案第 58 项）。它们的语义都是「最后一次为准」，不必卡着主线程等盘：排进这条**串行**队列，
     /// FIFO 保证同一个键的先后不乱。读进度前若同一文档还有写在排队，`progress()` 先 `sync` 排空。
     /// `teardown()`（关窗/退出）先排空再关连接。**别把笔迹/注解落库也塞进来**：那些是对账写、
     /// 与内存快照有先后契约，走自己的路。
@@ -316,54 +310,6 @@ final class WorkspaceManager: ObservableObject {
     /// 排空后台元数据写（同步等它们落盘）。
     func flushBookkeeping() {
         bookkeeping.sync {}
-    }
-
-    /// 某窗口当前文档变化（nil = 该窗口清空选择）。把「打开集」重同步为「所有窗口当前文档」并持久化。
-    /// 在一个窗口里切换文档 → 旧文档若不再被任何窗口显示，会随之退出「打开集」（不累积 → 不再「启动开一堆」）。
-    func setWindowDoc(_ sessionId: UUID, _ docId: String?) {
-        if let docId { windowDocs[sessionId] = docId } else { windowDocs.removeValue(forKey: sessionId) }
-        syncOpenDocs(front: docId)
-    }
-
-    /// 窗口关闭。三种情形：
-    ///  · **cmd+q 退出中**（`AppDelegate.isTerminating`）→ 不动「打开集」，下次启动原样恢复所有窗口；
-    ///  · **关的是最后一个窗口** → 不动「打开集」，保留（平板书库的 open 标记用；2026-10-29 起**再打开这个工作区不再按它恢复文档**——
-    ///    关最后一扇窗会写一条空的标签记录，`TabsModel.restoreTabs` 以那条为准，只做窗口恢复）；
-    ///  · 否则（**cmd+w 关掉多窗口之一**）→ 该文档若已无其它窗口在显示，就从「打开集」移除（逐个关 = 逐个移除）。
-    func closeWindow(_ sessionId: UUID) {
-        let closed = windowDocs[sessionId]
-        windowDocs.removeValue(forKey: sessionId)
-        if AppDelegate.isTerminating { return }
-        if windowDocs.isEmpty { return }
-        if let closed, !windowDocs.values.contains(closed) {
-            openDocs.removeAll { $0 == closed }
-            persistOpenDocs()
-        }
-    }
-
-    /// 「打开集」= 所有窗口当前文档（去重、保序；`front` 置最前）。持久化供下次启动恢复。
-    /// 启动恢复时也靠它把历史遗留的膨胀列表自动收敛到「真正开出来的窗口」（未恢复成窗口的旧条目在此被剔除）。
-    private func syncOpenDocs(front: String?) {
-        let live = Set(windowDocs.values)
-        openDocs.removeAll { !live.contains($0) }                                       // 去掉已不在任何窗口显示的
-        for d in windowDocs.values where !openDocs.contains(d) { openDocs.append(d) }   // 补新开的
-        if let front, let i = openDocs.firstIndex(of: front) {                          // 刚打开/切到的置最前
-            openDocs.remove(at: i); openDocs.insert(front, at: 0)
-        }
-        persistOpenDocs()
-    }
-
-    /// 从「打开集」剔除（删除/合并文档时——该文档已不该被恢复）。
-    private func forgetOpen(_ docId: String) {
-        guard openDocs.contains(docId) else { return }
-        openDocs.removeAll { $0 == docId }
-        persistOpenDocs()
-    }
-
-    private func persistOpenDocs() {
-        restoreDocIds = openDocs
-        let ids = openDocs
-        bookkeep { try? $0.setOpenDocuments(ids) }
     }
 
     /// 改名（工具栏工作区菜单、启动页右键）。名字去掉首尾空白，空的或没变就什么都不做。
@@ -506,7 +452,7 @@ final class WorkspaceManager: ObservableObject {
     /// 🔴 **硬删，不经回收站。** 界面上的删除一律走 `trashDocument(id:)`（`BACKUP-PLAN.md §2.4`：
     /// 先归档、成功了才删）——这里只是那条路的最后一步。别从别处直接调它，
     /// 调了就等于把「那一下手滑还有救」这件事在那条路上取消掉。
-    func delete(documentId: String) { try? store?.deleteDocument(id: documentId); forgetOpen(documentId); refresh() }
+    func delete(documentId: String) { try? store?.deleteDocument(id: documentId); refresh() }
     func rename(documentId: String, title: String) { try? store?.rename(documentId: documentId, title: title); reloadDocumentList() }
     func document(id: String) -> LibDocument? { documents.first { $0.id == id } }
 
@@ -803,7 +749,6 @@ final class WorkspaceManager: ObservableObject {
     /// 「关联为同一文档」：把 source 并入 target（多 hash 合并）。
     func mergeDocuments(sourceId: String, intoTargetId targetId: String) {
         _ = try? store?.mergeDocument(sourceId: sourceId, intoTargetId: targetId)
-        forgetOpen(sourceId)   // 源文档并入 target 后离开「打开集」
         refresh()
     }
 

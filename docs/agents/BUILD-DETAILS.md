@@ -8,7 +8,7 @@
 写进仓库根目录的 `appcast.xml`（Sparkle 用，托管在 `raw.githubusercontent.com` 的 `main` 分支，
 Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
 
-1. **Agent 先写发布日志** `release-notes/v<版本>.md`：中文 + 英文各一份，只写上次发布以来的改动，
+1. **Agent 先写发布日志** `release-notes/v<版本>.md`：先看 `docs/TODO.md`「下次发布日志要写的」那一节（写进去后删掉那几条）；中文 + 英文各一份，只写上次发布以来的改动，
    按功能归类、用日常说法（commit 里的内部实现细节不写），界面文案以 `Localizable.strings` 为准。
    两段标题（`## 中文` / `## English`）前各加一行不可见的 `<!-- lang:zh -->` / `<!-- lang:en -->`
    HTML 注释——GitHub 正文渲染不受影响，release.sh 靠它把 appcast 里的更新说明拆成中英文两份，

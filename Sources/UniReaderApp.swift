@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var readerWindowControllers: [ReaderWindowController] { readerWindows }
 
     /// 是否正在退出（cmd+q / 被单实例守卫接管）。用于区分「退出关窗」vs「cmd+w 单独关窗」：
-    /// 退出时**不修改**工作区「打开集」（下次启动原样恢复所有窗口）；cmd+w 才逐个移除。
+    /// 退出时**不改**各工作区的标签记录（`TabsModel.persist` 不写，下次启动原样恢复所有窗口）；cmd+w 关窗才重存。
     /// `applicationShouldTerminate` 在各窗口 `onDisappear` **之前**触发，故此标志对关窗回调可见。
     static var isTerminating = false
 
@@ -484,7 +484,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `windowWillClose` 一扇都不发（详见 `ReaderWindowController.shutdown()` 的红线）。
         // 迁移前这条是 SwiftUI `onDisappear` 兜的，改 AppKit 窗口后断了 → ⌘Q 丢进度。
         // 在这里而不是 `applicationWillTerminate`：那条通知发出时 runloop 已在收尾，
-        // 而结清里有写库，越早越稳；此刻 `isTerminating` 已置位，「打开集」照旧原样保留。
+        // 而结清里有写库，越早越稳；此刻 `isTerminating` 已置位，标签记录照旧原样保留。
         let windows = readerWindows          // 结清里会 `forget(self)` 改这个数组，先取一份快照
         // 退出耗时打点（`NATIVE-TABS-PLAN.md`：一个标签一扇窗口后用户报退出变慢，先量清楚慢在哪一步）
         DiagLog.ws("退出：\(windows.count) 扇阅读窗口")
@@ -493,7 +493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Agent 子进程（`kimi acp` 等）连进程组同步杀掉，别留孤儿进程
         DiagLog.time("退出·Agent 收尾") { AgentPanelModel.shared.teardownAll() }
-        // 进度/打开集这类小写在后台队列里排着（`WorkspaceManager.bookkeeping`），进程退出前同步落地。
+        // 进度这类小写在后台队列里排着（`WorkspaceManager.bookkeeping`），进程退出前同步落地。
         DiagLog.time("退出·落地记账") { WorkspaceRegistry.shared.flushAllBookkeeping() }
         // 资料库快照（`BACKUP-PLAN.md §3.2`）。**放在结清之后**：刚才那些写要在快照里。
         // 节流照旧生效（距上次不足 30 分钟就跳过），所以频繁开关 app 不会每次都写一份。

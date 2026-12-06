@@ -66,8 +66,7 @@ final class WorkspaceRegistry: ObservableObject {
     /// 某「最近工作区」项已不存在（已顺带移出列表），非空即弹提示。
     @Published var missingRecentName: String?
 
-    private let recentsKey = "recentWorkspaces"        // 老格式：[String]（纯路径）
-    private let recentsKeyV2 = "recentWorkspacesV2"    // 新格式：[RecentWorkspace] JSON
+    private let recentsKeyV2 = "recentWorkspacesV2"    // [RecentWorkspace] JSON（v1 的纯路径数组 `recentWorkspaces` 不再迁移，清理方案第 58 项）
     private let lastKey = "lastWorkspacePath"
 
     private init() {
@@ -188,9 +187,8 @@ final class WorkspaceRegistry: ObservableObject {
         guard retain[k, default: 0] <= 0 else { return }
         retain.removeValue(forKey: k)
         DiagLog.ws("release：窗口数归零，归还「已恢复过」记号")
-        // 「本工作区已恢复过整组文档」的记号跟着窗口数归零一起还回去：否则同一次运行里关掉某工作区的
-        // 全部窗口再打开它，会得到一个空窗口 —— 而「打开集」在关最后一个窗口时是特意保留的
-        // （`WorkspaceManager.closeWindow`），两边的时间尺度必须一致。
+        // 「本工作区已恢复过整组文档」的记号跟着窗口数归零一起还回去：同一次运行里关掉某工作区的全部窗口
+        // （会写一条空的标签记录，`TabsModel.clearSavedTabs`）再打开它，照那条记录恢复（空窗口），时间尺度与窗口数一致。
         restoredWorkspaces.remove(k)
         byPath = byPath.filter { $0.value.manager != nil }   // 顺手清掉已析构的空条目
         maybeTeardown(k)
@@ -408,49 +406,15 @@ final class WorkspaceRegistry: ObservableObject {
     // MARK: - 最近工作区（本机全局）
 
     private func loadRecents() {
-        if let data = UserDefaults.standard.data(forKey: recentsKeyV2),
-           let arr = try? JSONDecoder().decode([RecentWorkspace].self, from: data) {
-            recents = arr
-            return
-        }
-        recents = Self.migrateRecents((UserDefaults.standard.array(forKey: recentsKey) as? [String]) ?? [])
-        saveRecents()
+        guard let data = UserDefaults.standard.data(forKey: recentsKeyV2),
+              let arr = try? JSONDecoder().decode([RecentWorkspace].self, from: data) else { return }
+        recents = arr
     }
 
     private func saveRecents() {
         if let data = try? JSONEncoder().encode(recents) {
             UserDefaults.standard.set(data, forKey: recentsKeyV2)
         }
-    }
-
-    /// 老格式（纯路径数组）→ 身份记录。**离线副本并入它源工作区那一条**，不单独留一行：
-    /// 老列表里副本和源是两条并排的记录，正是这次要消灭的东西。
-    ///
-    /// 盘没插 → 读不出 `workspace_id`，先用路径顶着当 id，下次成功打开时 `rememberRecent` 补正。
-    private static func migrateRecents(_ paths: [String]) -> [RecentWorkspace] {
-        var out: [RecentWorkspace] = []
-        var mirrors: [(of: String, hint: String, name: String, path: String)] = []
-        for p in paths {
-            let url = URL(fileURLWithPath: p)
-            let fallbackName = WorkspaceManager.defaultWorkspaceName(for: url)
-            let peek = LibraryStore.peekIdentity(folder: url)
-            if let of = peek?.mirrorOf {
-                mirrors.append((of, peek?.sourceHint ?? "", peek?.name ?? fallbackName, p))
-            } else {
-                out.append(RecentWorkspace(id: peek?.id ?? p, name: peek?.name ?? fallbackName,
-                                           sourcePath: p, mirrorPath: nil))
-            }
-        }
-        for m in mirrors {
-            if let i = out.firstIndex(where: { $0.id == m.of }) {
-                out[i].mirrorPath = m.path
-            } else if !m.hint.isEmpty {
-                // 源盘这次没在最近列表里，但副本记着它上次在哪 —— 够撑起一条记录
-                out.append(RecentWorkspace(id: m.of, name: m.name, sourcePath: m.hint, mirrorPath: m.path))
-            }
-            // 连 hint 都没有的副本：这条最近记录丢掉（副本本体不动）。它没有源，列出来也没法解析
-        }
-        return out
     }
 
     /// 记一次「打开过」。

@@ -63,7 +63,8 @@ import Testing
             try! store.setGroup(documentId: d.id, group: "考研")
         }
         try! store.setMeta("note_types", "[{\"k\":\"v\"}]")
-        try! store.setOpenDocuments([docA.id, docB.id])
+        // 旧版（v0.3.44 及之前）在库里记的「本机开着哪几篇」：现在不写了，老库里可能还有，建副本时照样要清掉
+        try! store.setMeta("open_documents", "[\"\(docA.id)\",\"\(docB.id)\"]")
 
         let srcNoteCount = store.noteCount()
         check(srcNoteCount == 9, "源库 9 条笔记（3 本 × 3）")

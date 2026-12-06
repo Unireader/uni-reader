@@ -334,7 +334,7 @@ final class TabsModel: ObservableObject {
         app.setActive(tab.session)
     }
 
-    /// 关窗：标签结清（进度 / 打开集 / 工作区登记都在 `close()` 里，不调的话库连接关不掉 → 移动硬盘弹不出去）。
+    /// 关窗：标签结清（进度 / 工作区登记都在 `close()` 里，不调的话库连接关不掉 → 移动硬盘弹不出去）。
     func closeWindow() {
         guard !closed else { return }
         closed = true
@@ -374,10 +374,9 @@ final class TabsModel: ObservableObject {
 
     // MARK: - 标签组的持久化与恢复
 
-    /// 存在 `UserDefaults`（按工作区路径分键），**不动 SQLite schema**：
-    /// 库里的「打开集」`openDocs` 是 MRU 序、职责是「下次该恢复哪几篇 + 平板书库的 open 标记」，
-    /// 而这里要的是**标签的左右顺序**与「当时停在哪一个」，两回事。
-    /// 做法照搬安卓模式1 的标签页组（`SharedPreferences` 按工作区路径分键，只存开着哪几篇，
+    /// 存在 `UserDefaults`（按工作区路径分键），**不动 SQLite schema**：标签的左右顺序与「当时停在哪一个」是本机的事。
+    /// 只认 v2 记录（`version: 2`）；v1 记录、库里的「打开集」与 `exs:` 前缀这些更早的格式 2026-12-06 不再认
+    /// （清理方案第 58 项，最低从 v0.3.38 升级）。做法照搬安卓模式1 的标签页组（`SharedPreferences` 按工作区路径分键，只存开着哪几篇，
     /// 进度仍在库里）。
     private var storeKey: String? {
         workspace.folder.map { "tabs:" + $0.standardizedFileURL.path }
@@ -397,8 +396,6 @@ final class TabsModel: ObservableObject {
         case web(String)
         /// 图片（笔记目录里的图片文件）。
         case image(NoteRef)
-
-        static let separateExercisePrefix = "exs:"
 
         var key: String {
             switch self {
@@ -421,9 +418,6 @@ final class TabsModel: ObservableObject {
                 self = .web(id)
             } else if let scope = ExerciseScope(rowID: key) {
                 self = .exercises(scope)
-            } else if key.hasPrefix(Self.separateExercisePrefix),
-                      let scope = ExerciseScope(key: String(key.dropFirst(Self.separateExercisePrefix.count))) {
-                self = .exercises(scope)   // 旧版「单独开」的记录：现在一律按普通习题标签恢复
             } else if key.hasPrefix("pdf:") {
                 let id = String(key.dropFirst(4))
                 guard !id.isEmpty else { return nil }
@@ -480,7 +474,7 @@ final class TabsModel: ObservableObject {
     /// 关掉某工作区的最后一扇窗（不是退出 App）时调：写一条空的 v2 记录，下次打开这个工作区不再恢复文档
     /// （只有「退出时开着的窗口」在下次启动时原样恢复，见 `AppDelegate.restoreWindowsAtLaunch`）。
     static func clearSavedTabs(folder: URL) {
-        UserDefaults.standard.set(["version": 2, "items": [String](), "docs": [String](), "active": ""],
+        UserDefaults.standard.set(["version": 2, "items": [String](), "active": ""],
                                   forKey: "tabs:" + folder.standardizedFileURL.path)
     }
 
@@ -495,8 +489,6 @@ final class TabsModel: ObservableObject {
         UserDefaults.standard.set([
             "version": 2,
             "items": items.map(\.key),
-            // 留着旧字段，降级到旧版本时至少还能恢复 PDF 标签。
-            "docs": group.compactMap(\.tab.docID),
             "active": storedTab(current.tab)?.key ?? "",
             // 哪些标签是「同目录共用」的（`DocTabModel.shareKey`）：重启后还要是共用的，单击才继续在里面换
             "shared": group.filter { $0.tab.shareKey != nil }.compactMap { storedTab($0.tab) }.map(\.key),
@@ -509,29 +501,13 @@ final class TabsModel: ObservableObject {
     /// 上限 `max`：从前是「本窗口开第一篇 + 最多再开 4 扇窗口」，现在全在一扇窗口里，
     /// 同样要有个数，否则「最近打开」很长时冷启动要一口气装载十几篇 PDF。
     func restoreTabs(max: Int = 8) {
-        // 存档里记的共用标签；老存档没有这个字段 → 退回按目录推（每个目录第一个标签算共用）
-        let sharedKeys: Set<String>? = storeKey
-            .flatMap { UserDefaults.standard.dictionary(forKey: $0)?["shared"] as? [String] }.map(Set.init)
-        var savedTabs: [StoredTab]
-        var wantActive: StoredTab?
-        if let k = storeKey,
-           let d = UserDefaults.standard.dictionary(forKey: k),
-           (d["version"] as? Int) == 2 {
-            // v2 记录在就以它为准，**空也算数**：关掉某工作区的最后一扇窗会写一条空记录（`clearSavedTabs`），
-            // 下次打开它就是空窗口——不能再退回库里的「打开集」把文档又开回来（用户 2026-10-29 定：只做窗口恢复）。
-            savedTabs = ((d["items"] as? [String]) ?? []).compactMap(StoredTab.init(key:))
-            wantActive = (d["active"] as? String).flatMap(StoredTab.init(key:))
-        } else if let k = storeKey,
-                  let d = UserDefaults.standard.dictionary(forKey: k),
-                  let saved = d["docs"] as? [String], !saved.isEmpty {
-            // v1：只存 PDF id，tab 也是裸 id。
-            savedTabs = saved.map(StoredTab.pdf)
-            wantActive = (d["active"] as? String).flatMap { $0.isEmpty ? nil : .pdf($0) }
-        } else {
-            // 没有标签序记录（首次升级）→ 退回库里的 PDF「打开集」。
-            savedTabs = workspace.restoreDocIds.map(StoredTab.pdf)
-            wantActive = savedTabs.first
-        }
+        // v2 记录**空也算数**：关掉某工作区的最后一扇窗会写一条空记录（`clearSavedTabs`），
+        // 下次打开它就是空窗口（用户 2026-10-29 定：只做窗口恢复）。没有记录 = 空窗口。
+        guard let k = storeKey, let d = UserDefaults.standard.dictionary(forKey: k), (d["version"] as? Int) == 2 else { return }
+        // 存档里记的共用标签；v0.3.40 之前的存档没有这个字段 → 退回按目录推（每个目录第一个标签算共用）
+        let sharedKeys = (d["shared"] as? [String]).map(Set.init)
+        var savedTabs = ((d["items"] as? [String]) ?? []).compactMap(StoredTab.init(key:))
+        let wantActive = (d["active"] as? String).flatMap(StoredTab.init(key:))
         savedTabs = savedTabs.filter(isRestorable)   // 已删掉 / 引用源已移除的内容不恢复
         guard !savedTabs.isEmpty else { return }
         let restoring = Array(savedTabs.prefix(max))

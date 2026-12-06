@@ -638,7 +638,12 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
   > `AIThread` 收成只读模型挪进 `UniCore/Notes/`（只剩 MCP `list_annotations` 读；`DocSession.aiThreads` 那套镜像 / 落库 / 远端刷新没有写入方了，一并删，
   > MCP 改成直接从库里读），模块测试 `AIThreadTests` 钉住「旧版写的 kind=1 行读得出来、别的 kind 与坏行不认」。
   > 设置页「AI」那节只剩 Agent 一个开关，说明文字改成单数（中英两份）。
-- **「打开集」与旧格式兼容**（决策 6，**已定去掉**）：`WorkspaceManager.swift:60-62,215-216,293-338` + `DocTabModel.swift:383,482,616` + `TabsModel.restoreTabs` 第三条分支，唯一用途是从没有 v2 标签记录的版本升级，每换一次文档还多一次 WAL 写（AS A10）；v1 标签存档 `TabsModel.swift:493,518-523`、`exs:` 前缀 `:395,410-412`、老最近列表迁移 `WorkspaceRegistry.swift:67,428-436,448-474`（AS A11）。
+- **「打开集」与旧格式兼容**（决策 6，**已定去掉**；**第 58 项已做**，结果见本条末尾）：`WorkspaceManager.swift:60-62,215-216,293-338` + `DocTabModel.swift:383,482,616` + `TabsModel.restoreTabs` 第三条分支，唯一用途是从没有 v2 标签记录的版本升级，每换一次文档还多一次 WAL 写（AS A10）；v1 标签存档 `TabsModel.swift:493,518-523`、`exs:` 前缀 `:395,410-412`、老最近列表迁移 `WorkspaceRegistry.swift:67,428-436,448-474`（AS A11）。
+  > 第 58 项结果（2026-12-06）：上面列的全删（核对清单 5 条，修前全在、修后 0），连同库的 `openDocuments` / `setOpenDocuments`。
+  > **最低升级版本定为 v0.3.38**：标签 v2 记录 v0.2.0 起就写、新的最近列表更早，`exs:` 前缀 v0.3.38 起不再写（`7499a74`）。
+  > 「共用标签」字段（`shared`，v0.3.40 起）不在本条：v0.3.38 / 39 的存档没有它，按目录推的退路留着。
+  > 从更早版本直接升上来的结果：第一次打开是空窗口、最近列表可能是空的，文档与笔记不受影响；已记进 `TODO.md`「下次发布日志要写的」。
+  > 自测加一项：开了文档后库里没有 `open_documents`（修前不过，原来每换一篇多一次元数据写）。
 - **frontmatter 别名**（决策 7，**已定接上**）：`MarkdownLink.swift:307-343` 没人调，App 从没把它放进解析索引——接进 `NoteIndex` 的解析，测试：带 `aliases:` 的笔记能被 `[[别名]]` 解析到、改名联动不改别名。另：旧引擎的别名表补丁（`NoteTree.swift:245-256,289-298,336,372-374`、`WorkspaceManager+Markdown.swift:285-303`，每次 `refreshNotes()` 读全部笔记正文，AL D2）——先写「带别名的链接不靠别名表也能解析」的测试，过了就删（这条不需要拍板）。
 - **给将来留的口子**（决策 12）：Inspector 打开时加宽窗口（`ReaderWindowController.swift:449,465-466,702-703,711-743`，WC A2）；阅读区右侧叠放面板让位 `panelInset`（`ReaderView.swift:50`、`ReaderPaneController.swift:617-623`、`ReaderView+Overlay.swift:359`、`ReaderView+Canvas.swift:26-28`、`ReaderClipView`，RD A10）；图片标签「同名图片被替换后刷新」（`ImageTabView.swift:59-60`，WF 一·A14）。
 - **只有 spike 在调的函数**（决策 12）：`ScheduleText.links/sorted`、`ScheduleDay.week(of:)`、`ExerciseTag.parse`、`ScratchViewport.toScreen`、`InkUndoStack.canUndo/canRedo`（AL A13）；`LibraryStore.linkVariant/renameMarkdownDoc/allAgentTurns/trashSummary`、`WebAssets.storedHashes`、`ServerClient.vectorPage`（DS A.6-A.8，spike 改测真正在用的路径）。
