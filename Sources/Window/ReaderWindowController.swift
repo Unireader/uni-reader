@@ -441,9 +441,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 UserDefaults.standard.set(item.isCollapsed, forKey: Self.inspectorCollapsedKey)
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    // 不是经 `setInspector` 收起的（比如拖到最窄被系统收起）：加宽过的那份不再还
-                    if item.isCollapsed { self.widenedForInspector = nil }
-                    else { self.inspectorVCStore?.flushIfShowing() }   // 收起时攒下的刷新补上
+                    if !item.isCollapsed { self.inspectorVCStore?.flushIfShowing() }   // 收起时攒下的刷新补上
                     self.refreshToolbarStates()
                 }
             },
@@ -458,8 +456,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         get { realizeChrome(); return inspectorVCStore }
         set { inspectorVCStore = newValue }
     }
-    /// 打开 Inspector 时为它把窗口往右加宽过：(加了多宽, 加宽后的窗口外框)。收起时窗口还是这个外框（用户没动过）才还回去。
-    private var widenedForInspector: (by: CGFloat, frame: NSRect)?
 
     // MARK: - 标题
 
@@ -686,45 +682,11 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     /// 开合 Inspector（工具栏 / 菜单 / Agent 开关都走这里）。它是**真分栏**（不叠在阅读区上，Xcode 同款，
     /// 用户 2026-09-20 定）：开合时内容格外框跟着变窄 / 变宽，阅读区照常跟着布局，不需要我们自己驱动。
-    /// 🔕 「跟着 Inspector 加宽窗口」那套 2026-09-20 按用户要求关掉，代码保留待以后做成设置开关，
-    ///    见 `widenWindowWithInspector`。关着时窗口尺寸完全不动，Inspector 直接挤开内容。
+    /// 窗口尺寸不动，Inspector 直接挤开内容（「跟着 Inspector 加宽窗口」2026-09-20 用户定不要，留着的代码清理方案第 60 项删了）。
     func setInspector(open: Bool) {
-        guard open == inspectorItem.isCollapsed, let win = window else { return }
-        if open {
-            widenWindowForInspector(win)
-            inspectorItem.animator().isCollapsed = false
-        } else {
-            let widened = widenedForInspector
-            widenedForInspector = nil
-            NSAnimationContext.runAnimationGroup { _ in
-                inspectorItem.animator().isCollapsed = true
-            } completionHandler: { [weak win] in
-                MainActor.assumeIsolated {
-                    // 用户在开着期间拖过 / 挪过窗口就不动它
-                    guard let win, let w = widened, win.frame == w.frame else { return }
-                    var f = win.frame
-                    f.size.width -= w.by
-                    win.setFrame(f, display: true, animate: true)
-                }
-            }
-        }
+        guard open == inspectorItem.isCollapsed, window != nil else { return }
+        inspectorItem.animator().isCollapsed = !open
         refreshToolbarStates()
-    }
-
-    /// 开合 Inspector 时是否连带改窗口宽度。暂时关闭（2026-09-20 用户定），以后接到设置项上即可恢复。
-    private static let widenWindowWithInspector = false
-
-    private func widenWindowForInspector(_ win: NSWindow) {
-        guard Self.widenWindowWithInspector else { return }
-        guard !win.styleMask.contains(.fullScreen), let visible = (win.screen ?? NSScreen.main)?.visibleFrame else { return }
-        // 要让出的宽度 = Inspector 上次的宽度（收着时视图仍保留上次的尺寸）
-        let want = max(inspectorVC.view.frame.width, inspectorItem.minimumThickness)
-        let by = min(want, visible.maxX - win.frame.maxX)
-        guard by >= 20 else { return }   // 右边几乎没空地：直接挤开内容
-        var f = win.frame
-        f.size.width += by
-        win.setFrame(f, display: true, animate: true)
-        widenedForInspector = (by, win.frame)
     }
 
     /// Agent 开关 / 框选截图投给 Agent：Inspector 切到「Agent」页并打开。

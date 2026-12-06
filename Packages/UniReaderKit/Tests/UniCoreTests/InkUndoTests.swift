@@ -51,20 +51,20 @@ import Testing
         print("InkUndoStack：撤销 / 重做")
         do {
             let stack = InkUndoStack()
-            check(!stack.canUndo && !stack.canRedo, "空栈：两头都不可用")
+            check(stack.undoLabel == nil && stack.redoLabel == nil, "空栈：两头都不可用")
             let s1 = mkStroke(0.1)
             stack.recordAdded(label: "Draw", kind: .draw, strokes: [s1])
-            check(stack.canUndo && stack.undoLabel == "Draw", "收笔记一步，菜单标题取得到动作名")
+            check(stack.undoLabel == "Draw", "收笔记一步，菜单标题取得到动作名")
 
             var arr = [s1]
             guard let p = stack.pop(redo: false) else { fatalError("pop 不该为空") }
             InkDelta.apply(p.strokes, to: &arr, undo: true)
             check(arr.isEmpty, "撤销把这一笔拿掉了")
-            check(!stack.canUndo && stack.canRedo && stack.redoLabel == "Draw", "弹出的那条进了重做栈")
+            check(stack.undoLabel == nil && stack.redoLabel == "Draw", "弹出的那条进了重做栈")
             guard let r = stack.pop(redo: true) else { fatalError("redo 不该为空") }
             InkDelta.apply(r.strokes, to: &arr, undo: false)
             check(arr == [s1], "重做把这一笔放回来（值一致）")
-            check(stack.canUndo && !stack.canRedo, "重做后又回到「可撤销」")
+            check(stack.undoLabel != nil && stack.redoLabel == nil, "重做后又回到「可撤销」")
         }
 
         // ---- 擦除合并 ----
@@ -96,13 +96,13 @@ import Testing
             let stack = InkUndoStack()
             let v = [mkStroke(0.1)]
             stack.record(label: "Erase", kind: .erase, strokesBefore: v, strokesAfter: v)
-            check(!stack.canUndo, "没擦到东西（前后一致）→ 不入栈")
+            check(stack.undoLabel == nil, "没擦到东西（前后一致）→ 不入栈")
 
             stack.recordAdded(label: "Draw", kind: .draw, strokes: [mkStroke(0.2)])
             _ = stack.pop(redo: false)
-            check(stack.canRedo, "撤销后有得重做")
+            check(stack.redoLabel != nil, "撤销后有得重做")
             stack.recordAdded(label: "Draw", kind: .draw, strokes: [mkStroke(0.3)])
-            check(!stack.canRedo, "撤销之后又画了新东西 → 重做链作废（标准语义）")
+            check(stack.redoLabel == nil, "撤销之后又画了新东西 → 重做链作废（标准语义）")
 
             let deep = InkUndoStack()
             for i in 0..<150 { deep.recordAdded(label: "Draw", kind: .draw, strokes: [mkStroke(Double(i) / 200)]) }

@@ -967,7 +967,6 @@ import Testing
 
         print("— 题目标签（v24）")
         check(ExerciseTag.clean([" 真题 ", "真题", "2023", "", "Past  Paper", "past paper"]) == ["真题", "2023", "Past Paper"], "规整：去空白 / 去重（不分大小写）/ 折叠空格")
-        check(ExerciseTag.parse("真题，2023、模拟;真题") == ["真题", "2023", "模拟"], "parse 按中英文逗号 / 顿号 / 分号拆")
         check(ExerciseTag.clean((0..<30).map { "t\($0)" }).count == ExerciseTag.maxCount, "最多 \(ExerciseTag.maxCount) 个")
         check(ExerciseTag.clean([String(repeating: "长", count: 80)])[0].count == ExerciseTag.maxLength, "过长截断")
         do {

@@ -237,11 +237,6 @@ public final class LibraryStore {
         try TrashStore.restore(db, snapshot: path, remapDocumentId: remapDocumentId)
     }
 
-    /// 重新数一份快照里有什么（manifest 丢了 / 版本对不上时用）。
-    public func trashSummary(snapshot path: String) throws -> TrashStore.Archived {
-        try TrashStore.summary(db, snapshot: path)
-    }
-
     // MARK: - Schema / 迁移
 
     /// 打开时把库升到本版本的结构（清理方案 P0-5，`SchemaVersionTests`）：
@@ -787,11 +782,6 @@ public final class LibraryStore {
         return LibMarkdownDoc(id: id, title: title, relPath: relPath, group: group,
                               createdAt: date, updatedAt: date, lastOpenedAt: date)
     }
-    /// 改标题。**只改这一行**——指向它的 `[[名字|<id>]]` 一个字都不用动（显示名由 `name(forID:)` 现查）。
-    public func renameMarkdownDoc(id: String, title: String, at date: Date = .now) throws {
-        try db.run("UPDATE md_doc SET title=?, updated_at=? WHERE id=?",
-                   [.text(title), .text(ISO.string(date)), .text(id)])
-    }
     /// 正文存盘后打时间戳（离线镜像按它取新）。
     public func touchMarkdownDoc(id: String, at date: Date = .now) throws {
         try db.run("UPDATE md_doc SET updated_at=? WHERE id=?", [.text(ISO.string(date)), .text(id)])
@@ -1009,21 +999,6 @@ public final class LibraryStore {
         return true
     }
 
-    /// 「关联为同一文档」：把某 variant 挪到目标 document 名下（多 hash 合并，笔记随目标 document 共用）。
-    /// 若源 document 变空则删除。返回是否成功。
-    @discardableResult
-    func linkVariant(variantId: String, toDocumentId targetDocId: String) throws -> Bool {
-        guard let v = try db.query("SELECT * FROM variant WHERE id=?", [.text(variantId)]).first.map(Self.variant),
-              try document(id: targetDocId) != nil else { return false }
-        let sourceDocId = v.documentId
-        if sourceDocId == targetDocId { return true }
-        try db.transaction {
-            try db.run("UPDATE variant SET document_id=? WHERE id=?", [.text(targetDocId), .text(variantId)])
-            let remaining = try db.query("SELECT COUNT(*) AS n FROM variant WHERE document_id=?", [.text(sourceDocId)]).first?["n"] as? Int64 ?? 0
-            if remaining == 0 { try db.run("DELETE FROM document WHERE id=?", [.text(sourceDocId)]) }
-        }
-        return true
-    }
 
     // MARK: - Note
 
@@ -1903,10 +1878,6 @@ public final class LibraryStore {
     public func agentTurns(conversationId: String) throws -> [LibAgentTurn] {
         try db.query("SELECT * FROM agent_turn WHERE conversation_id=? ORDER BY created_at, id",
                      [.text(conversationId)]).map(Self.agentTurn)
-    }
-    /// 全部对话记录（搜索索引对账用），按时间先后。
-    public func allAgentTurns() throws -> [LibAgentTurn] {
-        try db.query("SELECT * FROM agent_turn ORDER BY created_at, id").map(Self.agentTurn)
     }
     /// 最近的几段对话：每段的 id、第一句话、轮数、最后一轮的时间，最近的在前。
     public func recentAgentConversations(limit: Int) throws -> [LibAgentConversation] {

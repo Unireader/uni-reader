@@ -57,8 +57,8 @@ final class ImageTabView: NSView {
         if let magnifyObserver { NotificationCenter.default.removeObserver(magnifyObserver) }
     }
 
-    /// 重新读文件（同名图片被替换后切回来时用）。
-    func load(_ url: URL?) {
+    /// 读图（建视图时一次；「同名图片被替换后切回来重读」没接上，清理方案第 60 项删了那个口子）。
+    private func load(_ url: URL?) {
         let image = url.flatMap { NSImage(contentsOf: $0) }
         imageView.image = image
         imageSize = image?.size ?? .zero

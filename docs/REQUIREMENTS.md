@@ -492,7 +492,7 @@
 |---|---|---|
 | 存储格式 | **自有 schema 的单个 SQLite**（`<工作区>/UniReader/library.sqlite`，无第三方依赖，用系统 libsqlite3） | **确定要做 Windows/Android 版**，数据须跨平台可读 → 排除 SwiftData/Core Data 不透明 schema；SQLite 全平台原生可读、ACID 保一致性、单文件易移动。已用 `sqlite3` CLI 验证可直读 |
 | 多 hash 模型 | **document → variant(hash) → location(path)** 三层；notes 挂 document（按 page + 归一化锚点，版本无关） | 加 TOC = 新 variant，笔记全版本共用；打开时跨 variant 探测有效路径 |
-| 多 hash 关联 | **手动**「关联为同一文档」（`LibraryStore.linkVariant` 已就绪，UI 待补）——hash 变了无法自动判定同一文档 | — |
+| 多 hash 关联 | **手动**「关联为同一文档」（侧栏右键已有，走 `WorkspaceManager.mergeDocuments` → `LibraryStore.mergeDocument`）——hash 变了无法自动判定同一文档 | — |
 | 工作区切换 | 侧栏文件夹菜单：**「打开工作区…」与「新建工作区…」严格分离**（2026-07-28）——打开时 `NSOpenPanel` 只认已存在的 `.unrd` 包（`canChooseDirectories=false`、无 `canCreateDirectories`），选中的文件夹若不含 `UniReader/library.sqlite` 会报错而非静默建空库（`WorkspaceManager.validate`）；新建走 `createWorkspace(at:)`，`NSSavePanel` 选位置+起名现场创建全新包。最近工作区同走 `validate` 校验；最近列表存**本机** UserDefaults，不进文件夹。**2026-07-29 起「切换」的语义 = 开一个属于该工作区的窗口**（见 §8.1），不再替换当前窗口 | 此前「打开」面板混用选择/创建/选目录，误选到无关或空文件夹会被静默建成一个新空库（表现为「打开工作区却看到空的」） |
 | 多工作区并存 | **一个 `WorkspaceManager` 实例 = 一个工作区**，窗口级；实例由 `WorkspaceRegistry` 按路径分配（2026-07-29，详见 §8.1） | 原先是 App 级单例、靠换 `folder` 切工作区 → 双击另一个 `.unrd` 会把**所有**窗口一起换掉 |
 
@@ -503,7 +503,7 @@
 
 **v29（2026-11-24，不改表）**：**默认图层在 `ink_layer` 里的行 id = 所属文档的 id**。`ink_layer.id` 是全库主键，而默认图层（`InkLayer.defaultID` = `00000000-0000-0000-0000-000000000001`，老笔迹 payload 没有 `layerId` 时也归它）在每篇文档里都叫这个 id：v28 及以前只能有一篇占着那一行，别的文档「补建默认层」实际是改掉那篇的名字 / 颜色 / 可见性，自己仍没有图层行（每次打开都再补一次、多推一处改动）。现在模型与笔迹照旧用 `00…01`（笔迹一条不改），**换算只在读写图层表那一层**：读 = 行 id 等于文档 id → `00…01`，写 / 删反过来（Mac `LibraryStore.inkLayerRowID` / `inkLayerModelID`、安卓 `LibraryStore.inkLayerRowId`、服务器网页阅读器 `HostedWorkspace.documentView` 同一条规则）。老的 `00…01` 行由 **App 打开工作区时**改成所属文档的 id（`normalizeDefaultInkLayers`，Mac / 安卓各一份，作为普通改动同步出去；服务器不改）。「关联为同一文档」时源的默认层行：目标已有默认层就删掉，否则改成目标的 id。版本号升到 29 只为新旧版本不混着同步（老版本会把别篇的默认层行当普通图层、再补建 `00…01`）。测试：`Packages/UniReaderKit/Tests/UniStoreTests/DefaultLayerTests.swift`（16 项）、安卓 `DefaultLayerStoreTest`、服务器 `WebReaderTests.testDocumentView`。
 
-**已实现**：`SQLite.swift`（libsqlite3 薄封装）+ `LibraryStore.swift`（建表/迁移/`findOrCreate` 去重/`mergeDocument`+`linkVariant`/`addVariant`/`add·removeLocation`/`updateProgress`/notes CRUD）+ `WorkspaceManager`（当前工作区、最近列表、导入、打开探测路径优先工作区副本、进度存取、复制/移出工作区、重定位、合并）；SwiftData 整套移除。UI：侧栏工作区切换 + **重命名**、文档右键 **复制到工作区/从工作区删除**、**关联为同一文档**（合并，带确认）、路径失效 **重新关联文件** 提示；**阅读进度**自动记录并重开恢复（切文档/关窗/滚动节流各存一次）。运行时验证：建库/schema/meta/WAL、v1→v2 迁移、32/32 DAO 测试（`Packages/UniReaderKit/Tests/UniStoreTests/LibraryStoreSpikeTests.swift`）。
+**已实现**：`SQLite.swift`（libsqlite3 薄封装）+ `LibraryStore.swift`（建表/迁移/`findOrCreate` 去重/`mergeDocument`/`addVariant`/`add·removeLocation`/`updateProgress`/notes CRUD）+ `WorkspaceManager`（当前工作区、最近列表、导入、打开探测路径优先工作区副本、进度存取、复制/移出工作区、重定位、合并）；SwiftData 整套移除。UI：侧栏工作区切换 + **重命名**、文档右键 **复制到工作区/从工作区删除**、**关联为同一文档**（合并，带确认）、路径失效 **重新关联文件** 提示；**阅读进度**自动记录并重开恢复（切文档/关窗/滚动节流各存一次）。运行时验证：建库/schema/meta/WAL、v1→v2 迁移、32/32 DAO 测试（`Packages/UniReaderKit/Tests/UniStoreTests/LibraryStoreSpikeTests.swift`）。
 **待补**：① 旧 SwiftData 数据不迁移（全新开始，需重新导入）；② ✅ 手写笔迹已写入 `note` 表（kind=2，payload=JSON `InkStroke`；2026-07-20，见 §6 S3.5）；③ 合并的「拆分」逆操作暂无。
 
 ---

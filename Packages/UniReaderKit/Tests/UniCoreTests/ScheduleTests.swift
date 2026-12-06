@@ -49,8 +49,6 @@ import Testing
             eq(Set(mon).count, 42, "没有重复的日子")
             let feb = ScheduleDay.monthGrid("2027-02", firstWeekday: 2)
             eq(feb.first, "2027-02-01", "2027-02-01 是周一：从它起")
-            eq(ScheduleDay.week(of: "2026-11-13", firstWeekday: 2), ["2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12",
-                                                                   "2026-11-13", "2026-11-14", "2026-11-15"], "所在那一周")
         }
 
         print("— 时间")
@@ -63,12 +61,6 @@ import Testing
         eq(ScheduleTime.minutes("9:5"), nil, "分钟要两位")
         eq(ScheduleTime.minutes("abc"), nil, "乱写")
         eq(ScheduleTime.durationText(90), "1 h 30 min", "90 分钟")
-
-        print("— 说明里的链接")
-        eq(ScheduleText.links(in: "读 [[王道计算机网络#page=88]] 到 96 页，再看 [[滑动窗口笔记]]、[[王道计算机网络#page=88]]"),
-           ["王道计算机网络#page=88", "滑动窗口笔记"], "去重、保持先后")
-        eq(ScheduleText.links(in: "没有链接 [[ ]] [[断开\n的]]"), [], "空的、跨行的不算")
-        eq(ScheduleText.links(in: "[[只开不关"), [], "没关上的不算")
 
         print("— 说明拿去显示：[[…]] 换成看得懂的链接")
         do {
@@ -134,7 +126,6 @@ import Testing
         eq(try store.scheduleItem(id: f.id)?.doneAt, t0, "做完的时间读回来")
         eq(try store.scheduleItems(from: "2026-11-14", to: "2026-11-14").map(\.title), ["更早不定时", "不定时的一件", "八点", "九点半"],
            "同一天：不定时的在前（按 seq），再按开始时间")
-        eq(ScheduleText.sorted([b, a, c, d]).map(\.title), ["更早不定时", "不定时的一件", "八点", "九点半"], "内存里排序同库里")
         eq(try store.scheduleItems(from: "2026-11-01", to: "2026-11-30").count, 6, "范围内 6 件（没排日期的不算）")
         eq(try store.scheduleItems(from: "2026-11-01", to: "2026-11-30", planId: plan.id).count, 4, "只要这份计划的")
         eq(try store.overdueScheduleItems(before: "2026-11-13").map(\.title), ["过期没做"], "过期没做完：做完的不算")
@@ -166,7 +157,7 @@ import Testing
 
         print("— 随新对话带的那一行")
         do {
-            let todayItems = [c, ScheduleText.sorted([a]).first!]
+            let todayItems = [c, a]
             let line = ScheduleText.agentLine(today: "2026-11-14", todayItems: todayItems, overdue: 1, plans: 1)!
             check(line.hasPrefix(ScheduleText.Marker.schedule), "以 Marker 开头")
             check(line.contains("2 item(s), 0 done") && line.contains("1 overdue") && line.contains("1 plan(s)"), "今天几件、过期几件、几份计划")
@@ -212,7 +203,6 @@ import Testing
             eq(try store.schedulePlan(id: plan.id)?.title, "第三章复习（改）", "计划也放回来了")
             _ = try store.restoreTrash(snapshot: path, remapDocumentId: nil)
             eq(try store.scheduleItems(from: "2026-11-01", to: "2026-11-30").count, 6, "重复放回不多出行")
-            eq(try store.trashSummary(snapshot: path).counts.scheduleItem, 5, "从快照重建摘要也数得到")
 
             // 只删几件（不带计划）
             let path2 = tmp.appendingPathComponent("snap2.sqlite").path

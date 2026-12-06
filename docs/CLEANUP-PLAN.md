@@ -653,6 +653,12 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
   > 「`[[名字|显示文字]]` 不登记也能按名字认」。`KnowledgeLinksTests` / `NoteLinkClickTests` 里靠旧别名表凑出的「别名指书页 / 批注」两条改掉。
 - **给将来留的口子**（决策 12）：Inspector 打开时加宽窗口（`ReaderWindowController.swift:449,465-466,702-703,711-743`，WC A2）；阅读区右侧叠放面板让位 `panelInset`（`ReaderView.swift:50`、`ReaderPaneController.swift:617-623`、`ReaderView+Overlay.swift:359`、`ReaderView+Canvas.swift:26-28`、`ReaderClipView`，RD A10）；图片标签「同名图片被替换后刷新」（`ImageTabView.swift:59-60`，WF 一·A14）。
 - **只有 spike 在调的函数**（决策 12）：`ScheduleText.links/sorted`、`ScheduleDay.week(of:)`、`ExerciseTag.parse`、`ScratchViewport.toScreen`、`InkUndoStack.canUndo/canRedo`（AL A13）；`LibraryStore.linkVariant/renameMarkdownDoc/allAgentTurns/trashSummary`、`WebAssets.storedHashes`、`ServerClient.vectorPage`（DS A.6-A.8，spike 改测真正在用的路径）。
+  > 第 60 项结果（2026-12-06，连同上一条「给将来留的口子」）：全删（核对清单 10 条，修前全在、修后 0）。
+  > Inspector 加宽窗口：`setInspector` 只剩开合；`panelInset` 那条路删了（阅读区几处读 `contentInsets` 的算式本身对任意内边距都对，留着不动——
+  > 不改显示，不碰红线 ⑧）；图片标签的 `load` 改成私有。只被测试 / spike 调的函数删掉后，测试改测真正在用的路径：
+  > `linkVariant` → `mergeDocument`（侧栏「关联为同一文档」走的那条）、`toScreen` → `toCanvas`、`canUndo` → 菜单用的 `undoLabel`、
+  > `storedHashes` → 测试里直接看 `Web/` 目录、`allAgentTurns` → 按对话取；「从快照重建摘要」`trashSummary` / `TrashStore.summary` 产品里没人用，连断言一起删。
+  > `ServerClient.vectorPage` 只有安卓走那条拉取，挪进端到端工具 `ServerClientE2E` 自己发请求验服务器。
 - **诊断代码**（决策 13）：CN 六.1 的收笔交接 `Probe` / `PadLog [LIVE]`；`AgentScrollLog`（`AgentChatNSView.swift:6-22,751-763`）；侧栏行错位核对与整棵重建兜底（`SidebarViewController.swift:48-49,516-603` 与各处 `scheduleAudit`，WC A12 / D12）；`logFrame` 与工具栏 `[TB]` 日志（`ReaderWindowController.swift:354-362,546,1288,1309,1326,1333,1347,1785-1789`）；`ScrollerLog`（`ReaderView.swift:14-23,306-348`）；`search.fileLookup` 计数（`SearchSources.swift:18-19`，自测在读）；`OpenTrace` 的完成判定（P0-32）。
 
 ---

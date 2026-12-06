@@ -143,8 +143,6 @@ import Testing
             // 再放一次：OR REPLACE，幂等
             _ = try store.restoreTrash(snapshot: path, remapDocumentId: nil)
             eq(try store.agentContexts().count, 2, "重复放回不多出行")
-            let summary = try store.trashSummary(snapshot: path)
-            eq(summary.counts.agentContext, 1, "从快照重建摘要也数得到")
         }
 
         print("— manifest：新种类与老条目")

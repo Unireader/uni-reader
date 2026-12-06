@@ -268,12 +268,6 @@ public enum WebAssets {
 
     // MARK: - 清理
 
-    /// `Web/` 里有哪些文件（只认 64 位 hex 的名字；`.part` 之类不算）。
-    public static func storedHashes(in workspace: URL) -> Set<String> {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder(in: workspace).path)) ?? []
-        return Set(names.filter(isSHA256Hex))
-    }
-
     /// 删掉没人用的文件：[keep] 以外、且最后修改早于 [olderThan] 的（刚导入一半的文件还没进清单，别把它删了）。
     /// 返回删了几个。顺手清掉一天前的 `.part` 残留。
     @discardableResult

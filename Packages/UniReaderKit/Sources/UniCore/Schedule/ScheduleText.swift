@@ -76,13 +76,6 @@ public enum ScheduleDay {
         return (0..<42).compactMap { cal.date(byAdding: .day, value: $0, to: start) }.map { string($0, calendar: cal) }
     }
 
-    /// 某天所在那一周的 7 天（`firstWeekday` 同上）。
-    public static func week(of s: String, firstWeekday: Int) -> [String] {
-        guard let wd = weekday(s) else { return [] }
-        let lead = (wd - firstWeekday + 7) % 7
-        guard let start = adding(-lead, to: s) else { return [] }
-        return (0..<7).compactMap { adding($0, to: start) }
-    }
 }
 
 public enum ScheduleTime {
@@ -122,20 +115,6 @@ public enum ScheduleText {
     public static let titleMax = 200
     /// 说明 / 结果最长多少字。
     public static let detailMax = 4000
-
-    /// 说明里写的 `[[…]]` 链接（原样，不含方括号；去重、保持先后）。日程页把它们列成按钮，点了打开那本书 / 那一页 / 那篇笔记。
-    public static func links(in detail: String) -> [String] {
-        var out: [String] = []
-        var rest = Substring(detail)
-        while let open = rest.range(of: "[[") {
-            let after = rest[open.upperBound...]
-            guard let close = after.range(of: "]]") else { break }
-            let inner = after[..<close.lowerBound].trimmingCharacters(in: .whitespaces)
-            if !inner.isEmpty, !inner.contains("\n"), !out.contains(inner) { out.append(inner) }
-            rest = after[close.upperBound...]
-        }
-        return out
-    }
 
     /// 说明拿去显示前：每个 `[[…]]` 换成一个看得懂的 Markdown 链接——书页显示成「书名 · 第 N 页」（`pageLabel` 给文字），
     /// 带别名的显示别名，其余显示名字（去掉 `#小节`）；链接地址是 `scheme:` + 原样的 `[[…]]` 里那串（百分号编码），
@@ -228,19 +207,6 @@ public enum ScheduleText {
         public static let schedule = "Workspace schedule"
     }
 
-    /// 排序：日子 → 不定时的在前、定了时间的按开始时间 → seq → 建的先后（同库里的 `ORDER BY`）。
-    public static func sorted(_ items: [LibScheduleItem]) -> [LibScheduleItem] {
-        items.sorted { a, b in
-            if a.day != b.day {
-                if a.day.isEmpty != b.day.isEmpty { return !a.day.isEmpty }   // 没排日期的排最后
-                return a.day < b.day
-            }
-            if a.startMin != b.startMin { return a.startMin < b.startMin }
-            if a.seq != b.seq { return a.seq < b.seq }
-            if a.createdAt != b.createdAt { return a.createdAt < b.createdAt }
-            return a.id < b.id
-        }
-    }
 }
 
 /// 打开日程时要去的地方（`DocTabModel.openSchedule`）：哪一天、选中哪一件。都可以空。

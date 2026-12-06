@@ -171,7 +171,7 @@ final class ReaderToastView: NSVisualEffectView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// 显示一条反馈并定时收起（working 12s 兜底，正常会被结果那条顶掉；失败 4.5s；成功 2.4s）。
-    func show(_ kind: Kind, _ text: String, in container: NSView, trailingInset: CGFloat) {
+    func show(_ kind: Kind, _ text: String, in container: NSView) {
         hideWork?.cancel()
         label.stringValue = text
         spinner.isHidden = kind != .working
@@ -183,7 +183,7 @@ final class ReaderToastView: NSVisualEffectView {
         let maxW: CGFloat = 320
         let textSize = label.sizeThatFits(NSSize(width: maxW - 48, height: 60))
         let w = min(maxW, textSize.width + 48), h = max(32, textSize.height + 16)
-        frame = NSRect(x: container.bounds.width - trailingInset - 18 - w,
+        frame = NSRect(x: container.bounds.width - 18 - w,
                        y: container.bounds.height - 18 - h, width: w, height: h)
         spinner.frame = NSRect(x: 12, y: (h - 16) / 2, width: 16, height: 16)
         icon.frame = spinner.frame

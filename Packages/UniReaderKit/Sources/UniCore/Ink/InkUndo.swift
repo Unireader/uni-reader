@@ -142,8 +142,7 @@ public final class InkUndoStack {
 
     public init() {}
 
-    var canUndo: Bool { !undos.isEmpty }
-    var canRedo: Bool { !redos.isEmpty }
+    /// 菜单「撤销 / 重做 xxx」的动作名；nil = 那一头是空的（菜单项灰掉）。
     public var undoLabel: String? { undos.last?.label }
     public var redoLabel: String? { redos.last?.label }
 

@@ -316,12 +316,8 @@ import Testing
         // md_doc 是 v15 加的；之后库版本还会往上走（2026-11-12 已是 24），这里只看「至少 15」
         check((Int(sv) ?? 0) >= 15, "schema ≥ v15（得到 \(sv)）")
         _ = try store.addMarkdownDoc(id: "md-1", title: "极限", relPath: "vault/数学/微积分/极限.md")
-        let born = try store.markdownDoc(id: "md-1")!.createdAt
         check(try store.allMarkdownDocs().count == 1, "插入一行")
         check(try store.markdownDoc(relPath: "vault/数学/微积分/极限.md")?.id == "md-1", "按路径查得到（多级路径）")
-        try store.renameMarkdownDoc(id: "md-1", title: "极限的定义")
-        check(try store.markdownDoc(id: "md-1")?.title == "极限的定义", "改名生效")
-        check(try store.markdownDoc(id: "md-1")?.createdAt == born, "改名不动 created_at")
         do {
             _ = try store.addMarkdownDoc(id: "md-2", title: "撞路径", relPath: "vault/数学/微积分/极限.md")
             check(false, "rel_path 应当唯一")

@@ -1368,11 +1368,6 @@ public enum ExerciseTag {
         return out
     }
 
-    /// 把一段输入拆成标签：逗号 / 顿号 / 分号 / 换行分隔（输入框里敲「真题, 2023」）。
-    public static func parse(_ text: String) -> [String] {
-        clean(text.components(separatedBy: CharacterSet(charactersIn: ",，、;；\n")))
-    }
-
     /// 并集：先 `base` 后 `extra`，规整后返回。
     public static func merged(_ base: [String], _ extra: [String]) -> [String] { clean(base + extra) }
 

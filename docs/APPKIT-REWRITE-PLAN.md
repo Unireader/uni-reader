@@ -15,7 +15,7 @@
   出图仍是 `App/PageRenderEngine`（后台串行）+ `PageLayout`。🔴 严禁 `PDFView`，PDFKit 只用 `PDFDocument` / `PDFPage`。五条硬指标见 `PDF-VIEWER-REBUILD-PLAN.md`。
 - **子目录**（§9.1）：`Reader/Pane/`（`ReaderPaneController`：阅读区 + 查找条 + 角标 + 浮层 + 草稿纸的装配与摆位）、`Reader/Ref/`（参考窗页流 `RefPageStreamView`）、`Reader/Rack/`（笔架 `PenRackNSView`、图层面板 `LayerManagerNSView`）、`Reader/Scratch/`（草稿纸 `ScratchPadNSView` + `ScratchCanvasNSLayers`）。
 - **窗口壳**（§9.2）：`Window/ReaderWindowController`（三段分栏 + `NSToolbar`）、`Sidebar/`、`Inspector/`、`Floating/`、`Panels/`、`Sheets/`、`AI/`（Agent 对话视图）。标签这一层后来改成系统窗口标签，见 `NATIVE-TABS-PLAN.md`。
-- **Inspector = 真分栏**（§9.2，用户 2026-09-20 拍板）：`contentItem.automaticallyAdjustsSafeAreaInsets` 保持 `false`（代码 `ReaderWindowController.swift` 里仍是 `false`）；工具栏必须带 `.inspectorTrackingSeparator`；`widenWindowWithInspector = false`（跟着 Inspector 加宽窗口那套关着，代码留着）；`contentInsets.right` 恒为 0。分段控件用 `NSSegmentedControl.role = .tabs`，系统画选中块，别自绘。
+- **Inspector = 真分栏**（§9.2，用户 2026-09-20 拍板）：`contentItem.automaticallyAdjustsSafeAreaInsets` 保持 `false`（代码 `ReaderWindowController.swift` 里仍是 `false`）；工具栏必须带 `.inspectorTrackingSeparator`；跟着 Inspector 加宽窗口那套不做（留着的代码与 `panelInset` 2026-12-06 清理方案第 60 项删了）；`contentInsets.right` 恒为 0。分段控件用 `NSSegmentedControl.role = .tabs`，系统画选中块，别自绘。
 - **阅读区顶部**（§9.2）：外框铺到工具栏底下，让位全在 `ReaderView`：`contentInsets.top = 工具栏高度 + topGap`（8pt），`scrollerInsets.top = -topGap`（`scrollerInsets` 是在 `contentInsets` 之上再内缩一次）。
 - **Agent 面板并进 Inspector**（§9.2）：Inspector 顶部分段第五页「Agent」；内置浮面板 `InlineAIPanelsView`、`AgentWindowController` 已删（代码里找不到）；网页 AI 停用（`AIPanelModel.available = false`，入口全藏、代码留着）。
 - **Inspector 视觉规矩**（§9.2）：文字一律 `labelColor`、层级用字号；卡片底用系统材质 `NSVisualEffectView(.contentBackground)`；卡片右侧小按钮别用 `NSStackView` 装（`InspectorCard` 用约束逐枚钉死）。
@@ -230,7 +230,7 @@ ReaderScrollView : NSScrollView            ← 外框永远铺满内容区（今
   工具栏必须同时有 **`.inspectorTrackingSeparator`**（在搜索框与 Inspector 开关之间），否则工具栏不知道
   「内容区 ↔ Inspector」的分界在哪，搜索框会一路铺到 Inspector 上方（用户实测：「完全不对」）；
   `autosavesConfiguration` 存下来的老清单里没有它，得在 `adoptNewToolbarItems` 里补插一次。
-  🔕 「跟着 Inspector 加宽窗口」那套同日关掉（`widenWindowWithInspector = false`，代码留着，以后做成设置开关）。
+  🔕 「跟着 Inspector 加宽窗口」那套同日关掉（代码 2026-12-06 清理方案第 60 项删了）。
   **09-19 ~ 09-20 曾把它设成 `true`（叠加玻璃形态），留两笔账备查**：
   ① 开合时内容格外框一点不变、只有安全区逐帧变（300 → 0 约 250ms），而 AppKit **不会**因为安全区变化就去布局内容格
   （日志逐帧采样：整段动画里窗格的 `layout()` 收起时只在末尾调一次、展开时一次都没有），于是阅读区不让位、

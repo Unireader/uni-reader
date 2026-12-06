@@ -183,7 +183,8 @@ import Testing
         let viewSize = CGSize(width: 800, height: 600)
         // 打开一张纸 = 画布原点落在视口正中。
         let centered = ScratchViewport.centeredOnOrigin(viewport: viewSize)
-        check(abs(centered.toScreen(.zero).x - 400) < 1e-9 && abs(centered.toScreen(.zero).y - 300) < 1e-9,
+        let mid = centered.toCanvas(CGPoint(x: 400, y: 300))
+        check(abs(mid.x) < 1e-9 && abs(mid.y) < 1e-9,
               "回中后画布原点落在视口正中（= 用户要的「从该处显示」）")
 
         // 软边界：空纸不允许滑到天边去（用户明确要求避免）。

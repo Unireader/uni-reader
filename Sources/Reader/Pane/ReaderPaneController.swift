@@ -614,11 +614,6 @@ final class ReaderPaneController: NSViewController {
         readerView?.topInset = top
         var si = view.safeAreaInsets
         si.top = top
-        // 右侧被别的分栏项叠住的宽度（= 安全区右边）交给阅读区自己用 contentInsets 让开。
-        // Inspector 2026-09-20 起是**真分栏**（`contentItem.automaticallyAdjustsSafeAreaInsets = false`），
-        // 内容格外框本身就变窄了，所以这里恒为 0；这条路留着，将来再有叠在阅读区上的面板可以直接用。
-        let panel = si.right
-        readerView?.panelInset = panel
         ScrollerLog.write("窗格摆位 窗格\(Int(b.width))×\(Int(b.height)) 安全区[上\(Int(si.top)) 左\(Int(si.left)) 右\(Int(si.right))] 工具栏\(Int(top))")
         let safe = NSRect(x: si.left, y: si.top, width: max(0, b.width - si.left - si.right),
                           height: max(0, b.height - si.top - si.bottom))
@@ -645,14 +640,14 @@ final class ReaderPaneController: NSViewController {
             iv.topInset = si.top
         }
         if let pad = scratchPad {
-            pad.frame = NSRect(x: 0, y: 0, width: max(0, b.width - panel), height: b.height)   // 给右侧 Inspector 让位
+            pad.frame = NSRect(x: 0, y: 0, width: max(0, b.width - si.right), height: b.height)
             pad.topInset = si.top
         }
         if let ex = exView, let f = ex.scratchFrame {
             // 习题标签：笔架摆在草稿纸那一块上（它的顶边就是分隔线，不用再让工具栏）
             penRack?.place(viewport: ex.convert(f, to: view), topInset: 0)
         } else {
-            penRack?.place(viewport: NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - panel), height: b.height),
+            penRack?.place(viewport: NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height),
                            topInset: si.top)
         }
         if !findBanner.isHidden {

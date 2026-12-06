@@ -166,7 +166,7 @@ Swift `Sources/Sync/SyncVecWire.swift`，跨端向量 `vec_*` 五条追加在 `s
 - **Mac**：`SearchIndex.vectorSignature()`（本机模型向量条数 + 最大块 id + 是否算齐，一条 COUNT）/ `vectorExport()`（按正文 SHA-256 去重）；
   `Sources/ServerSync/ServerVectorSync.swift`（问缺哪些 → 每批 2000 条上传 → 算齐且服务器多出 30% 以上才清理）；
   `ServerSyncCoordinator` 的会话每 60 秒看一次指纹，变了才传（日志前缀 `[SYNC-VEC]`）；服务器太旧（不带说明的 404/405）本次会话不再试。
-  `ServerClient` 加 `vectorsMissing` / `putVectors` / `pruneVectors` / `vectorPage`（最后一个只给测试用）。
+  `ServerClient` 加 `vectorsMissing` / `putVectors` / `pruneVectors`（拉取那条只有安卓走，端到端工具 `ServerClientE2E` 自己发请求验，2026-12-06 清理方案第 60 项）。
 - **端到端**：`spike/server-client-test.swift` 加 ⑪（2500 条跨批上传、再传只传缺的、分页拉全、清理后旧 epoch 从头给）：本机服务器 102 项全过，
   **NAS 上的 Linux 版 102 项全过**（注意：远端模式会先交叉编译，交叉编译会构建网页要 `npm`，从非登录 shell 跑找不到 `npm`，用 `zsh -lc`）。
 - 未实测：用户真实的服务器工作区里 Mac 真的把向量传上去（打开工作区、语义搜索开着、算齐之后约 1 分钟内，日志看 `[SYNC-VEC]`）。

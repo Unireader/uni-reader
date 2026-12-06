@@ -112,7 +112,7 @@ import Testing
         try store.insertAgentTurn(turn("T3", "C2", t1, "另一段", "回复三", agent: "Claude Code"))
         try store.insertAgentTurn(turn("T1", "C1", t0, "重复的 id", "不该写进去"))
         eq(try store.agentTurns(conversationId: "C1").map(\.userText), ["第一句", "第二句"], "一段对话按时间先后；同 id 不重复写")
-        eq(try store.allAgentTurns().count, 3, "全部 3 轮")
+        eq(try store.agentTurns(conversationId: "C2").map(\.userText), ["另一段"], "另一段对话自己那一轮")
         let convs = try store.recentAgentConversations(limit: 10)
         eq(convs.map(\.id), ["C2", "C1"], "对话概况：最近的在前")
         eq(convs.last?.turns, 2, "C1 两轮")
@@ -151,7 +151,6 @@ import Testing
             eq(try store.agentMemory(id: a.id), before, "放回来逐字段相同")
             _ = try store.restoreTrash(snapshot: path, remapDocumentId: nil)
             eq(try store.agentMemories().count, 2, "重复放回不多出行")
-            eq(try store.trashSummary(snapshot: path).counts.agentMemory, 1, "从快照重建摘要也数得到")
         }
 
         print("— manifest：新种类与老条目")

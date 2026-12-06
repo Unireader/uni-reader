@@ -314,13 +314,6 @@ public enum TrashStore {
         }
     }
 
-    // MARK: - 读快照（面板显示用；manifest 丢了也能重建摘要）
-
-    /// 快照里的统计与引用。`mergeTarget` 之外唯一会去读快照内容的地方。
-    public static func summary(_ db: SQLiteDB, snapshot path: String) throws -> Archived {
-        try withAttached(db, path: path, create: false) { t in try summarize(db, schema: t) }
-    }
-
     // MARK: - 私有
 
     /// `ATTACH` → 干活 → `DETACH`。

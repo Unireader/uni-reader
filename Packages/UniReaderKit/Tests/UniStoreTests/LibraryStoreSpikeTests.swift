@@ -7,7 +7,7 @@ import Testing
 @Suite struct LibraryStoreSpikeTests {
     @Test func libraryStoreSpike() throws {
 
-        // 直接驱动 `UniStore` 的 DAO 逻辑（findOrCreate 去重 / linkVariant 合并 / notes）。
+        // 直接驱动 `UniStore` 的 DAO 逻辑（findOrCreate 去重 / mergeDocument 合并 / notes）。
         var pass = 0, fail = 0
         func check(_ cond: Bool, _ msg: @autoclosure () -> String, sourceLocation: SourceLocation = #_sourceLocation) {
             if cond { pass += 1 } else { fail += 1 }
@@ -44,12 +44,12 @@ import Testing
         check(try store.locations(variantId: v1.id).count == 2, "同 hash 同路径 → location 不重复")
 
         // 4) 不同 hash → 新 document
-        let (d2, v2) = try store.findOrCreate(hash: "h2", title: "DocB", pageCount: 12, path: "/tmp/b.pdf")
+        let (d2, _) = try store.findOrCreate(hash: "h2", title: "DocB", pageCount: 12, path: "/tmp/b.pdf")
         check(d2.id != d1.id, "不同 hash → 新 document")
         check(try store.allDocuments().count == 2, "此时共 2 个 document")
 
-        // 5) linkVariant：把 h2 的 variant 并入 d1（多 hash 合并）→ d2 变空被删
-        check(try store.linkVariant(variantId: v2.id, toDocumentId: d1.id), "linkVariant 返回成功")
+        // 5) 「关联为同一文档」（侧栏右键 → `WorkspaceManager.mergeDocuments`）：d2 并入 d1（多 hash 合并）→ d2 删掉
+        check(try store.mergeDocument(sourceId: d2.id, intoTargetId: d1.id), "mergeDocument 返回成功")
         check(try store.allDocuments().count == 1, "合并后只剩 1 个 document")
         check(try store.variants(documentId: d1.id).count == 2, "d1 现在有 2 个 variant（h1+h2）")
         check(try store.locations(documentId: d1.id).count == 3, "d1 跨版本共 3 个 location（a,a-copy,b）")

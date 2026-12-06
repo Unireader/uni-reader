@@ -23,7 +23,7 @@ extension ReaderView {
                 layoutDocument()
                 let x: CGFloat
                 if recenter {
-                    // 页面中线对齐视口中线（可见区扣掉右侧 AI 面板）
+                    // 页面中线对齐视口中线（可见区扣掉左右内边距）
                     let ci = scrollView.contentInsets
                     let visW = (clipView.frame.width - ci.left - ci.right) / max(0.0001, zoom)
                     x = newMarginDoc + fitBasis / 2 - visW / 2 - ci.left / max(0.0001, zoom)

@@ -31,7 +31,7 @@ enum ScrollerLog {
 ///  · 布局单位 = `PageLayout` 的文档单位（参考宽 1000）；
 ///  · 文档坐标 = 文档视图的点，页宽恒为 `fitBasis`（fit 宽）——`ds = fitBasis / refWidth` 把布局单位换成文档坐标；
 ///  · 缩放 = 滚动视图的 `magnification`（= SwiftUI 版的 `zoom`，相对 fit 的倍率），屏幕页宽 = `fitBasis × zoom`；
-///  · 视图点 = 屏幕点；`contentInsets`（上 = 工具栏、右 = 内置 AI 面板）是视图点，换成文档坐标要 ÷ zoom。
+///  · 视图点 = 屏幕点；`contentInsets`（只有上 = 工具栏；Inspector 是真分栏，不叠在阅读区上）是视图点，换成文档坐标要 ÷ zoom。
 ///
 /// 五条硬指标怎么落在 AppKit 上见方案 §3.2；本文件只放几何、实化、位置与生命周期，
 /// 出图在 `+Render`、缩放在 `+Zoom`、锚点与跟随在 `+Follow`。
@@ -47,8 +47,6 @@ final class ReaderView: NSView {
 
     /// 工具栏占掉的顶部高度（视图点）。页面从它下面开始、滚上去从它底下透过去。
     var topInset: CGFloat = 0 { didSet { if oldValue != topInset { applyInsets() } } }
-    /// 右侧 Inspector 盖住的宽度（视图点）：页面适配到左边剩下的那块，外框不变（方案 §3.3）。
-    var panelInset: CGFloat = 0 { didSet { if oldValue != panelInset { applyInsets() } } }
     var isActiveWindow = false { didSet { if oldValue != isActiveWindow { activeWindowChanged() } } }
     var interpEnabled = true { didSet { follower.interpEnabled = interpEnabled } }
 
@@ -286,8 +284,8 @@ final class ReaderView: NSView {
     func applyInsets() {
         let top = topInset + Self.topGap
         let ci = scrollView.contentInsets
-        if ci.top != top || ci.right != panelInset || ci.left != 0 || ci.bottom != 0 {
-            scrollView.contentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: panelInset)
+        if ci.top != top || ci.right != 0 || ci.left != 0 || ci.bottom != 0 {
+            scrollView.contentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0)
         }
         // 🔴 竖滚动条排在工具栏**下方**（布局上让开，不是压在它底下：用户 2026-09-20），顶端正好抵住工具栏下沿。
         // `scrollerInsets` 是在 `contentInsets` **之上再内缩一次**：内容内边距已经把滚动条推到工具栏下面了，

@@ -12,6 +12,11 @@ import Testing
         setvbuf(stdout, nil, _IONBF, 0)
 
         var pass = 0, fail = 0
+        /// `Web/` 里实际存着哪些文件（只认 64 位 hex 的名字）：直接看磁盘。
+        func stored(_ ws: URL) -> Set<String> {
+            let names = (try? FileManager.default.contentsOfDirectory(atPath: WebAssets.folder(in: ws).path)) ?? []
+            return Set(names.filter(WebAssets.isSHA256Hex))
+        }
         func check(_ cond: Bool, _ msg: @autoclosure () -> String, sourceLocation: SourceLocation = #_sourceLocation) {
             if cond { pass += 1 } else { fail += 1 }
             #expect(cond, Comment(rawValue: msg()), sourceLocation: sourceLocation)
@@ -79,7 +84,7 @@ import Testing
         try! Data("x".utf8).write(to: src.appendingPathComponent(".git/HEAD"))
         let entries = try! WebAssets.importFolder(src, into: ws)
         check(Set(entries.map(\.p)) == ["index.html", "style.css", "img/same.css", "img/a.png"], "隐藏文件 / .git 不进清单")
-        check(WebAssets.storedHashes(in: ws).count == 3, "同内容的两个文件只存一份")
+        check(stored(ws).count == 3, "同内容的两个文件只存一份")
         let png = entries.first { $0.p == "img/a.png" }!
         check(png.n == 3000 && WebAssets.exists(in: ws, sha256: png.h), "文件进了 Web/<sha>")
         check((try? ContentHash.sha256Hex(fileAt: WebAssets.url(in: ws, sha256: png.h))) == png.h, "文件名就是内容哈希")
@@ -147,7 +152,7 @@ import Testing
         try! orphan.write(to: WebAssets.url(in: ws, sha256: orphanSha))
         check(WebAssets.purge(in: ws, keep: try! store.webFileHashes(), olderThan: Date().addingTimeInterval(-86_400)) == 0, "刚写的孤儿文件不删（一天内）")
         check(WebAssets.purge(in: ws, keep: try! store.webFileHashes(), olderThan: .distantFuture) == 1, "到期的孤儿文件删掉")
-        check(WebAssets.storedHashes(in: ws) == Set(entries.map(\.h)), "还在用的一个不少")
+        check(stored(ws) == Set(entries.map(\.h)), "还在用的一个不少")
 
         print("⑨ 脚本注入")
         let js = WebBridgeScript.source(webId: doc.id, title: "课</script>件", transport: .fetch(api: "/t/x/__unireader__/api"))

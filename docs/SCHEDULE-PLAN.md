@@ -11,7 +11,7 @@
 - 日子是字符串（跟时区无关，过期 = `day < 今天 AND done_at = ''`）；事项与书 / 笔记的关系只从 `detail` 里的链接认；`plan_id` 没有外键，事项指向的计划不在了就当「不属于哪份计划」（§2）。
 - 同步：两张表进 `MirrorFp.specs`（按 `updated_at` 取新），跨端向量 #38 #39；旧服务器传不了这两张表（§2）。
 
-**纯逻辑与执行层**：`Sources/App/ScheduleText.swift`（`ScheduleDay` / `ScheduleTime` / `ScheduleText.links` / `agentLine` / `ScheduleFocus`，纯 Foundation）；`Sources/App/WorkspaceManager+Schedule.swift`（读写、打勾、挪日子）；写库处一律发 `.scheduleDidChange`（§3）。
+**纯逻辑与执行层**：`Sources/App/ScheduleText.swift`（`ScheduleDay` / `ScheduleTime` / `agentLine` / `ScheduleFocus`，纯 Foundation）；`Sources/App/WorkspaceManager+Schedule.swift`（读写、打勾、挪日子）；写库处一律发 `.scheduleDidChange`（§3）。
 
 **界面（Mac，`Sources/Window/Schedule/`）**：标签页内容第五种（与 PDF / Markdown / 画板 / 习题互斥，一扇窗口至多一个日程标签，键 `schedule`），`ScheduleTabView` + `ScheduleMonthView`（月历，格子里可拖挪日子）+ `ScheduleDayList`（「添加」框、过期没做完、没排日期）+ `ScheduleItemEditor`（说明平时显示排好版的 Markdown、点链接跳书页）；侧栏最上面「日程」行；Inspector「今天」页；「计划」下拉与「请 Agent 安排 / 调整…」（§4）。入口代码 `Sources/App/AppDelegate+Schedule.swift`。
 
@@ -69,9 +69,8 @@
 
 纯 Foundation，`Packages/UniReaderKit/Tests/UniCoreTests/ScheduleTests.swift` 直接编：
 
-- `ScheduleDay`：字符串 ↔ 日期（不存在的日子如 2 月 30 日认不出）、加减天 / 月、两天差几天、星期几、月历 42 格（按系统「一周从哪天起」）、所在那一周。
+- `ScheduleDay`：字符串 ↔ 日期（不存在的日子如 2 月 30 日认不出）、加减天 / 月、两天差几天、星期几、月历 42 格（按系统「一周从哪天起」）。
 - `ScheduleTime`：`HH:mm` ↔ 当天第几分钟。
-- `ScheduleText.links`：说明里的 `[[…]]`（去重、保持先后；跨行、空的不算）。
 - `ScheduleText.agentLine`：随新对话第一句话带给 Agent 的那一行（§7）。
 - `ScheduleFocus`：打开日程时要去哪一天、选中哪一件；`rowID = "schedule"` 是侧栏 / 标签组持久化的键。
 

@@ -354,6 +354,6 @@ extension ReaderView {
     // MARK: 提示条
 
     func showToast(_ kind: ReaderToastView.Kind, _ text: String) {
-        overlay.toast.show(kind, text, in: overlay, trailingInset: panelInset)
+        overlay.toast.show(kind, text, in: overlay)
     }
 }

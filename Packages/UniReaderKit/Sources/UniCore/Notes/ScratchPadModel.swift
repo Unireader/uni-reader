@@ -154,9 +154,6 @@ public struct ScratchViewport: Equatable {
         ScratchViewport(origin: CGPoint(x: -size.width / (2 * z), y: -size.height / (2 * z)), zoom: z)
     }
 
-    func toScreen(_ p: CGPoint) -> CGPoint {
-        CGPoint(x: (p.x - origin.x) * zoom, y: (p.y - origin.y) * zoom)
-    }
     public func toCanvas(_ p: CGPoint) -> CGPoint {
         CGPoint(x: origin.x + p.x / zoom, y: origin.y + p.y / zoom)
     }

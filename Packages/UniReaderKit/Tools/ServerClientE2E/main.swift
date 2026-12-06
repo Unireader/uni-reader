@@ -581,6 +581,22 @@ check(!ServerSyncIO.isSafeRelative("../x.pdf") && !ServerSyncIO.isSafeRelative("
 print("⑪ 块向量：只传服务器缺的、增量拉、epoch、清理孤儿（SEMANTIC-SYNC-PLAN.md）")
 do {
     let model = "local|Qwen3-Embedding-0.6B@97b0c614"
+    /// 按安卓的拉法拉一页（`GET v1/workspaces/<id>/vectors`）。Mac 自己算向量、不拉，所以 App 的 `ServerClient` 里没有这一条
+    /// （清理方案第 60 项：只给测试用的函数不放在产品代码里），这里直接发请求验服务器那头。
+    func vectorPage(_ ws: String, model: String, since: UInt64, epoch: String?) async throws -> SyncWire.VecPage {
+        var c = URLComponents(url: base.appendingPathComponent("v1/workspaces/\(ws)/vectors"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "model", value: model), URLQueryItem(name: "since", value: String(since))]
+            + (epoch.map { [URLQueryItem(name: "epoch", value: $0)] } ?? [])
+        var req = URLRequest(url: c.url!)
+        req.setValue("Bearer \(paired.token)", forHTTPHeaderField: "Authorization")
+        req.timeoutInterval = 120
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.connectionProxyDictionary = [:]   // 连本机临时服务器，不走代理（同 ServerClient）
+        let (data, resp) = try await URLSession(configuration: cfg).data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
+        guard code == 200 else { throw NSError(domain: "vectors", code: code) }
+        return try SyncWire.decodeVecPage(data)
+    }
     func vh(_ n: Int) -> Data { var d = Data(count: 32); d[0] = UInt8(n & 0xff); d[1] = UInt8(n >> 8); d[31] = 0xab; return d }
     func entries(_ r: Range<Int>) -> [SyncWire.VecEntry] { r.map { .init(hash: vh($0), v: Data(repeating: UInt8(truncatingIfNeeded: $0), count: 1024)) } }
     // 2500 条：跨过 2000 一批的上传上限
@@ -588,20 +604,20 @@ do {
     check(r.uploaded == 2500 && r.serverTotal == 2500 && !r.pruned, "首次全传：\(r)")
     r = try await ServerVectorSync.upload(client, workspace: wid, export: .init(model: model, dim: 1024, entries: entries(0..<2600), complete: false))
     check(r.uploaded == 100 && r.serverTotal == 2600, "再传只传缺的 100 条：\(r)")
-    var page = try await client.vectorPage(wid, model: model, since: 0, epoch: nil)
+    var page = try await vectorPage(wid, model: model, since: 0, epoch: nil)
     var got = page.entries.count, since = page.next
     let epoch = page.epoch
-    while page.more { page = try await client.vectorPage(wid, model: model, since: since, epoch: epoch); got += page.entries.count; since = page.next }
+    while page.more { page = try await vectorPage(wid, model: model, since: since, epoch: epoch); got += page.entries.count; since = page.next }
     check(got == 2600 && page.dim == 1024, "分页拉全：\(got) 条")
-    page = try await client.vectorPage(wid, model: model, since: since, epoch: epoch)
+    page = try await vectorPage(wid, model: model, since: since, epoch: epoch)
     check(page.entries.isEmpty, "没有新的：空页")
     // 本机正文改了一大半：只剩 1000 条在用、而且算齐了 → 服务器 2600 > 1000×1.3 → 清理
     r = try await ServerVectorSync.upload(client, workspace: wid, export: .init(model: model, dim: 1024, entries: entries(0..<1000), complete: true))
     check(r.uploaded == 0 && r.pruned, "算齐后清理孤儿：\(r)")
-    page = try await client.vectorPage(wid, model: model, since: since, epoch: epoch)
+    page = try await vectorPage(wid, model: model, since: since, epoch: epoch)
     check(page.epoch != epoch, "清理换了 epoch")
     got = page.entries.count
-    while page.more { page = try await client.vectorPage(wid, model: model, since: page.next, epoch: page.epoch); got += page.entries.count }
+    while page.more { page = try await vectorPage(wid, model: model, since: page.next, epoch: page.epoch); got += page.entries.count }
     check(got == 1000, "拿旧 epoch 来拉：从头给，只剩 1000 条（\(got)）")
 }
 
