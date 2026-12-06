@@ -88,7 +88,7 @@ final class ExerciseDeck {
     /// 这一份在 App 开着期间一直留在 `decks` 里，不在进来时去掉就要等退出重开——错题本行写 3、点进来却是 7 道。
     static func shared(scope: ExerciseScope, workspace: WorkspaceManager, reload: Bool = true,
                        entering: Bool = false) -> ExerciseDeck {
-        let key = (workspace.folder?.path ?? "") + "|" + scope.key
+        let key = Self.key(workspace, scope)
         if let d = decks[key], d.workspace === workspace {
             if reload { d.reload(dropOutOfScope: entering) }
             return d
@@ -97,6 +97,20 @@ final class ExerciseDeck {
         decks[key] = d
         return d
     }
+
+    /// 按工作区身份（库里的 workspace id；没有才退回路径）+ 范围作键：路径会因为改名 / 挪位置变。
+    private static func key(_ ws: WorkspaceManager, _ scope: ExerciseScope) -> String {
+        (ws.store?.workspaceId ?? ws.folder?.path ?? "") + "|" + scope.key
+    }
+
+    /// 这个工作区的最后一扇阅读窗口关了：它的那几份一并放掉（原来一直留到退出，清理方案 P0-27）。
+    /// 已经没有工作区的（`workspace` 是弱引用、早释放了）也顺手清掉。
+    static func forget(workspace ws: WorkspaceManager) {
+        decks = decks.filter { $0.value.workspace != nil && $0.value.workspace !== ws }
+    }
+
+    /// 还留着几份（界面测试用）。
+    static var liveCount: Int { decks.count }
 
     /// 这一份属于哪个工作区（平板同步按它认「是不是平板开着的那组」）。
     var owner: WorkspaceManager? { workspace }

@@ -251,6 +251,14 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
 
     private static func titlesKey(_ id: String) -> String { "web.titles." + id.uppercased() }
 
+    /// 这份网页在本机记着的东西（上次停在哪页、滚到哪、各页标题）的 UserDefaults 键。
+    static func rememberedKeys(webId: String) -> [String] { [lastPathKey(webId), scrollKey(webId), titlesKey(webId)] }
+
+    /// 网页删掉了：本机记着的那几样一并清掉（原来每份网页留 3 个键、删了也不清，清理方案 P0-27）。
+    static func forgetRememberedState(webId: String) {
+        for k in rememberedKeys(webId: webId) { UserDefaults.standard.removeObject(forKey: k) }
+    }
+
     /// 下次打开这份网页时会停在哪一页（本机记忆；没有 = 首页）。
     static func lastPath(webId: String) -> String? { UserDefaults.standard.string(forKey: lastPathKey(webId)) }
 

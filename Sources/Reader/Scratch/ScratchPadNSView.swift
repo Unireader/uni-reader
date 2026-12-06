@@ -714,6 +714,8 @@ final class ScratchPadNSView: NSView {
     }
 
     private var paperPopover: NSPopover?
+    /// 纸样弹出框跟着纸样变的订阅：属于这一个弹出框，再开一个就换掉（原来存进 `bag`，每开一次多挂一个，P0-27）。
+    private var paperPopoverSub: AnyCancellable?
 
     /// 纸样选择器：底纹（无 / 点阵 / 小格）× 底色（一组预设纸色）。
     /// 分页画板：只给纸色（底纹分页时不画；每页背景在「页面」面板）。
@@ -730,12 +732,11 @@ final class ScratchPadNSView: NSView {
         pop.contentSize = root.frame.size
         paperPopover = pop
         pop.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
-        session.$scratchPads.receive(on: DispatchQueue.main)
+        paperPopoverSub = session.$scratchPads.receive(on: DispatchQueue.main)
             .sink { [weak self, weak root] _ in
                 guard let root, let p = self?.pad else { return }
                 root.update(bg: p.bg, pattern: p.pattern)
             }
-            .store(in: &bag)
     }
 
     private func close() {

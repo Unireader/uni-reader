@@ -200,6 +200,8 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         timeCheck.state = m.startMin >= 0 ? .on : .off
         timePicker.isEnabled = m.startMin >= 0
         timePicker.dateValue = Self.timeDate(m.startMin >= 0 ? m.startMin : 9 * 60)
+        // 上一件留下的临时项先拿掉（原来每看一件不常见时长的事就多一项，越加越长，P0-27）
+        for it in durationPopup.itemArray where !Self.durations.contains(it.tag) { durationPopup.menu?.removeItem(it) }
         if durationPopup.indexOfItem(withTag: m.durationMin) < 0 {
             // 不在常用时长里（Agent 给的 50 分钟这类）：临时加一项
             durationPopup.addItem(withTitle: ScheduleFormat.duration(m.durationMin))

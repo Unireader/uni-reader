@@ -802,8 +802,11 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         dismissNoteWindows() // 先存再关（退出时 `willTerminate` 也会补存，这里不依赖它）
         AIPanelModel.shared.releaseHost(.inline(session.windowID))
         AIPanelModel.shared.forgetInline(session.windowID)
-        // 这个工作区的最后一个标签也关了：Agent 对话才一并结束
-        if workspace.readers.unregister(self) { AgentPanelModel.shared.workspaceClosed(workspace) }
+        // 这个工作区的最后一个标签也关了：Agent 对话才一并结束，几组习题的进度也放掉（P0-27）
+        if workspace.readers.unregister(self) {
+            AgentPanelModel.shared.workspaceClosed(workspace)
+            ExerciseDeck.forget(workspace: workspace)
+        }
         tabs.closeWindow()
         WorkspaceRegistry.shared.closeRootWindow(windowId)
         AppDelegate.shared?.forget(self)

@@ -53,6 +53,9 @@ extension AppModel {
                   let sha = fileSHA(url) else { continue }
             out.append((target, url, sha))
         }
+        // 只留这一篇里的图（原来按路径一直往里加，看过的每张图都留着，P0-27）
+        let keep = Set(out.map { $0.1.path })
+        padMarkdownShaCache = padMarkdownShaCache.filter { keep.contains($0.key) }
         return out
     }
 

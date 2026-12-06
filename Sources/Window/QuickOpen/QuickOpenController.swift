@@ -62,7 +62,8 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
     private var heavy: [QuickOpenItem] = []
     private var heavyFields: [QuickOpenMatch.Fields] = []
     private var fieldsMemo: [FieldsKey: QuickOpenMatch.Fields] = [:]
-    private var heavyCache: [ObjectIdentifier: HeavyCache] = [:]
+    /// 按工作区身份作键（库里的 workspace id）：原来用对象地址，工作区关了再开另一个、地址复用时先显示上一个工作区的条目（P0-27）。
+    private var heavyCache: [String: HeavyCache] = [:]
     /// 每次弹出 / 重取 +1：晚到的后台结果对不上就只进缓存、不动界面。
     private var loadGeneration = 0
     private(set) var rows: [Row] = []
@@ -370,7 +371,7 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
             self.reload(keepSelection: true)
         }
         let input = QuickOpenItem.heavyInput(in: ws, toc: toc)
-        let wsKey = ObjectIdentifier(ws)
+        let wsKey = ws.store?.workspaceId ?? ws.folder?.path ?? ""
         let cached = heavyCache[wsKey]
         if let cached { heavy = cached.items; heavyFields = cached.fields }
         combine()

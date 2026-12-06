@@ -135,6 +135,7 @@ extension WorkspaceManager {
             throw WorkspaceError.archiveFailed(title: w.title)
         }
         try store.deleteWebDoc(id: id)
+        WebDocView.forgetRememberedState(webId: id)   // 本机记着的上次位置 / 标题（从回收站放回来就从首页开始）
         refreshWebDocs()
     }
 
