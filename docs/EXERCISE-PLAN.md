@@ -55,7 +55,7 @@
 **MCP 与 Agent（`Sources/MCP/MCPTools+Exercises.swift`、`MCPFacade+Exercises.swift`）**
 - 工具：`import_exercises`（≤50 / 次，逐条校验，可带 `chapters` toc|none、`group` 或 `document_id`、`passages`、`tags`、`user_answer` / `user_blanks`）、`list_exercises`、`update_exercises`（含 `note` / `starred` / `tags` / `region` / `next_regions` / `skip_pages` / `group` / `passage`，**note、starred 只在用户要求时写**）、`delete_exercises`、`list_exercise_attempts`、`render_exercise_answer`、`grade_exercise_attempts`（不收选择题）、`render_exercise`、`open_exercises`、`clear_exercise_records`（要显式范围，`dry_run`）；另有 `render_page` 的 `include_marks`（§3.1、§11.4、§27、§31.1）。
 - 🔴 每个返回键都要在 `outputSchema` 里声明；新读工具加进 `spike/mcp-schema-audit.py` 的 `READ_CALLS`（§3.1）。错题本不对 Agent 开放（只能用户手动移出）；Agent 判错照常会进错题本。
-- Agent 说明：`skills/unireader-exercise-import/SKILL.md`、`MCPServer.instructions`、`Agent/AgentChat.swift`；用户说的「习题册 / 练习册 / 练习库」= App 的习题（§14.4）。链接 `unireader://open?ex=<id>`（`URL-SCHEME-PLAN.md §1`）。
+- Agent 说明：`skills/unireader-exercise-import/SKILL.md`、`MCPGuidance.server`（原 `MCPServer.instructions`）、`Agent/AgentChat.swift`；用户说的「习题册 / 练习册 / 练习库」= App 的习题（§14.4）。链接 `unireader://open?ex=<id>`（`URL-SCHEME-PLAN.md §1`）。
 
 **代码落点**：存储 `Store/LibraryStore.swift`、`LibraryModels.swift`、`TrashStore.swift`、`MirrorFingerprint.swift`；纯逻辑 `App/Exercise.swift`（payload、校验、判题、范围、章节、`resumeIndex`、`lastResultWrong`）；执行 `App/WorkspaceManager+Exercise.swift`；草稿纸 `App/ExerciseScratch.swift`；平板 `App/AppModel+Exercise.swift`；界面 `Window/Exercise/*`、`Window/Sidebar/SidebarViewController.swift`；安卓 `local/exercise/*`、`local/ExerciseController.kt`、`shared/exercise/*`（含 `RemoteExHost.kt`）、`local/store/Schema.kt` / `MirrorFp.kt`。测试：`Packages/UniReaderKit/Tests/UniCoreTests/ExerciseTests.swift`、`ExerciseFreeAnswerTests.swift`、`ExerciseNoteTests.swift`、`MirrorFpTests.swift`、安卓 `ExerciseTest` / `ExerciseStoreTest`。
 
@@ -244,7 +244,7 @@ CREATE INDEX IF NOT EXISTS idx_exercise_attempt_ex ON exercise_attempt(exercise_
 按阅读顺序转写 → `import_exercises` → 答案在书后的，翻到答案页后 `list_exercises` 对题号 → `update_exercises`。
 写明：只转写不改写；看不清的字不猜（宁可整题标 `figure: true` 让用户看原图）；答案只有书上印的才写 `book`。
 
-Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.swift`），`MCPServer.instructions` 同。
+Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.swift`），`MCPGuidance.server`（原 `MCPServer.instructions`） 同。
 
 ## 4. Mac：练习
 
@@ -445,7 +445,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 
 - 作答 id 同题目 id：完整或 8 位以上前缀（`LibraryStore.exerciseAttemptPage(prefix:)`）。
 - 新的读工具加进 `spike/mcp-schema-audit.py` 的 `READ_CALLS`（`render_exercise_answer` 要工作区里有手写作答才校验得到）。
-- `MCPServer.instructions`、Agent 面板上下文串（`AgentChat.exercises`）、`skills/unireader-exercise-import/SKILL.md` 都补了
+- `MCPGuidance.server`（原 `MCPServer.instructions`）、Agent 面板上下文串（`AgentChat.exercises`）、`skills/unireader-exercise-import/SKILL.md` 都补了
   填空 / 主观题的导入写法与批改流程。
 
 ### 11.5 离线镜像 / 回收站 / 备份
@@ -531,7 +531,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
   没有「取消」——字已经存了，改回去用 ⌘Z。离屏测试 `Tests/UniReaderTests/ExerciseNoteTests.swift`（24 项）。
 - **列表**：多一列「笔记」（一行），同练习页的规则——显示着作答的题才露出笔记，「重做上次做错的」里还没重做的题这一列是空的。
 - **MCP**：`list_exercises` 每道题多 `note`（没写就不带这个键）；`update_exercises` 可以给 `note`（整段替换，空串 = 删掉），
-  说明里写明**只在用户要求时写**（`MCPServer.instructions`、Agent 面板上下文串、`skills/unireader-exercise-import/SKILL.md` 同）。
+  说明里写明**只在用户要求时写**（`MCPGuidance.server`（原 `MCPServer.instructions`）、Agent 面板上下文串、`skills/unireader-exercise-import/SKILL.md` 同）。
   `import_exercises` 不收它。写入经 `WorkspaceManager.saveExercise`：笔记变了另调 `setExerciseNote`。
 - 它和 PDF 上的文字笔记（批注，`note` 表）是两回事：界面上叫「笔记」，英文键用 `Add a Note` / `Edit Note` / `My Note`
   （`Add Note` / `Note` 已被批注占用、中文是「添加批注」「批注」）。
@@ -836,7 +836,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
   `all_documents` 照旧包含不关联 PDF 的题。
 - `update_exercises`：`group`——不关联 PDF 的题 = 挪到那个分组（`""` = 拿出分组）；关联着 PDF 的题 = 解除关联并放进去（不能是空串）。
 - `open_exercises`：加 `group`；只给一道不关联 PDF 的题 = 开它那个分组。`get_current_view` 的 `scope` 多 `group`。
-- 说明：`MCPServer.instructions`、`AgentChat` 的习题说明、`skills/unireader-exercise-import/SKILL.md`「不来自 PDF 的题」一节各加了一段。
+- 说明：`MCPGuidance.server`（原 `MCPServer.instructions`）、`AgentChat` 的习题说明、`skills/unireader-exercise-import/SKILL.md`「不来自 PDF 的题」一节各加了一段。
 
 ### 33.6 安卓
 

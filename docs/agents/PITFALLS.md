@@ -137,7 +137,7 @@
   ⑨ 同日：**表格单元格里的 `$|A|$` 把一格拆成三格**（`转置 $` / `A^T` / `$`）——GFM 拆行在行内解析之前、只认 `\|` 转义。
   fork 改为 `$…$` 里的 `|` 不拆（公式按行内解析同一套规则认，`InlineParser.inlineMathRanges`，所以 `$5 | $10` 照样拆），
   单元格编辑框写回时公式里的 `|` 也不再转义成 `\|`。测试 `MarkdownTableEditingTests`「a pipe inside a $…$ formula」。
-  同时给 Agent 的公式规则（`MCPTools.mathWriting`）加了一句：表格单元格里的公式不写裸 `|`，绝对值 / 行列式写 `\lvert A \rvert`、
+  同时给 Agent 的公式规则（`MCPGuidance.math`（原 `MCPTools.mathWriting`））加了一句：表格单元格里的公式不写裸 `|`，绝对值 / 行列式写 `\lvert A \rvert`、
   范数写 `\lVert v \rVert`，其他字面 `|` 写 `\|`——本 App 能兼容裸 `|`，但别的 Markdown 软件按 GFM 照样拆坏。
   🔴 **防误判规则每次只按实际漏认的写法加一种形状**，别整体放宽（比如「没有运算符也算」），否则价格、错配又回来了。
 - 🔴 **2026-12-02 起公式排版换成 RaTeX**（引擎 `MarkdownEngineRaTeX` 的 `RaTeXBridge`，KaTeX 兼容，见 `BUILD-DETAILS.md`「RaTeX」）。
@@ -156,7 +156,7 @@
   `\boldsymbol`、`\mathscr`、`\varnothing`、`\tag`；测试 `spike/latex-compat-test.swift`）。只能近似的
   （`cases` / `array` / `align` / `gather` / `split` 环境、`\boxed`、`\overset`、`\underset`、`\stackrel`、`\xrightarrow`、
   `\overbrace`、`\underbrace`、`\mathop`、`\limits`）用户定**不做**（2026-12-02 起有变化，见下面「叠字」一段），改为写进给 Agent 的
-  规则（`MCPTools.mathWriting`）让它别用；2026-11-17 起 MCP 写入类工具成功后再实测一遍（`LatexCheck`，`MCPCatalog.afterWrite`）：
+  规则（`MCPGuidance.math`（原 `MCPTools.mathWriting`））让它别用；2026-11-17 起 MCP 写入类工具成功后再实测一遍（`LatexCheck`，`MCPCatalog.afterWrite`）：
   这次传进来的文字里排不出来的公式列在结果后面（结构化结果的 `message` 里也有），让 Agent 当场改；只提示不拦。
   🔴 试排走 `NoteLatexRenderer.shared`，别另开 `SwiftMathBridge` 再 `clearCache()`——几个桥共用一个磁盘缓存目录，一清全没。
   `\because` `\therefore` 原先也在这份名单里，2026-12-02 起支持：SwiftMath 只是符号表缺这两个、字体里有字形，`LatexCompat.extraSymbols` 用 `MTMathAtomFactory.add(latexSymbol:)` 登记成关系符（同 amssymb），显示与 LaTeX 一致。SwiftMath 缺符号、字体有字形的，照此补（公式里直接写 Unicode 字符不行，SwiftMath 解析时丢掉非 ASCII）。
@@ -174,7 +174,7 @@
   补符号 `\nRightarrow` 等否定箭头、`\nmid`、`\nparallel`、`\nexists`。重音补不了（转回源码按重音表强制解包），所以 `\mathring` 没做。
   还剩、App 这一层做不了的：`\boxed`、`\overrightarrow`（`\vec` 只是中间一个小箭头）、`\underbrace`、`\substack`（换 `matrix` 字号和位置都不对）、
   `\mathring`——要做只能改引擎。安卓 JLaTeXMath 不认 `\xlongequal`（认 `\overset`、`\xrightarrow`），所以给 Agent 的规则让它写 `\overset{…}{=}`。
-  以后要支持哪个命令：能一一对应的进 `LatexCompat`，同时从 `mathWriting` 和 `LatexCheck.unsupportedCommands` 里删掉；测试 `spike/latex-check-test.swift`；分段函数让它写 `\left\{\begin{aligned}…\end{aligned}\right.`（实测能渲染）。
+  以后要支持哪个命令：能一一对应的进 `LatexCompat`，同时从 `MCPGuidance.math` 和 `LatexCheck.unsupportedCommands` 里删掉；测试 `spike/latex-check-test.swift`；分段函数让它写 `\left\{\begin{aligned}…\end{aligned}\right.`（实测能渲染）。
   🔴 **SwiftMath 的 `aligned` 只认两列**（2026-10-27 用户报习题题干）：Agent 照上面那句写分段函数，又按 LaTeX 惯用法用 `&&`
   把条件对成第二列（`&0, && n=0`，一行四格），整条失败。SwiftMath **认两列的 `cases`**（2026-09-16 的「`cases` 不认」用的是
   一列样例，报的是「只能两列」），所以 `LatexCompat.piecewise` 把「`\left\{` + 多于两列的 `aligned` + `\right.`」每两格并一格、

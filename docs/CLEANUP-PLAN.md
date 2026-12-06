@@ -520,6 +520,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 > 测复制品的 `agent-transcript` / `agent-permission-card` 先从 `AgentChatNSView` 拆出 `AgentTranscriptView`、`AgentPermissionCardsView` 再改测真视图（临时改坏真代码，测试当场红），
 > 过期的 `agent-flat-row` 正文换成真的 `AgentToolOutputView` 后迁入，三个样张工具合成 `SampleSheetsTests`（每次出图、断言画得出来）。
 > 实测 Swift Testing 的 `@MainActor` 测试里转主循环时主队列的活执行不了，界面测试因此用 XCTest（模块测试照旧 Swift Testing）。
+> - 2026-12-06（§2.3 第 7 条）：`MCPServer` 不再拼 `MCPTools` 的说明（`MCPGuidance` 进 `UniCore`），`mcp-server-test` 去掉了假的 `MCPTools`；但它编的 `MCPServer.swift` 现在 `import UniCore`，单文件 `swiftc` 编不过 → 第 49 项迁进界面测试（起真服务、只连回环）。
 > - 2026-12-06（§2.3 第 4 条）：`mcp-quote-locator`、`ocr-char-select`、`ocr-watermark` 随文件进 `UniCore/OCR/` 迁成 `OCRLinesTests` / `OCRTextSelectTests` / `OCRWatermarkTests`（15 / 61 / 29 条，与原 spike 实跑一致）；`ocr-parse`、`ocr-local`、`ocr-watermark-real`、`text-search` 编译命令里的路径已改到 `UniCore/OCR/`，但它们还要编 App 里带 `import UniCore` 的文件，单文件 `swiftc` 编不过了 → 第 49 项一起处理。
 > - 其余不在本批：`text-search`（要 `PageGeometry`、`ScanAlign`、PDFKit）→ 第 49 项；`ai-thread-store`（编着要删的 `AIProvider`）→ 第 57 项删完网页 AI 再迁；工具 `ink-cross`（要 `InkRenderCG`）→ 第 70 项；
 >   `page-buckets-cost`、`workspace-open-profile` → 第 90 项；`mcp-server-test` 仍是已知编不过（§2.3 第 7 条）。

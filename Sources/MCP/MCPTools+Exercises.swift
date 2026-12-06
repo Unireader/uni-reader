@@ -239,7 +239,7 @@ extension MCPTools {
             "number": MCPSchema.string("Question number exactly as printed (\"5\", \"例 3\"). Strongly recommended: re-importing the same number on the same page updates the question instead of adding a copy."),
             "section": MCPSchema.string("Chapter, exercise set or test name the question belongs to, as printed (optional)."),
             "type": MCPSchema.enumeration(["single", "multiple", "fill", "subjective"], "single / multiple choice; fill = fill in the blank (give blanks); subjective = calculation, proof, short answer or essay (free answer, the user marks it right or wrong against the reference answer). Omit for choice questions to infer from the answer (one letter = single)."),
-            "stem": MCPSchema.string("The question text, transcribed exactly (no rewording). Keep the blanks of a fill question as printed (____ or （　）). \(mathWriting)"),
+            "stem": MCPSchema.string("The question text, transcribed exactly (no rewording). Keep the blanks of a fill question as printed (____ or （　）). \(MCPGuidance.math)"),
             "options": MCPSchema.array(of: option, "Choice questions only: 2–8 options in printed order. Leave out for fill and subjective questions."),
             "blanks": MCPSchema.array(of: blank, "Fill questions only: one entry per blank in reading order, e.g. [{\"answer\": \"2\"}, {\"answer\": \"$\\\\frac{1}{2}$\", \"accept\": [\"0.5\"]}]. Give an answer for every blank or for none ([{}, {}] when unknown)."),
             "answer": MCPSchema.string("Choice: correct option letters, e.g. \"B\" or \"AC\". Subjective: the reference answer / worked solution (Markdown + $math$). Not used for fill questions (use blanks). Omit when the answer is not known yet (fill it in later with update_exercises)."),
@@ -501,7 +501,7 @@ extension MCPTools {
             "type": MCPSchema.enumeration(["single", "multiple", "fill", "subjective"], "Question type. Changing to fill / subjective drops the options; changing to a choice type needs options."),
             "number": MCPSchema.string("Question number as printed"),
             "section": MCPSchema.string("Chapter / test name"),
-            "stem": MCPSchema.string("Question text. \(mathWriting)"),
+            "stem": MCPSchema.string("Question text. \(MCPGuidance.math)"),
             "options": MCPSchema.array(of: MCPSchema.object([
                 "key": MCPSchema.string("A–H"), "text": MCPSchema.string("option text")], required: ["key", "text"]),
                 "Replaces all options"),
@@ -513,7 +513,7 @@ extension MCPTools {
             "group": MCPSchema.string("Group of questions not tied to a PDF. On such a question: moves it to this group (created if new); \"\" takes it out of its group. On a question that belongs to a PDF: unlinks it from the PDF and puts it in this group — its page, region and original image are dropped and this cannot be undone, so do it only when the user asks."),
             "user_answer": MCPSchema.string("What the user wrote in the document: option letters (\"B\") for choice, transcribed text for subjective; replaces the earlier one; empty string removes it"),
             "user_blanks": MCPSchema.array(of: MCPSchema.string("one blank"), "Fill questions: what the user wrote in the document, one string per blank; replaces the earlier one; all empty removes it"),
-            "note": MCPSchema.string("The user's own note on this question, shown under the explanation once they have answered it. Replaces the whole note; empty string removes it. Write it only when the user asks you to. \(mathWriting)"),
+            "note": MCPSchema.string("The user's own note on this question, shown under the explanation once they have answered it. Replaces the whole note; empty string removes it. Write it only when the user asks you to. \(MCPGuidance.math)"),
             "tags": MCPSchema.array(of: MCPSchema.string("tag"), "Free-form tags (e.g. 真题, 模拟). Replaces the whole set; [] removes them all. To add one, send the existing tags from list_exercises plus the new one."),
             "starred": MCPSchema.boolean("Star (收藏) the question (true) or take the star off (false); starred questions are listed under 收藏 in the app. Change it only when the user asks you to."),
             "passage": passageInputSchema("Reading comprehension / cloze: the passage this question belongs to (whole passage). Changing the text or title of a passage changes it in every question of that passage in the document. {} takes the question out of its passage."),
@@ -862,7 +862,7 @@ extension MCPTools {
         let grade = MCPSchema.object([
             "attempt_id": MCPSchema.string("Attempt id from list_exercise_attempts (full, or its first 8 characters)"),
             "correct": MCPSchema.boolean("Your verdict: true = right, false = wrong"),
-            "feedback": MCPSchema.string("Short feedback for the user (Markdown + $math$): what is right, what is missing or wrong, how to fix it. Write it in the user's language. \(mathWriting)"),
+            "feedback": MCPSchema.string("Short feedback for the user (Markdown + $math$): what is right, what is missing or wrong, how to fix it. Write it in the user's language. \(MCPGuidance.math)"),
         ], required: ["attempt_id", "correct"])
         return MCPTool(
             name: "grade_exercise_attempts",

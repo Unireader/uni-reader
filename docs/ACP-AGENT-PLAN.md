@@ -297,7 +297,7 @@ session_id（那段对话在原 Agent 里的 id，只对同一家有意义）, c
 | `read_agent_context` | read | 读一份的全文（id 可给前 8 位） |
 | `save_agent_context` | write | 存一份（`agent` = 调用方 `clientInfo` 的名字）；给 `id` = 改已有那份。说明里写明**只在用户要求时存** |
 
-`MCPServer.instructions` 与面板上下文块（`AgentReaderContext.contexts`）各加一句：用户说「接着上次的」就用前两个找、读。
+`MCPGuidance.server`（原 `MCPServer.instructions`） 与面板上下文块（`AgentReaderContext.contexts`）各加一句：用户说「接着上次的」就用前两个找、读。
 
 ### 12.4 代码落点
 

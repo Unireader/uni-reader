@@ -267,7 +267,7 @@ step 帧 2 超时：回退，2~5 全部重发
 | `Sources/Anim/AnimBlockView.swift` | 实时视图：不透明底（盖住下面的静态图）、控制条用系统按钮与滑块、`displayLink` 驱动补间与自动播放（每步停 1.4 秒） |
 | `Sources/Markdown/FencedBlocks.swift` | `NoteFencedRenderer`（按语言分派）、`FencedBlockScan`、`FencedBlockOverlay`（原 `GrapherBlockOverlay` 抽成通用，grapher 与 anim 共用） |
 | `Sources/Markdown/AnimBlocks.swift` | `AnimFencedRenderer` + `AnimImageCache`（第 0 步静态图，底部写「▶ 0 / N」占控制条位置） |
-| `Sources/MCP/MCPTools+Anim.swift` | `get_anim_reference`、`render_anim`；`MCPTools.animWriting` 进 MCP 说明与 App 内 Agent 上下文 |
+| `Sources/MCP/MCPTools+Anim.swift` | `get_anim_reference`、`render_anim`；`MCPGuidance.animations`（原 `MCPTools.animWriting`） 进 MCP 说明与 App 内 Agent 上下文 |
 | `Sources/Window/AI/AgentMarkdownView.swift` | Agent 面板里 anim 块显示第 0 步静态图 |
 | `skills/unireader-anim-block/SKILL.md` | Agent 操作说明 |
 

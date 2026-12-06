@@ -12,15 +12,7 @@ import UniCore
 ///   结果里列出改了哪些（Agent 别再自己去改一遍），仍然断的另列。
 /// 纯逻辑在 `MCPMarkdownText`，碰 App 状态的在 `MCPFacade`（写入同一条路：原子写文件 + 推回所有编辑器）。
 extension MCPTools {
-    /// 笔记里公式怎么写（英文，给模型看）。MCP `instructions`、写笔记工具的正文字段、Agent 面板上下文共用这一段。
-    /// 别把公式包进加粗 / 斜体：用户 2026-10-07「不要出现加粗和公式一起用」。
-    /// 2026-12-02 起 Mac 的排版器是 RaTeX（KaTeX 兼容），不再列「不认的命令」名单；还要顾及安卓（仍是 JLaTeXMath，不认 `\xlongequal`）。
-    /// 2026-11-17 起写入后还有一道实测（`LatexCheck`）：排不出来的公式列给 Agent 当场改；以后要支持哪个命令按需再加。
-    static let mathWriting = "Math in notes: $…$ inline, all on one line; $$…$$ on lines of their own for a block; \\(…\\) and \\[…\\] are NOT rendered. Never put a formula inside bold or italic (no **…$x$…**): emphasize the words around it and leave the formula outside the ** or *. The renderer is KaTeX-compatible: anything KaTeX draws works (cases, aligned, array, \\boxed, \\underbrace, \\xrightarrow, \\tag …); one misspelled command or unmatched brace makes the whole formula show as raw source. The Android app draws formulas with an older renderer: for a label over an equals sign write \\overset{u=\\cos x}{=}, not \\xlongequal. After every write UniReader test-renders each formula and lists any it cannot draw; rewrite those right away. For a piecewise definition write \\left\\{\\begin{aligned} … \\end{aligned}\\right. and for multi-line equations use aligned. Tables are GFM: a row is split on every | before formulas are read, so inside a table cell never write a bare | in a formula — write absolute values and determinants as \\lvert A \\rvert and norms as \\lVert v \\rVert (not $|A|$ or $||v||$), and write any other literal | in a cell as \\|. Each table row stays on one line; use <br> for a line break inside a cell."
 
-    /// 笔记里怎么放函数图形（英文，给模型看）。格式本身由 Grapher NG 的 MCP 说明（`get_text_reference` / `render_text`），
-    /// 这里只讲放在哪、怎么写进去。方案见 `GRAPHER-BLOCK-PLAN.md`；MCP `instructions` 与 Agent 面板上下文共用。
-    static let graphWriting = "Graphs in Markdown notes (not in PDF text notes): a fenced block whose language is grapher, a few lines of text with one layer per line, draws a function graph the reader can rotate and tune with sliders. Write it with edit_markdown like any other text. If a grapher-ng MCP server is connected, read its get_text_reference first and check the block with render_text before writing it (it reports errors by line); otherwise keep to simple lines such as `surface: sin(x)*cos(y)`. Leave an existing grapher block's view: and param lines alone unless asked: the reader saves them by hand."
 
     /// 三个工具共用的「哪一篇」参数。
     static var markdownTargetProperties: [String: MCPObject] {
@@ -131,7 +123,7 @@ extension MCPTools {
         // 单条修改的四个字段：顶层直接用（最常见的一处修改），也是 edits 数组每一项的形状
         let editFields: [String: MCPObject] = [
             "old_text": MCPSchema.string("Exact text to replace, copied from read_markdown without the line-number prefix. Must match exactly one place (include a few surrounding words or lines to make it unique) unless replace_all."),
-            "new_text": MCPSchema.string("Replacement text (empty string deletes old_text), or the lines to insert with insert_line. \(mathWriting)"),
+            "new_text": MCPSchema.string("Replacement text (empty string deletes old_text), or the lines to insert with insert_line. \(MCPGuidance.math)"),
             "replace_all": MCPSchema.boolean("Replace every occurrence of old_text (default false)", default: false),
             "insert_line": MCPSchema.integer("Instead of old_text: insert new_text as whole lines after this line (0 = at the very top, line_count = at the end)", min: 0),
         ]
@@ -195,7 +187,7 @@ extension MCPTools {
             description: "Create a new Markdown note — a separate .md file in the workspace's built-in Notes folder or in a referenced external folder (e.g. the user's Obsidian vault) — with an optional starting text. Use it instead of writing files yourself: the note shows up in UniReader's sidebar right away and nothing else is touched. The title becomes the file name (and the name [[wiki links]] use). Missing folders are created. If a note with that name already exists there, nothing is written and you get its note_ref: change it with edit_markdown / update_markdown instead. Create notes only when the user asks for them.",
             inputSchema: MCPSchema.object([
                 "title": MCPSchema.string("Note title = file name, without .md (characters / \\ : * ? \" < > | # ^ [ ] become -)."),
-                "text": MCPSchema.string("Starting Markdown body (optional; default empty). \(mathWriting)"),
+                "text": MCPSchema.string("Starting Markdown body (optional; default empty). \(MCPGuidance.math)"),
                 "source": MCPSchema.string("Note source id or name from list_markdown_notes sources. Default: the workspace's built-in Notes folder."),
                 "folder": MCPSchema.string("Folder inside the source, relative to its root, e.g. \"101思想政治理论/思修\" (created if missing). Default: the source root."),
                 "open": MCPSchema.boolean("Open the new note in a tab afterwards", default: false),
@@ -616,7 +608,7 @@ extension MCPTools {
             description: "Replace the complete body of a Markdown note. Prefer edit_markdown for anything short of a full rewrite — it is much faster and cannot drop text by accident. Pass the revision from read_markdown (or get_current_view) as expected_revision; the update is refused if the note changed after you read it. Preserve all text that should remain, including existing [[wiki links]], aliases, anchors and embeds.",
             inputSchema: MCPSchema.object(markdownTargetProperties.merging([
                 "expected_revision": MCPSchema.string("revision from read_markdown or get_current_view"),
-                "text": MCPSchema.string("Complete new Markdown body. Existing content is not preserved automatically. \(mathWriting)"),
+                "text": MCPSchema.string("Complete new Markdown body. Existing content is not preserved automatically. \(MCPGuidance.math)"),
             ]) { a, _ in a }, required: ["expected_revision", "text"]),
             outputSchema: MCPSchema.object([
                 "ref": MCPSchema.string("updated note_ref"),

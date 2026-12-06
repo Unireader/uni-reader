@@ -9,12 +9,6 @@ import Foundation
 var pass = 0, fail = 0
 func check(_ c: Bool, _ m: String) { if c { pass += 1; print("  ✅ \(m)") } else { fail += 1; print("  ❌ \(m)") } }
 
-/// `MCPServer.instructions` 引用了这两段（真身在 `MCPTools+Markdown.swift`，连着整个 App 编不进 spike）。
-enum MCPTools {
-    static let mathWriting = ""
-    static let graphWriting = ""
-}
-
 struct Reply { let status: Int; let headers: [String: String]; let body: MCPObject; let raw: String }
 
 func post(_ url: String, _ obj: Any, headers: [String: String] = [:], method: String = "POST") async -> Reply {

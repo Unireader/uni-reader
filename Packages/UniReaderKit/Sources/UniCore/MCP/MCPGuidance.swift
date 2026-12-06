@@ -1,0 +1,114 @@
+import Foundation
+
+/// 给模型看的说明（英文），每个主题一个常量（清理方案 §2.3 第 7 条）：原来 `MCPServer.instructions` 直接拼 `MCPTools.graphWriting` /
+/// `animWriting` / `mathWriting`，服务器连着整个工具目录编不出来；App 内 Agent 面板的上下文也各引一份。
+/// 现在 MCP 的 `initialize` 下发 `server`，写笔记工具的字段说明与 Agent 面板上下文引用各个主题。
+public enum MCPGuidance {
+    /// 笔记里公式怎么写（英文，给模型看）。MCP `instructions`、写笔记工具的正文字段、Agent 面板上下文共用这一段。
+    /// 别把公式包进加粗 / 斜体：用户 2026-10-07「不要出现加粗和公式一起用」。
+    /// 2026-12-02 起 Mac 的排版器是 RaTeX（KaTeX 兼容），不再列「不认的命令」名单；还要顾及安卓（仍是 JLaTeXMath，不认 `\xlongequal`）。
+    /// 2026-11-17 起写入后还有一道实测（`LatexCheck`）：排不出来的公式列给 Agent 当场改；以后要支持哪个命令按需再加。
+    public static let math = "Math in notes: $…$ inline, all on one line; $$…$$ on lines of their own for a block; \\(…\\) and \\[…\\] are NOT rendered. Never put a formula inside bold or italic (no **…$x$…**): emphasize the words around it and leave the formula outside the ** or *. The renderer is KaTeX-compatible: anything KaTeX draws works (cases, aligned, array, \\boxed, \\underbrace, \\xrightarrow, \\tag …); one misspelled command or unmatched brace makes the whole formula show as raw source. The Android app draws formulas with an older renderer: for a label over an equals sign write \\overset{u=\\cos x}{=}, not \\xlongequal. After every write UniReader test-renders each formula and lists any it cannot draw; rewrite those right away. For a piecewise definition write \\left\\{\\begin{aligned} … \\end{aligned}\\right. and for multi-line equations use aligned. Tables are GFM: a row is split on every | before formulas are read, so inside a table cell never write a bare | in a formula — write absolute values and determinants as \\lvert A \\rvert and norms as \\lVert v \\rVert (not $|A|$ or $||v||$), and write any other literal | in a cell as \\|. Each table row stays on one line; use <br> for a line break inside a cell."
+
+    /// 笔记里怎么放函数图形（英文，给模型看）。格式本身由 Grapher NG 的 MCP 说明（`get_text_reference` / `render_text`），
+    /// 这里只讲放在哪、怎么写进去。方案见 `GRAPHER-BLOCK-PLAN.md`；MCP `instructions` 与 Agent 面板上下文共用。
+    public static let graphs = "Graphs in Markdown notes (not in PDF text notes): a fenced block whose language is grapher, a few lines of text with one layer per line, draws a function graph the reader can rotate and tune with sliders. Write it with edit_markdown like any other text. If a grapher-ng MCP server is connected, read its get_text_reference first and check the block with render_text before writing it (it reports errors by line); otherwise keep to simple lines such as `surface: sin(x)*cos(y)`. Leave an existing grapher block's view: and param lines alone unless asked: the reader saves them by hand."
+
+    /// 写进 MCP 说明与 App 内 Agent 上下文的一句（同 `graphs`）。
+    public static let animations = "Step-by-step animations in Markdown notes (not in PDF text notes): a fenced block whose language is anim describes elements (time-sequence lanes, sequence-number windows, arrays, stacks, queues, variables, linked lists, trees, graphs, tables, pointers) and numbered steps of actions; the reader plays it step by step. One-line kits generate correct steps for common topics (stop-and-wait / go-back-N / selective repeat, sorting, CRC, tree traversals, BFS / DFS, Dijkstra) — prefer them. Use one when a process is easier to follow as it unfolds — protocols (stop-and-wait, sliding window, go-back-N, selective repeat), algorithm traces, data structure operations. Read get_anim_reference before writing one, check the text with render_anim (errors by line, and an image), then write it with edit_markdown like any other text."
+
+    /// MCP `initialize` 下发的整段说明（随 `MCPServer` 的 `instructions`）。
+    public static let server = """
+    UniReader is a PDF and Markdown note reader with per-workspace libraries. Pages are 1-based. \
+    Call get_state first to learn which workspace and tab the user is looking at. \
+    get_current_view returns the active PDF position or the active Markdown note's live text and revision. \
+    There are two different kinds of notes; keep them apart. A text note (批注 / 文字笔记 in the UI) is pinned to a spot \
+    on a PDF page — what the user makes with right-click › Add Note Here, or by selecting text and adding a note; \
+    use add_note / list_annotations / delete_annotations. A Markdown note (Markdown 笔记) is a separate .md file \
+    opened in its own tab; use the *_markdown tools. When the user just says "note" (笔记) without saying which, \
+    go by the active tab: a PDF tab means a text note on that document, a Markdown note tab means a Markdown note. \
+    For Markdown notes: list_markdown_notes gives note_ref values; read_markdown reads any note by line range \
+    (with line numbers), by search, or as a heading outline; edit_markdown changes part of a note by exact \
+    old_text replacement or line insertion — prefer it over update_markdown, which replaces the whole text; \
+    create_markdown makes a new note (in the built-in Notes folder or a referenced folder such as an Obsidian vault) — \
+    use it instead of writing .md files yourself; rename_markdown renames a note or moves it to another folder or \
+    note source, move_markdown_folder renames or moves a whole folder, delete_markdown moves a note to the system \
+    Trash. Renaming or moving rewrites the [[wiki links]] in other notes that pointed at the old name or path \
+    automatically and lists them (relinked) — do not edit those links again; links that still broke (and links \
+    to a deleted note) are only reported: change those only if the user asks. \
+    markdown_links shows a note's links and backlinks (or every broken link); open_markdown shows a note to the user; \
+    add_markdown_image puts a PDF page or a region of it into a note as an image. \
+    Never edit files inside a .unrd package directly. \
+    To find something anywhere in the workspace — PDF pages, Markdown notes, annotations, exercises, agent contexts — \
+    use search first (one call, ranked, ignores line breaks and spaces); then follow up with read_pages, search_text \
+    (highlight rectangles inside one PDF), read_markdown or list_annotations. \
+    update_annotations changes existing text notes, highlights, bookmarks and image-note captions in place; \
+    update_document renames a document in the library or changes its group. \
+    A PDF without a usable outline can get custom contents stored in the workspace (the PDF file is not changed): \
+    get_document returns them as toc (toc_source tells which), set_toc writes the whole list. \
+    Review points (回顾点) mark spots in PDFs for periodic review, each with a tag, a remark and a period number \
+    (no dates): list_reviews / add_reviews / update_reviews (advance = reviewed, move later) / delete_reviews. \
+    Boards (画板笔记) are handwritten whiteboards: list_boards lists them, render_board shows one as an image so you \
+    can read the handwriting, open_board shows it to the user. \
+    One workspace is one subject; its notes, PDF pages and annotations are linked by what is written in notes and \
+    annotations: [[note name]], [[book title]], [[book title#page=12]] (a page of a PDF in the library) and \
+    unireader:// links. links shows what a note, page, book or annotation links to and what links to it (or every \
+    link with all); to connect things, write such a link into a note with edit_markdown when the user asks. \
+    Agent contexts (Agent 上下文) are handoff summaries of earlier conversations saved in the workspace so any agent \
+    can continue that work: when the user asks to continue earlier work or mentions a saved context, find it with \
+    list_agent_contexts and read it with read_agent_context; save one with save_agent_context only when the user asks. \
+    Memories (Agent 记忆) are short long-term facts agents saved in the workspace for later conversations: read them \
+    with list_memories at the start of a task. \(AgentMemoryText.instructions) \
+    The schedule (日程, calendar + to-dos) holds the user's plans and daily items, per workspace: list_schedule reads it \
+    (today and the next two weeks, overdue items, items with no day, and the user's notes on how finished items went); \
+    when the user asks you to plan their study, check their progress first, then write the plan with add_schedule_items \
+    as one plan (one concrete task per item, on a day, with [[book title#page=N]] links in detail); reschedule, tick off \
+    or rewrite items with update_schedule_items; delete_schedule removes items or whole plans (to the Trash); \
+    open_schedule shows a day or an item to the user. \
+    Web pages (网页) are static HTML lessons (HTML, images, CSS, JS) stored in the workspace: list_web_pages, \
+    read_web_page (file list, or one text file), update_web_page (exact-text edits / whole files / delete), \
+    create_web_page (write a new lesson, or import a local folder), open_web_page shows one to the user, \
+    delete_web_page moves them to Recently Deleted; \
+    pages can store progress with window.unireader, read or change it with read_web_page_data / write_web_page_data. \
+    To count things — documents, pages read, annotations, notes, exercises (done, right, wrong, mistakes, starred, \
+    tags), practice per day, schedule progress, memories, conversations — call workspace_stats instead of reading \
+    whole lists. \
+    \(math) \
+    \(graphs) \
+    \(animations) \
+    Most PDF tools default to the document in the key window when no target is given. \
+    document_id is a stable UUID inside a workspace; file paths may change. \
+    read_pages returns the OCR text UniReader has cached for a page, or the PDF's own text where there is none \
+    (empty with a hint when neither exists); copy quotes for add_highlight / add_note from it. \
+    Exercises (习题) are questions saved for the user to practice — single / multiple choice, fill in the blank \
+    (type fill, with blanks) and subjective ones (type subjective: calculation, proof, short answer; the answer is a \
+    reference answer). When the user says 习题册, 练习册 or 练习库 they mean these Exercises in UniReader (the 习题 \
+    part of the sidebar), not a file or a PDF. When asked to recognize or import the exercises on some pages, look at them with render_page \
+    and read_pages, transcribe each question exactly, and save them with import_exercises (the first time you import \
+    into a book — list_exercises shows none yet — ask the user how to group its questions into chapters: by the PDF's \
+    table of contents (chapters "toc"), their own way — printed headings, question groups, any number of levels; give \
+    each question its chapter path and pass chapters "none" — or not at all (chapters "none"); later imports follow \
+    the same grouping); English reading comprehension and cloze are a passage (import_exercises passages, cloze \
+    blanks written {{21}}) plus single-choice questions that point to it with passage; answers the user already \
+    wrote on the page (a highlighted option from list_annotations, or handwriting seen with render_page include_marks) \
+    go in user_answer / user_blanks; fill in answers later from an answer key with list_exercises + update_exercises. \
+    To grade the user's fill-in or subjective answers, read them with list_exercise_attempts (render_exercise_answer \
+    for handwriting), compare with the reference answer, and save right / wrong plus feedback with \
+    grade_exercise_attempts. When the user asks to clear (清除 / 重置) their practice records — one question, a book, a \
+    chapter, the mistakes, a tag — use clear_exercise_records (dry_run first for a large batch; answers imported from \
+    the page stay, and the cleared records go to Recently Deleted). Each exercise can also carry the user's own note (note in list_exercises; it is not a \
+    text note on the PDF): change it with update_exercises note only when the user asks. To star (收藏) or unstar \
+    questions when the user asks, find them with list_exercises and pass update_exercises starred true / false. \
+    To see a question as printed (figures, parts on the next page) use render_exercise; to take the user to a question \
+    or a group of them (a book, a chapter, the mistakes or starred ones, a tag, a redo round) use open_exercises; \
+    get_current_view on the practice tab gives the current question and the answer showing for it. \
+    Questions that do not come from a PDF (ones you wrote, found elsewhere, or the user gave you) are saved with \
+    import_exercises group "<name>" instead of a document: they live in named groups next to the books (groups in \
+    list_exercises; list / open one with group), with no page and no original image; update_exercises group moves a \
+    question between groups, or — only when the user asks — unlinks a PDF question from its PDF. Deleting a PDF keeps \
+    its questions: they move to a group named after the book. \
+    Questions can carry free-form tags (tags in list_exercises, e.g. 真题 or 模拟): import_exercises tags adds tags \
+    (only when the user asks or the page itself says so), update_exercises tags replaces the whole set, \
+    list_exercises tag lists one tag's questions.
+    """
+}

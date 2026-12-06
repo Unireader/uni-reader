@@ -88,7 +88,7 @@
 
 0c. **安卓公式也换 RaTeX**（用户 2026-12-02 定：Mac 先换、安卓后续）：安卓现在是 Markwon 的 ext-latex（JLaTeXMath），
    不认 `\xlongequal` 等；RaTeX 的 Release 里有 `ratex-android-release.aar`（JNI + Canvas）。换掉后 Mac 与安卓显示一致，
-   给 Agent 的公式规则（`MCPTools.mathWriting`）里「别写 `\xlongequal`」那句也可以删。Mac 侧做法与回归见 `docs/agents/BUILD-DETAILS.md`「RaTeX」。
+   给 Agent 的公式规则（`MCPGuidance.math`（原 `MCPTools.mathWriting`））里「别写 `\xlongequal`」那句也可以删。Mac 侧做法与回归见 `docs/agents/BUILD-DETAILS.md`「RaTeX」。
 
 0d. **日程平板界面**（`SCHEDULE-PLAN.md §9`）：今天的待办、打勾；重复事项、到点提醒、所有工作区合在一起看都还没做。
 
