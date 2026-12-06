@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import PDFKit
+import UniCore
 
 extension PageSnip {
     /// 一次截图的成品。

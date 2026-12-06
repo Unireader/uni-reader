@@ -24,7 +24,7 @@
 - 网页容器：`WKWebView` 由我们自己持有（`AIPageBox` / `AIWebView.swift`），**不用** macOS 26 的 SwiftUI `WebView` / `WebPage`（它在视图重建时 trap，2026-08-26 崩过四次，§11.7）。每个宿主一份页面、`maxPagesPerHost = 2`（§11.7b）。每个同时可见的面板约 100~110 MB（§11.6 实测）。咨询面板界面 `Sources/Window/AI/ConsultPanelNSView.swift`，浮窗 `AIPanelWindowController`（`Sources/Window/AuxWindows.swift`）。
 - 红线（§9）：不接 API key、不爬会话正文回存、注入脚本只含自有代码、webview 不接进 `LANServer`、截图按页重渲染不截屏幕、snip overlay 不碰 `contentBody`。
 - 状态：S1–S5 都「已实现」，各自「待真机验证」「待用户实测」的字样照原文保留（§10、§11.x）；S6（视口 / 整页 / 文本优先的其余形态、其他平台铺开）原文未标完成。
-- 测试：`spike/ai-thread-store-test.swift`、`spike/page-snip-test.swift`、`spike/ai-adapter-test.html`，内存量法 `scripts/ai-mem.sh`。
+- 测试：`spike/ai-thread-store-test.swift`、模块测试 `PageSnipTests`（原 `spike/page-snip-test.swift`）、`spike/ai-adapter-test.html`，内存量法 `scripts/ai-mem.sh`。
 - 各端：只有 macOS，安卓 / 网页 / 服务器都没有；payload 按跨端可读设计。
 
 **文档结构**：§0–§10、§12 是方案、契约与未决项（留在本文件）；§11.x 是各步落地记录与踩坑，已挪到 [records/AI-PLAN.md](records/AI-PLAN.md)，本文件里只留各节标题和指向。
@@ -323,7 +323,7 @@ DeepSeek 的两条 URL **已实测核对**：
 | S1 | 浮窗 + provider 内置配置 + 登录态持久 + UA | ✅ 已实现（2026-08-25），**待真机验证**：能登录、能正常聊、置顶/清数据/外部配置各按一次 |
 | S2 | 会话绑定（note kind=1 + Inspector 列表 + 失效检测） | ✅ 已实现（2026-08-25），`spike/ai-thread-store-test.swift` 41/41；**页面图钉挪到 S2b 未做**；待真机验证 |
 | S3 | 发送适配器：三级回退 + `spike/ai-adapter-test.html` | ✅ 已实现（2026-08-25），自检页 13/13；⚠️ 唯一有外部腐坏风险的一步，DeepSeek 真站待验 |
-| S4 | 框选截图 snip（⌥拖 + `.snip` 工具 + 重渲染 + toast） | ✅ 已实现（2026-08-25），`spike/page-snip-test.swift` 34/34；截图清晰度与跨页拼接待真机 |
+| S4 | 框选截图 snip（⌥拖 + `.snip` 工具 + 重渲染 + toast） | ✅ 已实现（2026-08-25），`spike/page-snip-test.swift` 34/34（2026-12-06 迁成模块测试 `PageSnipTests`）；截图清晰度与跨页拼接待真机 |
 | S5 | 右键回填笔记（选区回传 + `source` 字段） | ✅ 已实现（2026-08-26），spike 扩到 53/53 |
 | S6 | 其余截取形态（视口 / 整页 / 文本优先）+ 其他平台铺开 | |
 
