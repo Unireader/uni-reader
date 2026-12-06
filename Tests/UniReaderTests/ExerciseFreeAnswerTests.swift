@@ -41,11 +41,11 @@ final class ExerciseFreeAnswerTests: XCTestCase {
             while Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         }
 
-        func exercise(_ kind: ExerciseKind, answer: [String] = [], blanks: Int? = nil, accept: [[String]]? = nil) -> Exercise {
+        func exercise(_ kind: ExerciseKind, answer: [String] = [], blanks: Int? = nil, accept: [[String]]? = nil) throws -> Exercise {
             let p = ExercisePayload(stem: "题干", options: [], answer: answer, answerSource: answer.isEmpty ? nil : "book",
                                     blanks: blanks, accept: accept)
             let row = LibExercise(id: UUID().uuidString, documentId: nil, page: 0, seq: 0, kind: kind.rawValue, number: "5",
-                                  section: "", payload: p.data(), starred: false, wrong: false, source: "t",
+                                  section: "", payload: try p.data(), starred: false, wrong: false, source: "t",
                                   createdAt: .now, updatedAt: .now)
             return Exercise(row: row)!
         }
@@ -119,9 +119,9 @@ final class ExerciseFreeAnswerTests: XCTestCase {
         // MARK: 2. 填空
 
         @MainActor
-        func testFill() {
+        func testFill() throws {
             print("2. 填空")
-            let e = exercise(.fill, answer: ["2", "\\frac{1}{2}"], blanks: 2, accept: [[], ["0.5"]])
+            let e = try exercise(.fill, answer: ["2", "\\frac{1}{2}"], blanks: 2, accept: [[], ["0.5"]])
             let v = ExerciseFreeAnswerView()
             v.frame = NSRect(x: 0, y: 0, width: 560, height: 10)
             let win = host(v, width: 600, height: 700)
@@ -167,7 +167,7 @@ final class ExerciseFreeAnswerTests: XCTestCase {
             let ref = ExerciseFreeAnswerView.referenceMarkdown(e) ?? ""
             check(ref.contains("\\frac{1}{2}") && ref.contains("0.5") && ref.components(separatedBy: "\n").count == 2,
                   "参考答案一空一行、带另外认可的写法：\(ref.debugDescription)")
-            check(ExerciseFreeAnswerView.referenceMarkdown(exercise(.fill, blanks: 2)) == nil, "没答案 → 不显示参考答案")
+            check(ExerciseFreeAnswerView.referenceMarkdown(try exercise(.fill, blanks: 2)) == nil, "没答案 → 不显示参考答案")
             pump()
             v.frame.size.height = v.height(forWidth: 560)
             noOverlap(v, "填空交卷后")
@@ -178,9 +178,9 @@ final class ExerciseFreeAnswerTests: XCTestCase {
         // MARK: 3. 主观题
 
         @MainActor
-        func testSubjective() {
+        func testSubjective() throws {
             print("3. 主观题")
-            let e = exercise(.subjective, answer: ["反证法：设 $\\sqrt2=\\frac{p}{q}$，$p,q$ 互质……"])
+            let e = try exercise(.subjective, answer: ["反证法：设 $\\sqrt2=\\frac{p}{q}$，$p,q$ 互质……"])
             let v = ExerciseFreeAnswerView()
             v.frame = NSRect(x: 0, y: 0, width: 560, height: 10)
             let win = host(v, width: 600, height: 900)
@@ -217,7 +217,7 @@ final class ExerciseFreeAnswerTests: XCTestCase {
             let titles2 = v.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden }.map(\.stringValue)
             check(!titles2.contains(L("Your Answer")), "只有老手写：不出空的「你的作答」")
             // 没有参考答案
-            let bare = exercise(.subjective)
+            let bare = try exercise(.subjective)
             v.showAnswered(bare, answer: ExerciseDeck.Answer(response: ExerciseResponse(text: "x"), correct: nil))
             let titles3 = v.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden }.map(\.stringValue)
             check(!titles3.contains(L("Reference Answer")), "没有参考答案：不出那一块")
@@ -225,9 +225,9 @@ final class ExerciseFreeAnswerTests: XCTestCase {
 
         /// 4. 选择题：作答区什么都不显示（演算在这道题的草稿纸上，`EXERCISE-PLAN.md §29`）。
         @MainActor
-        func testChoice() {
+        func testChoice() throws {
             print("4. 选择题")
-            let e = exercise(.single, answer: ["B"])
+            let e = try exercise(.single, answer: ["B"])
             let v = ExerciseFreeAnswerView()
             v.frame = NSRect(x: 0, y: 0, width: 560, height: 10)
             let win = host(v, width: 600, height: 900)
@@ -241,13 +241,13 @@ final class ExerciseFreeAnswerTests: XCTestCase {
             check(v.height(forWidth: 560) < 1, "交卷后也不占地方")
         }
 
-        MainActor.assumeIsolated {
+        try MainActor.assumeIsolated {
 
             try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
             testRender()
-            testFill()
-            testSubjective()
-            testChoice()
+            try testFill()
+            try testSubjective()
+            try testChoice()
         }
         print("\n\(checks - failures) 通过，\(failures) 失败（样张在 \(outDir.path)）")
     }

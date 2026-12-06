@@ -41,9 +41,9 @@ import Testing
             if case .failure(let r) = ExerciseImport.validate(i, seq: 0) { return r.reason }
             return nil
         }
-        func row(_ d: ExerciseDraft, doc: String, id: String = UUID().uuidString) -> LibExercise {
+        func row(_ d: ExerciseDraft, doc: String, id: String = UUID().uuidString) throws -> LibExercise {
             LibExercise(id: id, documentId: doc, page: d.page, seq: d.seq, kind: d.kind.rawValue, number: d.number,
-                        section: d.section, payload: d.payload.data(), starred: false, wrong: false, source: "test",
+                        section: d.section, payload: try d.payload.data(), starred: false, wrong: false, source: "test",
                         createdAt: .now, updatedAt: .now)
         }
 
@@ -83,16 +83,16 @@ import Testing
         print("— payload 编解码")
         let p = ExercisePayload(stem: "s", options: [ExerciseOption(key: "A", text: "a"), ExerciseOption(key: "B", text: "b")],
                                 answer: ["B"], answerSource: "book", explanation: "因为", region: [0, 0, 1, 0.5], figure: true)
-        check((try? JSONDecoder().decode(ExercisePayload.self, from: p.data())) == p, "编解码回环一致")
-        let json = String(data: p.data(), encoding: .utf8) ?? ""
+        check((try? JSONDecoder().decode(ExercisePayload.self, from: (try p.data()))) == p, "编解码回环一致")
+        let json = String(data: (try p.data()), encoding: .utf8) ?? ""
         check(json.contains("\"answer_source\""), "键是 snake_case")
         let old = try! JSONDecoder().decode(ExercisePayload.self, from: Data(#"{"stem":"s","options":[{"key":"A","text":"a"}]}"#.utf8))
         check(old.answer == [] && old.figure == false && old.region == nil, "缺键的老 payload 按默认值读出")
-        check(!String(data: ExercisePayload(stem: "s", options: []).data(), encoding: .utf8)!.contains("figure"),
+        check(!String(data: (try ExercisePayload(stem: "s", options: []).data()), encoding: .utf8)!.contains("figure"),
               "figure=false 不写进 JSON（省字节）")
 
         print("— 判题")
-        var ex = Exercise(row: row(good!, doc: "x"))!
+        var ex = Exercise(row: try row(good!, doc: "x"))!
         check(ex.judge(["C"]) == true, "选对 → 对")
         check(ex.judge(["A"]) == false, "选错 → 错")
         check(ex.judge(["A", "C"]) == false, "多选了 → 错")
@@ -103,14 +103,14 @@ import Testing
         check(ex.judge(["A"]) == nil, "没有答案 → 没法判（nil）")
         check(Exercise.answerString(["C", "A"]) == "AC", "作答串按字母序")
         check(Exercise(row: LibExercise(id: "z", documentId: nil, page: nil, seq: 0, kind: 9, number: "", section: "",
-                                        payload: p.data(), starred: false, wrong: false, source: "", createdAt: .now,
+                                        payload: (try p.data()), starred: false, wrong: false, source: "", createdAt: .now,
                                         updatedAt: .now)) == nil, "不认识的题型（以后的新题型）解码为 nil，跳过")
 
         print("— 库读写与去重")
         let d1 = doc("线代习题", "h1")
         let a = ok(input("第一题", answer: "A", src: "book", number: "1", section: "第一章"), seq: 0)!
         let b = ok(input("第二题", number: "2", section: "第一章"), seq: 1)!
-        let ra = row(a, doc: d1.id), rb = row(b, doc: d1.id)
+        let ra = try row(a, doc: d1.id), rb = try row(b, doc: d1.id)
         try store.upsertExercises([ra, rb])
         check(try store.exercises(documentId: d1.id).map(\.id) == [ra.id, rb.id], "按页内先后读回")
         check(try store.exercises(documentId: d1.id, page: 0).count == 2, "按页取")
@@ -122,7 +122,7 @@ import Testing
         check(ExerciseImport.match(other, in: try store.exercises(documentId: d1.id, page: 0)) == nil, "章节不同的同号题不算同一道")
         // 没题号：按规整后的题干认
         let n1 = ok(input("无题号 的 题"))!
-        let rn = row(n1, doc: d1.id)
+        let rn = try row(n1, doc: d1.id)
         try store.upsertExercise(rn)
         check(ExerciseImport.match(ok(input("无题号的题"))!, in: try store.exercises(documentId: d1.id, page: 0))?.id == rn.id,
               "没题号 → 题干去空白后相同即同一道")
@@ -132,7 +132,7 @@ import Testing
         print("— 收藏 / 错题本不被重导冲掉")
         try store.setExerciseStarred(id: rb.id, true)
         try store.setExerciseWrong(id: rb.id, true)
-        var rb2 = row(again, doc: d1.id, id: rb.id)
+        var rb2 = try row(again, doc: d1.id, id: rb.id)
         rb2.starred = false; rb2.wrong = false        // 重导时带的是默认值
         try store.upsertExercise(rb2)
         let back = try store.exercise(id: rb.id)!
@@ -215,7 +215,7 @@ import Testing
 
         print("— 关联为同一文档")
         let d2 = doc("另一版", "h2")
-        let r2 = row(ok(input("第二版里的题"))!, doc: d2.id)
+        let r2 = try row(ok(input("第二版里的题"))!, doc: d2.id)
         try store.upsertExercise(r2)
         check(try store.mergeDocument(sourceId: d2.id, intoTargetId: d1b.id), "合并成功")
         check(try store.exercise(id: r2.id)?.documentId == d1b.id, "题跟着挪到目标文档（没被级联删掉）")
@@ -249,10 +249,10 @@ import Testing
 
         print("— 章节：库读写 / 范围 / 树")
         let d3 = doc("高数", "h3")
-        var c1 = row(ok(input("c1", number: "1"), seq: 0)!, doc: d3.id); c1.chapter = ["第一章 函数", "1.1 映射"]
-        var c2 = row(ok(input("c2", number: "2"), seq: 1)!, doc: d3.id); c2.chapter = ["第一章 函数", "1.2 极限"]; c2.page = 8
-        var c3 = row(ok(input("c3", number: "3"), seq: 2)!, doc: d3.id); c3.chapter = ["第一章 函数"]
-        var c4 = row(ok(input("c4", number: "4"), seq: 3)!, doc: d3.id); c4.page = 40
+        var c1 = try row(ok(input("c1", number: "1"), seq: 0)!, doc: d3.id); c1.chapter = ["第一章 函数", "1.1 映射"]
+        var c2 = try row(ok(input("c2", number: "2"), seq: 1)!, doc: d3.id); c2.chapter = ["第一章 函数", "1.2 极限"]; c2.page = 8
+        var c3 = try row(ok(input("c3", number: "3"), seq: 2)!, doc: d3.id); c3.chapter = ["第一章 函数"]
+        var c4 = try row(ok(input("c4", number: "4"), seq: 3)!, doc: d3.id); c4.page = 40
         try store.upsertExercises([c1, c2, c3, c4])
         check(try store.exercise(id: c1.id)?.chapter == ["第一章 函数", "1.1 映射"], "章节读回")
         let cc = try store.exerciseChapterCounts().filter { $0.documentId == d3.id }
@@ -364,7 +364,7 @@ import Testing
 
         print("— 书上的作答（source = mark）")
         let m = ok(input("m", answer: "B", src: "book", number: "9"))!
-        let rm = row(m, doc: d3.id)
+        let rm = try row(m, doc: d3.id)
         try store.upsertExercise(rm)
         func mark(_ id: String, _ ans: String, _ c: Bool?) -> LibExerciseAttempt {
             LibExerciseAttempt(id: UUID().uuidString, exerciseId: id, answer: ans, correct: c, elapsedMs: 0, createdAt: .now,
@@ -389,7 +389,7 @@ import Testing
 
         print("— 答案后补：重判")
         let q = ok(input("q", number: "10"))!          // 先没有答案
-        let rq = row(q, doc: d3.id)
+        let rq = try row(q, doc: d3.id)
         try store.upsertExercise(rq)
         try store.recordMarkedAttempts([mark(rq.id, "A", nil)])
         try store.recordExerciseAttempt(LibExerciseAttempt(id: UUID().uuidString, exerciseId: rq.id, answer: "C", correct: nil,
@@ -464,7 +464,7 @@ import Testing
         }
         let oldStore = try LibraryStore(workspaceFolder: oldWS)
         let od = try! oldStore.findOrCreate(hash: "o1", title: "旧", pageCount: 5, path: "PDFs/o1.pdf", isRelative: false).document
-        var orow = row(ok(input("o"))!, doc: od.id); orow.chapter = ["补列后"]
+        var orow = try row(ok(input("o"))!, doc: od.id); orow.chapter = ["补列后"]
         try oldStore.upsertExercise(orow)
         check(try oldStore.exercise(id: orow.id)?.chapter == ["补列后"], "exercise.chapter 补上了、能写能读")
         try oldStore.recordMarkedAttempts([mark(orow.id, "A", nil)])
@@ -492,7 +492,7 @@ import Testing
         check(ExerciseKind(wire: "fill") == .fill && ExerciseKind(wire: " Subjective ") == .subjective, "fill / subjective 认得")
         check(ExerciseKind.fill.rawValue == 3 && ExerciseKind.subjective.rawValue == 4, "库里 3 填空 / 4 主观题（2 留给判断题）")
         check(!ExerciseKind.fill.isChoice && ExerciseKind.multiple.isChoice, "isChoice")
-        var k2 = row(ok(input("x"))!, doc: od.id); k2.kind = 2
+        var k2 = try row(ok(input("x"))!, doc: od.id); k2.kind = 2
         check(Exercise(row: k2) == nil, "不认识的题型（2）照旧跳过")
 
         print("— v21 填空校验")
@@ -547,13 +547,13 @@ import Testing
               "主观题 user_answer 空串 = 撤掉")
 
         print("— v21 payload 编码不影响老题")
-        let choiceJSON = String(data: good!.payload.data(), encoding: .utf8) ?? ""
+        let choiceJSON = String(data: (try good!.payload.data()), encoding: .utf8) ?? ""
         check(!choiceJSON.contains("blanks") && !choiceJSON.contains("accept"), "选择题 payload 不多出新键")
-        let fillJSON = String(data: fillD!.payload.data(), encoding: .utf8) ?? ""
+        let fillJSON = String(data: (try fillD!.payload.data()), encoding: .utf8) ?? ""
         check(fillJSON.contains("\"blanks\":2") && fillJSON.contains("\"accept\""), "填空 payload 带空数与 accept")
-        check(fillNo.map { String(data: $0.payload.data(), encoding: .utf8)?.contains("accept") == false } == true,
+        check(try fillNo.map { String(data: try $0.payload.data(), encoding: .utf8)?.contains("accept") == false } == true,
               "accept 全空不写这个键")
-        let fillBack = try JSONDecoder().decode(ExercisePayload.self, from: fillD!.payload.data())
+        let fillBack = try JSONDecoder().decode(ExercisePayload.self, from: (try fillD!.payload.data()))
         check(fillBack == fillD!.payload, "填空 payload 编解码回环")
 
         print("— v21 填空规整与判题")
@@ -561,7 +561,7 @@ import Testing
         check(Exercise.normalizeBlank("$\\dfrac{1}{2}$") == Exercise.normalizeBlank("\\frac {1}{2}"), "\\dfrac = \\frac，去 $ 与空白")
         check(Exercise.normalizeBlank("\\left( x \\right)。") == "(x)", "去 \\left \\right 与句末标点")
         check(Exercise.normalizeBlank("x") != Exercise.normalizeBlank("X"), "大小写不并（宁可交给人判）")
-        let fillE = Exercise(row: row(fillD!, doc: od.id))!
+        let fillE = Exercise(row: try row(fillD!, doc: od.id))!
         check(fillE.blankCount == 2 && fillE.hasAnswer, "空数 / 有答案")
         check(fillE.autoJudge(ExerciseResponse(blanks: ["2", "4"])) == true, "每空都对 → 判对")
         check(fillE.autoJudge(ExerciseResponse(blanks: ["2.0", " 4 "])) == true, "accept 里的写法、多了空白 → 判对")
@@ -571,10 +571,10 @@ import Testing
         check(fillE.autoJudge(ExerciseResponse(ink: ExerciseInk(strokes: [.init(width: 2, points: [[1, 2, 0.5]])]))) == nil,
               "只写在画板上 → 交给人判")
         check(fillE.judge(["A"]) == nil, "选择题的 judge 不管填空")
-        let fillNoE = Exercise(row: row(fillNo!, doc: od.id))!
+        let fillNoE = Exercise(row: try row(fillNo!, doc: od.id))!
         check(fillNoE.blankCount == 2 && !fillNoE.hasAnswer && fillNoE.autoJudge(ExerciseResponse(blanks: ["1", "2"])) == nil,
               "填空没答案：空数照旧、判不了")
-        let subE = Exercise(row: row(subD!, doc: od.id))!
+        let subE = Exercise(row: try row(subD!, doc: od.id))!
         check(subE.referenceText == "反证法：设 $\\sqrt2=p/q$…" && subE.autoJudge(ExerciseResponse(text: "反证法")) == nil,
               "主观题：参考答案，程序不判")
         check(ex.autoJudge(ExerciseResponse(keys: ["C"])) == ex.judge(["C"]), "选择题 autoJudge = judge")
@@ -598,8 +598,8 @@ import Testing
 
         print("— v21 库：作答 / 自己判 / Agent 判 / 重判")
         let dv = doc("v21 习题", "hv21")
-        let fillRow = row(fillD!, doc: dv.id); try store.upsertExercise(fillRow)
-        let subRow = row(subD!, doc: dv.id); try store.upsertExercise(subRow)
+        let fillRow = try row(fillD!, doc: dv.id); try store.upsertExercise(fillRow)
+        let subRow = try row(subD!, doc: dv.id); try store.upsertExercise(subRow)
         func attempt(_ ex: String, _ answer: String, _ c: Bool?, ink: Data? = nil, at: Date = .now) -> LibExerciseAttempt {
             LibExerciseAttempt(id: UUID().uuidString, exerciseId: ex, answer: answer, correct: c, elapsedMs: 10, createdAt: at, ink: ink)
         }
@@ -678,7 +678,7 @@ import Testing
         check(backS.answer == subE.referenceText && backS.blanks == nil, "主观题还原：answer = 参考答案")
 
         print("— 原题框：update 去掉框（`region: []` → nil，EXERCISE-PLAN.md §25）")
-        let regE = Exercise(row: row(ok(input("框题", answer: "B", src: "book", region: [0.1, 0.2, 0.8, 0.1], figure: true))!, doc: dv.id))!
+        let regE = Exercise(row: try row(ok(input("框题", answer: "B", src: "book", region: [0.1, 0.2, 0.8, 0.1], figure: true))!, doc: dv.id))!
         var backR = ExerciseImport.input(from: regE)
         check(backR.region == [0.1, 0.2, 0.8, 0.1], "还原时带着原来的框")
         backR.region = nil   // MCPFacade.updateExercises 把 `region: []` 换成 nil
@@ -706,18 +706,18 @@ import Testing
             check(ok(cross(Array(repeating: [0, 0, 1, 1], count: ExerciseRegion.maxNextPages))) != nil, "恰好 \(ExerciseRegion.maxNextPages) 页可以")
 
             // 编解码：老版本读不到这个键也不坏；没有起始页框时不写出去；坏了当不跨页
-            let json2 = String(data: d2!.payload.data(), encoding: .utf8) ?? ""
+            let json2 = String(data: (try d2!.payload.data()), encoding: .utf8) ?? ""
             check(json2.contains("\"next_regions\":[[0.1,0.02,0.8,0.3]]"), "键名 next_regions、二维数组")
-            check((try? JSONDecoder().decode(ExercisePayload.self, from: d2!.payload.data())) == d2!.payload, "跨页 payload 编解码回环一致")
+            check((try? JSONDecoder().decode(ExercisePayload.self, from: (try d2!.payload.data()))) == d2!.payload, "跨页 payload 编解码回环一致")
             var orphan = d2!.payload; orphan.region = nil
-            check(!(String(data: orphan.data(), encoding: .utf8) ?? "").contains("next_regions"), "没有起始页框时不写 next_regions")
+            check(!(String(data: (try orphan.data()), encoding: .utf8) ?? "").contains("next_regions"), "没有起始页框时不写 next_regions")
             let bad = try? JSONDecoder().decode(ExercisePayload.self, from: Data(#"{"stem":"s","options":[],"region":[0,0,1,1],"next_regions":[[0,0,1,1],[0,0,2,1],[0,0,1,1]]}"#.utf8))
             check(bad?.nextRegions == [[0, 0, 1, 1]], "读库：截到第一个不合格的框之前")
             let junk = try? JSONDecoder().decode(ExercisePayload.self, from: Data(#"{"stem":"s","options":[],"region":[0,0,1,1],"next_regions":"x"}"#.utf8))
             check(junk != nil && junk?.nextRegions == nil, "next_regions 类型不对 → 当不跨页，整道题照样读得出")
 
             // 看原题的几段 / 印到第几页
-            let ce = Exercise(row: row(d2!, doc: dv.id))!
+            let ce = Exercise(row: try row(d2!, doc: dv.id))!
             let sl = ce.originalSlices(pageCount: 20)
             check(sl.count == 2 && sl[0].page == 4 && sl[0].region == [0.1, 0.8, 0.8, 0.18] && sl[1].page == 5
                   && sl[1].region == [0.1, 0.02, 0.8, 0.3], "两段：起始页那块 + 下一页那块")
@@ -760,7 +760,7 @@ import Testing
             check(reason(sk([0], next: nil, region: nil))?.contains("needs region") == true, "没有框 → 退回")
             check(ok(sk([1, 1]))?.payload.skipPages == [1], "去重")
 
-            let json = String(data: d!.payload.data(), encoding: .utf8) ?? ""
+            let json = String(data: try d!.payload.data(), encoding: .utf8) ?? ""
             check(json.contains("\"skip_pages\":[0]"), "键名 skip_pages")
             check((try? JSONDecoder().decode(ExercisePayload.self, from: d!.payload.data())) == d!.payload, "编解码回环一致")
             let junk = try? JSONDecoder().decode(ExercisePayload.self, from: Data(#"{"stem":"s","options":[],"region":[0,0,1,1],"next_regions":[[0,0,1,1]],"skip_pages":[0,1]}"#.utf8))
@@ -768,7 +768,7 @@ import Testing
             let odd = try? JSONDecoder().decode(ExercisePayload.self, from: Data(#"{"stem":"s","options":[],"region":[0,0,1,1],"next_regions":[[0,0,1,1]],"skip_pages":"x"}"#.utf8))
             check(odd != nil && odd?.skipPages == nil, "类型不对 → 当没给，整道题照样读得出")
 
-            let e = Exercise(row: row(d!, doc: dv.id))!
+            let e = Exercise(row: try row(d!, doc: dv.id))!
             let sl = e.originalSlices(pageCount: 20)
             check(sl.count == 1 && sl[0].page == 5 && sl[0].region == [0.1, 0.02, 0.8, 0.3], "原题只剩第 N+1 页那块")
             check(e.firstPage == 5 && e.lastPage == 5, "显示页码 = 第 N+1 页")
@@ -780,7 +780,7 @@ import Testing
 
         print("— v22 题目笔记")
         let dn = doc("笔记书", "n1")
-        var nrow = row(ok(input("笔记题", answer: "B", src: "book", number: "8"))!, doc: dn.id)
+        var nrow = try row(ok(input("笔记题", answer: "B", src: "book", number: "8"))!, doc: dn.id)
         check(Exercise(row: nrow)?.note == "", "没写笔记 = 空串")
         nrow.note = "新建时带的笔记"
         try store.upsertExercise(nrow)
@@ -794,7 +794,7 @@ import Testing
         let nBack = try store.exercise(id: nrow.id)!
         check(nBack.note == "**易错**：$f'(x)=2x$" && nBack.updatedAt > nBefore, "setExerciseNote 写笔记并改 updated_at（离线镜像按它取新）")
         let ne = Exercise(row: nBack)!
-        check(ne.note == nBack.note && ne.toRow().note == nBack.note, "Exercise ↔ 库行带着笔记")
+        check(try ne.note == nBack.note && ne.toRow().note == nBack.note, "Exercise ↔ 库行带着笔记")
         try store.setExerciseNote(id: nrow.id, "")
         check(try store.exercise(id: nrow.id)?.note == "", "空串 = 删掉笔记")
 
@@ -813,7 +813,7 @@ import Testing
         check(!lwNo.lastResultWrong(ExerciseAttemptStats(attempts: 1, lastAnswer: "A")), "题目没答案（没法判）→ 不算")
         var lwNow = lw; lwNow.payload.answer = ["A"]
         check(!lwNow.lastResultWrong(ExerciseAttemptStats(attempts: 1, wrong: 1, lastAnswer: "A")), "答案后来改了：按现在的答案判（同练习页）")
-        let subLW = Exercise(row: row(ok(ExerciseInput(page: 0, type: "subjective", number: nil, section: nil, stem: "证明 $\\sqrt2$ 无理",
+        let subLW = Exercise(row: try row(ok(ExerciseInput(page: 0, type: "subjective", number: nil, section: nil, stem: "证明 $\\sqrt2$ 无理",
                                                         options: [], answer: "反证", answerSource: "book", explanation: nil,
                                                         region: nil, figure: nil))!, doc: dn.id))!
         check(subLW.lastResultWrong(ExerciseAttemptStats(attempts: 1, wrong: 1, lastAnswer: "x", lastId: "a1", lastPracticedCorrect: false)),
@@ -892,9 +892,9 @@ import Testing
               && ExerciseChapterMode(rawValue: "flat") == nil, "线上写法 toc / none")
         // 移除分级 = 整本书的章节清空（`WorkspaceManager.clearExerciseChapters` 走的就是这条）；题目、收藏、错题、笔记不动
         let d9 = doc("练习册", "h9")
-        var f1 = row(ok(input("f1", answer: "A", src: "book", number: "1"), seq: 0)!, doc: d9.id)
+        var f1 = try row(ok(input("f1", answer: "A", src: "book", number: "1"), seq: 0)!, doc: d9.id)
         f1.chapter = ["第一章 函数", "1.1 映射"]; f1.page = 3; f1.starred = true; f1.wrong = true
-        var f2 = row(ok(input("f2", number: "2"), seq: 1)!, doc: d9.id); f2.chapter = ["第一章 函数"]; f2.page = 2
+        var f2 = try row(ok(input("f2", number: "2"), seq: 1)!, doc: d9.id); f2.chapter = ["第一章 函数"]; f2.page = 2
         try store.upsertExercises([f1, f2])
         try store.setExerciseNote(id: f1.id, "笔记", at: .now)
         let f1Before = try store.exercise(id: f1.id)!
@@ -914,7 +914,7 @@ import Testing
         // MARK: - 2026-10-31：Agent 收藏 / 取消收藏（`EXERCISE-PLAN.md §15`）
         // `update_exercises` 的 `starred` 走 `WorkspaceManager.saveExercise`：先 `upsertExercise` 存内容，再 `setExerciseStarred`。
         print("— Agent 收藏：存内容不冲掉收藏、收藏改 updated_at")
-        var s1 = row(ok(input("s1", number: "1"), seq: 0)!, doc: d9.id); s1.page = 6
+        var s1 = try row(ok(input("s1", number: "1"), seq: 0)!, doc: d9.id); s1.page = 6
         try store.upsertExercises([s1])
         let s1t = try store.exercise(id: s1.id)!.updatedAt
         try store.setExerciseStarred(id: s1.id, true, at: s1t.addingTimeInterval(3))
@@ -930,10 +930,10 @@ import Testing
 
         print("— 侧栏已做几道")
         let dd = doc("进度", "h10")
-        var g1 = row(ok(input("g1", number: "1"), seq: 0)!, doc: dd.id); g1.chapter = ["第一章", "1.1"]; g1.page = 1
-        var g2 = row(ok(input("g2", number: "2"), seq: 1)!, doc: dd.id); g2.chapter = ["第一章", "1.2"]; g2.page = 2; g2.starred = true
-        var g3 = row(ok(input("g3", number: "3"), seq: 2)!, doc: dd.id); g3.chapter = ["第二章"]; g3.page = 5; g3.starred = true
-        var g4 = row(ok(input("g4", number: "4"), seq: 3)!, doc: dd.id); g4.page = 9
+        var g1 = try row(ok(input("g1", number: "1"), seq: 0)!, doc: dd.id); g1.chapter = ["第一章", "1.1"]; g1.page = 1
+        var g2 = try row(ok(input("g2", number: "2"), seq: 1)!, doc: dd.id); g2.chapter = ["第一章", "1.2"]; g2.page = 2; g2.starred = true
+        var g3 = try row(ok(input("g3", number: "3"), seq: 2)!, doc: dd.id); g3.chapter = ["第二章"]; g3.page = 5; g3.starred = true
+        var g4 = try row(ok(input("g4", number: "4"), seq: 3)!, doc: dd.id); g4.page = 9
         try store.upsertExercises([g1, g2, g3, g4])
         func attempt(_ id: String, _ src: String = "") -> LibExerciseAttempt {
             LibExerciseAttempt(id: UUID().uuidString, exerciseId: id, answer: "A", correct: true, elapsedMs: 0, createdAt: .now, source: src)
@@ -973,7 +973,7 @@ import Testing
         do {
             let tdoc = doc("标签册", "htag").id
             let dt = ok(input("标签题一", answer: "A", src: "book", number: "1"))!
-            var r1 = row(dt, doc: tdoc, id: "tag-ex-1")
+            var r1 = try row(dt, doc: tdoc, id: "tag-ex-1")
             r1.tags = ["真题"]
             try store.upsertExercise(r1)
             var back = try store.exercise(id: "tag-ex-1")
@@ -991,9 +991,9 @@ import Testing
         print("— 清除做题记录（§31）：只清 App 里的作答、书上的留着、错题本重算、先归档能恢复")
         do {
             let dc = doc("清除记录", "hash-clear")
-            let c1 = row(ok(input("c1", answer: "A", src: "book", number: "c1"))!, doc: dc.id, id: "clr-1")   // 只有 App 作答（错过）
-            let c2 = row(ok(input("c2", answer: "A", src: "book", number: "c2"))!, doc: dc.id, id: "clr-2")   // App 作答 + 书上答错
-            let c3 = row(ok(input("c3", answer: "A", src: "book", number: "c3"))!, doc: dc.id, id: "clr-3")   // 没做过
+            let c1 = try row(ok(input("c1", answer: "A", src: "book", number: "c1"))!, doc: dc.id, id: "clr-1")   // 只有 App 作答（错过）
+            let c2 = try row(ok(input("c2", answer: "A", src: "book", number: "c2"))!, doc: dc.id, id: "clr-2")   // App 作答 + 书上答错
+            let c3 = try row(ok(input("c3", answer: "A", src: "book", number: "c3"))!, doc: dc.id, id: "clr-3")   // 没做过
             for r in [c1, c2, c3] { try store.upsertExercise(r) }
             func att(_ id: String, _ a: String, _ c: Bool) -> LibExerciseAttempt {
                 LibExerciseAttempt(id: UUID().uuidString, exerciseId: id, answer: a, correct: c, elapsedMs: 0, createdAt: .now)
@@ -1066,13 +1066,13 @@ import Testing
             check(rd?.payload.passage == reading && rd?.payload.blank == nil, "阅读理解的题带文章、没有空号")
 
             // payload 编解码：老版本没有这两个键；坏的文章当没有
-            let enc = d!.payload.data()
+            let enc = try d!.payload.data()
             let back = try JSONDecoder().decode(ExercisePayload.self, from: enc)
             check(back == d!.payload, "payload 带文章 / 空号来回不变")
             let str = String(data: enc, encoding: .utf8) ?? ""
             check(str.contains("\"passage\":{") && str.contains("\"blank\":\"22\""), "键名 passage / blank")
             let plain = try JSONDecoder().decode(ExercisePayload.self, from: Data("{\"stem\":\"x\",\"options\":[],\"answer\":[]}".utf8))
-            check(plain.passage == nil && plain.blank == nil && !String(data: plain.data(), encoding: .utf8)!.contains("passage"),
+            check(try plain.passage == nil && plain.blank == nil && !String(data: plain.data(), encoding: .utf8)!.contains("passage"),
                   "老题不带这两个键，写回也不带")
             let broken = try JSONDecoder().decode(ExercisePayload.self, from: Data("{\"stem\":\"x\",\"passage\":\"oops\",\"blank\":\"3\"}".utf8))
             check(broken.passage == nil && broken.blank == nil, "文章坏了当没有（题目照样读得出）")
@@ -1089,7 +1089,7 @@ import Testing
                   && ExercisePassage.blankKey(fromLink: "https://x.com") == nil, "认得空号链接")
 
             // 列表里一行
-            let row1 = Exercise(row: row(d!, doc: "docP"))!
+            let row1 = Exercise(row: try row(d!, doc: "docP"))!
             check(row1.plainStem == "(22) ability / capacity", "完形填空没有题干：列表写空号 + 选项")
             check(row1.passageKey == "docP|p1", "同一篇文章按 文档 + 文章 id 认")
             let inl = cloze.inlined(into: "", current: "22")
@@ -1122,7 +1122,7 @@ import Testing
             // 库：新建带着、重导不冲掉、单独改打 updated_at
             let dm = doc("高亮测试", "hash-marks")
             guard let d = ok(input("Q?", answer: "A", src: "book", number: "1")) else { throw CancellationError() }
-            var r = row(d, doc: dm.id, id: "mk-1")
+            var r = try row(d, doc: dm.id, id: "mk-1")
             r.marks = enc
             try store.upsertExercise(r)
             check(Exercise(row: try store.exercise(id: "mk-1")!)?.marks.first?.text == "容量", "新建时写进 marks")
@@ -1157,7 +1157,7 @@ import Testing
                 guard let d = ok(input("题 \(id)", answer: "A", src: "book", number: number, page: page ?? 0, region: region, figure: figure)) else {
                     throw CancellationError()
                 }
-                var r = row(d, doc: doc ?? "", id: id)
+                var r = try row(d, doc: doc ?? "", id: id)
                 r.documentId = doc
                 r.page = doc == nil ? nil : page
                 r.seq = seq
@@ -1235,7 +1235,7 @@ import Testing
                   "文章按「分组 + 文章 id」认：两个分组各有一篇 p1 不是同一篇，同一分组的是")
 
             // 写回库：解除关联的那一行
-            var dr = d.toRow(); dr.updatedAt = .now
+            var dr = try d.toRow(); dr.updatedAt = .now
             try store.upsertExercise(dr)
             let back = try store.exercise(id: "bk-1")!
             check(back.documentId == nil && back.page == nil && back.chapter == ["解除关联测试", "第一章"], "upsert 把 document_id / page 写成空")

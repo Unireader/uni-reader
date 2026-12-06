@@ -126,7 +126,8 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
         BackupService.shared.runInBackground(workspace, force: true) { [weak self] out in
             guard let self else { return }
             self.running = false
-            if case .failed(let e) = out { self.statusLabel.stringValue = "\(e)" ; self.updateButtons(); return }
+            // 说人话：原来显示的是错误的调试描述（`"\(e)"`，一串类型名和代码，清理方案 P0-33）
+            if case .failed(let e) = out { self.statusLabel.stringValue = e.localizedDescription; self.updateButtons(); return }
             self.reload()
         }
     }

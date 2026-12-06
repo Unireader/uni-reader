@@ -215,7 +215,7 @@ extension WorkspaceManager {
             }
             let row = LibExercise(id: hit?.id ?? UUID().uuidString, documentId: documentId, page: d.page, seq: seq,
                                   kind: d.kind.rawValue, number: d.number, section: d.section,
-                                  payload: d.payload.data(), starred: hit?.starred ?? false, wrong: hit?.wrong ?? false,
+                                  payload: try d.payload.data(), starred: hit?.starred ?? false, wrong: hit?.wrong ?? false,
                                   source: source, createdAt: hit?.createdAt ?? now, updatedAt: now, chapter: chapter,
                                   note: hit?.note ?? "",
                                   tags: d.tags.map { ExerciseTag.merged(hit?.tags ?? [], $0) } ?? hit?.tags ?? [],
@@ -249,7 +249,7 @@ extension WorkspaceManager {
         let old = exercise(id: e.id)
         var e = e
         e.updatedAt = .now
-        try store.upsertExercise(e.toRow())
+        try store.upsertExercise(try e.toRow())
         if let old, old.note != e.note { try store.setExerciseNote(id: e.id, e.note, at: e.updatedAt) }
         if let old, old.starred != e.starred { try store.setExerciseStarred(id: e.id, e.starred, at: e.updatedAt) }
         if let old, old.payload.answer != e.payload.answer || old.payload.accept != e.payload.accept || old.kind != e.kind {
@@ -325,7 +325,7 @@ extension WorkspaceManager {
             let book = (document(id: doc)?.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             var e = old.detached(group: book.isEmpty ? L("Exercises") : book)
             e.updatedAt = .now
-            rows.append(e.toRow())
+            rows.append(try e.toRow())
         }
         guard !rows.isEmpty else { return 0 }
         try store.upsertExercises(rows)
@@ -391,7 +391,7 @@ extension WorkspaceManager {
             e.payload.passage = p
             if p.kind != .cloze { e.payload.blank = nil }
             e.updatedAt = .now
-            rows.append(e.toRow())
+            rows.append(try e.toRow())
         }
         guard !rows.isEmpty else { return }
         try store.upsertExercises(rows)

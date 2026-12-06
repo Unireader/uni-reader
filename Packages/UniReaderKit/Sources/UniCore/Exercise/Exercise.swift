@@ -137,10 +137,11 @@ public struct ExercisePayload: Codable, Equatable {
         if passage?.kind == .cloze { try c.encodeIfPresent(blank, forKey: .blank) }
     }
 
-    public func data() -> Data {
+    /// 编码失败（原题框里混进 NaN / 无穷这类 JSON 写不了的数）就抛错。🔴 别兜底成 `"{}"`：那会把整道题写空（清理方案 P0-33）。
+    public func data() throws -> Data {
         let e = JSONEncoder()
         e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return (try? e.encode(self)) ?? Data("{}".utf8)
+        return try e.encode(self)
     }
 }
 
@@ -374,9 +375,9 @@ public struct Exercise: Identifiable, Equatable {
         marks = ExerciseMark.decode(row.marks)
     }
 
-    public func toRow() -> LibExercise {
+    public func toRow() throws -> LibExercise {
         LibExercise(id: id, documentId: documentId, page: page, seq: seq, kind: kind.rawValue,
-                    number: number, section: section, payload: payload.data(),
+                    number: number, section: section, payload: try payload.data(),
                     starred: starred, wrong: wrong, source: source, createdAt: createdAt, updatedAt: updatedAt,
                     chapter: chapter, note: note, tags: tags, marks: ExerciseMark.encode(marks))
     }
