@@ -110,7 +110,7 @@
 | 43 | P0-39 局域网服务查询串不解码 | ✅ `f2aa787` |
 | 44 | P0-40 「从服务器打开」关面板后下载不停（决策 20：关面板即取消） | ✅ `b293e43` |
 | 45 | P0-41 习题草稿纸靠手动 `acquire` / `release` | ✅ `ef4bb9f` |
-| 46 | P0-42 高亮进撤销栈（决策 10） | ⬜ |
+| 46 | P0-42 高亮进撤销栈（决策 10） | ✅ `6bcc0c6` |
 | 47 | P0-43 去掉自绘投影、改用系统面板外观（决策 9；外观由用户看） | ⬜ |
 | 91 | P0-45 笔记存盘失败后，同一个标签切到别的内容（窗格拆掉编辑区）时没存上的正文会丢——关窗 / 退出已会问（P0-7），切内容这条还没拦（P0-7 时发现） | ⬜ |
 | 92 | P0-46 离线副本建 / 合并的进度文字（`MirrorApply.swift:397-466`、`MirrorBuilder.swift:125-218` 的 `progress?("正在…")`）与 `MirrorBuilder.Error` 的说明（`:53-57`）在 Store 层写死中文、界面上直接显示（P0-23 时发现）：改成结构化的阶段 / 错误，文字在 App 拼 | ⬜ |
@@ -436,7 +436,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | ~~P0-39~~ ✅ | 局域网服务查询串不做百分号解码 | `LANServer.swift:375-385` | `URLComponents` 解析；测试 `splitQuery`（DS F.6） | DS G.8。**结果**（`f2aa787`）：照此做完；界面测试 `LANQueryTests`（修前失败） |
 | ~~P0-40~~ ✅ | 「从服务器打开」的 `Task` 没保存，关面板后下载继续、完成后还会打开工作区 | `ServerSheets.swift:126-147` | 默认关面板即取消（决策 20 一并确认） | WF 三·G11。**结果**（`b293e43`）：照此做完（`viewWillDisappear` 取消 + `cancelOpenFromServer` 停资料库下载、取消后不打开）。**没有自动测试**：要真服务器与钥匙串里的账号；取消后的清理走启动页「停止下载」已在用的那条路 |
 | ~~P0-41~~ ✅ | `ExerciseScratchHost` 靠手动 `acquire` / `release`，漏一次就一直挂在静态字典里 | `ExerciseScratch.swift:35-53` | 由持有者析构时释放 | AS G9。**结果**（`ef4bb9f`）：`acquire` 交出 `Lease`，析构时结清；两处持有者改存租约；界面测试 `ExerciseScratchLeaseTests` |
-| P0-42 | 高亮的增删改不进撤销栈（批注进），⌘Z 撤不回刚铺的高亮 | `ReaderView+Actions.swift:263-292`（对比 `:80,98,103` 批注包在 `session.inkEdit` 里）；`InkUndo.swift`、`DocSession+InkUndo.swift` 里没有高亮 | 决策 10：高亮的四种改动都走撤销栈；自测：铺高亮 → 撤销 → 重做，断言高亮列表与库里的行 | RD G9，决策 10 |
+| ~~P0-42~~ ✅ | 高亮的增删改不进撤销栈（批注进），⌘Z 撤不回刚铺的高亮 | `ReaderView+Actions.swift:263-292`（对比 `:80,98,103` 批注包在 `session.inkEdit` 里）；`InkUndo.swift`、`DocSession+InkUndo.swift` 里没有高亮 | 决策 10：高亮的四种改动都走撤销栈；自测：铺高亮 → 撤销 → 重做，断言高亮列表与库里的行 | RD G9，决策 10。**结果**（`6bcc0c6`）：照此做完；`Highlight` 挪进 UniCore，`InkPatch` 加高亮，阅读区 / Inspector / MCP 都走 `DocSession` 的四个方法或 `inkEdit`；高亮换批注合成一步；模块测试 `highlightsAreUndoable` + 自测 `highlightUndo`（修前四条撤销失败） |
 | P0-43 | 自绘投影（`NSShadow`）与「界面扁平、不仿系统样式」的规矩冲突 | `FloatingCardView.swift:45`、`RefCard.swift:243`、`RadialMenuNSView.swift:25,119`、`PenRackNSView.swift:73`、`ScratchPadNSView.swift:1470`、`ScratchCanvasNSLayers.swift:344`、`WebDocView.swift:477`、`ExerciseScratchPane.swift:101` | 决策 9：改用系统面板外观（`NSVisualEffectView` 等），做不到就去掉投影；lint 规则禁 `NSShadow(`；外观由用户看 | RD G11，决策 9 |
 | ~~P0-44~~ ✅ | 离线副本合并写过库之后，开着的文档的批注 / 高亮 / 书签 / 笔迹不重读：合并删掉的还显示着、用户一改就写回库；合并加进来的要重开才看得到 | `WorkspaceManager+Mirror.swift` 的 `afterMirrorMerge` 只调 `refresh()`；对照服务器同步 `ServerSyncCoordinator.pullWhileOpen` → `applyRemoteRows` → `DocTabModel.applyRemote` | 先写自测（开着文档时合并一份删了某条批注的副本，断言内存里也没了）；改法：合并结果带出改到的行，交给同一条 `applyRemote`（T2 合一时一并）。**结果**：确认是真的（删掉的还显示着、改别的批注时被写回库）；`afterMirrorMerge` 把计划里写进各边的行交给 `applyRemoteRows`（自动推送也返回推了的那份计划）；自测 `mirrorMerge` 修前 2 条失败 | P0-2 时发现 |
 
