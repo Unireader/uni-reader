@@ -100,7 +100,7 @@
 | 33 | P0-23 写死中文的界面文字 | ✅ `eb05003` |
 | 34 | P0-26 「清除最近」永远可点；菜单动作的隐式解包 | ✅ `a1b1711` |
 | 35 | P0-27 只增不减的缓存与订阅 | ✅ `8ff0f5a` |
-| 36 | P0-28 按下标存选择 | ⬜ |
+| 36 | P0-28 按下标存选择 | ✅ `0a6eea7` |
 | 37 | P0-29 界面小毛病四条 | ⬜ |
 | 38 | P0-30 主线程上的慢文件读写 | ⬜ |
 | 39 | P0-31 性能这轮留下的缺口（参考窗夜间切换那半随 T15） | ⬜ |
@@ -422,7 +422,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | P0-25 | 平板 `layout` 与长按判定用的页尺寸不含页面旋转 | `AppModel.swift:1103-1107,1664,1716-1717` | 统一用 `DocSession.pageSize`（T7）；需实跑一份带 `/Rotate 90` 的 PDF，`spike/render-rotation-test.swift` 改成回归测试 | AS G6 / B9，DOC #100 |
 | ~~P0-26~~ ✅ | 「清除最近」永远可点；`MenuActions.app` 是隐式解包，`install` 之前触发菜单会崩 | `MainMenu.swift:289,428,468` | `validateMenuItem` 加分支；`init` 注入；菜单自检测试（WC F16） | WC G3 / G9。**结果**（`a1b1711`）：照此做完；`MenuActions(app:)` 由 `AppDelegate` 建（主菜单与 Dock 菜单共用），`MainMenu.build(actions:)` 供离屏检查；界面测试 `MainMenuTests`（快捷键不重、响应者链动作有人接、「清除最近」空时灰掉，修前失败） |
 | ~~P0-27~~ ✅ | 只增不减：`ExerciseDeck.decks`（工作区关了还在）；每份网页 3 个 UserDefaults 键删网页不清；⌘P 重型缓存用 `ObjectIdentifier(ws)` 作键（地址复用时先显示上一个工作区的条目）；日程时长下拉越加越长；`padMarkdownShaCache`；纸样选择器每开一次多挂一个订阅 | `ExerciseDeck.swift:81,87-97`、`WebDocView.swift:188,213,250`、`QuickOpenController.swift:64,372-374`、`ScheduleItemEditor.swift:201-205`、`AppModel.swift:67`、`ScratchPadNSView.swift:731-736` | 按身份（`workspaceId`）作键、随工作区关闭 / 删除清理；订阅存在弹窗自己身上 | WF 二·G.2 / 一·G5 / 三·G5，WC G6，AS D13，RD G4。**结果**（`8ff0f5a`）：六处照此做完（习题进度随最后一扇窗口关掉放掉、删网页清本机记忆、⌘P 缓存按 workspace id、时长下拉最多一项临时项、sha 缓存只留当前篇、纸样订阅跟着弹出框）；界面测试 `BoundedStateTests`。网页被别的设备同步删掉时本机记忆不会清（量小，不另处理） |
-| P0-28 | 按下标存选择：新建画板的背景、启动页选中项（列表一变就对错号） | `NewBoardSheet.swift:35,120`、`WorkspacesWelcomeView.swift:32-41` | 存枚举的原始值 / 条目身份 | WF 三·G6，WC G11 |
+| ~~P0-28~~ ✅ | 按下标存选择：新建画板的背景、启动页选中项（列表一变就对错号） | `NewBoardSheet.swift:35,120`、`WorkspacesWelcomeView.swift:32-41` | 存枚举的原始值 / 条目身份 | WF 三·G6，WC G11。**结果**（`0a6eea7`）：照此做完（启动页行带身份、按身份放回选中；画板模板记原始值、旧记法读一次照旧认）；界面测试 `SelectionByIdentityTests`（修前失败） |
 | P0-29 | 界面小毛病：`@` 候选复用单元格时图标残留；「是不是前台标签」两处默认值相反；图层面板 `.gap` 拖动反馈 + 整表重载（PITFALLS 记过会出空白行，需实跑）；任何一张缩略图出好，所有图片气泡都整体重排 | `AgentMentionPopup.swift:194-205`、`AgentChatNSView.swift:164,1319`、`LayerManagerNSView.swift:47-50,243-254`、`ReaderBubbleViews.swift:409-411` | 逐条修；图片气泡只在自己那张到了时换图 | WF 一·G3 / 一·G4，RD G5 / D8 |
 | P0-30 | 主线程上做慢的 I/O：本机网页服务每个请求在主线程取文件属性、整份读 html；重定位时主线程解析整份 PDF；练习页每次刷新同步查一次库 | `WebDocLocalServer.swift:96-106,178`、`DocTabModel.swift:804,845`、`ExercisePracticeView.swift:318` | 挪到服务自己的队列 / 已有的 `Task.detached`；评语随 deck 带上 | AL G6，AS G8，WF 二·G.4 |
 | P0-31 | 性能这轮留下的缺口：新实化的页上「正在写」那层先按整页画；草稿纸两张全屏图层每次视口变化都重画（空的也画）；搜索命中闪烁每帧重画整页标记位图；参考窗夜间切换先清空页图（与红线①「只替换不清空」冲突） | `ReaderView.swift:599-600`、`ScratchPadNSView.swift:349,394-395,1323`、`ReaderView+Marks.swift:155-163`、`RefPageStreamView.swift:313-324` | 顺序改成先 `layoutLive` 再画；空层 `contents = nil`；当前命中单独一张 `QuietShapeLayer`；参考窗夜间切换随 T15（需用户确认）；用自测 `inkFullPage` / `scrollInk` 复量 | RD G2 / G3 / G7 / D13 |
