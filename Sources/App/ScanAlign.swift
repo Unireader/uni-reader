@@ -3,7 +3,7 @@ import CoreGraphics
 import CryptoKit
 
 /// 扫描页对齐（`SCAN-ALIGN-PLAN.md`）的纯逻辑：每页变换、参数表编解码、像素测量、定中心。
-/// 不碰 PDFKit / AppKit，spike `scan-align-test.swift` 直接编译本文件。
+/// 不碰 PDFKit / AppKit，界面测试 `ScanAlignTests`（原 spike） 直接编译本文件。
 ///
 /// 🔴 **§2 的变换公式与 §3 的 payload 格式是三端契约**（安卓模式1 自己出图，照同一组式子算）。
 /// 改任何一个数、任何一处符号，安卓那边必须同步，否则同一条笔迹两端落在不同位置。

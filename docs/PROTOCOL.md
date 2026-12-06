@@ -2,7 +2,7 @@
 
 > Mac ↔ 平板（安卓输入板）之间的**唯一线格式契约**。
 > 实现必须字节级一致：Swift `Sources/Server/WireCodec.swift`、Kotlin（安卓 `WireCodec.kt`）。
-> 改这里 = 改两端 + `spike/wire-codec-test.swift` + `spike/wire-cross-test.js`（JS 版 `spike/wire.js` 只给 node 测试用）。
+> 改这里 = 改两端 + 界面测试 `WireCodecTests`（原 `spike/wire-codec-test.swift`） + `spike/wire-cross-test.js`（JS 版 `spike/wire.js` 只给 node 测试用）。
 >
 > ⚠️ **浏览器采集页 2026-10-30 已删除**（App 不再带网页）。下文凡写「采集页」「JS」「浏览器」的地方是历史设计记录，
 > 线格式本身不变；浏览器那条路（只走 WS、不走 UDP）现在没有客户端了。
@@ -886,7 +886,7 @@ RT 流（scroll/hover/ink/erase/probe）在原生客户端上改走 UDP，消除
 
 ## 7. 一致性验证
 
-- `spike/wire-codec-test.swift`：Swift 端全消息 encode→decode round-trip。**新消息一律追加在 canonical 表末尾**——安卓 `WireCodecTest.kt` 硬编码了该表向量并按行号索引，往中间插会静默错位掉整套跨语言凭据。
+- 界面测试 `WireCodecTests`（原 `spike/wire-codec-test.swift`）：Swift 端全消息 encode→decode round-trip。**新消息一律追加在 canonical 表末尾**——安卓 `WireCodecTest.kt` 硬编码了该表向量并按行号索引，往中间插会静默错位掉整套跨语言凭据。
 - `spike/wire-cross-test.js`：node 加载 `wire.js` 做 JS round-trip，并读 Swift 导出的 canonical 字节向量 `spike/wire-vectors-swift.txt`，逐字节比对，证明 **Swift 与 JS 编码结果字节级一致**（canonical 消息用 f32 精确值：0.5/0.25/整数，避免浮点表示差异）。
 
 ## 8. 局域网发现（Bonjour，2026-10-10，不走线格式）
@@ -905,7 +905,7 @@ RT 流（scroll/hover/ink/erase/probe）在原生客户端上改走 UDP，消除
   | `tk` | 8 位小写十六进制 | 配对码指纹 = SHA-256(token 的 UTF-8) 前 4 字节。**不放配对码本身**（2026-10-10 用户定）：没配过的平板看得到、连不上，仍要扫码 |
 
 - **平板怎么用 `tk`**（`MacDiscovery.match`）：本机存的某条配对码指纹 = `tk` → 直接用那条配对码连广播里的新地址（IP 换过也认得出）；指纹都对不上、但 IP 相同 → Mac 重置过配对码，要重扫；都没有 → 没配过，去扫码。
-- **指纹跨端向量**：`0123456789abcdef0123456789abcdef` → `3eb1bd43`；`ffffffffffffffffffffffffffffffff` → `35230248`。Mac `spike/pairing-fp-test.swift` ↔ 安卓 `MacDiscoveryTest.fingerprintVectors`，改算法两边一起改。
+- **指纹跨端向量**：`0123456789abcdef0123456789abcdef` → `3eb1bd43`；`ffffffffffffffffffffffffffffffff` → `35230248`。Mac 界面测试 `PairingFingerprintTests`（原 `spike/pairing-fp-test.swift`） ↔ 安卓 `MacDiscoveryTest.fingerprintVectors`，改算法两边一起改。
 
 ## 9. 连接服务器的同步线格式（2026-10-29，不走 WebSocket，`SERVER-MODE-PLAN.md §4`）
 

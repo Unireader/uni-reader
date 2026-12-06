@@ -1,6 +1,6 @@
 // 二进制线格式 跨语言一致性测试（node）。
 // 前置：先跑 Swift 端生成向量：
-//   swiftc spike/wire-codec-test.swift Sources/Server/WireCodec.swift -o /tmp/wct && /tmp/wct
+//   bash scripts/uitest.sh --only WireCodecTests（界面测试 Tests/UniReaderTests/WireCodecTests.swift；重写向量加 TEST_RUNNER_UNIREADER_WRITE_VECTORS=1）
 // 再跑（项目根目录）：
 //   node spike/wire-cross-test.js
 // 做两件事：
@@ -13,7 +13,7 @@ const Wire = require(path.join(__dirname, "wire.js"));
 
 function hex(u8) { return Buffer.from(u8).toString("hex"); }
 
-// —— canonical 消息集（顺序/数值必须与 wire-codec-test.swift 完全一致）——
+// —— canonical 消息集（顺序/数值必须与 Tests/UniReaderTests/WireCodecTests.swift 完全一致）——
 const canonical = [
   { type: "auth", token: "abc123" },
   { type: "authOK", session: 0, udpPort: 0 },
@@ -303,7 +303,7 @@ const jsHex = canonical.map(function (msg, i) {
 const vpath = path.join(__dirname, "wire-vectors-swift.txt");
 if (!fs.existsSync(vpath)) {
   console.log("⚠ 缺 " + vpath);
-  console.log("  请先跑：swiftc spike/wire-codec-test.swift Sources/Server/WireCodec.swift -o /tmp/wct && /tmp/wct");
+  console.log("  请先跑：TEST_RUNNER_UNIREADER_WRITE_VECTORS=1 bash scripts/uitest.sh --only WireCodecTests");
   process.exit(1);
 }
 const swiftHex = fs.readFileSync(vpath, "utf8").replace(/\n$/, "").split("\n");

@@ -39,7 +39,7 @@
 **文档结构**：§1–§14 是方案与契约（留在本文件）；§15–§39 是按日期追加的实现记录，已挪到 [records/MCP-PLAN.md](records/MCP-PLAN.md)，本文件里只留各节标题和指向。
 
 ### 核对发现（待用户确认）
-- `spike/mcp-server-test.swift` 在 §25 记录里有 2 项「所有接口模式经 Tailscale 地址（100.x）连不上」是原有问题，是否已查清，文档没有后续（本次未核）。
+- 界面测试 `MCPServerTests`（原 `spike/mcp-server-test.swift`） 在 §25 记录里有 2 项「所有接口模式经 Tailscale 地址（100.x）连不上」是原有问题，是否已查清，文档没有后续（本次未核）。
 - 工具总数 76 是按 `Sources/MCP/MCPTools*.swift` 的 `name:` 统计；§7 的目录只详写了批 1、2，其余工具的参数以代码里各工具的 schema 为准。
 
 ---

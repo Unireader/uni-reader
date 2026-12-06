@@ -21,8 +21,7 @@ final class SampleSheetsTests: XCTestCase {
             try png.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
         }
         // 写法说明里的示例，加上用户实测认可的对比样例 `spike/anim-compare.anim`（停等 / 回退 N 步 / 选择重传）
-        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let compare = try String(contentsOf: repo.appendingPathComponent("spike/anim-compare.anim"), encoding: .utf8)
+        let compare = try String(contentsOf: RepoFiles.url("spike/anim-compare.anim"), encoding: .utf8)
         for (i, text) in (AnimText.examples + [compare]).enumerated() {
             let run = AnimEngine.run(text)
             XCTAssertTrue(run.errors.isEmpty, "示例 \(i + 1) 有错：\(run.errors)")

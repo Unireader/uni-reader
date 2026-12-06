@@ -199,7 +199,7 @@ wantPx = 小窗内容区宽度(px) × 当前缩放
 
 ## 9. 验证清单
 
-- 无 schema、无线格式改动 → **不需要跨端字节向量**；`wire-codec-test` / `wire-cross-test` 只做回归。
+- 无 schema、无线格式改动 → **不需要跨端字节向量**；`WireCodecTests`（界面测试） / `wire-cross-test` 只做回归。
 - `xcodebuild` / `tsc --noEmit` / `svelte-check` / `vite build` / `assembleDebug`。
 - HTTP：`/docmeta?d=` 与 `/page.png?d=` 的 404/越界/`d=` 缺省兼容（不带 `d=` 必须与今天字节一致）。
 - 🔴 **手感与观感一律由用户在真机上测**：小窗默认大小、拖动阻尼、滚动手感、
@@ -253,7 +253,7 @@ wantPx = 小窗内容区宽度(px) × 当前缩放
   服务 queue 那份在 `PadRenderService.releaseIfUnused(inUse:)` 里连带 `releaseRef()`。
 
 验证：`xcodebuild` 通过；`LibraryStoreSpikeTests`(38)／`InkStoreTests`(21)／`ScratchStoreTests`(53)／
-`wire-codec-test`(90) 全绿，且 `spike/wire-vectors-swift.txt` **零变化**——线格式确实一个字节没动。
+`WireCodecTests`（界面测试）(90) 全绿，且 `spike/wire-vectors-swift.txt` **零变化**——线格式确实一个字节没动。
 
 ### 11.1 首轮真机反馈与修复（2026-08-30）
 

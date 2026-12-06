@@ -9,7 +9,7 @@ import UniTestSupport
 /// 平时：编出下面的 canonical 消息，与 `spike/sync-wire-vectors.txt` 逐字节比对，再把文件里的字节解回来、重编一遍比对。
 /// `UNIREADER_WRITE_VECTORS=1 swift test --package-path Packages/UniReaderKit --filter SyncWireSpike`：重写向量文件（只在**末尾追加**了新消息时用；改动已有消息 = 改了线格式，三端一起改）。
 /// 安卓 `SyncWireTest` 照同一张表在 Kotlin 里编一遍、比同一份文件。
-/// 🔴 canonical 表**只许在末尾追加**（同 wire-codec-test 的纪律）。
+/// 🔴 canonical 表**只许在末尾追加**（同界面测试 `WireCodecTests` 的纪律）。
 /// （由 `spike/sync-wire-test.swift` 迁来，2026-12-05，清理方案 §2.4。）
 @Suite struct SyncWireSpikeTests {
     @Test func syncWireSpike() throws {

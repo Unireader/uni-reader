@@ -9,7 +9,7 @@ import Foundation
 ///    围栏去掉、水平线 → 横线），与引擎的排版八九不离十。
 ///  `attributed()` 是这两样的中间产物（Foundation 的 `inlineOnly` 解析），视图不直接用它画了。
 ///
-/// 纯函数，`spike/note-markdown-test.swift` 覆盖。
+/// 纯函数，界面测试 `NoteMarkdownTests`（原 `spike/note-markdown-test.swift`） 覆盖。
 enum NoteMarkdown {
 
     /// 气泡用：折算块级语法 + 解析行内样式。解析失败（理论上不会）退回原文。

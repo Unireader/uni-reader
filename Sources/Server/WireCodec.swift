@@ -9,7 +9,7 @@ import Foundation
 ///   （数字→`NSNumber`、点集→`[[NSNumber]]`、`pen`→`[String:Any]`，故 `handleInk` 零改动）。
 ///
 /// 全部小端。一帧 = `[u8 opcode][payload]`。仅依赖 Foundation（自带 CSS 颜色解析，
-/// 不牵扯 `InkModel`），故 `spike/wire-codec-test.swift` 可单文件 `swiftc` 编译。
+/// 不牵扯 `InkModel`）；测试是界面测试 `WireCodecTests`（原 `spike/wire-codec-test.swift`）。
 enum WireCodec {
 
     // MARK: opcode / 枚举映射

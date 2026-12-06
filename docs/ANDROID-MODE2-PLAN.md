@@ -18,10 +18,10 @@
 - 图钉：2026-12-01 起 `notes`（0x39）带可选尾部 `aw/ah/typeId/r,g,b/icon`（§10），选区注解的图钉挪到行末右侧、显示类型色与类型图标（同模式1）；老 Mac 不发尾部时照旧。
 - **没有的**：划字（§9，刻意没做，方案已定）；手动拖过的图钉位置（payload `pin`）与笔记卡片的位置与大小（`card`，`TODO.md` A2′）——`notes` 都不带；`TODO.md` 第 72 行那份「标签页共存、换文档不重置」方案（见下「核对发现」）。
 
-**代码落点**：`android/app/src/main/java/com/xvan/unireader/pad/`（`PadActivity` / `PadView` / `MacClient` / `UdpSender` / `PageFetcher` / `BoardImageFetcher` / `MacDiscovery` / `KnownMacs` / `PadScratch` / `PadMdReader` / `RemoteExHost` / `LatencyGraphView` / `WireCodec`）；Mac 侧 `Sources/Server/`（`LANServer` / `UDPTransport` / `UDPReorder` / `WireCodec` / `Pairing`）；测试 `spike/wire-codec-test.swift`、`spike/wire-cross-test.js`、`spike/udp-reorder-test.swift`、`spike/udp-client-test.js`、`spike/udp-pad-sim.py`。
+**代码落点**：`android/app/src/main/java/com/xvan/unireader/pad/`（`PadActivity` / `PadView` / `MacClient` / `UdpSender` / `PageFetcher` / `BoardImageFetcher` / `MacDiscovery` / `KnownMacs` / `PadScratch` / `PadMdReader` / `RemoteExHost` / `LatencyGraphView` / `WireCodec`）；Mac 侧 `Sources/Server/`（`LANServer` / `UDPTransport` / `UDPReorder` / `WireCodec` / `Pairing`）；界面测试 `WireCodecTests`（原 `spike/wire-codec-test.swift`）、`spike/wire-cross-test.js`、`spike/udp-reorder-test.swift`、`spike/udp-client-test.js`、`spike/udp-pad-sim.py`。
 
 **硬规则**
-- 线格式任何改动 = 三端同步 + 更新向量；新消息只追加在 canonical 表末尾（`wire-codec-test.swift` 与安卓 `WireCodecTest` 按行号索引）。
+- 线格式任何改动 = 三端同步 + 更新向量；新消息只追加在 canonical 表末尾（界面测试 `WireCodecTests`（原 spike） 与安卓 `WireCodecTest` 按行号索引）。
 - `shared/` 一行都不许认识 `WireCodec`；模式2 的差异靠 `PadView` 覆写钩子。
 - `mode` u8 在线上只有 `0..3`（`PROTOCOL.md §4.1`），第五档「选字」只在模式1（`LOCAL_MODE_LABELS`）；要做划字必须先同时改协议（§9.4 第 1 条）。
 - 擦除时 Mac 每批都全量 `broadcastStrokes`（Mac 现状），不要在安卓这边「优化」（§8）。
@@ -83,7 +83,7 @@ android/
 ### 5.1 线格式 codec（先做，带单测）
 - `ByteBuffer.allocate(...).order(LITTLE_ENDIAN)`；`f32`=float、`f64`=double、`str`=u16 长度+UTF-8。
 - 只需实现：编码 auth/ping/pageTurn/scroll/hover/ink/erase；解码 authOK/nack/page/layout/pong/strokes（strokes 只读个数用于 e2e 计时，可不解析笔迹）。
-- **验收**：读 `spike/wire-vectors-swift.txt`，对 auth/pageTurn/scroll/hover/ink/erase 各 canonical 消息 encode 结果与 hex 逐字节相等（数值见 `spike/wire-codec-test.swift` 的 canonical 表，两边一一对应）。
+- **验收**：读 `spike/wire-vectors-swift.txt`，对 auth/pageTurn/scroll/hover/ink/erase 各 canonical 消息 encode 结果与 hex 逐字节相等（数值见 界面测试 `WireCodecTests`（原 `spike/wire-codec-test.swift`） 的 canonical 表，两边一一对应）。
 
 ### 5.2 UDP 发送端（UDP-PLAN.md §7 原样落地）
 - 两个计数器 `seqUnrel`/`seqRel` 各从 1 递增。
@@ -277,7 +277,7 @@ Mac 和平板各自发布，两边新旧可能错配。查了三端解码器（S
 - JS：`spike/wire.js`（同上）。
 - 安卓：`pad/WireCodec.kt`（`decodeNotesTail`，`Msg.Notes` 多一个 `types: Map<大写 typeId, NoteLook>`）、`pad/MacClient.kt`（`onNotes(list, types)`）、
   `pad/PadActivity.kt` `onNotes`（`setNoteTypes` + `local/NoteTypeIcons.resolve`，同模式1；类型没变不重建图标）。图钉落位 / 画法全在 `shared/PageCanvasView`，两模式共用，没改。
-- 测试：canonical 表末尾加 #127（有类型的选区批注 + 没类型的点注解）；Swift `spike/wire-codec-test.swift`、`spike/wire-cross-test.js`、安卓 `WireCodecTest.decodeNotesTail`
+- 测试：canonical 表末尾加 #127（有类型的选区批注 + 没类型的点注解）；Swift 界面测试 `WireCodecTests`（原 `spike/wire-codec-test.swift`）、`spike/wire-cross-test.js`、安卓 `WireCodecTest.decodeNotesTail`
   都测了「去掉尾部 = 老格式照样解」「尾部前面那段与老格式字节相同」「尾部残缺不连累列表」。
 
 ### 10.4 还没对齐的

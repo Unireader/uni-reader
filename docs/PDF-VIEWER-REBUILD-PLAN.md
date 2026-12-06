@@ -15,7 +15,7 @@
   - 数据契约不变：`DocSession` / `ScrollAnchor{page,frac,seq,origin,senderT}` / `emitAnchor`。
 - **缩放的现状**（取代 §5、§6）：用 `NSScrollView` 自带放大倍率（`allowsMagnification`，`ReaderView.zoomMin` / `zoomMax`），捏合锚点由系统做；⌘+ ⌘− ⌘0、⌘+滚轮在 `ReaderView+Zoom`。窗口拖动期间页尺寸冻结、结束后按新宽度适配一次；侧栏 / Inspector 开合不改页尺寸（Inspector 现为真分栏，见 `APPKIT-REWRITE-PLAN.md §9.2`）。legacy 滚动条占位仍要从 fit 宽里扣（`ReaderView.swift` 里 `NSScroller.scrollerWidth(for:.regular, scrollerStyle:.legacy)`）。
 - **仍有价值的教训**（§0 spike 结论、§6）：全代码库禁用单轴 `scrollTo`（SwiftUI 时代结论，AppKit 版用 `clip.scroll(to:)` 两轴同写）；**严禁用内容派生的尺寸当宽度来源**（会闭环互抬、每帧放大）——AppKit 版的对应写法是「fit 宽按滚动视图外框算，不用 tile 后的视口宽」（`AGENTS.md` 已知坑）。
-- **验证**：纯数学 spike 仍在：`spike/page-layout-test.swift`、`spike/render-rotation-test.swift`、`spike/scroll-follow-sim.swift`、`Packages/UniReaderKit/Tests/UniCoreTests/FollowerStepTests.swift`（这份在 AppKit 改写后编不过，见 `APPKIT-REWRITE-PLAN.md` 的核对发现）；`spike/atomic-commit-probe.swift` / `scroll-x-probe.swift` 是 SwiftUI 探针，只剩史料价值；缩放现状探针 `spike/reader-zoom-probe.swift`。手感类结论只由用户实测给出。
+- **验证**：纯数学 spike 仍在：界面测试 `PageLayoutTests`（原 `spike/page-layout-test.swift`）、界面测试 `RotatedPageRenderTests`（原 `spike/render-rotation-test.swift`）、`spike/scroll-follow-sim.swift`、`Packages/UniReaderKit/Tests/UniCoreTests/FollowerStepTests.swift`（这份在 AppKit 改写后编不过，见 `APPKIT-REWRITE-PLAN.md` 的核对发现）；`spike/atomic-commit-probe.swift` / `scroll-x-probe.swift` 是 SwiftUI 探针，只剩史料价值；缩放现状探针 `spike/reader-zoom-probe.swift`。手感类结论只由用户实测给出。
 - **已作废**：§1 架构图中的 `ContentView.readerColumn` / `PageStreamView`；§2 里 GeometryReader 与 `topDocY` 标定；§5 的 pinch 逐帧 commit 与校验环；§6 的双 GeometryReader 判别；§8 里程碑（M1~M6，已完成）。
 
 ---
@@ -36,8 +36,8 @@
   「后写覆盖前写 + 未指定轴重置为 0」语义（T1/T4）**——曾致放大 commit 时 x 丢失、水平跳最左闪烁；
   `scrollTo(point:)` 两轴同写 + 同 transaction 改尺寸 = 超旧范围也不夹取、同周期原子（T3b）。
   **规矩：全代码库禁用单轴 scrollTo，一律 point 形式。**
-- `spike/render-rotation-test.swift`（9/9）：`page.draw(with:to:)` **自带旋转**；显示尺寸 90/270 换边；贴片=子矩形平移。
-- `spike/page-layout-test.swift`（25/25）：布局/locate/docY 往返/间隙/边界/进度 clamp/commit 锚定代数不变量。
+- 界面测试 `RotatedPageRenderTests`（原 `spike/render-rotation-test.swift`）：`page.draw(with:to:)` **自带旋转**；显示尺寸 90/270 换边；贴片=子矩形平移。
+- 界面测试 `PageLayoutTests`（原 `spike/page-layout-test.swift`）：布局/locate/docY 往返/间隙/边界/进度 clamp/commit 锚定代数不变量。
 - `Packages/UniReaderKit/Tests/UniCoreTests/FollowerStepTests.swift`：**真实 ScrollFollower 类**回归——低通/插值两路径零过冲、零反转、收敛停机。
 - `spike/swiftui-api-probe.swift`：全部依赖 API `-typecheck` 通过。
 
@@ -191,8 +191,8 @@ ContentView.readerColumn
 
 ## 9. 验证
 
-- `spike/page-layout-test.swift`：布局/换算/锚定公式（含 commit O_t 公式、resize 比例保持）纯数学断言。
-- `spike/render-rotation-test.swift`：0/90/180/270 旋转页 —— 子矩形渲染 vs `thumbnail` 逐像素抽样比对。
+- 界面测试 `PageLayoutTests`（原 `spike/page-layout-test.swift`）：布局/换算/锚定公式（含 commit O_t 公式、resize 比例保持）纯数学断言。
+- 界面测试 `RotatedPageRenderTests`（原 `spike/render-rotation-test.swift`）：0/90/180/270 旋转页 —— 子矩形渲染 vs `thumbnail` 逐像素抽样比对。
 - `spike/scroll-follow-sim.swift`（已有）：跟随器零过冲零反转性质回归。
 - 真机手感（只能用户测）：pinch 锚定、resize 无抖、fling 无 pop-in、玻璃观感。
 

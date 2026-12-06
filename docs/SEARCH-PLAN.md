@@ -21,7 +21,7 @@
 
 **各端**：Mac 全部。安卓模式1 现在有 `local/search/`（`WorkspaceSearch` / `SearchText` / `Semantic*` / `QueryEmbedder` / `EmbedNative` / `EmbedModel`）与 Agent 的 `search` 工具；安卓语义搜索只算查询向量（llama.cpp + Q8_0 GGUF，只认 `vec.model = local|Qwen3-Embedding-0.6B@97b0c614`），块向量由 Mac 算好经服务器同步（§5.5；`SEMANTIC-SYNC-PLAN.md`，线格式 `PROTOCOL.md §9.7`，🔴 改 `SearchText` 切块要两端一起改）。服务器 / 网页不做。
 
-**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift`、`semantic-eval.swift`、`spike/embed-bench/`、`text-search-test.swift`。§8 实测清单 141~145 状态保留原样（没对着运行中的 App 跑过）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift`、`semantic-eval.swift`、`spike/embed-bench/`、界面测试 `TextSearchTests`（原 spike）。§8 实测清单 141~145 状态保留原样（没对着运行中的 App 跑过）。
 
 **没做**：App 里的全局搜索界面（⌘P 已搜标题、目录项与单道题，见 `QUICK-OPEN-PLAN.md §6`，但不搜 PDF 正文）、`search_text` 的 OCR 路仍按行比对（§9）。
 

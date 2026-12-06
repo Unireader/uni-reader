@@ -4,7 +4,7 @@ import ImageIO
 import PDFKit
 
 /// PDF 页位图渲染原语（纯 CoreGraphics，不碰 AppKit → 任意线程可用）。
-/// 旋转语义由 `spike/render-rotation-test.swift`（9/9）钉死：
+/// 旋转语义由界面测试 `RotatedPageRenderTests`（原 `spike/render-rotation-test.swift`）钉死：
 /// `page.draw(with:to:)` 自带旋转；显示尺寸 = mediaBox 在 90/270° 时换边；子矩形贴片只需平移。
 ///
 /// ⚠️ `page.draw(with:box,to:)` 内部**已经**把 box 的原点对齐到当前 CTM 原点——调用方不需要、也不能再手动

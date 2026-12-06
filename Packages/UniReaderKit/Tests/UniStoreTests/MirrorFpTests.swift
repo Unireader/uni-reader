@@ -7,7 +7,7 @@ import UniTestSupport
 ///
 /// 跑完会写出 spike/mirror-fp-vectors.txt（`序号|标签|编码hex|fp`），安卓 `MirrorFpTest` 逐条比对
 /// —— 两端算出的 fp 差一个 bit，合并时整张表就会被误判成「全都改过」。
-/// 🔴 canonical 表**只允许在末尾追加**：往中间插会静默错位掉整套跨端凭据（同 wire-codec-test 的纪律）。
+/// 🔴 canonical 表**只允许在末尾追加**：往中间插会静默错位掉整套跨端凭据（同界面测试 `WireCodecTests` 的纪律）。
 /// （由 `spike/mirror-fp-test.swift` 迁来，2026-12-05，清理方案 §2.4。）
 @Suite struct MirrorFpTests {
     @Test func mirrorFp() throws {
