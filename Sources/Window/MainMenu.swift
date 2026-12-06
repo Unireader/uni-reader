@@ -14,23 +14,29 @@ import UniCore
 @MainActor
 enum MainMenu {
 
-    static func install(app: AppModel) {
-        MenuActions.shared.app = app
-        let main = NSMenu()
-        main.addItem(appMenu())
-        main.addItem(fileMenu())
-        main.addItem(editMenu())
-        main.addItem(viewMenu())
-        main.addItem(aiMenu())
-        main.addItem(windowMenu())
-        main.addItem(helpMenu())
-        NSApp.mainMenu = main
-        applyShortcuts()
+    /// `actions`：菜单动作的接收者，由 `AppDelegate` 建好传进来（带着 `AppModel`；原来是单例 + 隐式解包的 `app`，
+    /// `install` 之前有菜单动作就崩，清理方案 P0-26）。
+    static func install(actions a: MenuActions) {
+        NSApp.mainMenu = build(actions: a)
         if shortcutsObserver == nil {
             shortcutsObserver = NotificationCenter.default.addObserver(
                 forName: .shortcutsChanged, object: nil, queue: .main
             ) { _ in MainActor.assumeIsolated { applyShortcuts() } }
         }
+    }
+
+    /// 建一份主菜单并套上当前快捷键（不装到 App 上；界面测试 `MainMenuTests` 离屏检查它）。
+    static func build(actions a: MenuActions) -> NSMenu {
+        let main = NSMenu()
+        main.addItem(appMenu(a))
+        main.addItem(fileMenu(a))
+        main.addItem(editMenu(a))
+        main.addItem(viewMenu(a))
+        main.addItem(aiMenu(a))
+        main.addItem(windowMenu(a))
+        main.addItem(helpMenu(a))
+        applyShortcuts()
+        return main
     }
 
     // MARK: 可改的快捷键
@@ -88,15 +94,15 @@ enum MainMenu {
 
     // MARK: 各菜单
 
-    private static func appMenu() -> NSMenuItem {
+    private static func appMenu(_ a: MenuActions) -> NSMenuItem {
         let (item0, m) = container("UniReader")
         m.addItem(item(L("About UniReader"), #selector(NSApplication.orderFrontStandardAboutPanel(_:))))
         m.addItem(.separator())
         m.addItem(item(L("Check for Updates…"), #selector(MenuActions.checkForUpdates(_:)),
-                       target: MenuActions.shared))
+                       target: a))
         m.addItem(.separator())
         m.addItem(item(L("Settings…"), #selector(MenuActions.openSettings(_:)), key: ",",
-                       target: MenuActions.shared))
+                       target: a))
         m.addItem(.separator())
         let services = NSMenu(title: L("Services"))
         let servicesItem = NSMenuItem(title: L("Services"), action: nil, keyEquivalent: "")
@@ -113,7 +119,7 @@ enum MainMenu {
         return item0
     }
 
-    private static func fileMenu() -> NSMenuItem {
+    private static func fileMenu(_ a: MenuActions) -> NSMenuItem {
         let (item0, m) = container(L("File"))
         // ⌘N / ⌘T 同一个动作（用户 2026-11-28：「这两个作用应该是一样的」）：系统标签栏「+」也是 `newWindowForTab:`
         m.addItem(send(L("New Window"), #selector(NSResponder.newWindowForTab(_:)), key: "n"))
@@ -133,12 +139,12 @@ enum MainMenu {
         // 最近打开：内容随 registry 变，交给 delegate 在展开前重建（见 `RecentMenuDelegate`）。
         let recent = NSMenuItem(title: L("Open Recent"), action: nil, keyEquivalent: "")
         let recentMenu = NSMenu(title: L("Open Recent"))
-        recentMenu.delegate = MenuActions.shared.recentDelegate
+        recentMenu.delegate = a.recentDelegate
         recent.submenu = recentMenu
         m.addItem(recent)
         // 启动页：本机最近的 + 各台服务器上的工作区（`WorkspacesWindowController`）
         m.addItem(item(L("Workspaces…"), #selector(MenuActions.openWorkspaces(_:)), key: "o",
-                       mods: [.command, .shift], target: MenuActions.shared))
+                       mods: [.command, .shift], target: a))
         m.addItem(.separator())
         // 兜底那两套（`BACKUP-PLAN.md`）：误删找回来、库回到某个时间点。
         m.addItem(send(L("Recently Deleted…"), #selector(R.showRecentlyDeleted(_:))))
@@ -155,27 +161,27 @@ enum MainMenu {
     /// 剪贴板五项**不能只连响应者链**：阅读区是纯 SwiftUI、不在响应链上，系统的 Copy/Select All
     /// 永远是灰的。做法与迁移前一致——先 `sendAction` 试响应链（文本框、AI 面板的 WebView 都会接），
     /// 没人接才发通知给阅读区（`sendAction` 的返回值正好当分流开关，2026-08-26 那笔账）。
-    private static func editMenu() -> NSMenuItem {
+    private static func editMenu(_ a: MenuActions) -> NSMenuItem {
         let (item0, m) = container(L("Edit"))
         // 撤销/重做同样是「先响应者链、没人接才给阅读区」，只是判据反过来：焦点确实在文本框/网页里
         // 才让给系统（它们各有各的 undoManager），否则一律归阅读区的编辑撤销栈（`InkUndoStack`）。
-        m.addItem(item(L("Undo"), #selector(MenuActions.undo(_:)), key: "z", target: MenuActions.shared))
+        m.addItem(item(L("Undo"), #selector(MenuActions.undo(_:)), key: "z", target: a))
         m.addItem(item(L("Redo"), #selector(MenuActions.redo(_:)), key: "z",
-                       mods: [.command, .shift], target: MenuActions.shared))
+                       mods: [.command, .shift], target: a))
         m.addItem(.separator())
-        m.addItem(item(L("Cut"), #selector(MenuActions.cut(_:)), key: "x", target: MenuActions.shared))
-        m.addItem(item(L("Copy"), #selector(MenuActions.copy(_:)), key: "c", target: MenuActions.shared))
-        m.addItem(item(L("Paste"), #selector(MenuActions.paste(_:)), key: "v", target: MenuActions.shared))
-        m.addItem(item(L("Delete"), #selector(MenuActions.delete(_:)), target: MenuActions.shared))
+        m.addItem(item(L("Cut"), #selector(MenuActions.cut(_:)), key: "x", target: a))
+        m.addItem(item(L("Copy"), #selector(MenuActions.copy(_:)), key: "c", target: a))
+        m.addItem(item(L("Paste"), #selector(MenuActions.paste(_:)), key: "v", target: a))
+        m.addItem(item(L("Delete"), #selector(MenuActions.delete(_:)), target: a))
         m.addItem(item(L("Select All"), #selector(MenuActions.selectAll(_:)), key: "a",
-                       target: MenuActions.shared))
+                       target: a))
         m.addItem(.separator())
         m.addItem(send(L("Find…"), #selector(R.beginReaderSearch(_:)), key: "f"))
         m.addItem(send(L("Search Results List"), #selector(R.toggleSearchResultsList(_:)), key: "f", mods: [.command, .option]))
         return item0
     }
 
-    private static func viewMenu() -> NSMenuItem {
+    private static func viewMenu(_ a: MenuActions) -> NSMenuItem {
         let (item0, m) = container(L("View"))
         // 这一整个菜单的快捷键都可改（默认值见 `ShortcutAction.defaultCombo`，设置 › 快捷键）。
         // 侧栏 / Inspector：动作挂在窗口控制器上（不用分栏控制器的 `toggleSidebar:`——焦点在窗口本身时分栏控制器不在响应者链上，
@@ -211,28 +217,28 @@ enum MainMenu {
         for i in 0..<4 {
             m.addItem(item(String(format: L("Pen Slot %d"), i + 1),
                            #selector(MenuActions.penSlot(_:)),
-                           target: MenuActions.shared, tag: i, shortcut: .penSlot(i)))
+                           target: a, tag: i, shortcut: .penSlot(i)))
         }
         m.addItem(item(L("Eraser"), #selector(MenuActions.padMode(_:)),
-                       target: MenuActions.shared, represented: "erase", shortcut: .eraser))
+                       target: a, represented: "erase", shortcut: .eraser))
         m.addItem(item(L("Page Turn"), #selector(MenuActions.padMode(_:)),
-                       target: MenuActions.shared, represented: "page", shortcut: .pageTurn))
+                       target: a, represented: "page", shortcut: .pageTurn))
         m.addItem(item(L("Write"), #selector(MenuActions.padMode(_:)),
-                       target: MenuActions.shared, represented: "note", shortcut: .write))
+                       target: a, represented: "note", shortcut: .write))
         m.addItem(item(L("Writing Lock"), #selector(MenuActions.toggleWritingLock(_:)),
-                       target: MenuActions.shared, shortcut: .writingLock))
+                       target: a, shortcut: .writingLock))
         m.addItem(.separator())
         // 夜间：全 App 一份（`nightMode` 偏好），不用哪扇窗口认领
         m.addItem(item(L("Night Mode"), #selector(MenuActions.toggleNightMode(_:)),
-                       target: MenuActions.shared, shortcut: .nightMode))
+                       target: a, shortcut: .nightMode))
         // 笔记阅读背景：全 App 一份（`MarkdownLook.readingTintKey` / `readingPatternKey`，同设置 › 阅读 › 笔记背景），
         // 用在整页笔记和笔记小窗；勾选状态见 `MenuActions.validateMenuItem`
         let (bgItem, bg) = container(L("Note Background"))
-        bg.addItem(item(L("Paper Color"), #selector(MenuActions.toggleReadingTint(_:)), mods: [], target: MenuActions.shared))
+        bg.addItem(item(L("Paper Color"), #selector(MenuActions.toggleReadingTint(_:)), mods: [], target: a))
         bg.addItem(.separator())
         for p in MarkdownLook.ReadingPattern.allCases {
             bg.addItem(item(p.title, #selector(MenuActions.setReadingPattern(_:)), mods: [],
-                            target: MenuActions.shared, represented: p.rawValue))
+                            target: a, represented: p.rawValue))
         }
         m.addItem(bgItem)
         m.addItem(send(L("Canvas Mode"), #selector(R.toggleCanvasMode(_:)), shortcut: .canvasMode))
@@ -243,21 +249,21 @@ enum MainMenu {
         return item0
     }
 
-    private static func aiMenu() -> NSMenuItem {
+    private static func aiMenu(_ a: MenuActions) -> NSMenuItem {
         let (item0, m) = container(L("AI"))
         if AIPanelModel.available {   // 网页 AI 停用期间不给入口（`AIPanelModel.available`）
             m.addItem(item(L("AI Panel"), #selector(MenuActions.aiPanel(_:)),
-                           target: MenuActions.shared, shortcut: .aiPanel))
+                           target: a, shortcut: .aiPanel))
         }
         m.addItem(send(L("Agent Panel"), #selector(R.toggleAgentPanel(_:)), shortcut: .agentPanel))
         m.addItem(.separator())
         // 框选截图工具（同笔架上那一格）：全 App 一份的指针工具
         m.addItem(item(L("Snip to AI"), #selector(MenuActions.toggleSnipTool(_:)),
-                       target: MenuActions.shared, shortcut: .snipToAI))
+                       target: a, shortcut: .snipToAI))
         return item0
     }
 
-    private static func windowMenu() -> NSMenuItem {
+    private static func windowMenu(_ a: MenuActions) -> NSMenuItem {
         let (item0, m) = container(L("Window"))
         m.addItem(item(L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), key: "m"))
         m.addItem(item(L("Zoom"), #selector(NSWindow.performZoom(_:))))
@@ -274,10 +280,10 @@ enum MainMenu {
     }
 
     /// 帮助：导出排查日志（`DiagnosticLogExport`，发布版也有：出了问题当场导出交回来）。
-    private static func helpMenu() -> NSMenuItem {
+    private static func helpMenu(_ a: MenuActions) -> NSMenuItem {
         let (item0, m) = container(L("Help"))
         m.addItem(item(L("Export Diagnostic Log…"), #selector(MenuActions.exportDiagnosticLog(_:)),
-                       target: MenuActions.shared))
+                       target: a))
         NSApp.helpMenu = m
         return item0
     }
@@ -286,9 +292,14 @@ enum MainMenu {
 /// 菜单动作的接收者（`@objc` selector 得挂在一个对象上）。
 @MainActor
 final class MenuActions: NSObject {
-    static let shared = MenuActions()
-    var app: AppModel!
-    let recentDelegate = RecentMenuDelegate()
+    let app: AppModel
+    /// 「最近打开」子菜单（展开前重建），它建的菜单项也以本对象为接收者。
+    private(set) lazy var recentDelegate = RecentMenuDelegate(actions: self)
+
+    init(app: AppModel) {
+        self.app = app
+        super.init()
+    }
 
     @objc func openSettings(_ sender: Any?) { SettingsWindowController.show() }
 
@@ -411,6 +422,8 @@ extension MenuActions: NSMenuItemValidation {
         case #selector(redo(_:)): return validateUndoItem(menuItem, redo: true)
         // 设置里关掉的 AI 功能：菜单项灰掉（快捷键随之失效）
         case #selector(aiPanel(_:)): return AIPanelModel.shared.enabled
+        // 没有最近记录时灰掉（菜单开着自动启用，手动设 isEnabled 会被这里盖掉，原来永远可点，P0-26）
+        case #selector(clearRecents(_:)): return !WorkspaceRegistry.shared.recents.isEmpty
         case #selector(toggleWritingLock(_:)):
             menuItem.state = app.writingLocked ? .on : .off
             return true
@@ -448,13 +461,20 @@ extension MenuActions: NSMenuItemValidation {
 /// 那一刻才需要正确。
 @MainActor
 final class RecentMenuDelegate: NSObject, NSMenuDelegate {
+    private unowned let actions: MenuActions
+
+    init(actions: MenuActions) {
+        self.actions = actions
+        super.init()
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let registry = WorkspaceRegistry.shared
         for r in registry.recents {
             let it = NSMenuItem(title: r.name,
                                 action: #selector(MenuActions.openRecentWorkspace(_:)), keyEquivalent: "")
-            it.target = MenuActions.shared
+            it.target = actions
             it.representedObject = WorkspaceRegistry.resolveOrSource(r).path
             it.image = NSImage(systemSymbolName: WorkspaceRegistry.opensOffline(r)
                                ? "externaldrive.badge.timemachine" : "folder",
@@ -462,11 +482,10 @@ final class RecentMenuDelegate: NSObject, NSMenuDelegate {
             menu.addItem(it)
         }
         if !registry.recents.isEmpty { menu.addItem(.separator()) }
-        // 空列表时不隐藏而是灰掉：菜单能展开、用户看得见「确实空了」，与系统 Clear Menu 一致。
+        // 空列表时不隐藏而是灰掉：菜单能展开、用户看得见「确实空了」。
         let clear = NSMenuItem(title: L("Clear Recent"),
                                action: #selector(MenuActions.clearRecents(_:)), keyEquivalent: "")
-        clear.target = MenuActions.shared
-        clear.isEnabled = !registry.recents.isEmpty
+        clear.target = actions   // 可不可点由 `MenuActions.validateMenuItem` 定（空列表灰掉，与系统 Clear Menu 一致）
         menu.addItem(clear)
     }
 }

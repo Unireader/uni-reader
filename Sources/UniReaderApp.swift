@@ -257,6 +257,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// App 级单例。迁移前是 `UniReaderApp` 的 `@StateObject`，现在归 delegate 持有，
     /// 由各窗口 `.environmentObject(app)` 注入 SwiftUI 内容树。
     let appModel = AppModel()
+    /// 主菜单 / Dock 菜单动作的接收者（带着 `appModel`，建的时候注入，清理方案 P0-26）。
+    private(set) lazy var menuActions = MenuActions(app: appModel)
 
     /// 开着的阅读窗。**强引用在这里**——`NSWindowController` 不像 SwiftUI Scene 有人替我们管，
     /// 没人持有就会当场释放、窗口跟着消失。
@@ -384,7 +386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 界面测试的宿主：只给测试提供 App 代码，菜单 / 服务 / 窗口一概不建
         if TestHost.isHosting { return }
         #endif
-        MainMenu.install(app: appModel)
+        MainMenu.install(actions: menuActions)
         // app 级初始化（迁移前挂在 ContentView.onAppear，那是「每开一扇窗跑一遍」的将就做法）。
         // ⚠️ 缓存上限的默认值与 `SettingsView.renderCacheMB` 的 `@AppStorage` 默认**必须一致**。
         PageRenderEngine.shared.setCacheLimitMB(
@@ -776,7 +778,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
         let launch = NSMenuItem(title: L("Workspaces…"), action: #selector(MenuActions.openWorkspaces(_:)), keyEquivalent: "")
-        launch.target = MenuActions.shared
+        launch.target = menuActions
         launch.image = NSImage(systemSymbolName: "square.grid.2x2", accessibilityDescription: nil)
         menu.addItem(launch)
         let recents = WorkspaceRegistry.shared.recents
