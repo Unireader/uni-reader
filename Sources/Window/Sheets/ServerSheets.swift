@@ -15,6 +15,9 @@ final class OpenFromServerController: StackPanelController, NSTableViewDataSourc
     private var cached: Set<String> = []
     private var loadToken = 0
     private var running = false
+    /// 正在打开的那一趟（下资料库 → 打开工作区）。面板关了就取消，下完也不再打开（决策 20，清理方案 P0-40）。
+    private var openTask: Task<Void, Never>?
+    private var openingWid: String?
 
     private let accountPopup = NSPopUpButton()
     private let table = NSTableView()
@@ -123,22 +126,34 @@ final class OpenFromServerController: StackPanelController, NSTableViewDataSourc
         guard !running, let a = account, workspaces.indices.contains(table.selectedRow) else { return }
         let ws = workspaces[table.selectedRow]
         running = true
+        openingWid = ws.id
         refreshButtons()
         progress.startAnimation(nil)
-        Task {
+        openTask = Task {
+            defer { self.openingWid = nil; self.openTask = nil }
             do {
                 let folder = try await ServerSyncCoordinator.shared.openFromServer(a, ws) { [weak self] step in
                     self?.setStatus(step)
                 }
+                guard !Task.isCancelled else { return }   // 面板已经关了：下完也不打开
                 try WorkspaceRegistry.shared.route(to: folder, strict: true)
                 self.dismiss(nil)
             } catch {
+                guard !Task.isCancelled else { return }
                 self.setStatus(error.localizedDescription)
                 self.running = false
                 self.progress.stopAnimation(nil)
                 self.refreshButtons()
             }
         }
+    }
+
+    /// 面板关掉（点「取消」、按 Esc、点别处都算）：还在下就停（原来任务没存，关了照样下、下完还会打开工作区）。
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        guard let task = openTask, let wid = openingWid else { return }
+        task.cancel()
+        ServerSyncCoordinator.shared.cancelOpenFromServer(wid)
     }
 
     @objc private func openSettings() {

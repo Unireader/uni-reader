@@ -907,6 +907,11 @@ final class ServerSyncCoordinator: ObservableObject {
         pdfTasks[wid]?.task.cancel()
     }
 
+    /// 「从服务器打开」的面板关了：停掉那份资料库下载（只停这一步；没下完的不留半截，`createCache` 下在临时文件夹里。决策 20，清理方案 P0-40）。
+    func cancelOpenFromServer(_ wid: String) {
+        cacheTasks[wid]?.cancel()
+    }
+
     /// 停掉「下载到本机」还在下的 PDF（等它真停下来）。打开它之前、从服务器删除之前调。
     func stopWorkspacePDFs(_ wid: String) async {
         guard let running = pdfTasks[wid] else { return }
