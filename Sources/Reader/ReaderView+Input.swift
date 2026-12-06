@@ -336,7 +336,7 @@ extension ReaderView {
             MainActor.assumeIsolated {
                 guard let self, self.isActiveWindow, !self.tornDown,
                       !(NSApp.keyWindow?.firstResponder is NSText), !markdownTextHasFocus(),
-                      !aiWebInputHasFocus() else { return event }
+                      !webViewHasFocus() else { return event }
                 if self.lassoSelection != nil {
                     switch event.keyCode {
                     case 53: self.clearLassoSelection(); return nil                       // Esc

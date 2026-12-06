@@ -1,6 +1,5 @@
 import AppKit
 import UniCore
-import WebKit
 
 // 阅读区的几样纯数据类型与菜单命令通知（从原 SwiftUI `PageStreamSupport` / `ReaderSurface+BoxSelect` /
 // `NoteEditorSheet` / `AIWebArea` 里搬出来，内容未改）。
@@ -202,55 +201,4 @@ final class SnipTargetPicker: NSObject {
     @objc func pick(_ sender: NSMenuItem) {
         picked = (sender.representedObject as? String).flatMap(SnipTarget.init(rawValue:))
     }
-}
-
-/// Inspector 顶部分段的各页。`agent` = Agent 对话（2026-09-19 起 Agent 面板只住在这里，不再有浮层 / 独立窗口）。
-enum InspectorTab: Hashable { case info, thumbnails, contents, notes, links, today, agent }
-
-/// 「笔记」页的二级分区（文字 / 高亮 / 图片 / 书签 / 笔迹 / 草稿纸 / AI 全堆一页太多，一次只显示一类）。
-enum NotesSection: String, CaseIterable, Identifiable {
-    case text, highlight, image, bookmark, review, ink, scratch, ai
-
-    var id: String { rawValue }
-
-    /// 二级分区栏是图标分段（面板窄，七个字标签排不下）。文字标签仍给辅助功能与块标题用。
-    var icon: String {
-        switch self {
-        case .text: return "note.text"
-        case .highlight: return "highlighter"
-        case .image: return "photo"
-        case .bookmark: return "bookmark"
-        case .review: return "arrow.trianglehead.2.clockwise"
-        case .ink: return "scribble"
-        case .scratch: return "square.and.pencil"
-        case .ai: return "bubble.left.and.bubble.right"
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .text: return L("Text Notes")
-        case .highlight: return L("Highlights")
-        case .image: return L("Image Notes")
-        case .bookmark: return L("Bookmarks")
-        case .review: return L("Reviews")
-        case .ink: return L("Ink")
-        case .scratch: return L("Scratchpads")
-        case .ai: return L("AI Chats")
-        }
-    }
-}
-
-/// 第一响应者是不是落在一个 `WKWebView` 里。
-///
-/// 阅读区那套**单键**工具快捷键（`e` 橡皮 / `1`~`9` 选笔 / `n b v l i t`）原来只判 `firstResponder is NSText`
-/// 就放行——**WKWebView 不是 NSText**，于是在内置 AI 面板里打字会被抢走（用户 2026-08-26 报）。
-/// 凡是「阅读区要不要吃掉这个键」的判断，都得把 webview 这条算进去。
-func aiWebInputHasFocus() -> Bool {
-    var view = NSApp.keyWindow?.firstResponder as? NSView
-    while let current = view {
-        if current is WKWebView { return true }
-        view = current.superview
-    }
-    return false
 }
