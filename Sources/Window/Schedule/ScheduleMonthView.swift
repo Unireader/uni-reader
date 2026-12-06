@@ -140,7 +140,7 @@ final class ScheduleMonthView: NSView, NSDraggingSource {
         let num = String(Int(day.suffix(2)) ?? 0)
         let numAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: isToday ? .bold : .regular),
-            .foregroundColor: isToday ? NSColor.controlAccentColor : (inMonth ? NSColor.labelColor : NSColor.secondaryLabelColor),
+            .foregroundColor: isToday ? NSColor.controlAccentColor : NSColor.labelColor,   // 非本月的格子已经换了底色，数字不再用次要色
         ]
         let ns = num as NSString
         let size = ns.size(withAttributes: numAttrs)

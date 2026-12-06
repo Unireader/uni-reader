@@ -90,13 +90,13 @@ final class JumpHistoryCard: NSObject, NSTableViewDataSource, NSTableViewDelegat
 
         let icon = NSImageView(image: NSImage(systemSymbolName: "arrow.trianglehead.turn.up.right.diamond", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(textStyle: .title2)
-        icon.contentTintColor = .tertiaryLabelColor
+        icon.contentTintColor = .labelColor
         let t1 = NSTextField(labelWithString: L("No jumps yet"))
         t1.font = .preferredFont(forTextStyle: .callout)
-        t1.textColor = .secondaryLabelColor
+        t1.textColor = .labelColor
         let t2 = NSTextField(wrappingLabelWithString: L("Contents, search and list jumps show up here."))
         t2.font = .preferredFont(forTextStyle: .caption1)
-        t2.textColor = .tertiaryLabelColor
+        t2.textColor = .labelColor
         t2.alignment = .center
         for v in [icon, t1, t2] as [NSView] { empty.addArrangedSubview(v) }
         empty.orientation = .vertical
@@ -113,11 +113,11 @@ final class JumpHistoryCard: NSObject, NSTableViewDataSource, NSTableViewDelegat
 
     private func buildFooter() {
         countLabel.font = .preferredFont(forTextStyle: .caption1)
-        countLabel.textColor = .secondaryLabelColor
+        countLabel.textColor = .labelColor
         clearButton.title = L("Clear History")
         clearButton.isBordered = false
         clearButton.font = .preferredFont(forTextStyle: .caption1)
-        clearButton.contentTintColor = .secondaryLabelColor
+        clearButton.contentTintColor = .labelColor
         clearButton.target = self
         clearButton.action = #selector(clearHistory)
         let spacer = NSView()
@@ -290,8 +290,8 @@ private final class JumpRowView: NSTableCellView {
         page.stringValue = "\(p)"
         let tint: NSColor = current ? .controlAccentColor : .labelColor
         title.textColor = tint
-        icon.contentTintColor = current ? .controlAccentColor : .secondaryLabelColor
-        page.textColor = current ? .controlAccentColor : .secondaryLabelColor
+        icon.contentTintColor = tint
+        page.textColor = tint
         bg.layer?.backgroundColor = current ? NSColor.controlAccentColor.withAlphaComponent(0.16).cgColor : nil
     }
 }

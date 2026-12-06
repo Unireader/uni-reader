@@ -68,14 +68,14 @@ final class ConsultPanelNSView: NSView {
         contextBar.material = .headerView
         contextBar.blendingMode = .withinWindow
         let book = NSImageView(image: NSImage(systemSymbolName: "book", accessibilityDescription: nil) ?? NSImage())
-        book.contentTintColor = .secondaryLabelColor
+        book.contentTintColor = .labelColor
         contextLabel.font = .preferredFont(forTextStyle: .caption1)
         contextLabel.lineBreakMode = .byTruncatingMiddle
         contextLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let unbind = ClosureButton { [weak self] in self?.panel.unbind() }
         unbind.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: L("Unbind"))
         unbind.isBordered = false
-        unbind.contentTintColor = .tertiaryLabelColor
+        unbind.contentTintColor = .labelColor   // 材质底上的无边框按钮：显式 labelColor（红线 ④）
         unbind.toolTip = L("Unbind")
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
@@ -114,7 +114,7 @@ final class ConsultPanelNSView: NSView {
         let close = ClosureButton { [weak self] in self?.findOpen = false; self?.refresh() }
         close.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)
         close.isBordered = false
-        close.contentTintColor = .tertiaryLabelColor
+        close.contentTintColor = .labelColor
         close.keyEquivalent = "\u{1b}"
         let row = NSStackView(views: [findField, prev, next, close])
         row.spacing = 6
@@ -222,12 +222,12 @@ final class ConsultPanelNSView: NSView {
         contextLabel.stringValue = "\(ctx.docTitle)  \(String(format: L("p.%d"), ctx.page + 1))"
         if let f = panel.flash {
             contextMark.image = NSImage(systemSymbolName: "checkmark.circle", accessibilityDescription: f)
-            contextMark.contentTintColor = .secondaryLabelColor
+            contextMark.contentTintColor = .labelColor
             contextMark.toolTip = f
         } else if let t = panel.boundThread {
             let suspect = t.state == .suspect
             contextMark.image = NSImage(systemSymbolName: suspect ? "exclamationmark.triangle.fill" : "link", accessibilityDescription: nil)
-            contextMark.contentTintColor = suspect ? .systemOrange : .secondaryLabelColor
+            contextMark.contentTintColor = suspect ? .systemOrange : .labelColor
             contextMark.toolTip = suspect ? L("This conversation may no longer exist.") : L("Bound to this conversation")
         } else {
             contextMark.image = nil

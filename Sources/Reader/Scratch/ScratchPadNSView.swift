@@ -1684,7 +1684,7 @@ final class PaperPickerView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: 78 + top))
         let h1 = NSTextField(labelWithString: L("Pattern"))
         h1.font = .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
-        h1.textColor = .secondaryLabelColor
+        h1.textColor = .labelColor
         h1.frame = NSRect(x: 14, y: 14, width: width - 28, height: 18)
         if showsPattern { addSubview(h1) }
         for (i, pat) in patterns.enumerated() where showsPattern {
@@ -1699,7 +1699,7 @@ final class PaperPickerView: NSView {
         }
         let h2 = NSTextField(labelWithString: L("Paper Color"))
         h2.font = h1.font
-        h2.textColor = .secondaryLabelColor
+        h2.textColor = .labelColor
         h2.frame = NSRect(x: 14, y: 14 + top, width: width - 28, height: 18)
         addSubview(h2)
         for (i, item) in colors.enumerated() {

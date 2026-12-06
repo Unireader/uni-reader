@@ -63,7 +63,7 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
         stack.addArrangedSubview(SheetKit.fixed(scroll, width: inner, height: 240))
 
         statusLabel.font = .preferredFont(forTextStyle: .callout)
-        statusLabel.textColor = .secondaryLabelColor
+        statusLabel.textColor = .labelColor
         statusLabel.lineBreakMode = .byTruncatingTail
         stack.addArrangedSubview(SheetKit.fixed(statusLabel, width: inner))
 

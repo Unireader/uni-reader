@@ -218,7 +218,8 @@ final class TOCOutlineView: NSView, NSOutlineViewDataSource, NSOutlineViewDelega
         } else if let e = n.entry {
             let isCurrent = n.id == currentID
             title.stringValue = e.label.isEmpty ? "—" : e.label
-            title.textColor = isCurrent ? .controlAccentColor : (e.pageIndex == nil ? .tertiaryLabelColor : .labelColor)
+            // 指不到页的条目 =「不可用」：系统的不可用色（不用次要色，红线 ④；用户 2026-12-06 定）
+            title.textColor = isCurrent ? .controlAccentColor : (e.pageIndex == nil ? .disabledControlTextColor : .labelColor)
             page.stringValue = e.pageIndex.map { "\($0 + 1)" } ?? ""   // 坏书签留空
             page.textColor = isCurrent ? .controlAccentColor : .labelColor
             cell.wantsLayer = true

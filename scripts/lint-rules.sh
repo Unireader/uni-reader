@@ -39,5 +39,11 @@ rule cursor-rect "别直接调 addCursorRect(，用 addSafeCursorRect（PITFALLS
     'addCursorRect\(' Sources Packages/UniReaderKit/Sources -- \
     Sources/App/NSView+SafeCursorRect.swift
 
+# P0-17 / 红线 ④：材质 / 玻璃底上的次要色系统画得极淡、看不见。决策 8：浮窗、侧栏、sheet、弹出框都算材质底。
+# 层级用字号 / 字重表达；「不可用」：图标 isEnabled = false，文字 disabledControlTextColor（文字标签设 isEnabled 不会变淡）。
+# 确有非材质底的例外加进白名单并写明理由。
+rule secondary-color "界面里别用 secondaryLabelColor / tertiaryLabelColor，颜色一律 labelColor（AGENTS.md 红线 ④）" \
+    'secondaryLabelColor|tertiaryLabelColor' Sources/Window Sources/Reader --
+
 printf '\n规则：%d 条通过，%d 条不过\n' "$passed" "$failed"
 [ $failed -eq 0 ]

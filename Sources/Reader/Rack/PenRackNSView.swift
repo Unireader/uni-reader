@@ -676,7 +676,7 @@ final class PenEditorView: NSView {
         relativeCheck.toolTip = L("Ink size stays relative to zoom level when writing")
         relativeCheck.frame = NSRect(x: 14 + 232 + 12, y: 88, width: Self.panelWidth - (14 + 232 + 12) - 14, height: 20)
         typeLabel.font = .preferredFont(forTextStyle: .caption1)
-        typeLabel.textColor = .secondaryLabelColor
+        typeLabel.textColor = .labelColor
         typeLabel.alignment = .center
         typeLabel.frame = NSRect(x: 14, y: 116, width: 232, height: 16)
         for v in [title, well, wl, slider, value, types, relativeCheck, typeLabel] as [NSView] { addSubview(v) }

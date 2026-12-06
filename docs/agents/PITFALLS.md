@@ -246,6 +246,8 @@
 
 ## 文字框（NSTextField）
 
+- **文字标签设 `isEnabled = false` 不会变淡**（2026-12-06 清理方案 P0-17 实测，`labelWithString` / 折行标签 / 普通文字框、`labelColor` 或 `controlTextColor` 都一样，
+  画出来与可用时逐像素相同）；符号图标的 `NSImageView` 设了会被系统画淡。所以「不可用」的文字用 `disabledControlTextColor`，图标用 `isEnabled`（红线 ④；测试 `DisabledLookTests`）。
 - **要两行折行的标签别给 `.byTruncatingTail`**（2026-10-19 搜索结果浮窗离屏样张实测）：文字框的 `lineBreakMode`
   一设成截断就退回单行，`maximumNumberOfLines = 2` 也没用。做法：`.byWordWrapping` + `maximumNumberOfLines` +
   `cell.truncatesLastVisibleLine = true`（最后一行末尾省略），富文本里也别塞截断式段落样式。

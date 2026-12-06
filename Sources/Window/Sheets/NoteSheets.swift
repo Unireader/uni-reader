@@ -97,7 +97,7 @@ enum SheetKit {
     static func secondary(_ s: String) -> NSTextField {
         let t = NSTextField(labelWithString: s)
         t.font = .preferredFont(forTextStyle: .callout)
-        t.textColor = .secondaryLabelColor
+        t.textColor = .labelColor   // sheet 是材质底：次一级靠字号，别用次要色（红线 ④，决策 8）
         return t
     }
 
@@ -218,7 +218,7 @@ final class NoteEditorController: StackPanelController {
         if !cfg.quote.isEmpty {
             let q = NSTextField(wrappingLabelWithString: cfg.quote)
             q.font = NSFontManager.shared.convert(.preferredFont(forTextStyle: .callout), toHaveTrait: .italicFontMask)
-            q.textColor = .secondaryLabelColor
+            q.textColor = .labelColor
             q.maximumNumberOfLines = 4
             q.lineBreakMode = .byTruncatingTail
             q.preferredMaxLayoutWidth = inner - 16
@@ -627,7 +627,7 @@ final class ImageNoteEditorController: StackPanelController {
         } else {
             preview.image = NSImage(systemSymbolName: info == nil ? "photo.badge.exclamationmark" : "photo",
                                     accessibilityDescription: nil)?.withSymbolConfiguration(.init(textStyle: .largeTitle))
-            preview.contentTintColor = .secondaryLabelColor
+            preview.contentTintColor = .labelColor
         }
     }
 

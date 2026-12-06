@@ -799,7 +799,7 @@ final class AgentComposerView: NSView, NSTextViewDelegate {
         textScroll.drawsBackground = false
         textScroll.hasVerticalScroller = true
         textScroll.autohidesScrollers = true
-        placeholder.textColor = .tertiaryLabelColor
+        placeholder.textColor = .placeholderTextColor   // 系统给占位字的颜色（同 NSTextField 的占位字）
         attach.image = NSImage(systemSymbolName: "photo.badge.plus", accessibilityDescription: L("Attach Images…"))
         attach.imagePosition = .imageOnly
         attach.isBordered = false

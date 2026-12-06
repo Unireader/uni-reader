@@ -63,7 +63,7 @@ final class RefCard: NSObject {
         titleLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         titleLabel.setContentHuggingPriority(.init(1), for: .horizontal)
         pageLabel.font = .monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
-        pageLabel.textColor = .secondaryLabelColor
+        pageLabel.textColor = .labelColor
         pageLabel.setContentHuggingPriority(.required, for: .horizontal)
         pageLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         let rewind = CardIconButton("arrow.uturn.backward", L("Back to Progress")) { [weak self] in

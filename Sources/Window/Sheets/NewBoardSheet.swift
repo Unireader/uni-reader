@@ -100,7 +100,7 @@ final class NewBoardSheetController: NSViewController {
         let paged = mode.selectedSegment == 1
         size.isEnabled = paged
         for c in [template, count, stepper] as [NSControl] { c.isEnabled = paged }
-        for l in pagedLabels { l.textColor = paged ? .labelColor : .disabledControlTextColor }
+        for l in pagedLabels { l.textColor = paged ? .labelColor : .disabledControlTextColor }   // 「不可用」用系统的不可用色（文字标签设 isEnabled 不会变淡）
     }
     @objc private func stepped() { count.integerValue = stepper.integerValue }
     @objc private func typed() {

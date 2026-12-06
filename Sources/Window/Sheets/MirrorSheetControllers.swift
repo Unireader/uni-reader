@@ -165,7 +165,7 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
     private func callout(_ s: String) -> NSTextField {
         let t = NSTextField(wrappingLabelWithString: s)
         t.font = .preferredFont(forTextStyle: .callout)
-        t.textColor = .secondaryLabelColor
+        t.textColor = .labelColor   // sheet 是材质底：说明文字靠字号区分（红线 ④，决策 8）
         t.preferredMaxLayoutWidth = inner
         return t
     }
@@ -272,7 +272,7 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
         if !workspace.hasLocalFileCached(d.id) {
             let miss = NSTextField(labelWithString: L("file missing"))
             miss.font = .preferredFont(forTextStyle: .caption1)
-            miss.textColor = .secondaryLabelColor
+            miss.textColor = .labelColor
             views.append(miss)
         }
         let r = NSStackView(views: views)
@@ -332,7 +332,7 @@ final class MirrorSyncController: StackPanelController {
 
     private var inner: CGFloat { width - inset * 2 }
 
-    private func callout(_ s: String, color: NSColor = .secondaryLabelColor) -> NSTextField {
+    private func callout(_ s: String, color: NSColor = .labelColor) -> NSTextField {
         let t = NSTextField(wrappingLabelWithString: s)
         t.font = .preferredFont(forTextStyle: .callout)
         t.textColor = color

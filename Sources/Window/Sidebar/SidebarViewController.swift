@@ -668,7 +668,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let cell = NSTableCellView()
             let t = NSTextField(labelWithString: title)
             t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .secondaryLabelColor
+            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
             t.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(t)
             cell.textField = t
@@ -716,7 +716,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let cell = NSTableCellView()
             let t = NSTextField(labelWithString: L("Exercises"))
             t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .secondaryLabelColor
+            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
             t.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(t)
             cell.textField = t
@@ -733,7 +733,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let cell = NSTableCellView()
             let t = NSTextField(labelWithString: L("Web Pages"))
             t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .secondaryLabelColor
+            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
             t.toolTip = L("Right-click to import a web page folder")
             t.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(t)
@@ -748,7 +748,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let cell = NSTableCellView()
             let t = NSTextField(labelWithString: L("Boards"))
             t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .secondaryLabelColor
+            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
             t.toolTip = L("Right-click to create a board")
             t.translatesAutoresizingMaskIntoConstraints = false
             cell.addSubview(t)
@@ -770,7 +770,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 : here == nil ? String(format: L("%@ ↗ (not on this Mac)"), source.name) : "\(source.name) \u{2197}"
             let t = NSTextField(labelWithString: title)
             t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .secondaryLabelColor
+            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
             t.lineBreakMode = .byTruncatingTail
             t.toolTip = source.kind == .reference
                 ? String(format: L("Referenced folder · %d notes"), folder.noteCount) + "\n"
@@ -814,10 +814,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private func iconCell(symbol: String, title: String, subtitle: String?, dim: Bool, tip: String?) -> NSView {
         let cell = NSTableCellView()
         let img = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
-        img.contentTintColor = dim ? .secondaryLabelColor : nil
+        // 「不可用」：图标交给系统画（isEnabled），文字用系统的不可用色（文字标签设 isEnabled 不会变淡；用户 2026-12-06 看过演示定）
+        img.isEnabled = !dim
         let t = NSTextField(labelWithString: title)
         t.lineBreakMode = .byTruncatingTail
-        t.textColor = dim ? .secondaryLabelColor : .labelColor
+        t.textColor = dim ? .disabledControlTextColor : .labelColor
         cell.imageView = img
         cell.textField = t
         cell.toolTip = tip
@@ -825,7 +826,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         if let subtitle {
             let s = NSTextField(labelWithString: subtitle)
             s.font = .preferredFont(forTextStyle: .caption1)
-            s.textColor = .secondaryLabelColor
+            s.textColor = .labelColor
             s.lineBreakMode = .byTruncatingTail
             let v = NSStackView(views: [t, s])
             v.orientation = .vertical
@@ -2128,7 +2129,7 @@ final class SidebarNode: NSObject {
 
 /// 书库里一本书的那一行：图标 + 书名；服务器工作区里正在下载的书，行尾多一个圆形进度 + 百分比
 /// （2026-10-29 用户要求「下载进度显示在条目上」）。进度变了就地改（`setDownload`），不重建行。
-private final class DocRowCell: NSTableCellView {
+final class DocRowCell: NSTableCellView {   // 不加 private：界面测试 DisabledLookTests 量它
     let docID: String
     private let ring = NSProgressIndicator()
     private let percent = NSTextField(labelWithString: "")
@@ -2142,10 +2143,11 @@ private final class DocRowCell: NSTableCellView {
         keptMark.contentTintColor = .labelColor
         keptMark.isHidden = !kept
         let img = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
-        img.contentTintColor = dim ? .secondaryLabelColor : nil
+        // 本机还没有文件 =「不可用」：图标交给系统画（isEnabled），文字用系统的不可用色（文字标签设 isEnabled 不会变淡；用户 2026-12-06 看过演示定）
+        img.isEnabled = !dim
         let t = NSTextField(labelWithString: title)
         t.lineBreakMode = .byTruncatingTail
-        t.textColor = dim ? .secondaryLabelColor : .labelColor
+        t.textColor = dim ? .disabledControlTextColor : .labelColor
         t.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         t.setContentHuggingPriority(.defaultLow, for: .horizontal)   // 书名撑满，进度靠行尾
         imageView = img

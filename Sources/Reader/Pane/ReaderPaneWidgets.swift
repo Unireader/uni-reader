@@ -134,11 +134,11 @@ final class PlaceholderView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 40, weight: .regular)
-        icon.contentTintColor = .secondaryLabelColor
+        icon.contentTintColor = .labelColor
         title.font = .systemFont(ofSize: 17, weight: .bold)
         title.alignment = .center
         detail.font = .preferredFont(forTextStyle: .body)
-        detail.textColor = .secondaryLabelColor
+        detail.textColor = .labelColor
         detail.alignment = .center
         detail.preferredMaxLayoutWidth = 360
         button.bezelStyle = .push

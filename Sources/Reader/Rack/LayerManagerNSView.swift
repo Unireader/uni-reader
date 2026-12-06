@@ -298,7 +298,7 @@ private final class LayerRowView: NSTableCellView {
 
     func set(_ l: InkLayer, active: Bool) {
         eye.image = NSImage(systemSymbolName: l.visible ? "eye" : "eye.slash", accessibilityDescription: nil)
-        eye.contentTintColor = l.visible ? .labelColor : .secondaryLabelColor
+        eye.contentTintColor = .labelColor   // 显示 / 隐藏靠 eye 与 eye.slash 两个符号区分，不靠颜色深浅（红线 ④）
         eye.toolTip = l.visible ? L("Hide Layer") : L("Show Layer")
         dot.layer?.backgroundColor = l.nsColor.cgColor
         name.stringValue = l.name

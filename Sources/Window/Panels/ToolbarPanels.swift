@@ -58,7 +58,7 @@ class StackPanelController: NSViewController {
         return t
     }
 
-    func caption(_ s: String, color: NSColor = .secondaryLabelColor) -> NSTextField {
+    func caption(_ s: String, color: NSColor = .labelColor) -> NSTextField {
         let t = NSTextField(wrappingLabelWithString: s)
         t.font = .preferredFont(forTextStyle: .caption1)
         t.textColor = color
@@ -209,7 +209,7 @@ final class OCRPanelController: StackPanelController {
         setupHint.orientation = .vertical
         setupHint.alignment = .leading
         setupHint.spacing = 10
-        hintLabel = caption(L("Enable API OCR in Settings (⌘,) and paste your key first."), color: .labelColor)
+        hintLabel = caption(L("Enable API OCR in Settings (⌘,) and paste your key first."))
         setupHint.addArrangedSubview(hintLabel)
         hintRepoLink = repoLink()
         setupHint.addArrangedSubview(hintRepoLink)
@@ -385,7 +385,7 @@ final class ServerPanelController: StackPanelController {
         dot.translatesAutoresizingMaskIntoConstraints = false
         dot.widthAnchor.constraint(equalToConstant: 10).isActive = true
         dot.heightAnchor.constraint(equalToConstant: 10).isActive = true
-        stateLabel.textColor = .secondaryLabelColor
+        stateLabel.textColor = .labelColor
         stack.addArrangedSubview(row([dot, stateLabel, spacer()]))
 
         running.orientation = .vertical
@@ -430,13 +430,13 @@ final class ServerPanelController: StackPanelController {
         let foot = NSFont.preferredFont(forTextStyle: .footnote)
         connected.font = foot
         latency.font = foot
-        latency.textColor = .secondaryLabelColor
+        latency.textColor = .labelColor
         running.addArrangedSubview(row([connected, spacer(), latency]))
         clients.orientation = .vertical
         clients.spacing = 4
         running.addArrangedSubview(clients)
         inbound.font = foot
-        inbound.textColor = .secondaryLabelColor
+        inbound.textColor = .labelColor
         running.addArrangedSubview(row([inbound, spacer()]))
         lastTitle = caption(L("Last message:"))
         running.addArrangedSubview(row([lastTitle, spacer()]))
@@ -467,7 +467,7 @@ final class ServerPanelController: StackPanelController {
     private func refresh() {
         let on = server.isRunning
         startStop.title = on ? L("Stop") : L("Start")
-        dot.layer?.backgroundColor = (on ? NSColor.systemGreen : NSColor.secondaryLabelColor).cgColor
+        dot.layer?.backgroundColor = (on ? NSColor.systemGreen : NSColor.systemGray).cgColor   // 状态灯：开绿、关灰（系统色，不是标签次要色）
         stateLabel.stringValue = on ? L("Server running") : L("Server stopped")
         running.isHidden = !on
         if on {
@@ -506,7 +506,7 @@ final class ServerPanelController: StackPanelController {
         clients.isHidden = shownClients.isEmpty
         for c in shownClients {
             let icon = NSImageView(image: NSImage(systemSymbolName: "ipad", accessibilityDescription: nil) ?? NSImage())
-            icon.contentTintColor = .secondaryLabelColor
+            icon.contentTintColor = .labelColor
             let addr = NSTextField(labelWithString: c.address)
             addr.font = .monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
             addr.lineBreakMode = .byTruncatingMiddle
@@ -530,7 +530,7 @@ final class ServerPanelController: StackPanelController {
 
     private func setCopyIcon(copied: Bool) {
         copy.image = NSImage(systemSymbolName: copied ? "checkmark" : "doc.on.doc", accessibilityDescription: L("Copy URL"))
-        copy.contentTintColor = copied ? .systemGreen : .secondaryLabelColor
+        copy.contentTintColor = copied ? .systemGreen : .labelColor
     }
 
     @objc private func toggleServer() { if server.isRunning { server.stop() } else { server.start() } }

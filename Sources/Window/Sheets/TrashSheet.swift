@@ -49,11 +49,11 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
         scroll.borderType = .bezelBorder
         stack.addArrangedSubview(SheetKit.fixed(scroll, width: inner, height: 260))
 
-        emptyLabel.textColor = .secondaryLabelColor
+        emptyLabel.textColor = .labelColor
         stack.addArrangedSubview(emptyLabel)
 
         summaryLabel.font = .preferredFont(forTextStyle: .callout)
-        summaryLabel.textColor = .secondaryLabelColor
+        summaryLabel.textColor = .labelColor
         summaryLabel.lineBreakMode = .byTruncatingTail
         stack.addArrangedSubview(SheetKit.fixed(summaryLabel, width: inner))
 
