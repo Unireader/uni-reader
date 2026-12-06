@@ -98,7 +98,7 @@
 | 31 | P0-17 材质底上的次要色（决策 8：浮窗、侧栏、sheet、弹出框一起改） | ✅ `f486469` |
 | 32 | P0-18 坏数据用新值兜底（`?? UUID()`、时间变「现在」） | ✅ `e7470d2` |
 | 33 | P0-23 写死中文的界面文字 | ✅ `eb05003` |
-| 34 | P0-26 「清除最近」永远可点；菜单动作的隐式解包 | ⬜ |
+| 34 | P0-26 「清除最近」永远可点；菜单动作的隐式解包 | ✅ `a1b1711` |
 | 35 | P0-27 只增不减的缓存与订阅 | ⬜ |
 | 36 | P0-28 按下标存选择 | ⬜ |
 | 37 | P0-29 界面小毛病四条 | ⬜ |
@@ -420,7 +420,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | ~~P0-23~~ ✅ | 用户看得见的文字写死中文：平板标签栏「未命名」、OCR 错误、`MirrorReport`（Store 层）、`NSLocalNetworkUsageDescription`（没有英文） | `AppModel.swift:1638`、`PaddleOCR.swift:59-75`、`LocalOCR.swift:62`、`Sources/Store/MirrorReport.swift`、`project.yml:86` | 走 `L()` / `InfoPlist.strings`；`MirrorReport` 只出结构化结果 | AS G7，AL G5，DS D.13，AM E.12。**结果**（`eb05003`）：「未命名」、OCR 错误、本地网络说明（`InfoPlist.strings` 中英两份，底稿改英文）走本地化；`MirrorReport` 挪到 UniCore、文字走 `L()`（中文翻译即原话）；`MirrorDiff.Conflict` 的中文 `note` 换成结构化的 `keptStamp`，服务器同步拉取报告改交出冲突本身、由 App 拼话。`UniStoreTests` 加依赖 UniCore，报告回归测试照留（期望值改英文原文）。新发现另记 P0-46 |
 | P0-24 | MCP 小错：`frac` 传 `"0.5"` 变 0、`true` 变 1.0；语义模式仍返回 1 条关键词结果且照跑候选查询；`read_pages` 与搜索索引对「用 OCR 还是 PDF 文字」规则不同；`list_annotations` 用假的总页数 100000；`open_web_page` 无条件激活窗口；`optionsArg` 遇到数字静默变 nil | `MCPTools+Notes.swift:41`、`MCPTools+Reader.swift:104,176-180`、`MCPTools+Search.swift:108`、`MCPTools+Document.swift:422-424` 对 `SearchSources.swift:146-153`、`MCPTools+Web.swift:457-473`、`MCPTools+Exercises.swift:154-161` | 随 T8 修，各配一条单测（MS F3 / F4） | MS G5-G8 / G12 / D7 / E7 |
 | P0-25 | 平板 `layout` 与长按判定用的页尺寸不含页面旋转 | `AppModel.swift:1103-1107,1664,1716-1717` | 统一用 `DocSession.pageSize`（T7）；需实跑一份带 `/Rotate 90` 的 PDF，`spike/render-rotation-test.swift` 改成回归测试 | AS G6 / B9，DOC #100 |
-| P0-26 | 「清除最近」永远可点；`MenuActions.app` 是隐式解包，`install` 之前触发菜单会崩 | `MainMenu.swift:289,428,468` | `validateMenuItem` 加分支；`init` 注入；菜单自检测试（WC F16） | WC G3 / G9 |
+| ~~P0-26~~ ✅ | 「清除最近」永远可点；`MenuActions.app` 是隐式解包，`install` 之前触发菜单会崩 | `MainMenu.swift:289,428,468` | `validateMenuItem` 加分支；`init` 注入；菜单自检测试（WC F16） | WC G3 / G9。**结果**（`a1b1711`）：照此做完；`MenuActions(app:)` 由 `AppDelegate` 建（主菜单与 Dock 菜单共用），`MainMenu.build(actions:)` 供离屏检查；界面测试 `MainMenuTests`（快捷键不重、响应者链动作有人接、「清除最近」空时灰掉，修前失败） |
 | P0-27 | 只增不减：`ExerciseDeck.decks`（工作区关了还在）；每份网页 3 个 UserDefaults 键删网页不清；⌘P 重型缓存用 `ObjectIdentifier(ws)` 作键（地址复用时先显示上一个工作区的条目）；日程时长下拉越加越长；`padMarkdownShaCache`；纸样选择器每开一次多挂一个订阅 | `ExerciseDeck.swift:81,87-97`、`WebDocView.swift:188,213,250`、`QuickOpenController.swift:64,372-374`、`ScheduleItemEditor.swift:201-205`、`AppModel.swift:67`、`ScratchPadNSView.swift:731-736` | 按身份（`workspaceId`）作键、随工作区关闭 / 删除清理；订阅存在弹窗自己身上 | WF 二·G.2 / 一·G5 / 三·G5，WC G6，AS D13，RD G4 |
 | P0-28 | 按下标存选择：新建画板的背景、启动页选中项（列表一变就对错号） | `NewBoardSheet.swift:35,120`、`WorkspacesWelcomeView.swift:32-41` | 存枚举的原始值 / 条目身份 | WF 三·G6，WC G11 |
 | P0-29 | 界面小毛病：`@` 候选复用单元格时图标残留；「是不是前台标签」两处默认值相反；图层面板 `.gap` 拖动反馈 + 整表重载（PITFALLS 记过会出空白行，需实跑）；任何一张缩略图出好，所有图片气泡都整体重排 | `AgentMentionPopup.swift:194-205`、`AgentChatNSView.swift:164,1319`、`LayerManagerNSView.swift:47-50,243-254`、`ReaderBubbleViews.swift:409-411` | 逐条修；图片气泡只在自己那张到了时换图 | WF 一·G3 / 一·G4，RD G5 / D8 |
