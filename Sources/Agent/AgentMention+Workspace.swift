@@ -170,7 +170,7 @@ extension AgentMention {
         if let p = e.firstPage {
             parts.append(last.map { String(format: L("Pages %d–%d"), p + 1, $0 + 1) } ?? String(format: L("Page %d"), p + 1))
         }
-        parts.append(e.number.isEmpty ? ExercisePracticeView.kindName(e.kind) : String(format: L("No. %@"), e.number))
+        parts.append(e.number.isEmpty ? e.kind.title : String(format: L("No. %@"), e.number))
         // 链接 = 在练习页打开这道题（`EXERCISE-PLAN.md §27`；以前是 PDF 出处页，那个 Agent 经 list_exercises 的 link 拿）
         var link = workspaceLink(ws)
         link.exerciseId = e.id

@@ -58,7 +58,7 @@ enum ExerciseCopy {
         var head: [String] = []
         if let b = e.payload.blank { head.append(String(format: L("Blank %@"), b)) }
         else if !e.number.isEmpty { head.append(String(format: L("No. %@"), e.number)) }
-        head.append(ExercisePracticeView.kindName(e.kind, passage: e.payload.passage?.kind))
+        head.append(e.kind.title(passage: e.payload.passage?.kind))
         var blocks = [head.joined(separator: " · ")]
 
         var body: [String] = []

@@ -4,7 +4,7 @@
 
 - `Packages/UniReaderKit/` — 纯逻辑模块（`CLEANUP-PLAN.md` 第 1 阶段；单元测试 `swift test --package-path Packages/UniReaderKit`）：`UniStore`（工作区库）、`UniSync`（同步线格式 + 客户端算法）、
   `UniSyncClient`（App 这一侧连服务器）、`UniCore`（App 的纯逻辑，按主题分目录：`Ink/` 笔迹模型 / 编辑 / 撤销（页内那条栈管笔迹、批注、图片笔记、高亮）/ 剪贴板编解码 / 按页窗口，
-  `Notes/` 批注 / 高亮 / 图片笔记 / 画板 / 草稿纸 / 回收站条目 / 自建目录 / 回顾点 / 目录项，`Exercise/`、`Schedule/`、`WebDoc/`（网页课件桥接脚本），
+  `Notes/` 批注 / 高亮 / 图片笔记 / 画板 / 草稿纸 / 回收站条目 / 自建目录 / 回顾点 / 目录项，`Exercise/`（含题组 `ExerciseDeck`、题型叫法 `ExerciseKind.title`）、`Schedule/`、`WebDoc/`（网页课件桥接脚本），
   `Markdown/` 链接 / 笔记树 / 知识关联 / 侧栏排序，`Agent/` 上下文 / 记忆 / 发出去的上下文 / `@` 提及的文字规则，`MCP/` 协议层 / 工具目录 / 统计，
   `Search/` 全工作区搜索索引，`OCR/` 文本块 `TextRun` / 行内字符级选择 / 水印过滤 / 分行与引文定位 `OCRLines`（读 PDF 与 OCR 缓存的 `DocReader` 要 PDFKit，在 App），`Reader/` 框选截图几何 `PageSnip` / 滚动锚点与跟随 / 笔势状态 / 搜索命中，`Support/` `L()` 本地化 / 深链 / 对账快照 `PersistedList` / `CoalescingRunner` / 光标区域过滤 `CursorRect` / 离线副本的人话报告 `MirrorReport` 与建 / 合并的进度、错误文字 `MirrorText`——Store 层只交出步骤枚举与结构化错误）。
   下文写成 `UniCore/<目录>/<文件>` 的都在这里；其中要 AppKit / PDFKit 的几行留在 App：`InkColor+AppKit`、`InkClipboard+Pasteboard`（读写系统剪贴板）、`TOCEntry+PDF`（从 PDF 读目录）。
@@ -77,7 +77,8 @@
   写完 `exerciseRevision` 加一通知开着的习题标签；习题不进 `DocSession`，所以没有「文档开没开」两条路）。
   标签：`DocTabModel.exerciseScope`（第四种，与 `docID` / `noteRef` / `boardID` 互斥，选中键 `"ex:"+scope.key`）；
   窗格 `ReaderPaneController.exView` 托管 `Window/Exercise/ExerciseTabView`（练习 `ExercisePracticeView` / 列表
-  `ExerciseListView`，练到哪了在 `ExerciseDeck.shared` 里，切标签拆掉重建不丢）；「原题」现渲 `ExerciseOriginal`（自己一份
+  `ExerciseListView`，练到哪了在 `ExerciseDeck.shared` 里，切标签拆掉重建不丢；`ExerciseDeck` 在 `UniCore/Exercise/`，对工作区只认 `ExerciseWorkspace` 协议，
+  模块测试 `ExerciseDeckTests` 用假工作区，改题目本身的几个转发在 App 的 `ExerciseDeck+Workspace`）；「原题」现渲 `App/ExerciseOriginal`（自己一份
   `PDFDocument` + 串行队列，传 `pageAlign`；跨页的题几段拼一张，段落规则 `Exercise.originalSlices`，`EXERCISE-PLAN.md §26`）。
   Agent / 链接带用户到某一道题：`AppDelegate.showExercises` + `ExerciseDeck.present`（§27），MCP `open_exercises` / `render_exercise`，`ex=` 链接。MCP `MCPTools+Exercises` / `MCPFacade+Exercises`（批 4）。
   🔴 错题本规则（用户定）：答错进（库里与作答同一个事务），**只能手动移出**，答对不动它；答案变了重判作答，判错照样进。

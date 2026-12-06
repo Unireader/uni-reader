@@ -1,0 +1,152 @@
+import Foundation
+import Testing
+@testable import UniCore
+@testable import UniStore
+
+/// 一组题的练习状态（`ExerciseDeck`，清理方案 §2.3 第 5 条挪进 `UniCore` 后补的模块测试）：对工作区只认 `ExerciseWorkspace`，这里给一份假的。
+/// 覆盖：快照语义（出了范围的这一轮留着、真删的去掉、新进范围的接在末尾、重新进来才去掉出了范围的）、交卷记库与显示、
+/// 记库失败不当作答过、筛选与 Agent 带到某一道、再做一次 / 清掉记录、工作区关掉放掉这几份。
+@MainActor
+@Suite struct ExerciseDeckTests {
+    /// 假工作区：题、范围、作答都在内存里。
+    final class FakeWorkspace: ExerciseWorkspace {
+        let exerciseDeckKey = "fake-" + UUID().uuidString
+        var all: [Exercise] = []
+        /// nil = 全部在范围里。
+        var scopeIds: Set<String>?
+        var stats: [String: ExerciseAttemptStats] = [:]
+        var attempts: [LibExerciseAttempt] = []
+        var failRecord = false
+        struct Refused: Error {}
+
+        func exerciseAttemptStats() -> [String: ExerciseAttemptStats] { stats }
+        func exercises(in scope: ExerciseScope) -> [Exercise] { all.filter { scopeIds?.contains($0.id) ?? true } }
+        func exercise(id: String) -> Exercise? { all.first { $0.id == id } }
+        func exerciseAttempt(id: String) -> LibExerciseAttempt? { attempts.first { $0.id == id } }
+        func exerciseAttempts(ids: [String]) -> [LibExerciseAttempt] { attempts.filter { ids.contains($0.id) } }
+        func recordExerciseAttempt(id: String, kind: ExerciseKind, response: ExerciseResponse, correct: Bool?,
+                                   elapsedMs: Int) throws -> String {
+            if failRecord { throw Refused() }
+            let a = LibExerciseAttempt(id: UUID().uuidString, exerciseId: id, answer: response.answerString(kind),
+                                       correct: correct, elapsedMs: elapsedMs, createdAt: .now)
+            attempts.append(a)
+            return a.id
+        }
+        func judgeExerciseAttempt(id: String, correct: Bool, by: String, feedback: String?) throws -> Bool {
+            guard let i = attempts.firstIndex(where: { $0.id == id }) else { return false }
+            attempts[i].correct = correct
+            attempts[i].judgedBy = by
+            return true
+        }
+    }
+
+    private func exercise(_ id: String, kind: ExerciseKind = .single, answer: [String] = ["A"]) throws -> Exercise {
+        let p = ExercisePayload(stem: "题 \(id)", options: [ExerciseOption(key: "A", text: "甲"), ExerciseOption(key: "B", text: "乙")],
+                                answer: answer, answerSource: answer.isEmpty ? nil : "book")
+        let row = LibExercise(id: id, documentId: nil, page: nil, seq: 0, kind: kind.rawValue, number: id, section: "",
+                              payload: try p.data(), starred: false, wrong: false, source: "t", createdAt: .now, updatedAt: .now)
+        return try #require(Exercise(row: row))
+    }
+
+    private func workspace(_ ids: [String]) throws -> FakeWorkspace {
+        let ws = FakeWorkspace()
+        ws.all = try ids.map { try exercise($0) }
+        return ws
+    }
+
+    @Test func snapshotKeepsQuestionsThatLeftTheScopeUntilYouComeBack() throws {
+        let ws = try workspace(["a", "b", "c"])
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let deck = ExerciseDeck.shared(scope: .wrong, workspace: ws)
+        #expect(deck.items.map(\.id) == ["a", "b", "c"])
+
+        ws.scopeIds = ["a", "c"]                       // b 移出了错题本
+        ws.all.append(try exercise("d")); ws.scopeIds?.insert("d")   // d 新进来
+        deck.reload()
+        #expect(deck.items.map(\.id) == ["a", "b", "c", "d"], "出了范围的这一轮留着，新进范围的接在末尾")
+
+        ws.all.removeAll { $0.id == "c" }; ws.scopeIds?.remove("c")   // c 真删了
+        deck.reload()
+        #expect(deck.items.map(\.id) == ["a", "b", "d"], "真删的去掉")
+
+        let again = ExerciseDeck.shared(scope: .wrong, workspace: ws, entering: true)
+        #expect(again === deck, "同一个工作区同一个范围共用一份")
+        #expect(again.items.map(\.id) == ["a", "d"], "重新进来：出了范围的这时才去掉")
+    }
+
+    @Test func submittingRecordsTheAttemptAndShowsTheResult() throws {
+        let ws = try workspace(["a", "b"])
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        let a = try #require(deck.current)
+        #expect(try deck.submit(Set<String>(), elapsedMs: 10) == nil, "什么都没选：不收")
+        #expect(ws.attempts.isEmpty)
+
+        let answer = try #require(try deck.submit(["A"], elapsedMs: 1200))
+        #expect(answer.correct == true, "有答案的选择题当场判")
+        #expect(ws.attempts.count == 1 && ws.attempts[0].exerciseId == a.id, "记进了库")
+        #expect(deck.answer(for: a)?.attemptId == ws.attempts[0].id)
+        #expect(deck.stats[a.id]?.attempts == 1, "统计跟着加上（不用重查库）")
+        #expect(deck.sessionSummary.done == 1 && deck.sessionSummary.correct == 1)
+
+        deck.index = 1
+        ws.failRecord = true
+        let b = try #require(deck.current)
+        #expect(throws: FakeWorkspace.Refused.self) { try deck.submit(["B"], elapsedMs: 5) }
+        #expect(deck.answer(for: b) == nil, "没记进库：不当作答过（不然显示成做过、重开就没了）")
+    }
+
+    @Test func selfJudgingAFreeAnswerWritesTheVerdict() throws {
+        let ws = FakeWorkspace()
+        ws.all = [try exercise("q", kind: .subjective, answer: [])]
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        let q = try #require(deck.current)
+        let a = try #require(try deck.submit(ExerciseResponse(text: "证明略"), elapsedMs: 100))
+        #expect(a.correct == nil, "主观题记成还没判")
+        try deck.judge(q, correct: false)
+        #expect(deck.answer(for: q)?.correct == false && deck.answer(for: q)?.judgedBy == ExerciseJudge.bySelf)
+        #expect(ws.attempts.first?.correct == false, "判的结果写进了库")
+    }
+
+    @Test func filtersAndBringingTheUserToAQuestion() throws {
+        let ws = try workspace(["a", "b", "c"])
+        defer { ExerciseDeck.forget(workspace: ws) }
+        var done = ExerciseAttemptStats()
+        done.attempts = 1; done.correct = 1; done.lastCorrect = true; done.lastAnswer = "A"
+        ws.stats = ["b": done]
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        deck.setFilter(.unanswered)
+        #expect(deck.items.map(\.id) == ["a", "c"], "只看没做过：b 做过了")
+
+        #expect(deck.present(exerciseId: "b", mode: .list, filter: nil, tag: nil), "要停的那道被筛选挡住：先去掉筛选再停过去")
+        #expect(deck.filter == .all && deck.current?.id == "b" && deck.mode == .list)
+        #expect(!deck.present(exerciseId: "zzz", mode: nil, filter: nil, tag: nil), "这一组里没有这道：停不到")
+    }
+
+    @Test func redoAndClearedRecordsHideEarlierAnswers() throws {
+        let ws = try workspace(["a"])
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        let a = try #require(deck.current)
+        try deck.submit(["B"], elapsedMs: 10)
+        #expect(deck.answer(for: a)?.correct == false)
+        deck.retry()
+        #expect(deck.answer(for: a) == nil, "再做一次：这一轮的、以前的作答都先不显示")
+
+        try deck.submit(["A"], elapsedMs: 10)
+        ws.stats = [:]                                  // 记录在库里清掉了
+        ExerciseDeck.forgetAnswers(ids: [a.id], workspace: ws)
+        #expect(deck.answer(for: a) == nil, "清掉记录：这一轮的作答也不再显示")
+    }
+
+    @Test func closingTheWorkspaceLetsItsDecksGo() throws {
+        let ws = try workspace(["a"])
+        let before = ExerciseDeck.liveCount
+        _ = ExerciseDeck.shared(scope: .all, workspace: ws)
+        _ = ExerciseDeck.shared(scope: .wrong, workspace: ws)
+        #expect(ExerciseDeck.liveCount == before + 2)
+        ExerciseDeck.forget(workspace: ws)
+        #expect(ExerciseDeck.liveCount == before, "这个工作区的那几份都放掉了")
+    }
+}

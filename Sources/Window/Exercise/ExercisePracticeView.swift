@@ -286,7 +286,7 @@ final class ExercisePracticeView: NSView {
             if let q = e.lastPage, q > p { meta.append(String(format: L("Pages %d–%d"), p + 1, q + 1)) }
             else { meta.append(String(format: L("Page %d"), p + 1)) }
         }
-        meta.append(Self.kindName(e.kind, passage: e.payload.passage?.kind))
+        meta.append(e.kind.title(passage: e.payload.passage?.kind))
         if !e.section.isEmpty { meta.append(e.section) }
         if let c = e.chapter.last, c != e.section { meta.append(c) }
         metaLabel.stringValue = meta.joined(separator: " · ")
@@ -526,24 +526,6 @@ final class ExercisePracticeView: NSView {
         }
     }
 
-    /// 题型的叫法；阅读理解 / 完形填空的题按文章叫。
-    static func kindName(_ k: ExerciseKind, passage: ExercisePassage.Kind?) -> String {
-        switch passage {
-        case .reading?: return L("Reading Comprehension")
-        case .cloze?: return L("Cloze")
-        case nil: return kindName(k)
-        }
-    }
-
-    static func kindName(_ k: ExerciseKind) -> String {
-        switch k {
-        case .single: return L("Single choice")
-        case .multiple: return L("Multiple choice")
-        case .fill: return L("Fill in the blank")
-        case .subjective: return L("Subjective")
-        }
-    }
-
     /// 填空 / 主观题结果那行：谁判的、判成什么；还没判的说清楚该怎么办。以前的作答前面标「上次作答 / 书上的作答」。
     private static func freeResultText(_ a: ExerciseDeck.Answer, _ e: Exercise) -> String {
         let verdict: String
@@ -672,7 +654,7 @@ final class ExercisePracticeView: NSView {
             images.append(AgentImage(data: png, mimeType: "image/png", caption: L("Scratch paper"),
                                      note: "the user's scratch paper (handwritten working) for exercise \(e.id) (attempt_id \(aid))"))
         }
-        let label = e.number.isEmpty ? Self.kindName(e.kind) : String(format: L("No. %@"), e.number)
+        let label = e.number.isEmpty ? e.kind.title : String(format: L("No. %@"), e.number)
         let text = String(format: L("Please grade my answer to this question (%@): say whether it is right and what to improve."), label)
         let note = AgentSentContext.Marker.grading + " exercise_id \(e.id), attempt_id \(aid). "
             + "Read the question, the reference answer and the user's answer with list_exercise_attempts (exercise_ids: [\"\(e.id)\"]); "
