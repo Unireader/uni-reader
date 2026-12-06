@@ -490,7 +490,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | ~~9~~ ✅ `fe6ed47` | `PageLayerGroup.layoutLive` 的外框计算，`live-ink-box-test` 用 `sed` 截 `ReaderLayers.swift` | 纯函数 `LiveInkBox` 进 `UniCore` | CN 四.1 |
 | ~~10~~ ✅ `3234dc6`（焦点判断改名 `webViewHasFocus` 挪到 `Window/Web/`，不进要删的 `AI/`） | `ReaderSupportTypes.swift` 混着 Inspector 的 `InspectorTab` / `NotesSection` 和依赖 WebKit 的 `aiWebInputHasFocus()` | 分别挪到 `Window/Inspector/`、`AI/` | RD E10 |
 | ~~11~~ ✅ `64575bc`（`NoteCard*` 早已单独成文件；kind 收进 `UniStore` 的 `NoteKind` / `BoardItemKind`） | 为了 spike 好编而放错位置：`NoteCard*` 在 `TextNoteModel.swift`；`ImageNoteModel` / `BoardModel` 抄了 `LibraryStore` 的 kind 常量 | 按职责拆；kind 用 `UniStore` 的枚举 | AL D6 / B6 |
-| 12 | `PageDiskCache` 在 `Sources/Server/` 却是阅读区在用；`MirrorReport` 在 Store 层写死中文 | `PageDiskCache` → `Sources/App/`；`MirrorReport` 只出结构化结果 | DS B.19 / D.13 |
+| ~~12~~ ✅ `2f92d5e`（`MirrorReport` 那一半是 P0-23 做的） | `PageDiskCache` 在 `Sources/Server/` 却是阅读区在用；`MirrorReport` 在 Store 层写死中文 | `PageDiskCache` → `Sources/App/`；`MirrorReport` 只出结构化结果 | DS B.19 / D.13 |
 | 13 | `wsLog` / `PadLog` 定义在 `UniReaderApp.swift` | `DiagLog` | AL B14 |
 
 ## 2.4 spike 迁移
