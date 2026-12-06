@@ -30,25 +30,33 @@ final class WebDocLocalServer {
 
     /// 在默认浏览器里打开某份网页（[path] = 网页里的相对路径，nil = 入口页）。
     func open(webId: String, workspace: WorkspaceManager, path: String?) throws {
-        guard let w = workspace.webDoc(id: webId) else { throw Failure(message: L("This web page is no longer in the workspace.")) }
-        docs[webId.lowercased()] = WeakWorkspace(ws: workspace)
-        let rel = path.flatMap { $0.isEmpty ? nil : $0 } ?? w.entry
-        try start { [weak self] result in
-            guard let self else { return }
+        try address(webId: webId, workspace: workspace, path: path) { result in
             switch result {
-            case .success(let port):
-                var c = URLComponents()
-                c.scheme = "http"
-                c.host = "127.0.0.1"
-                c.port = Int(port)
-                c.path = "/\(self.token)/\(webId.lowercased())/" + rel
-                if let url = c.url { NSWorkspace.shared.open(url) }
+            case .success(let url): NSWorkspace.shared.open(url)
             case .failure(let e):
                 let a = NSAlert()
                 a.messageText = L("Could not open the web page in the browser.")
                 a.informativeText = e.localizedDescription
                 a.runModal()
             }
+        }
+    }
+
+    /// 登记这份网页、需要时起服务，给出它在本机服务上的地址（界面测试直接拿地址去取，不开浏览器）。
+    func address(webId: String, workspace: WorkspaceManager, path: String?, _ done: @escaping (Result<URL, Error>) -> Void) throws {
+        guard let w = workspace.webDoc(id: webId) else { throw Failure(message: L("This web page is no longer in the workspace.")) }
+        docs[webId.lowercased()] = WeakWorkspace(ws: workspace)
+        let rel = path.flatMap { $0.isEmpty ? nil : $0 } ?? w.entry
+        try start { [weak self] result in
+            guard let self else { return }
+            done(result.flatMap { port in
+                var c = URLComponents()
+                c.scheme = "http"
+                c.host = "127.0.0.1"
+                c.port = Int(port)
+                c.path = "/\(self.token)/\(webId.lowercased())/" + rel
+                return c.url.map { .success($0) } ?? .failure(Failure(message: "bad address"))
+            })
         }
     }
 
@@ -152,57 +160,63 @@ final class WebDocLocalServer {
         // /<口令>/<网页 id>/<路径>
         let parts = req.path.split(separator: "/", maxSplits: 3, omittingEmptySubsequences: false)
         guard parts.count >= 3, parts[0].isEmpty, parts[1] == token else {
-            return send(conn, status: 404, headers: ["Content-Type": "text/plain; charset=utf-8"], body: Data("Not found".utf8))
+            return Self.send(conn, status: 404, headers: ["Content-Type": "text/plain; charset=utf-8"], body: Data("Not found".utf8))
         }
         let id = String(parts[2]).lowercased()
         guard parts.count == 4 else {
             // `/<口令>/<id>` 少了结尾的斜杠：跳到带斜杠的地址，相对路径才对
-            return send(conn, status: 301, headers: ["Location": req.path + "/"], body: Data())
+            return Self.send(conn, status: 301, headers: ["Location": req.path + "/"], body: Data())
         }
         let rel = String(parts[3])
         guard let ws = docs[id]?.ws, let doc = ws.webDocs.first(where: { $0.id.lowercased() == id }), let folder = ws.folder else {
-            return send(conn, status: 404, headers: ["Content-Type": "text/plain; charset=utf-8"],
+            return Self.send(conn, status: 404, headers: ["Content-Type": "text/plain; charset=utf-8"],
                         body: Data("This web page is no longer in the workspace.".utf8))
         }
         let base = "/\(token)/\(id)/"
         if rel == WebBridgeScript.apiPath {
-            guard req.method == "POST" else { return send(conn, status: 405, headers: [:], body: Data()) }
+            guard req.method == "POST" else { return Self.send(conn, status: 405, headers: [:], body: Data()) }
             return api(req, doc: doc, workspace: ws, on: conn)
         }
-        guard req.method == "GET" || req.method == "HEAD" else { return send(conn, status: 405, headers: [:], body: Data()) }
+        guard req.method == "GET" || req.method == "HEAD" else { return Self.send(conn, status: 405, headers: [:], body: Data()) }
+        // 主线程只认出是哪份网页（要碰工作区）；取文件属性、整份读 html、塞脚本、发送都在服务自己的队列上
+        // （原来每个请求都在主线程读文件，页面一次几十个资源就卡一下，清理方案 P0-30）
         let files = WebDocFiles(doc: doc, folder: folder)
-        let reply = files.reply(path: rel, rangeHeader: req.headers["range"])
-        if reply.status == 404 || req.method == "HEAD" || reply.file == nil {
-            return send(conn, status: reply.status, headers: reply.headers, body: req.method == "HEAD" ? Data() : (reply.body ?? Data()))
+        let script = WebBridgeScript.source(webId: doc.id, title: doc.title, transport: .fetch(api: base + WebBridgeScript.apiPath))
+        let range = req.headers["range"], head = req.method == "HEAD", q = queue
+        queue.async { Self.serveFile(files, path: rel, range: range, head: head, script: script, on: conn, queue: q) }
+    }
+
+    /// 发一个文件（服务队列上）：html 塞进 `window.unireader`（文件不大，整份读），其余按块发。
+    nonisolated private static func serveFile(_ files: WebDocFiles, path: String, range: String?, head: Bool, script: String,
+                                              on conn: NWConnection, queue: DispatchQueue) {
+        let reply = files.reply(path: path, rangeHeader: range)
+        if reply.status == 404 || head || reply.file == nil {
+            return send(conn, status: reply.status, headers: reply.headers, body: head ? Data() : (reply.body ?? Data()))
         }
         if reply.isHTML, reply.status == 200 {
-            // html：塞进 `window.unireader`（文件不大，整份读）
-            let html = (try? files.body(of: reply)) ?? Data()
-            let script = WebBridgeScript.source(webId: doc.id, title: doc.title,
-                                                transport: .fetch(api: base + WebBridgeScript.apiPath))
-            let out = WebBridgeScript.inject(script, into: html)
+            let out = WebBridgeScript.inject(script, into: (try? files.body(of: reply)) ?? Data())
             var h = reply.headers
             h["Content-Length"] = String(out.count)
             h["Accept-Ranges"] = nil
-            return send(conn, status: 200, headers: h, body: out)
+            return Self.send(conn, status: 200, headers: h, body: out)
         }
-        sendFile(conn, reply: reply)
+        sendFile(conn, reply: reply, queue: queue)
     }
 
     private func api(_ req: Request, doc: LibWebDoc, workspace: WorkspaceManager, on conn: NWConnection) {
         // 只认本网页自己发来的（浏览器的同源请求 Origin 是这个服务自己；跨源的 JSON POST 会先发预检，这里不答，浏览器就不放行）
         if let origin = req.headers["origin"], origin != "http://127.0.0.1:\(port)" {
-            return send(conn, status: 403, headers: [:], body: Data())
+            return Self.send(conn, status: 403, headers: [:], body: Data())
         }
         guard let obj = try? JSONSerialization.jsonObject(with: req.body) as? [String: Any], let op = obj["op"] as? String else {
-            return send(conn, status: 400, headers: ["Content-Type": "text/plain; charset=utf-8"], body: Data("bad request".utf8))
+            return Self.send(conn, status: 400, headers: ["Content-Type": "text/plain; charset=utf-8"], body: Data("bad request".utf8))
         }
         do {
             let out = try workspace.webKV(webId: doc.id, op: op, key: obj["key"] as? String, value: obj["value"] as? String)
-            send(conn, status: 200, headers: ["Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"],
+            Self.send(conn, status: 200, headers: ["Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"],
                  body: Data(out.utf8))
         } catch {
-            send(conn, status: 400, headers: ["Content-Type": "text/plain; charset=utf-8"], body: Data(error.localizedDescription.utf8))
+            Self.send(conn, status: 400, headers: ["Content-Type": "text/plain; charset=utf-8"], body: Data(error.localizedDescription.utf8))
         }
     }
 
@@ -223,16 +237,16 @@ final class WebDocLocalServer {
         return Data(s.utf8)
     }
 
-    private func send(_ conn: NWConnection, status: Int, headers: [String: String], body: Data) {
+    nonisolated private static func send(_ conn: NWConnection, status: Int, headers: [String: String], body: Data) {
         var data = Self.head(status: status, headers: headers, length: headers["Content-Length"] == nil ? Int64(body.count) : nil)
         data.append(body)
         conn.send(content: data, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in conn.cancel() })
     }
 
     /// 文件按 1MB 一块发（发完一块再读下一块，内存里最多一块）。
-    private func sendFile(_ conn: NWConnection, reply: WebDocFiles.Reply) {
+    nonisolated private static func sendFile(_ conn: NWConnection, reply: WebDocFiles.Reply, queue: DispatchQueue) {
         guard let url = reply.file, let range = reply.range, let fh = try? FileHandle(forReadingFrom: url) else {
-            return send(conn, status: 404, headers: [:], body: Data())
+            return Self.send(conn, status: 404, headers: [:], body: Data())
         }
         let headData = Self.head(status: reply.status, headers: reply.headers, length: nil)
         conn.send(content: headData, completion: .contentProcessed { _ in })

@@ -202,6 +202,7 @@ final class ExerciseDeck {
     func reload(dropOutOfScope: Bool = false) {
         guard let ws = workspace else { return }
         stats = ws.exerciseAttemptStats()
+        feedbackByAttempt = [:]   // 库里变过（Agent 批改写了评语也走这里）：评语重新取
         let fresh = ws.exercises(in: scope)
         scopeItems = fresh
         let byId = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -285,6 +286,16 @@ final class ExerciseDeck {
     }
 
     /// 自己判 / 改判（填空 / 主观题，`EXERCISE-PLAN.md §11.3`）：判的是这道题眼下显示的那次作答，后判的为准，判错进错题本。
+    /// 一条作答的评语（批改时写的，统计里不带）。同一条作答只查一次库，`reload` 时作废——
+    /// 原来练习页每次刷新（每打一个字、每次翻题）都同步查一次库（清理方案 P0-30）。
+    func feedback(attemptId: String) -> String {
+        if let f = feedbackByAttempt[attemptId] { return f }
+        let f = workspace?.exerciseAttempt(id: attemptId)?.feedback ?? ""
+        feedbackByAttempt[attemptId] = f
+        return f
+    }
+    private var feedbackByAttempt: [String: String] = [:]
+
     func judge(_ e: Exercise, correct: Bool) throws {
         guard let a = answer(for: e), let aid = a.attemptId, let ws = workspace else { return }
         guard try ws.judgeExerciseAttempt(id: aid, correct: correct, by: ExerciseJudge.bySelf) else { return }

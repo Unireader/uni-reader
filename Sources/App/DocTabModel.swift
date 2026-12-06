@@ -820,9 +820,16 @@ final class DocTabModel: ObservableObject, Identifiable {
         if changedWhileOpen {
             // 开着的时候被换的：屏幕上还是旧内容，页数也可能变了——按磁盘上的新文件入库，再整篇重新装载
             changedWhileOpen = false
-            let pages = PDFDocument(url: URL(fileURLWithPath: m.path))?.pageCount ?? session.pdf?.pageCount ?? 0
-            workspace.rekeyLocation(documentId: m.docId, absolutePath: m.path, newHash: m.newHash, pageCount: pages)
-            reload()
+            let fallback = session.pdf?.pageCount ?? 0
+            Task {
+                // 新文件的页数在后台数（要解析整份 PDF，P0-30）
+                let pages = await Task.detached(priority: .userInitiated) {
+                    PDFDocument(url: URL(fileURLWithPath: m.path))?.pageCount
+                }.value ?? fallback
+                guard docID == m.docId else { return }   // 数页数期间用户切走了：不再动这个标签
+                workspace.rekeyLocation(documentId: m.docId, absolutePath: m.path, newHash: m.newHash, pageCount: pages)
+                reload()
+            }
             return
         }
         workspace.rekeyLocation(documentId: m.docId, absolutePath: m.path,
@@ -858,10 +865,10 @@ final class DocTabModel: ObservableObject, Identifiable {
     func relocate(_ doc: LibDocument, url: URL) {
         isHashing = true
         Task {
-            let hash = await Task.detached(priority: .userInitiated) {
-                (try? FileHashCache.shared.sha256(of: url)) ?? ""
+            // 算哈希、数页数（要解析整份 PDF）都在后台：原来页数在主线程数，大书重定位时卡一下（清理方案 P0-30）
+            let (hash, pageCount) = await Task.detached(priority: .userInitiated) {
+                ((try? FileHashCache.shared.sha256(of: url)) ?? "", PDFDocument(url: url)?.pageCount ?? 0)
             }.value
-            let pageCount = PDFDocument(url: url)?.pageCount ?? 0
             workspace.relocate(documentId: doc.id, path: url.path, hash: hash, pageCount: pageCount)
             isHashing = false
             load(doc.id)

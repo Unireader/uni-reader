@@ -316,7 +316,6 @@ final class ExercisePracticeView: NSView {
         let free = !e.kind.isChoice
         freeView.isHidden = false
         // 交过的锁住显示作答，没交的照常输入（选择题用到它时是空的；演算写在下面这道题的草稿纸上，`EXERCISE-PLAN.md §29`）
-        let row = answer?.attemptId.flatMap { workspace?.exerciseAttempt(id: $0) }   // 评语在库里那条上，统计里不带
         if let a = answer { freeView.showAnswered(e, answer: a) }
         else if freeView.isLocked { freeView.begin(e, draft: deck.drafts[e.id]) }
         submitButton.isHidden = judged || e.kind == .single
@@ -349,7 +348,7 @@ final class ExercisePracticeView: NSView {
         flipButton.isHidden = !(canJudge && answer?.correct != nil)
         flipButton.title = answer?.correct == true ? L("Mark as Wrong") : L("Mark as Right")
         askAgentButton.isHidden = !(canJudge && agentWindow().map { AgentPanelModel.shared.canAttach(from: $0) } == true)
-        let feedback = row?.feedback ?? ""
+        let feedback = answer?.attemptId.map(deck.feedback(attemptId:)) ?? ""   // 评语在库里那条上：deck 记着，不每次刷新都查库
         if feedback != shownFeedback { shownFeedback = feedback; feedbackView.update(text: feedback) }
         feedbackTitle.isHidden = feedback.isEmpty
         feedbackView.isHidden = feedback.isEmpty
