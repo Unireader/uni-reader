@@ -18,6 +18,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 
 - 纯逻辑的单元测试：`swift test --package-path Packages/UniReaderKit`（见下面「纯逻辑模块」）；还没迁进去的 spike 脚本照旧 `swift spike/<name>.swift`（迁移进度 `docs/CLEANUP-PLAN.md §2.4`）。
 - **界面测试**（离屏视图 / 图层）：`bash scripts/uitest.sh`——宿主是另起包名的副本（同自测），🔴 别在 Xcode 里直接 ⌘U（会关掉用户开着的 UniReader）；写法见 `docs/SELFTEST.md`「界面测试」。
+- **推送后 GitHub Actions 自动跑**（`.github/workflows/ci.yml`）：Linux 上服务器测试、macOS 上纯逻辑模块测试、网页阅读器检查；App 与界面测试只在本机跑。
 - **一条命令跑完全部自动检查**：`bash scripts/check.sh`（模块测试、服务器测试、界面测试、`spike/MANIFEST.tsv` 里「需要 = 无」的集成脚本、lint；`--selftest` / `--linux` / `--device` 加跑自测 / Linux 交叉编译 / 平板端到端），提交前跑它。
 - **工程规矩的 grep 检查**：`bash scripts/lint-rules.sh`（15 条：红线 ①②⑤⑥、光标区域、材质底次要色、拖拽 `.gap`、自绘投影、MLX 入口、手动 `tile()`、`relayout`、`"paddle"`、`ocrRuns`、写死结构版本号、spike 登记；规则与白名单写在脚本里）。
 - **自测模式**（2026-12-05）：`bash scripts/selftest.sh`——App 自己跑写字 / 翻页 / 缩放 / 拖选等用例、计数计时、出报告（约 45 秒）。

@@ -1,0 +1,64 @@
+# 每次推送都跑的检查（清理方案第 53 项，决策 15）。发布另有工作流（server-release.yml 只在推 server-v* tag 时跑）。
+#
+# - Linux：服务器单元测试（同时覆盖它依赖的 UniStore / UniSync；钉 6.2.3，同 server-release.yml）。
+# - macOS：纯逻辑模块的单元测试（Packages/UniReaderKit；UniCore / UniAnim 要 CoreGraphics / AppKit / CoreText，只能在 macOS 上编），
+#   外加优化编译下的快慢比较（InkPayloadFastTimingTests，调试编译下比快慢没有意义）。
+# - 网页阅读器：检查 + 测试 + 构建（同 server-release.yml 的 web 一步）。
+# App 本身（要 xcodegen、Markdown 引擎的 Rust 产物、界面测试的宿主副本）不在这里编，本机用 scripts/check.sh。
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-linux:
+    name: 服务器单元测试（Linux）
+    runs-on: ubuntu-latest
+    container: swift:6.2.3-noble
+    steps:
+      - uses: actions/checkout@v4
+      - name: 单元测试
+        working-directory: server
+        run: swift test --disable-automatic-resolution
+
+  modules-macos:
+    name: 纯逻辑模块单元测试（macOS）
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: 单元测试
+        run: |
+          swift --version
+          swift test --disable-automatic-resolution --package-path Packages/UniReaderKit
+      - name: 优化编译下的快慢比较
+        run: swift test --disable-automatic-resolution --package-path Packages/UniReaderKit -c release --filter InkPayloadFastTimingTests
+
+  web:
+    name: 网页阅读器（检查 + 测试 + 构建）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: server/web/pnpm-lock.yaml
+      - working-directory: server/web
+        run: |
+          pnpm install --frozen-lockfile
+          npm run check
+          npm test
+          npm run build
