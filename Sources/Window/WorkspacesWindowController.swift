@@ -189,22 +189,22 @@ final class WorkspacesViewController: NSViewController {
         case .message(let m): return .message(m)
         case .local(let w):
             guard let url = WorkspaceRegistry.resolve(w) else {
-                return .entry(icon: Self.symbol("externaldrive.badge.xmark"), title: w.name,
+                return .entry(id: "local:" + w.id, icon: Self.symbol("externaldrive.badge.xmark"), title: w.name,
                               detail: L("Not available (its drive isn’t connected)"))
             }
             var detail = Self.displayPath(url)
             if ServerSyncIO.serverURL(of: url) != nil { detail = L("Server workspace") + " · " + detail }
             else if WorkspaceRegistry.opensOffline(w) { detail = L("Offline copy") + " · " + detail }
-            return .entry(icon: NSWorkspace.shared.icon(forFile: url.path), title: w.name, detail: detail)
+            return .entry(id: "local:" + w.id, icon: NSWorkspace.shared.icon(forFile: url.path), title: w.name, detail: detail)
         case .remote(let a, let ws):
             let title = ws.name.isEmpty ? L("Untitled Workspace") : ws.name
             if let d = sync.workspaceDownloads[ws.id] {
-                return .entry(icon: Self.symbol("server.rack"), title: title, detail: d.step,
+                return .entry(id: "remote:\(a.id):\(ws.id)", icon: Self.symbol("server.rack"), title: title, detail: d.step,
                               progress: .init(fraction: d.fraction))
             }
             let detail = localCopy(a, ws).map { String(format: L("On this Mac · %@"), Self.displayPath($0)) }
                 ?? L("Not downloaded yet; opening downloads the library")
-            return .entry(icon: Self.symbol("server.rack"), title: title, detail: detail)
+            return .entry(id: "remote:\(a.id):\(ws.id)", icon: Self.symbol("server.rack"), title: title, detail: detail)
         }
     }
 

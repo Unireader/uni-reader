@@ -13,8 +13,9 @@ final class WorkspacesWelcomeView: NSView, NSTableViewDataSource, NSTableViewDel
     /// 列表里的一行。
     enum Item {
         case header(String)
+        /// [id] 这一行是谁（列表刷新后按它把选中放回去，别按行号——行号一变就选错了，清理方案 P0-28）。
         /// [progress] 非 nil = 正在下载（行尾一个圆形进度 + 百分比，说明行写着在干什么）。
-        case entry(icon: NSImage, title: String, detail: String, progress: EntryProgress? = nil)
+        case entry(id: String, icon: NSImage, title: String, detail: String, progress: EntryProgress? = nil)
         case message(String)
     }
 
@@ -33,10 +34,11 @@ final class WorkspacesWelcomeView: NSView, NSTableViewDataSource, NSTableViewDel
     var items: [Item] = [] {
         didSet {
             guard !patching else { return }
-            let selected = table.selectedRow
+            let selected = Self.entryID(oldValue, table.selectedRow)
             table.reloadData()
-            if items.indices.contains(selected), isEntry(selected) {
-                table.selectRowIndexes([selected], byExtendingSelection: false)
+            // 按身份放回选中：列表变了（新连上一台服务器、少了一个工作区）同一行号可能已是别的工作区
+            if let selected, let i = items.indices.first(where: { Self.entryID(items, $0) == selected }) {
+                table.selectRowIndexes([i], byExtendingSelection: false)
             }
         }
     }
@@ -159,13 +161,18 @@ final class WorkspacesWelcomeView: NSView, NSTableViewDataSource, NSTableViewDel
 
     var selectedIndex: Int { table.selectedRow }
 
+    private static func entryID(_ items: [Item], _ i: Int) -> String? {
+        guard items.indices.contains(i), case .entry(let id, _, _, _, _) = items[i] else { return nil }
+        return id
+    }
+
     /// 只换一行（下载进度一跳一跳地变）：同为工作区行就地改那一格，不重排整张表（不闪、选中不丢）。
     func update(_ i: Int, _ item: Item) {
         guard items.indices.contains(i) else { return }
         patching = true
         items[i] = item
         patching = false
-        if case .entry(_, _, let detail, let progress) = item,
+        if case .entry(_, _, _, let detail, let progress) = item,
            let cell = table.view(atColumn: 0, row: i, makeIfNecessary: false) as? EntryCell {
             cell.update(detail: detail, progress: progress)
         } else {
@@ -260,7 +267,7 @@ final class WorkspacesWelcomeView: NSView, NSTableViewDataSource, NSTableViewDel
                 t.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             ])
             return cell
-        case .entry(let icon, let title, let detail, let progress):
+        case .entry(_, let icon, let title, let detail, let progress):
             return EntryCell(icon: icon, title: title, detail: detail, progress: progress)
         }
     }

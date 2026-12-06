@@ -33,7 +33,7 @@ final class NewBoardSheetController: NSViewController {
             size.size = CGSize(width: w, height: h)
         }
         for t in BoardTemplate.allCases { template.addItem(withTitle: t.label) }
-        template.selectItem(at: min(max(0, defaults.integer(forKey: "newBoard.template")), BoardTemplate.allCases.count - 1))
+        template.selectItem(at: BoardTemplate.allCases.firstIndex(of: Self.rememberedTemplate(defaults)) ?? 0)
         stepper.minValue = 1
         stepper.maxValue = 100
         stepper.integerValue = 1
@@ -109,6 +109,20 @@ final class NewBoardSheetController: NSViewController {
         stepper.integerValue = n
     }
 
+    /// 上次选的模板：记模板的原始值（`BoardTemplate.rawValue`），别记下拉里的第几项——模板加一种、换个顺序就对错号（清理方案 P0-28）。
+    static let templateKey = "newBoard.templateKind"
+    /// 2026-12-06 前记的是第几项：读一次换成原始值。
+    static let legacyTemplateKey = "newBoard.template"
+
+    static func rememberedTemplate(_ d: UserDefaults) -> BoardTemplate {
+        if let raw = d.string(forKey: templateKey), let t = BoardTemplate(rawValue: raw) { return t }
+        if d.object(forKey: legacyTemplateKey) != nil {
+            let i = d.integer(forKey: legacyTemplateKey)
+            if BoardTemplate.allCases.indices.contains(i) { return BoardTemplate.allCases[i] }
+        }
+        return .blank
+    }
+
     @objc private func cancelTapped() { onCancel() }
 
     @objc private func createTapped() {
@@ -118,9 +132,10 @@ final class NewBoardSheetController: NSViewController {
         defaults.set(mode.selectedSegment, forKey: "newBoard.mode")
         defaults.set(Double(s.width), forKey: "newBoard.width")
         defaults.set(Double(s.height), forKey: "newBoard.height")
-        defaults.set(template.indexOfSelectedItem, forKey: "newBoard.template")
-        guard mode.selectedSegment == 1 else { onCreate(.infinite); return }
         let t = BoardTemplate.allCases[max(0, template.indexOfSelectedItem)]
+        defaults.set(t.rawValue, forKey: Self.templateKey)
+        defaults.removeObject(forKey: Self.legacyTemplateKey)
+        guard mode.selectedSegment == 1 else { onCreate(.infinite); return }
         onCreate(WorkspaceManager.BoardSpec(paged: (s, t, count.integerValue)))
     }
 }

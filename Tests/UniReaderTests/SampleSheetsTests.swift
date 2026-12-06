@@ -131,15 +131,15 @@ final class SampleSheetsTests: XCTestCase {
             let v = WorkspacesWelcomeView(appName: "UniReader", version: "版本 0.3.13（54）", icon: appIcon)
             v.items = [
                 .header("本机"),
-                .entry(icon: folder, title: "101学习区", detail: "服务器工作区 · /Volumes/SSD/2027考研/101/101学习区.unrd"),
-                .entry(icon: folder, title: "英语", detail: "~/Documents/英语.unrd"),
-                .entry(icon: try sym("externaldrive.badge.xmark"), title: "政治", detail: "现在打不开（它所在的盘没有接上）"),
+                .entry(id: "sample1", icon: folder, title: "101学习区", detail: "服务器工作区 · /Volumes/SSD/2027考研/101/101学习区.unrd"),
+                .entry(id: "sample2", icon: folder, title: "英语", detail: "~/Documents/英语.unrd"),
+                .entry(id: "sample3", icon: try sym("externaldrive.badge.xmark"), title: "政治", detail: "现在打不开（它所在的盘没有接上）"),
                 .header("xvan 的 MacBook Pro · 127.0.0.1:8790"),
-                .entry(icon: try sym("server.rack"), title: "101学习区", detail: "本机已有 · /Volumes/SSD/2027考研/101/101学习区.unrd"),
-                .entry(icon: try sym("server.rack"), title: "政治资料", detail: "还没有下载；打开时会先下载资料库"),
-                .entry(icon: try sym("server.rack"), title: "2027 数学全程（名字很长很长很长很长很长很长很长很长）",
+                .entry(id: "sample4", icon: try sym("server.rack"), title: "101学习区", detail: "本机已有 · /Volumes/SSD/2027考研/101/101学习区.unrd"),
+                .entry(id: "sample5", icon: try sym("server.rack"), title: "政治资料", detail: "还没有下载；打开时会先下载资料库"),
+                .entry(id: "sample6", icon: try sym("server.rack"), title: "2027 数学全程（名字很长很长很长很长很长很长很长很长）",
                        detail: "正在下载 PDF（第 3 本，共 12 本）…", progress: .init(fraction: 0.42)),
-                .entry(icon: try sym("server.rack"), title: "英语真题", detail: "正在准备本机副本…", progress: .init(fraction: nil)),
+                .entry(id: "sample7", icon: try sym("server.rack"), title: "英语真题", detail: "正在准备本机副本…", progress: .init(fraction: nil)),
                 .header("书房的 Mac · 192.168.1.5:8790"),
                 .message("连不上这台服务器：未能连接到服务器。"),
             ]
