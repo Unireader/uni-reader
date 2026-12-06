@@ -33,8 +33,10 @@ public struct InkPatch {
     public var images: [UUID: Change<ImageNote>] = [:]
     /// 画板笔记上的图（`BoardImage`，只进草稿纸那条栈）。
     public var boardImages: [UUID: Change<BoardImage>] = [:]
+    /// 文字高亮（kind=3）。铺 / 改色 / 改画法 / 删四种都进页内那条栈（决策 10，清理方案 P0-42）。
+    public var highlights: [UUID: Change<Highlight>] = [:]
 
-    public var isEmpty: Bool { strokes.isEmpty && notes.isEmpty && images.isEmpty && boardImages.isEmpty }
+    public var isEmpty: Bool { strokes.isEmpty && notes.isEmpty && images.isEmpty && boardImages.isEmpty && highlights.isEmpty }
 
     /// 把**更晚**的一次变更并进本条（连续擦除批次合成一步）：`before` 保留最早那份、
     /// `after` 换成最新那份 —— 复合之后这一条仍是「一步到位」的正确增量。
@@ -54,8 +56,12 @@ public struct InkPatch {
         for (id, c) in newer.boardImages {
             if var old = boardImages[id] { old.after = c.after; boardImages[id] = old } else { boardImages[id] = c }
         }
+        for (id, c) in newer.highlights {
+            if var old = highlights[id] { old.after = c.after; highlights[id] = old } else { highlights[id] = c }
+        }
         images = images.filter { $0.value.before != $0.value.after }
         boardImages = boardImages.filter { $0.value.before != $0.value.after }
+        highlights = highlights.filter { $0.value.before != $0.value.after }
         at = newer.at
     }
 }
@@ -166,13 +172,15 @@ public final class InkUndoStack {
                 strokesBefore: [InkStroke] = [], strokesAfter: [InkStroke] = [],
                 notesBefore: [TextNote] = [], notesAfter: [TextNote] = [],
                 imagesBefore: [ImageNote] = [], imagesAfter: [ImageNote] = [],
-                boardImagesBefore: [BoardImage] = [], boardImagesAfter: [BoardImage] = []) {
+                boardImagesBefore: [BoardImage] = [], boardImagesAfter: [BoardImage] = [],
+                highlightsBefore: [Highlight] = [], highlightsAfter: [Highlight] = []) {
         guard !applying else { return }
         let patch = InkPatch(label: label, kind: kind, at: CFAbsoluteTimeGetCurrent(),
                              strokes: InkDelta.diff(strokesBefore, strokesAfter),
                              notes: InkDelta.diff(notesBefore, notesAfter),
                              images: InkDelta.diff(imagesBefore, imagesAfter),
-                             boardImages: InkDelta.diff(boardImagesBefore, boardImagesAfter))
+                             boardImages: InkDelta.diff(boardImagesBefore, boardImagesAfter),
+                             highlights: InkDelta.diff(highlightsBefore, highlightsAfter))
         push(patch)
     }
 

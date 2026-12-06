@@ -1154,7 +1154,7 @@ final class InspectorViewController: NSViewController {
         let id = h.id
         let card = InspectorCard(content: hstack([swatch, vstack(lines, spacing: 5)], alignment: .top, spacing: 8),
                                  buttons: [iconButton("xmark.circle.fill", L("Delete this highlight")) { [weak self] in
-                                     self?.session.highlights.removeAll { $0.id == id }
+                                     self?.session.deleteHighlight(id)
                                  }])
         card.onTap = { [weak self] in self?.jump(h.page, max(0, Double(h.anchor.minY) - 0.03)) }
         // 右键：换色 / 换画法 / 删除（与页面上的高亮气泡对应）
@@ -1176,23 +1176,15 @@ final class InspectorViewController: NSViewController {
             let sm = NSMenuItem(title: L("Mark"), action: nil, keyEquivalent: "")
             sm.submenu = styles
             m.addItem(sm)
-            m.addItem(ClosureMenuItem(L("Delete Highlight")) { self?.session.highlights.removeAll { $0.id == id } })
+            m.addItem(ClosureMenuItem(L("Delete Highlight")) { self?.session.deleteHighlight(id) })
             return m
         }
         return card
     }
 
-    private func recolor(_ id: UUID, _ c: InkColor) {
-        guard let i = session.highlights.firstIndex(where: { $0.id == id }), session.highlights[i].color != c else { return }
-        session.highlights[i].color = c
-        session.highlights[i].updatedAt = .now
-    }
+    private func recolor(_ id: UUID, _ c: InkColor) { session.recolorHighlight(id, color: c) }
 
-    private func restyle(_ id: UUID, _ st: HighlightStyle) {
-        guard let i = session.highlights.firstIndex(where: { $0.id == id }), session.highlights[i].style != st else { return }
-        session.highlights[i].style = st
-        session.highlights[i].updatedAt = .now
-    }
+    private func restyle(_ id: UUID, _ st: HighlightStyle) { session.restyleHighlight(id, style: st) }
 
     private func imageRows() -> InspectorRows {
         let s = session

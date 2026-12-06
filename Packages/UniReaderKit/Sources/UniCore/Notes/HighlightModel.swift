@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
-import UniCore
 import UniStore
 
-/// 一条文字高亮（荧光笔）。与文字注解(kind=0)区分：高亮无正文、无图钉，只是给选中文字铺一层颜色。
+/// 一条文字高亮（荧光笔）。2026-12-06 从 App 挪进 UniCore（清理方案 P0-42：撤销栈 `InkPatch` 要认得它）。
+///与文字注解(kind=0)区分：高亮无正文、无图钉，只是给选中文字铺一层颜色。
 ///  · `anchor` = 选区行框归一化包围盒（0~1，页局部，左上原点）。
 ///  · `rects`  = 逐行归一化框（页局部），铺色用。
 ///  · `quote`  = 被高亮的原文（Inspector 列表展示 + 复制）。
@@ -12,16 +12,29 @@ import UniStore
 /// 落 `note` 表 kind=3（挂逻辑文档，全版本共用；payload=JSON 跨平台可读）。
 /// 🔴 payload 键集是三端契约：安卓模式1 `LibraryStore.textFills` 直接读它（目前只认 `quote/rects/color`，
 /// `style` 它还不认——画线/画框在安卓上暂按铺色画，见 `TODO.md` 已知欠账）。
-struct Highlight: Identifiable, Equatable {
-    var id: UUID = UUID()
-    var page: Int
-    var anchor: CGRect
-    var quote: String
-    var rects: [CGRect]
-    var color: InkColor
-    var style: HighlightStyle = .fill
-    var createdAt: Date = .now
-    var updatedAt: Date = .now
+public struct Highlight: Identifiable, Equatable {
+    public var id: UUID = UUID()
+    public var page: Int
+    public var anchor: CGRect
+    public var quote: String
+    public var rects: [CGRect]
+    public var color: InkColor
+    public var style: HighlightStyle = .fill
+    public var createdAt: Date = .now
+    public var updatedAt: Date = .now
+
+    public init(id: UUID = UUID(), page: Int, anchor: CGRect, quote: String, rects: [CGRect], color: InkColor,
+                style: HighlightStyle = .fill, createdAt: Date = .now, updatedAt: Date = .now) {
+        self.id = id
+        self.page = page
+        self.anchor = anchor
+        self.quote = quote
+        self.rects = rects
+        self.color = color
+        self.style = style
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
 }
 
 extension String {
@@ -34,7 +47,7 @@ extension String {
     ///
     /// 接缝处补不补空格看两边字符：CJK 之间直接接上（原文本来就是连排的，补空格反而多一个洞），
     /// 有一侧是西文就补一个（否则 "the" + "quick" 粘成 "thequick"）。行首尾的空白一律先剪掉。
-    var flattenedQuote: String {
+    public var flattenedQuote: String {
         let lines = split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
@@ -53,25 +66,25 @@ extension String {
 extension Character {
     /// 是否 CJK/全宽字符（0x2E80 起为 CJK 部首/假名/汉字/全宽标点区）。
     /// 这条界与 `OCRTextSelect.charWeights` 是同一条，改一处记得看另一处。
-    var isCJKLike: Bool { (unicodeScalars.first?.value ?? 0) >= 0x2E80 }
+    public var isCJKLike: Bool { (unicodeScalars.first?.value ?? 0) >= 0x2E80 }
 }
 
 extension Highlight {
     /// 高亮的笔记类型（对齐 `LibNote.kind`：0 text / 1 chat / 2 ink / 3 highlight）。
-    static let noteKind = 3
+    public static let noteKind = 3
 
     /// 预设荧光色（存基色，渲染统一 `fillOpacity`）。第一项为默认色。
-    static let palette: [(name: String, color: InkColor)] = [
+    public static let palette: [(name: String, color: InkColor)] = [
         ("Yellow", InkColor(r: 255, g: 214, b: 40, a: 1)),
         ("Green",  InkColor(r: 150, g: 220, b: 120, a: 1)),
         ("Blue",   InkColor(r: 120, g: 190, b: 255, a: 1)),
         ("Pink",   InkColor(r: 255, g: 150, b: 190, a: 1)),
     ]
-    static let defaultColor = palette[0].color
+    public static let defaultColor = palette[0].color
     /// 铺色透明度（荧光笔观感，压在文字上仍可读）。
-    static let fillOpacity: Double = 0.38
+    public static let fillOpacity: Double = 0.38
     /// 画线 / 画框的描边透明度：线要压得住正文，不再像铺色那样降到四成。
-    static let strokeOpacity: Double = 0.9
+    public static let strokeOpacity: Double = 0.9
 }
 
 // MARK: - 持久化（note 表，kind=3）
@@ -85,7 +98,7 @@ private struct HighlightPayload: Codable {
 }
 
 extension Highlight {
-    func toNote(documentId: String) -> LibNote? {
+    public func toNote(documentId: String) -> LibNote? {
         let payload = HighlightPayload(quote: quote,
                                        rects: rects.map { [$0.minX, $0.minY, $0.width, $0.height] },
                                        color: color,
@@ -96,7 +109,7 @@ extension Highlight {
                        createdAt: createdAt, updatedAt: updatedAt)
     }
 
-    init?(note: LibNote) {
+    public init?(note: LibNote) {
         guard note.kind == Highlight.noteKind,
               let uuid = UUID(uuidString: note.id),
               let p = try? JSONDecoder().decode(HighlightPayload.self, from: note.payload)

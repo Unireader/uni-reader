@@ -3,8 +3,8 @@
 从 `AGENTS.md`「结构要点」拆出的全文（2026-09-26 拆分）。主文件只留一行一模块的速览，动哪个模块前先读这里对应条目 + 该模块的方案文档。
 
 - `Packages/UniReaderKit/` — 纯逻辑模块（`CLEANUP-PLAN.md` 第 1 阶段；单元测试 `swift test --package-path Packages/UniReaderKit`）：`UniStore`（工作区库）、`UniSync`（同步线格式 + 客户端算法）、
-  `UniSyncClient`（App 这一侧连服务器）、`UniCore`（App 的纯逻辑，按主题分目录：`Ink/` 笔迹模型 / 编辑 / 撤销 / 剪贴板编解码 / 按页窗口，
-  `Notes/` 批注 / 图片笔记 / 画板 / 草稿纸 / 回收站条目 / 自建目录 / 回顾点 / 目录项，`Exercise/`、`Schedule/`、`WebDoc/`（网页课件桥接脚本），
+  `UniSyncClient`（App 这一侧连服务器）、`UniCore`（App 的纯逻辑，按主题分目录：`Ink/` 笔迹模型 / 编辑 / 撤销（页内那条栈管笔迹、批注、图片笔记、高亮）/ 剪贴板编解码 / 按页窗口，
+  `Notes/` 批注 / 高亮 / 图片笔记 / 画板 / 草稿纸 / 回收站条目 / 自建目录 / 回顾点 / 目录项，`Exercise/`、`Schedule/`、`WebDoc/`（网页课件桥接脚本），
   `Markdown/` 链接 / 笔记树 / 知识关联 / 侧栏排序，`Agent/` 上下文 / 记忆 / 发出去的上下文 / `@` 提及的文字规则，`MCP/` 协议层 / 工具目录 / 统计，
   `Search/` 全工作区搜索索引，`Reader/` 滚动锚点与跟随 / 笔势状态 / 搜索命中，`Support/` `L()` 本地化 / 深链 / 对账快照 `PersistedList` / `CoalescingRunner` / 光标区域过滤 `CursorRect` / 离线副本的人话报告 `MirrorReport`）。
   下文写成 `UniCore/<目录>/<文件>` 的都在这里；其中要 AppKit / PDFKit 的几行留在 App：`InkColor+AppKit`、`InkClipboard+Pasteboard`（读写系统剪贴板）、`TOCEntry+PDF`（从 PDF 读目录）。

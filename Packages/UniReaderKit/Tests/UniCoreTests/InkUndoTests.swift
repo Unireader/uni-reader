@@ -186,4 +186,35 @@ import Testing
 
         print(fail == 0 ? "\n全部通过：\(pass)/\(pass)" : "\n失败 \(fail) 项（通过 \(pass)）")
     }
+
+    /// 高亮进撤销栈（决策 10，清理方案 P0-42）：铺 / 改色 / 删 各记一步，撤销与重做把数组改回去；没改动不记。
+    @Test func highlightsAreUndoable() {
+        let stack = InkUndoStack()
+        let rect = CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.02)
+        let h = Highlight(page: 0, anchor: rect, quote: "q", rects: [rect], color: Highlight.palette[0].color)
+        var list: [Highlight] = []
+        func edit(_ label: String, _ kind: InkPatch.Kind, _ body: (inout [Highlight]) -> Void) {
+            let before = list
+            body(&list)
+            stack.record(label: label, kind: kind, highlightsBefore: before, highlightsAfter: list)
+        }
+        func undo(redo: Bool = false) {
+            guard let p = stack.pop(redo: redo) else { Issue.record("栈里没有可撤销的"); return }
+            InkDelta.apply(p.highlights, to: &list, undo: !redo)
+        }
+        edit("Highlight", .note) { $0.append(h) }
+        edit("Highlight Color", .other) { $0[0].color = Highlight.palette[2].color }
+        edit("Delete Highlight", .delete) { $0.removeAll() }
+        #expect(stack.undoLabel == "Delete Highlight")
+        undo()
+        #expect(list.first?.color == Highlight.palette[2].color, "撤销删除：回来，颜色是删之前的")
+        undo()
+        #expect(list == [h], "撤销改色：回到原色")
+        undo()
+        #expect(list.isEmpty, "撤销铺高亮：没了")
+        undo(redo: true)
+        #expect(list == [h], "重做：又铺上")
+        edit("Highlight Color", .other) { _ in }
+        #expect(stack.undoLabel == "Highlight", "没改动不记一步")
+    }
 }

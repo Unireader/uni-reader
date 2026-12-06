@@ -83,8 +83,9 @@ extension ReaderView {
             session.textNotes.append(TextNote(page: draft.page, anchor: draft.anchor, quote: draft.quote,
                                               text: out.text, rects: draft.rects, color: out.color, style: out.style,
                                               typeId: out.typeId, display: out.display))
+            // 把高亮换成批注：同一步撤销（撤销后高亮回来、批注没了）
+            if let hid = draft.replacesHighlight { session.highlights.removeAll { $0.id == hid } }
         }
-        if let hid = draft.replacesHighlight { session.highlights.removeAll { $0.id == hid } }
         clearSelection()
     }
 
@@ -264,11 +265,11 @@ extension ReaderView {
 
     func addHighlight(color: InkColor, style: HighlightStyle = .fill) {
         guard let sel = selection, !sel.text.isEmpty else { return }
-        for (page, rects) in sel.rects where !rects.isEmpty {
+        session.addHighlights(sel.rects.sorted { $0.key < $1.key }.compactMap { page, rects in
+            guard !rects.isEmpty else { return nil }
             let bbox = rects.reduce(CGRect.null) { $0.union($1) }
-            session.highlights.append(Highlight(page: page, anchor: bbox.isNull ? .zero : bbox,
-                                                quote: sel.text, rects: rects, color: color, style: style))
-        }
+            return Highlight(page: page, anchor: bbox.isNull ? .zero : bbox, quote: sel.text, rects: rects, color: color, style: style)
+        })
         if app.quickHighlightColor != color { app.quickHighlightColor = color }
         clearSelection()
     }
@@ -276,21 +277,15 @@ extension ReaderView {
     func quickHighlight(style: HighlightStyle = .fill) { addHighlight(color: app.quickHighlightColor, style: style) }
 
     func recolorHighlight(_ id: UUID, color: InkColor) {
-        guard let i = session.highlights.firstIndex(where: { $0.id == id }), session.highlights[i].color != color else { return }
-        session.highlights[i].color = color
-        session.highlights[i].updatedAt = .now
+        guard session.recolorHighlight(id, color: color) else { return }
         if app.quickHighlightColor != color { app.quickHighlightColor = color }
     }
 
-    func restyleHighlight(_ id: UUID, style: HighlightStyle) {
-        guard let i = session.highlights.firstIndex(where: { $0.id == id }), session.highlights[i].style != style else { return }
-        session.highlights[i].style = style
-        session.highlights[i].updatedAt = .now
-    }
+    func restyleHighlight(_ id: UUID, style: HighlightStyle) { session.restyleHighlight(id, style: style) }
 
     func deleteHighlight(_ id: UUID) {
         dismissHighlightPopover()
-        session.highlights.removeAll { $0.id == id }
+        session.deleteHighlight(id)
     }
 
     // MARK: 图片笔记

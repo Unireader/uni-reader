@@ -139,13 +139,14 @@ extension MCPFacade {
         } else {
             for tab in tabs {
                 let s = tab.session
-                if s.textNotes.contains(where: { ids.contains($0.id) }) || s.imageNotes.contains(where: { ids.contains($0.id) }) {
-                    s.inkEdit("Note", kind: .note) {   // 同界面编辑笔记：进撤销栈
+                if s.textNotes.contains(where: { ids.contains($0.id) }) || s.imageNotes.contains(where: { ids.contains($0.id) })
+                    || s.highlights.contains(where: { ids.contains($0.id) }) {
+                    s.inkEdit("Note", kind: .note) {   // 同界面编辑笔记 / 高亮：进撤销栈
                         for i in s.textNotes.indices { if let n = notes[s.textNotes[i].id], ids.contains(n.id) { s.textNotes[i] = n } }
                         for i in s.imageNotes.indices { if let m = images[s.imageNotes[i].id], ids.contains(m.id) { s.imageNotes[i] = m } }
+                        for i in s.highlights.indices { if let h = highlights[s.highlights[i].id], ids.contains(h.id) { s.highlights[i] = h } }
                     }
                 }
-                for i in s.highlights.indices { if let h = highlights[s.highlights[i].id], ids.contains(h.id) { s.highlights[i] = h } }
                 for i in s.bookmarks.indices { if let b = bookmarks[s.bookmarks[i].id], ids.contains(b.id) { s.bookmarks[i] = b } }
                 tab.flushPersist()   // 同步落库，应答时库里已经是新的
             }

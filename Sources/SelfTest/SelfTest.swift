@@ -109,6 +109,7 @@ final class SelfTest {
             // 会新开几个标签（各是一扇窗口），用完关掉
             Case(key: "mcpSchemas", title: "MCP「现在开着什么」（每种标签的 get_state / get_current_view 都符合声明的结构；Agent 认得出是什么标签）", body: caseMCPSchemas),
             Case(key: "leaveContent", title: "标签换走（改开笔记 / 文件找不到）时不留上一篇的内容哈希与 OCR 文字", body: caseLeaveContent),
+            Case(key: "highlightUndo", title: "高亮进撤销栈（铺 / 改色 / 改画法 / 删都撤得回、重做得了，库里的行跟着变）", body: caseHighlightUndo),
             // 会关掉工作区（换了库文件），必须放在最后
             Case(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", body: caseBackupRestore),
         ]
@@ -1326,6 +1327,45 @@ final class SelfTest {
 
     /// 清理方案 P0-14：`DocTabModel.load` 换成空标签 / 文件找不到的两条分支原来都不清 `contentHash`——
     /// 改开笔记后 `reloadOCRState` 拿上一篇的哈希把 OCR 重新开起来、重建水印指纹；文件找不到那条连 OCR 都不重置，上一篇的识别文字留在内存里。
+    /// 高亮的四种改动都进撤销栈（决策 10，清理方案 P0-42）：原来批注进、高亮不进，⌘Z 撤不回刚铺的高亮。
+    /// 走阅读区的 ⌘Z 那条路（`performUndo`），每一步同时核对会话里的高亮与库里的行。
+    private func caseHighlightUndo(_ x: Ctx) async throws {
+        let s = x.s, rv = try x.rv()
+        func mine(_ id: UUID) -> Highlight? { s.highlights.first { $0.id == id } }
+        func stored(_ id: UUID) -> Highlight? { x.ws.highlights(documentId: x.docId).first { $0.id == id } }
+        func settled(_ want: Highlight?, _ id: UUID) async -> Bool {
+            await wait(3) { mine(id) == want && stored(id)?.color == want?.color && stored(id)?.style == want?.style
+                && (stored(id) == nil) == (want == nil) }
+        }
+        let h = Highlight(page: 0, anchor: CGRect(x: 0.1, y: 0.3, width: 0.3, height: 0.02), quote: "自测高亮",
+                          rects: [CGRect(x: 0.1, y: 0.3, width: 0.3, height: 0.02)], color: Highlight.palette[0].color)
+        s.addHighlights([h])
+        check(await settled(h, h.id), "铺高亮：会话与库里都有")
+        rv.performUndo(redo: false)
+        check(await settled(nil, h.id), "撤销铺高亮：会话里没了（\(mine(h.id) == nil ? "没了" : "还在")），库里的行也删了（\(stored(h.id) == nil ? "删了" : "还在")）")
+        rv.performUndo(redo: true)
+        check(await settled(h, h.id), "重做：高亮回来，库里也回来（\(stored(h.id) == nil ? "库里没有" : "库里有")）")
+
+        let blue = Highlight.palette[2].color
+        rv.recolorHighlight(h.id, color: blue)
+        check(await wait(3) { mine(h.id)?.color == blue && stored(h.id)?.color == blue }, "改色：会话与库里都换了")
+        rv.performUndo(redo: false)
+        check(await wait(3) { mine(h.id)?.color == h.color && stored(h.id)?.color == h.color }, "撤销改色：颜色回到原来的（库里 \(stored(h.id)?.color == h.color ? "也回了" : "没回")）")
+
+        rv.restyleHighlight(h.id, style: .underline)
+        check(await wait(3) { mine(h.id)?.style == .underline && stored(h.id)?.style == .underline }, "改画法：会话与库里都换了")
+        rv.performUndo(redo: false)
+        check(await wait(3) { mine(h.id)?.style == .fill && stored(h.id)?.style == .fill }, "撤销改画法：回到铺色")
+
+        rv.deleteHighlight(h.id)
+        check(await settled(nil, h.id), "删高亮：会话与库里都没了")
+        rv.performUndo(redo: false)
+        check(await wait(3) { mine(h.id) != nil && stored(h.id) != nil }, "撤销删除：高亮回来，库里也回来（\(stored(h.id) == nil ? "库里没有" : "库里有")）")
+
+        s.highlights.removeAll { $0.id == h.id }   // 收尾（不进撤销栈）
+        _ = await wait(3) { stored(h.id) == nil }
+    }
+
     private func caseLeaveContent(_ x: Ctx) async throws {
         let tab = x.c.tabs.tab
         let s = tab.session
