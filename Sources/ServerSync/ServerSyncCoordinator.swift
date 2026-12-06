@@ -520,7 +520,10 @@ final class ServerSyncCoordinator: ObservableObject {
             }
         }
         // ② 新图片
-        if newImages { try? await ServerSyncIO.downloadMissingImages(db: db, folder: folder, client: ep.client, wid: ep.wid) }
+        // 开着时补下载的图：界面先前问过、记下了「没有」，到了要清掉重取（原来一直显示缺图到下次打开，清理方案 P0-34）
+        if newImages, let got = try? await ServerSyncIO.downloadMissingImages(db: db, folder: folder, client: ep.client, wid: ep.wid) {
+            m.imageFilesArrived(got)
+        }
         if newWeb {
             try? await ServerSyncIO.downloadMissingWebFiles(db: db, folder: folder, client: ep.client, wid: ep.wid)
             m.refreshWebDocs()

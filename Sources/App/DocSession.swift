@@ -406,6 +406,13 @@ final class DocSession: ObservableObject, Identifiable {
     // 图片笔记（note kind=6，`IMAGE-NOTE-PLAN.md`）。同上套路：阅读区图钉/气泡 + Inspector 列表，
     // `DocTabModel` 的 `.onChange` 增量对账落库（落库那一步顺带对账图片本体的待删除状态）。
     @Published var imageNotes: [ImageNote] = []
+
+    /// 这几张图的文件刚到（`WorkspaceManager.imageFilesArrived`）：用到它们的图片笔记 / 画板图片再发一次变化，
+    /// 阅读区气泡、Inspector、画板跟着重新取图（原值不变，落库对账不会多写，清理方案 P0-34）。
+    func imageFilesArrived(_ shas: Set<String>) {
+        if imageNotes.contains(where: { shas.contains($0.image) }) { imageNotes = imageNotes }
+        if boardImages.contains(where: { shas.contains($0.image) }) { boardImages = boardImages }
+    }
     /// 已落库的图片笔记快照（id → 值），增量对账用，非 @Published。
     var persistedImageNotes = PersistedList<ImageNote>()
 

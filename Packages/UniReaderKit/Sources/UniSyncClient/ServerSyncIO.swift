@@ -181,24 +181,29 @@ public enum ServerSyncIO {
     }
 
     /// 库里有行、本机没文件的图片：从服务器补下来（某一张取不到就跳过它）。[progress] 收到（第几张，共几张）。
+    /// 返回这次下载到的图（sha256）：工作区开着时据此让界面重新取这几张（`WorkspaceManager.imageFilesArrived`，清理方案 P0-34）。
+    @discardableResult
     public static func downloadMissingImages(db: SQLiteDB, folder: URL, client: ServerClient, wid: String,
-                                      progress: ((Int, Int) -> Void)? = nil) async throws {
+                                      progress: ((Int, Int) -> Void)? = nil) async throws -> [String] {
         let missing = ((try? db.query("SELECT sha256, ext FROM image")) ?? []).compactMap { r -> (String, String)? in
             guard let sha = r["sha256"] as? String, let ext = r["ext"] as? String,
                   !ImageAssets.exists(in: folder, sha256: sha, ext: ext) else { return nil }
             return (sha, ext)
         }
+        var got: [String] = []
         for (i, (sha, ext)) in missing.enumerated() {
             try Task.checkCancellation()
             progress?(i, missing.count)
             do {
                 try await client.downloadImage(wid, sha: sha, ext: ext, to: ImageAssets.url(in: folder, sha256: sha, ext: ext))
+                got.append(sha)
             } catch let e as URLError where e.code == .cancelled {
                 throw CancellationError()
             } catch {
                 continue
             }
         }
+        return got
     }
 
     /// 网页清单里要、本机没有的文件：从服务器补下来（取不到的跳过；服务器太旧没有接口就整个跳过）。

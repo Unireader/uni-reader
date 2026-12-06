@@ -1090,6 +1090,14 @@ final class WorkspaceManager: ObservableObject {
         return out
     }
 
+    /// 图片文件刚到（服务器同步开着时补下载的）：清掉这几张缓存的「没有」，开着的标签里用到它们的图片笔记 / 画板图片重新取（清理方案 P0-34）。
+    func imageFilesArrived(_ shas: [String]) {
+        guard !shas.isEmpty else { return }
+        for s in shas { imageInfoCache.removeValue(forKey: s) }
+        let set = Set(shas)
+        for tab in openTabs { tab.session.imageFilesArrived(set) }
+    }
+
     func imageStats() -> (total: Int, orphaned: Int, bytes: Int64) {
         store?.imageStats() ?? (0, 0, 0)
     }
