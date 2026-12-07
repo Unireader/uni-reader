@@ -6,26 +6,24 @@ description: 在 UniReader（macOS PDF / Markdown 笔记阅读器）的 Markdown
 # 在笔记里放函数图形
 
 笔记里的 ` ```grapher ` 块是几行文字，一行一个图层；UniReader 把它画成图，读者点一下就能转动、拖参数滑块，
-并把喜欢的视角存回块里。**你只写文字**，写法和检查都交给 Grapher NG 的 MCP 服务。方案见仓库里的 `GRAPHER-BLOCK-PLAN.md`。
+并把喜欢的视角存回块里。**你只写文字**，写法和检查都用 UniReader 自己的 MCP 工具 `get_graph_reference` / `render_graph`。方案见仓库里的 `GRAPHER-BLOCK-PLAN.md`（§7 是这两个工具）。
 
 ## 前提
 
 - UniReader 正在运行，MCP 服务已开，写入开关已打开。
-- 另有一个 `grapher-ng` MCP 连接（Grapher NG 的 MCP 服务，工具 `get_text_reference`、`render_text`）。
-  没有它也能写简单的块，但写完没法先看图，容易出错——这时只用最简单的一两行，并告诉用户没检查过。
 - 只经 MCP 改笔记（`edit_markdown`）。**绝不直接改 `.unrd` 包里的文件。**
 
 ## 流程
 
 1. `get_state` 看用户开着哪篇笔记；`read_markdown`（先 `outline` 或 `search`）找到要放图的位置——**放在讲到这个公式的那一段后面**，
    前后各留一个空行。用户在读 PDF 时说的「这个公式」，用 `get_current_view` / `read_pages` 看清是哪一条再画。
-2. 第一次用先调 `grapher-ng` 的 `get_text_reference`，照它的写法和示例写，不要凭印象。
+2. **每次写之前**先调 `get_graph_reference`，照它的写法和示例写，不要凭印象。
 3. 写块。原则：
-   - 只画能帮助理解的东西：曲面 + 一个点 + 切平面；曲线 + 切线；两个曲面 + 交线。图层少而清楚。
+   - 只画能帮助理解的东西：曲面 + 一个点 + 切平面；曲线 + 切线；极坐标曲线；两个曲面 + 交线。图层少而清楚。
    - 有「想看它怎么变」的量就写成 `param`（1～3 个滑块），位置（切点、小球）可以直接用参数写公式。
    - 曲面里面还有东西时加 `opacity=0.5`～`0.85`；用 `view:` 摆好一个一眼能看懂的视角（3D 给 `azimuth` `elevation`，必要时 `range` `center`）。
    - 参数名不能用 `x y z t u v r e pi theta` 和函数名。
-4. **写进去之前**先 `render_text`（带你要写的文字）看一眼：有错误它按行号报，被跳过的行不会画；图不对就改了再看。
+4. **写进去之前**先 `render_graph`（带你要写的文字，不带围栏行）看一眼：返回的图就是笔记里的样子，有错误按行号报，出错的行画不出来；图不对就改了再看。
 5. 用 `edit_markdown` 把块插进笔记（`insert_line`，或 `old_text` / `new_text`）。块的写法：
 
    ````
@@ -44,7 +42,7 @@ description: 在 UniReader（macOS PDF / Markdown 笔记阅读器）的 Markdown
 ## 改已有的图
 
 - `read_markdown` 读出块，**只改要改的行**。块里的 `view:` 行和 `param` 行的数值常常是读者自己存的，**别动它们**，除非用户要求换视角 / 换参数范围。
-- 改完同样先 `render_text` 看。
+- 改完同样先 `render_graph` 看。
 
 ## 别做
 

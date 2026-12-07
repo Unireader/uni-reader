@@ -26,7 +26,7 @@
 - 批 3 写入：`add_bookmark` / `add_note` / `add_highlight` / `import_pdf` / `create_workspace` / `run_ocr`（§7.13、§17）；`delete_annotations`（§21）；`update_annotations` / `update_document`（§32）；Markdown：`edit_markdown` / `update_markdown`（§19，`revision` 防覆盖）、`create_markdown`（§30）、`rename_markdown` / `move_markdown_folder` / `delete_markdown` / `add_markdown_image`（§31、§32）。
 - 批 4 习题：`import_exercises` / `list_exercises` / `update_exercises` / `delete_exercises` / `list_exercise_attempts` / `render_exercise_answer` / `grade_exercise_attempts`（§24；`list_exercises` 的 `exercise_ids` 见 §27、`next_regions` 见 §28）、`clear_exercise_records`（§24，细节 `EXERCISE-PLAN.md §31`）、`open_exercises` / `render_exercise`（§29）。
 - 批 5 Agent 上下文：`list_agent_contexts` / `read_agent_context` / `save_agent_context`（§26）。
-- 批 6：画板 `list_boards` / `render_board` / `open_board`（§33）、`search`（§34）、`links`（§35）、分步演示 `get_anim_reference` / `render_anim`（本文档未讲，见 `ANIM-BLOCK-PLAN.md §4.4`）。
+- 批 6：画板 `list_boards` / `render_board` / `open_board`（§33）、`search`（§34）、`links`（§35）、分步演示 `get_anim_reference` / `render_anim`（本文档未讲，见 `ANIM-BLOCK-PLAN.md §4.4`）、函数图形 `get_graph_reference` / `render_graph`（2026-12-07，见 `GRAPHER-BLOCK-PLAN.md §7`）。
 - 批 7 记忆与对话记录：`list_memories` / `save_memory` / `delete_memory` / `list_conversations` / `read_conversation`（§36）。
 - 批 8 日程：`list_schedule` / `add_schedule_items` / `update_schedule_items` / `delete_schedule` / `open_schedule`（§37）。
 - 统计：`workspace_stats`（§38）。
