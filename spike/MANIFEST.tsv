@@ -36,5 +36,3 @@ ocr-watermark-real.swift	工具	真数据（用户工作区）	见文件头（�
 scan-align-real.swift	工具	真 PDF	见文件头	真 PDF 扫描页对齐 + 对比图
 scan-enhance-look.swift	工具	真 PDF	见文件头	增强样张 + 贴片一致
 semantic-eval.swift	工具	真索引	见文件头	语义搜索质量
-page-buckets-cost.swift	工具	无	见文件头	逐页分桶成本；第 90 项
-workspace-open-profile.swift	工具	库副本	见文件头	打开工作区逐段计时；第 90 项
