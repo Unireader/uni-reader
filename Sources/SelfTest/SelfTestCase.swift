@@ -47,6 +47,7 @@ struct SelfTestCase {
         .init(key: "scratchPanEmpty", title: "平移空着的画板（正在写 / 分页 / 框选这几张全屏图层没内容就不重画）", run: TabCases.scratchPanEmpty),
         .init(key: "mdEmbed", title: "Markdown 自动保存（只有嵌了存的那篇的笔记才重画嵌入）", run: TabCases.markdownEmbed),
         .init(key: "mcpSchemas", title: "MCP「现在开着什么」（每种标签的 get_state / get_current_view 都符合声明的结构；Agent 认得出是什么标签）", run: TabCases.mcpSchemas),
+        .init(key: "tabsKeepFrame", title: "另开 / 关掉标签（PDF 那扇窗口不挪、不变大小）", run: TabCases.tabsKeepFrame),
         .init(key: "openTimings", title: "打开耗时（重新打开一篇，台账里马上有这次的记录：同步分段齐、后台到的笔迹也记上）", run: TabCases.openTimings),
         .init(key: "leaveContent", title: "标签换走（改开笔记 / 文件找不到）时不留上一篇的内容哈希与 OCR 文字", run: TabCases.leaveContent),
         .init(key: "highlightUndo", title: "高亮进撤销栈（铺 / 改色 / 改画法 / 删都撤得回、重做得了，库里的行跟着变）", run: ReaderCases.highlightUndo),

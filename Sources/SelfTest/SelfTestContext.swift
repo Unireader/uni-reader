@@ -18,14 +18,25 @@ final class SelfTestContext {
     let out: URL
     let seed: UInt64
     let report: SelfTestReport
-    /// 开跑时 PDF 那扇窗口的位置与大小（`make` 摆的）。
-    static let homeFrame = NSRect(x: 40, y: 60, width: 1280, height: 860)
-    var homeFrame: NSRect { Self.homeFrame }
+    /// 开跑时 PDF 那扇窗口的位置与大小（`make` 摆的，见 `homeFrame(in:)`）。
+    let homeFrame: NSRect
+
+    /// 屏幕可用区里四周各留 40pt、靠左上摆一扇 1280×860 的窗（屏小就缩）。
+    /// 🔴 必须整扇落在可用区里（清理方案第 93 项）：原来写死 (40,60,1280,860)，笔记本屏底下 Dock 占 97pt 放不下，
+    /// AppKit 按可用区把它推上去、压矮（另开标签、摆回位置时都会再推一次），推的那一刻 Dock 的大小不同结果就差几点，
+    /// 现场核对于是时有时无地报「窗口位置变了」。落在可用区里的窗口，另开 / 关掉标签都不挪（实测）。
+    static func homeFrame(in visible: NSRect) -> NSRect {
+        let margin: CGFloat = 40
+        let w = min(1280, visible.width - 2 * margin), h = min(860, visible.height - 2 * margin)
+        return NSRect(x: visible.minX + margin, y: visible.maxY - margin - h, width: w, height: h).integral
+    }
 
     var s: DocSession { pdfTab.session }
 
-    private init(app: AppModel, c: ReaderWindowController, ws: WorkspaceManager, docId: String, out: URL, seed: UInt64, report: SelfTestReport) {
+    private init(app: AppModel, c: ReaderWindowController, ws: WorkspaceManager, docId: String, homeFrame: NSRect,
+                 out: URL, seed: UInt64, report: SelfTestReport) {
         self.app = app
+        self.homeFrame = homeFrame
         self.c = c
         self.ws = ws
         self.docId = docId
@@ -61,7 +72,8 @@ final class SelfTestContext {
         let opened = try MCPFacade.shared.openDocument(documentId: docId, workspacePath: wsPath, windowId: wid,
                                                         page: 1, activate: false)
         let c = try MCPFacade.shared.controller(windowId: opened["window_id"] as? String ?? wid)
-        c.window?.setFrame(homeFrame, display: true)
+        let home = homeFrame(in: (c.window?.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900))
+        c.window?.setFrame(home, display: true)
         let ready = await poll(20) {
             guard let v = c.selfTestReaderView else { return false }
             return v.didSetup && !v.groups.isEmpty && v.images[v.session.currentPageIndex] != nil
@@ -71,7 +83,8 @@ final class SelfTestContext {
             throw SelfTestFailure("阅读区没就绪")
         }
         try await Task.sleep(nanoseconds: 500_000_000)
-        return SelfTestContext(app: app, c: c, ws: ws, docId: docId, out: outDir, seed: seed, report: report)
+        report.check(c.window?.frame == home, "PDF 那扇窗口摆在屏幕可用区里 \(home)（实际 \(c.window.map { "\($0.frame)" } ?? "无")）")
+        return SelfTestContext(app: app, c: c, ws: ws, docId: docId, homeFrame: home, out: outDir, seed: seed, report: report)
     }
 
     // MARK: - 记录与等待
@@ -176,11 +189,9 @@ final class SelfTestContext {
     }
 
     /// 收掉用例开出来的一个标签：另开的窗口关掉；开在了 PDF 那个标签里（换了它的内容）就换回那篇 PDF。
-    /// 另开标签时 PDF 那扇窗口会跟着标签组挪位置（2026-12-06 自测里看到上移 33pt，原因待查，清理方案第 93 项），关掉后摆回开跑时的位置。
     func dismiss(_ other: ReaderWindowController) {
         if other === c { pdfTab.select(docId); return }
         other.window?.close()
-        if let w = c.window, w.frame != homeFrame { w.setFrame(homeFrame, display: true) }
     }
 
     /// Inspector 回到信息页并收起（用例开跑前的样子）。

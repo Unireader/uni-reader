@@ -54,6 +54,8 @@ bash scripts/selftest.sh --seed 12345     # 随机的那部分用这个种子（
   `InspectorViewController.selfTestProgressText`、`SidebarViewController.selfTestExerciseDone`、`PageInkLayer.selfTestMatchesFullRender`（`ReaderLayers.swift`）、
   `MarkdownDocView.selfTestEditors`、`ScratchPadNSView.selfTestPan`、`ReaderPaneController.selfTestScratchPad`。
   「算不算前台窗口」不另开口子：阅读区只认窗口外壳的 `WindowChrome.isKeyWindow`，自测要量前台窗口的行为时改的就是它（`treatAsFrontWindow`）。
+- 窗口摆在哪：`SelfTestContext.homeFrame(in:)` 按屏幕可用区四周留 40pt 算（屏小就缩）。🔴 别写死坐标：摆到可用区外（比如 Dock 底下），
+  AppKit 会把窗口推回来，推的那一刻 Dock 大小不同结果就差几点，现场核对时有时无地报「窗口位置变了」（清理方案第 93 项）。
 - 启动钩子：`AppDelegate.applicationWillFinishLaunching` / `applicationDidFinishLaunching` 里的 `#if DEBUG` 两段。
 - 不靠真窗口的几样（随机数参考值、写法可重现、逐拍判定、观察者收尾、计数）有界面测试 `SelfTestPartsTests`。
 
@@ -87,6 +89,7 @@ bash scripts/selftest.sh --seed 12345     # 随机的那部分用这个种子（
 | `scratchPanEmpty` | 新开一块空画板平移 30 次：空着的「正在写」/ 分页 / 框选层不重画（清理方案 P0-31） |
 | `mdEmbed` | 建甲 / 乙（乙嵌了甲）/ 丙三篇笔记，开着乙：丙存 5 次乙不重画嵌入，甲存 1 次乙重画一次 |
 | `mcpSchemas` | PDF / 笔记 / 画板 / 习题 / 日程 / 网页 / 图片七种标签各开一个：`get_state` / `get_current_view` 都符合声明的结构、报的内容种类对，发给 Agent 的上下文说得出开着什么（清理方案 P0-11） |
+| `tabsKeepFrame` | 另开 / 关掉标签两次：PDF 那扇窗口不挪、不变大小，另开的标签与它同位置同大小（清理方案第 93 项） |
 | `openTimings` | 在 PDF 那个标签里重新打开那本书：设置 › 诊断的打开耗时台账里马上有这次的记录，同步装载的分段齐，后台读完笔迹记上「笔迹到位」（清理方案 P0-32） |
 | `leaveContent` | 给这本书塞 OCR 缓存让它启用 OCR，再换到文件找不到的书 / 改开笔记：内容哈希清空、OCR 关着、不留上一篇的识别文字（清理方案 P0-14） |
 | `highlightUndo` | 铺高亮 / 改色 / 改画法 / 删，各走一遍 ⌘Z（重做一次）：会话里的高亮与库里的行都跟着变（清理方案 P0-42） |

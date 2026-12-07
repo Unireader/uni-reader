@@ -157,6 +157,22 @@ enum TabCases {
 
     /// 清理方案 P0-14：`DocTabModel.load` 换成空标签 / 文件找不到的两条分支原来都不清 `contentHash`——
     /// 改开笔记后 `reloadOCRState` 拿上一篇的哈希把 OCR 重新开起来、重建水印指纹；文件找不到那条连 OCR 都不重置，上一篇的识别文字留在内存里。
+    /// 另开 / 关掉标签，PDF 那扇窗口不挪、不变大小（清理方案第 93 项）。原来自测里看到「另开标签后窗口上移」，
+    /// 实测是自测自己把窗口摆到了屏幕可用区外（Dock 底下），AppKit 推回来；标签组本身不动窗口。另开两次、隔开等一会儿再看。
+    static func tabsKeepFrame(_ x: SelfTestContext) async throws {
+        guard let w = x.c.window, let delegate = AppDelegate.shared else { throw SelfTestFailure("没有窗口") }
+        let f0 = w.frame
+        for round in 1...2 {
+            guard let other = delegate.spawnTab(after: x.c.tabs, select: true) else { throw SelfTestFailure("开不了标签") }
+            await x.sleep(0.6)
+            x.check(w.frame == f0, "第 \(round) 次另开标签后 PDF 那扇窗口 \(w.frame)（应为 \(f0)）")
+            x.check(other.window?.frame == f0, "第 \(round) 次另开的那个标签与它同位置同大小（\(other.window.map { "\($0.frame)" } ?? "无")）")
+            x.dismiss(other)
+            await x.sleep(0.6)
+            x.check(w.frame == f0, "第 \(round) 次关掉标签后 PDF 那扇窗口 \(w.frame)（应为 \(f0)）")
+        }
+    }
+
     /// 打开耗时（设置 › 诊断，清理方案 P0-32）：打开一篇，台账里马上有这次的记录，同步那串分段齐，后台到的「笔迹到位」也记上。
     /// 原来要等「可见页的页图与笔迹都画出来」才结账，报这些的视图钩子换成 AppKit 阅读区后没人调，每次都等 30 秒超时才进台账。
     static func openTimings(_ x: SelfTestContext) async throws {
