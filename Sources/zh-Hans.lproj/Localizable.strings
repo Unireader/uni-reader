@@ -1366,6 +1366,10 @@
 "Page in this book" = "这本书的这一页";
 "The page you are reading" = "正在看的这一页";
 "Write a note… (Markdown, type [[ to link)" = "写批注…（支持 Markdown，输入 [[ 链接笔记或书页）";
+"Discard this note?" = "不要这条笔记了？";
+"What you wrote will not be saved." = "这里写的内容不会保存。";
+"Keep Editing" = "继续编辑";
+"Discard" = "不要了";
 "Write in Markdown. Type [[ to link a note, a book page or an annotation." = "用 Markdown 写。输入 [[ 可以链接笔记、书的某一页或批注。";
 "Linked from annotations on other pages" = "其他页的批注链到";
 

@@ -1364,6 +1364,10 @@
 "Page in this book" = "Page in this book";
 "The page you are reading" = "The page you are reading";
 "Write a note… (Markdown, type [[ to link)" = "Write a note… (Markdown, type [[ to link)";
+"Discard this note?" = "Discard this note?";
+"What you wrote will not be saved." = "What you wrote will not be saved.";
+"Keep Editing" = "Keep Editing";
+"Discard" = "Discard";
 "Write in Markdown. Type [[ to link a note, a book page or an annotation." = "Write in Markdown. Type [[ to link a note, a book page or an annotation.";
 "Linked from annotations on other pages" = "Linked from annotations on other pages";
 

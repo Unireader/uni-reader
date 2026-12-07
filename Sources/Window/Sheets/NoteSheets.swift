@@ -18,6 +18,18 @@ final class MarkdownEditorHost: NSView {
 
     var text: String { editor.text }
 
+    /// 输入法正在组字（拼音字母还在候选里）。
+    var hasMarkedText: Bool { editor.hasMarkedText() }
+
+    /// 取消这次组字（同在输入法里按 Esc）：候选里的字母不进正文。
+    func cancelComposition() {
+        editor.inputContext?.discardMarkedText()
+        if editor.hasMarkedText() {
+            editor.setMarkedText("", selectedRange: NSRange(location: 0, length: 0),
+                                 replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+    }
+
     /// 输入 `[[` 的候选（笔记 / 书 / 书页 / 批注，`KNOWLEDGE-LINKS-PLAN.md §3`）。
     private let links: NoteLinkCompleter
     private var wikiObserver: NSObjectProtocol?
@@ -341,7 +353,32 @@ final class NoteEditorController: StackPanelController {
     }
 
     @objc private func saveTapped() { cfg.onSave(output) }
-    @objc private func cancelTapped() { cfg.onCancel() }
+    @objc private func cancelTapped() { cancel() }
+
+    /// 弹着的「不要了？」（界面测试读）。
+    private(set) var discardAlert: NSAlert?
+
+    /// 取消（按 Esc / 点「取消」；用户 2026-12-07：「如果有内容按下 esc 的时候要处理，提示用户是否不要内容了」）：
+    /// - 输入法正在组字 → 只取消这次组字（Esc 先归输入法；系统先触发了「取消」的快捷键也一样），不关、不问；
+    /// - 写了东西（和打开时不一样、不是空的）→ 先问「不要了？」，默认（回车）是继续写；
+    /// - 没改过 / 改成空的 → 直接关（原来的批注不动，没有东西会丢）。
+    func cancel() {
+        if editor.hasMarkedText { editor.cancelComposition(); return }
+        let written = editor.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let initial = cfg.initialText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !written.isEmpty, written != initial, let win = view.window else { cfg.onCancel(); return }
+        let a = NSAlert()
+        a.messageText = L("Discard this note?")
+        a.informativeText = L("What you wrote will not be saved.")
+        a.addButton(withTitle: L("Keep Editing"))
+        a.addButton(withTitle: L("Discard")).hasDestructiveAction = true
+        discardAlert = a
+        a.beginSheetModal(for: win) { [weak self] r in
+            guard let self else { return }
+            self.discardAlert = nil
+            if r == .alertSecondButtonReturn { self.cfg.onCancel() } else { MarkdownNoteEditor.focusEditor() }
+        }
+    }
     @objc private func deleteTapped() { cfg.onDelete?() }
 }
 
