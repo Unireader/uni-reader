@@ -207,4 +207,38 @@ final class ExerciseNoteTests: XCTestCase {
 
         print("\n\(checks - failures) 通过，\(failures) 失败（样张在 \(outDir.path)）")
     }
+
+    /// 存下之后、练习页手里的题目快照还没重读之前，练习页又重画了一次（点收藏 / 看原题 / 判题都会走 `refreshState`）：
+    /// 送进来的是**旧快照**里的笔记。不能拿它把编辑区换掉——第一次写的笔记旧值是空的，整篇就没了，
+    /// 接着打字再存，库里原来的也跟着丢（用户 2026-12-07 报「编辑练习题笔记的时候 md 内容全部消失了」）。
+    @MainActor func testStaleSnapshotDoesNotWipeTheNote() {
+        var saves: [(String, String)] = []
+        let v = ExerciseNoteView()
+        v.onSave = { saves.append(($0, $1)) }
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500), styleMask: [.borderless],
+                           backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        func type(_ s: String) { v.editor.replace(NSRange(location: (v.editor.text as NSString).length, length: 0), with: s) }
+
+        v.show(note: "", exerciseId: "e1")
+        type("第一次写的笔记")
+        v.commit()
+        XCTAssertEqual(saves.last?.1, "第一次写的笔记")
+        v.show(note: "", exerciseId: "e1")   // 旧快照：存之前那一版（空）
+        XCTAssertEqual(v.editor.text, "第一次写的笔记", "旧快照不把编辑区清空")
+        XCTAssertEqual(saves.last?.1, "第一次写的笔记", "撞上旧快照：把这一版再交一次（库里已是它就不写；被同步盖回旧的就改回来）")
+
+        type("，又补一句")
+        v.commit()
+        v.show(note: "第一次写的笔记", exerciseId: "e1")   // 更早一版的旧快照
+        XCTAssertEqual(v.editor.text, "第一次写的笔记，又补一句", "更早的旧快照也不换")
+        v.show(note: "第一次写的笔记，又补一句", exerciseId: "e1")   // 快照重读完：就是刚存的
+        XCTAssertEqual(v.editor.text, "第一次写的笔记，又补一句")
+
+        v.show(note: "Agent 改过的笔记", exerciseId: "e1")   // 真的有人改了（本机没有没存的输入）
+        XCTAssertEqual(v.editor.text, "Agent 改过的笔记", "外部的新内容照样换上")
+        v.show(note: "第一次写的笔记，又补一句", exerciseId: "e1")   // 之后再来的旧快照
+        XCTAssertEqual(v.editor.text, "Agent 改过的笔记", "换上之后，再来的旧版本也不换回去")
+    }
 }

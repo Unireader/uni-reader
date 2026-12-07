@@ -38,6 +38,11 @@ final class ExerciseNoteView: NSView {
     private(set) var exerciseId = ""
     /// 最近一次交出去存的（= 库里应有的；同一段话不重复存）。
     private(set) var savedText = ""
+    /// 这道题的笔记在本机已经被取代的版本：打开时的原文、每次存之前的那一版、被外部改掉的那一版。
+    /// 刷新时送来的若是其中之一，就是练习页手里的**旧快照**（存下之后它要等库变了的通知、0.3 秒合并之后才重读；
+    /// 这期间点收藏 / 看原题 / 判题都会重画一遍），不能拿它换掉编辑区——第一次写的笔记旧值是空的，整篇就没了，
+    /// 接着打字再存，库里原来的也丢（用户 2026-12-07 报「编辑练习题笔记的时候 md 内容全部消失了」）。
+    private var supersededNotes: Set<String> = []
     private var pendingSave: DispatchWorkItem?
     private var quitObserver: NSObjectProtocol?
 
@@ -98,18 +103,30 @@ final class ExerciseNoteView: NSView {
     // MARK: - 显示
 
     /// 显示这道题的笔记。换了题：先把上一题写的存下，再换上这一题的。
-    /// 同一道题：库里的变了（自己刚存的回推，或 Agent 改了）——本地还有没存的输入就以本地为准，不动；没有才换上库里的。
+    /// 同一道题：
+    /// - 送来的就是刚存的那一版 → 不动；
+    /// - 是本机已被取代的旧版本（旧快照，见 `supersededNotes`）→ 不动，并把本机这一版再交一次存
+    ///   （库里已经是它就什么都不写；万一库被同步盖回了旧的，这一下改回来）；
+    /// - 别的（Agent / 别的设备改了）→ 本地还有没存的输入就以本地为准，不动；没有才换上。
     func show(note: String, exerciseId id: String) {
         if id != exerciseId {
             flush()
             exerciseId = id
             savedText = note
+            supersededNotes = []
             editor.setText(note)
             heightMayChange()
             return
         }
         guard note != savedText else { return }          // 自己刚存的那一版回推
+        if supersededNotes.contains(note) {
+            DiagLog.ws("[习题笔记] \(id) 送来的是旧版本（\(note.count) 字），不换编辑区，本机这一版（\(savedText.count) 字）再交一次存")
+            onSave(exerciseId, savedText)
+            return
+        }
         guard currentText == savedText else { return }   // 正在写、还没存：以本地为准
+        DiagLog.ws("[习题笔记] \(id) 外面改了笔记：\(savedText.count) 字 → \(note.count) 字，换上")
+        supersededNotes.insert(savedText)
         savedText = note
         editor.setText(note)
         heightMayChange()
@@ -142,6 +159,7 @@ final class ExerciseNoteView: NSView {
         pendingSave = nil
         let t = currentText
         guard !exerciseId.isEmpty, t != savedText else { return }
+        supersededNotes.insert(savedText)
         savedText = t
         onSave(exerciseId, t)
     }
