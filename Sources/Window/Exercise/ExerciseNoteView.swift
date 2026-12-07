@@ -9,7 +9,7 @@ import UniCore
 /// - 「笔记」标题 + 一个 Markdown 引擎的编辑区（同整页笔记的 `MarkdownEditorView`：边写边按排版显示，公式 `$…$`、列表、加粗当场画出来），
 ///   随时点进去就能写；没写过时框里是提示文字。原来的「添加笔记」/「编辑笔记」/「完成」三个按钮和「渲染 ↔ 纯文字输入框」两种样子都去掉了。
 /// - **写入即保存**：停手 0.8 秒存一次；换题、这一块藏起来（「再做一次」）、切走标签 / 关窗、退出 App 时都先存下，写了一半的不丢。
-/// - Esc：存下并把键盘焦点还给练习页（← → / Return 下一题）。
+/// - Esc：存下并把键盘焦点还给练习页（← → / Return 下一题）；输入法正在组字时 Esc 归输入法（取消组字）。
 /// - 编辑区随内容长高（72~360 点），再多就框内滚。
 /// 排版同作答区：按 frame 手摆，`height(forWidth:)` 与 `layout()` 走同一个 `arrange`。
 @MainActor
@@ -73,9 +73,10 @@ final class ExerciseNoteView: NSView {
             return true
         }
         editor.keyInterceptor = { [weak self] event in
-            // Esc：存下、把焦点还给练习页
+            // Esc：存下、把焦点还给练习页。输入法正在组字时不拦：那一下 Esc 是取消这次组字，归输入法
+            // （拦了的话拼音字母留在框里、光标也被拿走，用户 2026-12-07 报）
             guard event.keyCode == 53, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
-                  let self else { return false }
+                  let self, !self.editor.hasMarkedText() else { return false }
             self.flush()
             self.onEndEditing()
             return true

@@ -164,6 +164,15 @@ final class ExerciseNoteTests: XCTestCase {
             type(v, "，按 Esc")
             let esc = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: win.windowNumber,
                                        context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+            // 输入法正在组字（拼音字母还在候选里）：Esc 归输入法（取消这次组字），不存、不交焦点（用户 2026-12-07 报：字母留下、光标没了）
+            v.editor.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0),
+                                   replacementRange: NSRange(location: NSNotFound, length: 0))
+            check(v.editor.hasMarkedText(), "组字中")
+            check(v.editor.keyInterceptor?(esc) == false, "组字时 Esc 不拦，交给输入法")
+            check(ended == 0 && saves.count == 4, "组字时 Esc：不存、不把焦点交还练习页")
+            v.editor.setMarkedText("", selectedRange: NSRange(location: 0, length: 0),
+                                   replacementRange: NSRange(location: NSNotFound, length: 0))   // 输入法取消组字的做法
+            check(!v.editor.hasMarkedText() && v.editor.text.hasSuffix("，按 Esc"), "组字取消：拼音字母没留在正文里")
             check(v.editor.keyInterceptor?(esc) == true, "Esc 被接下")
             check(saves.count == 5 && saves.last! == ("e3", "e3 的笔记，按 Esc") && ended == 1, "Esc → 存下 + 通知练习页拿回焦点")
             type(v, "，切标签前")
