@@ -200,7 +200,6 @@
 "room" = "room";
 "Held by windows" = "Held by windows";
 "Reference window" = "Reference window";
-"Thumbnails" = "Thumbnails";
 "img" = "img";
 "tile" = "tile";
 "snap" = "snap";
@@ -275,7 +274,6 @@
 "Minimap" = "Minimap";
 "Close Scratchpad (Esc)" = "Close Scratchpad (Esc)";
 "Double-click to rename" = "Double-click to rename";
-"Name" = "Name";
 "Blank scratchpad" = "Blank scratchpad";
 "Draw anywhere. Drag with the hand tool to pan, pinch to zoom." = "Draw anywhere. Drag with the hand tool to pan, pinch to zoom.";
 "Pick the pen in the pen rack to write. Drag to pan, pinch to zoom." = "Pick the pen in the pen rack to write. Drag to pan, pinch to zoom.";
@@ -306,7 +304,6 @@
 /* AI 面板（S1） */
 "AI" = "AI";
 "Reload" = "Reload";
-"Stop" = "Stop";
 "New Chat" = "New Chat";
 "More" = "More";
 "Open in Browser" = "Open in Browser";
@@ -330,7 +327,6 @@
 "Show Inside the Window" = "Show Inside the Window";
 "Open as Separate Window" = "Open as Separate Window";
 "Open AI Panel" = "Open AI Panel";
-"Collapse" = "Collapse";
 
 /* Text note display mode (per-note property) */
 "Show note" = "Show";
@@ -1510,7 +1506,6 @@
 "Reading Comprehension" = "Reading Comprehension";
 "Cloze" = "Cloze";
 "Remove Highlight" = "Remove Highlight";
-"Reading" = "Reading";
 
 /* 习题：不关联 PDF 的题与分组（EXERCISE-PLAN.md §33） */
 "Exercises Without a PDF" = "Exercises Without a PDF";

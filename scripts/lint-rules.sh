@@ -124,6 +124,17 @@ else printf '✔ probe-keys\n'; passed=$((passed + 1)); fi
 if public_bad=$(python3 scripts/check-public.py); then printf '✔ public-unused\n'; passed=$((passed + 1))
 else printf '✘ public-unused：Packages/UniReaderKit 里这些 public 外面没用到，去掉（编译器要求的在行末写 // public：原因）\n%s\n' "$public_bad"; failed=$((failed + 1)); fi
 
+# 本地化文字：同一个键在一份 Localizable.strings 里只许出现一次（第 94 项）——重了的话后一条盖前一条，
+# 2026-12-07 查出诊断页的 Pages / Ink 把检查器的「页数」盖成了「页图」，读代码看不出来
+strings_bad=""
+for f in Sources/*.lproj/Localizable.strings; do
+    # 整条管道按字节比（LC_ALL=C）：macOS 的 sort / uniq 按 UTF-8 排序规则会把「Add Note」和「Add Note…」当成同一个
+    d=$(LC_ALL=C grep -oE '^"([^"\\]|\\.)*"[[:space:]]*=' "$f" | LC_ALL=C sed -E 's/[[:space:]]*=$//' | LC_ALL=C sort | LC_ALL=C uniq -d | tr '\n' ' ')
+    [ -n "$d" ] && strings_bad="${strings_bad}${f}：${d}"$'\n'
+done
+if [ -n "$strings_bad" ]; then printf '✘ strings-dup：Localizable.strings 里同一个键出现了不止一次（后一条盖前一条）\n%s' "$strings_bad"; failed=$((failed + 1))
+else printf '✔ strings-dup\n'; passed=$((passed + 1)); fi
+
 # spike/ 里每个文件都登记在 spike/MANIFEST.tsv（清理方案 §2.5）
 manifest_bad=""
 for f in spike/*; do
