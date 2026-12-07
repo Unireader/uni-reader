@@ -9,6 +9,7 @@
 
 **代码落点**
 - 本仓库：`Sources/Markdown/GrapherBlocks.swift`（`GrapherFencedRenderer` 静态图 + `GrapherImageCache`，24 张封顶）；找块与实时视图覆盖层已并入公共的 `Sources/Markdown/FencedBlocks.swift`（`FencedBlockScan` / `FencedBlockOverlay` / `NoteFencedRenderer`，与 anim 块共用）；Agent 面板里同样显示静态图（`AgentMarkdownView`）；`TableEditMenu` 是并引擎时补的表格右键菜单；skill `skills/unireader-grapher-block`（§2、§3）。
+- MCP（2026-12-07）：`get_graph_reference` / `render_graph`（`Sources/MCP/MCPTools+Graph.swift`），Agent 不用再另接 grapher-ng 的 MCP（§7）。
 - 依赖：同级目录 `../grapher-ng`（`GrapherKit` / `GrapherRender` / `GrapherEmbed` 三个 framework，`project.yml` 用工程引用）与引擎 fork（`FencedBlockRenderer`、`renderedBlockFrames`；现钉 `0.15.0-xvan.12`）（§2、§4）。
 
 **硬规则 / 坑**
@@ -92,3 +93,30 @@ tangent-plane: of=S; at=s, 0.5; color=orange
 - 气泡 / 批注框里也能点（目前静态图）。
 - 导出 PDF / HTML 时块的处理（现在导出的是文字）。
 - 块里 `view:` 的 2D `width` 保存后，窗口宽度很不一样时看到的范围也会变（按宽度定，不是按像素）。
+
+## 7. Agent 写块用的 MCP 工具（2026-12-07）
+
+原先 Agent 要另接 Grapher NG 自己的 MCP（`get_text_reference` / `render_text`，Grapher NG 得开着）才能读写法、出图查错；
+没接时 `MCPGuidance.graphs` 只让它写最简单的一两行。App 本来就链接了 GrapherKit / GrapherRender，现在 UniReader 自己的 MCP 直接给两个工具：
+
+| 工具 | 做什么 |
+|---|---|
+| `get_graph_reference` | `GrapherText.reference` 原文，前面加一段 UniReader 里的说明；原文里的 `render_text` 换成 `render_graph`（`get_reference` 是 Grapher NG 的公式写法全文，这边没有，开头说明） |
+| `render_graph(text, width?, dark?, step?)` | 出图走笔记静态图同一条路（`GraphSnapshot.image(text:…)`，倍率 2，`quality: .full`）；按行报错（公式错的那行仍算一个图层，只是画不出）；`step` 从 1 起画讲解那一步（笔记里不分步，一般不用） |
+
+- 提示词：`MCPGuidance.graphs`（MCP `instructions` 与 App 内 Agent 面板上下文共用）改成「先 `get_graph_reference`、写完 `render_graph` 看图、再 `edit_markdown`」；技能 `skills/unireader-grapher-block` 同步改。
+- 测试：界面测试 `Tests/UniReaderTests/GraphToolTests.swift`（写法说明里没有 `render_text`；心形线出图有红色曲线像素、尺寸 = 宽×2 / 3:2；错行按行号报；无讲解时要第 1 步报参数错；两个工具登记进服务）。
+- 缺口（Grapher NG 那边）：公式写法全文（函数表、易错点）在 Grapher NG 的 App 目标里（`MCPTools.reference`），GrapherKit 里只有图层写法，所以这边给不了函数全表；Agent 写错公式靠 `render_graph` 按行报错改。
+
+## 8. 块的折叠（2026-12-07）
+
+用户：「做一下 grapher 和动画的折叠支持，点卡再完全显示，不然很占位置」。定：**默认展开、记住状态**；只读处（气泡、Agent 回复）不折叠。
+
+- 状态：`FencedBlockFold`（`UniCore/Markdown/`），只记收起的块，放 UserDefaults（`noteBlocks.collapsed`，最多 2000 块），不改正文、不同步。
+  块按「语言 + 规整后的文字」的 SHA-256 认；grapher 去掉 `view:` / `param` 行再认（存视角不让块自己展开）；文字相同的两块一起收起展开。模块测试 `FencedBlockFoldTests`。
+- 视图：`FoldableBlockView`（`Sources/Markdown/`），标题栏 24pt = 系统展开三角 + 标题（anim 用 `title`，否则「函数图形」/「分步演示」），点标题栏任何地方切换，收起时内容只藏不拆。界面测试 `FoldableBlockViewTests`。
+- 接法（`FencedBlocks.swift` 的 `FoldableBlocks`）：编辑区的两个提供者（`GrapherBlockProvider(foldable: true)`、`AnimBlockProvider(withControls: true)`）`makeView` 包一层 `FoldableBlockView`，
+  `height` 按状态报（收起 = 标题栏 24pt，展开 = 标题栏 + 图）；点标题栏 → 记状态 → `context.remeasure()`（引擎 v0.37.0 起：重新问高度、重排，**视图保留**，下面的内容跟着移）。
+  只读处（`live: false`）不套标题栏、高度照旧。
+- 界面测试 `FoldableBlockViewTests.testEditorFoldMovesContentBelowAndRemembers`：真编辑区里点标题栏 → 块缩成 24pt、下面的 anim 块上移同样的量、视图是原来那个、状态记下；再点复原；重开编辑区仍是收起的。
+- 引擎按「语言 + 源码」给块编号：一篇里两块源码完全相同时是同一个编号；折叠状态这边本来也按文字认，两块一起收起展开，与之一致（引擎会话说需要分开可以改，目前不需要）。

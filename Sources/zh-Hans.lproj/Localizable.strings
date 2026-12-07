@@ -1778,3 +1778,6 @@
 "There’s already “%@” at this location. Choose another name." = "这个位置已经有「%@」了，换个名字";
 "This is already an offline copy; you can’t make a copy of it." = "这已经是一份离线镜像，不能再做镜像";
 "Not enough space: %@ needed, %@ available." = "空间不够：需要 %@，可用 %@";
+
+"Function graph" = "函数图形";
+"Step-by-step animation" = "分步演示";

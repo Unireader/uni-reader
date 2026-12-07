@@ -1776,3 +1776,6 @@
 "There’s already “%@” at this location. Choose another name." = "There’s already “%@” at this location. Choose another name.";
 "This is already an offline copy; you can’t make a copy of it." = "This is already an offline copy; you can’t make a copy of it.";
 "Not enough space: %@ needed, %@ available." = "Not enough space: %@ needed, %@ available.";
+
+"Function graph" = "Function graph";
+"Step-by-step animation" = "Step-by-step animation";

@@ -2,6 +2,7 @@ import AppKit
 import GrapherEmbed
 import MarkdownEngineNative
 import UniAnim
+import UniCore
 
 // 笔记里「画成图、还能操作」的围栏块（```grapher `GRAPHER-BLOCK-PLAN.md`、```anim `ANIM-BLOCK-PLAN.md`）：
 // 引擎包的自定义块（`MDCustomBlocks`）——引擎按宿主报的高度给块留出地方：
@@ -9,6 +10,8 @@ import UniAnim
 //    光标进块时源码显示在上面、结果画在下面；视图改了块（「保存视角」）经 `context.replaceSource` 写回，一步撤销；
 //  · 只读处（`MarkdownStaticView`：气泡、Agent 回复、习题）画静态图（`snapshot`）。
 // 源码一改引擎就换一个新块（新视图），所以视图只管自己那一份源码。
+// 编辑区里块上方有一条标题栏，点它收起 / 展开（`FoldableBlockView`，`GRAPHER-BLOCK-PLAN.md §8`）：状态记在 `FencedBlockFold`，
+// 切换后 `context.remeasure()` 让引擎重新问高度（视图保留，引擎 v0.37.0 起）。只读处不折叠。
 
 enum NoteCustomBlocks {
     /// 给一个引擎装上两种块。`live`：编辑区（anim 视图带控制条）；只读视图传 false（静态图不带控制条）。
@@ -17,23 +20,46 @@ enum NoteCustomBlocks {
     static func make(engine: MDEngine, live: Bool, host: NSView) -> MDCustomBlocks {
         let blocks = MDCustomBlocks(engine: engine)
         let scale: () -> CGFloat = { [weak host] in host?.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2 }
-        blocks.register(GrapherBlock.language, GrapherBlockProvider(scale: scale))
+        blocks.register(GrapherBlock.language, GrapherBlockProvider(foldable: live, scale: scale))
         blocks.register(AnimText.language, AnimBlockProvider(withControls: live, scale: scale))
         return blocks
     }
 }
 
+/// 编辑区里的块套一层标题栏（`FoldableBlockView`）：高度、视图都按记下的折叠状态给。两种块共用。
+enum FoldableBlocks {
+    static func height(language: String, source: String, content: () -> CGFloat, fold: FencedBlockFold = FencedBlockFold()) -> CGFloat {
+        FoldableBlockView.headerHeight + (fold.isCollapsed(language: language, source: source) ? 0 : content())
+    }
+
+    @MainActor
+    static func wrap(_ content: NSView, language: String, source: String, context: MDCustomBlockContext,
+                     fold: FencedBlockFold = FencedBlockFold()) -> FoldableBlockView {
+        let view = FoldableBlockView(title: NoteBlockTitle.title(language: language, source: source), content: content,
+                                     collapsed: fold.isCollapsed(language: language, source: source))
+        view.onToggle = { collapsed in
+            fold.setCollapsed(collapsed, language: language, source: source)
+            context.remeasure()
+        }
+        return view
+    }
+}
+
 /// ```grapher：高度由宽度和图的宽高比定（拿静态图的尺寸算，有缓存）。
 final class GrapherBlockProvider: MDCustomBlockProvider {
+    /// 编辑区（带标题栏、能折叠）；只读视图传 false。
+    let foldable: Bool
     /// 显示它的那扇窗口的倍率。
     private let scale: () -> CGFloat
 
-    init(scale: @escaping () -> CGFloat) {
+    init(foldable: Bool, scale: @escaping () -> CGFloat) {
+        self.foldable = foldable
         self.scale = scale
     }
 
     func height(source: String, width: CGFloat) -> CGFloat {
-        GrapherImageCache.shared.picture(text: source, width: width.rounded(.down), dark: false, scale: scale())?.height ?? 60
+        let picture = { GrapherImageCache.shared.picture(text: source, width: width.rounded(.down), dark: false, scale: self.scale())?.height ?? 60 }
+        return foldable ? FoldableBlocks.height(language: GrapherBlock.language, source: source, content: picture) : picture()
     }
 
     func makeView(source: String, width: CGFloat, context: MDCustomBlockContext) -> NSView {
@@ -41,7 +67,7 @@ final class GrapherBlockProvider: MDCustomBlockProvider {
         // 「保存视角」：视角、参数值已由 `GrapherText.patch` 改好，其余一个字不动
         view.onSourceChange = { text in context.replaceSource(Self.trimmedEnd(text)) }
         view.onEditSource = { context.editSource() }
-        return view
+        return foldable ? FoldableBlocks.wrap(view, language: GrapherBlock.language, source: source, context: context) : view
     }
 
     func snapshot(source: String, size: CGSize, appearance: NSAppearance) -> CGImage? {
@@ -67,14 +93,16 @@ final class AnimBlockProvider: MDCustomBlockProvider {
         self.scale = scale
     }
 
+    /// 编辑区带控制条，也带标题栏能折叠（`withControls` 同时表示「在编辑区」）。
     func height(source: String, width: CGFloat) -> CGFloat {
-        AnimBlockMetrics(run: AnimEngine.run(source), width: width.rounded(.down)).height(withControls: withControls)
+        let content = { AnimBlockMetrics(run: AnimEngine.run(source), width: width.rounded(.down)).height(withControls: self.withControls) }
+        return withControls ? FoldableBlocks.height(language: AnimText.language, source: source, content: content) : content()
     }
 
     func makeView(source: String, width: CGFloat, context: MDCustomBlockContext) -> NSView {
         let view = AnimBlockView(source: source)
         view.onEditSource = { context.editSource() }
-        return view
+        return withControls ? FoldableBlocks.wrap(view, language: AnimText.language, source: source, context: context) : view
     }
 
     func snapshot(source: String, size: CGSize, appearance: NSAppearance) -> CGImage? {
