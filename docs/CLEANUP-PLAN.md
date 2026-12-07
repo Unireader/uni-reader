@@ -139,7 +139,7 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 58 | 去掉旧版升级兼容：打开集、v1 标签存档、`exs:` 前缀、老最近列表（决策 6；发布说明写明最低从哪一版升级） | ✅ `b1df158`（核对清单 5 条，修前全在、修后 0；最低从 v0.3.38 升级，已记进 `TODO.md`「下次发布日志要写的」；自测加「开文档不写打开集」，修前不过；`check.sh --selftest --linux` 全过） |
 | 59 | 接上 frontmatter `aliases:`（决策 7）；旧引擎的别名表补丁先写测试再删 | ✅ `9902bd0`（新引擎递竖线前的目标，补丁删掉，核对清单 3 条修前全在、修后 0；`[[别名]]` 界面测试修前 3 条不过；只读 frontmatter 开头；改名不改别名有模块测试；`check.sh --selftest` 全过） |
 | 60 | 给将来留的口子、只给 spike 用的函数（决策 12） | ✅ `86e6c63`（核对清单 10 条，修前全在、修后 0；测试改测真正在用的路径；`vectorPage` 挪进端到端工具；阅读区显示算式不动；`check.sh --selftest --linux` 全过） |
-| 61 | 诊断代码整理 + P0-32 `OpenTrace` 只留分段计时（决策 13） | ⬜ |
+| 61 | 诊断代码整理 + P0-32 `OpenTrace` 只留分段计时（决策 13） | ✅ `23a3f23`（核对清单 14 条，修前全在、修后 0；四支文件开关日志合成 `UniCore` 的分通道 `DiagLog`，`DiagLogTests` 3 条；几何打点与 `[LIVE]` 删掉，只留自测计数；`OpenTrace` 无完成判定，自测 `openTimings` 修前不过；侧栏行错位兜底留给 T5；顺带修检查器「页数」被诊断文字盖掉，其余重键记第 94 项；`check.sh --selftest` 全过） |
 | 62 | 删 18 个作废 spike（`markdown-properties-test` 已随第 56 项删，剩 17 个） | ⬜ |
 | 90 | 两个剖析工具编不过：`page-buckets-cost`（起因是 SwiftUI 时代每帧分桶，已不存在）、`workspace-open-profile`（复刻 `DocTabModel.load` 的步骤，会和真代码走偏）——删掉，打开工作区的分段计时由自测量（第 20 项时发现） | ⬜ |
 | 94 | `Localizable.strings` 两份各有 5 个同值重键（`Collapse` / `Name` / `Reading` / `Stop` / `Thumbnails`），没有查重检查：去重 + `lint-rules.sh` 加一条「同一个键只出现一次」（第 61 项时发现：诊断页的 `Pages` / `Ink` 重键把检查器的文字盖掉了） | ⬜ |
