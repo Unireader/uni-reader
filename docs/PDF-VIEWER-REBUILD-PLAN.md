@@ -15,7 +15,7 @@
   - 数据契约不变：`DocSession` / `ScrollAnchor{page,frac,seq,origin,senderT}` / `emitAnchor`。
 - **缩放的现状**（取代 §5、§6）：用 `NSScrollView` 自带放大倍率（`allowsMagnification`，`ReaderView.zoomMin` / `zoomMax`），捏合锚点由系统做；⌘+ ⌘− ⌘0、⌘+滚轮在 `ReaderView+Zoom`。窗口拖动期间页尺寸冻结、结束后按新宽度适配一次；侧栏 / Inspector 开合不改页尺寸（Inspector 现为真分栏，见 `APPKIT-REWRITE-PLAN.md §9.2`）。legacy 滚动条占位仍要从 fit 宽里扣（`ReaderView.swift` 里 `NSScroller.scrollerWidth(for:.regular, scrollerStyle:.legacy)`）。
 - **仍有价值的教训**（§0 spike 结论、§6）：全代码库禁用单轴 `scrollTo`（SwiftUI 时代结论，AppKit 版用 `clip.scroll(to:)` 两轴同写）；**严禁用内容派生的尺寸当宽度来源**（会闭环互抬、每帧放大）——AppKit 版的对应写法是「fit 宽按滚动视图外框算，不用 tile 后的视口宽」（`AGENTS.md` 已知坑）。
-- **验证**：纯数学 spike 仍在：界面测试 `PageLayoutTests`（原 `spike/page-layout-test.swift`）、界面测试 `RotatedPageRenderTests`（原 `spike/render-rotation-test.swift`）、`spike/scroll-follow-sim.swift`、`Packages/UniReaderKit/Tests/UniCoreTests/FollowerStepTests.swift`（这份在 AppKit 改写后编不过，见 `APPKIT-REWRITE-PLAN.md` 的核对发现）；`spike/atomic-commit-probe.swift` / `scroll-x-probe.swift` 是 SwiftUI 探针，只剩史料价值；缩放现状探针 `spike/reader-zoom-probe.swift`。手感类结论只由用户实测给出。
+- **验证**：纯数学 spike 仍在：界面测试 `PageLayoutTests`（原 `spike/page-layout-test.swift`）、界面测试 `RotatedPageRenderTests`（原 `spike/render-rotation-test.swift`）、模块测试 `FollowerStepTests`（真的 `ScrollFollower`）。SwiftUI / PDFKit 时代的探针（`atomic-commit-probe`、`scroll-x-probe`、`swiftui-api-probe`、`reader-zoom-probe`、`scroll-follow-sim`）2026-12-07 随清理方案第 62 项删了（被测对象已不在，要看从 git 历史找），下文提到它们的结论只作史料。手感类结论只由用户实测给出。
 - **已作废**：§1 架构图中的 `ContentView.readerColumn` / `PageStreamView`；§2 里 GeometryReader 与 `topDocY` 标定；§5 的 pinch 逐帧 commit 与校验环；§6 的双 GeometryReader 判别；§8 里程碑（M1~M6，已完成）。
 
 ---
@@ -28,7 +28,7 @@
 `Sources/Views/PageStreamView.swift`（阅读区，含 pinch/⌘±⌘0/resize/锚点/墨迹/hover/夜间/贴片）+
 `ContentView.readerColumn` 接入 + View 菜单缩放命令（双语）。
 
-**spike 实测结论（实现的依据，全部可重跑）**：
+**spike 实测结论（实现的依据；SwiftUI 那几个探针已删，见开头「验证」）**：
 - `spike/atomic-commit-probe.swift`：**同一 runloop 周期内「改布局 + scrollTo」= 同一次 CA commit = 屏幕原子**
   （中间态几何回调存在但不上屏）；`scrollTo(y:)` 语义 = contentOffset 直接赋值。→ pinch commit 无需补偿保持，
   保留校验环兜底。
@@ -93,7 +93,7 @@ ContentView.readerColumn
   高倍精细贴片 = 页内子矩形渲染（旋转页由 spike 校验）。
 - `ScrollFollower`（现算法原样，改纯 tick 驱动）：去掉 CADisplayLink/NSView host，
   改 `step(now:) -> Bool`；由 `TimelineView(.animation)` 在跟随激活期间逐帧驱动。
-  低通/时间戳插值/零过冲零反转性质不变（`spike/scroll-follow-sim.swift` 已验证的就是这套数学）。
+  低通/时间戳插值/零过冲零反转性质不变（模块测试 `FollowerStepTests` 测的就是这套数学）。
 
 **数据契约全部不变**：`DocSession`/`ScrollAnchor{page,frac,seq,origin,senderT}`/`emitAnchor`/
 `strokes/liveStroke/hover`/`WorkspaceManager.saveProgress`。
@@ -193,7 +193,7 @@ ContentView.readerColumn
 
 - 界面测试 `PageLayoutTests`（原 `spike/page-layout-test.swift`）：布局/换算/锚定公式（含 commit O_t 公式、resize 比例保持）纯数学断言。
 - 界面测试 `RotatedPageRenderTests`（原 `spike/render-rotation-test.swift`）：0/90/180/270 旋转页 —— 子矩形渲染 vs `thumbnail` 逐像素抽样比对。
-- `spike/scroll-follow-sim.swift`（已有）：跟随器零过冲零反转性质回归。
+- 模块测试 `FollowerStepTests`：真的 `ScrollFollower` 零过冲、零反转、收敛停机。
 - 真机手感（只能用户测）：pinch 锚定、resize 无抖、fling 无 pop-in、玻璃观感。
 
 ## 10. 明确不做 / 后续

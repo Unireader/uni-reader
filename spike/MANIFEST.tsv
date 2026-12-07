@@ -1,4 +1,4 @@
-# spike/ 清单（清理方案 §2.5，第 52 项，2026-12-06）。迁进模块测试 / 界面测试的都已删，这里只剩保留、工具与待删的作废件。
+# spike/ 清单（清理方案 §2.5，第 52 项，2026-12-06）。迁进模块测试 / 界面测试的都已删，作废件第 62 项删了，这里只剩保留与工具。
 # 「需要 = 无」的保留集成件由 scripts/check.sh 默认跑；其余按「需要」那一列准备好条件再跑。新加 spike 要在这里登记（lint 规则 spike-manifest 查）。
 文件	分类	需要	运行命令	测什么 / 覆盖
 udp-client-test.js	保留（集成）	无	node spike/udp-client-test.js（check.sh 的 udp-client）	UDP 实时上行端到端：丢包 / 乱序 / NACK / flushStale / 坏会话（PROTOCOL §6）；harness 用测试端口 18770~18772
@@ -38,20 +38,3 @@ scan-enhance-look.swift	工具	真 PDF	见文件头	增强样张 + 贴片一致
 semantic-eval.swift	工具	真索引	见文件头	语义搜索质量
 page-buckets-cost.swift	工具	无	见文件头	逐页分桶成本；第 90 项
 workspace-open-profile.swift	工具	库副本	见文件头	打开工作区逐段计时；第 90 项
-window-colorspace-probe.swift	作废	—	—	红线⑤改由 lint 规则 window-srgb 守；第 2 阶段删
-appkit-reader-spike.swift	作废	—	—	早期 PDFView 可行性实验；第 2 阶段删
-appkit-reader-spike.copy.swift	作废	—	—	同上
-atomic-commit-probe.swift	作废	—	—	SwiftUI 时代的探针；第 2 阶段删
-legacy-scroller-probe.swift	作废	—	—	同上
-reader-zoom-probe.swift	作废	—	—	同上
-scroll-api-probe.swift	作废	—	—	同上
-scroll-x-probe.swift	作废	—	—	同上
-swiftui-api-probe.swift	作废	—	—	同上
-swiftui-glass-spike.swift	作废	—	—	同上
-scroll-follow-sim.swift	作废	—	—	旧跟随算法模拟；第 2 阶段删
-scroll-follow-interp-sim.swift	作废	—	—	同上
-docres-look.py	作废	—	—	DocRes 样张；第 2 阶段删
-esrgan-look.swift	作废	—	—	Real-ESRGAN 样张；第 2 阶段删
-pen-test.html	作废	—	—	平板浏览器触控笔能力（网页采集页已删）；第 2 阶段删
-udp-pad-sim.py	作废	—	—	局域网 UDP 平板模拟器；第 2 阶段删
-udp-pad-sim.swift	作废	—	—	同上 Swift 版

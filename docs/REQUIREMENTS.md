@@ -398,7 +398,7 @@
 
 ## 2. 目标设备验证（小米平板 6）
 
-> ✅ **Step 0 已实测通过**（2026-07-19，小米平板 6 + 灵感触控笔，Chrome 与 Firefox，测试页 `spike/pen-test.html`）：
+> ✅ **Step 0 已实测通过**（2026-07-19，小米平板 6 + 灵感触控笔，Chrome 与 Firefox，测试页 `spike/pen-test.html`，网页采集页删除后 2026-12-07 一并删了）：
 > - 压感真实可用（随力度变化，非恒定值）
 > - `pointerType=pen` 可区分手指/笔，防误触成立
 > - `getCoalescedEvents()` 高采样可用
@@ -444,7 +444,7 @@
 
 ## 6. 开发进度（里程碑）
 
-- ✅ **Step 0 spike**：触控笔能力实测（压感 / 防误触 / 合批 / 侧键翻页 / Firefox hover），测试页 `spike/pen-test.html`
+- ✅ **Step 0 spike**：触控笔能力实测（压感 / 防误触 / 合批 / 侧键翻页 / Firefox hover），测试页 `spike/pen-test.html`（已删）
 - ✅ **M1 单机骨架**：xcodegen 工程、PDFKit 阅读、SHA-256 去重入库、SwiftData 四表、中英双语 —— 编译通过
 - 🚧 **M2 局域网手写链路**
   - ✅ 步骤 1：HTTP(8770) + WebSocket(8771) 服务、token 鉴权、二维码配对、采集页、控制面板

@@ -44,7 +44,7 @@
 |---|---|
 | `PROTOCOL.md` | **唯一线格式真源**。§2 字节序/原语、§3 opcode 表、§4 帧本体（每个消息的字节布局）、§6 UDP 传输头 |
 | `UDP-PLAN.md` | 设计理由 + §7 客户端发送端职责 + §13 评审定案（不做降级、HELLO 只一发、probe 保持 REL、ringCap=512） |
-| `spike/udp-pad-sim.py` | **最近真机验证过的参考实现**（Python 单文件）：WS 握手、帧编解码、UDP 发送、ring 重传、量化面板。Kotlin 版照它翻 |
+| ~~`spike/udp-pad-sim.py`~~ | 当初的参考实现（Python 单文件：WS 握手、帧编解码、UDP 发送、ring 重传、量化面板），Kotlin 版已照它翻好；2026-12-07 随清理方案第 62 项删了，要看从 git 历史找。UDP 端到端由 `spike/udp-client-test.js` 测 |
 | `spike/wire.js` | JS codec，只给 node 交叉验证用（2026-12-01 核对更正：原写 `Sources/Resources/wire.js`，2026-10-30 网页采集页删除后挪到 `spike/`） |
 | `spike/wire-vectors-swift.txt` | canonical 字节向量（31 条 hex）。**Kotlin codec 必须逐字节对齐** |
 | ~~`Sources/Resources/capture.html`~~ | 完整浏览器采集页（本 demo 是它的裁剪版；交互细节参考）。2026-10-30 已删除（2026-12-01 核对更正），交互细节以 `android/` 现有代码为准 |
@@ -112,7 +112,7 @@ android/
 - `e2e`：ink end 发出 → 收到 strokes 广播；
 - `nackRTT`：seq 首发时刻 → 收到含该 seq 的 nack（sendTime 表随 ring 淘汰）；
 - `mv/s`：每秒 move 帧数 + `nack`/`resend` 累计。
-判读标准见 `spike/udp-pad-sim.py` 头部注释与 UniReader TODO.md ②。
+判读：`nack` > 0 说明 UDP 真在丢包、靠重传补齐；其余见 UniReader TODO.md ②。
 
 ## 6. 实施顺序（给新会话的 checklist）
 
@@ -127,7 +127,7 @@ android/
 ## 7. 验收标准（真机）
 
 - UniReader 开文档 + Tablet Handwriting 面板 Start；安卓机同 LAN，手输 IP/token 连接。
-- 画快笔：本地回显即时；Mac 屏幕墨迹肉眼无拖尾。与 `spike/udp-pad-sim.py`（另一台 Mac）并排对比，Android 的 `mv/s` 应 ≥ py sim（历史点展开后通常 90~120Hz）。
+- 画快笔：本地回显即时；Mac 屏幕墨迹肉眼无拖尾。Android 的 `mv/s` 历史点展开后通常 90~120Hz（原来与 `udp-pad-sim.py` 并排比，那个模拟器已删）。
 - 状态栏：LAN 正常 `rtt` 个位数 ms、`nack`≈0、`e2e` 20~50ms。
 - Network Link Conditioner（或路由器限速）10% 丢包下：笔迹仍完整（`nack`/`resend` 涨），无 TCP 式整段卡顿——对照浏览器采集页同条件下的队头阻塞。
 - 橡皮/翻页/hover/切笔功能正确；断 WS 重连后 session 更新、UDP 自动恢复（重 auth 即可）。

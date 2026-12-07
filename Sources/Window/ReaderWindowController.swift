@@ -109,7 +109,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         //（purgeable zone、非 volatile、不随页图释放，攒到 CG 自己的上限才丢）。平板驱动阅读区跟随时
         // 页图进出频繁，10 秒就攒出 600MB（用户报「连接设备后内存飙升」，`malloc_history` 抓到的栈）。
         // 两边同为 sRGB，CA 直接引用我们的缓冲：零副本、零转换、prepare-image 线程也不再烧 CPU；
-        // 显示器色彩匹配由窗口服务器在合成时做（GPU），观感不变。对照实验：`spike/window-colorspace-probe.swift`。
+        // 显示器色彩匹配由窗口服务器在合成时做（GPU），观感不变。对照实验记在 `docs/history/2026-09.md`（红线⑤，lint 规则 `window-srgb` 守）。
         win.colorSpace = .sRGB
         // 系统的窗口状态恢复照旧关掉：本 app 自己管着「上次开了哪些文档」（每个工作区的打开集 →
         // restoreTabs），系统再恢复一遍是重复的。迁移前这是 `.restorationBehavior(.disabled)`。

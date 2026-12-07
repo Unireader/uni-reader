@@ -83,6 +83,8 @@ DocRes https://github.com/ZZZHANG-jx/DocRes（权重另见 HuggingFace Space `qu
 
 ### 3.3 怎么复现样张
 
+> 两个样张脚本 2026-12-07 随清理方案第 62 项删了（调研已暂停，DocRes 结论是不值得接入）；要重做从 git 历史里取，下面的做法照旧有效。
+
 - Real-ESRGAN：`spike/esrgan-look.swift`（纯 Swift + Core ML，不需要 Python；分块 522、每块四周 24 像素上下文只取中间，无接缝）。
   模型从上面的 release 下载解压即可（general 2.2MB、anime_6B 7.9MB、x2plus 30MB）。
 - DocRes：`spike/docres-look.py`。目录布局：`<试验目录>/docres/`（放 DocRes 的 `inference.py`、`utils.py`、
