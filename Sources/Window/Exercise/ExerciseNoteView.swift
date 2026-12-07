@@ -9,6 +9,7 @@ import UniCore
 /// - 「笔记」标题 + 一个 Markdown 引擎的编辑区（同整页笔记的 `MarkdownEditorView`：边写边按排版显示，公式 `$…$`、列表、加粗当场画出来），
 ///   随时点进去就能写；没写过时框里是提示文字。原来的「添加笔记」/「编辑笔记」/「完成」三个按钮和「渲染 ↔ 纯文字输入框」两种样子都去掉了。
 /// - **写入即保存**：停手 0.8 秒存一次；换题、这一块藏起来（「再做一次」）、切走标签 / 关窗、退出 App 时都先存下，写了一半的不丢。
+///   **删空了例外**（用户 2026-12-07：「存空的时候需要手动点保存，这样也保险一些」）：一律不自动存，标题右边出「保存空笔记」，点了才存。
 /// - Esc：存下并把键盘焦点还给练习页（← → / Return 下一题）；输入法正在组字时 Esc 归输入法（取消组字）。
 /// - 编辑区随内容长高（72~360 点），再多就框内滚。
 /// 排版同作答区：按 frame 手摆，`height(forWidth:)` 与 `layout()` 走同一个 `arrange`。
@@ -28,6 +29,8 @@ final class ExerciseNoteView: NSView {
     static let saveDelay: TimeInterval = 0.8
 
     private let title = NSTextField(labelWithString: L("Notes"))
+    /// 删空了才出现：点了才把这道题的笔记存成空的。
+    private let saveEmptyButton = NSButton(title: L("Save Empty Note"), target: nil, action: nil)
     /// 编辑区（离屏测试直接驱动它）。
     let editor: MarkdownEditorView
     private let scroll: NSScrollView
@@ -70,7 +73,15 @@ final class ExerciseNoteView: NSView {
         super.init(frame: .zero)
         title.font = .preferredFont(forTextStyle: .headline)
         title.textColor = .labelColor
-        editor.onTextChange = { [weak self] _ in self?.scheduleSave() }
+        editor.onTextChange = { [weak self] _ in
+            self?.scheduleSave()
+            self?.refreshSaveEmpty()
+        }
+        saveEmptyButton.target = self
+        saveEmptyButton.action = #selector(saveEmptyTapped)
+        saveEmptyButton.controlSize = .small
+        saveEmptyButton.toolTip = L("A note cleared to empty is not saved automatically. Click to save it empty.")
+        saveEmptyButton.isHidden = true
         editor.onLayout = { [weak self] in self?.editorDidLayout() }
         // ⌘ 点链接：网址交给系统；`[[…]]` 这里没有工作区可跳，不动（同原来的只读渲染）
         editor.onLinkClick = { link in
@@ -90,7 +101,7 @@ final class ExerciseNoteView: NSView {
                                                               object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.flush() }
         }
-        for v in [title, scroll] as [NSView] { addSubview(v) }
+        for v in [title, saveEmptyButton, scroll] as [NSView] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
@@ -115,6 +126,7 @@ final class ExerciseNoteView: NSView {
             savedText = note
             supersededNotes = []
             editor.setText(note)
+            refreshSaveEmpty()
             heightMayChange()
             return
         }
@@ -129,6 +141,7 @@ final class ExerciseNoteView: NSView {
         supersededNotes.insert(savedText)
         savedText = note
         editor.setText(note)
+        refreshSaveEmpty()
         heightMayChange()
     }
 
@@ -153,15 +166,36 @@ final class ExerciseNoteView: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDelay, execute: w)
     }
 
-    /// 写着的交出去存（和上次存的一样就不交）。
+    /// 写着的交出去存（和上次存的一样就不交；删空了不存，等点「保存空笔记」）。
     private func flush() {
         pendingSave?.cancel()
         pendingSave = nil
         let t = currentText
-        guard !exerciseId.isEmpty, t != savedText else { return }
+        guard !exerciseId.isEmpty, t != savedText, !t.isEmpty else { return }
+        save(t)
+    }
+
+    private func save(_ t: String) {
         supersededNotes.insert(savedText)
         savedText = t
         onSave(exerciseId, t)
+        refreshSaveEmpty()
+    }
+
+    /// 删空了（原来有字）：还没存。
+    private var clearedUnsaved: Bool { !exerciseId.isEmpty && currentText.isEmpty && !savedText.isEmpty }
+
+    private func refreshSaveEmpty() {
+        guard saveEmptyButton.isHidden == clearedUnsaved else { return }
+        saveEmptyButton.isHidden = !clearedUnsaved
+        needsLayout = true
+    }
+
+    @objc private func saveEmptyTapped() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard clearedUnsaved else { return }
+        save("")
     }
 
     // MARK: - 排版
@@ -196,7 +230,13 @@ final class ExerciseNoteView: NSView {
 
     private func arrange(width w: CGFloat, apply: Bool) -> CGFloat {
         var y: CGFloat = 0
-        if apply { title.frame = NSRect(x: 0, y: y, width: w, height: 20) }
+        if apply {
+            saveEmptyButton.sizeToFit()
+            let b = saveEmptyButton.frame.size
+            let bw = saveEmptyButton.isHidden ? 0 : b.width
+            saveEmptyButton.frame = NSRect(x: w - bw, y: y + (20 - b.height) / 2, width: bw, height: b.height)
+            title.frame = NSRect(x: 0, y: y, width: max(0, w - bw - 8), height: 20)
+        }
         y += 26
         let h = measureEditor(width: w)
         if apply {

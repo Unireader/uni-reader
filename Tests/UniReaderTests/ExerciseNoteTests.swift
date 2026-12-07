@@ -2,6 +2,7 @@ import AppKit
 import MarkdownEngineNative
 import XCTest
 @testable import UniReader
+import UniCore
 
 private final class FlippedRoot: NSView { override var isFlipped: Bool { true } }
 
@@ -240,5 +241,48 @@ final class ExerciseNoteTests: XCTestCase {
         XCTAssertEqual(v.editor.text, "Agent 改过的笔记", "外部的新内容照样换上")
         v.show(note: "第一次写的笔记，又补一句", exerciseId: "e1")   // 之后再来的旧快照
         XCTAssertEqual(v.editor.text, "Agent 改过的笔记", "换上之后，再来的旧版本也不换回去")
+    }
+
+    /// 笔记删空了不自动存（用户 2026-12-07：「存空的时候需要手动点保存，这样也保险一些」）：停手、换题、Esc 都不存空的，
+    /// 标题旁出一个「保存空笔记」按钮，点了才存；又写上字按钮就收起。
+    @MainActor func testEmptyNoteNeedsAnExplicitSave() {
+        var saves: [(String, String)] = []
+        let v = ExerciseNoteView()
+        v.onSave = { saves.append(($0, $1)) }
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 500), styleMask: [.borderless],
+                           backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        func pump(_ s: TimeInterval) {
+            let end = Date().addingTimeInterval(s)
+            while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        }
+        func saveEmptyButton() -> NSButton? {
+            v.subviews.compactMap { $0 as? NSButton }.first { $0.title == L("Save Empty Note") }
+        }
+
+        v.show(note: "原来的笔记", exerciseId: "e1")
+        v.layoutSubtreeIfNeeded()
+        XCTAssertEqual(saveEmptyButton()?.isHidden ?? true, true, "有字时没有这个按钮")
+        v.editor.replace(NSRange(location: 0, length: (v.editor.text as NSString).length), with: "")
+        pump(1.2)
+        XCTAssertTrue(saves.isEmpty, "删空了停手：不自动存")
+        XCTAssertEqual(saveEmptyButton()?.isHidden, false, "删空了：出「保存空笔记」")
+        v.commit()
+        XCTAssertTrue(saves.isEmpty, "删空了换题 / 收起：也不存，库里留着原来的")
+
+        v.editor.replace(NSRange(location: 0, length: 0), with: "又写了")
+        XCTAssertEqual(saveEmptyButton()?.isHidden ?? true, true, "又写上字：按钮收起")
+        v.editor.replace(NSRange(location: 0, length: (v.editor.text as NSString).length), with: "")
+        saveEmptyButton()?.performClick(nil)
+        XCTAssertEqual(saves.last.map { [$0.0, $0.1] }, ["e1", ""], "点了才存成空的")
+        XCTAssertEqual(saveEmptyButton()?.isHidden ?? true, true, "存了之后按钮收起")
+        pump(1.2)
+        XCTAssertEqual(saves.count, 1, "不会再重复存")
+
+        v.show(note: "", exerciseId: "e2")
+        v.editor.replace(NSRange(location: 0, length: 0), with: "   ")
+        pump(1.2)
+        XCTAssertEqual(saveEmptyButton()?.isHidden ?? true, true, "本来就没写过的：删空不出按钮（没有东西要清）")
     }
 }

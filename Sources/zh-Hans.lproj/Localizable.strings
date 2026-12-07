@@ -1026,6 +1026,8 @@
 /* 习题：题目笔记 + 重做上次做错的（EXERCISE-PLAN.md §12） */
 "My Note" = "笔记";
 "Write a note for this question. Use $…$ for formulas." = "给这道题写点笔记，公式用 $…$。";
+"Save Empty Note" = "保存空笔记";
+"A note cleared to empty is not saved automatically. Click to save it empty." = "笔记删空了不会自动保存，点这里才存成空的。";
 "Redo Last Wrong" = "重做上次做错的";
 "Practice only the questions you got wrong last time, all ready to answer again. Get one right and it won’t come back next time." = "只练上一次做错的题，都可以重新作答；答对一次，下次就不再出现。";
 "Wrong last time here: %d" = "这一组里上次做错的：%d 道";
