@@ -1,6 +1,7 @@
 import CoreGraphics
 import CryptoKit
 import Foundation
+import UniCore
 
 /// 平板页图的**磁盘缓存**：把已经编码好的那张页图字节原样落
 /// `~/Library/Caches/<bundleid>/padpage/`，跨换文档、跨关窗、跨重启都还在

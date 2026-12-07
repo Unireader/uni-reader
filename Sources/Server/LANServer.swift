@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import UniCore
 
 /// 一个已连接的平板客户端（供面板显示/踢除）。`id` 稳定于连接生命周期。
 struct ClientInfo: Identifiable, Equatable {

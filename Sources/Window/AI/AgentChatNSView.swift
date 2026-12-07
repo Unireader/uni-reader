@@ -197,7 +197,6 @@ final class AgentChatNSView: NSView {
     /// 停手了：按新尺寸摆好位 → 对话流立刻按新宽度重排 → 滚动条重新判断。
     private func finishResize() {
         lastSizeChange = .distantPast   // 让这一趟 `layout` 认得出「不是在拖」
-        transcript.logGeometry("停手前")
         needsLayout = true
         layoutSubtreeIfNeeded()
         transcript.finishResize()

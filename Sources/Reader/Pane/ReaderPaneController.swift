@@ -614,7 +614,6 @@ final class ReaderPaneController: NSViewController {
         readerView?.topInset = top
         var si = view.safeAreaInsets
         si.top = top
-        ScrollerLog.write("窗格摆位 窗格\(Int(b.width))×\(Int(b.height)) 安全区[上\(Int(si.top)) 左\(Int(si.left)) 右\(Int(si.right))] 工具栏\(Int(top))")
         let safe = NSRect(x: si.left, y: si.top, width: max(0, b.width - si.left - si.right),
                           height: max(0, b.height - si.top - si.bottom))
         placeholder.frame = safe

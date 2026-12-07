@@ -157,6 +157,26 @@ enum TabCases {
 
     /// 清理方案 P0-14：`DocTabModel.load` 换成空标签 / 文件找不到的两条分支原来都不清 `contentHash`——
     /// 改开笔记后 `reloadOCRState` 拿上一篇的哈希把 OCR 重新开起来、重建水印指纹；文件找不到那条连 OCR 都不重置，上一篇的识别文字留在内存里。
+    /// 打开耗时（设置 › 诊断，清理方案 P0-32）：打开一篇，台账里马上有这次的记录，同步那串分段齐，后台到的「笔迹到位」也记上。
+    /// 原来要等「可见页的页图与笔迹都画出来」才结账，报这些的视图钩子换成 AppKit 阅读区后没人调，每次都等 30 秒超时才进台账。
+    static func openTimings(_ x: SelfTestContext) async throws {
+        let tab = x.pdfTab
+        let title = x.ws.document(id: x.docId)?.title ?? ""
+        let t0 = Date()
+        tab.select(nil)
+        tab.select(x.docId)
+        defer { if tab.docID != x.docId { tab.select(x.docId) } }
+        let mine = { OpenStats.records.first { $0.title == title && $0.startedAt >= t0 } }
+        let inkArrived = await x.wait(5) { mine()?.marks.contains { $0.name == "笔迹到位" } == true }
+        guard let r = mine() else {
+            x.check(false, "重新打开后台账里有这次的记录（台账 \(OpenStats.records.count) 条，没有这次的）")
+            return
+        }
+        x.check(inkArrived, "后台读完笔迹记一个里程碑「笔迹到位」（记了：\(r.marks.map(\.name))）")
+        let phases = r.phases.map(\.name)
+        x.check(["开PDF", "自建目录", "回顾点", "OCR", "会话变更广播"].allSatisfy(phases.contains), "同步装载的分段都在（\(phases)）")
+    }
+
     static func leaveContent(_ x: SelfTestContext) async throws {
         let tab = x.pdfTab
         let s = tab.session

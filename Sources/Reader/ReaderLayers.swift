@@ -80,7 +80,7 @@ final class PageInkLayer: QuietLayer {
         }
     }
 
-    /// 后台正在画一张、还没换上（此刻屏幕上是旧内容）。诊断用（`[LIVE]` 日志）。
+    /// 后台正在画一张、还没换上（此刻屏幕上是旧内容）。自测数它（`live.handoffInkPending`、`HandoffWatch`）。
     var isRenderingInBackground: Bool { pending != nil }
 
     /// 当场重画（这一次提交就换上）：擦除、框选移动、换页这些要立刻看到的。

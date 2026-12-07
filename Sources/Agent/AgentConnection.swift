@@ -227,7 +227,7 @@ final class AgentClientDelegate: ClientDelegate, @unchecked Sendable {
     func handleTerminalRelease(terminalId: TerminalId, sessionId: String) async throws -> ReleaseTerminalResponse { throw Unsupported() }
 }
 
-/// 统一前缀，便于在 Console / 日志里筛（与 `mcpLog` 同款）。
+/// 统一前缀，便于在 Console 里筛。
 func agentLog(_ s: String) {
     NSLog("[Agent] %@", s)
 }

@@ -146,7 +146,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         // 后台标签没被选中就直接上屏（把没选中的标签拖出去成了新窗口），上屏前界面还没建就先建
         win.beforeOrderIn = { [weak self] in self?.realizeChrome() }
         ReaderTabGroups.shared.track(win)
-        logFrame("init 末")
     }
 
     /// 界面建了没有（`realizeChrome`）。
@@ -351,16 +350,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         saveFrame()
     }
 
-    /// 窗口尺寸这条链路的打点（`~/Library/Logs/UniReader-ws.log` 存在时才写）。
-    /// 「关掉窗口再开就变小」这类问题只能靠它定位：是恢复没生效，还是恢复完又被谁改了。
-    private func logFrame(_ tag: String) {
-        guard let w = window else { return }
-        let saved = UserDefaults.standard.string(forKey: "NSWindow Frame \(Self.frameAutosaveName)") ?? "无"
-        DiagLog.ws(String(format: "窗口 %@：frame=%.0f,%.0f %.0fx%.0f 屏=%.0fx%.0f 存档=[%@]",
-                     tag, w.frame.minX, w.frame.minY, w.frame.width, w.frame.height,
-                     w.screen?.frame.width ?? 0, w.screen?.frame.height ?? 0, saved))
-    }
-
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持——窗口一律由代码建") }
 
     /// 关窗结清后 controller 本身应当立刻释放（`AppDelegate.forget` 放掉最后一个强引用）。
@@ -505,7 +494,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         //  · 笔记：标题 = 笔记名，副标题 = 路径（标签里原来那条标题区去掉了）；
         //  · 网页：标题 = 那一页的 HTML 标题（没有就用网页名），副标题 = 网页名（与标题相同时写「网页」）；
         //  · PDF：副标题 = 页码；其余照会话标题，会话标题为空时用标签名。
-        // 只在真变了时写（标题 / 副标题在 Tahoe 上画在工具栏里，写一次可能让工具栏重排）；写了记一行 `[TB]`
+        // 只在真变了时写（标题 / 副标题在 Tahoe 上画在工具栏里，写一次可能让工具栏重排）
         // 🔴 同一个标签的副标题**有就一直有**、标题不先显示一个临时值再换（2026-12-04 用户报：从 PDF 切到网页，
         // 先只有大标题、过一会儿才冒出副标题，工具栏跟着重排、玻璃按钮变形）。网页标题没报上来之前用上次记下的
         // （`WebDocView.rememberedTitle`）。
@@ -531,7 +520,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             subtitle = s.pdf.map { "\(s.currentPageIndex + 1)/\($0.pageCount)" } ?? ""
         }
         if let w = window, w.title != title || w.subtitle != subtitle {
-            DiagLog.ws("[TB] 窗口标题 → \(title) · \(subtitle)")
             if w.title != title { w.title = title }
             if w.subtitle != subtitle { w.subtitle = subtitle }
         }
@@ -738,7 +726,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     func shutdown() {
         guard !didShutdown else { return }
         didShutdown = true
-        logFrame("结清（关窗/退出）")
         frameSaveWork?.cancel()
         saveFrame()          // ⌘Q 不发 `windowWillClose`，最后这一下尺寸靠这里落下来
         refWindow.close()
@@ -1204,17 +1191,14 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 🔴 **每一处都只在值真变了时才写**（2026-09-19 用户报：内置面板滑入结束时整排工具栏按钮闪）。
     /// 这个函数跟着会话的每次变化跑（翻页 / 缩放 / 适配宽度），而给工具栏 item 换图标、改 `isHidden`、
     /// 改启用状态，哪怕是同一个值也可能让工具栏重排一遍。图标尤其如此：每次 `NSImage(systemSymbolName:)`
-    /// 都是新对象，系统没法知道它和原来那张一样。真写了就记一行日志（`[TB]`），再闪时对照时间点看是不是这里。
+    /// 都是新对象，系统没法知道它和原来那张一样。
     private func refreshToolbarStates() {
         guard let items = window?.toolbar?.items else { return }
         let night = UserDefaults.standard.bool(forKey: "nightMode")
         // 缩放组：group 走不走 `validateToolbarItem` 不好赌，这里显式推一次（两边同一个条件）。
         if let g = zoomItem {
             let on = session.pdf != nil
-            if g.isEnabled != on {
-                DiagLog.ws("[TB] 缩放组 isEnabled → \(on)")
-                g.isEnabled = on
-            }
+            if g.isEnabled != on { g.isEnabled = on }
             for sub in g.subitems where sub.isEnabled != on { sub.isEnabled = on }
         }
         func setState(_ btn: NSButton, _ on: Bool) {
@@ -1233,7 +1217,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 setState(btn, night)
                 let symbol = night ? "sun.max.fill" : "moon.fill"
                 if nightSymbol != symbol {
-                    DiagLog.ws("[TB] 夜间按钮图标 → \(symbol)")
                     nightSymbol = symbol
                     btn.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
                 }
@@ -1250,7 +1233,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                 let p = AgentPanelModel.shared
                 // 设置里关掉了就不显示（自定工具栏里仍在，打开后原位回来）
                 if it.isHidden == p.enabled {
-                    DiagLog.ws("[TB] Agent 按钮 isHidden → \(!p.enabled)")
                     it.isHidden = !p.enabled
                 }
                 setState(btn, inspectorItem?.isCollapsed == false && inspectorVC?.currentTab == .agent)
@@ -1264,7 +1246,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         let wsSymbol = workspace.isServerWorkspace ? "server.rack"
             : workspace.isMirror ? "externaldrive.badge.timemachine" : "folder"
         if let item = workspaceItem, workspaceSymbol != wsSymbol {
-            DiagLog.ws("[TB] 工作区按钮图标 → \(wsSymbol)")
             workspaceSymbol = wsSymbol
             item.image = NSImage(systemSymbolName: wsSymbol, accessibilityDescription: nil)
         }

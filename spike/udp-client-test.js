@@ -2,7 +2,7 @@
 // 人为注入丢包/乱序，验证 Mac 侧帧序、NACK 重传补齐、flushStale 兜底、UNREL 最新胜。
 // 运行（项目根目录，零依赖）：
 //   node spike/udp-client-test.js
-// （内部自动编译 spike/udp-harness.swift + 真 LANServer/WireCodec/UDPTransport/DiagLog 与 UniCore 的 UDPReorder；
+// （内部自动编译 spike/udp-harness.swift + 真 LANServer/WireCodec/UDPTransport 与 UniCore 的 UDPReorder / DiagLog；
 //   node < 22 无全局 WebSocket 时会自动带 --experimental-websocket 重启自身。）
 "use strict";
 const { spawnSync, spawn } = require("child_process");
@@ -29,18 +29,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- 编译并拉起 harness ----
 function buildHarness() {
-  // UDPTransport 依赖 UniCore 里的 UDPReorder：先把它单独编成一个叫 UniCore 的小模块（只有这一个文件，纯 Foundation），
+  // UDPTransport 依赖 UniCore 里的 UDPReorder、LANServer 依赖 DiagLog：先把这两个文件单独编成一个叫 UniCore 的小模块（纯 Foundation），
   // 再编 harness（单文件 swiftc 编不了整个包；清理方案第 52 项修）。
   const MOD = "/tmp/udp-harness-mod";
   require("fs").mkdirSync(MOD, { recursive: true });
-  const m = spawnSync("swiftc", ["-parse-as-library", "-emit-module", "-emit-object", "-module-name", "UniCore",
-    "Packages/UniReaderKit/Sources/UniCore/LAN/UDPReorder.swift",
+  const m = spawnSync("swiftc", ["-parse-as-library", "-wmo", "-emit-module", "-emit-object", "-module-name", "UniCore",
+    "Packages/UniReaderKit/Sources/UniCore/LAN/UDPReorder.swift", "Packages/UniReaderKit/Sources/UniCore/Support/DiagLog.swift",
     "-emit-module-path", MOD + "/UniCore.swiftmodule", "-o", MOD + "/UniCore.o"], { stdio: "inherit" });
   if (m.status !== 0) { console.log("✗ UniCore 小模块编译失败"); process.exit(1); }
   const srcs = [
     "spike/udp-harness.swift", "spike/udp-harness-stubs.swift",
     "Sources/Server/LANServer.swift", "Sources/Server/WireCodec.swift",
-    "Sources/Server/UDPTransport.swift", "Sources/App/DiagLog.swift",
+    "Sources/Server/UDPTransport.swift",
   ];
   const r = spawnSync("swiftc", ["-I", MOD, ...srcs, MOD + "/UniCore.o", "-o", BIN], { stdio: "inherit" });
   if (r.status !== 0) { console.log("✗ harness 编译失败"); process.exit(1); }

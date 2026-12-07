@@ -142,6 +142,7 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 61 | 诊断代码整理 + P0-32 `OpenTrace` 只留分段计时（决策 13） | ⬜ |
 | 62 | 删 18 个作废 spike（`markdown-properties-test` 已随第 56 项删，剩 17 个） | ⬜ |
 | 90 | 两个剖析工具编不过：`page-buckets-cost`（起因是 SwiftUI 时代每帧分桶，已不存在）、`workspace-open-profile`（复刻 `DocTabModel.load` 的步骤，会和真代码走偏）——删掉，打开工作区的分段计时由自测量（第 20 项时发现） | ⬜ |
+| 94 | `Localizable.strings` 两份各有 5 个同值重键（`Collapse` / `Name` / `Reading` / `Stop` / `Thumbnails`），没有查重检查：去重 + `lint-rules.sh` 加一条「同一个键只出现一次」（第 61 项时发现：诊断页的 `Pages` / `Ink` 重键把检查器的文字盖掉了） | ⬜ |
 
 **己、第 3 阶段·按主题重构**（先后见 §4.0）
 
@@ -427,7 +428,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | ~~P0-29~~ ✅ | 界面小毛病：`@` 候选复用单元格时图标残留；「是不是前台标签」两处默认值相反；图层面板 `.gap` 拖动反馈 + 整表重载（PITFALLS 记过会出空白行，需实跑）；任何一张缩略图出好，所有图片气泡都整体重排 | `AgentMentionPopup.swift:194-205`、`AgentChatNSView.swift:164,1319`、`LayerManagerNSView.swift:47-50,243-254`、`ReaderBubbleViews.swift:409-411` | 逐条修；图片气泡只在自己那张到了时换图 | WF 一·G3 / 一·G4，RD G5 / D8。**结果**（`c55482a`）：四条照此修完；图层拖动没去实跑，改成与侧栏一样的插入线并加 lint 规则 `drag-gap`；缩略图缓存改发「哪张图好了」（去掉 `@Published version`）。界面测试 `AgentMentionCellTests`、`ImageThumbSignalTests` |
 | ~~P0-30~~ ✅ | 主线程上做慢的 I/O：本机网页服务每个请求在主线程取文件属性、整份读 html；重定位时主线程解析整份 PDF；练习页每次刷新同步查一次库 | `WebDocLocalServer.swift:96-106,178`、`DocTabModel.swift:804,845`、`ExercisePracticeView.swift:318` | 挪到服务自己的队列 / 已有的 `Task.detached`；评语随 deck 带上 | AL G6，AS G8，WF 二·G.4。**结果**（`1adb1f2`）：三处照此做完（网页服务读文件在服务队列；重定位 / 关联新版本数页数在后台；评语由 deck 按作答记一份）；界面测试 `MainThreadIOTests`（探针 `web.fileOnMain` 为 0、评语只查一次库） |
 | ~~P0-31~~ ✅ | 性能这轮留下的缺口：新实化的页上「正在写」那层先按整页画；草稿纸两张全屏图层每次视口变化都重画（空的也画）；搜索命中闪烁每帧重画整页标记位图；参考窗夜间切换先清空页图（与红线①「只替换不清空」冲突） | `ReaderView.swift:599-600`、`ScratchPadNSView.swift:349,394-395,1323`、`ReaderView+Marks.swift:155-163`、`RefPageStreamView.swift:313-324` | 顺序改成先 `layoutLive` 再画；空层 `contents = nil`；当前命中单独一张 `QuietShapeLayer`；参考窗夜间切换随 T15（需用户确认）；用自测 `inkFullPage` / `scrollInk` 复量 | RD G2 / G3 / G7 / D13。**结果**（`372bb14`）：前三处照此做完，各加一个自测用例量（`liveOnNewPage` 整页出图 1→0、`scratchPanEmpty` 空层重画 90→0、`matchPulse` 标记层重画 80→0）；参考窗夜间切换随 T15，未动 |
-| P0-32 | 设置 › 诊断里的打开耗时永远是「超时（未齐）」：`inkPending` 只置真、`noteViewport` 等没人调 | `OpenTrace.swift:92-134`、`DocTabModel.swift:1068,1104`、`SettingsView.swift:116` | 接上 AppKit 阅读区的完成点，或删掉完成判定只留分段计时（决策 13） | AL G1 / D1 / A7 |
+| ~~P0-32~~ ✅ | 设置 › 诊断里的打开耗时永远是「超时（未齐）」：`inkPending` 只置真、`noteViewport` 等没人调 | `OpenTrace.swift:92-134`、`DocTabModel.swift:1068,1104`、`SettingsView.swift:116` | 接上 AppKit 阅读区的完成点，或删掉完成判定只留分段计时（决策 13） | AL G1 / D1 / A7 | **结果**：第 61 项，去掉完成判定，见 §3「诊断代码」。
 | ~~P0-33~~ ✅ | 其它静默失败：`ExercisePayload.data()` 编码失败写成 `"{}"`（把题写空）；`BackupsSheet` 报错显示 `"\(e)"` | `Exercise.swift:134-138`、`BackupsSheet.swift:128` | 抛错 / `localizedDescription` | AL G8，WF 三·G4。**结果**（`d6c8cfc`）：`ExercisePayload.data()` / `Exercise.toRow()` 改 throws；备份面板显示 `localizedDescription`；模块测试 `ExercisePayloadEncodingTests` |
 | ~~P0-34~~ ✅ | 服务器同步在工作区开着时补下载图片，`imageInfoCache` 连「没有」也缓存、不清，图一直显示缺失 | `WorkspaceManager.swift:73`、`ServerSyncIO.swift:155-166` | 按库的写计数作键（同 `attemptStatsCache`）；需实跑确认 | AS D13。**结果**（`823c5fa`）：读代码确认（没接真服务器实跑）；「按写计数作键」对不上（补下载只写文件不动库），改成补下载交回下载到的图、`WorkspaceManager.imageFilesArrived` 清缓存并让开着的标签重新取图；界面测试 `ImageFilesArrivedTests` |
 | ~~P0-35~~ ✅ | 同一批里既删文档又更新被摘下的题时，题与作答被当孤儿跳过，之后不会再被拉到 | `Sources/Store/MirrorApply.swift:127-136,169-173` | 先写测试确认再改。**结果**：确认是真的，而且比报告说的重——离线副本合并完基线按副本重算，副本里那些作答下一轮被静默删掉。`MirrorApply.write` 把指着已删的书的题摘下来照写、作答照写；服务器存进去的跟推上来的不一样时回 `keptServer` 并带回去。`DetachedExerciseMergeTests` 2 条修前失败，服务器 `testExerciseOfADeletedBookIsDetachedNotSkipped`；安卓 `MirrorApply.kt` 同处要跟着改 | DS G.12 |
@@ -660,6 +661,17 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
   > `storedHashes` → 测试里直接看 `Web/` 目录、`allAgentTurns` → 按对话取；「从快照重建摘要」`trashSummary` / `TrashStore.summary` 产品里没人用，连断言一起删。
   > `ServerClient.vectorPage` 只有安卓走那条拉取，挪进端到端工具 `ServerClientE2E` 自己发请求验服务器。
 - **诊断代码**（决策 13）：CN 六.1 的收笔交接 `Probe` / `PadLog [LIVE]`；`AgentScrollLog`（`AgentChatNSView.swift:6-22,751-763`）；侧栏行错位核对与整棵重建兜底（`SidebarViewController.swift:48-49,516-603` 与各处 `scheduleAudit`，WC A12 / D12）；`logFrame` 与工具栏 `[TB]` 日志（`ReaderWindowController.swift:354-362,546,1288,1309,1326,1333,1347,1785-1789`）；`ScrollerLog`（`ReaderView.swift:14-23,306-348`）；`search.fileLookup` 计数（`SearchSources.swift:18-19`，自测在读）；`OpenTrace` 的完成判定（P0-32）。
+  > 第 61 项结果（2026-12-07）：核对清单 14 条修前全在、修后 0。
+  > ①**一个分通道的 `DiagLog`**（挪进 `UniCore/Support/DiagLog.swift`）：ws / pad / progress / mcp 四个通道共用一套实现（文件在不在就是开关、每秒最多探一次、
+  > 写盘在独立队列），`ProgressLog` 与 `mcpLog` 并进来（`DiagLog.progress` / `DiagLog.mcp`，文件名不变）；模块测试 `DiagLogTests` 3 条。
+  > ②**只为排一次问题加的几何打点删掉**：`ScrollerLog`、`AgentScrollLog`、`logFrame`、工具栏 `[TB]`、收笔交接 `[LIVE]`；收笔交接只留自测读的
+  > `Probe` 计数（`refreshLive` 里计数与交接补画并成一个分支，`refreshInk` 的「有笔消失」只在自测打开时算）。
+  > ③**`OpenTrace` 去掉完成判定**（P0-32）：不再等「可见页页图与笔迹都画出来」、没有 30 秒超时；开账即进台账，同步分段与后台里程碑
+  > （目录 / 笔迹 / 草稿纸笔迹 / OCR 缓存）每记一笔写一行 ws 日志，设置 › 诊断照读。只写不读的 `DocSession.inkLoading` 一起删。
+  > 自测 `openTimings`：修前「重新打开后台账里有这次的记录」不过（台账里只有被打断的上一次）。
+  > 顺带：诊断页那两行文字的键 `Pages` / `Ink` 与检查器重了（中文后一条盖前一条，检查器里文档页数一直显示成「页图」），删掉后检查器回到「页数」，
+  > `Ink` 保留用户一直看到的「笔迹」；其余 5 个同值重键与查重检查记成第 94 项。
+  > **侧栏行错位核对与整棵重建兜底留给 T5**：根因没修之前删兜底，行叠在一起时就没有自愈了；T5 按节点身份增量更新后连同 `[SIDEBAR]` 打点一起删。
 
 ---
 
@@ -702,7 +714,7 @@ T10 存储层（第 1 阶段已开头）→ T2 `PersistedList`（P0-3 已开头�
 ### T5 侧栏按段增量更新
 
 - 问题：工作区任何 `@Published` 变化都整棵重建侧栏，派生出推迟 0.45 秒、停手 0.5 秒核对行位置再整棵重建「兜底」、`refreshExerciseDoneRows` 就地改等补丁；一次导入 12 本重建 12 次（CN 二.1，WC D12）。
-- 目标：建树抽成纯函数 `SidebarTree.build(…)`（WC C1-1）；按段订阅（书库 / 笔记 / 画板 / 网页 / 习题各自的发布者），按节点身份 `insertItems / removeItems / reloadItem`；上移 / 下移进 `SidebarOrder`（WC B8）；展开记忆单独一个类型；补丁全删，行叠在一起若还出现再按根因修。
+- 目标（含第 61 项留过来的行错位核对、整棵重建兜底与 `[SIDEBAR]` 打点）：建树抽成纯函数 `SidebarTree.build(…)`（WC C1-1）；按段订阅（书库 / 笔记 / 画板 / 网页 / 习题各自的发布者），按节点身份 `insertItems / removeItems / reloadItem`；上移 / 下移进 `SidebarOrder`（WC B8）；展开记忆单独一个类型；补丁全删，行叠在一起若还出现再按根因修。
 - 验证：`UniCoreTests`：建树规则（WC F2）、上移 / 下移（F4）、展开记忆键（F5）、`noteMoves`（F7）、卷路径匹配（F6）；自测 `import` 断言 12 本只触发对应段更新。
 
 ### T6 工作区一级的事只做一次

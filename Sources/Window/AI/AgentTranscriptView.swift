@@ -2,24 +2,6 @@ import AppKit
 import Combine
 import UniCore
 
-/// 对话记录滚动条的几何打点。**默认关**，同 `mcpLog` 的做法用文件开关：
-/// ```
-/// touch ~/Library/Logs/UniReader-agent-scroll.log    # 开启
-/// rm    ~/Library/Logs/UniReader-agent-scroll.log    # 关闭
-/// ```
-/// 排「拖完分隔条竖滚动条不见了」这类问题用：每次对齐滚动位置记一行几何，
-/// 看得出内容高 / 视口高 / 滚动条状态三者是不是对得上。
-enum AgentScrollLog {
-    static let url = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Logs/UniReader-agent-scroll.log")
-
-    static func write(_ s: String) {
-        guard let h = try? FileHandle(forWritingTo: url) else { return }   // 文件不在 = 没开
-        defer { try? h.close() }
-        _ = try? h.seekToEnd()
-        try? h.write(contentsOf: Data("\(Date.now.formatted(date: .omitted, time: .standard)) \(s)\n".utf8))
-    }
-}
-
 /// Agent 面板的对话记录（2026-12-05 从 `AgentChatNSView` 拆出，清理方案第 51 项）：自己管滚动视图与里面那排条目视图——
 /// 按条目 id 增量更新、长对话分段建视图（往上翻再往前补，贴着底往下说时从顶上摘）、没贴底时钉住视口里最上面那条。
 /// 面板每次刷新把条目交过来（`update`）；建条目视图默认用 `AgentItemViews`，测试换成固定高度的空视图来测这里的算法
@@ -431,23 +413,7 @@ final class AgentTranscriptView: NSScrollView {
         // 由 AppKit 在自己的布局周期里去 tile。
         needsLayout = true
         reflectScrolledClipView(clip)
-        logGeometry(toBottom ? "回底" : "对齐")
     }
 
     func scrollToBottom() { syncScroll(toBottom: true) }
-
-    /// 打一行几何（默认不开，见 `AgentScrollLog`）。
-    func logGeometry(_ tag: String) {
-        let clip = contentView
-        let content = stack.frame.height, viewport = clip.bounds.height
-        let panel = superview?.bounds.size ?? .zero
-        AgentScrollLog.write("""
-            \(tag) 面板\(Int(panel.width))×\(Int(panel.height)) 滚动视图\(Int(frame.width))×\
-            \(Int(frame.height)) 视口\(Int(clip.bounds.width))×\(Int(viewport)) \
-            内容高\(Int(content)) 该有竖条=\(content > viewport + 0.5) 竖条\
-            \(verticalScroller == nil ? "无" : (verticalScroller!.isHidden ? "藏" : "显"))\
-            宽\(Int(verticalScroller?.frame.width ?? 0)) 位置\(Int(clip.bounds.origin.y)) \
-            贴底=\(stickBottom) 条目\(stack.arrangedSubviews.count)
-            """)
-    }
 }

@@ -132,8 +132,7 @@ final class DocSession: ObservableObject, Identifiable {
     /// 没有保证），自己的 wanted 还挂着就会把自己当成「别的窗口还在看」而跳过——2026-09-10 实测：
     /// 关掉全部工作区，缓存里 18 张页图一张没清；监视器不放，视图拷贝连着页图也永远活着。
     var renderClients: [String: () -> Void] = [:]
-    /// 本次打开的耗时账本（`DocTabModel.select` 开账，
-    /// 阅读区与笔迹层往里记，齐了自动结账进 `OpenStats`）。非 @Published：纯记账，不驱动界面。
+    /// 本次打开的分段计时（`DocTabModel.select` 开账，装载各步与后台到的里程碑往里记，见 `OpenTrace`）。非 @Published：纯记账，不驱动界面。
     var openTrace: OpenTrace?
     /// 画板模式（v12，逐文档记）：页面两侧的空白也是可书写区，横向按笔迹软边界生长。
     /// 页边笔迹仍是**页内笔迹**（note kind=2、归属那一页），只是归一化 x 越出 0~1 —— 见 `CanvasMargin`。
@@ -148,8 +147,6 @@ final class DocSession: ObservableObject, Identifiable {
     /// 笔迹**异步装载**的代次（`DocTabModel.ensureInkWindow`）：每次开文档 +1，后台读库/解码完成回主线程时
     /// 对不上就丢弃——用户在解码期间已经切走/关掉了。非 @Published。
     var inkLoadGeneration = 0
-    /// 笔迹还在后台装载（页图先出、笔迹随后补上）。视图不读它；打开耗时账本据此不提前结账。
-    var inkLoading = false
 
     // 笔迹按页窗口装载（`InkWindow` / `INK-PAGING-PLAN.md §4`）：`strokes` 只是**已装载页**的集合。全部非 @Published。
     /// 已装载的页（这些页的笔迹在 `strokes` 里、对账集里）。
@@ -421,16 +418,16 @@ final class DocSession: ObservableObject, Identifiable {
         anchorSeq += 1
         let a = ScrollAnchor(page: page, frac: min(max(0, frac), 1), seq: anchorSeq,
                              origin: origin, senderT: senderT, centerSpan: centerSpan)
-        // 进度排查（默认关，见 `ProgressLog`）：别处发来的锚点一律记；本机滚动每帧一条会把日志冲没，
+        // 进度排查（默认关，见 `DiagLog.progress`）：别处发来的锚点一律记；本机滚动每帧一条会把日志冲没，
         // 只记**跳变**（一次跨过大半页以上 —— 正常滚动做不到，那就是位置算飞了）。
-        if ProgressLog.enabled {
+        if DiagLog.progressEnabled {
             let prog = Double(a.page) + a.frac
             let jumped = lastLoggedAnchor >= 0 && abs(prog - lastLoggedAnchor) > 0.75
             if origin != "mac" || jumped {
-                ProgressLog.log("锚点 \(origin)\(origin == "mac" && jumped ? "(跳变)" : "") "
-                    + "\(ProgressLog.pos(a.page, a.frac)) seq=\(a.seq) "
+                DiagLog.progress("锚点 \(origin)\(origin == "mac" && jumped ? "(跳变)" : "") "
+                    + "\(DiagLog.pos(a.page, a.frac)) seq=\(a.seq) "
                     + (lastLoggedAnchor >= 0 ? String(format: "上一条=%.3f ", lastLoggedAnchor) : "")
-                    + ProgressLog.doc(documentId, title))
+                    + DiagLog.doc(documentId, title))
             }
             lastLoggedAnchor = prog
         }

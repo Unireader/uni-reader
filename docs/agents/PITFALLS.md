@@ -272,8 +272,8 @@
   与内容无关；滚动条样式变了（系统设置 / 插拔鼠标）要重排一次。② **拖分隔条 / 拖窗口期间 AppKit 不保证
   tile**（有几帧自己又摆对了，所以时有时无），只能在**确实叠上时**叫一次 `tile()`
   （`ReaderView.retileIfScrollersOverlapContent`，实测全程 9000 多行日志只触发 5 次）——🔴 仅限常驻样式，
-  覆盖式叠着是对的、也不能对它叫 `tile()`（见上一条）。排这类问题：`touch ~/Library/Logs/UniReader-scroller.log`
-  开 `ScrollerLog`（默认关，记 clip / 滚动条 / 滑块 / 分栏各格的完整几何）。
+  覆盖式叠着是对的、也不能对它叫 `tile()`（见上一条）。（当时排查用的几何日志 `ScrollerLog` 问题修好后删了，清理方案第 61 项；
+  再碰到先临时加打点实测，别靠猜。）
 
 - **用户系统设置是「总是显示滚动条」（常驻样式）**（2026-10-27 用户截图：习题练习页题目不够一屏也有一条竖滚动条）：
   新建的 `NSScrollView` 只设 `hasVerticalScroller = true` 的话，常驻样式下**不管内容多高都画一条**。内容可能不满一屏的
@@ -301,7 +301,7 @@
   把屏幕上的页拆掉再建回来（放大 12 下拆建 35 页、主线程重画 13 次笔迹）。现在统一走 `ReaderView.relayout { }`：
   途中的通知不理，钉回之后、同一次提交里按最终几何摆一次（`geometryChanged`，含页框变了的笔迹按新尺寸重画）。**新增任何「重排 + 钉回」都用它**
   （画板页边变宽 / 变窄也是，`applyCanvasMargin`），别自己开关 `relayouting`。
-  查阅读进度的问题别再猜，`touch ~/Library/Logs/UniReader-progress.log` 开 `ProgressLog`（`[PROG]`，
+  查阅读进度的问题别再猜，`touch ~/Library/Logs/UniReader-progress.log` 开 `DiagLog` 的进度通道（`[PROG]`，
   覆盖全部会改 `document.read_*` 的路径，含离线镜像合并那条）。
 - 缩放中逐帧走的路径（`updateRealized` / 浮层摆放）只许挪位置，别重设内容（2026-10-07 采样）：图钉的 `draw(_:)`
   **每挪一下 AppKit 都会重画**（有没有自己的图层、`redrawPolicy` 设成什么都一样，离屏实测）→ 图钉改 `wantsUpdateLayer`
@@ -332,8 +332,8 @@
   拖窗口）时**：~~整块面板停住不动（2026-09-21 定）~~ → **2026-11-12 用户要「拖的时候也重排」，改成边拖边排**：
   面板照常摆位；正文按段显示（`ACP-AGENT-PLAN.md §19`），**露在视口里的**当场按新宽度重排（文字段只重新折行、表格按新宽度重画，
   离屏实测一条 3000 字带 10 张表的回复 2.3ms），**视口外的**停手再排，停手后 `finishResize` 叫每条 `flushNow()` 补齐、重算滚动条；
-  仍要 `clipsToBounds`。（中间试过「引擎编辑器 + 50ms 节拍」，用户嫌有延迟，已被按段显示取代。）排滚动条的问题别再猜，`touch ~/Library/Logs/UniReader-agent-scroll.log`
-  开几何打点（`AgentScrollLog`，默认关）。界面测试 `Tests/UniReaderTests/AgentTranscriptTests.swift`（测真视图：增量结果、
+  仍要 `clipsToBounds`。（中间试过「引擎编辑器 + 50ms 节拍」，用户嫌有延迟，已被按段显示取代。）排滚动条的问题别再猜，先临时加几何打点实测
+  （原来的 `AgentScrollLog` 问题修好后删了，清理方案第 61 项）。界面测试 `Tests/UniReaderTests/AgentTranscriptTests.swift`（测真视图：增量结果、
   零操作、约束只加一次、约束激活顺序）。
 - **对话记录条目里别套 `NSStackView`，这排视图也别只增不减**（2026-10-10 采样 + 离屏实测）：整个窗口共用一个
   约束引擎，往对话记录里加一条，要重新求解的规模随已有条目数涨（近似平方）。Agent 连着记了几个钟头笔记（每次工具

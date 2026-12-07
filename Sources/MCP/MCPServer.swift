@@ -4,23 +4,6 @@ import Foundation
 import Network
 import UniCore
 
-/// MCP 服务的日志通道（`[MCP]` 前缀），开关口径同 `DiagLog.ws`——**文件在不在就是开关**：
-/// ```
-/// touch ~/Library/Logs/UniReader-mcp.log    # 开启
-/// rm    ~/Library/Logs/UniReader-mcp.log    # 关闭
-/// ```
-/// 每个请求一行：方法 / 工具名 / 耗时 / 结果。**不记工具返回的正文**（一页文本几千字，日志会被冲没）。
-let mcpLogURL = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Logs/UniReader-mcp.log")
-
-func mcpLog(_ msg: String) {
-    NSLog("[MCP] %@", msg)
-    guard let h = try? FileHandle(forWritingTo: mcpLogURL) else { return }
-    defer { try? h.close() }
-    let line = "\(Date.now.formatted(date: .omitted, time: .standard)) [\(ProcessInfo.processInfo.processIdentifier)] \(msg)\n"
-    _ = try? h.seekToEnd()
-    try? h.write(contentsOf: Data(line.utf8))
-}
-
 /// MCP 口令（方案 §4.6）。本体在 Keychain（同 API key 的做法，不落 UserDefaults 明文）。
 enum MCPToken {
     private static let account = "mcpToken"
@@ -203,7 +186,7 @@ final class MCPServer: ObservableObject {
             }
         } catch {
             lastError = String(format: L("Cannot listen on port %d: %@"), Int(port), error.localizedDescription)
-            mcpLog("启动失败：\(error)")
+            DiagLog.mcp("启动失败：\(error)")
             return
         }
         let hosts = bind == .all ? NetWatch.shared.addresses.map(\.ip) : []
@@ -225,14 +208,14 @@ final class MCPServer: ObservableObject {
             guard let self else { return }
             switch state {
             case .failed(let e):
-                mcpLog("监听失败：\(e)")
+                DiagLog.mcp("监听失败：\(e)")
                 DispatchQueue.main.async {
                     guard gen == self.listenerGen else { return }
                     self.lastError = String(format: L("Cannot listen on port %d: %@"), Int(port), e.localizedDescription)
                     self.listenerDied()
                 }
             case .ready:
-                mcpLog("监听就绪 \(bind.rawValue):\(port) 口令=\(tok == nil ? "无" : "有")")
+                DiagLog.mcp("监听就绪 \(bind.rawValue):\(port) 口令=\(tok == nil ? "无" : "有")")
                 DispatchQueue.main.async {
                     guard gen == self.listenerGen else { return }
                     self.retryDelay = 1
@@ -255,7 +238,7 @@ final class MCPServer: ObservableObject {
         closeListener()
         Task { await sessions.removeAll() }
         clients = []
-        mcpLog("已停止")
+        DiagLog.mcp("已停止")
     }
 
     /// 改了监听地址/端口/口令后重启。`stop()` 是同步的，直接接 `start()` 即可
@@ -289,7 +272,7 @@ final class MCPServer: ObservableObject {
         }
         retryWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-        mcpLog("\(Int(delay)) 秒后重开监听")
+        DiagLog.mcp("\(Int(delay)) 秒后重开监听")
     }
 
     private func startHealthTimer() {
@@ -312,7 +295,7 @@ final class MCPServer: ObservableObject {
             guard !ok else { return }
             DispatchQueue.main.async {
                 guard let self, self.wanted, gen == self.listenerGen else { return }
-                mcpLog("健康检查（\(reason)）：127.0.0.1:\(self.listeningPort) 没有响应，重开监听")
+                DiagLog.mcp("健康检查（\(reason)）：127.0.0.1:\(self.listeningPort) 没有响应，重开监听")
                 self.listenerDied()
             }
         }
@@ -439,7 +422,7 @@ final class MCPServer: ObservableObject {
             ok = false
             summary = ((res["content"] as? [MCPObject])?.first?["text"] as? String) ?? ""
         }
-        mcpLog("\(client) \(what) \(ms)ms \(ok ? "ok" : "失败：\(summary)")")
+        DiagLog.mcp("\(client) \(what) \(ms)ms \(ok ? "ok" : "失败：\(summary)")")
         let rec = MCPCallRecord(at: .now, client: client, what: what, ms: ms, ok: ok, summary: summary)
         DispatchQueue.main.async {
             self.recentCalls.insert(rec, at: 0)

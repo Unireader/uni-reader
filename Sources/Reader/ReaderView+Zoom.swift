@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import UniCore
 
 /// 缩放（硬指标 3/4：锚定，不跳位、不闪烁）。
 ///
@@ -192,8 +193,8 @@ extension ReaderView {
             scroll(toPage: anchor.page, frac: anchor.frac, hfrac: hfrac)
         }
         lastEmitted = (anchor.page, anchor.frac)
-        ProgressLog.log("换基准(⌘0) 钉住 \(ProgressLog.pos(anchor.page, anchor.frac)) "
-            + String(format: "fit=%.1f ", Double(nb)) + ProgressLog.doc(session.documentId, session.title))
+        DiagLog.progress("换基准(⌘0) 钉住 \(DiagLog.pos(anchor.page, anchor.frac)) "
+            + String(format: "fit=%.1f ", Double(nb)) + DiagLog.doc(session.documentId, session.title))
         userZoomed = false
         suppressEmitUntil = CACurrentMediaTime() + 0.3
         scheduleSettle()

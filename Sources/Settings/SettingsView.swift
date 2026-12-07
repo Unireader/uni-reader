@@ -107,7 +107,7 @@ struct SettingsView: View {
         }
     }
 
-    /// 诊断：最近几次「打开 / 切标签」各花了多久、卡在哪一段（`OpenStats`，同一份也进 ws 日志）。
+    /// 诊断：最近几次打开文档各花了多久、卡在哪一段（`OpenStats`，同一份也进 ws 日志）。
     private var diagnosticsTab: some View {
         Form {
             Section {
@@ -130,14 +130,14 @@ struct SettingsView: View {
             } header: {
                 Text(L("Open timings (recent)"))
             } footer: {
-                Text(L("Measured from the click until every visible page shows its image and ink. Phases are the synchronous load steps; marks are milestones since the click. The same summary lines go to ~/Library/Logs/UniReader-ws.log when that file exists."))
+                Text(L("Phases are the synchronous load steps; marks are background work arriving, timed from the click. Also written to ~/Library/Logs/UniReader-ws.log when that file exists."))
             }
         }
         .formStyle(.grouped)
     }
 
-    /// 复制用的文本：每条记录一行，= 写进 ws 日志的那句摘要（`Record.summary`）前面加上开始时刻；最新在前。
-    private func timingsText(_ recs: [OpenTrace.Record]) -> String {
+    /// 复制用的文本：每次打开一行（开始时刻 + `OpenTrace.summary`），最新在前。
+    private func timingsText(_ recs: [OpenTrace]) -> String {
         recs.map { "\($0.startedAt.formatted(date: .numeric, time: .standard)) \($0.summary)" }
             .joined(separator: "\n")
     }
@@ -148,15 +148,13 @@ struct SettingsView: View {
         pb.setString(s, forType: .string)
     }
 
-    @ViewBuilder private func openRecordRow(_ r: OpenTrace.Record) -> some View {
+    @ViewBuilder private func openRecordRow(_ r: OpenTrace) -> some View {
         DisclosureGroup {
-            LabeledContent(L("Outcome"), value: r.outcome)
-            LabeledContent(L("Load"), value: "\(Int(r.loadMs.rounded())) ms")
             ForEach(Array(r.phases.enumerated()), id: \.offset) { _, p in
                 LabeledContent {
                     Text("\(Int(p.ms.rounded())) ms" + (p.detail.isEmpty ? "" : " · \(p.detail)"))
                 } label: {
-                    Text("　" + p.name)
+                    Text(p.name)
                 }
             }
             ForEach(Array(r.marks.enumerated()), id: \.offset) { _, m in
@@ -166,13 +164,11 @@ struct SettingsView: View {
                     Text(m.name)
                 }
             }
-            LabeledContent(L("Pages"), value: r.imagesLine)
-            LabeledContent(L("Ink"), value: r.inkLine)
         } label: {
             LabeledContent {
-                Text("\(Int(r.totalMs.rounded())) ms")
+                Text("\(Int(r.loadMs.rounded())) ms")
             } label: {
-                Text("\(r.startedAt.formatted(date: .omitted, time: .standard)) · \(r.title) · \(r.reason)")
+                Text("\(r.startedAt.formatted(date: .omitted, time: .standard)) · \(r.title)")
                     .lineLimit(1)
             }
         }

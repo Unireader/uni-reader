@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import PDFKit
+import UniCore
 import UniformTypeIdentifiers
 
 enum PageRenderer {

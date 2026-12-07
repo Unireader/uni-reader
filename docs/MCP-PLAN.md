@@ -601,7 +601,7 @@ Inspector 里 `isAI` 的角标逻辑加一个 Agent 角标（图标 `terminal`�
 
 ### 11.1 日志
 
-`mcpLog`，同 `DiagLog`（ws / pad 两条通道）的开关方式：`touch ~/Library/Logs/UniReader-mcp.log` 开、删文件关。
+`DiagLog.mcp`（`DiagLog` 的 mcp 通道，2026-12-07 起与 ws / pad / progress 共用一套实现）：`touch ~/Library/Logs/UniReader-mcp.log` 开、删文件关。
 记每个请求一行：方法 / 工具名 / 参数摘要（**不记 `text` 全文**）/ 耗时 / 结果。
 
 ### 11.2 spike（我能自证的部分）

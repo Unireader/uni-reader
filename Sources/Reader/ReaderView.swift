@@ -4,25 +4,6 @@ import PDFKit
 import QuartzCore
 import UniCore
 
-/// 阅读区竖滚动条的几何打点。**默认关**（同 `DiagLog.ws` 的文件开关）：
-/// ```
-/// touch ~/Library/Logs/UniReader-scroller.log    # 开启
-/// rm    ~/Library/Logs/UniReader-scroller.log    # 关闭
-/// ```
-/// 排「把右侧 Inspector 拖到最宽之后阅读区竖滚动条不见了」用：每个关口记一行完整几何，
-/// 看得出滚动条是**被判定为不需要**（内容高 ≤ 视口）、**被摆到看不见的地方**（frame 在可见区之外），
-/// 还是**根本没重排**（外框还是旧宽度、被 Inspector 盖住）。
-enum ScrollerLog {
-    static let url = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Logs/UniReader-scroller.log")
-
-    static func write(_ s: String) {
-        guard let h = try? FileHandle(forWritingTo: url) else { return }   // 文件不在 = 没开
-        defer { try? h.close() }
-        _ = try? h.seekToEnd()
-        try? h.write(contentsOf: Data("\(Date.now.formatted(date: .omitted, time: .standard)) \(s)\n".utf8))
-    }
-}
-
 /// AppKit 版阅读区（`APPKIT-REWRITE-PLAN.md` §3，替代 SwiftUI 的 `PageStreamView` / `ReaderSurface`）。
 ///
 /// 结构：`ReaderScrollView` → `ReaderClipView` → `ReaderDocumentView`（flipped）→ 每页一组 `PageLayerGroup`。
@@ -253,7 +234,6 @@ final class ReaderView: NSView {
     /// 「clip 占满整宽 + 页宽 = 整宽 + 竖条没有自己那一列」是个**自洽且稳定**的解：
     /// 不透明的页面正好盖在竖滚动条上，滑块其实一直好好的（`可用=true`、矩形也对），只是被压住了，
     /// 所以怎么滚都不会露出来。按外框算就与 tile 的结果无关，这个坏解也就不存在了。
-    /// 排这类问题：`touch ~/Library/Logs/UniReader-scroller.log` 开 `ScrollerLog`。
     var fitAvail: CGFloat {
         let ci = scrollView.contentInsets
         var w = scrollView.frame.width - ci.left - ci.right
@@ -296,51 +276,6 @@ final class ReaderView: NSView {
             scrollView.scrollerInsets = NSEdgeInsets(top: scrollerTop, left: 0, bottom: 0, right: 0)
         }
         needsLayout = true
-        logScroller("内边距")
-    }
-
-    /// 打一行竖滚动条的几何（默认不开，见 `ScrollerLog`）。
-    func logScroller(_ tag: String) {
-        let ci = scrollView.contentInsets, si = scrollView.scrollerInsets
-        let sc = scrollView.verticalScroller
-        let hs = scrollView.horizontalScroller
-        let viewport = scrollView.contentSize.height
-        let content = docView.frame.height * scrollView.magnification
-        // 竖滚动条在窗口坐标里的位置：看它是不是被摆到了可见区外 / Inspector 底下
-        let inWin = sc.map { scrollView.convert($0.frame, from: $0.superview) } ?? .zero
-        // 滑块矩形（滚动条自己的坐标）：轨道在、滑块没画出来的情况全看这一项
-        let knob = sc?.rect(for: .knob) ?? .zero
-        // 竖条在窗口坐标里的实际位置 + 没被祖先裁掉的那部分：看它是不是根本不在可见区里
-        let scWin = sc.map { $0.convert($0.bounds, to: nil) } ?? .zero
-        let scVis = sc?.visibleRect ?? .zero
-        // 分栏各格在窗口坐标里的位置：拖分隔条时如果隔壁格压过界，就会正好盖住最右边那一列
-        var panes = ""
-        if let split = window?.contentViewController as? NSSplitViewController {
-            panes = split.splitViewItems.map { item -> String in
-                let f = item.viewController.view.convert(item.viewController.view.bounds, to: nil)
-                return "\(item.isCollapsed ? "收" : "")[\(Int(f.minX))→\(Int(f.maxX))]"
-            }.joined()
-        }
-        ScrollerLog.write("""
-            \(tag) 本视图\(Int(bounds.width))×\(Int(bounds.height)) 滚动视图\(Int(scrollView.frame.width))×\
-            \(Int(scrollView.frame.height)) 视口\(Int(scrollView.contentSize.width))×\(Int(viewport)) \
-            内容\(Int(docView.frame.width))×\(Int(docView.frame.height)) 倍率\(String(format: "%.3f", scrollView.magnification)) \
-            折算内容高\(Int(content)) 该有竖条=\(content > viewport + 0.5) \
-            内边距[上\(Int(ci.top)) 右\(Int(ci.right))] 条内缩[上\(Int(si.top)) 下\(Int(si.bottom))] \
-            fit基准\(Int(fitBasis)) 可用\(Int(fitAvail)) 上次可用\(Int(lastFitAvail)) \
-            竖条\(sc == nil ? "无" : (sc!.isHidden ? "藏" : "显"))\
-            α\(String(format: "%.2f", sc?.alphaValue ?? -1)) \
-            框(\(Int(inWin.minX)),\(Int(inWin.minY)) \(Int(inWin.width))×\(Int(inWin.height))) \
-            占比\(String(format: "%.3f", sc?.knobProportion ?? -1)) \
-            可用=\(sc?.isEnabled.description ?? "-") 位置\(String(format: "%.3f", sc?.doubleValue ?? -1)) \
-            滑块(\(Int(knob.minX)),\(Int(knob.minY)) \(Int(knob.width))×\(Int(knob.height))) \
-            可用部件\(sc.map { String(describing: $0.usableParts.rawValue) } ?? "-") \
-            横条\(hs == nil ? "无" : (hs!.isHidden ? "藏" : "显"))\(hs?.isEnabled == true ? "可用" : "禁用") \
-            clip框(\(Int(clipView.frame.minX)),\(Int(clipView.frame.minY)) \(Int(clipView.frame.width))×\(Int(clipView.frame.height))) \
-            竖条窗口x\(Int(scWin.minX))→\(Int(scWin.maxX)) 未被裁\(Int(scVis.width))×\(Int(scVis.height)) \
-            分栏\(panes.isEmpty ? "-" : panes) \
-            样式\(scrollView.scrollerStyle == .overlay ? "覆盖" : "常驻") 拖动中=\(inLiveResize) 已落位=\(didSetup)
-            """)
     }
 
     // MARK: 布局
@@ -356,7 +291,6 @@ final class ReaderView: NSView {
         let avail = fitAvail
         if abs(avail - lastFitAvail) > 0.5 {
             lastFitAvail = avail
-            logScroller("摆位(可用宽变了)")
             scheduleRefit()
         }
     }
@@ -379,7 +313,6 @@ final class ReaderView: NSView {
         }
         guard overlaps(scrollView.verticalScroller) || overlaps(scrollView.horizontalScroller) else { return }
         scrollView.tile()
-        logScroller("滚动条压着内容，重摆")
     }
 
     override func viewDidMoveToWindow() {
@@ -391,17 +324,9 @@ final class ReaderView: NSView {
         }
     }
 
-    override func viewWillStartLiveResize() {
-        super.viewWillStartLiveResize()
-        logScroller("拖动开始")
-    }
-
     override func viewDidEndLiveResize() {
         super.viewDidEndLiveResize()
-        logScroller("拖动结束")
         refitNow()
-        // 重排是同步的，但滚动条什么时候重判由 AppKit 定：半秒后再记一行「定局」
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.logScroller("定局") }
     }
 
     /// 跳过 `scheduleRefit` 的防抖，按当前宽度立刻重排（拖窗口结束、Inspector 开合收尾这类一次性动作）。
@@ -441,14 +366,14 @@ final class ReaderView: NSView {
             let hfrac = session.readHFrac > 0.0001 ? CGFloat(session.readHFrac)
                       : (session.restoreHFrac > 0.0001 ? session.restoreHFrac : 0)
             scroll(toPage: a.page, frac: a.frac, hfrac: hfrac)
-            ProgressLog.log("首帧 落到 \(ProgressLog.pos(a.page, a.frac)) 锚点=\(a.origin)#\(a.seq) "
+            DiagLog.progress("首帧 落到 \(DiagLog.pos(a.page, a.frac)) 锚点=\(a.origin)#\(a.seq) "
                 + String(format: "zoom=%.3f hfrac=%.3f fit=%.1f ", Double(z), Double(hfrac), Double(fitBasis))
-                + "共\(lay.pageCount)页 \(ProgressLog.doc(session.documentId, session.title))")
+                + "共\(lay.pageCount)页 \(DiagLog.doc(session.documentId, session.title))")
         } else {
             scroll(toPage: 0, frac: 0, hfrac: 0)
-            ProgressLog.log("首帧 没有锚点 → 回到 p1 顶端 "
+            DiagLog.progress("首帧 没有锚点 → 回到 p1 顶端 "
                 + String(format: "zoom=%.3f fit=%.1f ", Double(z), Double(fitBasis))
-                + "共\(lay.pageCount)页 \(ProgressLog.doc(session.documentId, session.title))")
+                + "共\(lay.pageCount)页 \(DiagLog.doc(session.documentId, session.title))")
         }
         didSetup = true
         updateRealized()
@@ -489,10 +414,10 @@ final class ReaderView: NSView {
         session.cachedLayout = lay
         // 页高来源对不上 PDF 的页数 = 位置换算的基准本身就是错的（比如缓存串到了上一篇），
         // 进度排查时第一眼要看的就是这条。
-        ProgressLog.log("布局 来源=\(source) \(lay.pageCount)页(PDF \(pdf.pageCount)页)"
+        DiagLog.progress("布局 来源=\(source) \(lay.pageCount)页(PDF \(pdf.pageCount)页)"
             + String(format: " 总高=%.0f ", Double(lay.totalHeight))
             + (lay.pageCount != pdf.pageCount ? "⚠️页数对不上 " : "")
-            + ProgressLog.doc(session.documentId, session.title))
+            + DiagLog.doc(session.documentId, session.title))
         return lay
     }
 
@@ -654,12 +579,10 @@ final class ReaderView: NSView {
         CATransaction.setDisableActions(true)
         for (i, g) in groups {
             let new = byPage[i] ?? []
-            // 诊断（2026-12-05 用户报「写几笔就有一笔闪一下」）：有笔从整页层里消失 = 那一帧这笔不在屏幕上
-            if g.ink.strokes.count > new.count || (DiagLog.padEnabled && g.ink.strokes != new) {
+            // 自测 `inkHandoff`：有笔从整页层里消失 = 那一帧这笔不在屏幕上（2026-12-05 用户报「写几笔就有一笔闪一下」）
+            if Probe.enabled {
                 let gone = Set(g.ink.strokes.map(\.id)).subtracting(new.map(\.id))
                 if !gone.isEmpty { Probe.hit(.inkStrokeGone, gone.count) }
-                DiagLog.pad("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) p\(i) 整页层 \(g.ink.strokes.count)→\(new.count)笔"
-                           + (gone.isEmpty ? "" : " 少了\(gone.count)笔⚠️") + (g.ink.isRenderingInBackground ? " 原有后台出图在途" : ""))
             }
             configureInkLayer(g.ink, strokes: new)
             // 交接放在同一次提交里：正在写那层上的那一笔已经收笔、进了整页层 → 同一次提交里清掉它。
@@ -682,19 +605,14 @@ final class ReaderView: NSView {
         for (i, g) in groups {
             let want: [InkStroke] = live.flatMap { $0.page == i ? [$0] : nil } ?? []
             if want.isEmpty && g.live.strokes.isEmpty { continue }
-            // 诊断：正在写的那层换掉 / 清空上一笔时，上一笔应已在整页层里、且整页层不在后台出图（否则这一帧它不在屏幕上）
+            // 正在写的那层换掉 / 清空上一笔：上一笔应已在整页层里、且整页层不在后台出图（否则这一帧它不在屏幕上）
             if let prev = g.live.strokes.first, want.first?.id != prev.id {
-                let inInk = g.ink.strokes.contains { $0.id == prev.id }
-                if !inInk && session.strokes.contains(where: { $0.id == prev.id }) { Probe.hit(.liveHandoffMissing) }
                 if g.ink.isRenderingInBackground { Probe.hit(.liveHandoffInkPending) }
-                DiagLog.pad("[LIVE] \(String(format: "%.3f", CACurrentMediaTime())) p\(i) 正在写那层\(want.isEmpty ? "清空" : "换笔")"
-                           + " 上一笔\(prev.points.count)点 整页层里\(inInk ? "有" : "没有⚠️")"
-                           + "（整页层\(g.ink.strokes.count)笔\(g.ink.isRenderingInBackground ? " 后台出图在途⚠️" : "")）")
-            }
-            // 交接放在同一次提交里：上一笔已收笔、整页层却还没画上它（整页层那条订阅还没轮到）→ 先把整页层更新了
-            if let prev = g.live.strokes.first, want.first?.id != prev.id,
-               !g.ink.strokes.contains(where: { $0.id == prev.id }), session.strokes.contains(where: { $0.id == prev.id }) {
-                configureInkLayer(g.ink, strokes: session.visibleStrokesByPage(in: realized)[i] ?? [])
+                // 交接放在同一次提交里：上一笔已收笔、整页层却还没画上它（整页层那条订阅还没轮到）→ 先把整页层更新了
+                if !g.ink.strokes.contains(where: { $0.id == prev.id }), session.strokes.contains(where: { $0.id == prev.id }) {
+                    Probe.hit(.liveHandoffMissing)
+                    configureInkLayer(g.ink, strokes: session.visibleStrokesByPage(in: realized)[i] ?? [])
+                }
             }
             updateLive(g, strokes: want)
         }
@@ -738,7 +656,7 @@ final class ReaderView: NSView {
     func scheduleRefit() {
         guard didSetup else { return }
         refitWork?.cancel(); refitWork = nil
-        if inLiveResize { ScrollerLog.write("  重排推迟（拖动中，等拖动结束）"); return }
+        if inLiveResize { return }
         if CACurrentMediaTime() - appearAt < 1.5 { refit(); return }
         let work = DispatchWorkItem { [weak self] in
             self?.refitWork = nil
@@ -753,10 +671,7 @@ final class ReaderView: NSView {
         guard let layout = pageLayout, didSetup else { return }
         let newFit = fitAvail
         lastFitAvail = newFit
-        guard abs(newFit - fitBasis) > 0.5 else {
-            ScrollerLog.write("重排 跳过（可用宽 \(Int(newFit)) 与 fit 基准 \(Int(fitBasis)) 只差 \(String(format: "%.1f", Double(abs(newFit - fitBasis))))）")
-            return
-        }
+        guard abs(newFit - fitBasis) > 0.5 else { return }
         let anchor = layout.locate(docY: topDocY)
         let hfrac = fitBasis > 0 ? max(0, clipView.bounds.minX) / fitBasis : 0
         let oldPageW = pageW
@@ -769,13 +684,12 @@ final class ReaderView: NSView {
             scroll(toPage: anchor.page, frac: anchor.frac, hfrac: userZoomed ? hfrac : 0)
         }
         lastEmitted = (anchor.page, anchor.frac)   // 位置没变（钉住的就是它），别让下一次去重/跳变判断错位
-        ProgressLog.log("重排(宽度变了) 钉住 \(ProgressLog.pos(anchor.page, anchor.frac)) "
+        DiagLog.progress("重排(宽度变了) 钉住 \(DiagLog.pos(anchor.page, anchor.frac)) "
             + String(format: "fit %.1f→%.1f zoom=%.3f 缩放过=%@ ", Double(oldFit),
                      Double(newFit), Double(newZoom), userZoomed ? "是" : "否")
-            + ProgressLog.doc(session.documentId, session.title))
+            + DiagLog.doc(session.documentId, session.title))
         suppressEmitUntil = CACurrentMediaTime() + 0.3
         scheduleSettle()
-        logScroller("重排后")
     }
 
     // MARK: 活跃窗口
@@ -800,9 +714,9 @@ final class ReaderView: NSView {
     func teardown() {
         guard !tornDown else { return }
         tornDown = true
-        ProgressLog.log("阅读区拆除 最后上报=\(lastEmitted.map { ProgressLog.pos($0.page, $0.frac) } ?? "无") "
-            + "会话锚点=\(session.scrollAnchor.map { "\($0.origin)#\($0.seq) \(ProgressLog.pos($0.page, $0.frac))" } ?? "无") "
-            + ProgressLog.doc(session.documentId, session.title))
+        DiagLog.progress("阅读区拆除 最后上报=\(lastEmitted.map { DiagLog.pos($0.page, $0.frac) } ?? "无") "
+            + "会话锚点=\(session.scrollAnchor.map { "\($0.origin)#\($0.seq) \(DiagLog.pos($0.page, $0.frac))" } ?? "无") "
+            + DiagLog.doc(session.documentId, session.title))
         releaseRetainers()
         removeKeyMonitor()
         dismissHighlightPopover()

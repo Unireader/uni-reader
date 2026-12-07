@@ -164,7 +164,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     private(set) var closed = false
     /// 画板后台装载的口令（`DocTabModel+Board.loadBoard`）：换了别的内容 / 重装时作废，晚到的结果不落进来。
     var boardLoadToken = UUID()
-    /// 本次装载完成时 `session.scrollAnchor` 的序号（进度排查用，见 `ProgressLog`）。
+    /// 本次装载完成时 `session.scrollAnchor` 的序号（进度排查用，见 `DiagLog.progress`）。
     /// 存进度时用的锚点若 **≤ 这个数**，说明它是**上一篇**留下来的——换文档时 `scrollAnchor`
     /// 没人清，而新文档的库里进度若正好是 p1 顶端（`load` 里那条 `page > 0 || frac > 0` 不成立）
     /// 就不会发新锚点。真出现就在日志里带「⚠️ 锚点早于本次装载」，一眼可辨。
@@ -377,7 +377,6 @@ final class DocTabModel: ObservableObject, Identifiable {
     func close() {
         guard !closed else { return }
         closed = true
-        session.openTrace?.finish("中断：关闭")
         session.openTrace = nil
         progressSaveTask?.cancel()
         progressSaveTask = nil
@@ -462,9 +461,8 @@ final class DocTabModel: ObservableObject, Identifiable {
         webDocID = nil          // 与网页也互斥（网页存的数据当场落库）
         imageRef = nil          // 与图片也互斥（只读，没有要结清的）
         leaveBoard()        // 与画板也互斥（先结清画板的落库再清状态）
-        // 打开耗时账本从这一刻起算（用户点下去 = 这里）。上一本还没齐的按中断结账。
-        session.openTrace?.finish("中断：换文档")
-        session.openTrace = id.map { OpenTrace(title: workspace.document(id: $0)?.title ?? $0, reason: "打开") }
+        // 打开耗时账本从这一刻起算（用户点下去 = 这里）；上一本的账从此没人再记。
+        session.openTrace = id.map { OpenTrace(title: workspace.document(id: $0)?.title ?? $0) }
         staged = false          // 从这一刻起这个标签是"装过的"（哪怕装成空态），进度可以存了
         let old = docID
         // 🔴 **先把旧文档还排在异步队列里的落库同步结清**（同 `close()` 的理由）：`on()` 把落库
@@ -483,7 +481,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.openTrace.phase("会话变更广播") { app.sessionDocumentChanged(session) }
         if let trace = session.openTrace {
             trace.mark("select 返回")
-            DispatchQueue.main.async { trace.mark("下一拍") }   // 本轮同步工作（含 SwiftUI 重建）都做完
+            DispatchQueue.main.async { trace.mark("下一拍") }   // 本轮同步工作（含窗格换内容、阅读区落位）都做完
         }
     }
 
@@ -645,7 +643,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         let target = workspace.openTarget(documentId: id)
         let opened = target.flatMap { t in trace.phase("开PDF") { PDFDocument(url: URL(fileURLWithPath: t.path)) } }
         guard let target, let pdf = opened else {
-            trace?.finish(target == nil ? "中断：文件路径失效" : "中断：PDF 打不开")
+            trace?.mark(target == nil ? "文件路径失效" : "PDF 打不开")
             resetContent()
             missingDoc = doc                       // 所有路径失效 → 显示重定位提示
             return
@@ -656,7 +654,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.contentHash = target.hash
         // 扫描页对齐（`SCAN-ALIGN-PLAN.md`）：**必须赶在一切出图 / 布局 / 平板广播之前**——它决定了「页面」长什么样
         session.scanAlign = workspace.scanAlign(contentHash: target.hash, pageCount: pdf.pageCount)
-        if let trace { OpenStats.bind(trace, docKey: session.displayKey) }   // 从此视图层/笔迹层按 docKey 找得到账本
         session.pdfTOC = []; session.customTOC = []; session.tocShowsPDF = false; session.reviewMarks = []; session.toc = []
 
         trace.phase("自建目录") { loadCustomTOC(documentId: id) }   // 自建目录先到（PDF 目录在后台解析，到了再按优先级合）
@@ -684,11 +681,11 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.currentPageIndex = page
         ensureInkWindow(realized: page...page)     // 首窗：进度页 ± pad（阅读区首次 settle 再按真实实化范围补齐）
         lastProgressSave = .now                    // 避免恢复动作立刻又写一遍
-        ProgressLog.log("恢复 库里=\(ProgressLog.pos(p.page, p.frac)) → 摆到=\(ProgressLog.pos(page, p.frac)) "
+        DiagLog.progress("恢复 库里=\(DiagLog.pos(p.page, p.frac)) → 摆到=\(DiagLog.pos(page, p.frac)) "
             + String(format: "zoom=%.3f hfrac=%.3f ", p.zoom, p.hfrac)
             + "共\(pdf.pageCount)页 "
-            + "留着的旧锚点=\(session.scrollAnchor.map { "\($0.origin)#\($0.seq) \(ProgressLog.pos($0.page, $0.frac))" } ?? "无") "
-            + ProgressLog.doc(id, doc.title))
+            + "留着的旧锚点=\(session.scrollAnchor.map { "\($0.origin)#\($0.seq) \(DiagLog.pos($0.page, $0.frac))" } ?? "无") "
+            + DiagLog.doc(id, doc.title))
         // 进度排查基线：**先取**上一篇留下的那条锚点的序号，此后发出来的（含下面这条 restore）
         // 才算「本篇的」；存进度时拿到的锚点序号 ≤ 它，就是上一篇的残留（见 `anchorSeqAtLoad`）。
         anchorSeqAtLoad = session.scrollAnchor?.seq ?? 0
@@ -994,28 +991,28 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 把这篇文档存着的进度覆盖掉。表现就是每次打开文档都自毁一次进度，从来回不到上次的位置。
     private func saveProgress(documentId: String?, anchor: ScrollAnchor? = nil, why: String = "未注明") {
         guard let id = documentId else {
-            ProgressLog.log("跳过（没有 documentId）why=\(why) 本标签=\(ProgressLog.doc(docID, session.title))")
+            DiagLog.progress("跳过（没有 documentId）why=\(why) 本标签=\(DiagLog.doc(docID, session.title))")
             return
         }
         // 🔴 **还没装载过的标签没有「当前位置」**：此刻 `session` 还是空的（第 0 页、缩放 1），
         // 存下去就是把库里那篇真正的进度抹成开头。这是懒装载引进来的头号陷阱——关窗（`close`）
         // 与切走（`select` 存旧文档）两条路都会打到这里，所以守卫放在这个最里层的出口。
         guard !staged else {
-            ProgressLog.log("跳过（标签还没装载）why=\(why) \(ProgressLog.doc(id, session.title))")
+            DiagLog.progress("跳过（标签还没装载）why=\(why) \(DiagLog.doc(id, session.title))")
             return
         }
         let a = anchor ?? session.scrollAnchor
         let page = a?.page ?? session.currentPageIndex
         let frac = a?.frac ?? 0
-        if ProgressLog.enabled {
+        if DiagLog.progressEnabled {
             // 🔴 锚点比本次装载还旧 = 它是上一篇留下来的（换文档时没人清 `scrollAnchor`）。
             let stale = (a?.seq ?? 0) <= anchorSeqAtLoad && anchorSeqAtLoad > 0
-            ProgressLog.log("存 \(ProgressLog.pos(page, frac)) "
+            DiagLog.progress("存 \(DiagLog.pos(page, frac)) "
                 + String(format: "zoom=%.3f hfrac=%.3f ", Double(session.readZoom), session.readHFrac)
                 + "why=\(why) 锚点=\(a.map { "\($0.origin)#\($0.seq)" } ?? "无(用currentPageIndex)") "
                 + "装载基线#\(anchorSeqAtLoad) \(stale ? "⚠️锚点早于本次装载 " : "")"
                 + "活动=\(isActive) 窗口=\(String(session.id.uuidString.prefix(4))) "
-                + ProgressLog.doc(id, session.title))
+                + DiagLog.doc(id, session.title))
         }
         workspace.saveProgress(documentId: id, page: page, frac: frac,
                                zoom: Double(session.readZoom), hfrac: session.readHFrac)
@@ -1041,7 +1038,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.liveStroke = nil
         session.persistedStrokes.clear()
         session.inkLoadGeneration += 1   // 在途的后台读库/解码作废
-        session.inkLoading = false
         session.inkLoadedPages = []
         session.inkLoadingPages = []
         session.inkOverflowSeed = 0
@@ -1064,8 +1060,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         guard !segments.isEmpty else { return }
         let pages = Set(segments.flatMap { Array($0) })
         session.inkLoadingPages.formUnion(pages)
-        session.inkLoading = true
-        session.openTrace?.inkPending = true
         let gen = session.inkLoadGeneration
         let firstBatch = session.inkLoadedPages.isEmpty   // 第一批顺便把全篇页边溢出首值算出来
         let t0 = CFAbsoluteTimeGetCurrent()
@@ -1092,16 +1086,14 @@ final class DocTabModel: ObservableObject, Identifiable {
     }
 
     /// 一批页读完 → 并入内存、入对账集、补建缺失图层、回传平板。
-    /// 一笔没有也走到这里（`inkLoading` 要在这儿归零、账本才放行），只是不必再向平板推一遍。
+    /// 一笔没有也走到这里（记下这几页已装），只是不必再向平板推一遍。
     private func applyInkBatch(_ loaded: [InkStroke], pages: Set<Int>, documentId id: String, detail: String) {
         let (merged, added) = InkWindow.merge(existing: session.strokes, loaded: loaded, pages: pages)
         for s in added { session.persistedStrokes[s.id] = s }   // 库里读来的 = 已落库；对账别把它们当新增再写一遍
         session.inkLoadedPages.formUnion(pages)
-        session.inkLoading = !session.inkLoadingPages.isEmpty
-        session.strokes = merged                 // 空对空也照样赋值：@Published 触发下一次 body，账本在那里放行
+        session.strokes = merged
         ensureInkLayers(documentId: id)   // 自愈：这批笔迹引用了不存在的图层就补建（孤儿层随滚动逐步补齐）
         if !added.isEmpty { app.broadcastStrokes() }   // 平板那份是「Mac 当前窗口」（PROTOCOL.md §4.2），窗口长了就整替一次
-        // 账本的 `inkPending` 由阅读区下一次 body 求值放行（那时各页笔数才是新的，见 `traceOpenFrame`）。
         session.openTrace?.mark("笔迹到位", "\(added.count)笔 \(detail)")
     }
 
