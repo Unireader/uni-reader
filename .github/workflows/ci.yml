@@ -34,9 +34,13 @@ jobs:
   modules-macos:
     name: 纯逻辑模块单元测试（macOS）
     runs-on: macos-26
+    timeout-minutes: 20   # 本机几分钟；真卡住了早点报错，别挂到默认的 6 小时
     steps:
       - uses: actions/checkout@v4
       - name: 单元测试
+        # 并发线程池压到 1 条：同本机 check.sh，「开 Task + 原地死等」的测试在这里一定卡出来（不看机器核数碰运气）
+        env:
+          LIBDISPATCH_COOPERATIVE_POOL_STRICT: "1"
         run: |
           swift --version
           swift test --disable-automatic-resolution --package-path Packages/UniReaderKit

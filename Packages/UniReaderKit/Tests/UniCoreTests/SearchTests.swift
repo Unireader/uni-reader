@@ -8,7 +8,7 @@ import Testing
 /// 索引写进临时目录（`SearchIndex.testRoot`），不碰真的 Application Support。
 /// （由 `spike/search-test.swift` 迁来，2026-12-05，清理方案 §2.4。）
 @Suite struct SearchTests {
-    @Test func search() throws {
+    @Test func search() async throws {
 
         var pass = 0, fail = 0
         func check(_ cond: Bool, _ msg: @autoclosure () -> String, sourceLocation: SourceLocation = #_sourceLocation) {
@@ -77,50 +77,49 @@ import Testing
         let exSrc = SearchIndex.Source(key: "ex:all", title: "ex", stamp: { "1" }, load: {
             [SearchIndex.Chunk(kind: "exercise", owner: "E1", sub: "doc:D2", page: 3, title: "书D2 · 5", body: "下列关于矛盾普遍性的说法正确的是\nA. 矛盾无处不在")]
         })
-        func run<T>(_ f: @escaping () async -> T) -> T {
-            let s = DispatchSemaphore(value: 0); var out: T!
-            Task { out = await f(); s.signal() }
-            s.wait(); return out
-        }
+        // 测试本身是 async 的，直接 await。🔴 别回到「开 Task + 信号量死等」：等的那一下占着并发线程池的一条线程，
+        // 核少的机器上（GitHub 的 macOS 机器）池子被占满就整个测试进程卡死（2026-12-07 CI 卡了半小时）
+        func run<T>(_ f: () async -> T) async -> T { await f() }
         let d1 = pdfSource("D1", stamp: "a", pages: ["第一章 唯物辩证法\n矛盾的普\n遍性是指矛盾存在于一切事物的发展过程中", "实践是检验真理的唯一标准"])
         let d2 = pdfSource("D2", stamp: "a", pages: ["拉格朗日中值定理：存在一点使导数等于斜率", "Matrix rank equals the column rank"])
         var sources = [d1, d2, noteSrc, vaultNote, annSrc, exSrc]
-        check(run { await idx.refresh(sources, budget: 30) }, "第一次建完")
+        check(await run { await idx.refresh(sources, budget: 30) }, "第一次建完")
         check(loads.n == 2, "两本书各读一次")
-        func kw(_ q: String, _ f: SearchIndex.Filter = .init(), limit: Int = 20) -> (hits: [SearchIndex.Hit], terms: [String], relaxed: Bool, candidates: Int) {
-            run { await idx.keyword(q, filter: f, limit: limit) }
+        func kw(_ q: String, _ f: SearchIndex.Filter = .init(), limit: Int = 20) async -> (hits: [SearchIndex.Hit], terms: [String], relaxed: Bool, candidates: Int) {
+            await idx.keyword(q, filter: f, limit: limit)
         }
-        var r = kw("矛盾的普遍性")
+        var r = await kw("矛盾的普遍性")
         check(r.hits.first?.kind == "pdf" && r.hits.first?.owner == "D1" && r.hits.first?.page == 0, "跨行的整句搜得中（三字以上走全文索引）")
-        r = kw("中值")
+        r = await kw("中值")
         check(r.hits.map(\.owner) == ["D2"], "两个字的词走 LIKE（得到 \(r.hits.map(\.owner))）")
-        r = kw("rank MATRIX")
+        r = await kw("rank MATRIX")
         check(r.hits.first?.owner == "D2" && r.hits.first?.page == 1 && !r.relaxed, "西文多词、不分大小写")
-        r = kw("矛盾 斜率")
+        r = await kw("矛盾 斜率")
         check(r.relaxed && Set(r.hits.map(\.owner)).isSuperset(of: ["D1", "D2"]), "没有同时含两个词的 → 退回任一词")
-        r = kw("普遍性")
+        r = await kw("普遍性")
         check(Set(r.hits.map(\.kind)) == ["pdf", "annotation", "exercise"], "PDF / 批注 / 习题都搜到（得到 \(Set(r.hits.map(\.kind)))）")
-        r = kw("普遍性", .init(kinds: ["annotation"]))
+        r = await kw("普遍性", .init(kinds: ["annotation"]))
         check(r.hits.count == 1 && r.hits[0].sub == "AAAA-1", "按种类筛")
-        r = kw("普遍性", .init(owners: ["D2"]))
+        r = await kw("普遍性", .init(owners: ["D2"]))
         check(r.hits.map(\.kind) == ["exercise"] && r.hits[0].docID == "D2", "按文档筛：习题按所属文档认（得到 \(r.hits.map(\.kind))）")
-        r = kw("矛盾", .init(kinds: ["markdown"], notePrefix: "vault:"))
+        r = await kw("矛盾", .init(kinds: ["markdown"], notePrefix: "vault:"))
         check(r.hits.map(\.owner) == ["vault:政治/矛盾.md"], "按笔记来源筛")
-        r = kw("lim sin")
+        r = await kw("lim sin")
         check(r.hits.first?.kind == "markdown" && r.hits.first?.line == 4 && r.hits.first?.heading == "例题", "笔记命中带行号与标题")
-        r = kw("矛盾")
+        r = await kw("矛盾")
         let pages = r.hits.filter { $0.kind == "pdf" }.map { "\($0.owner)#\($0.page ?? -1)" }
         check(Set(pages).count == pages.count, "同一页只留一条")
 
-        _ = run { await idx.refresh(sources, budget: 30) }
+        _ = await run { await idx.refresh(sources, budget: 30) }
         check(loads.n == 2, "指纹没变：不重读")
         sources[0] = pdfSource("D1", stamp: "b", pages: ["新内容：对立统一规律"])
-        _ = run { await idx.refresh(sources, budget: 30) }
+        _ = await run { await idx.refresh(sources, budget: 30) }
         check(loads.n == 3, "指纹变了：只重读那一本")
-        check(kw("矛盾的普遍性").hits.filter { $0.kind == "pdf" }.isEmpty && kw("对立统一").hits.first?.owner == "D1", "旧内容没了、新内容在")
+        let oldGone = await kw("矛盾的普遍性").hits.filter { $0.kind == "pdf" }.isEmpty, newIn = await kw("对立统一").hits.first?.owner == "D1"
+        check(oldGone && newIn, "旧内容没了、新内容在")
         sources.removeAll { $0.key == "pdf:D2" }
-        _ = run { await idx.refresh(sources, budget: 30) }
-        check(kw("中值").hits.isEmpty, "来源没了：它的块删掉")
+        _ = await run { await idx.refresh(sources, budget: 30) }
+        check(await kw("中值").hits.isEmpty, "来源没了：它的块删掉")
 
         print("— 5b) 链接（edge 表，KNOWLEDGE-LINKS-PLAN §4）与部分对账")
         let linkNote = SearchIndex.Source(key: "md:ws:关联.md", title: "关联", stamp: { "1" }, loadAll: {
@@ -129,16 +128,16 @@ import Testing
                                            target: "书D1#page=2", raw: "[[书D1#page=2]]", context: "见 [[书D1#page=2]]")])
         })
         sources.append(linkNote)
-        _ = run { await idx.refresh(sources, budget: 30) }
-        var edges = run { await idx.allEdges() }
+        _ = await run { await idx.refresh(sources, budget: 30) }
+        var edges = await run { await idx.allEdges() }
         check(edges.count == 1 && edges[0].target == "书D1#page=2" && edges[0].fromLine == 1, "笔记里的链接记下来了")
         // 部分对账：只给笔记与批注两类，PDF 那些来源不许被当成「没了」删掉
         let onlyLinks = sources.filter { $0.key.hasPrefix("md:") || $0.key.hasPrefix("ann:") }
-        _ = run { await idx.refreshLinks(onlyLinks, prefixes: ["md:", "ann:"], budget: 30) }
-        check(!kw("对立统一").hits.isEmpty, "部分对账不删 PDF 来源")
+        _ = await run { await idx.refreshLinks(onlyLinks, prefixes: ["md:", "ann:"], budget: 30) }
+        check(!(await kw("对立统一").hits.isEmpty), "部分对账不删 PDF 来源")
         sources.removeAll { $0.key == "md:ws:关联.md" }
-        _ = run { await idx.refreshLinks(sources, prefixes: ["md:"], budget: 30) }
-        edges = run { await idx.allEdges() }
+        _ = await run { await idx.refreshLinks(sources, prefixes: ["md:"], budget: 30) }
+        edges = await run { await idx.allEdges() }
         check(edges.isEmpty, "笔记没了：它的链接一起删")
 
         print("— 5c) 全量建索引正慢的时候，笔记 / 批注的链接照样马上更新（用户 2026-11-12 报「关联列表看不到」）")
@@ -151,17 +150,17 @@ import Testing
                                                        kind: "wiki", target: "书D2", raw: "[[书D2]]", context: "[[书D2]]")])
         })
         var withSlow = sources.filter { $0.key != "ann:D1" } + [slowBook, annNew]
-        let fullStarted = run { await idx.refresh(withSlow, budget: 0) }
+        let fullStarted = await run { await idx.refresh(withSlow, budget: 0) }
         check(!fullStarted, "全量那轮还在建（很慢的书）")
         let t0 = Date()
-        let linksDone = run { await idx.refreshLinks(withSlow, prefixes: ["md:", "ann:"], budget: 2) }
+        let linksDone = await run { await idx.refreshLinks(withSlow, prefixes: ["md:", "ann:"], budget: 2) }
         check(linksDone && Date().timeIntervalSince(t0) < 1.5, "链接那一路不等全量、马上建完（\(String(format: "%.2f", Date().timeIntervalSince(t0))) 秒）")
-        check(run { await idx.allEdges() }.contains { $0.fromSub == "A-1" && $0.target == "书D2" }, "批注里新写的链接已经在了")
-        _ = run { await idx.refresh(withSlow, budget: 10) }
-        check(!kw("慢").hits.isEmpty, "全量那轮随后也建完了")
+        check(await run { await idx.allEdges() }.contains { $0.fromSub == "A-1" && $0.target == "书D2" }, "批注里新写的链接已经在了")
+        _ = await run { await idx.refresh(withSlow, budget: 10) }
+        check(!(await kw("慢").hits.isEmpty), "全量那轮随后也建完了")
         withSlow.removeAll { $0.key == "pdf:SLOW" }
         sources = withSlow
-        _ = run { await idx.refresh(sources, budget: 10) }
+        _ = await run { await idx.refresh(sources, budget: 10) }
 
         print("— 6) 向量与合并排序")
         /// 假模型：按字计数做向量（同字多 = 像），确定、离线。
@@ -176,28 +175,29 @@ import Testing
             func embedQuery(_ text: String) async throws -> [(model: String, vector: [Float])] { [("fake", vec(text))] }
         }
         let fake = FakeEmbedding()
-        _ = run { await idx.refresh(sources, budget: 30, embedder: fake) }
-        for _ in 0..<50 where run({ await idx.embedProgress.running }) { Thread.sleep(forTimeInterval: 0.1) }
-        let stats = run { await idx.stats }
-        check(run { await idx.vectorCount } == stats.chunks, "每块都有向量（\(stats.chunks) 块）")
-        let qv = run { try! await fake.embedQuery("对立统一规律") }
-        let sem = run { await idx.semantic(qv, filter: .init(), limit: 5) }
+        _ = await run { await idx.refresh(sources, budget: 30, embedder: fake) }
+        for _ in 0..<50 { guard await idx.embedProgress.running else { break }; try? await Task.sleep(nanoseconds: 100_000_000) }
+        let stats = await run { await idx.stats }
+        check(await run { await idx.vectorCount } == stats.chunks, "每块都有向量（\(stats.chunks) 块）")
+        let qv = await run { try! await fake.embedQuery("对立统一规律") }
+        let sem = await run { await idx.semantic(qv, filter: .init(), limit: 5) }
         check(sem.first?.owner == "D1", "语义检索：最像的排第一")
-        let fused = SearchIndex.fuse(keyword: kw("对立统一").hits, semantic: sem, limit: 5)
+        let fused = SearchIndex.fuse(keyword: await kw("对立统一").hits, semantic: sem, limit: 5)
         check(fused.first?.owner == "D1" && Set(fused.map { "\($0.kind)|\($0.owner)|\($0.page ?? -1)|\($0.line ?? -1)" }).count == fused.count, "合并后不重复、两边都靠前的最靠前")
         // 来源整批重建（习题改了一道）：正文没变的块留着向量，只有新正文要重算（不带模型刷新，看留下了几块）
-        let before = run { await idx.vectorCount }
+        let before = await run { await idx.vectorCount }
         if let i = sources.firstIndex(where: { $0.key == "ex:all" }) {
             sources[i] = SearchIndex.Source(key: "ex:all", title: "ex", stamp: { "2" }, load: {
                 [SearchIndex.Chunk(kind: "exercise", owner: "E1", sub: "doc:D2", page: 3, title: "书D2 · 5", body: "下列关于矛盾普遍性的说法正确的是\nA. 矛盾无处不在"),
                  SearchIndex.Chunk(kind: "exercise", owner: "E2", sub: "doc:D2", page: 4, title: "书D2 · 6", body: "新加的一道题")]
             })
         }
-        _ = run { await idx.refresh(sources, budget: 10) }
-        check(run { await idx.vectorCount } == before, "重建来源后正文没变的块留着向量、新块没有（重建前 \(before)，后 \(run { await idx.vectorCount })）")
-        _ = run { await idx.refresh(sources, budget: 30, embedder: fake) }
-        for _ in 0..<50 where run({ await idx.embedProgress.running }) { Thread.sleep(forTimeInterval: 0.1) }
-        check(run { await idx.vectorCount } == before + 1, "接着只给新块算了向量")
+        _ = await run { await idx.refresh(sources, budget: 10) }
+        let kept = await idx.vectorCount
+        check(kept == before, "重建来源后正文没变的块留着向量、新块没有（重建前 \(before)，后 \(kept)）")
+        _ = await run { await idx.refresh(sources, budget: 30, embedder: fake) }
+        for _ in 0..<50 { guard await idx.embedProgress.running else { break }; try? await Task.sleep(nanoseconds: 100_000_000) }
+        check(await run { await idx.vectorCount } == before + 1, "接着只给新块算了向量")
         // 关键词退回「任一词」时降权：只在关键词那边的排到只在向量那边的后面，两边都有的仍第一
         func hit(_ o: String) -> SearchIndex.Hit {
             .init(chunkID: 0, kind: "exercise", owner: o, sub: "", page: nil, line: nil, title: "", heading: "", body: "", score: 0, docID: nil)
@@ -212,7 +212,7 @@ import Testing
             try? await Task.sleep(nanoseconds: 300_000_000); return [SearchIndex.Chunk(kind: "pdf", owner: "SLOW2", page: 0, title: "慢书2", body: "慢书二的内容")]
         }))
         let all = sources
-        let both = run { () -> [Bool] in
+        let both = await run { () -> [Bool] in
             async let a = idx.refresh(all, budget: 10)
             async let b = idx.refresh(all, budget: 10)
             async let c = idx.refresh(all, budget: 10)

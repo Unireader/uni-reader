@@ -54,7 +54,9 @@ step() {
 }
 
 module_tests() {
-    swift test --disable-automatic-resolution --package-path Packages/UniReaderKit || return 1
+    # 并发线程池压到 1 条（LIBDISPATCH_COOPERATIVE_POOL_STRICT）：「开 Task + 原地死等」这类测试在核少的机器上会把整个测试进程卡死
+    # （2026-12-07 GitHub 的 macOS 机器卡了半小时），本机核多碰不上，这样跑提交前就能卡出来
+    LIBDISPATCH_COOPERATIVE_POOL_STRICT=1 swift test --disable-automatic-resolution --package-path Packages/UniReaderKit || return 1
     # 「至少快几倍」只在优化编译下比才有意义（§2.4）
     swift test --disable-automatic-resolution --package-path Packages/UniReaderKit -c release --filter InkPayloadFastTimingTests
 }
