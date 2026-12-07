@@ -90,6 +90,35 @@ final class MarkdownEditorHost: NSView {
     }
 }
 
+// MARK: - 取消前先问
+
+/// 笔记编辑弹窗按 Esc / 点「取消」的共同规矩（PDF 文字笔记、图片笔记的说明；用户 2026-12-07：
+/// 「如果有内容按下 esc 的时候要处理，提示用户是否不要内容了」）：
+/// - 输入法正在组字 → 只取消这次组字（Esc 先归输入法；系统先触发了「取消」的快捷键也一样），不关、不问；
+/// - 写了东西（和打开时不一样、不是空的）→ 先问「不要了？」，默认（回车）是继续写；
+/// - 没改过 / 改成空的 → 直接关（原来的内容不动，没有东西会丢）。
+@MainActor final class DiscardGuard {
+    /// 弹着的「不要了？」。
+    private(set) var alert: NSAlert?
+
+    func cancel(_ editor: MarkdownEditorHost, initial: String, close: @escaping () -> Void) {
+        if editor.hasMarkedText { editor.cancelComposition(); return }
+        let written = editor.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !written.isEmpty, written != initial.trimmingCharacters(in: .whitespacesAndNewlines),
+              let win = editor.window else { close(); return }
+        let a = NSAlert()
+        a.messageText = L("Discard this note?")
+        a.informativeText = L("What you wrote will not be saved.")
+        a.addButton(withTitle: L("Keep Editing"))
+        a.addButton(withTitle: L("Discard")).hasDestructiveAction = true
+        alert = a
+        a.beginSheetModal(for: win) { [weak self] r in
+            self?.alert = nil
+            if r == .alertSecondButtonReturn { close() } else { MarkdownNoteEditor.focusEditor() }
+        }
+    }
+}
+
 // MARK: - 小工具
 
 /// 弹窗里的几样通用小控件。
@@ -355,30 +384,12 @@ final class NoteEditorController: StackPanelController {
     @objc private func saveTapped() { cfg.onSave(output) }
     @objc private func cancelTapped() { cancel() }
 
+    /// 按 Esc / 点「取消」：写了东西先问（规矩见 `DiscardGuard`）。
+    private let discard = DiscardGuard()
     /// 弹着的「不要了？」（界面测试读）。
-    private(set) var discardAlert: NSAlert?
+    var discardAlert: NSAlert? { discard.alert }
+    func cancel() { discard.cancel(editor, initial: cfg.initialText, close: cfg.onCancel) }
 
-    /// 取消（按 Esc / 点「取消」；用户 2026-12-07：「如果有内容按下 esc 的时候要处理，提示用户是否不要内容了」）：
-    /// - 输入法正在组字 → 只取消这次组字（Esc 先归输入法；系统先触发了「取消」的快捷键也一样），不关、不问；
-    /// - 写了东西（和打开时不一样、不是空的）→ 先问「不要了？」，默认（回车）是继续写；
-    /// - 没改过 / 改成空的 → 直接关（原来的批注不动，没有东西会丢）。
-    func cancel() {
-        if editor.hasMarkedText { editor.cancelComposition(); return }
-        let written = editor.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let initial = cfg.initialText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !written.isEmpty, written != initial, let win = view.window else { cfg.onCancel(); return }
-        let a = NSAlert()
-        a.messageText = L("Discard this note?")
-        a.informativeText = L("What you wrote will not be saved.")
-        a.addButton(withTitle: L("Keep Editing"))
-        a.addButton(withTitle: L("Discard")).hasDestructiveAction = true
-        discardAlert = a
-        a.beginSheetModal(for: win) { [weak self] r in
-            guard let self else { return }
-            self.discardAlert = nil
-            if r == .alertSecondButtonReturn { self.cfg.onCancel() } else { MarkdownNoteEditor.focusEditor() }
-        }
-    }
     @objc private func deleteTapped() { cfg.onDelete?() }
 }
 
@@ -655,8 +666,14 @@ final class ImageNoteEditorController: StackPanelController {
     }
 
     @objc private func saveTapped() { onSave(editor.text, SheetKit.display(of: displayControl)) }
-    @objc private func cancelTapped() { onCancel() }
+    @objc private func cancelTapped() { cancel() }
     @objc private func deleteTapped() { onDelete() }
+
+    /// 按 Esc / 点「取消」：说明写了东西先问（规矩见 `DiscardGuard`）。
+    private let discard = DiscardGuard()
+    /// 弹着的「不要了？」（界面测试读）。
+    var discardAlert: NSAlert? { discard.alert }
+    func cancel() { discard.cancel(editor, initial: note.caption, close: onCancel) }
     @objc private func viewTapped() { onView() }
 }
 
