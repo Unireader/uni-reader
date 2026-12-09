@@ -304,7 +304,7 @@ final class DocTabModel: ObservableObject, Identifiable {
             self.ensureInkPageLoaded(page)
         }
         on(session.$inkLayers) { s in
-            s.persistInkLayers()         // 新建/改名/改色/改可见性/重排序时增量落库
+            s.persist(AnnotationTracks.inkLayers)   // 新建/改名/改色/改可见性/重排序时增量落库
             s.app.broadcastLayers()
             // 可见性变化（或删除图层连带删笔迹）会改变 broadcastStrokes 的过滤结果，但笔迹本身
             // （session.strokes）没变、不会触发上面那条——必须在这里补发一次，否则平板画布上
@@ -315,21 +315,21 @@ final class DocTabModel: ObservableObject, Identifiable {
             s.app.broadcastLayers()      // 当前作画图层变化也同步给平板
         }
         on(session.$textNotes) { s in
-            s.persistTextNotes()         // 文字注解新建/编辑/删除时增量落库
+            s.persist(AnnotationTracks.textNotes)   // 文字注解新建/编辑/删除时增量落库
             s.app.broadcastNotes()       // 同步镜像给平板（圆形标记；非 padSession 时为空操作/重发同值）
         }
         on(session.$noteTypes) { s in
             s.app.broadcastNotes()       // 类型改色 / 改图标 / 删除：notes 尾部带类型色与图标、marks 带批注底色，都得重发
         }
         on(session.$highlights) { s in
-            s.persistHighlights()      // 高亮新建/改色/删除时增量落库
+            s.persist(AnnotationTracks.highlights)   // 高亮新建/改色/删除时增量落库
             s.app.broadcastMarks()       // 镜像给平板（模式2 的页图不带高亮，平板自己画；非 padSession 时重发同值）
         }
         on(session.$imageNotes) { s in
-            s.persistImageNotes()        // 图片笔记新建/编辑/删除时增量落库（不上线：平板本轮不认识 kind=6）
+            s.persist(AnnotationTracks.imageNotes)   // 图片笔记新建/编辑/删除时增量落库（不上线：平板本轮不认识 kind=6）
         }
         on(session.$bookmarks) { s in
-            s.persistBookmarks()         // 书签新建/改名/删除时增量落库
+            s.persist(AnnotationTracks.bookmarks)   // 书签新建/改名/删除时增量落库
             // 镜像给平板（非 padSession 时 broadcastBookmarks 内部会挑真正跟随的那个会话，
             // 本标签不是它就等于重发同值——同 broadcastNotes 的惯例）
             s.app.broadcastBookmarks()
@@ -390,14 +390,14 @@ final class DocTabModel: ObservableObject, Identifiable {
     }
 
     /// 从库里重新装载文字笔记 / 高亮 / 书签 / 图片笔记（回收站放回批注之后——恢复只写库）。
-    /// 先 `flushPersist()` 把本标签还没落库的改动补齐，免得重装把它们冲掉；各 `load*` 都是对账集先于列表赋值。
+    /// 先 `flushPersist()` 把本标签还没落库的改动补齐，免得重装把它们冲掉；装载顺序（快照先于列表）由 `AnnotationTrack.load` 保证。
     func reloadAnnotations() {
         guard let id = session.documentId else { return }
         flushPersist()
-        loadTextNotes(documentId: id)
-        loadHighlights(documentId: id)
+        AnnotationTracks.textNotes.load(session, from: workspace, documentId: id)
+        AnnotationTracks.highlights.load(session, from: workspace, documentId: id)
         loadBookmarks(documentId: id)
-        loadImageNotes(documentId: id)
+        AnnotationTracks.imageNotes.load(session, from: workspace, documentId: id)
         loadCustomTOC(documentId: id)
         loadReviewMarks(documentId: id)
     }
@@ -421,11 +421,11 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 把可能还排在异步队列里的落库同步补齐（见 `close()` 的红线）。全部幂等。
     func flushPersist() {
         persistInk()
-        persistInkLayers()
-        persistTextNotes()
-        persistHighlights()
-        persistImageNotes()
-        persistBookmarks()
+        persist(AnnotationTracks.inkLayers)
+        persist(AnnotationTracks.textNotes)
+        persist(AnnotationTracks.highlights)
+        persist(AnnotationTracks.imageNotes)
+        persist(AnnotationTracks.bookmarks)
         persistScratchPads()
         persistScratchStrokes()
         persistBoardImages()
@@ -665,9 +665,9 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.noteTypes = workspace.noteTypes()  // 工作区笔记类型（通用内置兜底，不在列）
         session.noteTypeFilter = .all              // 筛选仅内存，开文档复位
         // 各段 detail 记条数：账本上「注解 154ms」这种数字没有条数就分不清是量大还是单价贵。
-        trace.phase("注解", detail: "\(session.textNotes.count)条") { loadTextNotes(documentId: id) }    // 恢复该文档已落库的文字注解
-        trace.phase("高亮", detail: "\(session.highlights.count)条") { loadHighlights(documentId: id) }   // 恢复该文档已落库的高亮
-        trace.phase("图片", detail: "\(session.imageNotes.count)条") { loadImageNotes(documentId: id) }  // 恢复该文档已落库的图片笔记
+        trace.phase("注解", detail: "\(session.textNotes.count)条") { AnnotationTracks.textNotes.load(session, from: workspace, documentId: id) }    // 恢复该文档已落库的文字注解
+        trace.phase("高亮", detail: "\(session.highlights.count)条") { AnnotationTracks.highlights.load(session, from: workspace, documentId: id) }   // 恢复该文档已落库的高亮
+        trace.phase("图片", detail: "\(session.imageNotes.count)条") { AnnotationTracks.imageNotes.load(session, from: workspace, documentId: id) }  // 恢复该文档已落库的图片笔记
         trace.phase("书签", detail: "\(session.bookmarks.count)条") { loadBookmarks(documentId: id) }    // 恢复该文档已落库的书签（与目录合并显示）
         trace.phase("草稿纸", detail: "\(session.scratchPads.count)张") { loadScratch(documentId: id) }  // 恢复该文档的草稿纸（纸上笔迹后台读，默认不打开任何一张）
         // 恢复阅读进度：缩放倍率 + 定页 + 精确滚到页内比例（restore 锚点，阅读区会跟随）。
@@ -712,8 +712,12 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.title = ""
         session.contentHash = ""
         session.pdfTOC = []; session.customTOC = []; session.tocShowsPDF = false; session.reviewMarks = []; session.toc = []
-        clearInk(); clearInkLayers(); clearTextNotes(); clearHighlights(); clearBookmarks(); clearScratch()
-        clearImageNotes()
+        clearInk(); clearInkLayers(); clearScratch()
+        AnnotationTracks.textNotes.clear(session)
+        AnnotationTracks.highlights.clear(session)
+        AnnotationTracks.imageNotes.clear(session)
+        AnnotationTracks.bookmarks.clear(session)
+        session.bookmarkDraft = nil
         session.reloadOCRState()
         openedFile = nil            // 回前台时别再拿上一篇的文件去核对「开着的时候被改过没有」
         changedWhileOpen = false
@@ -1160,8 +1164,7 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     /// 加载文档时清空内存图层与对账集（无文档 / 路径失效时用）。
     private func clearInkLayers() {
-        session.inkLayers = []
-        session.persistedInkLayers.clear()
+        AnnotationTracks.inkLayers.clear(session)
         session.activeLayerID = nil
     }
 
@@ -1171,9 +1174,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 为每个缺失 id 各补建一条图层并立即落库——否则那些笔迹在图层面板里无处可归、
     /// 也无法被可见性开关命中，页面上会“凭空”多出/少掉一批笔迹。
     private func loadInkLayers(documentId id: String) {
-        let loaded = workspace.inkLayers(documentId: id).sorted { $0.sortOrder < $1.sortOrder }
-        session.persistedInkLayers.load(loaded)
-        session.inkLayers = loaded
+        let loaded = AnnotationTracks.inkLayers.load(session, from: workspace, documentId: id)
         session.activeLayerID = loaded.first?.id
         ensureInkLayers(documentId: id)
     }
@@ -1202,116 +1203,22 @@ final class DocTabModel: ObservableObject, Identifiable {
         if session.activeLayerID == nil { session.activeLayerID = layers.first?.id }
     }
 
-    /// 内存图层 ↔ 库对账：新增/改名/改色/改可见性/重排序 → upsert；已删除的 → delete。
-    private func persistInkLayers() {
+    /// 一类标注的内存 ↔ 库对账（文字批注 / 高亮 / 图片笔记 / 书签 / 图层，`AnnotationTrack`）：新加 / 变了的写，没了的删。
+    func persist<Item>(_ track: AnnotationTrack<Item>) {
         guard let id = session.documentId else { return }
-        let current = session.inkLayers, ws = workspace
-        logPersistFailure("图层", session.persistedInkLayers.write(current,
-            upsert: { try ws.saveInkLayer(documentId: id, $0) },
-            delete: { gone, _ in try ws.deleteInkLayer(id: gone, documentId: id) }))
+        track.persist(session, to: workspace, documentId: id)
     }
 
-    // MARK: - 文字注解持久化（note kind=0）
-
-    /// 加载文档时清空内存文字注解与对账集（无文档 / 路径失效时用）。
-    private func clearTextNotes() {
-        session.persistedTextNotes.clear()
-        session.textNotes = []
-    }
-
-    /// 恢复该文档已落库的文字注解到内存，并记录对账集（避免加载即被判为“新增”而重复落库）。
-    /// ⚠️ 对账集必须**先于** `textNotes` 赋值（与 `loadInk` 同序）：`textNotes=` 会触发订阅→
-    /// `persistTextNotes`，若此时快照仍是旧文档，会拿旧快照对账新列表 → 误删旧文档的注解行。
-    private func loadTextNotes(documentId id: String) {
-        let loaded = workspace.textNotes(documentId: id)
-        session.persistedTextNotes.load(loaded)
-        session.textNotes = loaded
-    }
-
-    /// 内存注解 ↔ 库对账：新增或内容变更的 → upsert；曾落库而现已无的（删除）→ delete。
-    /// 用值快照比较，故编辑（改文本 / bump updatedAt）也会被识别为“变更”并 upsert。
-    private func persistTextNotes() {
-        guard let id = session.documentId else { return }
-        let current = session.textNotes, ws = workspace
-        logPersistFailure("文字批注", session.persistedTextNotes.write(current,
-            upsert: { try ws.saveTextNote(documentId: id, $0) },
-            delete: { gone, _ in try ws.deleteTextNote(id: gone) }))
-    }
-
-    // MARK: - 文字高亮持久化（note kind=3）
-
-    /// 清空内存高亮与对账集（对账集先于列表赋值，同 loadTextNotes 防切档误删）。
-    private func clearHighlights() {
-        session.persistedHighlights.clear()
-        session.highlights = []
-    }
-
-    private func loadHighlights(documentId id: String) {
-        let loaded = workspace.highlights(documentId: id)
-        session.persistedHighlights.load(loaded)
-        session.highlights = loaded
-    }
-
-    /// 内存高亮 ↔ 库对账：新增/改色 upsert；已无的 delete。用值快照比较，改色也识别为“变更”。
-    private func persistHighlights() {
-        guard let id = session.documentId else { return }
-        let current = session.highlights, ws = workspace
-        logPersistFailure("高亮", session.persistedHighlights.write(current,
-            upsert: { try ws.saveHighlight(documentId: id, $0) },
-            delete: { gone, _ in try ws.deleteHighlight(id: gone) }))
-    }
-
-    // MARK: - 图片笔记持久化（note kind=6，`IMAGE-NOTE-PLAN.md`）
-
-    /// 清空内存图片笔记与对账集（对账集先于列表赋值，同 loadTextNotes 防切档误删）。
-    private func clearImageNotes() {
-        session.persistedImageNotes.clear()
-        session.imageNotes = []
-    }
-
-    private func loadImageNotes(documentId id: String) {
-        let loaded = workspace.imageNotes(documentId: id)
-        session.persistedImageNotes.load(loaded)
-        session.imageNotes = loaded
-    }
-
-    /// 内存图片笔记 ↔ 库对账：新增/改说明/改展开方式/挪位 upsert；已无的 delete。
-    /// 删那条时把它指向的 sha 一并交给 `deleteImageNote` —— 最后一条引用没了，那张图当场进待删除。
-    private func persistImageNotes() {
-        guard let id = session.documentId else { return }
-        let current = session.imageNotes, ws = workspace
-        logPersistFailure("图片笔记", session.persistedImageNotes.write(current,
-            upsert: { try ws.saveImageNote(documentId: id, $0) },
-            delete: { gone, old in try ws.deleteImageNote(id: gone, image: old.image) }))
-    }
-
-    // MARK: - 书签持久化（note kind=5，`REQUIREMENTS.md §1.9`）
-
-    /// 清空内存书签与对账集（对账集先于列表赋值，同 `clearHighlights` 防切档误删）。
-    private func clearBookmarks() {
-        session.bookmarkDraft = nil
-        session.persistedBookmarks.clear()
-        session.bookmarks = []
-    }
+    // MARK: - 文字批注 / 高亮 / 图片笔记 / 书签（note kind 0 / 3 / 6 / 5）
+    // 清空 / 装载 / 对账 / 收远端都在 `AnnotationTrack`（一类一行，见 `AnnotationTracks`）；这里只剩书签装载时的打点。
 
     private func loadBookmarks(documentId id: String) {
-        let loaded = workspace.bookmarks(documentId: id)   // 已按 Bookmark.before 排好
-        session.persistedBookmarks.load(loaded)
-        session.bookmarks = loaded
+        let loaded = AnnotationTracks.bookmarks.load(session, from: workspace, documentId: id)
         // 打点（`touch ~/Library/Logs/UniReader-ws.log` 才写盘）：页右缘那枚旗标只画在**书签自己
         // 那一页**上，所以「看不到」时第一件要分清的事就是「库里有没有、在第几页」。
         if !loaded.isEmpty {
             DiagLog.ws("书签装载 \(loaded.count) 枚，页码 \(loaded.map { $0.page + 1 })")
         }
-    }
-
-    /// 内存书签 ↔ 库对账：新增/改名 upsert；已无的 delete。用值快照比较，改名也识别为「变更」。
-    private func persistBookmarks() {
-        guard let id = session.documentId else { return }
-        let current = session.bookmarks, ws = workspace
-        logPersistFailure("书签", session.persistedBookmarks.write(current,
-            upsert: { try ws.saveBookmark(documentId: id, $0) },
-            delete: { gone, _ in try ws.deleteBookmark(id: gone) }))
     }
 
     // MARK: - 草稿纸持久化（scratch_pad 表 + note kind=4，v8）
@@ -1390,8 +1297,8 @@ extension DocTabModel {
 
     /// 同步已经把别的设备的改动写进库（`SyncClient.applyPulled`）之后调：这篇开着的文档里受影响的几类，重新从库装载。
     ///
-    /// 沿用各 `load…` 的纪律：**对账集先于列表赋值**——`persistedX` 先换成库里的新样子，再给 `session.X` 赋值，
-    /// 紧随其后的 `persistX` 订阅比出来就没有差异，不会把刚拉下来的东西写回去或当成「被擦除」去删库。
+    /// 各类标注走 `AnnotationTrack.reloadIfClean`：**对账集先于列表赋值**——快照先换成库里的新样子，再给列表赋值，
+    /// 紧随其后的对账订阅比出来就没有差异，不会把刚拉下来的东西写回去或当成「被擦除」去删库。
     /// 只处理这一篇自己的行；没变的类不动（不白白触发界面重绘）；正在编辑、还没对账完的类（内存 ≠ 已落库快照）这一轮跳过，
     /// 本机正在改的优先，别的类不受影响。阅读进度、窗口位置一概不碰——**不把正在读的人拽走**。
     func applyRemote(_ rows: [SyncWire.PulledRow]) {
@@ -1440,41 +1347,14 @@ extension DocTabModel {
             }
         }
 
-        if kinds.contains(.text) {
-            let loaded = workspace.textNotes(documentId: docId)
-            if !session.persistedTextNotes.isClean(loaded), session.persistedTextNotes.isClean(session.textNotes) {
-                session.persistedTextNotes.load(loaded)
-                session.textNotes = loaded
-            }
-        }
-        if kinds.contains(.highlight) {
-            let loaded = workspace.highlights(documentId: docId)
-            if !session.persistedHighlights.isClean(loaded), session.persistedHighlights.isClean(session.highlights) {
-                session.persistedHighlights.load(loaded)
-                session.highlights = loaded
-            }
-        }
-        if kinds.contains(.image) {
-            let loaded = workspace.imageNotes(documentId: docId)
-            if !session.persistedImageNotes.isClean(loaded), session.persistedImageNotes.isClean(session.imageNotes) {
-                session.persistedImageNotes.load(loaded)
-                session.imageNotes = loaded
-            }
-        }
-        if kinds.contains(.bookmark) {
-            let loaded = workspace.bookmarks(documentId: docId)
-            if !session.persistedBookmarks.isClean(loaded), session.persistedBookmarks.isClean(session.bookmarks) {
-                session.persistedBookmarks.load(loaded)
-                session.bookmarks = loaded
-            }
-        }
+        if kinds.contains(.text) { AnnotationTracks.textNotes.reloadIfClean(session, from: workspace, documentId: docId) }
+        if kinds.contains(.highlight) { AnnotationTracks.highlights.reloadIfClean(session, from: workspace, documentId: docId) }
+        if kinds.contains(.image) { AnnotationTracks.imageNotes.reloadIfClean(session, from: workspace, documentId: docId) }
+        if kinds.contains(.bookmark) { AnnotationTracks.bookmarks.reloadIfClean(session, from: workspace, documentId: docId) }
         if kinds.contains(.layers) {
-            let loaded = workspace.inkLayers(documentId: docId).sorted { $0.sortOrder < $1.sortOrder }
-            if !session.persistedInkLayers.isClean(loaded), session.persistedInkLayers.isClean(session.inkLayers) {
-                let active = session.activeLayerID
-                session.persistedInkLayers.load(loaded)
-                session.inkLayers = loaded
-                session.activeLayerID = loaded.contains { $0.id == active } ? active : loaded.first?.id
+            let active = session.activeLayerID
+            if AnnotationTracks.inkLayers.reloadIfClean(session, from: workspace, documentId: docId) {
+                session.activeLayerID = session.inkLayers.contains { $0.id == active } ? active : session.inkLayers.first?.id
             }
         }
         if kinds.contains(.noteTypes) {

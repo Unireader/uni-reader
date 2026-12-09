@@ -34,6 +34,15 @@ public struct PersistedList<Item: Identifiable & Equatable> {
 
     public func diff(_ current: [Item]) -> SnapshotDiff<Item> { SnapshotDiff(current: current, saved: saved) }
 
+    /// 库里被别处改过（别的设备同步过来、回收站放回）时：库里的新样子 [loaded] 和快照不一样，**且**内存列表 [current]
+    /// 没有还没落库的改动 → 换上快照、返回 true（调用方随后把内存列表也换成 [loaded]）；否则不动、返回 false。
+    /// 本机正在改、还没对账完的优先：这一轮不换，免得把用户刚写的冲掉（清理方案 64.1，原来六类各写一遍这个判断）。
+    public mutating func reloadIfClean(_ loaded: [Item], current: [Item]) -> Bool {
+        guard !isClean(loaded), isClean(current) else { return false }
+        load(loaded)
+        return true
+    }
+
     /// 内存列表和库里的样子一致（没有要写的）。
     public func isClean(_ current: [Item]) -> Bool { diff(current).isEmpty }
 
