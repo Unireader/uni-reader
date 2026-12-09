@@ -16,7 +16,7 @@ extension AppModel {
         guard let padId = s.openPadID else { return false }
         let type = obj["type"] as? String
         // 攒着的擦除点先落地，后面的消息（落笔、框选、剪贴板…）才能看到擦过的样子，与逐条处理时的先后一致
-        if type != "erase" { flushScratchErase() }
+        if type != "erase" { padScratchErase.flush() }
         switch type {
         case "ink":
             let phase = obj["phase"] as? String ?? ""
@@ -40,11 +40,9 @@ extension AppModel {
             return true
         case "erase":
             if obj["phase"] as? String == "move" {
-                scratchPadErasing = true
-                armScratchEraseIdle()
-                queueScratchErase(scratchPoints(obj["pts"]), in: s)
+                padScratchErase.move(scratchPoints(obj["pts"]), on: s)
             } else if obj["phase"] as? String == "end" {
-                finishScratchPadErase()   // 里面先把攒着的点擦掉
+                padScratchErase.end()   // 里面先把攒着的点擦掉
             }
             return true
         case "probe":
@@ -216,29 +214,6 @@ extension AppModel {
         // 撤销记账（同页内擦除：一次拖动里的多批并成一步，抬笔封口）。没擦到时 diff 为空、不入栈。
         s.scratchUndo.record(label: "Erase", kind: .erase,
                              strokesBefore: before, strokesAfter: s.scratchStrokes)
-    }
-
-    /// 平板上行的擦除点：先攒着，主线程这一轮已经排着的消息都收进来以后再一起擦一遍。
-    /// 为什么：平板每 8ms 发一批，而每擦一遍都要把整块画板过好几遍（找命中、撤销记账、落库对账、出图对账），
-    /// 画板写到近万条笔迹时一遍就远超 8ms，逐批处理会在主线程越积越多 → Mac 转彩虹圈、停手后才慢慢缓过来
-    /// （2026-10-07 用户报「只要用橡皮擦 Mac 就卡死」，采样实测主线程全在找命中，Debug 包一批 117ms）。
-    /// 攒着擦的话，处理慢了一批里的点就多些，遍数不会越积越多（修好后实测一遍收 12~42 个点）。
-    private func queueScratchErase(_ pts: [InkPoint], in s: DocSession) {
-        guard !pts.isEmpty else { return }
-        if let p = scratchErasePending, p.session !== s { flushScratchErase() }
-        if scratchErasePending == nil {
-            scratchErasePending = (s, pts)
-            DispatchQueue.main.async { [weak self] in self?.flushScratchErase() }
-        } else {
-            scratchErasePending?.pts.append(contentsOf: pts)
-        }
-    }
-
-    /// 把攒着的平板擦除点擦掉。凡是要看到「擦过以后」的地方先调它：别的上行消息、抬笔、发全量。
-    func flushScratchErase() {
-        guard let p = scratchErasePending else { return }
-        scratchErasePending = nil
-        scratchErase(p.pts, in: p.session)
     }
 
     private func eraseScratchNear(_ pts: [InkPoint], in s: DocSession) {
@@ -438,7 +413,7 @@ extension AppModel {
     /// 分页画板只发平板附近那几页（`boardWindow`），同 `strokes` 只发 Mac 装载窗口的口径。
     func broadcastScratchStrokes() {
         // 回推带的 ackRel 已经算上了收到的擦除帧，攒着没擦的点必须先擦掉，平板才不会拿到「说擦了其实没擦」的一份
-        flushScratchErase()
+        padScratchErase.flush()
         guard server.hasClients, let s = padScratchSession else {
             scratchMirror = nil
             if server.hasClients, padExercise != nil { server.broadcast(["type": "scratchStrokes", "list": [[String: Any]]()]) }
@@ -474,52 +449,8 @@ extension AppModel {
         // 平板擦除手势进行中：擦到了笔迹就得发全量（节流后也是每 0.2s 一份、每份约 1MB），而平板在擦除手势里
         // 本来就**一律信本地、不收全量**（安卓 `PadScratch.applyStrokes` 的 `erasing` 闸），这期间发的全是白发。
         // 先欠着，抬笔补一份。
-        if scratchPadErasing { scratchFullDeferred = true; return }
-        requestScratchFull()
-    }
-
-    /// 改动 / 换窗口引起的全量走这里：最多每 0.2s 发一份，期间再有改动就排一份、到点按那时最新的状态现建。
-    /// Mac 本机拖着橡皮擦时每个拖动事件都改一次笔迹，不节流就是每秒几十份；也兜住哪条路径出了岔子连着要全量
-    /// （2026-10-07 `boardAnchorMoved` 没夹页号时就是每 26ms 一份 ≈ 1MB）。
-    /// 换会话、新客户端接入这些照旧直接 `broadcastScratchStrokes`（少见，且要立刻对上）。
-    private func requestScratchFull() {
-        guard scratchFullPending == nil else { return }   // 已经排着一份，到点会带上这次的改动
-        let wait = scratchFullSentAt + 0.2 - CFAbsoluteTimeGetCurrent()
-        if wait <= 0 {
-            scratchFullSentAt = CFAbsoluteTimeGetCurrent()
-            broadcastScratchStrokes()
-            return
-        }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            self.scratchFullPending = nil
-            self.scratchFullSentAt = CFAbsoluteTimeGetCurrent()
-            self.broadcastScratchStrokes()
-        }
-        scratchFullPending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
-    }
-
-    /// 平板的一次擦除还在继续：擦除点停了 0.5s 也当它抬笔了（`erase end` 万一没到，别让平板一直等不到结果）。
-    private func armScratchEraseIdle() {
-        scratchEraseIdle?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.finishScratchPadErase() }
-        scratchEraseIdle = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
-    }
-
-    /// 平板抬笔结束擦除：欠着的全量现在补发一份（按此刻最新的笔迹现建，`ackRel` 已盖过整次擦除）。
-    /// 订阅是异步的，最后一批的改动若在这之后才到，那时 `scratchPadErasing` 已经是 false，照常立刻发。
-    func finishScratchPadErase() {
-        flushScratchErase()
-        scratchEraseIdle?.cancel()
-        scratchEraseIdle = nil
-        guard scratchPadErasing else { return }
-        scratchPadErasing = false
-        if scratchFullDeferred {
-            scratchFullDeferred = false
-            requestScratchFull()
-        }
+        if padScratchErase.deferFull() { return }
+        scratchFullThrottle.request()
     }
 
     /// 分页画板的同步位置变了（平板滚 / 本机滚）：离上次全量的中心页已经 2 页了，就按新位置重发一份全量，
@@ -529,6 +460,6 @@ extension AppModel {
     func boardAnchorMoved(_ s: DocSession) {
         guard server.hasClients, s.id == padScratchSession?.id, let m = scratchMirror, m.sessionID == s.id,
               m.window != nil, let w = boardWindow(s), abs(w.center - m.center) >= 2 else { return }
-        requestScratchFull()
+        scratchFullThrottle.request()
     }
 }

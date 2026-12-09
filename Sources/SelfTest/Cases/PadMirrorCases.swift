@@ -148,6 +148,24 @@ enum PadMirrorCases {
             send(["type": "erase", "phase": "end"])
         }
         await step("纸上撤销", scratch: true) { send(["type": "undo"]) }
+        // 平板擦除手势（`PadEraseGesture`，清理方案 66.9）：擦着的时候平板只信本地，全量欠着、抬笔补一份
+        await step("纸上再写三笔", scratch: true) { write(300, scratch: true); write(340, scratch: true); write(380, scratch: true) }
+        var c0 = pad.counts()
+        send(["type": "erase", "phase": "move", "pts": pts([(150, 300), (160, 300)])])
+        await x.sleep(0.05)
+        send(["type": "erase", "phase": "move", "pts": pts([(150, 340), (160, 340)])])
+        await x.sleep(0.35)   // 比节流的 0.2s 长、比「停了当抬笔」的 0.5s 短
+        x.check(pad.counts().2 == c0.2, "纸上连擦两批、还没抬笔：不发全量（\(pad.counts().2 - c0.2) 份）")
+        x.check(s.openPadID.map { s.strokes(pad: $0).count } != pad.scratch.count, "这时 Mac 已经擦了、平板那份还是擦之前的（平板自己本地擦）")
+        send(["type": "erase", "phase": "end"])
+        var ok = await x.wait(2) { pad.scratch == expectScratch() }
+        x.check(ok && pad.counts().2 - c0.2 == 1, "抬笔：补一份全量（\(pad.counts().2 - c0.2) 份），平板那份与 Mac 一致")
+        c0 = pad.counts()
+        send(["type": "erase", "phase": "move", "pts": pts([(150, 380), (160, 380)])])
+        await x.sleep(0.25)
+        x.check(pad.counts().2 == c0.2, "又擦一批、没发抬笔：先不发")
+        ok = await x.wait(2) { pad.scratch == expectScratch() }
+        x.check(ok && pad.counts().2 - c0.2 == 1, "擦除点停了 0.5s：当它抬笔了，补一份（\(pad.counts().2 - c0.2) 份）")
         await step("关掉草稿纸", scratch: true) { send(["type": "scratchOpen", "index": -1]) }
 
         app.server.recorder = nil

@@ -57,15 +57,15 @@ final class AppModel: ObservableObject {
     var padStrokesSent: MirrorSent<[InkStroke]>?
     var padNotesSent: MirrorSent<PadNotesState>?
     var padMarksSent: MirrorSent<PadMarksState>?
-    /// 平板在纸上的擦除手势进行中：这期间全量先欠着，抬笔（或擦除点停了一会儿）补发一份（`finishScratchPadErase`）。
-    var scratchPadErasing = false
-    var scratchFullDeferred = false
-    var scratchEraseIdle: DispatchWorkItem?
-    /// 平板擦除点攒着、主线程这一轮排着的都收齐了再一起擦一遍（`AppModel+Scratch.queueScratchErase`）。
-    var scratchErasePending: (session: DocSession, pts: [InkPoint])?
-    /// 画板全量的节流（`AppModel+Scratch.requestScratchFull`）：上次发的时刻 / 排着的那一份。
-    var scratchFullSentAt: CFAbsoluteTime = 0
-    var scratchFullPending: DispatchWorkItem?
+    /// 平板在纸上的擦除手势：点攒到这一轮末尾一起擦、手势中全量先欠着、抬笔（或停了 0.5s）补一份（清理方案 66.9）。
+    lazy var padScratchErase = PadEraseGesture<DocSession>(
+        erase: { [weak self] s, pts in self?.scratchErase(pts, in: s) },
+        settle: { [weak self] in self?.scratchFullThrottle.request() })
+    /// 改动 / 换窗口引起的草稿纸全量：最多每 0.2s 发一份，期间再有改动就排一份、到点按那时最新的状态现建。
+    /// Mac 本机拖着橡皮擦时每个拖动事件都改一次笔迹，不节流就是每秒几十份；也兜住哪条路径出了岔子连着要全量
+    /// （2026-10-07 `boardAnchorMoved` 没夹页号时就是每 26ms 一份 ≈ 1MB）。
+    /// 换会话、新客户端接入这些照旧直接 `broadcastScratchStrokes`（少见，且要立刻对上）。
+    lazy var scratchFullThrottle = Throttle(interval: 0.2) { [weak self] in self?.broadcastScratchStrokes() }
     /// 画板视图的同步锚线离视图顶多远（屏幕点，`ScratchPadNSView.anchorLine`）：没有视图时把平板位置换算成视口要用。
     /// 视图每次报位置时更新；默认值 = 常见的工具栏高度 52 + 56。
     var boardAnchorLine: CGFloat = 108

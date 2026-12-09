@@ -103,7 +103,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - MCP：`MCPFacade` 是唯一碰 App 活状态处；页码对外 1 起、对内 0 起，换算只在 `PageNo`。
 - 变化通知（清理方案 T3，2026-12-09）：模型类 `@MainActor final class`；`ObservableObject` 只在设置页 SwiftUI 要绑、或给界面一条「整个对象变了」的流时用——**订一次、不转发**（会话 / 标签的变化不往标签 / 窗口转发，要画的直接订）。
   工作区级变化发 `WorkspaceEvent`（`ws.events`，App 级订 `WorkspaceEvents.all`）；偏好设置按键订 `Prefs.changes(键)`，别听整个 `UserDefaults.didChangeNotification`；
-  一次性命令直接调拥有者（平板请求按 `AppModel.controller(forSession:)` 找窗口），「等视图来取」用 `PendingEvent`；同一拍合并刷新用 `CoalescedRefresh`；
+  一次性命令直接调拥有者（平板请求按 `AppModel.controller(forSession:)` 找窗口），「等视图来取」用 `PendingEvent`；同一拍合并刷新用 `CoalescedRefresh`、隔一段才发一次用 `Throttle`；
   别从外面戳别人的 `objectWillChange.send()`（工作区用 `stateChanged()`，lint `owc-send`）。`NotificationCenter` 只留系统事件（卷挂载、外观、零点）与编辑菜单（T4 再收）。
 - DeepLink/MCP：🔴 「让某样东西显示出来」只有 `AppDelegate.show(_ content: TabContent, in:window:activate:)` 一份（`AppDelegate+Show.swift`；日程 / 习题是带去处 / 题组状态的一行包装），别在两边各写找标签/挑窗口。
 - Agent 面板：只住 Inspector「Agent」页；流式碎片只就地换文字、不重建视图。
