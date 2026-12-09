@@ -150,8 +150,8 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 |---|---|---|
 | 63 | T10 存储层结构（太大，拆成下面九步，一步一个提交） | 🟡 |
 | 63.1 | SQL 小工具一份：`SQLiteDB.placeholders` / `chunked` / `columns(of:)` / `hasTable` / `metaValue` / `setMetaValue`、`SQLiteDB.Value(any:)`（DS B.4 / B.5 / B.6） | ✅ `7eb6820` |
-| 63.2 | 声明式建表：`LibrarySchema.createStatements` + `addedColumns` + 短的 `migrate`（一个事务、只升不降）；「v1 一路补列」与「新建库」列集合相同；与安卓 `Schema.kt` 自动比对（只读安卓文件）（DS D.9 / F.4） | ✅ 本项提交（`LibraryStore` 2332 → 1943 行；`location` 建表语句带上 `is_relative`，与安卓逐字相同，新库列序不变；`LibrarySchemaTests` 3 项，比对把 `location` 改回旧写法会失败；**安卓要跟着改的**：`Schema.kt` 文件头与 `DDL` 注释里「逐条对应 Mac `migrate()`」「`location` 唯一形式上的出入」两处说法过时，只是注释） |
-| 63.3 | 行映射：`Row` 按列名取值、每个模型一个 `init(row:)`，列名写错 / 类型变了不再静默成默认值（DS D.10、P0-18 时间那半） | ⬜ |
+| 63.2 | 声明式建表：`LibrarySchema.createStatements` + `addedColumns` + 短的 `migrate`（一个事务、只升不降）；「v1 一路补列」与「新建库」列集合相同；与安卓 `Schema.kt` 自动比对（只读安卓文件）（DS D.9 / F.4） | ✅ `abb9f72`（`LibraryStore` 2332 → 1943 行；`location` 建表语句带上 `is_relative`，与安卓逐字相同，新库列序不变；`LibrarySchemaTests` 3 项，比对把 `location` 改回旧写法会失败；**安卓要跟着改的**：`Schema.kt` 文件头与 `DDL` 注释里「逐条对应 Mac `migrate()`」「`location` 唯一形式上的出入」两处说法过时，只是注释） |
+| 63.3 | 行映射：`Row` 按列名取值、每个模型一个 `init(row:)`，列名写错 / 类型变了不再静默成默认值（DS D.10、P0-18 时间那半） | ✅ 本项提交（`SQLiteDB.NamedRow` + `query(_:_:named:)`：结果里没有的列抛 `.noSuchColumn`，NOT NULL 列不写默认值、可空列明写 `optional…`；21 个模型的 `init(row:)` 在 `LibraryRows.swift`（63.4 再跟着各表拆），`LibraryStore` 52 处调用改过去；**行为变化一处**：认不出的时间从「现在」改成 1970-01-01 并记日志（稳定、不会被当成刚改过）；`NamedRowTests` 5 项，其中「每张表塞一行、用对应映射读」在把一个列名写错时失败） |
 | 63.4 | `LibraryStore` 按表拆成「对一条连接的函数」（`enum NoteTable` …），快照库写入（`location` 行、笔记行映射、网页文件哈希）复用同一份（DS C.1 / B.9 / B.10 / B.16） | ⬜ |
 | 63.5 | 同步：`fetchPulled` 一份、`catchUp` 拆成「拉」与「应用」、`writeSyncBase` 一份、`Key` 一份、HTTP 的 JSON 结构体两端共用（DS B.1-B.3 / B.14 / B.17） | ⬜ |
 | 63.6 | 「快照库 + 按库里的行拷文件资产」一个工具，`MirrorBuilder.create` / `ServerExport.prepare` / `ServerSyncIO.prepareUpload` 只留各自不同的那步（DS B.11） | ⬜ |

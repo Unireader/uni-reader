@@ -327,10 +327,10 @@ public final class LibraryStore {
     // MARK: - Document
 
     public func allDocuments() throws -> [LibDocument] {
-        try db.query("SELECT * FROM document ORDER BY sort_order ASC, last_opened_at DESC").map(Self.doc)
+        try db.query("SELECT * FROM document ORDER BY sort_order ASC, last_opened_at DESC", named: LibDocument.init(row:))
     }
     public func document(id: String) throws -> LibDocument? {
-        try db.query("SELECT * FROM document WHERE id=?", [.text(id)]).first.map(Self.doc)
+        try db.query("SELECT * FROM document WHERE id=?", [.text(id)], named: LibDocument.init(row:)).first
     }
     public func updateLastOpened(documentId: String, at date: Date = .now) throws {
         try db.run("UPDATE document SET last_opened_at=? WHERE id=?", [.text(ISO.string(date)), .text(documentId)])
@@ -372,13 +372,13 @@ public final class LibraryStore {
 
     /// 全部 md 笔记。排序口径与 `allDocuments` 一致（手动排过的 ≥1 在后，没排过的 0 在前、按最近打开）。
     public func allMarkdownDocs() throws -> [LibMarkdownDoc] {
-        try db.query("SELECT * FROM md_doc ORDER BY sort_order ASC, last_opened_at DESC").map(Self.mdDoc)
+        try db.query("SELECT * FROM md_doc ORDER BY sort_order ASC, last_opened_at DESC", named: LibMarkdownDoc.init(row:))
     }
     public func markdownDoc(id: String) throws -> LibMarkdownDoc? {
-        try db.query("SELECT * FROM md_doc WHERE id=?", [.text(id)]).first.map(Self.mdDoc)
+        try db.query("SELECT * FROM md_doc WHERE id=?", [.text(id)], named: LibMarkdownDoc.init(row:)).first
     }
     public func markdownDoc(relPath: String) throws -> LibMarkdownDoc? {
-        try db.query("SELECT * FROM md_doc WHERE rel_path=?", [.text(relPath)]).first.map(Self.mdDoc)
+        try db.query("SELECT * FROM md_doc WHERE rel_path=?", [.text(relPath)], named: LibMarkdownDoc.init(row:)).first
     }
     /// 插入一行。`id` 由调用方给——导入时要**先分配 id 建好索引、再重写链接**（方案 §4.2），
     /// 所以这里不自己生成。`rel_path` 唯一，撞了就抛（调用方负责先避让，见 `MarkdownImport`）。
@@ -408,10 +408,10 @@ public final class LibraryStore {
     // MARK: - Variant / Location
 
     public func variant(hash: String) throws -> LibVariant? {
-        try db.query("SELECT * FROM variant WHERE content_hash=?", [.text(hash)]).first.map(Self.variant)
+        try db.query("SELECT * FROM variant WHERE content_hash=?", [.text(hash)], named: LibVariant.init(row:)).first
     }
     public func variant(id: String) throws -> LibVariant? {
-        try db.query("SELECT * FROM variant WHERE id=?", [.text(id)]).first.map(Self.variant)
+        try db.query("SELECT * FROM variant WHERE id=?", [.text(id)], named: LibVariant.init(row:)).first
     }
     /// 给已有文档添加一个新版本（重定位到内容不同但用户认定为同一文档的文件时用）。
     @discardableResult
@@ -426,10 +426,10 @@ public final class LibraryStore {
         return LibVariant(id: varId, documentId: documentId, contentHash: hash, pageCount: pageCount, addedAt: now)
     }
     public func variants(documentId: String) throws -> [LibVariant] {
-        try db.query("SELECT * FROM variant WHERE document_id=? ORDER BY added_at ASC", [.text(documentId)]).map(Self.variant)
+        try db.query("SELECT * FROM variant WHERE document_id=? ORDER BY added_at ASC", [.text(documentId)], named: LibVariant.init(row:))
     }
     public func locations(variantId: String) throws -> [LibLocation] {
-        try db.query("SELECT * FROM location WHERE variant_id=? ORDER BY is_valid DESC", [.text(variantId)]).map(Self.location)
+        try db.query("SELECT * FROM location WHERE variant_id=? ORDER BY is_valid DESC", [.text(variantId)], named: LibLocation.init(row:))
     }
     /// 逻辑文档的全部路径（跨版本），有效优先。用于打开时探测可用路径。
     public func locations(documentId: String) throws -> [LibLocation] {
@@ -437,7 +437,7 @@ public final class LibraryStore {
         SELECT location.* FROM location
         JOIN variant ON location.variant_id = variant.id
         WHERE variant.document_id=? ORDER BY location.is_valid DESC
-        """, [.text(documentId)]).map(Self.location)
+        """, [.text(documentId)], named: LibLocation.init(row:))
     }
     public func setLocationValidity(id: String, isValid: Bool, at date: Date = .now) throws {
         try db.run("UPDATE location SET is_valid=?, last_validated_at=? WHERE id=?",
@@ -448,7 +448,7 @@ public final class LibraryStore {
         try db.query("""
         SELECT location.* FROM location JOIN variant ON location.variant_id = variant.id
         WHERE variant.document_id=? AND location.in_workspace=1
-        """, [.text(documentId)]).map(Self.location)
+        """, [.text(documentId)], named: LibLocation.init(row:))
     }
     @discardableResult
     public func addLocation(variantId: String, path: String, inWorkspace: Bool, isRelative: Bool = false) throws -> LibLocation {
@@ -621,7 +621,7 @@ public final class LibraryStore {
     }
 
     public func notes(documentId: String) throws -> [LibNote] {
-        try db.query("SELECT * FROM note WHERE document_id=? ORDER BY page ASC, created_at ASC", [.text(documentId)]).map(noteRow)
+        try db.query("SELECT * FROM note WHERE document_id=? ORDER BY page ASC, created_at ASC", [.text(documentId)], named: noteRow)
     }
     /// 只取某一类。**开文档必须用它**：`note` 表混着五类（文字注解 0 / AI 会话 1 / 页内笔迹 2 /
     /// 高亮 3 / 草稿纸笔迹 4），而 `load()` 里五个 loader 各要一类——都用上面那个不带 kind 的版本，
@@ -629,12 +629,12 @@ public final class LibraryStore {
     /// 2026-09-02 实测（3506 行 / 13.9MB 的文档）：五次全表读 1090ms，换成五次窄查约 220ms。
     public func notes(documentId: String, kind: Int) throws -> [LibNote] {
         try db.query("SELECT * FROM note WHERE document_id=? AND kind=? ORDER BY page ASC, created_at ASC",
-                     [.text(documentId), .int(Int64(kind))]).map(noteRow)
+                     [.text(documentId), .int(Int64(kind))], named: noteRow)
     }
     /// 整个工作区的某一类（回顾点 kind=8 要跨文档列）。
     public func notes(kind: Int) throws -> [LibNote] {
         try db.query("SELECT * FROM note WHERE kind=? ORDER BY document_id ASC, page ASC, created_at ASC",
-                     [.int(Int64(kind))]).map(noteRow)
+                     [.int(Int64(kind))], named: noteRow)
     }
     /// 一个事务里删掉 [deleteIds]、写入 [upserts]（自建目录整份替换用：中途失败就全不改）。
     public func replaceNotes(deleteIds: [String], upserts: [LibNote]) throws {
@@ -662,7 +662,7 @@ public final class LibraryStore {
 
     public func notes(documentId: String, page: Int) throws -> [LibNote] {
         try db.query("SELECT * FROM note WHERE document_id=? AND page=? ORDER BY created_at ASC",
-                     [.text(documentId), .int(Int64(page))]).map(noteRow)
+                     [.text(documentId), .int(Int64(page))], named: noteRow)
     }
     /// 笔迹专用窄查询（kind=2 页内 / kind=4 草稿纸）：只取四列、按位置读、不走 `[String: Any]`。
     /// 排序与 `notes(documentId:kind:)` 一致（页 → 落库时间 = 绘制叠放序）。
@@ -677,8 +677,8 @@ public final class LibraryStore {
     }
 
     /// 读一行 note 并记下非规范 id（见 `storedID`）。
-    private func noteRow(_ r: [String: Any]) -> LibNote {
-        let n = Self.note(r)
+    private func noteRow(_ r: SQLiteDB.NamedRow) throws -> LibNote {
+        let n = try LibNote(row: r)
         remember(n.id)
         return n
     }
@@ -813,7 +813,7 @@ public final class LibraryStore {
     }
 
     public func inkLayers(documentId: String) throws -> [LibInkLayer] {
-        try db.query("SELECT * FROM ink_layer WHERE document_id=? ORDER BY sort_order ASC", [.text(documentId)]).map(Self.inkLayer)
+        try db.query("SELECT * FROM ink_layer WHERE document_id=? ORDER BY sort_order ASC", [.text(documentId)], named: LibInkLayer.init(row:))
             .map { l in
                 remember(l.id)
                 var m = l
@@ -855,7 +855,7 @@ public final class LibraryStore {
 
     public func scratchPads(documentId: String) throws -> [LibScratchPad] {
         try db.query("SELECT * FROM scratch_pad WHERE document_id=? ORDER BY created_at ASC",
-                     [.text(documentId)]).map(Self.scratchPad)
+                     [.text(documentId)], named: LibScratchPad.init(row:))
             .map { p in remember(p.id); return p }
     }
     public func upsertScratchPad(_ p: LibScratchPad) throws {
@@ -879,10 +879,10 @@ public final class LibraryStore {
     // MARK: - 网页（web_doc / web_kv，`WEB-DOC-PLAN.md §2`）
 
     public func webDocs() throws -> [LibWebDoc] {
-        try db.query("SELECT * FROM web_doc ORDER BY COALESCE(last_opened_at, created_at) DESC").map(Self.webDoc)
+        try db.query("SELECT * FROM web_doc ORDER BY COALESCE(last_opened_at, created_at) DESC", named: LibWebDoc.init(row:))
     }
     public func webDoc(id: String) throws -> LibWebDoc? {
-        try db.query("SELECT * FROM web_doc WHERE id=?", [.text(id)]).map(Self.webDoc).first
+        try db.query("SELECT * FROM web_doc WHERE id=?", [.text(id)], named: LibWebDoc.init(row:)).first
     }
     public func upsertWebDoc(_ w: LibWebDoc) throws {
         try db.run("""
@@ -958,10 +958,10 @@ public final class LibraryStore {
     /// 画板笔记列表（不含题目草稿纸）。按新建时间排、新的在前：打开 / 编辑都不挪位置（用户 2026-11-20 定，所有端一致）。
     public func boards() throws -> [LibBoard] {
         try db.query("SELECT * FROM board_note WHERE group_name <> ? ORDER BY created_at DESC, id",
-                     [.text(Self.exerciseScratchGroup)]).map(Self.board)
+                     [.text(Self.exerciseScratchGroup)], named: LibBoard.init(row:))
     }
     public func board(id: String) throws -> LibBoard? {
-        try db.query("SELECT * FROM board_note WHERE id=?", [.text(id)]).map(Self.board).first
+        try db.query("SELECT * FROM board_note WHERE id=?", [.text(id)], named: LibBoard.init(row:)).first
     }
     public func upsertBoard(_ b: LibBoard) throws {
         try db.run("""
@@ -990,7 +990,7 @@ public final class LibraryStore {
     }
     public func boardItems(boardId: String) throws -> [LibBoardItem] {
         try db.query("SELECT * FROM board_item WHERE board_id=? ORDER BY created_at ASC",
-                     [.text(boardId)]).map(Self.boardItem)
+                     [.text(boardId)], named: LibBoardItem.init(row:))
     }
     public func boardItemCounts() throws -> [String: Int] {
         let rows = try db.query("SELECT board_id, COUNT(*) FROM board_item GROUP BY board_id") { r in
@@ -1020,7 +1020,7 @@ public final class LibraryStore {
     // 分页画板的页（board_page，v17；`BOARD-NOTE-PLAN.md §9`）
     public func boardPages(boardId: String) throws -> [LibBoardPage] {
         try db.query("SELECT * FROM board_page WHERE board_id=? ORDER BY sort_key ASC, created_at ASC",
-                     [.text(boardId)]).map(Self.boardPage)
+                     [.text(boardId)], named: LibBoardPage.init(row:))
     }
     public func upsertBoardPage(_ p: LibBoardPage) throws {
         try db.run("""
@@ -1039,10 +1039,10 @@ public final class LibraryStore {
     public static let imagePurgeAfter: TimeInterval = 30 * 86_400
 
     public func images() throws -> [LibImage] {
-        try db.query("SELECT * FROM image ORDER BY created_at ASC").map(Self.image)
+        try db.query("SELECT * FROM image ORDER BY created_at ASC", named: LibImage.init(row:))
     }
     public func image(sha256: String) throws -> LibImage? {
-        try db.query("SELECT * FROM image WHERE sha256=?", [.text(sha256)]).map(Self.image).first
+        try db.query("SELECT * FROM image WHERE sha256=?", [.text(sha256)], named: LibImage.init(row:)).first
     }
     /// 登记一张图（已存在则不动——同图只有一行，`orphaned_at` 由对账管）。
     public func insertImageIfAbsent(_ im: LibImage) throws {
@@ -1108,7 +1108,7 @@ public final class LibraryStore {
     /// `before` 传「现在」= 立即清理全部待删除；传「现在 − 30 天」= 常规到期清理。
     public func purgeableImages(before: Date) throws -> [LibImage] {
         try db.query("SELECT * FROM image WHERE orphaned_at IS NOT NULL AND orphaned_at < ?",
-                     [.text(ISO.string(before))]).map(Self.image)
+                     [.text(ISO.string(before))], named: LibImage.init(row:))
     }
 
     /// 设置页那一行要的数：总数 / 待删除数 / 总字节。
@@ -1125,25 +1125,25 @@ public final class LibraryStore {
     public func exercises(documentId: String? = nil) throws -> [LibExercise] {
         if let documentId {
             return try db.query("SELECT * FROM exercise WHERE document_id=? ORDER BY page, seq, created_at",
-                                [.text(documentId)]).map(Self.exercise)
+                                [.text(documentId)], named: LibExercise.init(row:))
         }
-        return try db.query("SELECT * FROM exercise ORDER BY document_id, page, seq, created_at").map(Self.exercise)
+        return try db.query("SELECT * FROM exercise ORDER BY document_id, page, seq, created_at", named: LibExercise.init(row:))
     }
     public func exercise(id: String) throws -> LibExercise? {
-        try db.query("SELECT * FROM exercise WHERE id=?", [.text(id)]).map(Self.exercise).first
+        try db.query("SELECT * FROM exercise WHERE id=?", [.text(id)], named: LibExercise.init(row:)).first
     }
     /// 同一篇文档同一页的习题（导入去重时拿来比，`EXERCISE-PLAN.md §2.1`）。`page` nil = 不知道页的那些。
     public func exercises(documentId: String, page: Int?) throws -> [LibExercise] {
         if let page {
             return try db.query("SELECT * FROM exercise WHERE document_id=? AND page=?",
-                                [.text(documentId), .int(Int64(page))]).map(Self.exercise)
+                                [.text(documentId), .int(Int64(page))], named: LibExercise.init(row:))
         }
         return try db.query("SELECT * FROM exercise WHERE document_id=? AND page IS NULL",
-                            [.text(documentId)]).map(Self.exercise)
+                            [.text(documentId)], named: LibExercise.init(row:))
     }
     /// 不关联 PDF 的题（`document_id` 为空，`EXERCISE-PLAN.md §33`），按页内先后排。
     public func looseExercises() throws -> [LibExercise] {
-        try db.query("SELECT * FROM exercise WHERE document_id IS NULL ORDER BY seq, created_at").map(Self.exercise)
+        try db.query("SELECT * FROM exercise WHERE document_id IS NULL ORDER BY seq, created_at", named: LibExercise.init(row:))
     }
     /// 不关联 PDF 的题在侧栏的数里记在这个「文档 id」底下（= App 层 `ExerciseScope.looseId`，§33）。
     public static let looseExerciseOwner = "-"
@@ -1314,14 +1314,13 @@ public final class LibraryStore {
     }
 
     public func exerciseAttempt(id: String) throws -> LibExerciseAttempt? {
-        try db.query("SELECT * FROM exercise_attempt WHERE id=?", [.text(id)]).map(Self.exerciseAttempt).first
+        try db.query("SELECT * FROM exercise_attempt WHERE id=?", [.text(id)], named: LibExerciseAttempt.init(row:)).first
     }
 
     public func exerciseAttempts(ids: [String]) throws -> [LibExerciseAttempt] {
         guard !ids.isEmpty else { return [] }
         let marks = SQLiteDB.placeholders(ids.count)
-        return try db.query("SELECT * FROM exercise_attempt WHERE id IN (\(marks))", ids.map { .text($0) })
-            .map(Self.exerciseAttempt)
+        return try db.query("SELECT * FROM exercise_attempt WHERE id IN (\(marks))", ids.map { .text($0) }, named: LibExerciseAttempt.init(row:))
     }
 
     /// 作答一览（MCP `list_exercise_attempts`）：新的在前。`exerciseIds` / `documentId` 只给一个（都不给 = 整个工作区）；
@@ -1348,7 +1347,7 @@ public final class LibraryStore {
         let from = " FROM exercise_attempt a JOIN exercise e ON e.id = a.exercise_id" + whereSQL
         let total = try db.query("SELECT COUNT(*)" + from, args) { r in Int(r.int64(0)) }.first ?? 0
         let rows = try db.query("SELECT a.*" + from + " ORDER BY a.created_at DESC LIMIT ? OFFSET ?",
-                                args + [.int(Int64(limit)), .int(Int64(offset))]).map(Self.exerciseAttempt)
+                                args + [.int(Int64(limit)), .int(Int64(offset))], named: LibExerciseAttempt.init(row:))
         return (rows, total)
     }
 
@@ -1378,7 +1377,7 @@ public final class LibraryStore {
 
     public func exerciseAttempts(exerciseId: String) throws -> [LibExerciseAttempt] {
         try db.query("SELECT * FROM exercise_attempt WHERE exercise_id=? ORDER BY created_at",
-                     [.text(exerciseId)]).map(Self.exerciseAttempt)
+                     [.text(exerciseId)], named: LibExerciseAttempt.init(row:))
     }
     /// 每道做过的题的作答统计（一条 GROUP BY + 一条取最近一次 + 一条取书上的作答）。没做过的题不在结果里。
     public func exerciseAttemptStats() throws -> [String: ExerciseAttemptStats] {
@@ -1429,10 +1428,10 @@ public final class LibraryStore {
 
     /// 全部上下文，最近改过的在前。
     public func agentContexts() throws -> [LibAgentContext] {
-        try db.query("SELECT * FROM agent_context ORDER BY updated_at DESC, created_at DESC").map(Self.agentContext)
+        try db.query("SELECT * FROM agent_context ORDER BY updated_at DESC, created_at DESC", named: LibAgentContext.init(row:))
     }
     public func agentContext(id: String) throws -> LibAgentContext? {
-        try db.query("SELECT * FROM agent_context WHERE id=?", [.text(id)]).map(Self.agentContext).first
+        try db.query("SELECT * FROM agent_context WHERE id=?", [.text(id)], named: LibAgentContext.init(row:)).first
     }
     /// 新建或整行覆盖（同 id）。`updated_at` 由调用方给（改标题 / 改摘要都要换，离线镜像按它取新）。
     public func upsertAgentContext(_ c: LibAgentContext) throws {
@@ -1455,10 +1454,10 @@ public final class LibraryStore {
 
     /// 全部记忆，最近改过的在前。
     public func agentMemories() throws -> [LibAgentMemory] {
-        try db.query("SELECT * FROM agent_memory ORDER BY updated_at DESC, created_at DESC").map(Self.agentMemory)
+        try db.query("SELECT * FROM agent_memory ORDER BY updated_at DESC, created_at DESC", named: LibAgentMemory.init(row:))
     }
     public func agentMemory(id: String) throws -> LibAgentMemory? {
-        try db.query("SELECT * FROM agent_memory WHERE id=?", [.text(id)]).map(Self.agentMemory).first
+        try db.query("SELECT * FROM agent_memory WHERE id=?", [.text(id)], named: LibAgentMemory.init(row:)).first
     }
     /// 新建或整行覆盖（同 id）。`updated_at` 由调用方给（离线镜像按它取新）。
     public func upsertAgentMemory(_ m: LibAgentMemory) throws {
@@ -1488,7 +1487,7 @@ public final class LibraryStore {
     /// 一段对话的各轮，按时间先后。
     public func agentTurns(conversationId: String) throws -> [LibAgentTurn] {
         try db.query("SELECT * FROM agent_turn WHERE conversation_id=? ORDER BY created_at, id",
-                     [.text(conversationId)]).map(Self.agentTurn)
+                     [.text(conversationId)], named: LibAgentTurn.init(row:))
     }
     /// 最近的几段对话：每段的 id、第一句话、轮数、最后一轮的时间，最近的在前。
     public func recentAgentConversations(limit: Int) throws -> [LibAgentConversation] {
@@ -1513,10 +1512,10 @@ public final class LibraryStore {
 
     /// 全部计划，最近建的在前。
     public func schedulePlans() throws -> [LibSchedulePlan] {
-        try db.query("SELECT * FROM schedule_plan ORDER BY created_at DESC, id").map(Self.schedulePlan)
+        try db.query("SELECT * FROM schedule_plan ORDER BY created_at DESC, id", named: LibSchedulePlan.init(row:))
     }
     public func schedulePlan(id: String) throws -> LibSchedulePlan? {
-        try db.query("SELECT * FROM schedule_plan WHERE id=?", [.text(id)]).map(Self.schedulePlan).first
+        try db.query("SELECT * FROM schedule_plan WHERE id=?", [.text(id)], named: LibSchedulePlan.init(row:)).first
     }
     /// 新建或整行覆盖（同 id）。`updated_at` 由调用方给。
     public func upsertSchedulePlan(_ p: LibSchedulePlan) throws {
@@ -1541,7 +1540,7 @@ public final class LibraryStore {
     }
 
     public func scheduleItem(id: String) throws -> LibScheduleItem? {
-        try db.query("SELECT * FROM schedule_item WHERE id=?", [.text(id)]).map(Self.scheduleItem).first
+        try db.query("SELECT * FROM schedule_item WHERE id=?", [.text(id)], named: LibScheduleItem.init(row:)).first
     }
 
     /// 事项排序：日子 → 不定时的在前、定了时间的按开始时间 → 同一天里的先后 → 建的先后。
@@ -1552,27 +1551,26 @@ public final class LibraryStore {
         var sql = "SELECT * FROM schedule_item WHERE day <> '' AND day >= ? AND day <= ?"
         var params: [SQLiteDB.Value] = [.text(from), .text(to)]
         if let planId { sql += " AND plan_id=?"; params.append(.text(planId)) }
-        return try db.query(sql + " " + Self.scheduleOrder, params).map(Self.scheduleItem)
+        return try db.query(sql + " " + Self.scheduleOrder, params, named: LibScheduleItem.init(row:))
     }
     /// 一份计划的全部事项（没排日期的排最后）。
     public func scheduleItems(planId: String) throws -> [LibScheduleItem] {
         try db.query("SELECT * FROM schedule_item WHERE plan_id=? ORDER BY day = '', day, start_min, seq, created_at, id",
-                     [.text(planId)]).map(Self.scheduleItem)
+                     [.text(planId)], named: LibScheduleItem.init(row:))
     }
     /// id 以 `prefix` 开头的事项（MCP 认 8 位前缀用；不分大小写）。
     public func scheduleItems(idPrefix prefix: String) throws -> [LibScheduleItem] {
         try db.query("SELECT * FROM schedule_item WHERE upper(id) LIKE upper(?) || '%' ESCAPE '\\' LIMIT 5",
-                     [.text(prefix.replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_"))])
-            .map(Self.scheduleItem)
+                     [.text(prefix.replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_"))], named: LibScheduleItem.init(row:))
     }
     /// 还没排日期的事项。
     public func undatedScheduleItems() throws -> [LibScheduleItem] {
-        try db.query("SELECT * FROM schedule_item WHERE day = '' ORDER BY seq, created_at, id").map(Self.scheduleItem)
+        try db.query("SELECT * FROM schedule_item WHERE day = '' ORDER BY seq, created_at, id", named: LibScheduleItem.init(row:))
     }
     /// 过期没做完的：排在 `day` 之前（不含）、还没打勾的。
     public func overdueScheduleItems(before day: String) throws -> [LibScheduleItem] {
         try db.query("SELECT * FROM schedule_item WHERE day <> '' AND day < ? AND done_at = '' " + Self.scheduleOrder,
-                     [.text(day)]).map(Self.scheduleItem)
+                     [.text(day)], named: LibScheduleItem.init(row:))
     }
     /// 某一天里下一件不定时事项的 `seq`（排在最后）。
     public func nextScheduleSeq(day: String) throws -> Int {
@@ -1638,11 +1636,11 @@ public final class LibraryStore {
 
     /// 某内容的对齐参数行（没测过 → nil）。开关开没开都返回，调用方看 `enabled`。
     public func pageAlign(contentHash: String) throws -> PageAlignRow? {
-        try db.query("SELECT * FROM page_align WHERE content_hash=?", [.text(contentHash)]).first.map(Self.pageAlign)
+        try db.query("SELECT * FROM page_align WHERE content_hash=?", [.text(contentHash)], named: PageAlignRow.init(row:)).first
     }
     /// 全部开着的对齐参数行（参考窗索引一次取齐，别逐篇查）。
     public func enabledPageAligns() throws -> [PageAlignRow] {
-        try db.query("SELECT * FROM page_align WHERE enabled=1").map(Self.pageAlign)
+        try db.query("SELECT * FROM page_align WHERE enabled=1", named: PageAlignRow.init(row:))
     }
     /// 写一整行（测量完 / 离线镜像合并按 `updated_at` 取新时用）。
     public func upsertPageAlign(_ r: PageAlignRow) throws {
@@ -1679,7 +1677,7 @@ public final class LibraryStore {
     /// 取某内容(hash) 某页某引擎的 OCR 缓存（miss → nil，上层再真跑 OCR 并回填）。
     public func ocrPage(contentHash: String, page: Int, provider: String) throws -> OCRPage? {
         try db.query("SELECT * FROM ocr_page WHERE content_hash=? AND page=? AND provider=?",
-                     [.text(contentHash), .int(Int64(page)), .text(provider)]).first.map(Self.ocr)
+                     [.text(contentHash), .int(Int64(page)), .text(provider)], named: OCRPage.init(row:)).first
     }
     /// 回填/更新一页的 OCR 结果。
     public func upsertOCRPage(_ p: OCRPage) throws {
@@ -1733,211 +1731,5 @@ public final class LibraryStore {
         let c = (rows.first?["c"] as? Int64) ?? 0
         let t = (rows.first?["t"] as? String) ?? ""
         return "\(c)|\(t)"
-    }
-
-    // MARK: - 行 → 模型
-
-    private static func schedulePlan(_ r: [String: Any]) -> LibSchedulePlan {
-        LibSchedulePlan(id: r["id"] as? String ?? "", title: r["title"] as? String ?? "",
-                        goal: r["goal"] as? String ?? "", agent: r["agent"] as? String ?? "",
-                        createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                        updatedAt: ISO.date(r["updated_at"] as? String) ?? .now)
-    }
-
-    private static func scheduleItem(_ r: [String: Any]) -> LibScheduleItem {
-        let done = r["done_at"] as? String ?? ""
-        return LibScheduleItem(id: r["id"] as? String ?? "", planId: r["plan_id"] as? String ?? "",
-                               title: r["title"] as? String ?? "", detail: r["detail"] as? String ?? "",
-                               day: r["day"] as? String ?? "", startMin: Int(r["start_min"] as? Int64 ?? -1),
-                               durationMin: Int(r["duration_min"] as? Int64 ?? 0),
-                               doneAt: done.isEmpty ? nil : (ISO.date(done) ?? .now), result: r["result"] as? String ?? "",
-                               seq: Int(r["seq"] as? Int64 ?? 0), agent: r["agent"] as? String ?? "",
-                               createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                               updatedAt: ISO.date(r["updated_at"] as? String) ?? .now)
-    }
-
-    private static func agentMemory(_ r: [String: Any]) -> LibAgentMemory {
-        LibAgentMemory(id: r["id"] as? String ?? "", content: r["content"] as? String ?? "",
-                       agent: r["agent"] as? String ?? "",
-                       createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                       updatedAt: ISO.date(r["updated_at"] as? String) ?? .now)
-    }
-
-    private static func agentTurn(_ r: [String: Any]) -> LibAgentTurn {
-        LibAgentTurn(id: r["id"] as? String ?? "", conversationId: r["conversation_id"] as? String ?? "",
-                     agent: r["agent"] as? String ?? "", sessionId: r["session_id"] as? String ?? "",
-                     userText: r["user_text"] as? String ?? "", replyText: r["reply_text"] as? String ?? "",
-                     createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                     updatedAt: ISO.date(r["updated_at"] as? String) ?? .now)
-    }
-
-    private static func agentContext(_ r: [String: Any]) -> LibAgentContext {
-        LibAgentContext(id: r["id"] as? String ?? "", title: r["title"] as? String ?? "",
-                        summary: r["summary"] as? String ?? "", agent: r["agent"] as? String ?? "",
-                        sessionId: r["session_id"] as? String ?? "",
-                        createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                        updatedAt: ISO.date(r["updated_at"] as? String) ?? .now)
-    }
-
-    private static func doc(_ r: [String: Any]) -> LibDocument {
-        LibDocument(id: r["id"] as? String ?? "", title: r["title"] as? String ?? "",
-                    pageCount: Int(r["page_count"] as? Int64 ?? 0),
-                    addedAt: ISO.date(r["added_at"] as? String) ?? .now,
-                    lastOpenedAt: ISO.date(r["last_opened_at"] as? String) ?? .now,
-                    sortOrder: Int(r["sort_order"] as? Int64 ?? 0),
-                    readPage: Int(r["read_page"] as? Int64 ?? 0),
-                    readFrac: r["read_frac"] as? Double ?? 0,
-                    readZoom: r["read_zoom"] as? Double ?? 1,
-                    readHFrac: r["read_hfrac"] as? Double ?? 0,
-                    group: r["group_name"] as? String ?? "",
-                    canvasMode: (r["canvas_mode"] as? Int64 ?? 0) != 0)
-    }
-    private static func mdDoc(_ r: [String: Any]) -> LibMarkdownDoc {
-        LibMarkdownDoc(id: r["id"] as? String ?? "", title: r["title"] as? String ?? "",
-                       relPath: r["rel_path"] as? String ?? "",
-                       group: r["group_name"] as? String ?? "",
-                       sortOrder: Int(r["sort_order"] as? Int64 ?? 0),
-                       createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                       updatedAt: ISO.date(r["updated_at"] as? String) ?? .now,
-                       lastOpenedAt: ISO.date(r["last_opened_at"] as? String) ?? .now)
-    }
-    private static func variant(_ r: [String: Any]) -> LibVariant {
-        LibVariant(id: r["id"] as? String ?? "", documentId: r["document_id"] as? String ?? "",
-                   contentHash: r["content_hash"] as? String ?? "",
-                   pageCount: Int(r["page_count"] as? Int64 ?? 0),
-                   addedAt: ISO.date(r["added_at"] as? String) ?? .now)
-    }
-    private static func location(_ r: [String: Any]) -> LibLocation {
-        LibLocation(id: r["id"] as? String ?? "", variantId: r["variant_id"] as? String ?? "",
-                    path: r["path"] as? String ?? "",
-                    isValid: (r["is_valid"] as? Int64 ?? 0) != 0,
-                    lastValidatedAt: ISO.date(r["last_validated_at"] as? String),
-                    inWorkspace: (r["in_workspace"] as? Int64 ?? 0) != 0,
-                    isRelative: (r["is_relative"] as? Int64 ?? 0) != 0)
-    }
-    private static func note(_ r: [String: Any]) -> LibNote {
-        LibNote(id: r["id"] as? String ?? "", documentId: r["document_id"] as? String ?? "",
-                kind: Int(r["kind"] as? Int64 ?? 0), page: Int(r["page"] as? Int64 ?? 0),
-                anchor: CGRect(x: r["anchor_x"] as? Double ?? 0, y: r["anchor_y"] as? Double ?? 0,
-                               width: r["anchor_w"] as? Double ?? 0, height: r["anchor_h"] as? Double ?? 0),
-                payload: r["payload"] as? Data ?? Data(),
-                createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                updatedAt: ISO.date(r["updated_at"] as? String) ?? .now,
-                points: pointsBlob(r), pointsValid: pointsValid(r))
-    }
-    /// v18 二进制点集列（空 / NULL = 没有）
-    private static func pointsBlob(_ r: [String: Any]) -> Data? {
-        guard let d = r["points"] as? Data, !d.isEmpty else { return nil }
-        return d
-    }
-    /// 二进制是否最新：`points_at` 与 `updated_at` 的**原始字符串**相等（两端时间戳写法不必一致）
-    private static func pointsValid(_ r: [String: Any]) -> Bool {
-        guard let at = r["points_at"] as? String, let up = r["updated_at"] as? String else { return false }
-        return at == up
-    }
-    private static func inkLayer(_ r: [String: Any]) -> LibInkLayer {
-        LibInkLayer(id: r["id"] as? String ?? "", documentId: r["document_id"] as? String ?? "",
-                    name: r["name"] as? String ?? "", colorKey: r["color_key"] as? String ?? "",
-                    sortOrder: Int(r["sort_order"] as? Int64 ?? 0),
-                    visible: (r["visible"] as? Int64 ?? 1) != 0,
-                    createdAt: ISO.date(r["created_at"] as? String) ?? .now)
-    }
-    private static func scratchPad(_ r: [String: Any]) -> LibScratchPad {
-        LibScratchPad(id: r["id"] as? String ?? "", documentId: r["document_id"] as? String ?? "",
-                      title: r["title"] as? String ?? "",
-                      anchorPage: Int(r["anchor_page"] as? Int64 ?? 0),
-                      anchorX: r["anchor_x"] as? Double ?? 0, anchorY: r["anchor_y"] as? Double ?? 0,
-                      bg: r["bg"] as? String ?? "rgba(255,255,255,1.0)",
-                      pattern: r["pattern"] as? String ?? "dots",
-                      showPage: (r["show_page"] as? Int64 ?? 0) != 0,
-                      createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                      updatedAt: ISO.date(r["updated_at"] as? String) ?? .now)
-    }
-    private static func board(_ r: [String: Any]) -> LibBoard {
-        LibBoard(id: r["id"] as? String ?? "", title: r["title"] as? String ?? "",
-                 bg: r["bg"] as? String ?? "rgba(255,255,255,1.0)",
-                 pattern: r["pattern"] as? String ?? "dots",
-                 groupName: r["group_name"] as? String ?? "",
-                 createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                 updatedAt: ISO.date(r["updated_at"] as? String) ?? .now,
-                 viewportX: r["viewport_x"] as? Double ?? 0,
-                 viewportY: r["viewport_y"] as? Double ?? 0,
-                 viewportZoom: r["viewport_zoom"] as? Double ?? 1,
-                 lastOpenedAt: ISO.date(r["last_opened_at"] as? String))
-    }
-    private static func boardItem(_ r: [String: Any]) -> LibBoardItem {
-        LibBoardItem(id: r["id"] as? String ?? "", boardId: r["board_id"] as? String ?? "",
-                     kind: Int(r["kind"] as? Int64 ?? 0),
-                     rect: CGRect(x: r["x"] as? Double ?? 0, y: r["y"] as? Double ?? 0,
-                                  width: r["w"] as? Double ?? 0, height: r["h"] as? Double ?? 0),
-                     payload: r["payload"] as? Data ?? Data(),
-                     createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                     updatedAt: ISO.date(r["updated_at"] as? String) ?? .now,
-                     points: pointsBlob(r), pointsValid: pointsValid(r))
-    }
-    private static func boardPage(_ r: [String: Any]) -> LibBoardPage {
-        LibBoardPage(id: r["id"] as? String ?? "", boardId: r["board_id"] as? String ?? "",
-                     sortKey: r["sort_key"] as? Double ?? 0,
-                     width: r["width"] as? Double ?? 595, height: r["height"] as? Double ?? 842,
-                     template: r["template"] as? String ?? "blank",
-                     createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                     updatedAt: ISO.date(r["updated_at"] as? String) ?? .now)
-    }
-    private static func exercise(_ r: [String: Any]) -> LibExercise {
-        LibExercise(id: r["id"] as? String ?? "", documentId: r["document_id"] as? String,
-                    page: (r["page"] as? Int64).map(Int.init),
-                    seq: Int(r["seq"] as? Int64 ?? 0), kind: Int(r["kind"] as? Int64 ?? 0),
-                    number: r["number"] as? String ?? "", section: r["section"] as? String ?? "",
-                    payload: r["payload"] as? Data ?? Data(),
-                    starred: (r["starred"] as? Int64 ?? 0) != 0, wrong: (r["wrong"] as? Int64 ?? 0) != 0,
-                    source: r["source"] as? String ?? "",
-                    createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                    updatedAt: ISO.date(r["updated_at"] as? String) ?? .now,
-                    chapter: chapterPath(r["chapter"] as? String ?? ""),
-                    note: r["note"] as? String ?? "",
-                    tags: chapterPath(r["tags"] as? String ?? ""),
-                    marks: r["marks"] as? String ?? "")
-    }
-    private static func exerciseAttempt(_ r: [String: Any]) -> LibExerciseAttempt {
-        LibExerciseAttempt(id: r["id"] as? String ?? "", exerciseId: r["exercise_id"] as? String ?? "",
-                           answer: r["answer"] as? String ?? "",
-                           correct: (r["correct"] as? Int64).map { $0 != 0 },
-                           elapsedMs: Int(r["elapsed_ms"] as? Int64 ?? 0),
-                           createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                           source: r["source"] as? String ?? "",
-                           ink: (r["ink"] as? Data).flatMap { $0.isEmpty ? nil : $0 },
-                           judgedBy: r["judged_by"] as? String ?? "",
-                           feedback: r["feedback"] as? String ?? "")
-    }
-    private static func webDoc(_ r: [String: Any]) -> LibWebDoc {
-        LibWebDoc(id: r["id"] as? String ?? "", title: r["title"] as? String ?? "",
-                  entry: r["entry"] as? String ?? "index.html", manifest: r["manifest"] as? String ?? "[]",
-                  bytes: r["bytes"] as? Int64 ?? 0, groupName: r["group_name"] as? String ?? "",
-                  createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                  updatedAt: ISO.date(r["updated_at"] as? String) ?? .now,
-                  lastOpenedAt: ISO.date(r["last_opened_at"] as? String))
-    }
-    private static func image(_ r: [String: Any]) -> LibImage {
-        LibImage(sha256: r["sha256"] as? String ?? "", ext: r["ext"] as? String ?? "png",
-                 width: Int(r["width"] as? Int64 ?? 0), height: Int(r["height"] as? Int64 ?? 0),
-                 bytes: Int(r["bytes"] as? Int64 ?? 0),
-                 createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                 orphanedAt: ISO.date(r["orphaned_at"] as? String))
-    }
-    private static func pageAlign(_ r: [String: Any]) -> PageAlignRow {
-        PageAlignRow(contentHash: r["content_hash"] as? String ?? "",
-                     enabled: (r["enabled"] as? Int64 ?? 0) != 0,
-                     pageCount: Int(r["page_count"] as? Int64 ?? 0),
-                     payload: r["payload"] as? Data ?? Data(),
-                     createdAt: ISO.date(r["created_at"] as? String) ?? .now,
-                     updatedAt: ISO.date(r["updated_at"] as? String) ?? .now)
-    }
-    private static func ocr(_ r: [String: Any]) -> OCRPage {
-        OCRPage(contentHash: r["content_hash"] as? String ?? "",
-                page: Int(r["page"] as? Int64 ?? 0),
-                provider: r["provider"] as? String ?? "",
-                payload: r["payload"] as? Data ?? Data(),
-                lang: r["lang"] as? String,
-                createdAt: ISO.date(r["created_at"] as? String) ?? .now)
     }
 }

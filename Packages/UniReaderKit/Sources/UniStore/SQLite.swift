@@ -12,6 +12,8 @@ public enum SQLiteError: Error, CustomStringConvertible {
     case open(String), prepare(String), step(String), exec(String)
     /// 连接已经关了（关工作区之后还有人来读写）。单列出来，别和真的写失败混在一起（清理方案 P0-3）。
     case closed
+    /// 按列名读一行时，查询结果里没有这一列（列名写错 / SELECT 漏了它）。是写代码的错，不是数据的错（清理方案 63.3）。
+    case noSuchColumn(String)
     public var description: String {
         switch self {
         case .open(let m): return "SQLite open: \(m)"
@@ -19,6 +21,7 @@ public enum SQLiteError: Error, CustomStringConvertible {
         case .step(let m): return "SQLite step: \(m)"
         case .exec(let m): return "SQLite exec: \(m)"
         case .closed: return "SQLite: database is closed"
+        case .noSuchColumn(let c): return "SQLite: no column named \(c) in the result"
         }
     }
 }
@@ -204,6 +207,77 @@ public final class SQLiteDB: @unchecked Sendable {
         var rc = sqlite3_step(stmt)
         while rc == SQLITE_ROW {
             out.append(try row(Row(stmt: stmt)))
+            rc = sqlite3_step(stmt)
+        }
+        try Self.checkDone(rc, stmt)
+        return out
+    }
+
+    /// 按列名读的一行（只在 `query(_:_:named:)` 的闭包里有效，别把它存起来）。行 → 模型的映射用它（清理方案 63.3）：
+    /// - 结果里**没有**这一列就抛 `.noSuchColumn`：原来按字典取 `r["x"] as? String ?? ""`，列名写错 / 类型变了都静默成默认值；
+    /// - 声明了 NOT NULL 的列用 `text` / `int` / `double` / `bool` / `blob` / `date`（NULL 读成 "" / 0 / 空 Data）；
+    ///   可空的列用 `optional…`（NULL = nil）；
+    /// - 时间：认不出的写法记一行日志、当成 1970-01-01（原来当成「现在」：每次打开都变、排序跳到最前，还会被当成刚改过）。
+    /// 列名 → 位置每条查询只算一次；比字典版每行每列造字符串、装箱省得多。
+    struct NamedRow {
+        fileprivate let row: Row
+        fileprivate let index: [String: Int32]
+
+        private func col(_ name: String) throws -> Int32 {
+            guard let i = index[name] else { throw SQLiteError.noSuchColumn(name) }
+            return i
+        }
+        func isNull(_ name: String) throws -> Bool { row.isNull(try col(name)) }
+        func text(_ name: String) throws -> String { row.text(try col(name)) }
+        func optionalText(_ name: String) throws -> String? {
+            let i = try col(name)
+            return row.isNull(i) ? nil : row.text(i)
+        }
+        func int64(_ name: String) throws -> Int64 { row.int64(try col(name)) }
+        func int(_ name: String) throws -> Int { Int(row.int64(try col(name))) }
+        func optionalInt(_ name: String) throws -> Int? {
+            let i = try col(name)
+            return row.isNull(i) ? nil : Int(row.int64(i))
+        }
+        func double(_ name: String) throws -> Double { row.double(try col(name)) }
+        func bool(_ name: String) throws -> Bool { row.int64(try col(name)) != 0 }
+        func optionalBool(_ name: String) throws -> Bool? {
+            let i = try col(name)
+            return row.isNull(i) ? nil : row.int64(i) != 0
+        }
+        func blob(_ name: String) throws -> Data { row.blob(try col(name)) }
+        /// NULL 或空 = nil（二进制点集、手写这类「没有就不写」的列）。
+        func nonEmptyBlob(_ name: String) throws -> Data? {
+            let d = row.blob(try col(name))
+            return d.isEmpty ? nil : d
+        }
+        /// NOT NULL 的时间列。
+        func date(_ name: String) throws -> Date {
+            let s = try text(name)
+            if let d = ISO.date(s) { return d }
+            NSLog("[SQLite] 列 %@ 的时间认不出：%@（当成 1970-01-01）", name, s)
+            return Date(timeIntervalSince1970: 0)
+        }
+        /// 可空的时间列：NULL / 空串 = nil；认不出的写法同 `date`。
+        func optionalDate(_ name: String) throws -> Date? {
+            guard let s = try optionalText(name), !s.isEmpty else { return nil }
+            return try date(name)
+        }
+    }
+
+    /// 查询（按列名读）：每行交给 `named` 闭包，用列名取值（见 `NamedRow`）。
+    func query<T>(_ sql: String, _ params: [Value] = [], named: (NamedRow) throws -> T) throws -> [T] {
+        lock.lock(); defer { lock.unlock() }
+        let stmt = try prepare(sql, params)
+        defer { sqlite3_finalize(stmt) }
+        var index: [String: Int32] = [:]
+        for i in 0..<sqlite3_column_count(stmt) where index[String(cString: sqlite3_column_name(stmt, i))] == nil {
+            index[String(cString: sqlite3_column_name(stmt, i))] = i
+        }
+        var out: [T] = []
+        var rc = sqlite3_step(stmt)
+        while rc == SQLITE_ROW {
+            out.append(try named(NamedRow(row: Row(stmt: stmt), index: index)))
             rc = sqlite3_step(stmt)
         }
         try Self.checkDone(rc, stmt)
