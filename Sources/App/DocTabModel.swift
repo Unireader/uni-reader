@@ -35,65 +35,58 @@ final class DocTabModel: ObservableObject, Identifiable {
     let workspace: WorkspaceManager
     private var bag = Set<AnyCancellable>()
 
-    /// 本标签当前显示的库文档 id（原 `ContentView.selectedDocID`）。
-    @Published private(set) var docID: String?
-    /// 本标签当前显示的 **Markdown 笔记**（v15，`MARKDOWN-NOTES-PLAN.md`）：源 + 源内相对路径。
+    /// 这个标签在显示什么（nil = 空标签）。🔴 **只存这一个**（清理方案 65.2）：原来是 7 个互斥的可选属性
+    /// （`docID / noteRef / boardID / exerciseScope / showsSchedule / webDocID / imageRef`），「互斥」靠每个 `open…` 先 `select(nil)`
+    /// 与六处七项相或的判断维持；现在由类型保证，下面那 7 个名字是由它算出的只读属性。
     ///
-    /// 🔴 **与 `docID` 互斥**：开 md 笔记前先 `select(nil)` 把 PDF 那边清干净。这样全项目
-    /// 所有按 PDF 记账的地方（平板 `docs` 广播 / MCP / 参考窗 / 笔架 / 草稿纸）
-    /// 看到的就是一个**空标签**——那是它们本来就支持的状态，一行都不用改。
-    @Published private(set) var noteRef: NoteRef? {
-        didSet {
-            session.markdownRef = noteRef
-            if noteRef != oldValue { app.broadcastDocs() }   // 平板标签栏用笔记名当这个标签的名字
-            guard (oldValue == nil) != (noteRef == nil) else {
-                // 从一篇换到另一篇：`boards` 不变，只把新那篇的正文发给平板（`PROTOCOL.md §4.10`）
-                if noteRef != oldValue { app.broadcastMarkdownNote(force: true) }
-                return
-            }
-            session.showsMarkdown = noteRef != nil
-            app.broadcastBoards()   // 平板据 `boards.kind = 1` 切到 Markdown 阅读，紧跟着收到正文（`mdNote`）
-        }
+    /// 换内容前要结清的（PDF 的落库与进度、画板的落库）照旧由 `select(nil)` / `leaveBoard()` 先做，再给它赋值。
+    /// 只由 `DocTabModel` 自己（含 `+Board` 扩展）写；别处换内容走 `select` / `open…`。
+    @Published var content: TabContent? {
+        didSet { contentDidChange(from: oldValue) }
     }
-    /// 本标签当前显示的**画板笔记**（v16，`BOARD-NOTE-PLAN.md`）。与 `docID` / `noteRef` 三者互斥，
-    /// 同 Markdown 的做法：开画板前先 `select(nil)` 把 PDF 那边清干净。会话里的状态在 `session.board`。
+
+    /// 本标签当前显示的库文档 id。
+    var docID: String? { if case .pdf(let id)? = content { return id } else { return nil } }
+    /// 本标签当前显示的 **Markdown 笔记**（v15，`MARKDOWN-NOTES-PLAN.md`）：源 + 源内相对路径。
+    /// 显示它时全项目按 PDF 记账的地方（平板 `docs` 广播 / MCP / 参考窗 / 笔架 / 草稿纸）看到的是一个**空标签**。
+    var noteRef: NoteRef? { if case .markdown(let r)? = content { return r } else { return nil } }
+    /// 本标签当前显示的**画板笔记**（v16，`BOARD-NOTE-PLAN.md`）。会话里的状态在 `session.board`；
     /// `staged` 为真时只记了身份、还没装（冷启动恢复的后台标签）。
-    @Published var boardID: UUID?
-    /// 本标签当前显示的**习题**（v20，`EXERCISE-PLAN.md §4.1`）：练哪一组题。与 `docID` / `noteRef` / `boardID`
-    /// 四者互斥，同画板的做法（开之前 `select(nil)`），会话里 `pdf == nil`、所有按 PDF 记账的地方看到的是空标签。
-    @Published private(set) var exerciseScope: ExerciseScope? {
-        didSet {
-            let key = exerciseScope?.key ?? ""
-            guard key != session.exerciseScopeKey else { return }
+    var boardID: UUID? { if case .board(let id)? = content { return id } else { return nil } }
+    /// 本标签当前显示的**习题**（v20，`EXERCISE-PLAN.md §4.1`）：练哪一组题。
+    var exerciseScope: ExerciseScope? { if case .exercises(let s)? = content { return s } else { return nil } }
+    /// 本标签显示的是**日程**（v26，`SCHEDULE-PLAN.md §4`）。一扇窗口至多一个日程标签（`TabsModel.openSchedule`）。
+    var showsSchedule: Bool { if case .schedule? = content { return true } else { return false } }
+    /// 本标签显示的**网页**（静态 HTML 课件，`WEB-DOC-PLAN.md §3`）：`web_doc.id`。
+    var webDocID: String? { if case .web(let id)? = content { return id } else { return nil } }
+    /// 本标签显示的**图片**（笔记目录里的图片文件，2026-12-03 用户定：直接开成标签）：源 + 源内相对路径。
+    var imageRef: NoteRef? { if case .image(let r)? = content { return r } else { return nil } }
+
+    /// 内容换了之后跟着变的会话状态与平板广播（原来挂在 `noteRef` / `exerciseScope` 各自的 `didSet` 上）。
+    private func contentDidChange(from old: TabContent?) {
+        let oldNote: NoteRef? = { if case .markdown(let r)? = old { return r } else { return nil } }()
+        if noteRef != oldNote {
+            session.markdownRef = noteRef
+            app.broadcastDocs()   // 平板标签栏用笔记名当这个标签的名字
+            if (oldNote == nil) == (noteRef == nil) {
+                // 从一篇换到另一篇：`boards` 不变，只把新那篇的正文发给平板（`PROTOCOL.md §4.10`）
+                app.broadcastMarkdownNote(force: true)
+            } else {
+                session.showsMarkdown = noteRef != nil
+                app.broadcastBoards()   // 平板据 `boards.kind = 1` 切到 Markdown 阅读，紧跟着收到正文（`mdNote`）
+            }
+        }
+        let key = exerciseScope?.key ?? ""
+        if key != session.exerciseScopeKey {
             session.exerciseScopeKey = key
             app.broadcastBoards()   // 平板据 `boards.kind = 3` 跟随显示这一组（`EXERCISE-PLAN.md §10.4`）
         }
     }
+
     /// 「同目录 / 分组共用一个标签」：这个标签是哪一类、哪个目录的**共用标签**（侧栏单击在它里面换内容）。
     /// nil = 独立标签（⌘ 单击 / 右键「在新标签页中打开」开的、或冷启动恢复出来的）。只在运行期记，不落盘。
     /// 见 `TabsModel.openShared`、设置「同一目录下共用一个标签」。
     var shareKey: String?
-    /// 本标签显示的是**日程**（v26，`SCHEDULE-PLAN.md §4`）：与 `docID` / `noteRef` / `boardID` / `exerciseScope`
-    /// 五者互斥，同习题的做法（开之前 `select(nil)`）。一扇窗口至多一个日程标签（`TabsModel.openSchedule`）。
-    @Published private(set) var showsSchedule = false
-    /// 本标签显示的**网页**（静态 HTML 课件，`WEB-DOC-PLAN.md §3`）：`web_doc.id`。与上面几种互斥，同日程的做法
-    /// （开之前 `select(nil)`），会话里 `pdf == nil`、所有按 PDF 记账的地方看到的是空标签。
-    @Published private(set) var webDocID: String?
-    /// 本标签显示的**图片**（笔记目录里的图片文件，2026-12-03 用户定：不再弹快速查看，直接开成标签）：源 + 源内相对路径。
-    /// 与上面几种互斥，同网页的做法（开之前 `select(nil)`），会话里 `pdf == nil`、所有按 PDF 记账的地方看到的是空标签。
-    @Published private(set) var imageRef: NoteRef?
-
-    /// 这个标签在显示什么（由上面 7 个互斥的属性算出；清理方案 T1 的第一步，MCP 与 Agent 上下文按它分支，P0-11）。nil = 空标签。
-    var content: TabContent? {
-        if let d = docID { return .pdf(documentID: d) }
-        if let r = noteRef { return .markdown(r) }
-        if let b = boardID { return .board(b) }
-        if let e = exerciseScope { return .exercises(e) }
-        if showsSchedule { return .schedule }
-        if let w = webDocID { return .web(w) }
-        if let r = imageRef { return .image(r) }
-        return nil
-    }
     /// 网页标签里正在显示的那一页的 HTML 标题（`WebDocView` 报上来，带上网页 id：换了别的网页就不算数）。
     /// 工具栏的窗口标题用它（`ReaderWindowController.refreshTitle`，2026-11-28 用户定：网页标题用 HTML 的）。
     @Published var webPageTitle: (webId: String, title: String)?
@@ -139,7 +132,7 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     /// 什么都没装的空标签（PDF / Markdown / 画板 / 习题都没有）：打开新内容时就地复用它。
     var isEmptyTab: Bool {
-        docID == nil && noteRef == nil && boardID == nil && exerciseScope == nil && !showsSchedule && webDocID == nil && imageRef == nil
+        content == nil
     }
 
     /// 侧栏 / 标签栏用的选中键（同侧栏 `SidebarNode.rowID`，都是 `TabContent.rowID`）。
@@ -445,14 +438,11 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     /// 切到另一篇文档（原 `ContentView.onChange(of: selectedDocID)` 那一整块）。
     func select(_ id: String?) {
-        guard id != docID || noteRef != nil || boardID != nil || exerciseScope != nil || showsSchedule || webDocID != nil || imageRef != nil else { return }
-        noteRef = nil       // PDF 与 md 笔记互斥
-        exerciseScope = nil // 与习题也互斥（习题标签没有要结清的东西：作答当场就落库了）
-        showsSchedule = false   // 与日程也互斥（日程同样当场落库）
+        guard content != id.map({ .pdf(documentID: $0) }) else { return }
         scheduleFocus = nil
-        webDocID = nil          // 与网页也互斥（网页存的数据当场落库）
-        imageRef = nil          // 与图片也互斥（只读，没有要结清的）
-        leaveBoard()        // 与画板也互斥（先结清画板的落库再清状态）
+        leaveBoard()        // 画板：先结清画板的落库再清状态
+        // md / 习题 / 日程 / 网页 / 图片：没有要结清的（作答、日程、网页数据当场落库，图片只读）
+        if docID == nil { content = nil }
         // 打开耗时账本从这一刻起算（用户点下去 = 这里）；上一本的账从此没人再记。
         session.openTrace = id.map { OpenTrace(title: workspace.document(id: $0)?.title ?? $0) }
         staged = false          // 从这一刻起这个标签是"装过的"（哪怕装成空态），进度可以存了
@@ -462,7 +452,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         // `load(新文档)` 之后跑——那时会话里装的已经是新文档，旧文档那次改动会被当成无事发生。
         // 此刻会话仍是旧文档的内容，同步跑一遍正好把它写掉（没待写内容时就是一次空扫描）。
         flushPersist()
-        docID = id
+        content = id.map { .pdf(documentID: $0) }
         // 切走前先存旧文档的进度（此刻会话仍是旧文档的锚点/缩放）。`old == nil`（本标签本来就空）
         // 时那个方法什么都不做——**别在那里兜底成当前文档**，理由见它的红线。
         saveProgress(documentId: old, why: "切走（换文档）")
@@ -487,8 +477,8 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// （平板广播等仍只认 PDF）；Markdown 标签由 `TabsModel` 的混合标签组单独持久化。
     func openMarkdown(_ ref: NoteRef) {
         guard noteRef != ref else { return }
-        if docID != nil || boardID != nil || exerciseScope != nil || showsSchedule || webDocID != nil || imageRef != nil { select(nil) }
-        noteRef = ref
+        if content != nil, noteRef == nil { select(nil) }   // 从别的笔记换过来不用结清
+        content = .markdown(ref)
         staged = false
         workspace.noteWasOpened(ref)
     }
@@ -497,8 +487,8 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 冷启动恢复也走这里——习题标签没有要懒装的东西（题目由练习视图现读）。
     func openExercises(_ scope: ExerciseScope) {
         guard exerciseScope != scope else { return }
-        if docID != nil || noteRef != nil || boardID != nil || exerciseScope != nil || showsSchedule || webDocID != nil || imageRef != nil { select(nil) }
-        exerciseScope = scope
+        if content != nil { select(nil) }
+        content = .exercises(scope)
         staged = false
         session.title = workspace.exerciseScopeTitle(scope)   // 窗口标题读它（同画板）
         app.sessionDocumentChanged(session)
@@ -512,9 +502,9 @@ final class DocTabModel: ObservableObject, Identifiable {
             if focus != nil { objectWillChange.send() }   // 已经开着：让窗格刷一下，日程页取走新的去处
             return
         }
-        if docID != nil || noteRef != nil || boardID != nil || exerciseScope != nil || webDocID != nil || imageRef != nil { select(nil) }
+        if content != nil { select(nil) }
         if let focus { scheduleFocus = focus }   // `select(nil)` 清掉了，重新放上
-        showsSchedule = true
+        content = .schedule
         staged = false
         session.title = L("Schedule")   // 窗口标题读它（同习题）
         app.sessionDocumentChanged(session)
@@ -524,8 +514,8 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// （`recordOpen = false`：只恢复身份，不改「最近打开」）。
     func openWebDoc(_ id: String, recordOpen: Bool = true) {
         guard webDocID != id else { return }
-        if docID != nil || noteRef != nil || boardID != nil || exerciseScope != nil || showsSchedule || webDocID != nil || imageRef != nil { select(nil) }
-        webDocID = id
+        if content != nil { select(nil) }
+        content = .web(id)
         staged = false
         session.title = workspace.webDocs.first { $0.id == id }?.title ?? L("Web Page")   // 窗口标题读它（同习题）
         if recordOpen { workspace.webDocWasOpened(id: id) }
@@ -535,8 +525,8 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 打开一张图片（笔记目录里的图片文件）：规矩同 `openWebDoc`，先把别的内容收干净。冷启动恢复也走这里。
     func openImage(_ ref: NoteRef) {
         guard imageRef != ref else { return }
-        if docID != nil || noteRef != nil || boardID != nil || exerciseScope != nil || showsSchedule || webDocID != nil || imageRef != nil { select(nil) }
-        imageRef = ref
+        if content != nil { select(nil) }
+        content = .image(ref)
         staged = false
         session.title = ref.fileName   // 窗口标题读它（同网页）
         app.sessionDocumentChanged(session)
@@ -545,7 +535,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 这份网页被删了 → 标签退回空态。
     func closeWebDocIfGone() {
         guard let id = webDocID, workspace.webDoc(id: id) == nil else { return }
-        webDocID = nil
+        content = nil
         session.title = ""
         app.sessionDocumentChanged(session)
     }
@@ -560,7 +550,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 某本书的某一章也算（`documentId` 管 `.document` 和 `.chapter` 两种）。
     func closeExercisesIfGone() {
         guard let id = exerciseScope?.documentId, workspace.document(id: id) == nil else { return }
-        exerciseScope = nil
+        content = nil
         session.title = ""
         app.sessionDocumentChanged(session)
     }
@@ -569,7 +559,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 编辑器由 `ReaderPaneController` 仅为活动标签创建，因此后台 Markdown 标签也没有额外布局成本。
     func stageMarkdown(_ ref: NoteRef) {
         guard docID == nil, noteRef != ref else { return }
-        noteRef = ref
+        content = .markdown(ref)
         staged = false
     }
 
@@ -577,14 +567,14 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 返回是否换了（`TabsModel.noteMoved` 据此决定要不要存标签组）。
     func noteMoved(from old: NoteRef, to new: NoteRef) -> Bool {
         guard noteRef == old, new != old else { return false }
-        noteRef = new
+        content = .markdown(new)
         return true
     }
 
     /// 这篇 md 笔记被删了 / 不在了 → 标签退回空态。
     func closeMarkdownIfGone() {
         guard let ref = noteRef, workspace.note(ref: ref) == nil else { return }
-        noteRef = nil
+        content = nil
     }
 
     // MARK: - 懒装载
@@ -595,7 +585,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 「打开集」也照常登记：它管的是「这个窗口开着哪几篇」，与装没装无关（下次启动仍要恢复它）。
     func stage(_ id: String) {
         guard docID != id else { return }
-        docID = id
+        content = .pdf(documentID: id)
         staged = true
         // 书名先填上：平板那份会话列表（`AppModel` 的 `docs` 广播）读的是 `session.title`，
         // 不填的话后台标签在平板上会显示成「未命名」。纯展示字段，装载时照常被 `load` 覆盖。
@@ -608,7 +598,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         guard staged, let id = docID else { return }
         // `select` 按「id 没变就早退」设计，这里先把 `docID` 抹掉，让它把这次当成「从空态开一篇」。
         // 同一轮同步跑完，界面看不到中间那一下。
-        docID = nil
+        content = nil
         select(id)
     }
 

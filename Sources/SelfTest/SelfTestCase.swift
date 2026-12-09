@@ -49,6 +49,7 @@ struct SelfTestCase {
         .init(key: "mcpSchemas", title: "MCP「现在开着什么」（每种标签的 get_state / get_current_view 都符合声明的结构；Agent 认得出是什么标签）", run: TabCases.mcpSchemas),
         .init(key: "tabsKeepFrame", title: "另开 / 关掉标签（PDF 那扇窗口不挪、不变大小）", run: TabCases.tabsKeepFrame),
         .init(key: "openTimings", title: "打开耗时（重新打开一篇，台账里马上有这次的记录：同步分段齐、后台到的笔迹也记上）", run: TabCases.openTimings),
+        .init(key: "switchContent", title: "同一个标签依次换 7 种内容（标签报的内容对、上一种的状态清掉、画板离开时落库）", run: TabCases.switchContent),
         .init(key: "leaveContent", title: "标签换走（改开笔记 / 文件找不到）时不留上一篇的内容哈希与 OCR 文字", run: TabCases.leaveContent),
         .init(key: "highlightUndo", title: "高亮进撤销栈（铺 / 改色 / 改画法 / 删都撤得回、重做得了，库里的行跟着变）", run: ReaderCases.highlightUndo),
         .init(key: "sharedTabKeepsUnsaved", title: "共用标签里的笔记没存上时，点同目录的另一篇另开标签（编辑区不拆、正文不丢）", run: TabCases.sharedTabKeepsUnsaved),

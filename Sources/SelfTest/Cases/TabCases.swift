@@ -275,5 +275,55 @@ enum TabCases {
         ed.flush()
         x.check(ws.noteBody(a) == "还没存上的一段", "目录能写了：存得上")
     }
+
+    /// 同一个标签里依次换 7 种内容（清理方案 65.2：`DocTabModel` 只存一个 `content`，原来 7 个互斥属性靠每个 `open…` 先 `select(nil)` 维持）。
+    /// 每换一次：标签报的内容对；会话里上一种留下的状态清掉（PDF、Markdown 标记、习题范围、画板）；画板上写的离开时落了库。
+    static func switchContent(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared, let c = delegate.spawnTab(after: x.c.tabs, select: true) else {
+            throw SelfTestFailure("开不了标签")
+        }
+        defer { x.dismiss(c); x.c.tabs.focusWindow() }
+        let ws = x.ws, tab = c.tabs.tab, s = tab.session
+        let note = try ws.createNote(title: "自测-换内容-笔记")
+        let board = try ws.createBoard(title: "自测-换内容-画板")
+        let web = try ws.createWebDoc(title: "自测-换内容-网页", files: ["index.html": Data("<p>自测</p>".utf8)], entry: "index.html")
+        guard let noteURL = ws.noteURL(note) else { throw SelfTestFailure("笔记没有文件") }
+        let png = noteURL.deletingLastPathComponent().appendingPathComponent("自测-换内容-图片.png")
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        try rep?.representation(using: .png, properties: [:])?.write(to: png)
+        defer { try? FileManager.default.removeItem(at: png) }
+        let dir = (note.relPath as NSString).deletingLastPathComponent
+        let image = NoteRef(sourceID: note.sourceID, relPath: dir.isEmpty ? png.lastPathComponent : dir + "/" + png.lastPathComponent)
+
+        func expect(_ want: TabContent, _ what: String) async {
+            await x.sleep(0.2)
+            x.check(tab.content == want, "\(what)：标签内容是 \(want.kind)（实际 \(TabContent.kind(of: tab.content))）")
+            x.check((s.pdf != nil) == (want.kind == .pdf), "\(what)：只有 PDF 才开着 PDF")
+            x.check(s.showsMarkdown == (want.kind == .markdown) && (s.markdownRef != nil) == (want.kind == .markdown),
+                    "\(what)：Markdown 标记只在笔记时开着")
+            x.check(s.exerciseScopeKey.isEmpty == (want.kind != .exercises), "\(what)：习题范围只在习题时有")
+            x.check((s.board != nil) == (want.kind == .board), "\(what)：画板只在画板时装着")
+            x.check(tab.rowID == want.rowID, "\(what)：选中键跟着换")
+        }
+
+        tab.select(x.docId); await expect(.pdf(documentID: x.docId), "开 PDF")
+        tab.openMarkdown(note); await expect(.markdown(note), "PDF → 笔记")
+        tab.openBoard(board.id); await expect(.board(board.id), "笔记 → 画板")
+        // 在画板上写一笔，离开时要落库
+        let stroke = InkStroke(page: 0, color: InkColor(r: 0, g: 0, b: 0, a: 1), width: 2, type: .ballpoint,
+                               points: [InkPoint(10, 10, 0.5), InkPoint(40, 40, 0.5)], padId: board.id)
+        s.scratchStrokes.append(stroke)
+        tab.openExercises(.wrong); await expect(.exercises(.wrong), "画板 → 习题")
+        let rows = ((try? ws.store?.boardItems(boardId: board.id.uuidString)) ?? []).map(\.id)
+        x.check(rows.contains(stroke.id.uuidString), "离开画板时那一笔落了库（库里 \(rows.count) 条）")
+        tab.openSchedule(); await expect(.schedule, "习题 → 日程")
+        tab.openWebDoc(web.id); await expect(.web(web.id), "日程 → 网页")
+        tab.openImage(image); await expect(.image(image), "网页 → 图片")
+        tab.select(x.docId); await expect(.pdf(documentID: x.docId), "图片 → PDF")
+        tab.select(nil)
+        await x.sleep(0.2)
+        x.check(tab.content == nil && tab.isEmptyTab && s.pdf == nil, "PDF → 空标签")
+    }
 }
 #endif

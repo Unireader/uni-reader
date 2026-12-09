@@ -12,7 +12,7 @@ extension DocTabModel {
     /// 在本标签里打开一篇画板（侧栏点选 / 新建 / 平板 `boardOpen`）。已经开着它 → 空操作。
     func openBoard(_ id: UUID) {
         guard session.board?.id != id || staged else { return }
-        if docID != nil || noteRef != nil || boardID != nil || exerciseScope != nil || showsSchedule || webDocID != nil || imageRef != nil { select(nil) }   // 先把上一篇（PDF / md / 画板 / 习题 / 日程）结清
+        if content != nil { select(nil) }   // 先把上一篇（PDF / md / 画板 / 习题 / 日程 / 网页 / 图片）结清
         guard let b = workspace.board(id: id) else { return }
         staged = false
         loadBoard(b)
@@ -22,7 +22,7 @@ extension DocTabModel {
     /// 冷启动恢复画板标签：只记身份，切过去时再装（同 `stage(_:)` 的懒装载）。
     func stageBoard(_ id: UUID) {
         guard docID == nil, noteRef == nil, boardID != id else { return }
-        boardID = id
+        content = .board(id)
         staged = true
         session.title = workspace.boards.first { $0.id == id }?.displayName ?? ""
     }
@@ -30,7 +30,7 @@ extension DocTabModel {
     /// `realize()` 转过来：真正装载一个被 stage 过的画板。
     func realizeBoard(_ id: UUID) {
         staged = false
-        guard let b = workspace.board(id: id) else { boardID = nil; session.title = ""; return }
+        guard let b = workspace.board(id: id) else { content = nil; session.title = ""; return }
         loadBoard(b)
     }
 
@@ -43,7 +43,7 @@ extension DocTabModel {
         boardLoadToken = token
         session.store = workspace.store
         session.installBoard(b, pages: pages)   // 笔迹 / 图先空着，后台读完由 applyLoadedBoard 放进来
-        boardID = b.id
+        content = .board(b.id)
         if isActive { app.setActive(session) }
         app.sessionChanged(session)
         app.sessionDocumentChanged(session)   // 标题 / 平板 `boards.kind` 都变了
@@ -102,7 +102,7 @@ extension DocTabModel {
     func leaveBoard() {
         guard boardID != nil else { return }
         if session.isBoard { session.flushBoard(workspace) }
-        boardID = nil
+        content = nil
         staged = false
         session.clearBoard()
     }
@@ -111,7 +111,7 @@ extension DocTabModel {
     func closeBoardIfGone() {
         guard let bid = boardID, workspace.board(id: bid) == nil else { return }
         // 已经不在库里了：别再落库（对账会把它当新增写回去），直接清状态。
-        boardID = nil
+        content = nil
         staged = false
         session.clearBoard()
         session.title = ""

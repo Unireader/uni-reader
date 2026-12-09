@@ -164,8 +164,8 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 64.3 | 画板会话的装配 / 清理只留一份：`DocSession.installBoard` / `clearBoard` / `flushBoard`（AS B14） | ✅ `4ae9e86`（画板标签 `loadBoard` 与题目草稿纸 `ExerciseScratchHost.init` 都调 `installBoard`（快照先于数组由它保证；题目草稿纸从以前手写换算来的笔迹作 `unsavedStrokes`、不记快照）；`leaveBoard` / `closeBoardIfGone` 共用 `clearBoard`，四行结清收成 `flushBoard`；`clearScratch` 挪到 `DocSession`；画板改名后标题跟着改挪进 `persistBoardRow`，`DocTabModel` 四个转发函数删掉；界面测试 `BoardSessionTests` 3 项；自测 181 项全过） |
 | 64.4 | 交卷后按库重读统计，不再手工累加（WF 二·B.10） | ✅ 本项提交（`LibraryStore.exerciseAttemptStats(ids:)` 与整表汇总同一份 SQL、只加「只算这几道」条件；`ExerciseWorkspace` 加同名方法；`ExerciseDeck` 交卷与判题后都按这一道重读（判题原来整表重读）；`ExerciseTests` 加三条比对：只算一道 = 整表里那一道、几道一起算、空；`check.sh` 全过、Linux 交叉编译过） |
 | 65 | T1 标签内容只用 `TabContent` | 🟡 |
-| 65.1 | 侧栏选中键、标签存档键、前进 / 后退的目标都用 `TabContent`；「这一处还开得出来吗」只留一份（AS B2 / F3） | ✅ 本项提交（`TabContent.rowID` / `init?(rowID:)` / `storageKey` / `init?(storageKey:)`，存档格式不变；删掉 `TabsModel.StoredTab`、`NavPlace.Target`、`SidebarNode` 与 `DocTabModel` 各自拼键；侧栏点开、拖拽排序里手写的 `md:` / `board:` 解析改用它；`WorkspaceManager.canShow` 供恢复标签与前进 / 后退共用（后退原来不查笔记 / 画板在不在）；`TabContentKeyTests` 4 项；`check.sh` 全过） |
-| 65.2 | `DocTabModel` 只存一个 `content`，7 个互斥属性改成由它算出 | ⬜ |
+| 65.1 | 侧栏选中键、标签存档键、前进 / 后退的目标都用 `TabContent`；「这一处还开得出来吗」只留一份（AS B2 / F3） | ✅ `76033e5`（`TabContent.rowID` / `init?(rowID:)` / `storageKey` / `init?(storageKey:)`，存档格式不变；删掉 `TabsModel.StoredTab`、`NavPlace.Target`、`SidebarNode` 与 `DocTabModel` 各自拼键；侧栏点开、拖拽排序里手写的 `md:` / `board:` 解析改用它；`WorkspaceManager.canShow` 供恢复标签与前进 / 后退共用（后退原来不查笔记 / 画板在不在）；`TabContentKeyTests` 4 项；`check.sh` 全过） |
+| 65.2 | `DocTabModel` 只存一个 `content`，7 个互斥属性改成由它算出 | ✅ 本项提交（`@Published var content`，`docID` 等 7 个名字改成只读、调用方不动；六处七项相或的判断换成 `content != nil`；`noteRef` / `exerciseScope` 的 `didSet` 挪进 `contentDidChange`、按新旧值比；自测加 `switchContent`（同一个标签依次换 7 种内容：标签报的内容、选中键、会话里上一种的状态、画板离开时落库），连同标签相关的 6 项 108 条全过；界面测试、lint 过） |
 | 65.3 | 标签恢复计划抽成纯函数（AS F18） | ⬜ |
 | 65.4 | 「让某样东西显示出来」只留 `showInWorkspace(ws, content:, activate:)`（AS B19） | ⬜ |
 | 66 | T3 状态变化通知的规矩 | ⬜ |
