@@ -10,18 +10,8 @@ import UniStore
 /// 结果放进 `notice`，各侧栏只订阅它。读写库都在后台、各开自己的连接（`MirrorSync`）。
 @MainActor
 final class MirrorMonitor {
-    enum Notice: Equatable {
-        /// 我是副本、源盘接上了；第二个值 = 要同步几处（nil = 还在算）
-        case sourceBack(URL, Int?)
-        /// 我是源、本机副本里有离线写下、还没同步回来的
-        case unsynced(URL, Int)
-
-        var target: URL {
-            switch self {
-            case .sourceBack(let u, _), .unsynced(let u, _): return u
-            }
-        }
-    }
+    /// 提示本身在 `UniCore`（侧栏的树 `SidebarTree` 要用）。
+    typealias Notice = MirrorNotice
 
     @Published private(set) var notice: Notice?
     private weak var workspace: WorkspaceManager?

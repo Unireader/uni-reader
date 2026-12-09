@@ -37,4 +37,21 @@ public enum SidebarOrder {
             }
         }.map(\.item)
     }
+
+    /// 右键「上移 / 下移」（WC B8）：选中的几样在这一组里整批挪一格——上移 = 最上面那个选中项之上的邻居挪到最下面那个选中项之后，
+    /// 下移反过来；**不连续的多选保持间隔**（与拖拽的 `move` 合拢不同）。挪不动（已到顶 / 底、一样都没选中）→ nil。
+    /// 结果是这一组的新顺序，填回全局顺序用 `fill`。
+    public static func shift<ID: Hashable>(_ group: [ID], selected: Set<ID>, up: Bool) -> [ID]? {
+        let idxs = group.indices.filter { selected.contains(group[$0]) }
+        guard let first = idxs.first, let last = idxs.last else { return nil }
+        var out = group
+        if up {
+            guard first > 0 else { return nil }
+            out.insert(out.remove(at: first - 1), at: last)
+        } else {
+            guard last < group.count - 1 else { return nil }
+            out.insert(out.remove(at: last + 1), at: first)
+        }
+        return out
+    }
 }

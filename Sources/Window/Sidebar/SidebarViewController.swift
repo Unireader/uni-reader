@@ -33,12 +33,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private let scroll = NSScrollView()
     private var roots: [SidebarNode] = []
     private var syncingSelection = false
-    /// 笔记目录的展开状态（`"<源 id>:<目录相对路径>"`）。**默认全收起**，记住用户自己展开过的那些
-    /// （2026-09-20 用户提：「展开不要默认，可以记忆之前的打开状态」）。
+    /// 展开记忆（`SidebarExpansion`）：笔记目录 / 有章节的习题行**默认全收起**，记住用户自己展开过的那些
+    /// （2026-09-20 用户提：「展开不要默认，可以记忆之前的打开状态」）；PDF 分组默认展开，记「收起了谁」。
     /// 存 UserDefaults 按工作区分键——这是本机界面状态，不进库、不跟着离线镜像走。
-    private var expandedFolders: Set<String> = []
-    /// 收起的 PDF 分组（组名；"" = 未分组）。分组默认展开，所以记「收起了谁」。
-    private var collapsedGroups: Set<String> = []
+    private var expansion = SidebarExpansion()
     /// 正在按记忆恢复展开状态：这期间 AppKit 发回来的展开/收起通知不算数，别把记忆覆盖了。
     private var restoringExpansion = false
     /// 自动 / 手动定位当前标签时展开祖先节点（不算用户点三角，见 `noteUserToggle`）。
@@ -156,32 +154,19 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     }
     private func loadExpanded() {
         guard let k = expandedKey else { return }
-        expandedFolders = Set(UserDefaults.standard.stringArray(forKey: k) ?? [])
-        collapsedGroups = Set(UserDefaults.standard.stringArray(forKey: "docGroupsCollapsed:" + k) ?? [])
+        expansion = SidebarExpansion(expanded: Set(UserDefaults.standard.stringArray(forKey: k) ?? []),
+                                     collapsedGroups: Set(UserDefaults.standard.stringArray(forKey: "docGroupsCollapsed:" + k) ?? []))
     }
     private func saveExpanded() {
         guard let k = expandedKey else { return }
-        UserDefaults.standard.set(Array(expandedFolders).sorted(), forKey: k)
-        UserDefaults.standard.set(Array(collapsedGroups).sorted(), forKey: "docGroupsCollapsed:" + k)
-    }
-    private static func folderKey(_ source: NoteRoot, _ folder: NoteFolder) -> String {
-        "\(source.id):\(folder.path)"
-    }
-
-    /// 要记住展开状态的节点用什么键：笔记子目录 = 源 + 路径；习题的书 / 章节（v20）= 选中键（与笔记目录同存一张表，
-    /// 前缀不同不会撞）。其余节点不记。
-    private static func expansionKey(_ node: SidebarNode) -> String? {
-        switch node.kind {
-        case .noteFolder(let src, let folder): return folderKey(src, folder)
-        case .exercise(let scope, _, _, _) where !node.children.isEmpty: return scope.rowID
-        default: return nil
-        }
+        UserDefaults.standard.set(Array(expansion.expanded).sorted(), forKey: k)
+        UserDefaults.standard.set(Array(expansion.collapsedGroups).sorted(), forKey: "docGroupsCollapsed:" + k)
     }
 
     /// 按记忆把该展开的目录展开（递归；父目录没展开时子目录也没法展开，所以自顶向下走）。
     private func restoreExpansion(_ nodes: [SidebarNode]) {
         for node in nodes {
-            if let k = Self.expansionKey(node), expandedFolders.contains(k) {
+            if let k = node.expansionKey, expansion.expanded.contains(k) {
                 outline.expandItem(node)
             }
             restoreExpansion(node.children)
@@ -190,20 +175,18 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     /// 侧栏的展开状态与滚动位置（切标签时照上一个标签摆，`ReaderWindowController.adoptChrome`）。
     struct ViewState {
-        var expandedFolders: Set<String>
-        var collapsedGroups: Set<String>
+        var expansion: SidebarExpansion
         var scroll: NSPoint
     }
 
     var viewState: ViewState {
-        ViewState(expandedFolders: expandedFolders, collapsedGroups: collapsedGroups, scroll: scroll.contentView.bounds.origin)
+        ViewState(expansion: expansion, scroll: scroll.contentView.bounds.origin)
     }
 
     /// 一个标签 = 一扇窗口，各扇的侧栏各一份：展开状态不一样才整棵重建，滚动位置照抄。
     func adopt(_ state: ViewState) {
-        if expandedFolders != state.expandedFolders || collapsedGroups != state.collapsedGroups {
-            expandedFolders = state.expandedFolders
-            collapsedGroups = state.collapsedGroups
+        if expansion != state.expansion {
+            expansion = state.expansion
             reload("照抄别的标签的展开状态")
         }
         restoreScroll(to: state.scroll)
@@ -225,28 +208,28 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     func outlineViewItemDidExpand(_ notification: Notification) {
         if !restoringExpansion, let node = notification.userInfo?["NSObject"] as? SidebarNode,
            case .section(let g?, _) = node.kind {
-            collapsedGroups.remove(g)
+            expansion.collapsedGroups.remove(g)
             saveExpanded()
             return
         }
         guard !restoringExpansion,
               let node = notification.userInfo?["NSObject"] as? SidebarNode,
-              let k = Self.expansionKey(node) else { return }
-        expandedFolders.insert(k)
+              let k = node.expansionKey else { return }
+        expansion.expanded.insert(k)
         saveExpanded()
     }
 
     func outlineViewItemDidCollapse(_ notification: Notification) {
         if !restoringExpansion, let node = notification.userInfo?["NSObject"] as? SidebarNode,
            case .section(let g?, _) = node.kind {
-            collapsedGroups.insert(g)
+            expansion.collapsedGroups.insert(g)
             saveExpanded()
             return
         }
         guard !restoringExpansion,
               let node = notification.userInfo?["NSObject"] as? SidebarNode,
-              let k = Self.expansionKey(node) else { return }
-        expandedFolders.remove(k)
+              let k = node.expansionKey else { return }
+        expansion.expanded.remove(k)
         saveExpanded()
     }
 
@@ -306,13 +289,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// 否则显示的和算的不是同一个顺序，拖完会乱。
     private var docsInOrder: [LibDocument] { workspace.documentsInSidebarOrder }
 
-    /// 侧栏上网页的顺序：按导入时间、新导入的在前（不按最近打开，同 `docsInOrder` / 画板；网页没有手动排序）。
-    private var webDocsInOrder: [LibWebDoc] {
-        workspace.webDocs.enumerated().sorted { a, b in
-            a.element.createdAt != b.element.createdAt ? a.element.createdAt > b.element.createdAt : a.offset < b.offset
-        }.map(\.element)
-    }
-
     private func reload(_ reason: String = "") {
         // 拖拽排序进行中别重建（行在手上，节点换掉了会乱）：记一笔，拖完再建（`draggingSession(endedAt:)`）
         if draggingRows { reloadAfterDrag = true; return }
@@ -320,58 +296,13 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         // 整树重建前记下滚动位置：新节点先是全收起的，收起那一下内容变矮、位置被压回顶上；
         // 展开完再放回去（用户 2026-10-31：Agent 改习题时侧栏不要跳回顶上）
         let scrolledTo = scroll.contentView.bounds.origin
-        var r: [SidebarNode] = []
-        if let notice { r.append(SidebarNode(kind: .notice(notice))) }
-        // 日程（v26，`SCHEDULE-PLAN.md §4`）：最上面一行，行尾是今天「做完 / 共几件」
-        if workspace.store != nil { r.append(SidebarNode(kind: .schedule)) }
-        let docs = docsInOrder
-        if workspace.groups.isEmpty {
-            let sec = SidebarNode(kind: .section(group: nil, title: workspace.name.isEmpty ? L("Library") : workspace.name))
-            sec.children = docs.map { SidebarNode(kind: .doc($0)) }
-            r.append(sec)
-        } else {
-            let ungrouped = docs.filter { $0.group.isEmpty }
-            if !ungrouped.isEmpty {
-                let sec = SidebarNode(kind: .section(group: "", title: L("Ungrouped")))
-                sec.children = ungrouped.map { SidebarNode(kind: .doc($0)) }
-                r.append(sec)
-            }
-            for g in workspace.groups {
-                let sec = SidebarNode(kind: .section(group: g, title: g))
-                sec.children = docs.filter { $0.group == g }.map { SidebarNode(kind: .doc($0)) }
-                r.append(sec)
-            }
-        }
-        // Markdown 笔记（v15）：**每个源一段**（内建 `Notes/` + 引用进来的外部目录），
-        // 段里按**真实目录层级**递归展开（2026-09-20 用户要求多级目录）。
-        for section in workspace.noteTrees where !section.root.isEmpty || section.source.kind == .reference {
-            let sec = SidebarNode(kind: .noteSection(source: section.source, folder: section.root))
-            sec.children = Self.noteChildren(section.source, section.root)
-            r.append(sec)
-        }
-        // 画板笔记（v16）：一段，新建的在前、打开不挪位置（拖过的按手动顺序，`refreshBoards`）。**空的时候也列出段头**——新建入口就在段头右键上。
-        let boardSec = SidebarNode(kind: .boardSection)
-        boardSec.children = workspace.boards.map { SidebarNode(kind: .board($0)) }
-        r.append(boardSec)
-        // 网页（静态 HTML 课件，`WEB-DOC-PLAN.md`）：一段，新导入的在前（2026-11-28 起不再按最近打开）；空的时候也列出段头（导入入口在段头右键上）
-        let webSec = SidebarNode(kind: .webSection)
-        webSec.children = webDocsInOrder.map { SidebarNode(kind: .web($0)) }
-        r.append(webSec)
-        // 习题（v20）：**有题才出现**（题是 Agent 导进来的，侧栏上没有新建入口，空段没意义）。
-        // 全部 / 错题本 / 收藏三行恒在，后面每篇有题的文档一行，顺序同书库。
-        // 错题本、收藏也按书 → 章展开（用户 2026-10-11 要的），数的是错题 / 收藏；错题本点哪一级都在那一个错题标签里换。
-        // 哪几行、什么顺序只在 `ExerciseGroupNode.build` 一份（平板抽屉的 `exGroups` 也用它）。
-        let groups = workspace.exerciseGroups().map { $0.withDone(workspace.exerciseDone) }   // 行尾「已做 / 共」（§16）
-        if !groups.isEmpty {
-            let sec = SidebarNode(kind: .exerciseSection)
-            func make(_ g: ExerciseGroupNode) -> SidebarNode {
-                let n = SidebarNode(kind: .exercise(g.scope, title: g.title, count: g.count, done: g.done))
-                n.children = g.children.map(make)
-                return n
-            }
-            sec.children = groups.map(make)
-            r.append(sec)
-        }
+        // 哪几段、每段哪几行只在 `SidebarTree` 一份（各段的规矩写在它那里）。
+        // 习题的行与顺序在 `ExerciseGroupNode.build`（平板抽屉的 `exGroups` 也用它），行尾「已做 / 共」（§16）
+        let r = SidebarTree.build(
+            notice: notice, hasLibrary: workspace.store != nil, docs: docsInOrder, workspaceName: workspace.name,
+            notes: workspace.noteTrees.map { ($0.source, $0.root) }, boards: workspace.boards, web: workspace.webDocs,
+            exercises: workspace.exerciseGroups().map { $0.withDone(workspace.exerciseDone) }
+        ).map(SidebarNode.init)
         let keep = selectedRowIDs()
         roots = r
         syncingSelection = true
@@ -379,7 +310,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         restoringExpansion = true
         // 段头默认展开；PDF 分组按记忆收起（2026-11-21 用户要的），其余段头恒展开
         for n in roots where n.isSection {
-            if case .section(let g?, _) = n.kind, collapsedGroups.contains(g) { continue }
+            if case .section(let g?, _) = n.kind, expansion.collapsedGroups.contains(g) { continue }
             outline.expandItem(n)
         }
         restoreExpansion(roots)                                      // 子目录按上次的状态，默认收起
@@ -399,19 +330,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         let target = clip.constrainBoundsRect(NSRect(origin: origin, size: clip.bounds.size)).origin
         clip.setBoundsOrigin(target)
         scroll.reflectScrolledClipView(clip)
-    }
-
-    /// 一层目录底下的节点：子目录在前、笔记在后（顺序由 `NoteFolder` 排好）。
-    private static func noteChildren(_ source: NoteRoot, _ folder: NoteFolder) -> [SidebarNode] {
-        var out: [SidebarNode] = []
-        for sub in folder.folders {
-            let node = SidebarNode(kind: .noteFolder(source: source, folder: sub))
-            node.children = noteChildren(source, sub)
-            out.append(node)
-        }
-        out += folder.notes.map { SidebarNode(kind: .md($0)) }
-        out += folder.images.map { SidebarNode(kind: .image($0)) }   // 图片排在笔记后面
-        return out
     }
 
     /// 选中的 **PDF** id（右键作用对象 / 拖拽排序 / 改分组都只认 PDF）。
@@ -1061,13 +979,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     /// 拖的是笔记、且要挪进的目录与它们现在的目录不同（同源）→ 要挪的笔记；否则空（走排序）。
     private func noteMoves(_ ids: [String], into target: (source: NoteRoot, folder: NoteFolder)) -> [NoteRef] {
-        var refs: [NoteRef] = []
-        for id in ids {
-            guard case .markdown(let r)? = TabContent(rowID: id) else { return [] }
-            guard r.sourceID == target.source.id else { return [] }
-            refs.append(r)
-        }
-        return refs.filter { $0.folder != target.folder.path }
+        SidebarTree.noteMoves(ids, intoSource: target.source.id, folder: target.folder.path)
     }
 
     private func moveNotes(_ refs: [NoteRef], into target: (source: NoteRoot, folder: NoteFolder)) -> Bool {
@@ -1544,12 +1456,8 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             let r = try workspace.convertReferenceToImported(id: source.id)
             if r.converted {
                 // 侧栏展开记忆：引用源里开着的目录，在 `Notes/<目录名>/` 下照样开着
-                let prefix = source.id + ":"
-                for k in expandedFolders where k.hasPrefix(prefix) {
-                    expandedFolders.insert("\(NoteRoot.workspaceID):\(r.report.folderName)/\(k.dropFirst(prefix.count))")
-                }
-                expandedFolders = expandedFolders.filter { !$0.hasPrefix(prefix) }
-                expand(NoteRoot.workspaceRoot(name: ""), r.report.folderName)
+                expansion.moveSource(source.id, intoNotesFolder: r.report.folderName)
+                saveExpanded()
                 for m in r.moves { ReaderWindowController.noteMoved(from: m.from, to: m.to, in: workspace) }
             }
             ReaderWindowController.presentImportReport(r.report, converted: r.converted)
@@ -1577,12 +1485,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// 要在改动目录**之前**调：改完 `refreshNotes()` 触发的重建排在下一拍，到时按记忆展开。
     private func expand(_ source: NoteRoot, _ path: String) {
         guard !path.isEmpty else { return }
-        var p = path
-        // 上面几级也得开着，不然展开不到它
-        while !p.isEmpty {
-            expandedFolders.insert("\(source.id):\(p)")
-            p = (p as NSString).deletingLastPathComponent
-        }
+        expansion.expandFolder(source: source.id, path: path)   // 上面几级也得开着，不然展开不到它
         saveExpanded()
     }
 
@@ -1876,34 +1779,19 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         return groups.count == 1 ? groups.first : nil
     }
 
-    private func canMove(_ ids: Set<String>, up: Bool) -> Bool {
-        guard let g = sameGroup(ids) else { return false }
-        let section = docsInOrder.filter { $0.group == g }
-        let idxs = section.indices.filter { ids.contains(section[$0].id) }
-        guard let first = idxs.first, let last = idxs.last else { return false }
-        return up ? first > 0 : last < section.count - 1
+    /// 这几本在它们那一组里上移 / 下移一格后的整份书库顺序（`SidebarOrder.shift` + `fill`）；不在同一组 / 挪不动 → nil。
+    private func shiftedOrder(_ ids: Set<String>, up: Bool) -> [String]? {
+        guard let g = sameGroup(ids) else { return nil }
+        let all = docsInOrder
+        guard let moved = SidebarOrder.shift(all.filter { $0.group == g }.map(\.id), selected: ids, up: up) else { return nil }
+        return SidebarOrder.fill(all.map(\.id), group: moved)
     }
 
+    private func canMove(_ ids: Set<String>, up: Bool) -> Bool { shiftedOrder(ids, up: up) != nil }
+
     private func moveSelection(_ ids: Set<String>, up: Bool) {
-        guard let g = sameGroup(ids) else { return }
-        var section = docsInOrder.filter { $0.group == g }
-        let idxs = section.indices.filter { ids.contains(section[$0].id) }
-        guard let first = idxs.first, let last = idxs.last else { return }
-        if up {
-            guard first > 0 else { return }
-            let neighbor = section.remove(at: first - 1)
-            section.insert(neighbor, at: last)
-        } else {
-            guard last < section.count - 1 else { return }
-            let neighbor = section.remove(at: last + 1)
-            section.insert(neighbor, at: first)
-        }
-        var all = docsInOrder
-        var it = section.makeIterator()
-        for i in all.indices where all[i].group == g {
-            if let d = it.next() { all[i] = d }
-        }
-        do { try workspace.reorderDocuments(all.map(\.id)) } catch { Alerts.report(error, in: view.window) }
+        guard let order = shiftedOrder(ids, up: up) else { return }
+        do { try workspace.reorderDocuments(order) } catch { Alerts.report(error, in: view.window) }
     }
 
     // MARK: 弹窗
@@ -2047,47 +1935,21 @@ final class SidebarOutlineView: NSOutlineView {
     }
 }
 
-/// 侧栏里的一个节点（`NSOutlineView` 要引用类型的 item）。
+/// 侧栏里的一个节点（`NSOutlineView` 要引用类型的 item）。种类与身份见 `SidebarTree`。
 final class SidebarNode: NSObject {
-    enum Kind {
-        case notice(MirrorMonitor.Notice)
-        case section(group: String?, title: String)
-        case doc(LibDocument)
-        /// Markdown 笔记（v15，`MARKDOWN-NOTES-PLAN.md`）。与 PDF **并列列在侧栏**，
-        /// 但身份是「源 + 源内相对路径」而不是库里的行——所以这里是单独一个 case，
-        /// `docID` 仍然只给 PDF（`targets(for:)` / 拖拽排序 / 分组都只认 PDF）。
-        case md(NoteItem)
-        /// 笔记的**子目录**（多级，2026-09-20 用户要求）。不可选中，只能展开。
-        case noteFolder(source: NoteRoot, folder: NoteFolder)
-        /// 笔记目录里的图片（用户 2026-11-17）：点了用系统快速查看打开，不开标签。
-        case image(NoteRef)
-        /// 一个笔记源的段头（内建 `Notes/` 或引用进来的外部目录）。
-        case noteSection(source: NoteRoot, folder: NoteFolder)
-        /// 画板笔记（v16，`BOARD-NOTE-PLAN.md`）与它们的段头。
-        case board(BoardNote)
-        case boardSection
-        /// 网页（静态 HTML 课件，`WEB-DOC-PLAN.md`）与它们的段头。
-        case web(LibWebDoc)
-        case webSection
-        /// 习题（v20，`EXERCISE-PLAN.md §4.1`）：一个范围一行（全部 / 错题本 / 收藏 / 每篇有题的文档），
-        /// 行尾是「已做 / 共」（§16；`done` 为 nil 的错题本那一支只显示题数）。
-        case exercise(ExerciseScope, title: String, count: Int, done: Int?)
-        case exerciseSection
-        /// 日程（v26，`SCHEDULE-PLAN.md §4`）：最上面一行，点了打开日程标签。
-        case schedule
-    }
+    typealias Kind = SidebarTree.Kind
     /// 只在「已做」的数就地更新时改（`refreshExerciseDoneRows`），其余一律整棵重建换新节点。
     fileprivate(set) var kind: Kind
     var children: [SidebarNode] = []
 
     init(kind: Kind) { self.kind = kind }
 
-    var isSection: Bool {
-        switch kind {
-        case .section, .noteSection, .boardSection, .exerciseSection, .webSection: return true
-        default: return false
-        }
+    convenience init(_ node: SidebarTree.Node) {
+        self.init(kind: node.kind)
+        children = node.children.map(SidebarNode.init)
     }
+
+    var isSection: Bool { kind.isSection }
     /// 展开后默认摊开的层（段头与子目录）。
     var isExpandable: Bool {
         switch kind {
@@ -2096,22 +1958,12 @@ final class SidebarNode: NSObject {
         default: return false
         }
     }
+    var expansionKey: String? { SidebarTree.expansionKey(kind, hasChildren: !children.isEmpty) }
     var docID: String? { if case .doc(let d) = kind { return d.id } else { return nil } }
     var note: NoteItem? { if case .md(let n) = kind { return n } else { return nil } }
     var board: BoardNote? { if case .board(let b) = kind { return b } else { return nil } }
     /// 这一行点开是什么（段头、目录、提示行这类没有）。
-    var content: TabContent? {
-        switch kind {
-        case .doc(let d): return .pdf(documentID: d.id)
-        case .md(let n): return .markdown(n.ref)
-        case .image(let r): return .image(r)
-        case .board(let b): return .board(b.id)
-        case .web(let w): return .web(w.id)
-        case .exercise(let scope, _, _, _): return .exercises(scope)
-        case .schedule: return .schedule
-        default: return nil
-        }
-    }
+    var content: TabContent? { kind.content }
     /// 选中键（几类条目在同一张表里，得能区分）。与 `DocTabModel.rowID` 同一份规则（`TabContent.rowID`）。
     var rowID: String? { content?.rowID }
 }
