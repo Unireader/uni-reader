@@ -160,7 +160,7 @@ extension ReaderView {
     /// 文字笔记右键（图钉 / 气泡卡片）的「在 Agent 中引用」：Agent 用不了（关着 / 没开工作区）时灰掉，同侧栏（`ACP-AGENT-PLAN.md §25`）。
     func referenceInAgentItem(note id: UUID) -> NSMenuItem {
         let item = ClosureMenuItem(L("Reference in Agent")) { [weak self] in self?.referenceNoteInAgent(id) }
-        item.isEnabled = AgentPanelModel.shared.canAttach(from: session.windowID)
+        item.isEnabled = AgentPanelModel.shared.canAttach(from: session.id)
         return item
     }
 
@@ -169,9 +169,9 @@ extension ReaderView {
     func referenceNoteInAgent(_ id: UUID) {
         guard let docId = session.documentId, let n = session.textNotes.first(where: { $0.id == id }) else { return }
         let m = AgentMention.annotation(n, documentId: docId, in: workspace)
-        guard !AgentPanelModel.shared.reference([m], from: session.windowID) else { return }
+        guard !AgentPanelModel.shared.reference([m], from: session.id) else { return }
         let a = NSAlert()
-        a.messageText = String(format: L("%@ is not available."), AgentPanelModel.shared.agentName(for: session.windowID))
+        a.messageText = String(format: L("%@ is not available."), AgentPanelModel.shared.agentName(for: session.id))
         if let win = window { a.beginSheetModal(for: win) } else { a.runModal() }
     }
 

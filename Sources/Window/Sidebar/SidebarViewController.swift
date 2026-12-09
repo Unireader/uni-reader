@@ -1232,7 +1232,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             NSPasteboard.general.setString(nodes.map(self.displayName).joined(separator: "\n"), forType: .string)
         })
         let agent = item(L("Reference in Agent"), "at") { [weak self] in self?.referenceInAgent(nodes) }
-        agent.isEnabled = AgentPanelModel.shared.canAttach(from: tabs.windowID)
+        agent.isEnabled = AgentPanelModel.shared.canAttach(from: tabs.tab.id)
         m.addItem(agent)
     }
 
@@ -1282,9 +1282,9 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     private func referenceInAgent(_ nodes: [SidebarNode]) {
         let ms = nodes.compactMap(mention)
-        guard !ms.isEmpty, !AgentPanelModel.shared.reference(ms, from: tabs.windowID) else { return }
+        guard !ms.isEmpty, !AgentPanelModel.shared.reference(ms, from: tabs.tab.id) else { return }
         let a = NSAlert()
-        a.messageText = String(format: L("%@ is not available."), AgentPanelModel.shared.agentName(for: tabs.windowID))
+        a.messageText = String(format: L("%@ is not available."), AgentPanelModel.shared.agentName(for: tabs.tab.id))
         if let win = view.window { a.beginSheetModal(for: win) } else { a.runModal() }
     }
 

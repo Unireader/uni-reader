@@ -80,8 +80,8 @@ extension ReaderView {
     /// 「复制图片」永远在，所以菜单永远弹（不再有「只有一个选项就不问」）。
     func chooseSnipTarget() -> SnipTarget? {
         var ask: [(SnipTarget, String, String?, String)] = []
-        if AgentPanelModel.shared.canAttach(from: session.windowID) {
-            ask.append((.agent, String(format: L("Ask %@"), AgentPanelModel.shared.agentName(for: session.windowID)),
+        if AgentPanelModel.shared.canAttach(from: session.id) {
+            ask.append((.agent, String(format: L("Ask %@"), AgentPanelModel.shared.agentName(for: session.id)),
                         L("Agent"), "sparkles"))
         }
         var keep: [(SnipTarget, String, String?, String)] = [(.copy, L("Copy Image"), nil, "doc.on.doc")]
@@ -141,7 +141,7 @@ extension ReaderView {
         showToast(.working, L("Capturing…"))
         let caption = aiContextPrefix(page: first.page)
         let note = snipAgentNote(region)
-        let windowID = session.windowID
+        let windowID = session.id
         let align = session.scanAlign
         PageRenderEngine.shared.renderOffMain {
             PageSnip.render(pdf: pdf, region: region, align: align)

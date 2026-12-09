@@ -182,7 +182,7 @@ extension ReaderView {
         if let id = session.documentId { note += " (document_id \(id))" }
         if let page { note += ", page \(PageNo.external(page))" }
         note += ". Use the unireader MCP tools if you need more of the page."
-        AgentPanelModel.shared.prepare(text: AgentQuote.markdown(sel.text), note: note, images: [], from: session.windowID)
+        AgentPanelModel.shared.prepare(text: AgentQuote.markdown(sel.text), note: note, images: [], from: session.id)
     }
 
     // MARK: 高亮命中

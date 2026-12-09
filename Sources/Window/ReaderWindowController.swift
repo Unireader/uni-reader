@@ -42,8 +42,10 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 这扇阅读窗开着的 Markdown 笔记小窗（`NoteWindowController`，一篇一扇）。
     private var noteWindows: [NoteWindowController] = []
 
-    /// 在 `WorkspaceRegistry` 的登记号（关窗时按它归还工作区实例）。MCP 的 `window_id` 也用它（`MCPFacade`）。
-    let windowId = UUID()
+    /// 窗口身份 = 它装的那个标签的 id（一个标签 = 一扇窗口，`TabsModel.tab` 建好就不换）。
+    /// `WorkspaceRegistry` 的登记号（关窗时按它归还工作区实例）、MCP 的 `window_id`、Agent 面板的宿主都用它。
+    /// 原来窗口、`TabsModel`、`DocSession` 各生成一个 UUID，与标签 id 一共四个身份、一一对应（清理方案 65.5 / `app-session.md` B21）。
+    var windowId: UUID { tabs.tab.id }
     private var bag = Set<AnyCancellable>()
     /// 已结清过（见 `shutdown()`）。
     private var didShutdown = false

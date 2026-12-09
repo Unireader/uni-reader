@@ -272,7 +272,7 @@ final class ReaderPaneController: NSViewController {
                 // 题目草稿纸（`EXERCISE-PLAN.md §29`）：换了一张纸 → 笔架绑过去；那一块挪了 → 笔架跟着摆
                 v.onScratchChange = { [weak self] in self?.queueRefresh() }
                 v.onScratchLayout = { [weak self] in self?.view.needsLayout = true }
-                v.agentWindow = { [weak self] in self?.session.windowID }
+                v.agentWindow = { [weak self] in self?.session.id }
                 view.addSubview(v, positioned: .below, relativeTo: placeholder)
                 exView = v
                 view.needsLayout = true
@@ -290,7 +290,7 @@ final class ReaderPaneController: NSViewController {
                 let v = ScheduleTabView(workspace: workspace, day: f?.day ?? (tab.scheduleShownDay.isEmpty ? nil : tab.scheduleShownDay),
                                         itemId: f?.itemId ?? (f == nil ? tab.scheduleSelectedItem : nil))
                 if let f, f.day == nil, f.itemId != nil { v.focus(f) }
-                v.agentWindow = { [weak self] in self?.session.windowID }
+                v.agentWindow = { [weak self] in self?.session.id }
                 v.onOpenLink = { [weak self] raw in
                     guard let self, let t = self.workspace.linkTarget(raw) else { return }
                     self.openLink(t)

@@ -44,17 +44,10 @@ struct RefDocInfo: Equatable {
 final class DocSession: ObservableObject, Identifiable {
     /// 关标签/关窗后会话是否真的释放（笔迹字典、OCR 文本层、撤销栈都跟它走）：看这一行来不来。
     isolated deinit { DiagLog.ws("会话释放 \(title)") }
+    /// 会话身份 = 标签身份 = 窗口身份（一个标签 = 一扇窗口，`ReaderWindowController.windowId` 就是它）。
+    /// 按窗口分的东西（Agent 面板的宿主、截图提问挂到哪扇窗口的面板）也按它分（清理方案 65.5，原来另有一个 `windowID`）。
     let id = UUID()
 
-    /// **本会话所在窗口的身份**（由 `DocTabModel` 在建标签时写入，之后不变）。
-    ///
-    /// 🔴 为什么把它挂在会话上：多标签之后「一个标签 = 一个会话」，而有些东西是**按窗口**分的，
-    /// 最要命的是内置 AI 面板那一份网页（`AIHost.inline(...)`）——按 `session.id` 分宿主的话，
-    /// 切标签就是换宿主，而 `AIInlineLayer` 的注释白纸黑字写着「同一宿主被重建 =
-    /// `_WebKit_SwiftUI.makeViewProvider` 当场 trap」（2026-08-26「开着 webview 切换书」秒崩）。
-    /// 需要窗口身份的地方（`AIInlineLayer` / `ReaderSurface+Snip` 的面板宽度）都在会话拿得到的
-    /// 位置，挂这儿就不必层层传参——同 `workspaceFolder` 那几个窗口级快照的先例。
-    var windowID = UUID()
     @Published var title = ""
     @Published var contentHash = ""
     @Published var pdf: PDFDocument?

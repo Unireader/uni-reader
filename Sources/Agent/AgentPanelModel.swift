@@ -32,7 +32,7 @@ final class AgentPanelModel: ObservableObject {
 
     /// 发起这个动作的阅读窗口（框选截图、侧栏右键、习题按钮都带着自己窗口的 id：结果要亮在那一扇里）。
     private func reader(_ window: UUID) -> ReaderWindowController? {
-        AppDelegate.shared?.readerWindowControllers.first { $0.tabs.windowID == window }
+        AppDelegate.shared?.readerWindowControllers.first { $0.tabs.tab.id == window }
     }
 
     private init() {

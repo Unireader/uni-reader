@@ -157,9 +157,8 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     deinit { DiagLog.ws("标签释放") }
 
-    init(app: AppModel, workspace: WorkspaceManager, windowID: UUID) {
+    init(app: AppModel, workspace: WorkspaceManager) {
         let s = DocSession()
-        s.windowID = windowID   // 窗口级的东西（内置 AI 面板宿主）按它分，不按标签分
         self.session = s
         self.id = s.id
         self.app = app

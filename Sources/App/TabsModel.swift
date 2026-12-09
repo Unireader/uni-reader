@@ -14,9 +14,6 @@ import UniStore
 /// ——那要同时挂多份库连接，与「同一个库只许一个连接」的红线顶着来（同安卓端 §13 的拍板）。
 @MainActor
 final class TabsModel: ObservableObject {
-    /// 窗口身份。窗口级的东西按它分而不按标签分，最要紧的是内置 AI 面板那一份网页
-    /// （理由见 `DocSession.windowID`）。
-    let windowID = UUID()
 
     /// 这扇窗口的标签。
     let tab: DocTabModel
@@ -56,7 +53,7 @@ final class TabsModel: ObservableObject {
     init(app: AppModel, workspace: WorkspaceManager) {
         self.app = app
         self.workspace = workspace
-        tab = DocTabModel(app: app, workspace: workspace, windowID: windowID)
+        tab = DocTabModel(app: app, workspace: workspace)
         adoptForNavigation(tab)
         tab.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
