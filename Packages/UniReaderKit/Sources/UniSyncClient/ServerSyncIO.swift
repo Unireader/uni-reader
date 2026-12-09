@@ -208,8 +208,7 @@ public enum ServerSyncIO {
 
     /// 网页清单里要、本机没有的文件：从服务器补下来（取不到的跳过；服务器太旧没有接口就整个跳过）。
     public static func downloadMissingWebFiles(db: SQLiteDB, folder: URL, client: ServerClient, wid: String) async throws {
-        var want = Set<String>()
-        for m in (try? db.query("SELECT manifest FROM web_doc", row: { $0.text(0) })) ?? [] { want.formUnion(WebAssets.hashes(m)) }
+        let want = (try? LibraryStore.webFileHashes(db)) ?? []
         for sha in want.sorted() where !WebAssets.exists(in: folder, sha256: sha) {
             try Task.checkCancellation()
             do {
@@ -448,8 +447,7 @@ public enum ServerSyncIO {
             }
             try db.run("DELETE FROM location WHERE variant_id=?", [.text(vid)])
             guard let c = chosen else { missing += 1; continue }
-            try db.run("INSERT INTO location(id,variant_id,path,is_valid,in_workspace,is_relative) VALUES(?,?,?,1,1,0)",
-                       [.text(UUID().uuidString), .text(vid), .text(c.rel)])
+            try LibraryStore.insertLocation(db, variantId: vid, path: c.rel, inWorkspace: true, isRelative: false, validatedAt: nil)
             used.insert(c.rel)
             files.append(UploadFile(rel: c.rel, src: c.src, size: size(c.src)))
         }
@@ -459,9 +457,7 @@ public enum ServerSyncIO {
             let src = ImageAssets.url(in: folder, sha256: sha, ext: ext)
             files.append(UploadFile(rel: "\(ImageAssets.folderName)/\(sha).\(ext)", src: src, size: size(src)))
         }
-        var webFiles = Set<String>()
-        for m in try db.query("SELECT manifest FROM web_doc", row: { $0.text(0) }) { webFiles.formUnion(WebAssets.hashes(m)) }
-        for sha in webFiles.sorted() where WebAssets.exists(in: folder, sha256: sha) {
+        for sha in try LibraryStore.webFileHashes(db).sorted() where WebAssets.exists(in: folder, sha256: sha) {
             let src = WebAssets.url(in: folder, sha256: sha)
             files.append(UploadFile(rel: "\(WebAssets.folderName)/\(sha)", src: src, size: size(src)))
         }

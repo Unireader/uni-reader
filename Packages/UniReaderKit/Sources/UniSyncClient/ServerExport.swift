@@ -196,10 +196,8 @@ public enum ServerExport {
                 }
                 done += it.size
                 if it.newLocation {
-                    try db.run("""
-                    INSERT INTO location(id,variant_id,path,is_valid,last_validated_at,in_workspace,is_relative)
-                    VALUES(?,?,?,1,?,1,0)
-                    """, [.text(UUID().uuidString), .text(it.variantId), .text(it.rel), .text(ISO.string(.now))])
+                    try LibraryStore.insertLocation(db, variantId: it.variantId, path: it.rel, inWorkspace: true, isRelative: false,
+                                                    validatedAt: .now)
                 }
                 placed[it.documentId, default: 0] += 1
             }

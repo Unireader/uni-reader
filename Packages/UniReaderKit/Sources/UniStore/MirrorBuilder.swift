@@ -154,10 +154,8 @@ public enum MirrorBuilder {
                     // 内化：在**镜像库**里补一条工作区内 location。原来那条外部路径的行留着不动——
                     // 它在镜像上解析不到只是灰一档，而 location 本就不参与同步（方案 §4），
                     // 删它既没收益又是破坏性操作。
-                    try mdb.run("""
-                    INSERT INTO location(id,variant_id,path,is_valid,last_validated_at,in_workspace,is_relative)
-                    VALUES(?,?,?,1,?,1,0)
-                    """, [.text(UUID().uuidString), .text(loc.variantId), .text(rel), .text(ISO.string(.now))])
+                    try LibraryStore.insertLocation(mdb, variantId: loc.variantId, path: rel, inWorkspace: true, isRelative: false,
+                                                    validatedAt: .now)
                     internalized += 1
                 }
             }
