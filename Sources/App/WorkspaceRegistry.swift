@@ -51,15 +51,16 @@ final class WorkspaceRegistry: ObservableObject {
     /// 旧实例的 `store` 已置 nil，它再也写不进库，所以「同时存在两个活 store」这件事不会发生
     /// ——红线约束的是**活着的连接**，不是活着的实例。
     private var byPath: [String: Weak] = [:]
-    /// 当前有几个窗口在显示该工作区（不负责生命周期，见上）；归零时清掉「已恢复过」的记号（`claimRestore`）。
+    /// 当前有几个窗口在用该工作区（每扇窗口 `acquire` 一次、关窗 `release` 一次）；归零时关库、清掉「已恢复过」的记号。
+    /// 🔴 本类型只管「路径 → 实例」与它的引用数；哪些窗口在显示它问工作区自己的 `readers`（`WorkspaceWindows`），
+    /// 不再另记按窗口的表（清理方案 66.10：原来另有 `windowPaths` / `windowsBySession` / `rootWindowWorkspace` 三张，
+    /// 收尾要在两条路上各判一次，是 SwiftUI 时期关窗没有先后保证留下的）。
     private var retain: [String: Int] = [:]
 
     private final class Weak {
         weak var manager: WorkspaceManager?
         init(_ m: WorkspaceManager) { manager = m }
     }
-    /// 各窗口正在显示的工作区（sessionId → 标准化路径），供「双击已打开的工作区 → 激活那个窗口」。
-    private var windowPaths: [UUID: String] = [:]
 
     /// 最近打开过的工作区（本机全局）。**列的是工作区身份，不是副本路径**——见 `RecentWorkspace`。
     @Published private(set) var recents: [RecentWorkspace] = []
@@ -196,20 +197,16 @@ final class WorkspaceRegistry: ObservableObject {
 
     /// 「这个工作区已经没有任何窗口在用了」→ **立刻**关掉它的库连接并摘掉池条目。
     ///
-    /// ⚠️ **必须显式关，不能等 ARC**（2026-08-05 用户报的可移动硬盘问题）：关窗后 manager 的强引用
-    /// 还在 SwiftUI 的 `@State` 里，何时释放没有保证；只要 `library.sqlite` 的 fd 还开着，工作区所在的
-    /// 移动硬盘在 Finder 里就弹不出去，用户只能退出整个 app。会话那边的 PDF 文件引用同理，由
-    /// `DocSession.teardown` 负责。
+    /// ⚠️ **必须显式关，不能等 ARC**（2026-08-05 用户报的可移动硬盘问题）：只要 `library.sqlite` 的 fd 还开着，
+    /// 工作区所在的移动硬盘在 Finder 里就弹不出去。会话那边的 PDF 文件引用同理，由 `DocSession.teardown` 负责。
     ///
-    /// **两个触发点都要调**（`releaseKey` 与 `noteWindow(_:nil)`）：AppKit 的 `willClose` 与 SwiftUI 的
-    /// `onDisappear` 没有保证的先后，而条件里的两项恰好分别由这两条路清零。后发生的那一个才同时满足
-    /// 「窗口没了」+「该窗口最后一次写库（进度 / 打开集，都在 `ContentView.onDisappear` 里**同步**完成）
-    /// 已经落地」—— 早关一步就是静默丢进度。
+    /// 只在 `release` 引用数归零时调一次：关窗只有一条有序的路（`ReaderWindowController.shutdown`：先结清标签——
+    /// 进度落库、会话放手——最后才 `release`），走到这里时那扇窗口的写库已经落地。
     ///
     /// 摘条目**不违反**「同路径同实例」红线（见类型注释）：连接已关、`store` 已置 nil，那个旧实例
     /// 再也写不进库，下次 `acquire` 新建的实例仍是这个库唯一的连接。
     private func maybeTeardown(_ k: String) {
-        guard retain[k, default: 0] <= 0, !windowPaths.values.contains(k) else { return }
+        guard retain[k, default: 0] <= 0 else { return }
         guard let m = byPath.removeValue(forKey: k)?.manager else { return }
         let wasServer = m.isServerWorkspace
         ExerciseScratchHost.open(in: m).forEach { $0.flush() }   // 平板还开着这里的某道题的草稿纸：关库前结清
@@ -222,23 +219,15 @@ final class WorkspaceRegistry: ObservableObject {
         }
     }
 
-    /// 把显示该工作区的窗口调到前台（「双击已打开的工作区」= 激活，不重复开窗）。
+    /// 把显示该工作区的窗口（眼下在用的那扇）调到前台（「双击已打开的工作区」= 激活，不重复开窗）。
     func activateWindow(forWorkspace folder: URL) {
-        let k = Self.key(folder)
-        guard let sid = windowPaths.first(where: { $0.value == k })?.key,
-              let win = windowsBySession[sid] else {
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
         NSApp.activate(ignoringOtherApps: true)
-        win.makeKeyAndOrderFront(nil)
+        openManager(at: folder)?.readers.preferred?.window?.makeKeyAndOrderFront(nil)
     }
 
-    /// 登记窗口本体（`WindowAccessor` 拿到 NSWindow 时回填），供上面的激活用。
-    func noteWindowObject(_ sessionId: UUID, window: NSWindow?) {
-        if let window { windowsBySession[sessionId] = window }
-        else { windowsBySession.removeValue(forKey: sessionId) }
-        if let k = windowPaths[sessionId] { activateIfPending(k) }
+    /// 这个工作区的一扇窗口建好了（`ReaderWindowController` 建完调）：有等着它出现的激活请求就兑现。
+    func windowAppeared(for manager: WorkspaceManager) {
+        if let folder = manager.folder { activateIfPending(Self.key(folder)) }
     }
 
     /// 「这个工作区的窗口**一出现**就把它调到前台。」
@@ -256,9 +245,7 @@ final class WorkspaceRegistry: ObservableObject {
     }
 
     private func activateIfPending(_ k: String) {
-        guard pendingActivation == k,
-              let sid = windowPaths.first(where: { $0.value == k })?.key,
-              let win = windowsBySession[sid] else { return }
+        guard pendingActivation == k, let win = byPath[k]?.manager?.readers.preferred?.window else { return }
         pendingActivation = nil
         DiagLog.ws("激活等待中的窗口：\((k as NSString).lastPathComponent)")
         NSApp.activate(ignoringOtherApps: true)
@@ -266,8 +253,6 @@ final class WorkspaceRegistry: ObservableObject {
     }
 
     private var pendingActivation: String?
-
-    private var windowsBySession: [UUID: NSWindow] = [:]
 
     /// 上次使用的工作区路径（冷启动默认打开它）；没有则用内置默认工作区。
     func lastOrDefaultFolder() -> URL {
@@ -324,21 +309,6 @@ final class WorkspaceRegistry: ObservableObject {
 
     // MARK: - 窗口 ↔ 工作区
 
-    func noteWindow(_ sessionId: UUID, path: String?) {
-        if let path {
-            let k = Self.key(URL(fileURLWithPath: path))
-            windowPaths[sessionId] = k
-            activateIfPending(k)   // 两处登记谁先谁后没保证，两边都试一下（见 requestActivation）
-        }
-        else {
-            let gone = windowPaths.removeValue(forKey: sessionId)
-            windowsBySession.removeValue(forKey: sessionId)
-            // 关窗时这里是「本窗口对工作区的最后一次写库之后」的那一刻（`ContentView.onDisappear`
-            // 的调用次序），故要在此再判一次能否收尾——willClose 可能已经先跑过 `releaseKey` 了。
-            if let gone { maybeTeardown(gone) }
-        }
-    }
-
     // MARK: - 盘要弹了
 
     /// 这个卷上现在开着哪些工作区。判据见 `VolumeScope.contains`
@@ -361,10 +331,9 @@ final class WorkspaceRegistry: ObservableObject {
         let k = Self.key(folder)
         evacuated.insert(k)   // 这是 App 替用户关的窗：别当成「用户关了最后一扇窗」清掉它的标签（`AppDelegate.forget`）
         DiagLog.ws("evacuate：盘要弹了，撤离 \((k as NSString).lastPathComponent)")
-        byPath[k]?.manager?.teardown()
-        for (sid, path) in windowPaths where path == k {
-            windowsBySession[sid]?.close()
-        }
+        guard let m = byPath[k]?.manager else { return }
+        m.teardown()
+        for c in m.readers.all { c.window?.close() }
     }
 
     /// 因为盘要弹而被 App 关掉窗口的工作区（再次打开时摘掉）。
@@ -374,21 +343,8 @@ final class WorkspaceRegistry: ObservableObject {
 
     /// 该工作区是否已有窗口在显示。
     func hasWindow(forWorkspace folder: URL) -> Bool {
-        windowPaths.values.contains(Self.key(folder))
+        !(openManager(at: folder)?.readers.all.isEmpty ?? true)
     }
-
-    /// 该窗口领到工作区实例了 —— 记下来，好在窗口关闭时替它放手（关闭回调只带得动一个不变的 id）。
-    func bindRootWindow(_ id: UUID, _ manager: WorkspaceManager) { rootWindowWorkspace[id] = manager }
-
-    /// 窗口**真正关闭**（AppKit `willClose`，不是 SwiftUI 的 onDisappear——理由见 `WindowLifecycle`）：
-    /// 注销登记并替它向实例池放手。重复调用是安全的（第二次取不到条目就什么都不做）。
-    func closeRootWindow(_ id: UUID) {
-        let manager = rootWindowWorkspace.removeValue(forKey: id)
-        DiagLog.ws("closeRootWindow：工作区=\(manager?.folder?.lastPathComponent ?? "无")")
-        if let manager { release(manager) }
-    }
-
-    private var rootWindowWorkspace: [UUID: WorkspaceManager] = [:]
 
     /// 认领「恢复上次打开的整组文档」这件事：每个工作区在本次运行内**只做一次**，首个认领者返回 true。
     /// ⚠️ 没有这道闸会连锁开窗：`restoreSession` 自己就会 `openWindow`，而每个新窗口的 ContentView
@@ -519,7 +475,6 @@ final class WorkspaceRegistry: ObservableObject {
             byPath[nk] = box
             retain[nk] = retain.removeValue(forKey: ok) ?? 1
             if restoredWorkspaces.remove(ok) != nil { restoredWorkspaces.insert(nk) }
-            for (sid, p) in windowPaths where p == ok { windowPaths[sid] = nk }
         }
         if UserDefaults.standard.string(forKey: lastKey) == ok {
             UserDefaults.standard.set(nk, forKey: lastKey)

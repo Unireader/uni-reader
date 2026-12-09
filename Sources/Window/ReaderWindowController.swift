@@ -124,8 +124,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         workspace.readers.register(self, app: app)
         if !lazyChrome { realizeChrome() }
 
-        WorkspaceRegistry.shared.bindRootWindow(windowId, workspace)
         tabs.noteWindowObject(win)
+        WorkspaceRegistry.shared.windowAppeared(for: workspace)   // 弹盘切副本时等着它出现的激活请求
 
         bindTitle()
         // 设置 ›「始终显示标签页栏」切换（后台标签也挂：每扇管自己那一组，见 `tabBarPreferenceMaybeChanged`）
@@ -704,8 +704,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             AgentPanelModel.shared.workspaceClosed(workspace)
             ExerciseDeck.forget(workspace: workspace)
         }
-        tabs.closeWindow()
-        WorkspaceRegistry.shared.closeRootWindow(windowId)
+        tabs.closeWindow()   // 先结清：进度落库、会话放手
+        WorkspaceRegistry.shared.release(workspace)   // 再放手实例：最后一扇窗口 → 关库（`maybeTeardown`）
         AppDelegate.shared?.forget(self)
     }
 

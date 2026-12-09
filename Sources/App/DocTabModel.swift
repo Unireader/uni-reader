@@ -25,9 +25,7 @@ import UniSync
 /// 工作区登记），不参与渲染。
 @MainActor
 final class DocTabModel: ObservableObject, Identifiable {
-    /// 标签身份 = 会话身份。全项目的跨模块记账（`AppModel.sessions`、平板 `docs`、
-    /// `WorkspaceRegistry.windowPaths`）都按这个 id 走，
-    /// 标签化之后它们的语义一行不用改——只是条目从「每窗一个」变成「每标签一个」。
+    /// 标签身份 = 会话身份 = 窗口身份（`ReaderWindowController.windowId`）。跨模块记账（`AppModel.sessions`、平板 `docs`）都按这个 id 走。
     let id: UUID
     let session: DocSession
 
@@ -166,7 +164,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         // 必须在 register 之前：AppModel 要经会话找到工作区，才知道该把哪个书库广播给平板。
         s.workspace = workspace
         app.register(s)
-        WorkspaceRegistry.shared.noteWindow(s.id, path: workspace.folder?.path)
         bind()
     }
 
@@ -329,9 +326,9 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     /// 关标签 / 关窗：把这个标签对工作区的账**全部结清**再放手。
     ///
-    /// 🔴 **次序有讲究，别调换**（原 `ContentView.onDisappear` 的纪律）：写库那两步
-    /// （进度 / 打开集）必须**先**做完，`noteWindow(nil)` 才可以把「本工作区已无会话」告诉
-    /// registry —— 它据此关掉库连接（`WorkspaceRegistry.maybeTeardown`）。早关一步就是静默丢进度。
+    /// 🔴 **次序有讲究，别调换**：写库那两步（落库对账 / 进度）必须**先**做完，窗口才向 registry 放手实例
+    /// （`ReaderWindowController.shutdown` 先调本方法、再 `WorkspaceRegistry.release`），最后一扇窗口放手时关库连接
+    /// （`WorkspaceRegistry.maybeTeardown`）。早关一步就是静默丢进度。
     ///
     /// 🔴 **`flushPersist()` 是订阅异步化之后新增的一道保险**：`on()` 把落库跳到了下一拍，
     /// 万一「最后一笔/最后一次擦除」和关窗落在同一轮，那一拍就会排在库连接关闭之后 → 静默丢。
@@ -346,7 +343,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         bag.removeAll()          // 先断订阅，避免下面这几步自己又触发一轮
         flushPersist()
         saveProgress(why: "关闭标签")
-        WorkspaceRegistry.shared.noteWindow(session.id, path: nil)
         app.unregister(session)
         session.teardown()       // 放掉本标签持有的 PDF / 库引用（不然移动硬盘弹不出去）
     }

@@ -533,5 +533,22 @@ enum TabCases {
         if let sheet = win.attachedSheet { win.endSheet(sheet) }
         await x.sleep(0.2)
     }
+
+    /// 工作区登记表只管「路径 → 实例」，哪些窗口在显示它问 `readers`（清理方案 66.10，原来另有三张按窗口记的表）：
+    /// 开着窗口 = 有窗口；另开一个标签再关掉，还有窗口开着时不关库、登记表里还是这个实例。
+    static func registryWindows(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared, let folder = x.ws.folder else { throw SelfTestFailure("没有 AppDelegate / 工作区") }
+        let reg = WorkspaceRegistry.shared
+        x.check(reg.hasWindow(forWorkspace: folder), "开着窗口：登记表说有窗口")
+        guard let other = delegate.spawnTab(after: x.c.tabs, select: true) else { throw SelfTestFailure("开不了标签") }
+        await x.sleep(0.3)
+        x.check(x.ws.readers.all.count >= 2, "另开一个标签：这个工作区的窗口多了一扇")
+        x.dismiss(other)
+        await x.sleep(0.4)
+        x.check(x.ws.store != nil, "关掉其中一扇：还有窗口开着，库没关")
+        x.check(reg.openManager(at: folder) === x.ws, "登记表里还是这个实例")
+        x.check(reg.hasWindow(forWorkspace: folder), "还有窗口：登记表说有窗口")
+        x.c.tabs.focusWindow()
+    }
 }
 #endif

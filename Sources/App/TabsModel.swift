@@ -351,11 +351,9 @@ final class TabsModel {
 
     // MARK: - 窗口级转发
 
-    /// 标签的会话登记到这扇 NSWindow：`WorkspaceRegistry` 按会话 id 找窗口
-    /// （「双击已打开的工作区 → 激活那扇窗」、盘要弹时关窗），不登记就查不到。
+    /// 本标签所在的那扇 NSWindow（标签组排序 / 选中用）。
     func noteWindowObject(_ window: NSWindow?) {
         self.window = window
-        WorkspaceRegistry.shared.noteWindowObject(tab.session.id, window: window)
     }
 
     /// 文档被删除/合并掉后从库里消失 → 开着它的标签退回空态（标签 = 窗口，不替用户关掉它）。
