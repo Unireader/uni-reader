@@ -142,16 +142,8 @@ final class DocTabModel: ObservableObject, Identifiable {
         docID == nil && noteRef == nil && boardID == nil && exerciseScope == nil && !showsSchedule && webDocID == nil && imageRef == nil
     }
 
-    /// 侧栏 / 标签栏用的选中键（PDF 与 md 笔记在同一张表里列，得能区分）。
-    var rowID: String? {
-        if let ref = noteRef { return "md:" + ref.key }
-        if let bid = boardID { return BoardNote.rowPrefix + bid.uuidString }
-        if let sc = exerciseScope { return sc.rowID }
-        if showsSchedule { return ScheduleFocus.rowID }
-        if let wid = webDocID { return LibWebDoc.rowPrefix + wid }
-        if let ref = imageRef { return "img:" + ref.key }   // 同侧栏 `SidebarNode.rowID`
-        return docID
-    }
+    /// 侧栏 / 标签栏用的选中键（同侧栏 `SidebarNode.rowID`，都是 `TabContent.rowID`）。
+    var rowID: String? { content?.rowID }
 
     /// 「同路径换内容」待确认：文件存在但 hash 与入库版本不符（用户原地覆盖了 PDF）。
     struct HashMismatch: Identifiable {

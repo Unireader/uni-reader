@@ -382,92 +382,14 @@ final class TabsModel: ObservableObject {
         workspace.folder.map { "tabs:" + $0.standardizedFileURL.path }
     }
 
-    /// 标签组自己的稳定身份。PDF 与 Markdown 共用一张标签栏，但各自的真身份不同：
-    /// PDF = 库文档 UUID；Markdown = `NoteRef`（源 id + 源内相对路径）。
-    /// 加前缀后存成 property-list 字符串，既保留左右顺序，也不会把 Markdown 再误当成空标签。
-    private enum StoredTab: Equatable {
-        case pdf(String)
-        case markdown(NoteRef)
-        case board(UUID)
-        case exercises(ExerciseScope)
-        /// 日程（v26），一扇窗口至多一个。
-        case schedule
-        /// 网页（`WEB-DOC-PLAN.md`）。
-        case web(String)
-        /// 图片（笔记目录里的图片文件）。
-        case image(NoteRef)
-
-        var key: String {
-            switch self {
-            case .pdf(let id): return "pdf:" + id
-            case .markdown(let ref): return "md:" + ref.key
-            case .board(let id): return BoardNote.rowPrefix + id.uuidString
-            case .exercises(let scope): return scope.rowID
-            case .schedule: return ScheduleFocus.rowID
-            case .web(let id): return LibWebDoc.rowPrefix + id
-            case .image(let ref): return "img:" + ref.key
-            }
-        }
-
-        init?(key: String) {
-            if key == ScheduleFocus.rowID {
-                self = .schedule
-            } else if key.hasPrefix(LibWebDoc.rowPrefix) {
-                let id = String(key.dropFirst(LibWebDoc.rowPrefix.count))
-                guard !id.isEmpty else { return nil }
-                self = .web(id)
-            } else if let scope = ExerciseScope(rowID: key) {
-                self = .exercises(scope)
-            } else if key.hasPrefix("pdf:") {
-                let id = String(key.dropFirst(4))
-                guard !id.isEmpty else { return nil }
-                self = .pdf(id)
-            } else if key.hasPrefix(BoardNote.rowPrefix),
-                      let id = UUID(uuidString: String(key.dropFirst(BoardNote.rowPrefix.count))) {
-                self = .board(id)
-            } else if key.hasPrefix("md:"),
-                      let ref = NoteRef(key: String(key.dropFirst(3))) {
-                self = .markdown(ref)
-            } else if key.hasPrefix("img:"),
-                      let ref = NoteRef(key: String(key.dropFirst(4))) {
-                self = .image(ref)
-            } else {
-                return nil
-            }
-        }
-    }
-
-    private func storedTab(_ tab: DocTabModel) -> StoredTab? {
-        if let ref = tab.noteRef { return .markdown(ref) }
-        if let id = tab.boardID { return .board(id) }
-        if let scope = tab.exerciseScope { return .exercises(scope) }
-        if tab.showsSchedule { return .schedule }
-        if let id = tab.webDocID { return .web(id) }
-        if let ref = tab.imageRef { return .image(ref) }
-        if let id = tab.docID { return .pdf(id) }
-        return nil
-    }
-
     /// 这一项算哪一类、哪个目录的共用标签（与 `openDocShared` / `openMarkdownShared` / `openExercises` 同一口径）。
-    private func shareSlot(_ item: StoredTab) -> (ShareKind, String)? {
+    private func shareSlot(_ item: TabContent) -> (ShareKind, String)? {
         switch item {
         case .pdf(let id): return (.pdf, workspace.document(id: id)?.group ?? "")
         case .markdown(let ref), .image(let ref):
             return (.markdown, "\(ref.sourceID):\((ref.relPath as NSString).deletingLastPathComponent)")
         case .exercises: return (.exercise, "")
         default: return nil
-        }
-    }
-
-    private func isRestorable(_ item: StoredTab) -> Bool {
-        switch item {
-        case .pdf(let id): return workspace.document(id: id) != nil
-        case .markdown(let ref): return workspace.note(ref: ref) != nil
-        case .board(let id): return workspace.boards.contains { $0.id == id }
-        case .exercises(let scope): return scope.documentId.map { workspace.document(id: $0) != nil } ?? true
-        case .schedule: return true
-        case .web(let id): return workspace.webDoc(id: id) != nil
-        case .image(let ref): return workspace.noteFileURL(ref).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         }
     }
 
@@ -485,13 +407,14 @@ final class TabsModel: ObservableObject {
         let group = peers
         let selected = window?.tabGroup?.selectedWindow ?? window
         let current = group.first { $0.window != nil && $0.window === selected } ?? self
-        let items = group.compactMap { storedTab($0.tab) }
+        // 每一项存 `TabContent.storageKey`（PDF 带 `pdf:`，其余同侧栏选中键）
+        let items = group.compactMap { $0.tab.content }
         UserDefaults.standard.set([
             "version": 2,
-            "items": items.map(\.key),
-            "active": storedTab(current.tab)?.key ?? "",
+            "items": items.map(\.storageKey),
+            "active": current.tab.content?.storageKey ?? "",
             // 哪些标签是「同目录共用」的（`DocTabModel.shareKey`）：重启后还要是共用的，单击才继续在里面换
-            "shared": group.filter { $0.tab.shareKey != nil }.compactMap { storedTab($0.tab) }.map(\.key),
+            "shared": group.filter { $0.tab.shareKey != nil }.compactMap { $0.tab.content?.storageKey },
         ], forKey: k)
     }
 
@@ -506,9 +429,9 @@ final class TabsModel: ObservableObject {
         guard let k = storeKey, let d = UserDefaults.standard.dictionary(forKey: k), (d["version"] as? Int) == 2 else { return }
         // 存档里记的共用标签；v0.3.40 之前的存档没有这个字段 → 退回按目录推（每个目录第一个标签算共用）
         let sharedKeys = (d["shared"] as? [String]).map(Set.init)
-        var savedTabs = ((d["items"] as? [String]) ?? []).compactMap(StoredTab.init(key:))
-        let wantActive = (d["active"] as? String).flatMap(StoredTab.init(key:))
-        savedTabs = savedTabs.filter(isRestorable)   // 已删掉 / 引用源已移除的内容不恢复
+        var savedTabs = ((d["items"] as? [String]) ?? []).compactMap(TabContent.init(storageKey:))
+        let wantActive = (d["active"] as? String).flatMap(TabContent.init(storageKey:))
+        savedTabs = savedTabs.filter(workspace.canShow)   // 已删掉 / 引用源已移除的内容不恢复
         guard !savedTabs.isEmpty else { return }
         let restoring = Array(savedTabs.prefix(max))
         DiagLog.ws("restoreTabs：\(savedTabs.count) 项 → 本窗口开 \(restoring.count) 个标签（PDF 只装活动项）")
@@ -518,7 +441,7 @@ final class TabsModel: ObservableObject {
         // Markdown 没有 PDF 装载成本，只把 `noteRef` 放进标签；编辑器仍只为活动标签创建。
         // 第一项装进本窗口；其余每项在本窗口的标签组里各开一扇窗口（下一拍：本窗口此刻还没上屏）。
         var sharedSeen = Set<String>()
-        func apply(_ item: StoredTab, to target: DocTabModel) {
+        func apply(_ item: TabContent, to target: DocTabModel) {
             switch item {
             case .pdf(let id): target.stage(id)
             case .markdown(let ref): target.stageMarkdown(ref)
@@ -531,7 +454,7 @@ final class TabsModel: ObservableObject {
             // 还原共用标记（设置里对应的开关关着就不标）；老存档没有记录 → 每个目录第一个算共用
             if let (kind, group) = shareSlot(item), kind.isOn {
                 let key = "\(kind.rawValue)|\(group)"
-                let wanted = sharedKeys.map { $0.contains(item.key) } ?? !sharedSeen.contains(key)
+                let wanted = sharedKeys.map { $0.contains(item.storageKey) } ?? !sharedSeen.contains(key)
                 if wanted { target.shareKey = key; sharedSeen.insert(key) }
             }
         }

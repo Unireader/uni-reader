@@ -163,7 +163,11 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 64.2 | 远端行分类抽成纯函数（AS F15） | ✅ `550ae59`（`UniCore/Notes/RemoteNoteChanges.classify`：拉下来的行 + 内存里已落库的各类 id → 要重读的类 / 笔迹页 / 被删的笔迹；`DocTabModel.applyRemote` 只剩收集 id 与按类重读；`RemoteNoteChangesTests` 4 项：别的文档的行不算、删除行按 id 归类、默认图层行 id = 文档 id、笔记类型 meta 行） |
 | 64.3 | 画板会话的装配 / 清理只留一份：`DocSession.installBoard` / `clearBoard` / `flushBoard`（AS B14） | ✅ `4ae9e86`（画板标签 `loadBoard` 与题目草稿纸 `ExerciseScratchHost.init` 都调 `installBoard`（快照先于数组由它保证；题目草稿纸从以前手写换算来的笔迹作 `unsavedStrokes`、不记快照）；`leaveBoard` / `closeBoardIfGone` 共用 `clearBoard`，四行结清收成 `flushBoard`；`clearScratch` 挪到 `DocSession`；画板改名后标题跟着改挪进 `persistBoardRow`，`DocTabModel` 四个转发函数删掉；界面测试 `BoardSessionTests` 3 项；自测 181 项全过） |
 | 64.4 | 交卷后按库重读统计，不再手工累加（WF 二·B.10） | ✅ 本项提交（`LibraryStore.exerciseAttemptStats(ids:)` 与整表汇总同一份 SQL、只加「只算这几道」条件；`ExerciseWorkspace` 加同名方法；`ExerciseDeck` 交卷与判题后都按这一道重读（判题原来整表重读）；`ExerciseTests` 加三条比对：只算一道 = 整表里那一道、几道一起算、空；`check.sh` 全过、Linux 交叉编译过） |
-| 65 | T1 标签内容只用 `TabContent` | ⬜ |
+| 65 | T1 标签内容只用 `TabContent` | 🟡 |
+| 65.1 | 侧栏选中键、标签存档键、前进 / 后退的目标都用 `TabContent`；「这一处还开得出来吗」只留一份（AS B2 / F3） | ✅ 本项提交（`TabContent.rowID` / `init?(rowID:)` / `storageKey` / `init?(storageKey:)`，存档格式不变；删掉 `TabsModel.StoredTab`、`NavPlace.Target`、`SidebarNode` 与 `DocTabModel` 各自拼键；侧栏点开、拖拽排序里手写的 `md:` / `board:` 解析改用它；`WorkspaceManager.canShow` 供恢复标签与前进 / 后退共用（后退原来不查笔记 / 画板在不在）；`TabContentKeyTests` 4 项；`check.sh` 全过） |
+| 65.2 | `DocTabModel` 只存一个 `content`，7 个互斥属性改成由它算出 | ⬜ |
+| 65.3 | 标签恢复计划抽成纯函数（AS F18） | ⬜ |
+| 65.4 | 「让某样东西显示出来」只留 `showInWorkspace(ws, content:, activate:)`（AS B19） | ⬜ |
 | 66 | T3 状态变化通知的规矩 | ⬜ |
 | 67 | T4 编辑菜单与单键走响应者链、其余定向调用（先写演示程序定落点，§7 第 1 条） | ⬜ |
 | 68 | T5 侧栏按段增量更新 | ⬜ |

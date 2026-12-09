@@ -900,21 +900,16 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             if independent { tabs.tab.shareKey = nil }   // ⌘ 单击正开着的那个共用标签：转成独立的，不再被换掉
             return
         }
+        guard let content = TabContent(rowID: id) else { return }
         syncingSelection = true
-        if id == ScheduleFocus.rowID {
-            tabs.openSchedule()
-        } else if let scope = ExerciseScope(rowID: id) {
-            tabs.openExercises(scope, newTab: independent)
-        } else if id.hasPrefix("md:"), let ref = NoteRef(key: String(id.dropFirst(3))) {
-            tabs.openMarkdownShared(ref, independent: independent)
-        } else if id.hasPrefix("img:"), let ref = NoteRef(key: String(id.dropFirst(4))) {
-            tabs.openImageShared(ref, independent: independent)
-        } else if id.hasPrefix(BoardNote.rowPrefix) {
-            if let bid = UUID(uuidString: String(id.dropFirst(BoardNote.rowPrefix.count))) { tabs.openBoard(bid) }
-        } else if id.hasPrefix(LibWebDoc.rowPrefix) {
-            tabs.openWebDoc(String(id.dropFirst(LibWebDoc.rowPrefix.count)))
-        } else if !id.hasPrefix("md:"), !id.hasPrefix("img:") {
-            _ = tabs.openDocShared(id, independent: independent)
+        switch content {
+        case .schedule: tabs.openSchedule()
+        case .exercises(let scope): tabs.openExercises(scope, newTab: independent)
+        case .markdown(let ref): tabs.openMarkdownShared(ref, independent: independent)
+        case .image(let ref): tabs.openImageShared(ref, independent: independent)
+        case .board(let bid): tabs.openBoard(bid)
+        case .web(let wid): tabs.openWebDoc(wid)
+        case .pdf(let did): _ = tabs.openDocShared(did, independent: independent)
         }
         syncingSelection = false
         // 开到了组里别的标签（= 别的窗口）时，本窗口的选中留着不动：当场还原会让刚点的那行高亮一闪就没（用户报），
@@ -1071,7 +1066,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     private func noteMoves(_ ids: [String], into target: (source: NoteRoot, folder: NoteFolder)) -> [NoteRef] {
         var refs: [NoteRef] = []
         for id in ids {
-            guard id.hasPrefix("md:"), let r = NoteRef(key: String(id.dropFirst(3))) else { return [] }
+            guard case .markdown(let r)? = TabContent(rowID: id) else { return [] }
             guard r.sourceID == target.source.id else { return [] }
             refs.append(r)
         }
@@ -1111,10 +1106,14 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 // 一个分组是整份书库顺序里的几个位置：按新顺序填回去（同右键「上移 / 下移」）
                 try workspace.reorderDocuments(SidebarOrder.fill(docsInOrder.map(\.id), group: rowIDs))
             case .noteSection(let source, let folder), .noteFolder(let source, let folder):
-                let rels = rowIDs.compactMap { $0.hasPrefix("md:") ? NoteRef(key: String($0.dropFirst(3)))?.relPath : nil }
+                let rels = rowIDs.compactMap { id -> String? in
+                    if case .markdown(let r)? = TabContent(rowID: id) { return r.relPath } else { return nil }
+                }
                 try workspace.setNoteOrder(source: source.id, folder: folder.path, relPaths: rels)
             case .boardSection:
-                try workspace.setBoardOrder(rowIDs.compactMap { UUID(uuidString: String($0.dropFirst(BoardNote.rowPrefix.count))) })
+                try workspace.setBoardOrder(rowIDs.compactMap { id -> UUID? in
+                    if case .board(let b)? = TabContent(rowID: id) { return b } else { return nil }
+                })
             case .exerciseSection:
                 // 顶层各行（全部 / 错题本 / 收藏 / 每本书）的先后
                 try workspace.setExerciseOrder(rowIDs.compactMap { ExerciseScope(rowID: $0)?.key })
@@ -2113,16 +2112,21 @@ final class SidebarNode: NSObject {
     var docID: String? { if case .doc(let d) = kind { return d.id } else { return nil } }
     var note: NoteItem? { if case .md(let n) = kind { return n } else { return nil } }
     var board: BoardNote? { if case .board(let b) = kind { return b } else { return nil } }
-    /// 选中键（三类条目在同一张表里，得能区分）。与 `DocTabModel.rowID` 同口径。
-    var rowID: String? {
-        if let n = note { return "md:" + n.ref.key }
-        if case .image(let r) = kind { return "img:" + r.key }
-        if let b = board { return BoardNote.rowPrefix + b.id.uuidString }
-        if case .exercise(let scope, _, _, _) = kind { return scope.rowID }
-        if case .schedule = kind { return ScheduleFocus.rowID }
-        if case .web(let w) = kind { return LibWebDoc.rowPrefix + w.id }
-        return docID
+    /// 这一行点开是什么（段头、目录、提示行这类没有）。
+    var content: TabContent? {
+        switch kind {
+        case .doc(let d): return .pdf(documentID: d.id)
+        case .md(let n): return .markdown(n.ref)
+        case .image(let r): return .image(r)
+        case .board(let b): return .board(b.id)
+        case .web(let w): return .web(w.id)
+        case .exercise(let scope, _, _, _): return .exercises(scope)
+        case .schedule: return .schedule
+        default: return nil
+        }
     }
+    /// 选中键（几类条目在同一张表里，得能区分）。与 `DocTabModel.rowID` 同一份规则（`TabContent.rowID`）。
+    var rowID: String? { content?.rowID }
 }
 
 /// 书库里一本书的那一行：图标 + 书名；服务器工作区里正在下载的书，行尾多一个圆形进度 + 百分比
