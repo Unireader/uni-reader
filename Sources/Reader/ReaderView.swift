@@ -138,7 +138,6 @@ final class ReaderView: NSView {
     var matchPulseStart: CFTimeInterval = 0
     /// 截图框（文档坐标）与这次是不是 ⌥ 临时触发 / 存为图片笔记。
     var snipRect: (start: CGPoint, end: CGPoint)?
-    var keyMonitor: Any?
     /// 当前弹着的编辑 sheet（批注 / 图片笔记 / 看大图）。
     var currentSheet: NSWindow?
     /// 拖进阅读区的**非图片**文件（PDF）交给窗口层入库。图片自己收成图片笔记。
@@ -710,7 +709,6 @@ final class ReaderView: NSView {
             + "会话锚点=\(session.scrollAnchor.map { "\($0.origin)#\($0.seq) \(DiagLog.pos($0.page, $0.frac))" } ?? "无") "
             + DiagLog.doc(session.documentId, session.title))
         releaseRetainers()
-        removeKeyMonitor()
         dismissHighlightPopover()
         dismissSheet()
         follower.reset()

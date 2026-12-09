@@ -40,27 +40,6 @@ extension ReaderView {
                                    owner: self, userInfo: nil)
         addTrackingArea(track)
         registerForDraggedTypes([.fileURL])
-        installKeyMonitor()
-
-        let nc = NotificationCenter.default
-        // Edit 菜单（没人接时路由给阅读区；草稿纸开着时归纸）
-        let editCommands: [(Notification.Name, (ReaderView) -> Void)] = [
-            (.readerUndo, { $0.performUndo(redo: false) }),
-            (.readerRedo, { $0.performUndo(redo: true) }),
-            (.readerCut, { $0.cutLassoSelection() }),
-            (.readerPaste, { r in if InkClipboard.hasInk() { r.pasteInk() } else { r.pasteImageNote() } }),
-            (.readerDelete, { $0.deleteLassoSelection() }),
-            (.readerCopy, { r in if !r.copyLassoSelection() { r.copySelectionToPasteboard() } }),
-            (.readerSelectAll, { $0.selectAllText() }),
-        ]
-        for (name, action) in editCommands {
-            observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, self.isActiveWindow, self.session.openPadID == nil else { return }
-                    action(self)
-                }
-            })
-        }
 
         // 会话数据 → 标记层 / 覆盖层（@Published 在写入前发，下一拍再读）
         let marks: [AnyPublisher<Void, Never>] = [
@@ -316,64 +295,6 @@ extension ReaderView {
 
     /// 单键工具切换（e 橡皮 / b 书写 / v 翻页 / l 框选 / i 本机笔 / t 文字；有选中文字时 h / ⇧H / ⌥H / n；1–9 选笔）、
     /// 框选选中集的 Esc（放弃）/ ⌫（删除）。文本框焦点与内置 AI 面板的网页焦点一律放行。
-    func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self, self.isActiveWindow, !self.tornDown,
-                      !(NSApp.keyWindow?.firstResponder is NSText), !markdownTextHasFocus(),
-                      !webViewHasFocus() else { return event }
-                if self.lassoSelection != nil {
-                    switch event.keyCode {
-                    case 53: self.clearLassoSelection(); return nil                       // Esc
-                    case 51, 117:                                                         // ⌫ / ⌦
-                        guard self.session.openPadID == nil else { return event }
-                        self.deleteLassoSelection(); return nil
-                    default: break
-                    }
-                }
-                guard let combo = KeyCombo(event: event) else { return event }
-                if combo.mods.isEmpty, combo.key.count == 1, let d = Int(combo.key), (1...9).contains(d) {
-                    guard d - 1 < self.app.pens.count else { return event }
-                    self.app.applyPenSelection(index: d - 1)
-                    return nil
-                }
-                guard let action = Shortcuts.shared.readerAction(for: combo) else { return event }
-                let hasSelection = self.selection?.text.isEmpty == false && self.session.openPadID == nil
-                let app = self.app
-                switch action {
-                case .highlightSelection:
-                    guard hasSelection else { return event }
-                    self.quickHighlight(style: .fill)
-                case .underlineSelection:
-                    guard hasSelection else { return event }
-                    self.quickHighlight(style: .underline)
-                case .boxSelection:
-                    guard hasSelection else { return event }
-                    self.quickHighlight(style: .box)
-                case .strikeSelection:
-                    guard hasSelection else { return event }
-                    self.quickHighlight(style: .strike)
-                case .noteFromSelection:
-                    guard hasSelection else { return event }
-                    self.beginAddNote()
-                case .keyEraser: app.setPadMode(app.padMode == "erase" ? "note" : "erase")
-                case .keyWrite: app.setPadMode("note")
-                case .keyPageTurn: app.setPadMode(app.padMode == "page" ? "note" : "page")
-                case .keyLasso: app.pointerTool = app.pointerTool == .lasso ? .textSelect : .lasso
-                case .keyLocalInk: app.pointerTool = app.pointerTool == .ink ? .textSelect : .ink
-                case .keyTextSelect: app.pointerTool = .textSelect
-                default: return event
-                }
-                return nil
-            }
-        }
-    }
-
-    func removeKeyMonitor() {
-        if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
-    }
-
     // MARK: 拖放（图片 = 图片笔记；其余交给窗口层入库）
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
@@ -397,5 +318,64 @@ extension ReaderView {
     static func isImageFile(_ url: URL) -> Bool {
         guard let t = UTType(filenameExtension: url.pathExtension) else { return false }
         return t.conforms(to: .image)
+    }
+}
+
+// MARK: - 编辑菜单与单键（`EditSurface`：窗口问窗格要落点，草稿纸开着时落点是纸，不是这里）
+
+extension ReaderView: EditSurface {
+    var undoStack: InkUndoStack { session.inkUndo }
+    func editUndo(redo: Bool) { performUndo(redo: redo) }
+    func editCut() { cutLassoSelection() }
+    func editCopy() { if !copyLassoSelection() { copySelectionToPasteboard() } }   // 先给框选选中集，没有才复制选中的文字
+    func editPaste() { if InkClipboard.hasInk() { pasteInk() } else { pasteImageNote() } }
+    func editDelete() { deleteLassoSelection() }
+    func editSelectAll() { selectAllText() }
+
+    /// 阅读区自己的键：Esc 清框选、⌫ / ⌦ 删框选、选中文字时的高亮 / 画线 / 加批注（设置 › 快捷键，作用域「阅读区」）；
+    /// 其余交给 `handleToolKey`。
+    func handleKey(_ event: NSEvent) -> Bool {
+        guard !tornDown else { return false }
+        if lassoSelection != nil {
+            switch event.keyCode {
+            case 53: clearLassoSelection(); return true                      // Esc
+            case 51, 117: deleteLassoSelection(); return true                // ⌫ / ⌦
+            default: break
+            }
+        }
+        if let combo = KeyCombo(event: event), selection?.text.isEmpty == false,
+           let action = Shortcuts.shared.readerAction(for: combo) {
+            switch action {
+            case .highlightSelection: quickHighlight(style: .fill); return true
+            case .underlineSelection: quickHighlight(style: .underline); return true
+            case .boxSelection: quickHighlight(style: .box); return true
+            case .strikeSelection: quickHighlight(style: .strike); return true
+            case .noteFromSelection: beginAddNote(); return true
+            default: break
+            }
+        }
+        return handleToolKey(event)
+    }
+
+    /// 工具键（设备级：笔架选笔 `1`~`9`、橡皮 / 写字 / 翻页、框选 / 本机笔 / 文字选择）。草稿纸开着时纸先接、没接的也走这里
+    /// （原来阅读区的键盘监听在纸开着时照样收这几个键）。
+    func handleToolKey(_ event: NSEvent) -> Bool {
+        guard !tornDown, let combo = KeyCombo(event: event) else { return false }
+        if combo.mods.isEmpty, combo.key.count == 1, let d = Int(combo.key), (1...9).contains(d) {
+            guard d - 1 < app.pens.count else { return false }
+            app.applyPenSelection(index: d - 1)
+            return true
+        }
+        guard let action = Shortcuts.shared.readerAction(for: combo) else { return false }
+        switch action {
+        case .keyEraser: app.setPadMode(app.padMode == "erase" ? "note" : "erase")
+        case .keyWrite: app.setPadMode("note")
+        case .keyPageTurn: app.setPadMode(app.padMode == "page" ? "note" : "page")
+        case .keyLasso: app.pointerTool = app.pointerTool == .lasso ? .textSelect : .lasso
+        case .keyLocalInk: app.pointerTool = app.pointerTool == .ink ? .textSelect : .ink
+        case .keyTextSelect: app.pointerTool = .textSelect
+        default: return false
+        }
+        return true
     }
 }

@@ -36,6 +36,7 @@ final class ExerciseTabView: NSView {
     /// 草稿纸（开关，按下 = 这道题的草稿纸盖在练习页上，`EXERCISE-PLAN.md §29`；同 PDF 上开草稿纸：平时不显示，关了回到题目）。
     private let scratchButton = NSButton()
     private let scratch: ExerciseScratchPane
+    var scratchPadView: ScratchPadNSView? { scratch.padView }
     /// 草稿纸开着（不记在本机：每次进来都先看题）。
     private var scratchShown = false
     /// 换了一张草稿纸（换题 / 收起 / 展开）：窗格把笔架绑过去。
@@ -336,4 +337,9 @@ final class ExerciseTabView: NSView {
     }
 
 
+}
+
+extension ExerciseTabView {
+    /// 编辑菜单与单键落到这道题的草稿纸（清理方案第 67 项）。
+    var editSurface: EditSurface? { scratchPadView }
 }

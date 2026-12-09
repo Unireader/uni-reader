@@ -123,6 +123,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - 写操作没做成：一律 `throws`，由发起它的窗口 `Alerts.report` 说原因（P0-7）；别 `try?` 吞掉用户操作的写库错误，也别回到 `lastError` 这类没人读的旁路（PITFALLS「工作区库」）。
 - 「重排 + 钉回」事务（refit/rebase/applyZoom）必须走 `ReaderView.relayout { }`（途中的位置通知不理、钉回后按最终几何摆一次），否则错误页码会写进阅读进度、屏幕上的页被拆了重建。
 - 流式/列表 UI 增量重排，新视图先进 stack 再激活约束；隐藏页只攒不排、停手再排。
-- Markdown 引擎包的编辑区 `MarkdownEditorView` **不是 `NSText`**：凡是按「焦点在不在文字上」判断的（撤销分发、阅读区单键快捷键）要用 `markdownEditorHasFocus()` / `markdownTextHasFocus()`。
+- Markdown 引擎包的编辑区 `MarkdownEditorView` **不是 `NSText`**（网页也不是）：按「焦点在不在能打字的地方」判断的用 `NSWindow.typingHasFocus` / `undoBelongsToText`（`Reader/EditSurface.swift`）。
+- 编辑菜单（撤销 / 剪切 / 拷贝…）与阅读区单键走响应者链（清理方案第 67 项）：阅读区 / 草稿纸实现 `EditSurface`，窗格给出落点；`NSWindow` 本身接 `undo:`，撤销与单键在 `ReaderNSWindow` 里分，别再发通知认领。
 - 引擎包是本地路径引用：`build/mdcore/src` 不在 / 没编过时 Xcode 解析包就失败——先 `bash scripts/build-mdcore.sh`。
 - Tahoe 工具栏：只有连续纯图标 Button 才合并成玻璃胶囊，两组间插 `ToolbarSpacer()`。

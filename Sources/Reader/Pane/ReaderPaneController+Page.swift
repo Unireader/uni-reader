@@ -5,6 +5,12 @@ import UniCore
 @MainActor
 protocol PaneContentView: NSView {
     var topInset: CGFloat { get set }
+    /// 编辑菜单与单键的落点（习题页的草稿纸）；没有就是 nil。
+    var editSurface: EditSurface? { get }
+}
+
+extension PaneContentView {
+    var editSurface: EditSurface? { nil }
 }
 
 extension MarkdownDocView: PaneContentView {}
@@ -116,5 +122,23 @@ extension ReaderPaneController {
         case .pdf?, .board?, nil:
             return nil
         }
+    }
+}
+
+// MARK: - 编辑菜单与单键的落点（`EditSurface`，清理方案第 67 项）
+
+extension ReaderPaneController {
+    /// 眼下显示的是谁：整页内容自带的（习题页的草稿纸）、开着的草稿纸 / 画板，否则阅读区。
+    var editSurface: EditSurface? {
+        if let p = page { return p.editSurface }
+        if let pad = scratchPad, pad.isOpenPad { return pad }
+        return readerView
+    }
+
+    /// 一次按键（阅读窗口在没有打字焦点时先问这里）：落点先接；草稿纸开着时没接的工具键（选笔、橡皮…）仍归阅读区。
+    func handleKey(_ event: NSEvent) -> Bool {
+        if let s = editSurface, s.handleKey(event) { return true }
+        if page == nil, editSurface !== readerView, let r = readerView { return r.handleToolKey(event) }
+        return false
     }
 }

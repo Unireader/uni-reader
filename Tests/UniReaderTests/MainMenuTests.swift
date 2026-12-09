@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import UniReader
+import UniCore
 
 /// 主菜单自检（清理方案 P0-26，审计 WC 第 16 条）：离屏建一份（不装到 App 上），断言
 ///  · 没有两项占同一个快捷键；
@@ -32,7 +33,7 @@ final class MainMenuTests: XCTestCase {
     }
 
     @MainActor func testEveryResponderChainActionHasAReceiver() throws {
-        let receivers: [AnyClass] = [ReaderWindowController.self, NoteWindowController.self, NSWindow.self,
+        let receivers: [AnyClass] = [ReaderWindowController.self, ReaderNSWindow.self, NoteWindowController.self, NSWindow.self,
                                      NSApplication.self, NSTextView.self, AppDelegate.self]
         let a = try actions()   // 同上：持有到测试结束，否则 target 被清成 nil、被误当成走响应者链
         defer { withExtendedLifetime(a) {} }
@@ -51,5 +52,25 @@ final class MainMenuTests: XCTestCase {
         let clear = try XCTUnwrap(menu.items.first { $0.action == #selector(MenuActions.clearRecents(_:)) })
         XCTAssertTrue(clear.target === a)
         XCTAssertFalse(a.validateMenuItem(clear), "没有最近记录：「清除最近」是灰的")
+    }
+
+    /// 编辑七项走响应者链（清理方案第 67 项）：`target == nil`、标准动作；撤销 / 重做由阅读窗口接（`NSWindow` 本身就接，
+    /// 落不到控制器），剪切等五项由阅读窗口控制器接。
+    @MainActor func testEditItemsGoThroughTheResponderChain() throws {
+        let a = try actions()
+        defer { withExtendedLifetime(a) {} }
+        let edit = try XCTUnwrap(MainMenu.build(actions: a).items.first { $0.submenu?.title == L("Edit") }?.submenu)
+        let want: [(Selector, AnyClass)] = [
+            (#selector(ReaderNSWindow.undo(_:)), ReaderNSWindow.self), (#selector(ReaderNSWindow.redo(_:)), ReaderNSWindow.self),
+            (#selector(NSText.cut(_:)), ReaderWindowController.self), (#selector(NSText.copy(_:)), ReaderWindowController.self),
+            (#selector(NSText.paste(_:)), ReaderWindowController.self), (#selector(NSText.delete(_:)), ReaderWindowController.self),
+            (#selector(NSText.selectAll(_:)), ReaderWindowController.self),
+        ]
+        for (sel, cls) in want {
+            let found: NSMenuItem? = edit.items.first(where: { $0.action == sel })
+            let it = try XCTUnwrap(found, "编辑菜单里有 \(NSStringFromSelector(sel))")
+            XCTAssertNil(it.target, "\(it.title) 走响应者链")
+            XCTAssertTrue(cls.instancesRespond(to: sel), "\(cls) 接 \(NSStringFromSelector(sel))")
+        }
     }
 }

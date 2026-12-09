@@ -12,9 +12,12 @@
 
 - 🔴 **引擎包按本地路径引用，Xcode 解析包时预编译库就得在**：`build/mdcore/src` 不在、或 tag 换了没重编，xcodegen / xcodebuild 直接解析失败。
   任何编译前先 `bash scripts/build-mdcore.sh`（没改动时一两秒）；它不能放进 Xcode 的编译前脚本阶段（那时包早解析完了）。
-- 🔴 **编辑区 `MarkdownEditorView` 不是 `NSText`**：原来按 `firstResponder is NSText` 放行的地方（撤销 / 重做分发 `MenuActions.textEditingHasFocus`、
-  阅读区与草稿纸的单键快捷键监听）都要加 `markdownEditorHasFocus()` / `markdownTextHasFocus()`，否则在笔记里打 `e` `b` `1` 会被阅读区当成换工具，
-  ⌘Z 撤到阅读区的笔迹上。网页（`WKWebView`，网页课件）同理：它也不是 `NSText`，加 `webViewHasFocus()`（`Window/Web/WebViewFocus.swift`，原名 `aiWebInputHasFocus`）。
+- 🔴 **编辑区 `MarkdownEditorView` 不是 `NSText`**：按「焦点在不在能打字的地方」判断时要算上它（编辑区与只读正文）和网页（`WKWebView` 也不是 `NSText`），
+  否则在笔记 / 网页里打 `e` `b` `1` 会被阅读区当成换工具、⌘Z 撤到阅读区的笔迹上。2026-12-09 起只有一处判断：`NSWindow.typingHasFocus`
+  （单键）/ `undoBelongsToText`（撤销；Markdown 编辑区自己接 `undo:`，到不了窗口），在 `Reader/EditSurface.swift`，阅读窗口 `ReaderNSWindow` 用。
+- 🔴 **`NSWindow` 自己接 `undo:` / `redo:`**（用窗口的 `undoManager`，`spike/responder-chain-probe.swift` 实测）：菜单项走响应者链时撤销停在窗口、
+  落不到窗口控制器，焦点在窗口本身就是灰的。所以撤销在 `ReaderNSWindow` 里接（焦点在文字框 / 网页里照系统的来，否则归 `EditSurface`），
+  剪切等五项才落到 `ReaderWindowController`（清理方案第 67 项）。
 - 🔴 **引擎里的 bug 曾经能把整个 App 带走**（2026-12-02，v0.4.0）：Rust 核心 panic 跨不过 C 接口，进程直接 abort——
   当时是解析裸网址时按字节切 `http://`，切到汉字中间（正文里有「wiki 链接」就崩，打开一段 Agent 会话历史时撞上）。v0.4.1 起
   引擎每个 C 入口都兜住（出错返回默认值，解析出错整篇按纯文字、某块排版出错只这一块按源码显示）。崩溃报告里看到

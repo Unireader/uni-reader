@@ -49,7 +49,7 @@ final class ReaderPaneController: NSViewController {
     /// 笔架：有 PDF 时浮在阅读区上（设备级全局状态，图层按当前文档）。
     private var penRack: PenRackNSView?
     /// 开着的草稿纸（盖满阅读区，笔架仍在它上面可用）。
-    private var scratchPad: ScratchPadNSView?
+    private(set) var scratchPad: ScratchPadNSView?
     private var jumpCard: JumpHistoryCard!
     /// 搜索结果浮窗（PDF 搜索命中多、散得开时按页列出来点着跳）。
     private let searchCard = SearchResultsCard()

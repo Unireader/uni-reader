@@ -11,7 +11,7 @@ final class ExerciseScratchPane: NSView {
     /// 占着的那道题的草稿纸（放手 = 把它设成 nil，`ExerciseScratchHost.Lease` 析构时结清）。
     private var lease: ExerciseScratchHost.Lease?
     var host: ExerciseScratchHost? { lease?.host }
-    private var padView: ScratchPadNSView?
+    private(set) var padView: ScratchPadNSView?
     /// 浮在纸上的题目卡片（题干 + 选项；能拖、点标题收成一行）。
     private let card = ExerciseQuestionCard()
     /// 换了一张纸（换题 / 收起）：窗格据此把笔架绑到新会话上。

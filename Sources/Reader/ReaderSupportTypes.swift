@@ -1,19 +1,8 @@
 import AppKit
 import UniCore
 
-// 阅读区的几样纯数据类型与菜单命令通知（从原 SwiftUI `PageStreamSupport` / `ReaderSurface+BoxSelect` /
-// `NoteEditorSheet` / `AIWebArea` 里搬出来，内容未改）。
-
-extension Notification.Name {
-    static let readerCopy = Notification.Name("tech.xvanturing.unireader.readerCopy")
-    static let readerSelectAll = Notification.Name("tech.xvanturing.unireader.readerSelectAll")
-    // 编辑（Edit 菜单里没人接时路由给阅读区 / 草稿纸；对象都是**框选选中集**）
-    static let readerCut = Notification.Name("tech.xvanturing.unireader.readerCut")
-    static let readerPaste = Notification.Name("tech.xvanturing.unireader.readerPaste")
-    static let readerDelete = Notification.Name("tech.xvanturing.unireader.readerDelete")
-    static let readerUndo = Notification.Name("tech.xvanturing.unireader.readerUndo")
-    static let readerRedo = Notification.Name("tech.xvanturing.unireader.readerRedo")
-}
+// 阅读区的几样纯数据类型（从原 SwiftUI `PageStreamSupport` / `ReaderSurface+BoxSelect` /
+// `NoteEditorSheet` / `AIWebArea` 里搬出来，内容未改）。编辑菜单的落点见 `EditSurface`。
 
 /// Inspector 里点一条笔记的「编辑 / 查看」：交给同一扇窗口的阅读区弹 sheet（`ReaderWindowController` 接上，
 /// 清理方案 66.3；原来发全局通知、每扇窗口的阅读区各自比会话 id 认领）。

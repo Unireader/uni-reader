@@ -283,6 +283,7 @@
   删掉的：`Notification.isMenuCommand` / `menuKeyWindowKey` / `MenuActions.postNotification`，以及 37 个只给菜单用的通知名；
   侧栏、阅读窗格、阅读区、设置窗、笔记小窗、参考窗、搜索索引窗里认领菜单通知的订阅全部删除。批注气泡的 `[[…]]` 通知改成带上所在窗口当收件人。
   剪贴板 / 撤销仍是「先响应者链、没人接再给阅读区」（阅读区的那几条通知按 `isActiveWindow` 认领），没动。
+  （2026-12-09 清理方案第 67 项：这几条通知也删了，编辑七项全走响应者链——撤销 / 重做由 `ReaderNSWindow` 接，剪切等五项由 `ReaderWindowController` 接，都转给 `EditSurface`。）
 - 独立审查后补的：`tabWillShow` 里也记 `front`（App 不在前台时切标签窗口不发 `didBecomeKey`，原来 `front` / `isActive` 会停在旧标签；这一路不记返回历史）；
   `windowDidBecomeKey` 兜底 `realizeChrome`，`ReaderNSWindow.order` 不再看 `isVisible`；后开窗口的平板广播合并到下一拍一次（冷启动恢复 N 个标签只广播一遍）。
 - 探针：`spike/native-tabs-probe.swift`（切 / 关 / 移 / 合并时的事件次序，结论可靠）、`spike/native-tabs-menu-probe.swift`（系统自动补的菜单项：

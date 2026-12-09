@@ -29,6 +29,7 @@ ink-math-eval	工具	真数据	见目录里的说明	手写数学识别评测
 ink-math-export.swift	工具	库副本	见文件头	导出每题草稿纸笔迹
 ink-math-sheet.swift	工具	无	见文件头	拼总览图
 mcp-schema-audit.py	工具	App 开着 + MCP 服务开着	见文件头	对运行中的 App 调全部只读工具按 outputSchema 校验；get_state / get_current_view 两个已由自测 mcpSchemas 覆盖
+responder-chain-probe.swift	工具	Mac 前台	swift spike/responder-chain-probe.swift	编辑菜单七个动作沿响应者链落到谁（窗口本身 / 自绘视图 / 文本框 / 文本视图 / 网页当第一响应者；清理方案第 67 项）
 native-tabs-menu-probe.swift	工具	Mac 前台	swift spike/native-tabs-menu-probe.swift	系统给窗口标签补哪些菜单项（PITFALLS 引用）
 native-tabs-probe.swift	工具	Mac 前台	swift spike/native-tabs-probe.swift	系统标签事件次序
 tabbar-always-probe.swift	工具	Mac 前台	见文件头	「始终显示标签栏」系统行为

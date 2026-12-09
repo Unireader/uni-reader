@@ -203,16 +203,3 @@ enum MarkdownLook {
         }
     }
 }
-
-/// 第一响应者是不是 Markdown 编辑区（它不是 `NSText`）：撤销 / 重做要让给它（`MenuActions.textEditingHasFocus`）。
-@MainActor
-func markdownEditorHasFocus() -> Bool {
-    NSApp.keyWindow?.firstResponder is MarkdownEditorView
-}
-
-/// 编辑区或只读正文（选中了文字时它是第一响应者）：阅读区 / 草稿纸的单键快捷键别抢这一下
-/// （原来它们是 `NSTextView`，按 `is NSText` 就放行了）。
-@MainActor
-func markdownTextHasFocus() -> Bool {
-    markdownEditorHasFocus() || NSApp.keyWindow?.firstResponder is MarkdownStaticView
-}

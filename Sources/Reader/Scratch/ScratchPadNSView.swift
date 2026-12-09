@@ -91,8 +91,6 @@ final class ScratchPadNSView: NSView {
     private var lassoScale: (sx: CGFloat, sy: CGFloat, handle: LassoHandle)?
 
     private var bag = Set<AnyCancellable>()
-    private var observers: [NSObjectProtocol] = []
-    private var keyMonitor: Any?
     private var trackingArea: NSTrackingArea?
 
     override var isFlipped: Bool { true }
@@ -139,10 +137,6 @@ final class ScratchPadNSView: NSView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    deinit {
-        for o in observers { NotificationCenter.default.removeObserver(o) }
-    }
-
     // MARK: 状态
 
     private var pad: ScratchPad? { session.scratchPads.first { $0.id == padID } }
@@ -153,7 +147,6 @@ final class ScratchPadNSView: NSView {
     private var isErasing: Bool { app.pointerTool == .ink && app.padMode == "erase" }
     private var eraserCanvasRadius: Double { app.eraserRadius * ScratchPad.eraserRefWidth }
     /// 这张纸是不是该认领菜单 / 键盘发来的动作：本窗口在前台，且开着的正是这张。
-    private var claims: Bool { window?.isKeyWindow == true && session.openPadID == padID }
     private var gridInk: NSColor { (pad?.inkIsDark ?? true) ? .black : .white }
     private var voidColor: NSColor {
         UserDefaults.standard.bool(forKey: "nightMode") ? NSColor(white: 0.06, alpha: 1) : .windowBackgroundColor
@@ -204,23 +197,6 @@ final class ScratchPadNSView: NSView {
             }.store(in: &bag)
         app.$padMode.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshEraserRing() }.store(in: &bag)
-        let nc = NotificationCenter.default
-        let routes: [(Notification.Name, (ScratchPadNSView) -> Void)] = [
-            (.readerUndo, { $0.undoStep(redo: false) }),
-            (.readerRedo, { $0.undoStep(redo: true) }),
-            (.readerCopy, { $0.copyLassoSelection() }),
-            (.readerCut, { $0.cutLassoSelection() }),
-            (.readerPaste, { $0.pasteInk() }),
-            (.readerDelete, { $0.deleteLassoSelection() }),
-        ]
-        for (name, act) in routes {
-            observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, self.claims else { return }
-                    act(self)
-                }
-            })
-        }
         Prefs.changes("nightMode").sink { [weak self] in self?.topBand.layer?.backgroundColor = self?.voidColor.cgColor }
             .store(in: &bag)
     }
@@ -228,12 +204,10 @@ final class ScratchPadNSView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil {
-            installKeyMonitor()
             if standalone { session.boardView = self }   // 有视图了：平板滚动由这里跟随、写库
         } else {
             // 换视图时新的先挂上、旧的随后摘（不再淡出），只摘自己挂的那个
             if session.boardView === self { session.boardView = nil }
-            if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
             // 关纸 / 切纸后这张页图不再需要：撤掉本端的 wanted 声明
             PageRenderEngine.shared.setWanted([], client: pageClientID)
             flushViewportSave()   // 画板笔记：离开前把节流中的视口立即写一次，别等 0.6s
@@ -246,28 +220,6 @@ final class ScratchPadNSView: NSView {
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         if didPlace { viewportChanged() }
-    }
-
-    /// Esc = 先清框选选中，没有选中就关纸；⌫ / ⌦ = 删掉框选选中的笔迹（没选中就放行）。
-    private func installKeyMonitor() {
-        guard keyMonitor == nil else { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.claims, !self.bar.renaming,
-                  !(NSApp.keyWindow?.firstResponder is NSText), !markdownTextHasFocus() else { return event }
-            switch event.keyCode {
-            case 53:
-                if self.clearLassoSelection() { return nil }
-                if self.standalone && self.onRequestClose == nil { return event }   // 画板不能「关」（关 = 关标签，走 ⌘W）
-                self.close()
-                return nil
-            case 51, 117:
-                guard self.lassoSel != nil else { return event }
-                self.deleteLassoSelection()
-                return nil
-            default:
-                return event
-            }
-        }
     }
 
     // MARK: 刷新
@@ -1743,3 +1695,36 @@ extension ScratchPadNSView {
     }
 }
 #endif
+
+// MARK: - 编辑菜单与单键（`EditSurface`：纸开着时窗格把落点给纸，清理方案第 67 项）
+
+extension ScratchPadNSView: EditSurface {
+    var undoStack: InkUndoStack { session.scratchUndo }
+    func editUndo(redo: Bool) { undoStep(redo: redo) }
+    func editCut() { cutLassoSelection() }
+    func editCopy() { copyLassoSelection() }
+    func editPaste() { pasteInk() }
+    func editDelete() { deleteLassoSelection() }
+    func editSelectAll() {}
+
+    /// Esc = 先清框选选中，没有选中就关纸；⌫ / ⌦ = 删掉框选选中的笔迹（没选中就放行）。
+    func handleKey(_ event: NSEvent) -> Bool {
+        guard !bar.renaming else { return false }
+        switch event.keyCode {
+        case 53:
+            if clearLassoSelection() { return true }
+            if standalone && onRequestClose == nil { return false }   // 画板不能「关」（关 = 关标签，走 ⌘W）
+            close()
+            return true
+        case 51, 117:
+            guard lassoSel != nil else { return false }
+            deleteLassoSelection()
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// 窗格挑落点用：这张纸是会话眼下开着的那张（原来的 `claims` 去掉了「是不是 key 窗口」那半——按键只发给 key 窗口）。
+    var isOpenPad: Bool { session.openPadID == padID }
+}

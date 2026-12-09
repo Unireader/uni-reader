@@ -1697,6 +1697,47 @@ final class ReaderNSWindow: NSWindow {
         if place != .out { beforeOrderIn?() }
         super.order(place, relativeTo: otherWin)
     }
+
+    private var reader: ReaderWindowController? { windowController as? ReaderWindowController }
+
+    // MARK: 单键与撤销 / 重做（`EditSurface`，清理方案第 67 项）
+
+    /// 单键快捷键（选笔、橡皮、框选里的 Esc / ⌫…）：焦点不在能打字的地方时，派发前先问标签眼下显示的那一个。
+    /// 原来每个阅读区 / 草稿纸各装一个本地事件监听、各自再判断是不是前台窗口；按键只发给 key 窗口，这里不用再判。
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, !typingHasFocus, reader?.handleKey(event) == true { return }
+        super.sendEvent(event)
+    }
+
+    /// 撤销 / 重做：`NSWindow` 自己就接这两个动作（用窗口的 `undoManager`），菜单走响应者链落不到窗口控制器
+    /// （`spike/responder-chain-probe.swift` 实测），所以在这里分：焦点在文字框 / 网页里照系统的来，否则归标签的编辑落点
+    /// （阅读区 / 草稿纸的 `InkUndoStack`；侧栏拿着焦点时也是它，与原来一致）。
+    @objc func undo(_ sender: Any?) { performUndo(redo: false) }
+    @objc func redo(_ sender: Any?) { performUndo(redo: true) }
+
+    private func performUndo(redo: Bool) {
+        if undoBelongsToText {
+            if redo { undoManager?.redo() } else { undoManager?.undo() }
+            return
+        }
+        reader?.editSurface?.editUndo(redo: redo)
+    }
+
+    /// 撤销 / 重做的标题跟着栈顶那一步走（「撤销 移动」/「撤销 擦除」），与系统 App 的惯例一致。
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let action = menuItem.action
+        guard action == #selector(undo(_:)) || action == #selector(redo(_:)) else { return super.validateMenuItem(menuItem) }
+        let redo = action == #selector(redo(_:))
+        if undoBelongsToText {
+            menuItem.title = (redo ? undoManager?.redoMenuItemTitle : undoManager?.undoMenuItemTitle) ?? (redo ? L("Redo") : L("Undo"))
+            return redo ? undoManager?.canRedo == true : undoManager?.canUndo == true
+        }
+        let base = redo ? L("Redo") : L("Undo")
+        let stack = reader?.editSurface?.undoStack
+        let label = redo ? stack?.redoLabel : stack?.undoLabel
+        menuItem.title = label.map { "\(base) \(L($0))" } ?? base
+        return label != nil
+    }
 }
 
 // MARK: - 菜单项的可用与勾选（响应者链上的菜单项由 key 窗口这一扇判断，`NATIVE-TABS-PLAN.md §10.3`）
@@ -1732,10 +1773,31 @@ extension ReaderWindowController: NSMenuItemValidation {
         case #selector(toggleReferenceWindow(_:)):
             menuItem.state = refWindow.isOpen ? .on : .off
             return true
+        case #selector(cut(_:)), #selector(copy(_:)), #selector(paste(_:)), #selector(delete(_:)), #selector(selectAll(_:)):
+            return editSurface != nil
         default:
             return true
         }
     }
+}
+
+// MARK: - 编辑菜单的剪切 / 拷贝 / 粘贴 / 删除 / 全选（`EditSurface`，清理方案第 67 项）
+//
+// 菜单项走响应者链（`target = nil`）：文字框、网页、Markdown 编辑区当第一响应者时它们自己接；落到这里（窗口的 nextResponder）
+// 说明焦点不在那些地方（窗口本身、侧栏…），转给标签眼下显示的那一个。撤销 / 重做到不了这里，见 `ReaderNSWindow`。
+
+extension ReaderWindowController {
+    /// 标签眼下显示的编辑落点（界面还没建就没有，不为它建界面）。
+    var editSurface: EditSurface? { readerPaneStore?.editSurface }
+
+    @objc func cut(_ sender: Any?) { editSurface?.editCut() }
+    @objc func copy(_ sender: Any?) { editSurface?.editCopy() }
+    @objc func paste(_ sender: Any?) { editSurface?.editPaste() }
+    @objc func delete(_ sender: Any?) { editSurface?.editDelete() }
+    @objc override func selectAll(_ sender: Any?) { editSurface?.editSelectAll() }
+
+    /// 一次按键（`ReaderNSWindow.sendEvent`，焦点不在能打字的地方时）。
+    func handleKey(_ event: NSEvent) -> Bool { readerPaneStore?.handleKey(event) ?? false }
 }
 
 #if DEBUG
