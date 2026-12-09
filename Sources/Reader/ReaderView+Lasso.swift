@@ -175,7 +175,6 @@ extension ReaderView {
         s.bounds = box.isNull ? InkEdit.translatedRect(sel.bounds, dx: dx, dy: dy) : box
         lassoSelection = s
         refreshCanvasMargin()
-        if session.id == app.padSession?.id { app.broadcastStrokes(); app.broadcastNotes() }
     }
 
     private func commitLassoScale(scale gs: (sx: CGFloat, sy: CGFloat, handle: LassoHandle)) {
@@ -205,7 +204,6 @@ extension ReaderView {
         s.bounds = nb.isNull ? InkEdit.scaledRect(sel.bounds, anchor: a, sx: sx, sy: sy) : nb
         lassoSelection = s
         refreshCanvasMargin()
-        if session.id == app.padSession?.id { app.broadcastStrokes(); app.broadcastNotes() }
     }
 
     func clearLassoSelection() {
@@ -295,7 +293,6 @@ extension ReaderView {
         }
         clearLassoSelection()
         refreshCanvasMargin()
-        if session.id == app.padSession?.id { app.broadcastStrokes(); app.broadcastNotes() }
     }
 
     /// 粘贴笔迹：落在指针所在页（以指针为中心）；指针不在页上就落当前页原位错开一点。
@@ -325,6 +322,5 @@ extension ReaderView {
         if !real.isNull { sel.bounds = real }
         lassoSelection = sel
         refreshCanvasMargin()
-        if session.id == app.padSession?.id { app.broadcastStrokes(); app.broadcastNotes() }
     }
 }

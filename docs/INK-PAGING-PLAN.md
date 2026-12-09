@@ -99,7 +99,7 @@
 3. 合并规则（沿用 `applyLoadedInk` 的正确性）：对每个到达的页 p，先摘出内存里 p 页**期间新画**的笔迹
    （id 不在库批里的），再 `append(库批) + append(新画的)`——**后画的在上**，z 序与现在一致。
    `persistedStrokes` 加进库批那些 id。一次窗口变化只做一次 `strokes` 赋值。
-4. 到位后：`ensureInkLayers`（图层自愈按批做）、`broadcastStrokes`（4.5）、账本 `笔迹到位` 记「窗口 pA–pB N 笔」。
+4. 到位后：`ensureInkLayers`（图层自愈按批做）、平板镜像（4.5；2026-12-09 起由 `session.strokes` 的订阅里 `syncPadMirror` 对账，不再在这里直接发）、账本 `笔迹到位` 记「窗口 pA–pB N 笔」。
 5. 开文档：首窗 = 进度页 ± pad（`load()` 里已知进度页，不必等首帧）。
 
 ### 4.3 淘汰

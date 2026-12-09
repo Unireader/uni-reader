@@ -53,6 +53,10 @@ final class AppModel: ObservableObject {
     /// 平板手上那份草稿纸 / 画板笔迹镜像此刻对应的状态（`AppModel+Scratch.scratchStrokesChanged`）：
     /// 笔迹的变化若只是在它末尾多了几条，就只发追加。
     var scratchMirror: ScratchMirror?
+    /// 平板手上那份页内笔迹 / 文字笔记 / 标记此刻对应的状态（`syncPadMirror`；清理方案 66.8）。nil = 不知道，下次全发。
+    var padStrokesSent: MirrorSent<[InkStroke]>?
+    var padNotesSent: MirrorSent<PadNotesState>?
+    var padMarksSent: MirrorSent<PadMarksState>?
     /// 平板在纸上的擦除手势进行中：这期间全量先欠着，抬笔（或擦除点停了一会儿）补发一份（`finishScratchPadErase`）。
     var scratchPadErasing = false
     var scratchFullDeferred = false
@@ -593,7 +597,7 @@ final class AppModel: ObservableObject {
         guard !hitS.isEmpty || !hitN.isEmpty else {
             // 零命中也要回传未变镜像：客户端提交后进入乐观预览并等回传（web/安卓都是「两条镜像
             // 到齐才清预览」），不回传它只能等 1s 超时弹回——慢网络下肉眼可见闪烁（2026-08-18 用户报）。
-            if s.id == padSession?.id { broadcastStrokes(); broadcastNotes() }
+            replyPadMirror(s)
             return
         }
         s.inkEdit(label, kind: kind) { mutate((hitS, hitN)) }   // 撤销记账（平板发起的这条路径同样可撤）
@@ -601,7 +605,7 @@ final class AppModel: ObservableObject {
         // （Mac 本机框选是在 commitLassoMove 里显式补的一次，平板这条路径当初漏了）。
         // 不补的后果不是「压缩」而是「看不见」：笔迹被挪到当前内容宽之外，两端都画在可视区外面。
         s.inkMovedRev &+= 1
-        if s.id == padSession?.id { broadcastStrokes(); broadcastNotes() }
+        replyPadMirror(s)
     }
 
     // MARK: - 平板发起的撤销/重做（0x4F undo）与剪贴板（0x51 clip）
@@ -610,7 +614,7 @@ final class AppModel: ObservableObject {
     /// 撤/重做哪一条栈按「此刻开着哪张画布」选，与 Mac 上 ⌘Z 的语义逐字一致。
     private func applyUndo(_ obj: [String: Any], to s: DocSession) {
         let redo = (obj["redo"] as? Bool) ?? ((obj["redo"] as? NSNumber)?.boolValue ?? false)
-        if s.openPadID != nil { undoScratch(in: s, redo: redo) } else { undoInk(in: s, redo: redo) }
+        if s.openPadID != nil { undoScratch(in: s, redo: redo) } else { undoInk(in: s, redo: redo); replyPadMirror(s) }
         DiagLog.pad("平板\(redo ? "重做" : "撤销")：\(s.openPadID != nil ? "草稿纸" : "页内")")
     }
 
@@ -638,7 +642,7 @@ final class AppModel: ObservableObject {
             s.textNotes.removeAll { goneN.contains($0.id) }
         }
         s.inkMovedRev &+= 1
-        if s.id == padSession?.id { broadcastStrokes(); broadcastNotes() }
+        replyPadMirror(s)
     }
 
     /// 粘贴：落点 = 平板给的页内归一化点（内容包围盒中心对齐到它）。摆放数学走 `InkPaste`
@@ -663,7 +667,7 @@ final class AppModel: ObservableObject {
         }
         DiagLog.pad("平板 clip paste：页 \(page) 落 \(out.strokes.count) 笔 \(out.notes.count) 注解")
         s.inkMovedRev &+= 1   // 可能粘到了页边更远处，软边界要跟上（同 lassoApply）
-        if s.id == padSession?.id { broadcastStrokes(); broadcastNotes() }
+        replyPadMirror(s)
     }
 
     /// 某页的显示纵横比（页高/页宽，CropBox 优先 + rotation，与页内笔迹同一个口径）。
@@ -1036,8 +1040,7 @@ final class AppModel: ObservableObject {
         // 撤销记账。**刻意不走 `s.inkEdit {}`**：那个要把前后两份数组整表 diff 一遍，而收笔是
         // 最热的那条路径（每一笔都跑，见下面那几行的收笔计时）；纯追加自己就知道差在哪，直接记。
         s.inkUndo.recordAdded(label: "Draw", kind: .draw, strokes: [st])
-        // 纯追加：只发这一条（非平板会话只落库，不做无谓广播）。**唯一用追加帧的地方**，理由见那里。
-        broadcastStrokeAppended(st, in: s)
+        // 镜像不在这里发：`session.strokes` 的订阅和平板那份比，纯追加只发这一条（`syncPadMirror`）
         // 收笔那一刻记时（诊断用，见 `DocSession.lastInkEndAt` / `ContentView.persistInk`）
         s.lastInkEndAt = CFAbsoluteTimeGetCurrent()
         DiagLog.pad("收笔 广播 \(DiagLog.ms(s.lastInkEndAt - t0))（本笔 \(st.points.count) 点）")
@@ -1061,19 +1064,16 @@ final class AppModel: ObservableObject {
         //    `inkCancel`）全压住 —— 那正是「长按呼盘：环乱冒、盘唤不出」的信道成因（见 `LANServer`
         //    合帧那段注释与 `TODO.md` 已知 Bug）。擦除模式下长按呼盘时，橡皮恰恰是**停着不动**的，
         //    也就是每一批都擦不到东西 —— 这条路径于是从「必然堵」变成「一帧不发」。
-        if changed, s.id == padSession?.id { broadcastStrokes() }
+        //    镜像交给 `session.strokes` 的订阅（`syncPadMirror`），没擦到就没有变化、不发。
     }
 
     // MARK: - 撤销 / 重做（页内笔迹 + 文字注解 / 草稿纸笔迹）
 
-    /// 撤销或重做一步**页内**编辑。落库仍由 `DocTabModel` 的值快照对账自动完成，这里只补两件
-    /// 数组变更本身表达不了的事：给阅读区一个「有笔迹原地动过」的信号（页边软边界要跟上，
-    /// 笔画数不变时那个 `onChange(of: strokes.count)` 不会响），以及恰是 padSession 时补发镜像
-    /// （与框选提交同一条口径——擦除/改动改不出追加帧，只能发全量）。
+    /// 撤销或重做一步**页内**编辑。落库与平板镜像都由 `DocTabModel` 的订阅完成，这里只补数组变更本身表达不了的事：
+    /// 给阅读区一个「有笔迹原地动过」的信号（页边软边界要跟上，笔画数不变时那个 `onChange(of: strokes.count)` 不会响）。
     func undoInk(in s: DocSession, redo: Bool) {
         guard s.applyInkUndo(redo: redo) else { return }
         s.inkMovedRev &+= 1
-        if s.id == padSession?.id { broadcastStrokes(); broadcastNotes() }
     }
 
     /// 撤销或重做一步**草稿纸**编辑（同上，镜像走草稿纸那条）。
@@ -1086,28 +1086,55 @@ final class AppModel: ObservableObject {
     /// 推给平板（平板据此显示 + 刷新/重连后恢复）。窗口随滚动长了/变了，`DocTabModel.applyInkBatch` 再整替一次。
     /// 平板本地不落库、只即时回显正在写的这一笔；已成形/已存的笔迹以 Mac 为唯一真源，靠这里回传。
     func broadcastStrokes() {
-        guard server.hasClients, let s = padSession else { return }
+        guard server.hasClients, let s = padSession else { padStrokesSent = nil; return }
         let t0 = CFAbsoluteTimeGetCurrent()
-        let vis = s.visibleLayerIDs
-        let list = strokeDicts(s.strokes.filter { vis.contains($0.layerId) })
+        let visible = padVisibleStrokes(s)
+        let list = strokeDicts(visible)
         server.broadcast(["type": "strokes", "list": list])
+        padStrokesSent = MirrorSent(session: s.id, value: visible)
         // 全量镜像的建帧成本（`DiagLog.pad`，默认关）：擦除时每收一批点就走一遍这里，
         // 每个点都要装箱成 `[NSNumber]`——这是「已知 Bug」里那条尾巴的现场读数。
         DiagLog.pad("全量镜像 \(list.count)条：建 \(DiagLog.ms(CFAbsoluteTimeGetCurrent() - t0))")
     }
 
-    /// 只把**新追加的这几条**推给平板（`strokesAppend`, `PROTOCOL.md §4.2`）。
+    private func padVisibleStrokes(_ s: DocSession) -> [InkStroke] {
+        let vis = s.visibleLayerIDs
+        return s.strokes.filter { vis.contains($0.layerId) }
+    }
+
+    /// 平板跟随的会话里页内笔迹 / 图层 / 文字笔记 / 类型 / 高亮变了（`DocTabModel` 的订阅；别的会话的变化不理）：
+    /// 和平板手上那份比——一样不发；原有的一条没动、只在末尾多了几条 → 只发新增的（`strokesAppend`）；否则发全量。
+    /// 🔴 镜像只由这里驱动（清理方案 66.8）：改笔迹 / 笔记的地方一律不直接发；平板自己发起的编辑要「回一份」的走
+    /// `replyPadMirror`，服务刚起 / 新平板 / 换文档 / 发送队列作废这些要全发的直接调 `broadcastStrokes` / `broadcastNotes`。
+    /// 同一拍里几条订阅各调一次也没关系：第二次比出来一样就不发。
     ///
-    /// 为什么非有它不可：`broadcastStrokes` 是全量镜像，而每收一条笔迹就要广播一次，payload 是
-    /// 全文档可见图层的所有点（`pt3` 12 字节 → 一页密字 ≈ 720KB）。于是「写第 N 笔」的开销正比于 N，
-    /// 整篇下来是 **O(n²)**：`e2e` 随累计笔迹一路爬，大帧还会在 WS 上把后面几十字节的控制帧
-    /// （`radial`/`pressRing`/`inkCancel`）一起压住。追加帧的体积与文档大小无关，这条路径于是变成常数。
-    ///
-    /// **只许在纯追加处调用**（当前就 `inkEnd` 一处）：擦除、框选、图层显隐、切档一律照旧发全量——
-    /// 它们会删改已有笔迹，追加表达不了。不可见图层的笔迹照 `broadcastStrokes` 的口径过滤掉。
-    func broadcastStrokeAppended(_ st: InkStroke, in s: DocSession) {
-        guard server.hasClients, s.id == padSession?.id, s.visibleLayerIDs.contains(st.layerId) else { return }
-        server.broadcast(["type": "strokesAppend", "list": strokeDicts([st])])
+    /// 追加帧为什么非有不可：全量的体积是全文档可见图层的所有点（`pt3` 12 字节 → 一页密字 ≈ 720KB），每写一笔都发全量
+    /// 「写第 N 笔」的开销就正比于 N，整篇 **O(n²)**，大帧还会在 WS 上把后面几十字节的控制帧（`radial` / `pressRing` /
+    /// `inkCancel`）一起压住。追加帧的体积与文档大小无关。
+    func syncPadMirror(_ s: DocSession) {
+        guard s.id == padSession?.id else { return }
+        guard server.hasClients else { padStrokesSent = nil; padNotesSent = nil; padMarksSent = nil; return }
+        let now = padVisibleStrokes(s)
+        if let m = padStrokesSent, m.session == s.id, now.count >= m.value.count,
+           now.prefix(m.value.count).elementsEqual(m.value) {
+            if now.count > m.value.count {
+                server.broadcast(["type": "strokesAppend", "list": strokeDicts(Array(now[m.value.count...]))])
+                padStrokesSent = MirrorSent(session: s.id, value: now)
+            }
+        } else {
+            broadcastStrokes()
+        }
+        if padNotesSent != MirrorSent(session: s.id, value: PadNotesState(s)) { broadcastNotes() }
+        else if padMarksSent != MirrorSent(session: s.id, value: PadMarksState(s)) { broadcastMarks() }
+    }
+
+    /// 平板发起的页内编辑（框选挪动 / 缩放 / 剪切 / 粘贴、撤销）做完：笔迹与笔记两份镜像当场各回一份全量——
+    /// 平板提交后进入乐观预览，两份都到了才清预览（web / 安卓同口径），没动的那份、零命中也得回，不然它等 1 秒超时弹回。
+    /// 随后的变化订阅比出来一样，不发第二遍。
+    func replyPadMirror(_ s: DocSession) {
+        guard s.id == padSession?.id else { return }
+        broadcastStrokes()
+        broadcastNotes()
     }
 
     private func strokeDicts(_ strokes: [InkStroke]) -> [[String: Any]] {
@@ -1132,7 +1159,7 @@ final class AppModel: ObservableObject {
     /// 把平板当前会话的**全部文字笔记**推给平板（平板画圆形标记；Mac 为唯一真源，类比 strokes 镜像）。
     /// 对选区锚定的注解用 anchor 原点作标记位置。
     func broadcastNotes() {
-        guard server.hasClients, let s = padSession else { return }
+        guard server.hasClients, let s = padSession else { padNotesSent = nil; return }
         // 尾部字段（`PROTOCOL.md §4.2`，2026-12-01）：锚点宽高让平板分出选区注解、把图钉挪到行末右侧；
         // 类型色 / 图标照 Mac 图钉的规则选好（`ReaderView+Overlay`：设了类型 = 类型的，类型找不到 = 通用灰；没设 = 不发、平板画暖黄）。
         let types = s.noteTypes
@@ -1151,6 +1178,7 @@ final class AppModel: ObservableObject {
             return o
         }
         server.broadcast(["type": "notes", "list": list])
+        padNotesSent = MirrorSent(session: s.id, value: PadNotesState(s))
         broadcastMarks()   // 选区批注的底色跟着笔记走：凡是重发 notes 的地方顺带重发标记
     }
 
@@ -1158,7 +1186,7 @@ final class AppModel: ObservableObject {
     /// 颜色规则同 `ReaderView.refreshMarks`：高亮按自身颜色；批注显式颜色优先，其次类型色，再次通用暖黄。
     /// 透明度不上线，平板按 kind + 画法自己取（与模式1 同口径）。
     func broadcastMarks() {
-        guard server.hasClients, let s = padSession else { return }
+        guard server.hasClients, let s = padSession else { padMarksSent = nil; return }
         func rgb(_ c: NSColor) -> [Int] {
             let x = c.usingColorSpace(.sRGB) ?? c
             return [x.redComponent, x.greenComponent, x.blueComponent].map { Int(($0 * 255).rounded()) }
@@ -1182,6 +1210,7 @@ final class AppModel: ObservableObject {
                          "style": style(n.style), "rects": rects(n.rects)])
         }
         server.broadcast(["type": "marks", "list": list])
+        padMarksSent = MirrorSent(session: s.id, value: PadMarksState(s))
     }
 
     private func points(_ any: Any?) -> [InkPoint] {
@@ -1560,4 +1589,22 @@ final class AppModel: ObservableObject {
         guard page > 0 || frac > 0 else { return }   // 本来就在第 1 页顶部，无需下发
         server.broadcast(["type": "viewport", "page": page, "frac": frac, "force": true])
     }
+}
+
+/// 平板手上那份镜像对应哪个会话的什么状态（`AppModel.syncPadMirror`）。
+struct MirrorSent<Value: Equatable>: Equatable {
+    var session: UUID
+    var value: Value
+}
+
+/// `notes` 帧由这几样决定（类型带着颜色与图标）。
+struct PadNotesState: Equatable {
+    var notes: [TextNote], types: [NoteType]
+    @MainActor init(_ s: DocSession) { notes = s.textNotes; types = s.noteTypes }
+}
+
+/// `marks` 帧由这几样决定（选区批注的底色跟着笔记与类型走）。
+struct PadMarksState: Equatable {
+    var highlights: [Highlight], notes: [TextNote], types: [NoteType]
+    @MainActor init(_ s: DocSession) { highlights = s.highlights; notes = s.textNotes; types = s.noteTypes }
 }

@@ -239,7 +239,6 @@ extension ReaderView {
             session.inkEdit("Move", kind: .move) {
                 session.textNotes[i] = InkEdit.translated(session.textNotes[i], dx: dx, dy: dy)
             }
-            if session.id == app.padSession?.id { app.broadcastNotes() }
         } else if let i = session.imageNotes.firstIndex(where: { $0.id == id }) {
             var r = session.imageNotes[i].anchor
             r.origin.x = min(max(r.origin.x + dx, 0), max(0, 1 - r.width))

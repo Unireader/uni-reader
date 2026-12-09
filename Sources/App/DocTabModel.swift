@@ -252,6 +252,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         on(session.$tocShowsPDF) { s in s.session.applyTOC(); s.app.broadcastTOC() }
         on(session.$strokes) { s in
             s.persistInk()               // 笔画完成/擦除/框选移动时增量落库（liveStroke 变化不触发）
+            s.app.syncPadMirror(s.session)   // 平板跟随的是本标签：和平板那份比，纯追加只发新增的（清理方案 66.8）
         }
         // 阅读区 settle 后报实化范围 → 装缺的页、卸远的页（`InkWindow`）。不是 @Published，一次 settle 一发。
         session.inkWindowRequests
@@ -271,24 +272,22 @@ final class DocTabModel: ObservableObject, Identifiable {
         on(session.$inkLayers) { s in
             s.persist(AnnotationTracks.inkLayers)   // 新建/改名/改色/改可见性/重排序时增量落库
             s.app.broadcastLayers()
-            // 可见性变化（或删除图层连带删笔迹）会改变 broadcastStrokes 的过滤结果，但笔迹本身
-            // （session.strokes）没变、不会触发上面那条——必须在这里补发一次，否则平板画布上
-            // 已经画出来的笔迹在切可见性后不会跟着增减，只有等下一笔画/擦除才会捎带刷新。
-            s.app.broadcastStrokes()
+            // 可见性变化会改变发给平板的笔迹（只发可见图层的），但 `session.strokes` 没变、上面那条不响——这里也对账一次
+            s.app.syncPadMirror(s.session)
         }
         on(session.$activeLayerID) { s in
             s.app.broadcastLayers()      // 当前作画图层变化也同步给平板
         }
         on(session.$textNotes) { s in
             s.persist(AnnotationTracks.textNotes)   // 文字注解新建/编辑/删除时增量落库
-            s.app.broadcastNotes()       // 同步镜像给平板（圆形标记；非 padSession 时为空操作/重发同值）
+            s.app.syncPadMirror(s.session)   // 平板的圆形标记 + 选区批注底色
         }
         on(session.$noteTypes) { s in
-            s.app.broadcastNotes()       // 类型改色 / 改图标 / 删除：notes 尾部带类型色与图标、marks 带批注底色，都得重发
+            s.app.syncPadMirror(s.session)   // 类型改色 / 改图标 / 删除：notes 尾部带类型色与图标、marks 带批注底色
         }
         on(session.$highlights) { s in
             s.persist(AnnotationTracks.highlights)   // 高亮新建/改色/删除时增量落库
-            s.app.broadcastMarks()       // 镜像给平板（模式2 的页图不带高亮，平板自己画；非 padSession 时重发同值）
+            s.app.syncPadMirror(s.session)   // 平板自己画高亮（模式2 的页图不带）
         }
         on(session.$imageNotes) { s in
             s.persist(AnnotationTracks.imageNotes)   // 图片笔记新建/编辑/删除时增量落库（不上线：平板本轮不认识 kind=6）
@@ -631,7 +630,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         trace.phase("平板广播") {
             if isActive { app.setActive(session) }
             app.sessionChanged(session)
-            app.broadcastStrokes()   // 新文档的已存笔迹回传平板（平板本地不落库，靠 Mac 回显）
         }
         trace?.mark("装载完成", "\(pdf.pageCount)页 → p\(page + 1)")
         openedFile = (target.path, Self.modificationDate(target.path))
@@ -1032,7 +1030,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.inkLoadedPages.formUnion(pages)
         session.strokes = merged
         ensureInkLayers(documentId: id)   // 自愈：这批笔迹引用了不存在的图层就补建（孤儿层随滚动逐步补齐）
-        if !added.isEmpty { app.broadcastStrokes() }   // 平板那份是「Mac 当前窗口」（PROTOCOL.md §4.2），窗口长了就整替一次
         session.openTrace?.mark("笔迹到位", "\(added.count)笔 \(detail)")
     }
 
@@ -1282,7 +1279,6 @@ extension DocTabModel {
         let (merged, added) = InkWindow.merge(existing: rest, loaded: fresh, pages: touched)
         for s in added { session.persistedStrokes[s.id] = s }
         guard merged != session.strokes else { return }
-        session.strokes = merged
-        app.broadcastStrokes()      // 平板那份是「Mac 当前窗口」，整替一次（PROTOCOL.md §4.2）
+        session.strokes = merged   // 平板那份是「Mac 当前窗口」（PROTOCOL.md §4.2）：订阅里整替一次
     }
 }

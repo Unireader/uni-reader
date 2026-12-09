@@ -453,7 +453,7 @@ extension AppModel {
     }
 
     /// 草稿纸 / 画板笔迹变了（`DocTabModel` 的订阅）：原有的一条没动、只在末尾多了几条 → 只发新增的
-    /// （`scratchStrokesAppend`，同 `broadcastStrokeAppended` 之于页内笔迹）；否则（擦除、框选移动 / 缩放、
+    /// （`scratchStrokesAppend`，同 `syncPadMirror` 之于页内笔迹）；否则（擦除、框选移动 / 缩放、
     /// 撤销、换纸、从前面插入…）照旧发全量。
     /// 为什么：从前一律发全量，每写一笔整份重建、重发一次。分页画板写到近万笔时一份 ≈ 8MB
     /// （2026-10-07 实测 9214 笔），Debug 包里光在 Mac 主线程上建这一份就要几百毫秒（窗口内 1351 条 ≈ 60ms）。
@@ -467,7 +467,7 @@ extension AppModel {
             server.broadcast(["type": "scratchStrokesAppend", "list": scratchDicts(added)])
             return
         }
-        // 跟平板手上那份一模一样：框选 / 粘贴 / 撤销这些地方自己已经直接发过全量，这是同一处改动迟到的订阅，
+        // 跟平板手上那份一模一样：平板发起的框选 / 粘贴 / 撤销已经当场回过一份全量（平板等它清预览，同 `replyPadMirror`），这是同一处改动迟到的订阅，
         // 再发就是同样几百 KB 连发两遍
         if let m = scratchMirror, m.sessionID == s.id, m.padID == s.openPadID,
            all.count == m.all.count, all.elementsEqual(m.all) { return }
