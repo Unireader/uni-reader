@@ -109,10 +109,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.queueReload() }
             .store(in: &bag)
-        registry.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.checkMissingRecent() }
-            .store(in: &bag)
         // 标签换了内容：选中跟着摆（只看标签显示的是什么，会话的变化与它无关）
         tabs.tab.$content
             .receive(on: DispatchQueue.main)
@@ -150,8 +146,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         on(.volumeDidMount) { c, _ in c.workspace.refreshLocalFileFlags() }   // 盘回来了，灰着的书恢复可打开
         on(.volumeDidUnmount) { c, _ in c.workspace.refreshLocalFileFlags() }
     }
-
-    private var isKeyWindow: Bool { view.window?.isKeyWindow == true }
 
     deinit { for o in observers { NotificationCenter.default.removeObserver(o) } }
 
@@ -1990,16 +1984,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         registry.setMirror(nil, forSource: folder, id: workspace.workspaceId)
         // 几 GB 的 removeItem 放后台；记录已摘干净，界面立刻就对
         DispatchQueue.global(qos: .utility).async { try? FileManager.default.removeItem(at: url) }
-    }
-
-    private func checkMissingRecent() {
-        guard let name = registry.missingRecentName, isKeyWindow, let win = view.window else { return }
-        registry.missingRecentName = nil
-        let a = NSAlert()
-        a.messageText = L("Workspace Not Found")
-        a.informativeText = String(format: L("“%@” could not be found. It has been removed from your recent workspaces."), name)
-        a.addButton(withTitle: L("OK"))
-        a.beginSheetModal(for: win)
     }
 
     // 离线副本的两张面板：以 sheet 弹出，关掉时重算提示

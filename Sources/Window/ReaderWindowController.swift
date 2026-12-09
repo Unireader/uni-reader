@@ -881,13 +881,19 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         }
     }
 
-    /// 「最近工作区」里的一项：已不存在或已不是真实工作区 → 提示 + 自动移除。
+    /// 「最近工作区」里的一项：已不存在或已不是真实工作区 → 自动移除 + 在本窗口当场提示
+    /// （原来写进 `WorkspaceRegistry.missingRecentName`、由每扇窗口的侧栏订阅、key 窗口那扇认领了再弹，清理方案 67.2）。
     func openRecentWorkspace(_ url: URL) {
         do {
             try WorkspaceManager.validate(url)
         } catch {
             WorkspaceRegistry.shared.removeRecent(url)
-            WorkspaceRegistry.shared.missingRecentName = WorkspaceManager.defaultWorkspaceName(for: url)
+            let a = NSAlert()
+            a.messageText = L("Workspace Not Found")
+            a.informativeText = String(format: L("“%@” could not be found. It has been removed from your recent workspaces."),
+                                       WorkspaceManager.defaultWorkspaceName(for: url))
+            a.addButton(withTitle: L("OK"))
+            if let window { a.beginSheetModal(for: window) } else { a.runModal() }
             return
         }
         routeToWorkspace(url, strict: false)   // 刚验过，不必再验一遍

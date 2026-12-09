@@ -64,8 +64,6 @@ final class WorkspaceRegistry: ObservableObject {
 
     /// 最近打开过的工作区（本机全局）。**列的是工作区身份，不是副本路径**——见 `RecentWorkspace`。
     @Published private(set) var recents: [RecentWorkspace] = []
-    /// 某「最近工作区」项已不存在（已顺带移出列表），非空即弹提示。
-    @Published var missingRecentName: String?
 
     private let recentsKeyV2 = "recentWorkspacesV2"    // [RecentWorkspace] JSON（v1 的纯路径数组 `recentWorkspaces` 不再迁移，清理方案第 58 项）
     private let lastKey = "lastWorkspacePath"

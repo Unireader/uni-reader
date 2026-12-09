@@ -550,5 +550,19 @@ enum TabCases {
         x.check(reg.hasWindow(forWorkspace: folder), "还有窗口：登记表说有窗口")
         x.c.tabs.focusWindow()
     }
+
+    /// 「最近的工作区」里点了一个已经不在的：从最近列表移掉，在本窗口当场弹提示（清理方案 67.2，原来由各窗口的侧栏认领）。
+    static func missingRecent(_ x: SelfTestContext) async throws {
+        guard let win = x.c.window else { throw SelfTestFailure("没有窗口") }
+        let gone = FileManager.default.temporaryDirectory.appendingPathComponent("自测-不存在-\(UUID().uuidString).unrd")
+        WorkspaceRegistry.shared.rememberRecent(gone)
+        x.check(WorkspaceRegistry.shared.recents.contains { $0.sourcePath == gone.path }, "先记进最近列表")
+        x.c.openRecentWorkspace(gone)
+        _ = await x.wait(2) { win.attachedSheet != nil }
+        x.check(win.attachedSheet != nil, "本窗口当场弹了提示")
+        x.check(!WorkspaceRegistry.shared.recents.contains { $0.sourcePath == gone.path }, "从最近列表移掉了")
+        if let sheet = win.attachedSheet { win.endSheet(sheet) }
+        _ = await x.wait(2) { win.attachedSheet == nil }
+    }
 }
 #endif
