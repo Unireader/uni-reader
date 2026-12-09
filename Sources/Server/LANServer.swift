@@ -20,7 +20,10 @@ final class LANServer: ObservableObject {
     /// 「开机自启服务」开着时服务常年在跑，没有一个客户端也照样为每次切标签/翻页把整篇笔迹
     /// 装箱成 `[NSNumber]`、把整本目录/书库拼成字典再扔进空的连接列表——切标签那 150ms 里的
     /// 「平板同步」就是它。新客户端接入时 `AppModel` 的 `clientCount` sink 会补发全量，跳过不丢状态。
-    var hasClients: Bool { isRunning && clientCount > 0 }
+    var hasClients: Bool { recorder != nil || (isRunning && clientCount > 0) }
+    /// 自测用：录下发给平板的每一帧（在调 `broadcast` 的线程上当场调；录的时候当作有平板连着）。nil = 不录。
+    /// 平板镜像对不对没法只看 Mac 这边，自测 `padMirror` 拿它拼出「平板手上那份」逐步核对（清理方案 66.8）。
+    var recorder: (([String: Any]) -> Void)?
     /// 已连接的平板列表（地址 + 稳定 id），供面板显示与「踢除」。
     @Published private(set) var clientList: [ClientInfo] = []
     @Published private(set) var lastInbound = ""
@@ -590,6 +593,7 @@ final class LANServer: ObservableObject {
     // MARK: - 发送
 
     func broadcast(_ dict: [String: Any]) {
+        recorder?(dict)
         // ackRel 必须**在这里**（调用方线程 = 主线程，快照刚刚建好）取，不能等 queue.async 之后：
         // 那时又收进来的输入会被算进 ackRel，可这份快照里并没有它们。详见 [appliedRel]。
         let acks = appliedRelSnapshot()
