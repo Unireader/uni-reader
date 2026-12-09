@@ -90,6 +90,8 @@ final class DocTabModel: ObservableObject, Identifiable {
     @Published var webPageTitle: (webId: String, title: String)?
     /// 待日程页处理的「去某一天 / 选中某一件」（打开日程时带的）：日程页在就当场送到，还没建就存着、建的时候按它摆。
     let scheduleFocus = PendingEvent<ScheduleFocus>()
+    /// 网页标签还没建视图时，要它头一回停在哪一页（MCP `open_web_page` 带路径）；带着网页 id，换了别的网页就不算数。
+    var pendingWebPath: (webId: String, path: String)?
     /// 日程页此刻看的是哪一天、选中了哪一件（日程页写，MCP `get_current_view` / Agent 上下文读）。
     var scheduleShownDay = ""
     var scheduleSelectedItem: String?
@@ -398,6 +400,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     func select(_ id: String?) {
         guard content != id.map({ .pdf(documentID: $0) }) else { return }
         scheduleFocus.clear()
+        pendingWebPath = nil
         leaveBoard()        // 画板：先结清画板的落库再清状态
         // md / 习题 / 日程 / 网页 / 图片：没有要结清的（作答、日程、网页数据当场落库，图片只读）
         if docID == nil { content = nil }

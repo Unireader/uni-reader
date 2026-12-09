@@ -34,6 +34,15 @@ extension AppDelegate {
         return (c, tab)
     }
 
+    /// 打开一份网页，可停在其中某一页（MCP `open_web_page`）：路径交给装着它的标签（清理方案 67.3，原来先写进「上次看到哪一页」
+    /// 的本机记忆给还没开的标签、再发工作区事件给开着的标签认领）。
+    @discardableResult
+    func showWebPage(_ id: String, path: String?, in ws: WorkspaceManager, activate: Bool) throws -> (ReaderWindowController, DocTabModel) {
+        let (c, tab) = try show(.web(id), in: ws, activate: activate)
+        if let path, !path.isEmpty { c.showWebPath(path, webId: id, in: tab) }
+        return (c, tab)
+    }
+
     /// 打开一组题、可停在某一道上（Agent `open_exercises` 与 `unireader://open?ex=` 共用，`EXERCISE-PLAN.md §27`）。
     /// 先改好这一组的状态（`ExerciseDeck.present`）再开标签：标签视图已在就按 `.agent` 重画，刚建的直接读到新状态。
     /// 标签规则同侧栏（`TabsModel.openExercises`：默认一个公用习题标签，错题本一支另一个）。

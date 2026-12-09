@@ -28,8 +28,6 @@ enum WorkspaceEvent: Equatable {
     case agentContextsChanged
     /// 网页存的数据被同步改了（开着的网页收到 `unireader:change`）。
     case webKVChangedRemotely
-    /// 让开着的那份网页跳到某一页（MCP `open_web_page` 带了路径）。
-    case webDocNavigate(id: String, path: String)
     /// 服务器工作区里一本书下载完了（开着它、显示「还没有下载」的标签重新载入）。
     case pdfDownloaded(documentId: String)
 }

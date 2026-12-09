@@ -430,6 +430,22 @@ enum TabCases {
         await x.sleep(0.3)
         x.check(sched.showsSchedule && (sched.scheduleShownDay == "2026-12-31" || sched.scheduleFocus.take()?.day == "2026-12-31"),
                 "日程带的去处交到了标签上（或日程页已经取走、停在那一天）")
+        // 网页带页面路径（清理方案 67.3：原来写本机记忆 + 发工作区事件认领）：开着就当场跳；还没视图就记在标签上、建的时候按它开
+        let pages = ["index.html": Data("<p>首页</p>".utf8), "b.html": Data("<p>第二页</p>".utf8)]
+        let web2 = try ws.createWebDoc(title: "自测-显示-网页2", files: pages, entry: "index.html")
+        let (wc, _) = try delegate.showWebPage(web2.id, path: nil, in: ws, activate: false)
+        if wc !== x.c, !opened.contains(where: { $0 === wc }) { opened.append(wc) }
+        let shownPath = { (wc.selfTestPage as? WebDocView)?.selfTestURLPath }
+        _ = await x.wait(3) { shownPath() == "/index.html" }
+        x.check(shownPath() == "/index.html", "网页不带路径：停在入口（\(shownPath() ?? "无")）")
+        try delegate.showWebPage(web2.id, path: "b.html", in: ws, activate: false)
+        var ok = await x.wait(3) { shownPath() == "/b.html" }
+        x.check(ok, "网页开着时带路径：当场跳过去（\(shownPath() ?? "无")）")
+        let web3 = try ws.createWebDoc(title: "自测-显示-网页3", files: pages, entry: "index.html")
+        let (wc3, tab3) = try delegate.showWebPage(web3.id, path: "b.html", in: ws, activate: false)
+        if wc3 !== x.c, !opened.contains(where: { $0 === wc3 }) { opened.append(wc3) }
+        ok = await x.wait(3) { (wc3.selfTestPage as? WebDocView)?.selfTestURLPath == "/b.html" }
+        x.check(ok && tab3.pendingWebPath == nil, "网页还没视图时带路径：建视图时按它开、标签上的记录用掉了")
     }
 
     /// 改设置，界面跟着变（清理方案 66.2：原来十来处监听整个偏好通知，改成 `Prefs.changes` 按键订阅后，

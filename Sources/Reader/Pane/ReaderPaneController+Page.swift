@@ -97,13 +97,16 @@ extension ReaderPaneController {
         case .web(let wid)?:
             // 每个标签一份 `WebDocView`，切走藏起来留着（`parkedWebViews`）
             webViewTab = tab.id
+            let start = tab.pendingWebPath.flatMap { $0.webId == wid ? $0.path : nil }   // MCP 要它停在哪一页
+            tab.pendingWebPath = nil
             if let v = parkedWebViews.removeValue(forKey: tab.id), v.webId == wid {
                 v.isHidden = false
                 v.isParked = false
                 v.refreshFromWorkspace()   // 藏着时可能重新导入过 / 同步来了新版
+                if let start { v.navigate(to: start) }
                 return v
             }
-            let v = WebDocView(webId: wid, workspace: workspace)
+            let v = WebDocView(webId: wid, workspace: workspace, startPath: start)
             // 页面标题报给标签（工具栏的窗口标题用它）；藏起来留着的网页视图仍对应建它时的那个标签
             let owner = tab
             v.onPageTitle = { [weak owner] t in
@@ -133,6 +136,13 @@ extension ReaderPaneController {
         if let p = page { return p.editSurface }
         if let pad = scratchPad, pad.isOpenPad { return pad }
         return readerView
+    }
+
+    /// 网页标签眼下显示的就是这份网页：当场跳过去（MCP `open_web_page` 带路径）。不是（还没建 / 正要换）返回 false。
+    func navigateWeb(webId: String, path: String) -> Bool {
+        guard let v = page as? WebDocView, v.webId == webId, tab.content == .web(webId) else { return false }
+        v.navigate(to: path)
+        return true
     }
 
     /// 一次按键（阅读窗口在没有打字焦点时先问这里）：落点先接；草稿纸开着时没接的工具键（选笔、橡皮…）仍归阅读区。

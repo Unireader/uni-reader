@@ -1802,6 +1802,12 @@ extension ReaderWindowController {
     @objc func delete(_ sender: Any?) { editSurface?.editDelete() }
     @objc override func selectAll(_ sender: Any?) { editSurface?.editSelectAll() }
 
+    /// 让标签里的网页停在某一页（`AppDelegate.showWebPage`）：视图已在就当场跳，否则记在标签上、建视图时按它开。
+    func showWebPath(_ path: String, webId: String, in tab: DocTabModel) {
+        if tab === tabs.tab, readerPaneStore?.navigateWeb(webId: webId, path: path) == true { return }
+        tab.pendingWebPath = (webId, path)
+    }
+
     /// 一次按键（`ReaderNSWindow.sendEvent`，焦点不在能打字的地方时）。
     func handleKey(_ event: NSEvent) -> Bool { readerPaneStore?.handleKey(event) ?? false }
 }

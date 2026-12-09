@@ -458,13 +458,9 @@ extension MCPFacade {
             guard WebAssets.resolve(path, in: Dictionary(uniqueKeysWithValues: w.entries.map { ($0.p, $0) })) != nil else {
                 throw MCPToolError("No page at \(path) in this web page.")
             }
-            WebDocView.rememberPath(webId: w.id, path: path)   // 还没开的标签按它开
         }
         guard let delegate = AppDelegate.shared else { throw MCPToolError("app is not ready") }
-        try delegate.show(.web(w.id), in: ws, activate: true)
-        if let path, !path.isEmpty {   // 已经开着的标签：跳过去
-            ws.emit(.webDocNavigate(id: w.id, path: path))
-        }
+        try delegate.showWebPage(w.id, path: path, in: ws, activate: true)
         return ["id": w.id, "title": w.title]
     }
 

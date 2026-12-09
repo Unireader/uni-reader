@@ -19,6 +19,8 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
 
     let webId: String
     private let workspace: WorkspaceManager
+    /// 头一回载入停在哪一页（MCP `open_web_page` 带了路径、标签当时还没这份视图）；nil = 回到上次看到的那一页。
+    private var startPath: String?
     /// 顶部让开工具栏的高度（窗格设）。
     var topInset: CGFloat = 0 { didSet { if topInset != oldValue { needsLayout = true } } }
 
@@ -56,9 +58,10 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         }
     }
 
-    init(webId: String, workspace: WorkspaceManager) {
+    init(webId: String, workspace: WorkspaceManager, startPath: String? = nil) {
         self.webId = webId
         self.workspace = workspace
+        self.startPath = startPath
         handler = WebDocSchemeHandler(workspace: workspace)
         let cfg = WKWebViewConfiguration()
         cfg.setURLSchemeHandler(handler, forURLScheme: Self.scheme)
@@ -115,9 +118,6 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
             case .webKVChangedRemotely: self.dispatchEvent(WebBridgeScript.changeEvent)
             // 习题 / 作答有变 → 页面收到 unireader:exercises（页面自己重查；脚本那头停手才调、这里不必合并）
             case .exercisesChanged, .exerciseDoneChanged, .exerciseAttemptRecorded: self.dispatchEvent(WebBridgeScript.exercisesEvent)
-            case .webDocNavigate(let id, let path):
-                guard id == self.webId, let url = Self.url(webId: self.webId, path: path) else { return }
-                self.web.load(URLRequest(url: url))
             default: break
             }
         }
@@ -178,9 +178,10 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         loadedManifest = w.manifest
         handler.invalidate()
         updateNotice(workspace.webDocFilesMissing(w))
-        // 回到上次看到的那一页（本机记忆，不同步）；那一页不在了就从入口开始
-        let last = UserDefaults.standard.string(forKey: Self.lastPathKey(webId))
-        let path = last.flatMap { p in w.entries.contains { $0.p == p } ? p : nil } ?? w.entry
+        // 指定了就去那一页，否则回到上次看到的那一页（本机记忆，不同步）；那一页不在了就从入口开始
+        let want = startPath ?? UserDefaults.standard.string(forKey: Self.lastPathKey(webId))
+        startPath = nil
+        let path = want.flatMap { p in w.entries.contains { $0.p == p } ? p : nil } ?? w.entry
         guard let url = Self.url(webId: webId, path: path) else { return }
         // 连同那一页里滚到的位置（页面加载好后来问；记的不是这一页时页面自己会认出来不滚）
         restorePending = true
@@ -207,9 +208,10 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     fileprivate static func scrollKey(_ id: String) -> String { "web.scroll." + id.uppercased() }
     private static let scrollHandler = "unireaderScroll"
 
-    /// 记下「下次打开这份网页时停在哪一页」（MCP `open_web_page` 在标签还没开时用）。
-    static func rememberPath(webId: String, path: String) {
-        UserDefaults.standard.set(path, forKey: lastPathKey(webId))
+    /// 跳到这份网页里的某一页（MCP `open_web_page` 带了路径、视图已经在了，`ReaderPaneController.navigateWeb`）。
+    func navigate(to path: String) {
+        guard let url = Self.url(webId: webId, path: path) else { return }
+        web.load(URLRequest(url: url))
     }
 
     private func updateNav() {
@@ -635,3 +637,10 @@ final class WebDocSchemeHandler: NSObject, WKURLSchemeHandler {
         task.didFinish()
     }
 }
+
+#if DEBUG
+extension WebDocView {
+    /// 自测：网页眼下载入的是哪一页（`/index.html` 这样）。
+    var selfTestURLPath: String? { web.url?.path }
+}
+#endif

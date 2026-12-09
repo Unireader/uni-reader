@@ -168,7 +168,7 @@ MCP：`get_state` / `get_current_view` 的标签报 `content_type: "web"` + `web
 | `read_web_page` | read | 不给 `path` = 文件清单；给 `path` = 那个文本文件的原文（非 UTF-8 / 超 2 MB 拒绝） |
 | `update_web_page` | write | 一次改：`edits`（精确替换，`old_text` 必须恰好出现一次）/ `files`（整份写，`content` 或 `source_path` 拷本机文件）/ `delete` / `title` / `start_page` |
 | `create_web_page` | write | 新建：给 `files`，或 `folder` = 本机文件夹整个导入；`open` 顺便打开 |
-| `open_web_page` | navigate | 在标签里打开，可指定某一页（标签已开着就跳过去，`.webDocNavigate`） |
+| `open_web_page` | navigate | 在标签里打开，可指定某一页（标签已开着就跳过去；`AppDelegate.showWebPage` 把路径交给标签，2026-12-09 起不再发事件） |
 | `delete_web_page` | delete | 删几份网页（连同存的数据）：先全部认出来，再逐个归档进回收站再删（红线⑪） |
 | `read_web_page_data` / `write_web_page_data` | read / write | 读写 `window.unireader` 存的键值；写完开着的页面收到 `unireader:change` |
 
