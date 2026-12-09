@@ -1315,14 +1315,14 @@ final class InspectorViewController: NSViewController {
         return card
     }
 
-    /// 点一条回顾：本篇就地跳；别的文档先打开（与链接、MCP 共用 `showDocument`）再跳。
+    /// 点一条回顾：本篇就地跳；别的文档先打开（与链接、MCP 共用 `AppDelegate.show`）再跳。
     private func openReview(_ m: ReviewMark) {
         if m.documentId == session.documentId {
             session.jump(page: m.page, frac: m.frac, kind: .list, label: m.tag)
             return
         }
         guard let delegate = AppDelegate.shared, workspace.document(id: m.documentId) != nil,
-              let (_, tab) = try? delegate.showDocument(m.documentId, in: workspace, activate: true) else { NSSound.beep(); return }
+              let (_, tab) = try? delegate.show(.pdf(documentID: m.documentId), in: workspace, activate: true) else { NSSound.beep(); return }
         tab.session.jump(page: m.page, frac: m.frac, kind: .list, label: m.tag)
     }
 

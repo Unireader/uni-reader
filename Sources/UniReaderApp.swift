@@ -284,53 +284,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 让书库里的某篇文档显示出来（MCP `open_document` 与 `unireader://` 链接**共用这一条**，
-    /// 别各写一份——两边的「找标签 / 挑窗口」规则一旦分叉，Agent 开的和链接开的就会落在不同窗口）：
-    ///  · 某个标签已经在显示它（任一窗口）→ 切过去，不重开；
-    ///  · 该工作区有窗口 → 在眼下在用的那扇（`WorkspaceWindows.preferred`）里开标签（`TabsModel.open` 的语义）；
-    ///  · 该工作区没有窗口 → 新开一扇只装这篇的窗口。
-    /// 返回窗口与标签；`activate` 只管新开窗口那一路要不要抢前台，已有窗口由调用方自己决定。
-    func showDocument(_ documentId: String, in ws: WorkspaceManager, activate: Bool) throws -> (ReaderWindowController, DocTabModel) {
-        if let (c, tab) = tabShowing(documentId) {
-            c.tabs.focusWindow()
-            return (c, tab)
-        }
-        if let c = ws.readers.preferred {
-            let t = c.tabs.open(documentId)
-            return (controller(owning: t) ?? c, t)   // 可能开在了组里新开的那扇窗口
-        }
-        let c = try makeReaderWindow(workspacePath: ws.folder?.path, docId: documentId, activate: activate)
-        return (c, c.tabs.tab)
-    }
-
-    /// 让一篇 Markdown 笔记显示出来（MCP `open_markdown` / `create_markdown` 与 `unireader://…&md=` 链接共用，规则同 `showDocument`）：
-    /// 这个工作区里已有标签在显示它 → 切过去；有窗口 → 眼下在用的那扇开标签；没窗口 → 新开一扇再开。
-    @discardableResult
-    func showMarkdown(_ ref: NoteRef, in ws: WorkspaceManager, activate: Bool) throws -> (ReaderWindowController, DocTabModel) {
-        try showInWorkspace(ws, activate: activate, showing: { $0.noteRef == ref }) { $0.openMarkdown(ref) }
-    }
-
-    /// 让一块画板显示出来（MCP `open_board`），规则同上。
-    @discardableResult
-    func showBoard(_ id: UUID, in ws: WorkspaceManager, activate: Bool) throws -> (ReaderWindowController, DocTabModel) {
-        try showInWorkspace(ws, activate: activate, showing: { $0.boardID == id }) { $0.openBoard(id) }
-    }
-
-    func showWebDoc(_ id: String, in ws: WorkspaceManager) throws -> (ReaderWindowController, DocTabModel) {
-        try showInWorkspace(ws, activate: true, showing: { $0.webDocID == id }) { $0.openWebDoc(id) }
-    }
-
-    private func showInWorkspace(_ ws: WorkspaceManager, activate: Bool, showing: (DocTabModel) -> Bool,
-                                 open: (TabsModel) -> DocTabModel) throws -> (ReaderWindowController, DocTabModel) {
-        if let c = ws.readers.all.first(where: { showing($0.tabs.tab) }) {
-            c.tabs.focusWindow()
-            return (c, c.tabs.tab)
-        }
-        let c = try ws.readers.preferred ?? makeReaderWindow(workspacePath: ws.folder?.path, docId: nil, activate: activate)
-        let t = open(c.tabs)
-        return (controller(owning: t) ?? c, t)   // 可能开在了组里新开的那扇窗口
-    }
-
     /// 装着这个标签的那扇窗口。
     func controller(owning tab: DocTabModel) -> ReaderWindowController? {
         tab.workspace.readers.controller(owning: tab)
@@ -357,14 +310,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let win = host.nsWindow, let path = host.workspace.folder?.standardizedFileURL.path else { return nil }
         return try? makeReaderWindow(workspacePath: path, docId: nil, activate: false, tabbedInto: win,
                                      select: select, ordered: ordered)
-    }
-
-    /// 哪扇窗的标签正显示这篇（跨所有窗口；最靠前的那扇优先）。
-    func tabShowing(_ documentId: String) -> (ReaderWindowController, DocTabModel)? {
-        let front = frontmostReader
-        let c = [front].compactMap { $0 }.first { $0.tabs.tab.docID == documentId }
-            ?? readerWindows.first { $0.tabs.tab.docID == documentId }
-        return c.map { ($0, $0.tabs.tab) }
     }
 
     /// 双击 `.unrd` / Dock 菜单 / 侧栏入口共用的路由：校验 → 已有窗口就激活 → 否则开新窗口。

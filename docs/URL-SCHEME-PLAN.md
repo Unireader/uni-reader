@@ -14,7 +14,7 @@
 **解析顺序**（`Sources/App/DeepLinkRouter.swift` 的 `route`，每步可省、省了往下兜底）：工作区（`ws` 开着 → `wsid` → 最近列表 / 离线副本 → 哪个开着的工作区有这篇）→ 窗口（没窗口就新开一扇并**恢复上次的标签**）→ 文档（`doc` → `hash`，给了却找不到 = 报错、不静默落到别的文档）→ 位置（`note` > `page`+`frac`）→ 展开（`DocSession.revealNoteID`）（§1.1）。
 
 **硬规则**
-- 🔴 「让某篇显示出来」只有 `AppDelegate.showDocument` 一份（Markdown 笔记 / 画板 / 网页是同规矩的 `showMarkdown` / `showBoard` / `showWebDoc`，在 `Sources/UniReaderApp.swift`）；MCP 与链接共用，别在两边各写「找标签 / 挑窗口」（§2.1）。
+- 🔴 「让某样东西显示出来」只有 `AppDelegate.show(_ content: TabContent, …)` 一份（`Sources/App/AppDelegate+Show.swift`，清理方案 65.4 起；原来是 `showDocument` / `showMarkdown` / `showBoard` / `showWebDoc` 几个变体）；MCP 与链接共用，别在两边各写「找标签 / 挑窗口」（§2.1）。
 - 路由阶段只查不 `acquire`；开窗那一步才 `acquire`（§2.1）。
 - 生成时严格编码：只放行 `A-Z a-z 0-9 - . _ ~`，其余全部 `%XX`，免得 Obsidian 的 `[text](url)` 被括号 / 空格 / `#` 截断（§3）。
 - 不做 App 内导出（由 Agent 按 `skills/unireader-obsidian-export/SKILL.md` 做）；不加第二个 host；链接不带 `hash`（MCP 生成的 `link` 只有 `ws` + `wsid` + `doc` [+ `page` / `frac` / `note`]）（§5）。
@@ -26,7 +26,7 @@
 ### 核对发现（待用户确认）
 - §2 表里 `Sources/Views/PageStreamView.swift`（`revealNote(_:)`）是 SwiftUI 时代的路径，现已不存在；`revealNote` 现在在 `Sources/Reader/ReaderView*.swift` 一带。已在 §2 加更正。
 - §1 参数表 `md` 一行引用的「`MARKDOWN-NOTES-PLAN.md §4.4`」，Markdown 方案里实际是 §4.2；已在 §1 更正。
-- 链接目前没有画板 / 网页 / 日程的参数（`showBoard` / `showWebDoc` 只供 MCP 与内部用）；是否要加，由用户定。
+- 链接目前没有画板 / 网页 / 日程的参数（`AppDelegate.show(.board…)` / `.web` 只供 MCP 与内部用）；是否要加，由用户定。
 
 
 ---
@@ -87,7 +87,7 @@ unireader://open?ws=%2FUsers%2Fxvan%2FDocuments%2F%E8%AF%BB%E4%B9%A6.unrd&doc=6F
 | `Sources/Info.plist` | `CFBundleURLTypes`：scheme `unireader`，角色 Viewer |
 | `Sources/App/DeepLink.swift` | **纯 Foundation**：`DeepLink` 值 + `parse(URL)`（七个参数、`ws` 三种写法归一、坏值报 `ParseError`）+ `url`/`absoluteString` 生成 + `formatHint`（给 `get_state` 用的一行格式说明） |
 | `Sources/App/DeepLinkRouter.swift` | `@MainActor`：§1.1 的解析顺序、`Target`（笔记 → 页/位置/要展开的 id）、失败弹框（本地化） |
-| `Sources/UniReaderApp.swift` | `application(_:open:)` 按 scheme 分流（`.unrd` 文件 / `unireader://`）；冷启动缓冲原始 URL（`pendingDeepLinkURL`），`didFinishLaunching` 消费（**优先级低于 `.unrd` 双击**；链接写坏也是先开默认窗口再弹框）；新增 **`showDocument(_:in:activate:)`** 与 `tabShowing(_:)` |
+| `Sources/UniReaderApp.swift` | `application(_:open:)` 按 scheme 分流（`.unrd` 文件 / `unireader://`）；冷启动缓冲原始 URL（`pendingDeepLinkURL`），`didFinishLaunching` 消费（**优先级低于 `.unrd` 双击**；链接写坏也是先开默认窗口再弹框）；新增 `showDocument(_:in:activate:)` 与 `tabShowing(_:)`（清理方案 65.4 起合进 `AppDelegate.show`，见 `AppDelegate+Show.swift`） |
 | `Sources/MCP/MCPFacade.swift` | `openDocument` 的「已在显示 → 切过去；有窗 → 开标签；没窗 → 新开」改调 `AppDelegate.showDocument`（**与链接共用一份**，`window_id` 分支保留）；新增 `link(…)`；`documentDTO` / `list_annotations` 每条 / `get_current_view` / `open_document` / `goto` 结果都带 `link`；`get_state.app.deep_link` = 格式说明 |
 | `Sources/MCP/MCPTools*.swift` | 对应的 outputSchema 与工具描述 |
 | `Sources/App/DocSession.swift` | `@Published var revealNoteID: UUID?`（一次性请求，取走即清） |

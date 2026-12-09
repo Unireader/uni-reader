@@ -9,7 +9,7 @@ enum TabCases {
     static func boardBatch(_ x: SelfTestContext) async throws {
         let b = try x.ws.createBoard(title: "自测画板")
         guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
-        let (bc, tab) = try delegate.showBoard(b.id, in: x.ws, activate: false)
+        let (bc, tab) = try delegate.show(.board(b.id), in: x.ws, activate: false)
         defer { x.dismiss(bc) }
         let s = tab.session
         guard await x.wait(5, { s.isBoard && s.board?.id == b.id }) else { throw SelfTestFailure("画板没开出来") }
@@ -52,7 +52,7 @@ enum TabCases {
     static func scratchPanEmpty(_ x: SelfTestContext) async throws {
         let b = try x.ws.createBoard(title: "自测平移")
         guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
-        let (bc, tab) = try delegate.showBoard(b.id, in: x.ws, activate: false)
+        let (bc, tab) = try delegate.show(.board(b.id), in: x.ws, activate: false)
         defer { x.dismiss(bc) }
         guard await x.wait(5, { tab.session.isBoard && bc.selfTestScratchPad != nil }), let pad = bc.selfTestScratchPad else {
             throw SelfTestFailure("画板没开出来")
@@ -77,7 +77,7 @@ enum TabCases {
         let a = try x.ws.createNote(named: "自测甲", text: "甲的正文\n", in: src, folder: "")
         let b = try x.ws.createNote(named: "自测乙", text: "乙嵌了甲：\n\n![[自测甲]]\n", in: src, folder: "")
         let c = try x.ws.createNote(named: "自测丙", text: "丙的正文\n", in: src, folder: "")
-        let (bc, _) = try delegate.showMarkdown(b, in: x.ws, activate: false)
+        let (bc, _) = try delegate.show(.markdown(b), in: x.ws, activate: false)
         defer { x.dismiss(bc) }
         await x.sleep(1.0)   // 等笔记标签装好（编辑器订阅存盘通知）
         _ = Probe.take()
@@ -372,6 +372,49 @@ enum TabCases {
         let group = host.window?.tabGroup?.windows ?? []
         let order = group.compactMap { w in ([host] + restored).first { $0.window === w }?.tabs.tab.content }
         x.check(order == want, "恢复出来的四个按原顺序（\(order.map(\.kind.rawValue))）")
+    }
+
+    /// 「让某样东西显示出来」只有 `AppDelegate.show` 一份（清理方案 65.4，原来 PDF / 笔记 / 画板 / 网页 / 日程 / 习题各一个变体）：
+    /// 7 种内容各显示一次，标签里是它；再显示一次切回同一个标签、不另开；日程带的去处交到标签上。
+    static func showContent(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let ws = x.ws
+        let note = try ws.createNote(title: "自测-显示-笔记")
+        let board = try ws.createBoard(title: "自测-显示-画板")
+        let web = try ws.createWebDoc(title: "自测-显示-网页", files: ["index.html": Data("<p>自测</p>".utf8)], entry: "index.html")
+        guard let noteURL = ws.noteURL(note) else { throw SelfTestFailure("笔记没有文件") }
+        let png = noteURL.deletingLastPathComponent().appendingPathComponent("自测-显示-图片.png")
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        try rep?.representation(using: .png, properties: [:])?.write(to: png)
+        defer { try? FileManager.default.removeItem(at: png) }
+        let dir = (note.relPath as NSString).deletingLastPathComponent
+        let image = NoteRef(sourceID: note.sourceID, relPath: dir.isEmpty ? png.lastPathComponent : dir + "/" + png.lastPathComponent)
+        if x.pdfTab.docID != x.docId { x.pdfTab.select(x.docId) }
+
+        var opened: [ReaderWindowController] = []
+        defer { for c in opened { x.dismiss(c) }; x.c.tabs.focusWindow() }
+        let all: [TabContent] = [.markdown(note), .board(board.id), .exercises(.wrong), .schedule, .web(web.id), .image(image)]
+        for content in all {
+            let (c, tab) = try delegate.show(content, in: ws, activate: false)
+            if c !== x.c { opened.append(c) }
+            await x.sleep(0.2)
+            x.check(tab.content == content, "显示 \(content.kind.rawValue)：标签里是它（实际 \(TabContent.kind(of: tab.content).rawValue)）")
+            x.check(c.tabs.tab === tab, "显示 \(content.kind.rawValue)：返回的窗口装着这个标签")
+            let count = delegate.readerWindowControllers.count
+            let (c2, again) = try delegate.show(content, in: ws, activate: false)
+            x.check(again === tab && c2 === c && delegate.readerWindowControllers.count == count,
+                    "再显示 \(content.kind.rawValue)：切回同一个标签，不另开")
+        }
+        // PDF 已经开在自测那个标签里：切过去，不另开
+        let count = delegate.readerWindowControllers.count
+        let (pc, pdfTab) = try delegate.show(.pdf(documentID: x.docId), in: ws, activate: false)
+        x.check(pdfTab === x.pdfTab && pc === x.c && delegate.readerWindowControllers.count == count, "显示开着的 PDF：切到它那个标签")
+        // 日程带去处
+        let (_, sched) = try delegate.showSchedule(focus: ScheduleFocus(day: "2026-12-31", itemId: nil), in: ws, activate: false)
+        await x.sleep(0.3)
+        x.check(sched.showsSchedule && (sched.scheduleShownDay == "2026-12-31" || sched.takeScheduleFocus()?.day == "2026-12-31"),
+                "日程带的去处交到了标签上（或日程页已经取走、停在那一天）")
     }
 }
 #endif

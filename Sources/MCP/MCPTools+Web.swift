@@ -466,9 +466,7 @@ extension MCPFacade {
             WebDocView.rememberPath(webId: w.id, path: path)   // 还没开的标签按它开
         }
         guard let delegate = AppDelegate.shared else { throw MCPToolError("app is not ready") }
-        let (c, _) = try delegate.showWebDoc(w.id, in: ws)
-        NSApp.activate(ignoringOtherApps: true)
-        c.window?.makeKeyAndOrderFront(nil)
+        try delegate.show(.web(w.id), in: ws, activate: true)
         if let path, !path.isEmpty {   // 已经开着的标签：跳过去
             NotificationCenter.default.post(name: .webDocNavigate, object: ws, userInfo: ["id": w.id, "path": path])
         }

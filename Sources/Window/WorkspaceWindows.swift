@@ -31,7 +31,7 @@ final class WorkspaceWindows {
     private(set) weak var front: ReaderWindowController?
 
     /// 要在这个工作区里显示点什么时挑哪扇：眼下在用的那扇；关掉了就挑屏幕上最靠前的那扇。
-    /// `AppDelegate.showDocument` / 习题 / 日程 / 链接 / MCP 都用这一条，别各写各的。
+    /// `AppDelegate.show`（链接 / MCP / 习题 / 日程都走它）用这一条，别各写各的。
     var preferred: ReaderWindowController? {
         if let f = front, members.contains(where: { $0.controller === f }) { return f }
         return Self.frontmost(all)

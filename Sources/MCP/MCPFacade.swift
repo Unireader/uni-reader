@@ -306,8 +306,7 @@ final class MCPFacade {
         o["source"] = src.name
         o["relative_path"] = ref.relPath
         var opened = false
-        if open, let (c, _) = try? AppDelegate.shared?.showMarkdown(ref, in: ws, activate: true) {
-            c.window?.makeKeyAndOrderFront(nil)
+        if open, (try? AppDelegate.shared?.show(.markdown(ref), in: ws, activate: true)) != nil {
             opened = true
         }
         o["opened"] = opened
@@ -489,9 +488,9 @@ final class MCPFacade {
             c = AppDelegate.shared?.controller(owning: tab) ?? host
         } else {
             // 「已在显示 → 切过去；该工作区有窗 → 开标签；没窗 → 新开一扇」与 `unireader://` 链接共用
-            // `AppDelegate.showDocument`，别在这里另写一份。
+            // `AppDelegate.show`，别在这里另写一份。
             guard let delegate = AppDelegate.shared else { throw MCPToolError("app is not ready") }
-            (c, tab) = try delegate.showDocument(documentId, in: ws, activate: activate)
+            (c, tab) = try delegate.show(.pdf(documentID: documentId), in: ws, activate: activate)
         }
         if let page {
             let count = tab.session.pdf?.pageCount ?? doc.pageCount

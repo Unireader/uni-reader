@@ -73,11 +73,7 @@ extension MCPFacade {
     func openBoard(_ raw: String, workspacePath: String?, activate: Bool) throws -> MCPObject {
         let (ws, b) = try boardTarget(raw, workspacePath: workspacePath)
         guard let delegate = AppDelegate.shared else { throw MCPToolError("app is not ready") }
-        let (c, tab) = try delegate.showBoard(b.id, in: ws, activate: activate)
-        if activate {
-            NSApp.activate(ignoringOtherApps: true)
-            c.window?.makeKeyAndOrderFront(nil)
-        }
+        let (c, tab) = try delegate.show(.board(b.id), in: ws, activate: activate)
         return ["board_id": b.id.uuidString, "title": b.displayName, "session_id": tab.id.uuidString,
                 "window_id": c.windowId.uuidString]
     }

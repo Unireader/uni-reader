@@ -93,6 +93,20 @@ final class TabsModel: ObservableObject {
         return place(existing: { $0.docID == docID }, load: { $0.select(docID) })
     }
 
+    /// 按内容开（`AppDelegate.show`、前进 / 后退回到某处）：各类的 `open…`，规矩同上。
+    @discardableResult
+    func open(_ content: TabContent) -> DocTabModel {
+        switch content {
+        case .pdf(let id): return open(id)
+        case .markdown(let ref): return openMarkdown(ref)
+        case .board(let id): return openBoard(id)
+        case .exercises(let scope): return openExercises(scope)
+        case .schedule: return openSchedule()
+        case .web(let id): return openWebDoc(id)
+        case .image(let ref): return openImage(ref)
+        }
+    }
+
     /// 开一篇 Markdown 笔记（v15）。规矩与 `open(_:)` 一致。
     @discardableResult
     func openMarkdown(_ ref: NoteRef) -> DocTabModel {

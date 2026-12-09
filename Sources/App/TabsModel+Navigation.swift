@@ -86,15 +86,7 @@ extension TabsModel {
             peer.focusWindow()   // 回放途中 `noteLeaving` 不记，`WorkspaceWindows.cameToFront` 照常把它记成眼下在用的
             tab = peer.tab
         } else {
-            switch place.target {
-            case .pdf(let id): tab = self.open(id)
-            case .markdown(let ref): tab = openMarkdown(ref)
-            case .board(let id): tab = openBoard(id)
-            case .exercises(let scope): tab = openExercises(scope)
-            case .schedule: tab = openSchedule()
-            case .web(let id): tab = openWebDoc(id)
-            case .image(let ref): tab = openImage(ref)
-            }
+            tab = open(place.target)
         }
         if let mark = place.mark, tab.docID != nil { tab.session.revisit(mark) }
     }

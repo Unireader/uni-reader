@@ -101,7 +101,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 目录地图：`Sources/App/`（单例 + 渲染管线 + 笔迹纯函数 `InkEdit`/`InkUndo`/`InkWindow` 等）、`Packages/UniReaderKit/`（纯逻辑模块：`UniStore` 工作区 SQLite、`UniSync` 连接服务器的同步线格式 + 客户端算法，App 与 `server/` 共用；`UniCore` App 的纯逻辑）、`Sources/ServerSync/`（App 这一侧：账号 / 局域网发现 / 同步调度；HTTP 客户端与一轮同步的读写在 `UniSyncClient`）、`Sources/Server/`（LAN WS + UDP，契约 `docs/PROTOCOL.md §6`）、`Sources/MCP/`、`Sources/Search/`（全工作区搜索索引）、`Sources/Agent/`、`Sources/Reader/`（阅读区 AppKit，`ReaderView` + 扩展 + `Pane/Ref/Rack/Scratch/`）、`Sources/Window/`、`Sources/Settings/`、`Sources/Markdown/`。**改哪个模块，先读 `docs/agents/STRUCTURE.md` 对应条目 + 该模块方案文档**（文件头还有各 spike 测试）。跨条目的硬约束已抄进上面的红线；其余不变量：
 
 - MCP：`MCPFacade` 是唯一碰 App 活状态处；页码对外 1 起、对内 0 起，换算只在 `PageNo`。
-- DeepLink/MCP：🔴 「让某篇显示出来」只有 `AppDelegate.showDocument` 一份（Markdown 笔记 / 画板是同规矩的 `showMarkdown` / `showBoard`），别在两边各写找标签/挑窗口。
+- DeepLink/MCP：🔴 「让某样东西显示出来」只有 `AppDelegate.show(_ content: TabContent, in:window:activate:)` 一份（`AppDelegate+Show.swift`；日程 / 习题是带去处 / 题组状态的一行包装），别在两边各写找标签/挑窗口。
 - Agent 面板：只住 Inspector「Agent」页；流式碎片只就地换文字、不重建视图。
 - Markdown 笔记：`DocTabModel.noteRef` 与 `docID` 互斥；`WorkspaceWikiIndex` 一个工作区一个；存正文刻意不调 `refreshNotes()`。
 - OCR：消费方一律 `DocSession.ocrVisibleRuns(page:)`（已滤水印块），`ocrRuns` 只给落库、别直接消费。

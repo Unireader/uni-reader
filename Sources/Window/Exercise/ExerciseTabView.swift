@@ -10,7 +10,7 @@ final class ExerciseTabView: NSView {
     let scope: ExerciseScope
     private let workspace: WorkspaceManager
     private let deck: ExerciseDeck
-    /// 「到 PDF 原页」（窗格接 `AppDelegate.showDocument` + 跳页）。
+    /// 「到 PDF 原页」（窗格接 `AppDelegate.showExerciseSource`：开文档 + 跳页）。
     var onOpenSource: (Exercise) -> Void = { _ in }
     /// 这扇窗的 id（练习页「让 Agent 批改」、引用某一道题到 Agent 用，窗格设）。
     var agentWindow: () -> UUID? = { nil }

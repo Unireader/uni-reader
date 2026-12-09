@@ -25,7 +25,7 @@ import UniCore
 final class ExercisePracticeView: NSView {
     private let deck: ExerciseDeck
     private weak var workspace: WorkspaceManager?
-    /// 「到 PDF 原页」（窗格那边接 `AppDelegate.showDocument`）。
+    /// 「到 PDF 原页」（窗格那边接 `AppDelegate.showExerciseSource`）。
     var onOpenSource: (Exercise) -> Void = { _ in }
     /// 题号 / 作答变了（顶栏那行进度跟着刷）。
     var onChange: () -> Void = {}

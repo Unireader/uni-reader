@@ -118,11 +118,7 @@ extension MCPFacade {
     func openMarkdown(noteRef: String, workspacePath: String?, activate: Bool) throws -> MCPObject {
         let (ws, ref) = try markdownTarget(noteRef: noteRef, windowId: nil, workspacePath: workspacePath)
         guard let delegate = AppDelegate.shared else { throw MCPToolError("app is not ready") }
-        let (c, tab) = try delegate.showMarkdown(ref, in: ws, activate: activate)
-        if activate {
-            NSApp.activate(ignoringOtherApps: true)
-            c.window?.makeKeyAndOrderFront(nil)
-        }
+        let (c, tab) = try delegate.show(.markdown(ref), in: ws, activate: activate)
         return ["ref": ref.key, "title": ref.title, "session_id": tab.id.uuidString,
                 "window_id": c.windowId.uuidString, "link": link(ws, markdown: ref.key)]
     }

@@ -5,7 +5,7 @@ import UniCore
 /// 把解析好的 `unireader://open?…` 链接（`DeepLink`）变成「哪扇窗、哪个标签、翻到哪、展开哪条笔记」。
 ///
 /// 全部在主线程：`AppDelegate.application(_:open:)` 直接进来。找窗口 / 开文档那一段与 MCP 的
-/// `open_document` **共用 `AppDelegate.showDocument`**（别另写一份，两边的规则一分叉就会各开各的窗）。
+/// `open_document` **共用 `AppDelegate.show`**（别另写一份，两边的规则一分叉就会各开各的窗）。
 ///
 /// 解析顺序（每一步都可省，省了就往下兜底）：
 ///  1. 工作区：`ws` 路径正开着 → 它；`wsid` 在开着的实例 / 最近列表里 → 它（盘不在就开离线副本）；
@@ -62,10 +62,8 @@ enum DeepLinkRouter {
         // 笔记没有「页」也没有「气泡」，到这里就结束。
         if let mdID = link.markdownId {
             guard let item = ws.note(key: mdID) else { throw RouteError.documentNotFound(mdID) }
-            // 「找标签 / 挑窗口」与 MCP `open_markdown` 共用 `showMarkdown`（别两边各写一份）
-            let (c, _) = try delegate.showMarkdown(item.ref, in: ws, activate: true)
-            NSApp.activate(ignoringOtherApps: true)
-            c.window?.makeKeyAndOrderFront(nil)
+            // 「找标签 / 挑窗口」与 MCP `open_markdown` 共用 `AppDelegate.show`（别两边各写一份）
+            try delegate.show(.markdown(item.ref), in: ws, activate: true)
             DiagLog.ws("链接到位：\(ws.name) md=\(mdID)")
             return
         }
@@ -82,7 +80,7 @@ enum DeepLinkRouter {
         var c = c0
         var tab = c0.tabs.tab
         if let docId = try resolveDocument(link, in: ws) {
-            (c, tab) = try delegate.showDocument(docId, in: ws, activate: true)
+            (c, tab) = try delegate.show(.pdf(documentID: docId), in: ws, activate: true)
         }
 
         // 4 + 5：位置与展开（标签是空的——工作区级链接、当前标签没文档——就没有「位置」可言）
@@ -181,32 +179,29 @@ enum DeepLinkRouter {
     /// 链接说的「哪里」落到这个会话的具体页 + 页内位置。`note` 优先（它自带位置），找不到再看
     /// `page`/`frac`；什么都没说 → nil（只开文档不动位置）。
     /// App 里点了一个链接（笔记 / 批注里的 `[[…]]`、「关联」面板的一行）→ 打开它（`KNOWLEDGE-LINKS-PLAN.md`）。
-    /// 找标签 / 挑窗口走 `showMarkdown` / `showDocument`（与 MCP、`unireader://` 共用）；页与批注的定位同链接（`target(for:in:)`）。
+    /// 找标签 / 挑窗口走 `AppDelegate.show`（与 MCP、`unireader://` 共用）；页与批注的定位同链接（`target(for:in:)`）。
     static func open(_ target: LinkTarget, in ws: WorkspaceManager) {
         guard let delegate = AppDelegate.shared else { return }
         do {
             switch target {
             case .note(let ref):
                 guard ws.note(ref: ref) != nil else { return }
-                let (c, _) = try delegate.showMarkdown(ref, in: ws, activate: true)
-                c.window?.makeKeyAndOrderFront(nil)
+                try delegate.show(.markdown(ref), in: ws, activate: true)
             case .document(let id, let page):
                 guard ws.document(id: id) != nil else { return }
-                let (c, tab) = try delegate.showDocument(id, in: ws, activate: true)
+                let (_, tab) = try delegate.show(.pdf(documentID: id), in: ws, activate: true)
                 if let page {
                     if let t = Self.target(for: DeepLink(page: page + 1), in: tab.session) {
                         tab.session.jump(page: t.page, frac: t.frac, kind: .list, label: L("Link"), origin: "link")
                     }
                 }
-                c.window?.makeKeyAndOrderFront(nil)
             case .annotation(let id, let note, let page):
                 guard ws.document(id: id) != nil else { return }
-                let (c, tab) = try delegate.showDocument(id, in: ws, activate: true)
+                let (_, tab) = try delegate.show(.pdf(documentID: id), in: ws, activate: true)
                 if let t = Self.target(for: DeepLink(page: page.map { $0 + 1 }, noteId: UUID(uuidString: note)), in: tab.session) {
                     tab.session.jump(page: t.page, frac: t.frac, kind: .list, label: L("Link"), origin: "link")
                     if let r = t.reveal { tab.session.revealNoteID = r }
                 }
-                c.window?.makeKeyAndOrderFront(nil)
             }
         } catch {
             DiagLog.ws("打开链接失败：\(error)")
