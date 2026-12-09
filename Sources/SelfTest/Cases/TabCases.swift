@@ -2,6 +2,7 @@
 import AppKit
 import UniCore
 import UniStore
+import UniSync
 
 /// 别的标签上的用例：画板、Markdown 笔记、MCP「现在开着什么」、标签换内容。每项都把自己开的标签关掉。
 @MainActor
@@ -582,7 +583,8 @@ enum TabCases {
     }
 
     /// 工作区一级的事只做一次（清理方案第 69 项）：开着三个标签（各露过一次面，侧栏都装上了），
-    /// 插拔盘时「书在不在这台电脑上」只重算一次（原来每扇的侧栏各算一遍）。
+    /// 插拔盘时「书在不在这台电脑上」只重算一次（原来每扇的侧栏各算一遍）；同步要确认删除时只弹一个确认框、
+    /// 弹在眼下在用的那扇（原来每扇各订、先到先得，弹在最先开的那扇）。
     static func workspaceOnce(_ x: SelfTestContext) async throws {
         guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
         var extra: [ReaderWindowController] = []
@@ -602,6 +604,24 @@ enum TabCases {
         await x.sleep(0.4)
         let c = Probe.take()
         x.check(c[.wsLocalFileFlags] == 2, "开着 \(1 + extra.count) 个标签，插一次、拔一次盘：重算书在不在本机 \(c[.wsLocalFileFlags]) 次（应为 2）")
+        // 同步卡在「删得太多要确认」：只弹一个确认框，弹在眼下在用的那扇（最后露面的那个新标签，不是先开的那扇）
+        if let folder = x.ws.folder, let front = x.ws.readers.preferred {
+            let sync = ServerSyncCoordinator.shared
+            let k = WorkspaceRegistry.key(folder)
+            let changes = (0...SyncDeleteGuard.maxRows).map { SyncWire.RowChange(table: "note", rowId: "selftest-\($0)", op: .delete) }
+            guard let excess = SyncDeleteGuard.excess(in: changes, baseCounts: [:]) else { throw SelfTestFailure("造不出一批要确认的删除") }
+            defer { sync.pendingDeletes[k] = nil; sync.promptedDeletes[k] = nil; sync.status[k] = nil }
+            sync.pendingDeletes[k] = excess
+            sync.status[k] = .needsConfirm(excess.total)
+            let all = x.ws.readers.all
+            _ = await x.wait(2) { all.contains { $0.window?.attachedSheet != nil } }
+            await x.sleep(0.3)
+            let shown = all.filter { $0.window?.attachedSheet != nil }
+            x.check(front !== x.c && shown.count == 1 && shown.first === front,
+                    "要确认删除：\(all.count) 扇窗口里弹了 \(shown.count) 个确认框，弹在眼下在用的那扇：\(shown.first === front)")
+            for w in shown.compactMap(\.window) { if let sheet = w.attachedSheet { w.endSheet(sheet) } }
+            _ = await x.wait(2) { all.allSatisfy { $0.window?.attachedSheet == nil } }
+        }
         x.c.tabs.focusWindow()
         await x.sleep(0.3)
     }

@@ -56,7 +56,7 @@ struct SelfTestCase {
         .init(key: "prefsFollow", title: "改设置界面跟着变（夜间模式、平滑滚动跟随）", run: TabCases.prefsFollow),
         .init(key: "padRequests", title: "平板的上行请求直接交给它跟随的标签（画板模式、新建 / 打开画板、打开还没开的文档）；链接展开笔记气泡；Inspector「编辑」交给本窗口阅读区", run: TabCases.padRequests),
         .init(key: "missingRecent", title: "最近的工作区不在了：移出列表，本窗口当场弹提示", run: TabCases.missingRecent),
-        .init(key: "workspaceOnce", title: "工作区一级的事只做一次（开着三个标签插拔盘只重算一次）", run: TabCases.workspaceOnce),
+        .init(key: "workspaceOnce", title: "工作区一级的事只做一次（开着三个标签插拔盘只重算一次；要确认删除时只弹一个框，弹在眼下在用的那扇）", run: TabCases.workspaceOnce),
         .init(key: "registryWindows", title: "工作区登记表问 readers 有没有窗口；关掉其中一扇不提前关库", run: TabCases.registryWindows),
         .init(key: "editMenu", title: "编辑菜单与单键走响应者链（撤销 / 重做、按键、文字框拿焦点、草稿纸开着时落到对的地方）", run: EditMenuCases.editMenu),
         .init(key: "padMirror", title: "平板镜像（录下发给平板的每一帧，拼出平板手上那份，每步核对与 Mac 一致）", run: PadMirrorCases.padMirror),

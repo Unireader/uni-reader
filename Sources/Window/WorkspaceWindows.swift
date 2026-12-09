@@ -124,6 +124,14 @@ final class WorkspaceWindows {
         return true
     }
 
+    /// 有一批等确认的删除、还没主动问过：在眼下在用的那扇弹确认框（同一批只弹一次，`claimDeletePrompt`；
+    /// 那扇正挂着别的表 / 没上屏就先不认领，下次状态变了再问）。原先只在工作区菜单里有「检查删除…」，用户发现不了，同步一直卡着。
+    func offerDeleteReview() {
+        guard let c = preferred, let win = c.window, win.isVisible, win.attachedSheet == nil,
+              let x = ServerSyncCoordinator.shared.claimDeletePrompt(of: workspace.folder) else { return }
+        c.presentDeleteReview(x, in: win)
+    }
+
     /// 工作区一级的变化只在这里订阅一次：各扇窗口自己的标签跟着摆，平板的书库 / 标签 / 画板列表只广播一遍
     /// （原先每扇窗口各订各的，开 N 个标签平板就收到 N 遍）。
     private func observeWorkspace() {
@@ -137,6 +145,12 @@ final class WorkspaceWindows {
                 ws.refreshLocalFileFlags()
                 ws.emit(.documentMarksChanged)
             }
+            .store(in: &bag)
+        // 同步卡在「删得太多要确认」：只在这里订一次，弹在眼下在用的那扇（原来每扇窗口各订各的，靠先到先得认领，
+        // 弹在哪扇看订阅先后，WC D5）。`pendingDeletes` 在 `status` 之前写好，`receive(on:)` 推一拍后读得到
+        ServerSyncCoordinator.shared.$status
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.offerDeleteReview() }
             .store(in: &bag)
         // 画板笔记增删改名 → 标签标题 / 被删的标签 / 平板的画板列表跟着变
         workspace.$boards
