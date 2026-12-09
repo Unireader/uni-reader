@@ -28,6 +28,9 @@ enum WorkspaceEvent: Equatable {
     case agentContextsChanged
     /// 网页存的数据被同步改了（开着的网页收到 `unireader:change`）。
     case webKVChangedRemotely
+    /// 书行的标记变了、书单没变（保持离线、移除本机文件、变成 / 不再是服务器工作区）：侧栏重画书那几行。
+    /// 本机有没有文件的缓存（`localFileFlags`）另有发布者，不走这里。
+    case documentMarksChanged
     /// 服务器工作区里一本书下载完了（开着它、显示「还没有下载」的标签重新载入）。
     case pdfDownloaded(documentId: String)
 }

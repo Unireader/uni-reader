@@ -243,6 +243,14 @@
 
 - `@Published` 在 `willSet` 发出：AppKit 这边用 Combine 订阅模型时，回调里读到的还是旧值——一律
   `.receive(on: DispatchQueue.main)` 推到下一拍再读，多个来源的刷新合并成一次（`queueRefresh` 那种写法）。
+- 🔴 **侧栏按段订阅、按节点身份增量更新，别再订工作区的 `objectWillChange` 整棵重建**（2026-12-09，清理方案第 68 项）：
+  整棵重建（`reloadData` + 逐个展开 + 恢复滚动位置）一次导入 12 本做 12 遍，还派生出「刚点三角推迟 0.45 秒」「停手 0.5 秒核对行位置、
+  错了整棵重建兜底」「已做数就地改」几块补丁。现在每段订自己的发布者（`SidebarViewController.installObservers`），变了只重建那段的值
+  （`SidebarTree`），按身份和屏幕上的比（`SidebarDiff`），删 / 插 / 挪 / 重画显示变了的那几行（`Kind.looksSame`），选中、展开、滚动位置原样留着。
+  🔴 每一步先改数据源（`children` / `roots`）再调 `insertItems` / `removeItems` / `moveItem`，整批包在 `beginUpdates` / `endUpdates` 里；
+  新侧栏行加了种类：在 `SidebarTree` 里加 case、身份与所属段，再在侧栏订它的数据。书行的标记（保持离线 / 服务器关联）变了发
+  `WorkspaceEvent.documentMarksChanged`（`WorkspaceManager.documentMarksChanged()`），别只调 `stateChanged()`。
+  自测 `sidebarSegments` 每步核对和整棵重建的树逐行一致（`selfTestMismatch`）。
 - `ImageThumbCache.image(url:maxPixel:)` 未命中时**只发起后台解码、当场返回 nil**，解好了靠 `objectWillChange` 通知。
   只取一次不订阅 = 永远停在占位图标上（AppKit 改写后 Inspector 图片条目就这样，2026-10-13 用户报；现由 `InspectorImageThumb` 自己订阅）。
   新加缩略图消费方照气泡 / 编辑器 / `InspectorImageThumb` 的写法订阅。
@@ -354,7 +362,7 @@
   整排重排重画，主线程占满。现在只有输出变了（状态 / 标题没动）时走 `AgentItemViews.update` → `AgentDisclosureView.update(plain:)`
   就地换文字（折着时正文不在视图树里，不排版）；内容没变的更新 `AgentTranscript.apply` 不写回条目。
   同一次采样还查出**侧栏每收一次 `workspace.objectWillChange` 就整棵重载一遍**（一次习题写入连改三个 `@Published` = 三遍），
-  已并成一拍一次（`SidebarViewController.queueReload`）。🔴 正式版没有符号，`sample` 只看得到系统帧，
+  已并成一拍一次（2026-12-09 第 68 项起改成按段增量更新，见「Combine / 模型订阅」侧栏那条）。🔴 正式版没有符号，`sample` 只看得到系统帧，
   我按形态猜成 Inspector 猜错了——这类问题直接让用户开 `build/dev` 的 Debug 包再采。
   `Tests/UniReaderTests/AgentFlatRowTests.swift` 的 3b 节测这条（2026-12-05 迁进界面测试后才第一次真正跑过，正文换成了真的 `AgentToolOutputView`）。
 - **`NSBox` 别写 `box.contentView = stack`**（踩了两次：2026-09-26 权限卡片「元素全挤在一行」、2026-10-27 Kimi 的

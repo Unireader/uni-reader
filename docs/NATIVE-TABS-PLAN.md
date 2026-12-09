@@ -148,7 +148,7 @@
 
 - **切标签时侧栏 / Inspector 不跳**：`ReaderNSWindow.willShow`（`makeKey` 每次都调；`order` 只在还没露面时调）→
   `realizeChrome` + `adoptChromeFromFrontTab`：照**上一个成为 key 的标签**（`TabNavGroup.chromeSource`，须同一标签组）抄 ① 侧栏 / Inspector 开合
-  ② 宽度（`setPosition` 绝对值）③ Inspector 当前页 ④ 侧栏展开状态（不同才整棵重建）+ 滚动位置（`SidebarViewController.ViewState`）。
+  ② 宽度（`setPosition` 绝对值）③ Inspector 当前页 ④ 侧栏展开状态（只展开 / 收起不同的那几个）+ 滚动位置（`SidebarViewController.ViewState`）。
   关掉最前面的标签时 `shutdown` 先留一份（`closedChrome` + 当时同组的其余窗口），给系统接着选中的相邻标签用。
   🔴 第一版按 `isVisible` 找来源、只在「还没露面」时抄，用户实测侧栏滚动 / Inspector 页 / Agent 都不同步：
   标签显示过一次之后切走，窗口 `isVisible` 仍是 true（离屏实测），切回它时根本不进来、找来源也会找到旧标签。

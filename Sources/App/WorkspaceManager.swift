@@ -25,6 +25,12 @@ final class WorkspaceManager: ObservableObject {
     /// 让订整个工作区变化的（侧栏、Inspector）重画。🔴 别处别直接 `ws.objectWillChange.send()`（lint `owc-send`）。
     func stateChanged() { objectWillChange.send() }
 
+    /// 书行的标记变了（保持离线 / 移除本机文件 / 服务器关联）：订整个工作区的（Inspector）与侧栏的书行都重画。
+    func documentMarksChanged() {
+        stateChanged()
+        emit(.documentMarksChanged)
+    }
+
     /// 参考窗 / 平板出图要的索引（`refDocIndex()`）的缓存：那次遍历要逐篇查 location + variant 两张表，
     /// 书库（`documents`，含进度）没变就用上次的；扫描页对齐开关不算书库变化，切完调 `invalidateRefDocIndex()`。
     private var refIndexCache: (docs: [LibDocument], index: [String: RefDocInfo])?

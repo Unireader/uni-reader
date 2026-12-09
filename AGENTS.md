@@ -104,7 +104,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - 变化通知（清理方案 T3，2026-12-09）：模型类 `@MainActor final class`；`ObservableObject` 只在设置页 SwiftUI 要绑、或给界面一条「整个对象变了」的流时用——**订一次、不转发**（会话 / 标签的变化不往标签 / 窗口转发，要画的直接订）。
   工作区级变化发 `WorkspaceEvent`（`ws.events`，App 级订 `WorkspaceEvents.all`）；偏好设置按键订 `Prefs.changes(键)`，别听整个 `UserDefaults.didChangeNotification`；
   一次性命令直接调拥有者（平板请求按 `AppModel.controller(forSession:)` 找窗口），「等视图来取」用 `PendingEvent`；同一拍合并刷新用 `CoalescedRefresh`、隔一段才发一次用 `Throttle`；
-  别从外面戳别人的 `objectWillChange.send()`（工作区用 `stateChanged()`，lint `owc-send`）。`NotificationCenter` 只留系统事件（卷挂载、外观、零点）与编辑菜单（T4 再收）。
+  别从外面戳别人的 `objectWillChange.send()`（工作区用 `stateChanged()`，lint `owc-send`）。`NotificationCenter` 只留系统事件（卷挂载、外观、零点；编辑菜单第 67 项起走响应者链）。
 - DeepLink/MCP：🔴 「让某样东西显示出来」只有 `AppDelegate.show(_ content: TabContent, in:window:activate:)` 一份（`AppDelegate+Show.swift`；日程 / 习题是带去处 / 题组状态的一行包装），别在两边各写找标签/挑窗口。
 - Agent 面板：只住 Inspector「Agent」页；流式碎片只就地换文字、不重建视图。
 - Markdown 笔记：`DocTabModel.noteRef` 与 `docID` 互斥；`WorkspaceWikiIndex` 一个工作区一个；存正文刻意不调 `refreshNotes()`。
@@ -125,5 +125,6 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - 流式/列表 UI 增量重排，新视图先进 stack 再激活约束；隐藏页只攒不排、停手再排。
 - Markdown 引擎包的编辑区 `MarkdownEditorView` **不是 `NSText`**（网页也不是）：按「焦点在不在能打字的地方」判断的用 `NSWindow.typingHasFocus` / `undoBelongsToText`（`Reader/EditSurface.swift`）。
 - 编辑菜单（撤销 / 剪切 / 拷贝…）与阅读区单键走响应者链（清理方案第 67 项）：阅读区 / 草稿纸实现 `EditSurface`，窗格给出落点；`NSWindow` 本身接 `undo:`，撤销与单键在 `ReaderNSWindow` 里分，别再发通知认领。
+- 侧栏按段订阅、按节点身份增量更新（清理方案第 68 项）：哪几段哪几行只在 `SidebarTree`，增删挪用 `SidebarDiff`；新行种类加在 `SidebarTree`，别订工作区 `objectWillChange` 整棵重建。
 - 引擎包是本地路径引用：`build/mdcore/src` 不在 / 没编过时 Xcode 解析包就失败——先 `bash scripts/build-mdcore.sh`。
 - Tahoe 工具栏：只有连续纯图标 Button 才合并成玻璃胶囊，两组间插 `ToolbarSpacer()`。

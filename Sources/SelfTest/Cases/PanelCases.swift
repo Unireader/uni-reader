@@ -124,16 +124,19 @@ enum PanelCases {
         var c = Probe.take()
         x.check(followed && sb.selfTestExerciseDone(rowID: book) == .some(3),
               "答对 3 道新题：「全部」和这本书那一行都跟到已做 3 道")
-        x.check(c[.sidebarReload] == 0, "答对 3 道新题：侧栏整棵重建 \(c[.sidebarReload]) 次（应为 0）")
-        x.metric("就地改了 \(c[.sidebarExerciseRows]) 行次的「已做 / 共」")
-        // 答错：错题本那一支多了一道（行的结构变了），照旧整棵重建
+        x.check(c[.sidebarReload] == 0 && c[.sidebarLibrary] == 0 && c[.sidebarNotes] == 0,
+                "答对 3 道新题：侧栏整棵重建 \(c[.sidebarReload]) 次、书库段 \(c[.sidebarLibrary]) 次、笔记段 \(c[.sidebarNotes]) 次（都应为 0）")
+        x.metric("习题段更新 \(c[.sidebarExercises]) 次，重画了 \(c[.sidebarRowsReloaded]) 行次")
+        // 答错：错题本那一支多了一道（行的结构变了），按身份插进去
         try x.ws.recordExerciseAttempt(id: writes[3].id, kind: .single, response: ExerciseResponse(keys: ["B"]), correct: false, elapsedMs: 1000)
         let wrongShown = await x.wait(2) {
             sb.selfTestExerciseDone(rowID: all) == .some(4) && sb.selfTestExerciseDone(rowID: ExerciseScope.wrongDocument(x.docId).rowID) != nil
         }
         await x.sleep(0.3)
         c = Probe.take()
-        x.check(wrongShown, "答错 1 道：已做 4 道，错题本下出现这本书（整棵重建 \(c[.sidebarReload]) 次）")
+        x.check(wrongShown && c[.sidebarReload] == 0, "答错 1 道：已做 4 道，错题本下出现这本书（整棵重建 \(c[.sidebarReload]) 次，应为 0）")
+        let m = sb.selfTestMismatch()
+        x.check(m == nil, "侧栏和按现在的数据重建的树一致\(m.map { "：\($0)" } ?? "")")
     }
 
     static func search(_ x: SelfTestContext) async throws {
@@ -179,9 +182,71 @@ enum PanelCases {
         let c = Probe.take()
         x.check(x.ws.documents.count == before + n && pagesOK, "导入 \(n) 本：书库 \(before) → \(x.ws.documents.count) 本，都是新书、页数对（\(ms)）")
         x.check(c[.wsRefreshNotes] == 0, "导入时重扫笔记目录 \(c[.wsRefreshNotes]) 次（应为 0）")
-        x.metric("侧栏整棵重建 \(c[.sidebarReload]) 次")
+        x.check(c[.sidebarReload] == 0 && c[.sidebarNotes] == 0 && c[.sidebarBoards] == 0 && c[.sidebarWeb] == 0
+                && (1...n).contains(c[.sidebarLibrary]),
+                "导入 \(n) 本：侧栏只更新书库段 \(c[.sidebarLibrary]) 次（1…\(n)），整棵重建 \(c[.sidebarReload]) 次、"
+                + "笔记 / 画板 / 网页段 \(c[.sidebarNotes]) / \(c[.sidebarBoards]) / \(c[.sidebarWeb]) 次（都应为 0）")
+        if let sb = x.c.selfTestSidebar {
+            let m = sb.selfTestMismatch()
+            x.check(m == nil, "导入后侧栏和重建的树一致\(m.map { "：\($0)" } ?? "")")
+        }
         let again = try? await x.ws.importPDF(at: urls[0])
         x.check(again?.isNew == false && x.ws.documents.count == before + n, "同一份文件再导一次：认出是同一本，不重复加")
+    }
+
+    /// 侧栏按段增量更新（清理方案 T5）：书换分组 / 改组名 / 调顺序 / 解散分组、建笔记目录和笔记、建 / 改名 / 删画板，
+    /// 每一步只更新对应的段、不整棵重建，更新完和按现在的数据重建的树逐行一致；选中的书跟着走。
+    static func sidebarSegments(_ x: SelfTestContext) async throws {
+        guard let sb = x.c.selfTestSidebar else { throw SelfTestFailure("侧栏不在") }
+        let ws = x.ws
+        let order0 = ws.documentsInSidebarOrder.map(\.id)
+        guard order0.count >= 2, let other = order0.first(where: { $0 != x.docId }) else { throw SelfTestFailure("书库里不到两本书") }
+        let tabRow = x.pdfTab.rowID
+        let names: [ProbeKey: String] = [.sidebarLibrary: "书库段", .sidebarNotes: "笔记段", .sidebarBoards: "画板段", .sidebarWeb: "网页段"]
+        @discardableResult
+        func step(_ what: String, only seg: ProbeKey, _ change: () throws -> Void) async rethrows -> ProbeCounts {
+            _ = Probe.take()
+            try change()
+            await x.sleep(0.2)
+            let m = sb.selfTestMismatch()
+            let c = Probe.take()
+            let touched = names.keys.filter { $0 != seg && c[$0] > 0 }.compactMap { names[$0] }
+            x.check(m == nil && c[.sidebarReload] == 0 && c[seg] >= 1 && touched.isEmpty,
+                    "\(what)：只更新\(names[seg] ?? "") \(c[seg]) 次，整棵重建 \(c[.sidebarReload]) 次\(touched.isEmpty ? "" : "，还动了 \(touched)")"
+                    + (m.map { "；不一致：\($0)" } ?? "，和重建的树一致"))
+            return c
+        }
+        let selected0 = sb.selfTestSelected
+        await step("两本书放进新分组", only: .sidebarLibrary) { ws.setGroup(ids: [x.docId, other], group: "自测甲") }
+        x.check(sb.selfTestSelected == selected0 && sb.selfTestExpanded("§group:自测甲") == true,
+                "换了分组：选中的还是 \(selected0)（现在 \(sb.selfTestSelected)，标签 \(tabRow ?? "-")），新分组展开着")
+        await step("分组改名", only: .sidebarLibrary) { ws.renameGroup(from: "自测甲", to: "自测乙") }
+        try await step("整份书库倒过来排", only: .sidebarLibrary) { try ws.reorderDocuments(order0.reversed()) }
+        await step("解散分组", only: .sidebarLibrary) { ws.renameGroup(from: "自测乙", to: "") }
+        try await step("顺序摆回去", only: .sidebarLibrary) { try ws.reorderDocuments(order0) }
+        x.check(sb.selfTestSelected == selected0, "书库来回改完：选中的还是那本（\(sb.selfTestSelected)）")
+        // 笔记：新目录 + 里面一篇
+        var folder = ""
+        try await step("建笔记目录", only: .sidebarNotes) { folder = try ws.createNoteFolder(named: "自测目录") }
+        var note: NoteRef?
+        try await step("目录里建一篇笔记", only: .sidebarNotes) { note = try ws.createNote(title: "自测笔记", folder: folder) }
+        // 画板：建 / 改名（只重画那一行）/ 删
+        var board: BoardNote?
+        try await step("建画板", only: .sidebarBoards) { board = try ws.createBoard(title: "自测画板") }
+        if let b = board {
+            let c = await step("画板改名", only: .sidebarBoards) { ws.renameBoard(id: b.id, title: "自测画板二") }
+            x.check(c[.sidebarRowsReloaded] == 1, "画板改名：只重画那一行（重画了 \(c[.sidebarRowsReloaded]) 行）")
+            try await step("删画板（进回收站）", only: .sidebarBoards) { try ws.trashBoard(id: b.id) }
+        }
+        // 收拾：删笔记与目录
+        if let note { try? ws.deleteNote(note) }
+        if let root = ws.noteRootURL(NoteRoot.workspaceRoot(name: "")) {
+            try? FileManager.default.removeItem(at: root.appendingPathComponent(folder))
+        }
+        ws.refreshNotes()
+        await x.sleep(0.2)
+        let m = sb.selfTestMismatch()
+        x.check(m == nil, "收拾完和重建的树一致\(m.map { "：\($0)" } ?? "")")
     }
 }
 #endif

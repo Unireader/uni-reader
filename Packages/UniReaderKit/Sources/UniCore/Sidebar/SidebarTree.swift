@@ -90,7 +90,7 @@ public enum SidebarTree {
 
         /// 行上显示的东西一样不一样（不一样才重画那一行）。只比画出来的：书的阅读进度变了不算。
         /// 书行的「本机有没有文件 / 保持离线」不在这里，由侧栏另订（`WorkspaceEvent.documentMarksChanged`）。
-        func looksSame(as o: Kind) -> Bool {
+        public func looksSame(as o: Kind) -> Bool {
             switch (self, o) {
             case let (.notice(a), .notice(b)): return a == b
             case let (.section(g1, t1), .section(g2, t2)): return g1 == g2 && t1 == t2

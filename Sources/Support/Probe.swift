@@ -79,9 +79,14 @@ enum ProbeKey: String, CaseIterable {
     case paneRefresh = "pane.refresh"                 // 阅读窗格整体刷新一次
     case windowTitle = "window.title"                 // 窗口标题刷新一次
     case windowSaveFrame = "window.saveFrame"         // 真的存了一次窗口位置
-    case sidebarReload = "sidebar.reload"             // 侧栏整棵重建一次
+    case sidebarReload = "sidebar.reload"             // 侧栏整棵重建一次（只在刚建好时；之后按段更新）
     case sidebarSync = "sidebar.sync"                 // 侧栏按标签摆选中一次
-    case sidebarExerciseRows = "sidebar.exerciseRows" // 就地改了几行「已做 / 共」（按行数加）
+    case sidebarLibrary = "sidebar.library"           // 侧栏按段更新：书库段重建一次值、和屏幕上的比一次
+    case sidebarNotes = "sidebar.notes"               // 同上：笔记段
+    case sidebarBoards = "sidebar.boards"             // 同上：画板段
+    case sidebarWeb = "sidebar.web"                   // 同上：网页段
+    case sidebarExercises = "sidebar.exercises"       // 同上：习题段
+    case sidebarRowsReloaded = "sidebar.rowsReloaded" // 按段更新时重画了几行（显示变了的那几行）
     case inspectorRefresh = "inspector.refresh"       // Inspector 刷新一次
     case inspectorRebuild = "inspector.rebuild"       // Inspector 列表整个拆掉重建一次
     case inspectorToday = "inspector.today"           // 「今天」页重读日程一次
