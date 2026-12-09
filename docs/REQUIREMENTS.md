@@ -30,7 +30,7 @@
 | §8 工作区持久化 | 已做并一直在演进，当前 schema 版本 **29**（见下表）；§8 正文 v22 之后有一段 v23~v28 补记 + v29 段，完整对照见下表 | `Sources/Store/LibraryStore.swift` |
 | §8.1 窗口 ↔ 工作区 | 已做（`WorkspaceRegistry` 按路径分配 `WorkspaceManager`）；窗口 / 标签这一层后来被系统窗口标签收口，见 `NATIVE-TABS-PLAN.md §10` | `NATIVE-TABS-PLAN.md` |
 
-**Schema 版本对照（以 `LibraryStore.schemaVersion = 29` 为准；迁移在 `LibraryStore.migrate()`，安卓 `Schema.kt` 逐字同步）**
+**Schema 版本对照（以 `LibrarySchema.version = 29` 为准；建表语句与补列清单在 `UniStore/LibrarySchema.swift`（2026-12-09 起，原在 `LibraryStore.migrate()`），安卓 `Schema.kt` 逐字同步，`LibrarySchemaTests` 自动比对）**
 
 | 版本 | 内容 | 方案 |
 |---|---|---|

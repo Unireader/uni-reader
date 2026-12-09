@@ -17,7 +17,7 @@
 - 手机小屏适配：`Ui.isCompact`（`screenWidthDp < 600`），平板排法不动（§17）。
 
 **数据与契约**
-- schema 是两端共同契约：`Schema.VERSION = 29`，建表 / 迁移只在 `local/store/Schema.kt` 一处，逐字对应 Mac `LibraryStore.migrate()`；§6 里「v7」「不得新增列 / 表 / 键」的说法已作废（2026-09-26 用户撤销，§6 已更正）。
+- schema 是两端共同契约：`Schema.VERSION = 29`，建表 / 迁移只在 `local/store/Schema.kt` 一处，逐字对应 Mac `LibrarySchema`（2026-12-09 前在 `LibraryStore.migrate()`，Mac 的 `LibrarySchemaTests` 自动比对）；§6 里「v7」「不得新增列 / 表 / 键」的说法已作废（2026-09-26 用户撤销，§6 已更正）。
 - 坐标：anchor / points / rects 页内归一化 0~1、左上原点；颜色 r/g/b 为 0~255 浮点、a 为 0~1；笔型是字符串（`ballpoint` / `fountain` / `marker` / `pencil`）；新建行 id 一律**大写 UUID**；时间戳 ISO-8601 且固定三位毫秒（§6、§10 M1，已挪到 records）。
 - 默认图层：模型与笔迹仍用 `00000000-0000-0000-0000-000000000001`，库里行 id = 所属文档 id（v29，换算只在 `LibraryStore.inkLayerRowId`）；§9.11 / §12 的「未修」已过时（§9.11）。
 - `note.kind` 现已有 0 / 2 / 3 之外的 4 草稿纸、5 书签、6 图片笔记、7 自建目录项、8 回顾点（§6）。
