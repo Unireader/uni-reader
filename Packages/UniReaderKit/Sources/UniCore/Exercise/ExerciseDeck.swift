@@ -62,8 +62,9 @@ public final class ExerciseDeck {
     /// 列表里选中的那几道（列表视图选中变了就写这里；`get_current_view` 告诉 Agent 用户选了哪几道）。
     public var selectedIds: [String] = []
     public private(set) var answers: [String: Answer] = [:]
-    /// 填空 / 主观题还没交的输入（按题记）：翻到别的题再翻回来、切标签再切回来，写了一半的不丢。
-    public var drafts: [String: ExerciseResponse] = [:]
+    /// 填空 / 主观题还没交的输入（按题记）：翻到别的题再翻回来、切标签再切回来、退出 App 再打开，写了一半的不丢。
+    /// 一个工作区共用一份、存在本机（`ExerciseDraftStore`，`EXERCISE-PLAN.md §35`）。
+    public let drafts: ExerciseDraftStore
     /// 这一轮点过「再做一次」的题：以前的作答不再显示，等重新答。
     private var redoing: Set<String> = []
     /// 顶上的两个开关（「只看没做过」/「重做上次做错的」，至多开一个）。换了就按它重取一份快照（`setFilter`）。
@@ -108,6 +109,7 @@ public final class ExerciseDeck {
     /// 这个工作区的最后一扇阅读窗口关了：它的那几份一并放掉（原来一直留到退出，清理方案 P0-27）。
     /// 已经没有工作区的（`workspace` 是弱引用、早释放了）也顺手清掉。
     public static func forget(workspace ws: any ExerciseWorkspace) {
+        ExerciseDraftStore.shared(key: ws.exerciseDeckKey).flush()
         decks = decks.filter { $0.value.workspace != nil && $0.value.workspace !== ws }
     }
 
@@ -120,6 +122,7 @@ public final class ExerciseDeck {
     private init(scope: ExerciseScope, workspace: any ExerciseWorkspace) {
         self.scope = scope
         self.workspace = workspace
+        drafts = ExerciseDraftStore.shared(key: workspace.exerciseDeckKey)
         stats = workspace.exerciseAttemptStats()
         scopeItems = workspace.exercises(in: scope)
         items = scopeItems.filter(passes)

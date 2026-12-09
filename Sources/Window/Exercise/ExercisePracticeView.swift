@@ -162,6 +162,7 @@ final class ExercisePracticeView: NSView {
         freeView.onHeightChange = { [weak self] in self?.needsLayout = true }
         freeView.onEdit = { [weak self] in self?.freeEdited() }
         freeView.onSubmit = { [weak self] in self?.submit() }
+        freeView.onEndEditing = { [weak self] in self?.takeFocus() }
         noteView.onHeightChange = { [weak self] in self?.needsLayout = true }
         noteView.onSave = { [weak self] id, text in self?.report { try self?.deck.setNote(id: id, text) } }
         noteView.onEndEditing = { [weak self] in self?.takeFocus() }
@@ -618,7 +619,7 @@ final class ExercisePracticeView: NSView {
         scheduleAutoNext(e)
     }
 
-    /// 填空 / 主观题输入变了：存草稿（翻走再回来还在），「提交」能不能点跟着变。
+    /// 填空 / 主观题输入变了：存草稿（翻走再回来、退出重开都还在，本机存盘 `ExerciseDraftStore`），「提交」能不能点跟着变。
     private func freeEdited() {
         guard let e = deck.current, deck.answer(for: e) == nil else { return }
         let r = freeView.response

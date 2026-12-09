@@ -149,6 +149,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // ⚠️ 缓存上限的默认值与 `SettingsView.renderCacheMB` 的 `@AppStorage` 默认**必须一致**。
         PageRenderEngine.shared.setCacheLimitMB(
             UserDefaults.standard.object(forKey: "renderCacheMB") as? Int ?? 256)
+        // 习题没交的作答存在本机（`EXERCISE-PLAN.md §35`）；界面测试宿主走不到这里，草稿只在内存里
+        ExerciseDraftStore.directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("UniReader/ExerciseDrafts", isDirectory: true)
         #if DEBUG
         // 自测：不开平板服务 / MCP / 自动更新（端口与用户开着的那个冲突），不恢复窗口，直接跑（`docs/SELFTEST.md`）
         if SelfTest.isActive {
@@ -495,6 +498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DiagLog.time("退出·Agent 收尾") { AgentPanelModel.shared.teardownAll() }
         // 进度这类小写在后台队列里排着（`WorkspaceManager.bookkeeping`），进程退出前同步落地。
         DiagLog.time("退出·落地记账") { WorkspaceRegistry.shared.flushAllBookkeeping() }
+        ExerciseDraftStore.flushAll()   // 习题没交的作答（停手 0.8 秒才写盘，退出前排着的那一笔立刻写）
         // 资料库快照（`BACKUP-PLAN.md §3.2`）。**放在结清之后**：刚才那些写要在快照里。
         // 节流照旧生效（距上次不足 30 分钟就跳过），所以频繁开关 app 不会每次都写一份。
         DiagLog.time("退出·备份") { BackupService.shared.backupBeforeQuit() }

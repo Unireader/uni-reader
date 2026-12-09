@@ -23,6 +23,8 @@
   手动入口照旧是「视图 › 在侧栏中定位当前标签」⇧⌘J）。② 用户报「时不时」行叠在一起、中间空一大块：**根因未定**，加了打点 + 兜底——
   ws 日志 `[SIDEBAR]` 记每次重建与点三角，停下 0.5 秒核对每行位置，错位就记现场并整棵重建一次（记「兜底重建后正常 / 仍错位」）；
   另外点三角后 0.45 秒内来的重建推迟到动画走完（怀疑的根因）。用户再碰到时看日志里的 `⚠️ 行错位`。
+- **主观题作答改成所见即所得 + 没交的作答存在本机（2026-12-09，`EXERCISE-PLAN.md §35`）**：作答框换成 Markdown 引擎编辑区（⌘Return 提交、Esc 交还焦点）；
+  填空 / 主观题没交的作答写进本机 `Application Support/UniReader/ExerciseDrafts/`，退出重开还在，不进库、不同步。模块测试 `ExerciseDraftStoreTests`、界面测试 `ExerciseFreeAnswerTests` 已过，手感待用户实测（§35.4）。
 - **习题笔记改成所见即所得、写入即保存（2026-12-02，`EXERCISE-PLAN.md §12.1`）**：练习页判完后的「笔记」直接是 Markdown 引擎编辑区，
   去掉添加 / 编辑 / 完成按钮，停手 0.8 秒自动存；离屏测试 `Tests/UniReaderTests/ExerciseNoteTests.swift` 24 项。
 - **⌘P 照 Spotlight 重做（2026-12-02，`QUICK-OPEN-PLAN.md §8`）**：用户报「匹配的太乱了，搜书名结果只有 toc」——原因是目录项 / 单道题靠第二行里的书名就算中、

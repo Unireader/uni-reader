@@ -13,7 +13,8 @@ private final class FlippedRoot: NSView { override var isFlipped: Bool { true } 
 /// 1. 老手写出图：白底、尺寸按比例、笔画处有墨；没笔画 → nil；
 /// 2. 填空：空数 = 输入框数、草稿回填、输入 → `response`、回车跳下一空 / 最后一空 = 提交、交卷后锁住 + 对得上的标绿勾、
 /// 最终判错时对不上的标红叉；
-/// 3. 主观题：输入框 → `response.text`、交卷后输入框换成「你的作答」、参考答案出现；没有「手写」开关；
+/// 3. 主观题：Markdown 引擎编辑区（所见即所得）→ `response.text`、打字报 `onEdit`、⌘Return 提交 / Esc 交还焦点（组字时不拦）、
+/// 草稿填回；交卷后编辑区换成「你的作答」、参考答案出现；没有「手写」开关；
 /// 4. 排版：看得见的子视图从上到下不重叠；
 /// 5. 选择题：作答区什么都不显示（高 0）——演算在这道题的草稿纸上。
 /// 另出样张：`look-fill-light.png`、`look-fill-answered-dark.png`、`look-subjective-light.png`、`look-subjective-answered-dark.png`（见 `Samples`）
@@ -188,11 +189,39 @@ final class ExerciseFreeAnswerTests: XCTestCase {
             v.begin(e, draft: nil)
             v.frame.size.height = v.height(forWidth: 560)
             v.layoutSubtreeIfNeeded()
-            guard let tv = allSubviews(v).compactMap({ $0 as? NSTextView }).first else { check(false, "有多行输入框"); return }
-            check(tv.isEditable, "多行输入框可写")
-            tv.string = "设 $\\sqrt2$ 是有理数"
-            v.textDidChange(Notification(name: NSText.didChangeNotification, object: tv))
+            check(allSubviews(v).compactMap({ $0 as? NSTextView }).isEmpty, "不再是纯文字框")
+            check(v.editor.engine.isEditable && v.editor.enclosingScrollView?.isHidden == false,
+                  "Markdown 引擎编辑区（所见即所得）看得见、可以写")
+            var edits = 0
+            v.onEdit = { edits += 1 }
+            v.editor.replace(NSRange(location: 0, length: 0), with: "设 $\\sqrt2$ 是有理数")
+            check(edits == 1, "打字报 onEdit（练习页据它存草稿）：\(edits) 次")
             check(v.response.text == "设 $\\sqrt2$ 是有理数" && v.response.ink == nil, "response.text")
+            // 按键：⌘Return 提交、Esc 交还焦点；输入法组字时都不拦
+            var submits = 0, ends = 0
+            v.onSubmit = { submits += 1 }
+            v.onEndEditing = { ends += 1 }
+            func key(_ code: UInt16, _ mods: NSEvent.ModifierFlags) -> NSEvent {
+                NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0,
+                                 context: nil, characters: code == 53 ? "\u{1b}" : "\r", charactersIgnoringModifiers: code == 53 ? "\u{1b}" : "\r",
+                                 isARepeat: false, keyCode: code)!
+            }
+            check(v.intercept(key(36, .command)) && submits == 1, "⌘Return = 提交")
+            check(!v.intercept(key(36, [])) && submits == 1, "Return 不拦（编辑区里换行）")
+            check(v.intercept(key(53, [])) && ends == 1, "Esc = 把焦点还给练习页")
+            v.editor.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+            check(!v.intercept(key(53, [])) && !v.intercept(key(36, .command)) && ends == 1 && submits == 1, "组字时 Esc / ⌘Return 归输入法")
+            v.editor.unmarkText()
+            // 草稿回填：换到别的题再回来（`begin` 带草稿），编辑区里就是草稿；同一段字再 begin 不重设
+            let draft = ExerciseResponse(text: "**草稿**：$a^2+b^2=c^2$")
+            v.begin(e, draft: draft)
+            check(v.editor.text == draft.text, "草稿填回编辑区")
+            edits = 0
+            v.begin(e, draft: draft)
+            check(edits == 0, "换上草稿不算编辑（不回写草稿）")
+            v.begin(e, draft: nil)
+            check(v.editor.text.isEmpty, "没草稿的题：空编辑区")
+            v.editor.replace(NSRange(location: 0, length: 0), with: "设 $\\sqrt2$ 是有理数")
             check(!v.subviews.compactMap { $0 as? NSButton }.contains { ["Handwriting", "手写"].contains($0.title) }, "没有「手写」开关（演算在这道题的草稿纸上）")
             noOverlap(v, "主观题作答中")
             snapshot(v, "look-subjective-light.png")
