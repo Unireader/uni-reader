@@ -41,25 +41,8 @@ extension DocTabModel {
         let pages = workspace.boardPages(id: b.id)
         let token = UUID()
         boardLoadToken = token
-        session.persistedBoardPages.load(pages)
-        session.boardPages = pages
-        session.scratchUndo.reset()
-        session.inkUndo.reset()
         session.store = workspace.store
-        // 🔴 对账快照先于数组赋值（同 `clearScratch` 的纪律）：否则订阅拿旧快照对账新数组，会把
-        // 刚读出来的东西当成「新增」再写一遍，或把上一篇的东西当成「已删」删库。
-        session.persistedBoard = b
-        session.persistedScratchPads.load([b.asPad])
-        session.persistedScratchStrokes.clear()
-        session.persistedBoardImages.clear()
-        session.boardScrollAnchor = nil   // 上一篇的同步位置别补发给平板（这一篇的等画板视图摆好再报）
-        session.board = b
-        session.title = b.displayName
-        session.scratchLive = nil
-        session.scratchPads = [b.asPad]
-        session.scratchStrokes = []
-        session.boardImages = []
-        session.openPadID = b.id
+        session.installBoard(b, pages: pages)   // 笔迹 / 图先空着，后台读完由 applyLoadedBoard 放进来
         boardID = b.id
         if isActive { app.setActive(session) }
         app.sessionChanged(session)
@@ -110,7 +93,7 @@ extension DocTabModel {
             }
         }
         guard hit, session.scratchLive == nil else { return }
-        persistBoardRow(); persistBoardPages(); persistBoardStrokes(); persistBoardImages()
+        session.flushBoard(workspace)
         guard let b = workspace.board(id: id) else { return }   // 别处把这篇删了：留着眼前这份，不替用户关
         loadBoard(b)
     }
@@ -118,56 +101,84 @@ extension DocTabModel {
     /// 离开画板（换成 PDF / md / 空标签，或关标签前）：先同步结清落库，再清状态。不是画板 → 空操作。
     func leaveBoard() {
         guard boardID != nil else { return }
-        if session.isBoard {
-            persistBoardRow(); persistBoardPages(); persistBoardStrokes(); persistBoardImages()
-        }
+        if session.isBoard { session.flushBoard(workspace) }
         boardID = nil
         staged = false
-        session.persistedBoard = nil
-        session.board = nil
-        session.boardScrollAnchor = nil
-        session.persistedBoardPages.clear()
-        session.boardPages = []
-        session.persistedBoardImages.clear()
-        session.boardImages = []
-        clearScratch()
-        session.scratchUndo.reset()
+        session.clearBoard()
     }
 
     /// 这篇画板被删了（侧栏删除 / 镜像合并掉了）→ 标签退回空态。
     func closeBoardIfGone() {
         guard let bid = boardID, workspace.board(id: bid) == nil else { return }
         // 已经不在库里了：别再落库（对账会把它当新增写回去），直接清状态。
-        session.persistedBoard = nil
-        session.board = nil
-        session.persistedBoardPages.clear()
-        session.boardPages = []
         boardID = nil
         staged = false
-        session.persistedBoardImages.clear()
-        session.boardImages = []
-        clearScratch()
-        session.scratchUndo.reset()
+        session.clearBoard()
         session.title = ""
         app.sessionDocumentChanged(session)
     }
 
-    // MARK: - 增量对账落库
-
-    /// 画板那一行：草稿纸那边改了名字 / 纸样 → 写回 `board_note`。
-    func persistBoardRow() {
-        guard session.persistBoardRow(workspace) else { return }
-        session.title = session.board?.displayName ?? ""
-    }
-    func persistBoardStrokes() { session.persistBoardStrokes(workspace) }
-    func persistBoardPages() { session.persistBoardPages(workspace) }
-    func persistBoardImages() { session.persistBoardImages(workspace) }
 }
 
-/// 画板的增量对账落库（画板标签 `DocTabModel` 与题目草稿纸 `ExerciseScratchHost` 共用）。
+/// 画板会话的装配 / 清理 / 增量对账落库（画板标签 `DocTabModel` 与题目草稿纸 `ExerciseScratchHost` 共用，清理方案 64.3）。
 /// 会话里只有一张永远开着的纸，四样东西各对各的快照（`persisted*`）。
+/// 🔴 装配、清理一律**先换快照、再给数组赋值**：数组一赋值就触发订阅 → 对账，快照若还是上一篇的，
+/// 会把刚读出来的东西当成「新增」再写一遍，或把上一篇的东西当成「已删」删库。原来两处各写一遍、靠注释维持。
 @MainActor
 extension DocSession {
+
+    /// 装一篇画板。[pages] / [strokes] / [images] 是库里已有的（记进快照）；[unsavedStrokes] 是还没落库的
+    /// （题目草稿纸从以前的手写换算来的），不记快照，接下来的对账会把它们写进库。撤销栈清空。
+    func installBoard(_ b: BoardNote, pages: [BoardPage] = [], strokes: [InkStroke] = [],
+                      images: [BoardImage] = [], unsavedStrokes: [InkStroke] = []) {
+        persistedBoard = b
+        persistedBoardPages.load(pages)
+        persistedScratchPads.load([b.asPad])
+        persistedScratchStrokes.load(strokes)
+        persistedBoardImages.load(images)
+        scratchUndo.reset()
+        inkUndo.reset()
+        boardScrollAnchor = nil   // 上一篇的同步位置别补发给平板（这一篇的等画板视图摆好再报）
+        scratchLive = nil
+        board = b
+        title = b.displayName
+        boardPages = pages
+        scratchPads = [b.asPad]
+        scratchStrokes = strokes + unsavedStrokes
+        boardImages = images
+        openPadID = b.id
+    }
+
+    /// 清掉画板（离开画板 / 画板被删了）。不落库——要落库的先 `flushBoard`。
+    func clearBoard() {
+        persistedBoard = nil
+        board = nil
+        boardScrollAnchor = nil
+        persistedBoardPages.clear()
+        boardPages = []
+        persistedBoardImages.clear()
+        boardImages = []
+        clearScratch()
+        scratchUndo.reset()
+    }
+
+    /// 清空草稿纸 / 纸上笔迹与两份快照（换文档、无文档、离开画板时）。
+    func clearScratch() {
+        openPadID = nil
+        scratchLive = nil
+        persistedScratchPads.clear()
+        persistedScratchStrokes.clear()
+        scratchPads = []
+        scratchStrokes = []
+    }
+
+    /// 画板四样东西同步对账落库（离开画板、收远端重读前）。
+    func flushBoard(_ ws: WorkspaceManager) {
+        persistBoardRow(ws)
+        persistBoardPages(ws)
+        persistBoardStrokes(ws)
+        persistBoardImages(ws)
+    }
 
     /// 画板那一行：草稿纸那边改了名字 / 纸样 → 写回 `board_note`。返回 true = 写了。
     @discardableResult
@@ -176,6 +187,7 @@ extension DocSession {
         b.absorb(pad)
         guard b != persistedBoard else { return false }
         board = b
+        title = b.displayName
         do {
             try ws.saveBoard(b)
             persistedBoard = b

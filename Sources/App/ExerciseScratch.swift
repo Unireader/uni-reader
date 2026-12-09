@@ -80,23 +80,12 @@ final class ExerciseScratchHost {
         var b = saved ?? BoardNote(id: uuid, title: "", pattern: .grid,
                                    groupName: LibraryStore.exerciseScratchGroup, createdAt: .now, updatedAt: .now)
         b.groupName = LibraryStore.exerciseScratchGroup
-        var (strokes, images) = saved == nil ? ([], []) : ws.boardContents(id: uuid)
+        let (strokes, images) = saved == nil ? ([], []) : ws.boardContents(id: uuid)
         var seeded: [InkStroke] = []
         if saved == nil, let ink = Self.earlierInk(exerciseId, ws) {
             seeded = Self.strokes(from: ink, pad: uuid)
-            strokes = seeded
         }
-        // 对账快照先于数组赋值（同 `DocTabModel.loadBoard` 的纪律）
-        s.persistedBoard = b
-        s.persistedScratchPads.load([b.asPad])
-        s.persistedScratchStrokes.load(strokes.filter { st in !seeded.contains { $0.id == st.id } })
-        s.persistedBoardImages.load(images)
-        s.board = b
-        s.title = b.displayName
-        s.scratchPads = [b.asPad]
-        s.scratchStrokes = strokes
-        s.boardImages = images
-        s.openPadID = b.id
+        s.installBoard(b, strokes: strokes, images: images, unsavedStrokes: seeded)   // 以前的手写还没进库，随后的对账写进去
         bind()
         if !seeded.isEmpty { persist() }
     }

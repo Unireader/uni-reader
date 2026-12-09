@@ -160,8 +160,8 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 63.9 | 收尾：`STRUCTURE.md` 补 `UniStore` 条目、各文档引用跟上 | ✅ 本项提交（`STRUCTURE.md` 加 `UniStore` 与 `UniSync` / `UniSyncClient` 两条、删掉指向已不存在的 `Sources/Store` / `Sources/Sync` 的旧条目（DS E.4 / E.5）；`SyncClient.recordPushed` 注释与 `PROTOCOL.md §9.5`「开着时只推」按现状改（DS E.6 / E.7）） |
 | 64 | T2 `PersistedList` 推广到全部标注、画板、草稿纸（`PersistedList` 本身 P0-3 已用到 10 类；这里拆成四步） | 🟡 |
 | 64.1 | 每类标注一份「怎么读、怎么写、怎么删」：清空 / 装载 / 对账 / 收远端都在它里面，「快照先于列表」由代码保证（AS B1） | ✅ `1e238d3`（App 的 `AnnotationTrack` + `AnnotationTracks`（文字批注 / 高亮 / 图片笔记 / 书签 / 图层，一类一行）；`PersistedList.reloadIfClean`（纯逻辑，`PersistedListTests` 加一项）；`DocTabModel` 删掉 4 类各 3 个函数、`applyRemote` 五段同样的判断收成一行一类；界面测试 `AnnotationTrackTests` 2 项（订阅收到新列表时快照已就位、换篇对账不删上一篇的行、本机有没落库的改动时不换）；自测 181 项全过。草稿纸 / 笔迹走批量写、画板见 64.3，不在这里） |
-| 64.2 | 远端行分类抽成纯函数（AS F15） | ✅ 本项提交（`UniCore/Notes/RemoteNoteChanges.classify`：拉下来的行 + 内存里已落库的各类 id → 要重读的类 / 笔迹页 / 被删的笔迹；`DocTabModel.applyRemote` 只剩收集 id 与按类重读；`RemoteNoteChangesTests` 4 项：别的文档的行不算、删除行按 id 归类、默认图层行 id = 文档 id、笔记类型 meta 行） |
-| 64.3 | 画板会话的装配 / 清理只留一份：`DocSession.installBoard` / `clearBoard` / `flushBoard`（AS B14） | ⬜ |
+| 64.2 | 远端行分类抽成纯函数（AS F15） | ✅ `550ae59`（`UniCore/Notes/RemoteNoteChanges.classify`：拉下来的行 + 内存里已落库的各类 id → 要重读的类 / 笔迹页 / 被删的笔迹；`DocTabModel.applyRemote` 只剩收集 id 与按类重读；`RemoteNoteChangesTests` 4 项：别的文档的行不算、删除行按 id 归类、默认图层行 id = 文档 id、笔记类型 meta 行） |
+| 64.3 | 画板会话的装配 / 清理只留一份：`DocSession.installBoard` / `clearBoard` / `flushBoard`（AS B14） | ✅ 本项提交（画板标签 `loadBoard` 与题目草稿纸 `ExerciseScratchHost.init` 都调 `installBoard`（快照先于数组由它保证；题目草稿纸从以前手写换算来的笔迹作 `unsavedStrokes`、不记快照）；`leaveBoard` / `closeBoardIfGone` 共用 `clearBoard`，四行结清收成 `flushBoard`；`clearScratch` 挪到 `DocSession`；画板改名后标题跟着改挪进 `persistBoardRow`，`DocTabModel` 四个转发函数删掉；界面测试 `BoardSessionTests` 3 项；自测 181 项全过） |
 | 64.4 | 交卷后按库重读统计，不再手工累加（WF 二·B.10） | ⬜ |
 | 65 | T1 标签内容只用 `TabContent` | ⬜ |
 | 66 | T3 状态变化通知的规矩 | ⬜ |

@@ -343,11 +343,11 @@ final class DocTabModel: ObservableObject, Identifiable {
             s.app.scratchStrokesChanged(in: s.session)   // 纯追加只发新增的几条，其余发全量
         }
         on(session.$boardPages) { s in
-            s.persistBoardPages()        // 分页画板加页 / 插页 / 删页 / 改背景 / 改尺寸时增量落库
+            s.session.persistBoardPages(s.workspace)   // 分页画板加页 / 插页 / 删页 / 改背景 / 改尺寸时增量落库
             s.app.broadcastBoardPages()
         }
         on(session.$boardImages) { s in
-            s.persistBoardImages()       // 画板上加图 / 挪图 / 删图时增量落库
+            s.session.persistBoardImages(s.workspace)   // 画板上加图 / 挪图 / 删图时增量落库
             s.app.broadcastBoardImages()
         }
         on(session.$openPadID) { s in
@@ -428,8 +428,8 @@ final class DocTabModel: ObservableObject, Identifiable {
         persist(AnnotationTracks.bookmarks)
         persistScratchPads()
         persistScratchStrokes()
-        persistBoardImages()
-        persistBoardPages()
+        session.persistBoardImages(workspace)
+        session.persistBoardPages(workspace)
     }
 
     // MARK: - 工作区快照
@@ -712,7 +712,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.title = ""
         session.contentHash = ""
         session.pdfTOC = []; session.customTOC = []; session.tocShowsPDF = false; session.reviewMarks = []; session.toc = []
-        clearInk(); clearInkLayers(); clearScratch()
+        clearInk(); clearInkLayers(); session.clearScratch()
         AnnotationTracks.textNotes.clear(session)
         AnnotationTracks.highlights.clear(session)
         AnnotationTracks.imageNotes.clear(session)
@@ -1223,18 +1223,6 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     // MARK: - 草稿纸持久化（scratch_pad 表 + note kind=4，v8）
 
-    /// 加载文档时清空内存草稿纸/纸上笔迹与两份对账集（无文档 / 路径失效时用）。
-    /// ⚠️ 与 `clearInk` 同一条纪律：对账集必须**先于**列表赋值，否则订阅会拿旧文档的
-    /// 快照对账新（空）列表，把上一篇的草稿纸整个从库里删掉。
-    func clearScratch() {
-        session.openPadID = nil
-        session.scratchLive = nil
-        session.persistedScratchPads.clear()
-        session.persistedScratchStrokes.clear()
-        session.scratchPads = []
-        session.scratchStrokes = []
-    }
-
     /// 恢复该文档已落库的草稿纸与纸上笔迹。**默认一张都不打开**——草稿纸是覆盖层，
     /// 开着文档就弹一张纸盖住正文不是用户要的语义（要看哪张走图钉/侧栏列表）。
     private func loadScratch(documentId id: String) {
@@ -1270,7 +1258,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 内存草稿纸 ↔ 库对账：新增/改名/改底色 upsert；已删除的 delete（纸上笔迹由下面那个函数
     /// 一并对账掉——删纸时调用方要同时把它的笔迹从 `scratchStrokes` 里摘掉）。
     private func persistScratchPads() {
-        if session.isBoard { persistBoardRow(); return }   // 画板：那张「纸」就是画板本身
+        if session.isBoard { session.persistBoardRow(workspace); return }   // 画板：那张「纸」就是画板本身
         guard let id = session.documentId else { return }
         let current = session.scratchPads, ws = workspace
         logPersistFailure("草稿纸", session.persistedScratchPads.write(current,
@@ -1280,7 +1268,7 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     /// 内存草稿纸笔迹 ↔ 库对账（与 `persistInk` 同套路，只是走 kind=4）。
     private func persistScratchStrokes() {
-        if session.isBoard { persistBoardStrokes(); return }   // 画板：写 board_item kind=1
+        if session.isBoard { session.persistBoardStrokes(workspace); return }   // 画板：写 board_item kind=1
         guard let id = session.documentId else { return }
         let diff = session.persistedScratchStrokes.diff(session.scratchStrokes)
         guard !diff.isEmpty else { return }
