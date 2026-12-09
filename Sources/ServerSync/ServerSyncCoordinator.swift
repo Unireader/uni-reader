@@ -440,7 +440,7 @@ final class ServerSyncCoordinator: ObservableObject {
             let rep: SyncClient.PullReport
             do {
                 defer { s.pulling = false }
-                rep = try ServerSyncIO.applyCatchUp(db, folder: folder, want: want, rows: rows)
+                rep = try SyncClient.applyCatchUp(db, folder: folder, want: want, rows: rows)
                 s.seenChanges += db.totalChanges - before      // 同步自己写的不算「本机改动」
             }
             let ms = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)

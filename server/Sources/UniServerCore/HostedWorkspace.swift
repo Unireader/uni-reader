@@ -210,7 +210,7 @@ public final class HostedWorkspace: @unchecked Sendable {
         }
     }
 
-    struct Key: Hashable { var table: String; var rowId: String }
+    typealias Key = SyncClient.Key
 
     // swiftlint:disable:next function_body_length
     func pushLocked(_ db: SQLiteDB, _ req: SyncWire.PushRequest,

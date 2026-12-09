@@ -2,6 +2,7 @@ import Foundation
 import Hummingbird
 import HTTPTypes
 import UniServerCore
+import UniSync
 
 /// UniReader 服务器的 HTTP 接口（方案 `SERVER-MODE-PLAN.md §3.3`）。路由都在这里，核心逻辑在 `UniServerCore`。
 ///
@@ -81,8 +82,8 @@ public enum UniServerApp {
 
         api.get("info") { _, context -> InfoResponse in
             InfoResponse(serverVersion: ServerInfo.version, schemaVersion: ServerInfo.schemaVersion,
-                         serverId: serverId, serverName: name,
-                         deviceId: context.device?.id ?? "", deviceName: context.device?.name ?? "")
+                         deviceId: context.device?.id ?? "", deviceName: context.device?.name ?? "",
+                         serverId: serverId, serverName: name)
         }
 
         api.get("workspaces") { _, _ -> WorkspaceList in
@@ -655,16 +656,19 @@ enum Resumable {
 
 struct PairRequest: Decodable { let code: String; let deviceName: String }
 struct RenameRequest: Decodable { let name: String }
-struct PairResponse: ResponseEncodable {
-    let deviceId: String; let token: String; let schemaVersion: Int; let serverId: String; let serverName: String
-}
-struct InfoResponse: ResponseEncodable {
-    let serverVersion: String; let schemaVersion: Int; let serverId: String; let serverName: String
-    let deviceId: String; let deviceName: String
-}
-struct WorkspaceDTO: ResponseEncodable { let id: String; let name: String; let head: UInt64 }
-struct WorkspaceList: ResponseEncodable { let workspaces: [WorkspaceDTO] }
-struct UploadDTO: ResponseEncodable { let upload: String }
+// 客户端也解的那几种回答：结构与 App 共用一份（`UniSync.ServerAPI`，清理方案 63.5）
+typealias PairResponse = ServerAPI.Paired
+typealias InfoResponse = ServerAPI.Info
+typealias WorkspaceDTO = ServerAPI.Workspace
+typealias WorkspaceList = ServerAPI.WorkspaceList
+typealias UploadDTO = ServerAPI.Upload
+typealias WaitDTO = ServerAPI.Change
+extension ServerAPI.Paired: @retroactive ResponseEncodable {}
+extension ServerAPI.Info: @retroactive ResponseEncodable {}
+extension ServerAPI.Workspace: @retroactive ResponseEncodable {}
+extension ServerAPI.WorkspaceList: @retroactive ResponseEncodable {}
+extension ServerAPI.Upload: @retroactive ResponseEncodable {}
+extension ServerAPI.Change: @retroactive ResponseEncodable {}
 struct DocumentDTO: ResponseEncodable {
     let id: String; let title: String; let group: String; let pageCount: Int
     let readPage: Int; let readFrac: Double
@@ -720,4 +724,3 @@ struct PageMarkList: ResponseEncodable { let marks: [PageMarkDTO] }
 struct HeadDTO: ResponseEncodable { let head: UInt64 }
 struct VecPutDTO: ResponseEncodable { let added: Int; let head: UInt64 }
 struct VecPruneDTO: ResponseEncodable { let removed: Int; let epoch: String }
-struct WaitDTO: ResponseEncodable { let rows: UInt64; let notes: UInt64; let changed: Bool }

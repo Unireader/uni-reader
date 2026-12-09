@@ -238,7 +238,7 @@ do {
     check(want == ["web_doc", "web_kv"], "开着时补拉：B 还没补过网页两张表")
     let rows = try await ServerSyncIO.fetchCatchUp(client: client, wid: wid, want: want)
     check(!rows.isEmpty && rows.allSatisfy { want.contains($0.table) }, "开着时补拉：只拉回网页两张表的行（\(rows.count) 行）")
-    _ = try sb.withMirrorDB { db in try ServerSyncIO.applyCatchUp(db, folder: b, want: want, rows: rows) }
+    _ = try sb.withMirrorDB { db in try SyncClient.applyCatchUp(db, folder: b, want: want, rows: rows) }
     let backA = try sb.webDoc(id: webId), backB = try sb.webDoc(id: lateId)
     check(backA != nil && backB != nil, "开着时补拉：两份网页都回来了")
     check((try sb.webKVValue(webId: webId, key: "progress")) == "{\"ch\":2}", "开着时补拉：页面存的数据也回来了")
@@ -262,7 +262,7 @@ do {
     }
     let want = Set(sa.withMirrorDB { SyncClient.pendingCatchUp($0) })
     let rows = try await ServerSyncIO.fetchCatchUp(client: client, wid: wid, want: want)
-    _ = try sa.withMirrorDB { db in try ServerSyncIO.applyCatchUp(db, folder: a, want: want, rows: rows) }
+    _ = try sa.withMirrorDB { db in try SyncClient.applyCatchUp(db, folder: a, want: want, rows: rows) }
     check((try sa.webDoc(id: openLateId)) != nil, "开着时补推：A 本机那份没被补拉冲掉")
     sa.close()
 }

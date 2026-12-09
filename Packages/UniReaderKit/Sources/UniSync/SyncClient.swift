@@ -21,9 +21,14 @@ public enum SyncClient {
     /// 服务器的稳定身份（`/v1/info` 的 `serverId`）。服务器换了 IP、本机改了它的地址之后，缓存靠它还认得出是哪台。客户端私有。
     public static let metaServerID = "srv_id"
 
+    /// 同步里认一行：表名 + 行 id（服务器 `HostedWorkspace` 也用这一个）。
     public struct Key: Hashable {
         public var table: String
         public var rowId: String
+        public init(table: String, rowId: String) {
+            self.table = table
+            self.rowId = rowId
+        }
     }
 
     // MARK: - 基线
@@ -53,15 +58,8 @@ public enum SyncClient {
 
     /// 写基线（整表替换 + 记下拉到的修订号），一个事务。
     public static func writeBase(_ db: SQLiteDB, _ base: [String: [String: String]], pulledRev: UInt64) throws {
-        try db.exec(MirrorStore.syncBaseDDL)
         try db.transaction {
-            try db.run("DELETE FROM sync_base")
-            for (table, fps) in base {
-                for (rowId, fp) in fps {
-                    try db.run("INSERT INTO sync_base(tbl,row_id,fp) VALUES(?,?,?)",
-                               [.text(table), .text(rowId), .text(fp)])
-                }
-            }
+            try MirrorStore.replaceSyncBase(db, base)
             try setPulledRev(db, pulledRev)
         }
     }
@@ -96,29 +94,38 @@ public enum SyncClient {
         try db.setMetaValue(metaCatchUp, catchUpTables.filter(done.contains).joined(separator: ","))
     }
 
-    /// 从修订号 0 起再拉一遍，只留没补过的那几张表的行（逐页过滤，不攒整份历史），应用，记上。返回拉到的行。
-    /// 🔴 先清掉这几张表的基线：旧版服务器不认识它们、推上去被忽略了，客户端却记成了「已推」（2026-11-19：Mac 上 10:34 导入的网页，
-    /// 服务器 11:12 才升级，那份永远推不上去）。清了基线，本机有、服务器没有的行在**同一轮**的推送里重新推（所以要在推之前调）；
-    /// 两边都有的按三方判定对上（一样 = 没变，不一样按 updated_at 取新）。只做一次。
+    /// 补拉，没有活连接时（打开前 / 关闭后那一轮）：两步连着做——拉（`fetchCatchUp`）、应用（`applyCatchUp`）。返回拉到的行。
+    /// 要在**推之前**调（见 `applyCatchUp` 为什么清基线）。只做一次（记上之后 `pendingCatchUp` 就空了）。
     @discardableResult
     public static func catchUp(_ db: SQLiteDB, folder: URL,
                         pull: (UInt64) async throws -> SyncWire.PullResponse) async throws -> [SyncWire.PulledRow] {
         let want = Set(pendingCatchUp(db))
         guard !want.isEmpty else { return [] }
-        if MirrorStore.hasSyncBase(db) {
-            let marks = SQLiteDB.placeholders(want.count)
-            try db.run("DELETE FROM sync_base WHERE tbl IN (\(marks))", want.sorted().map { .text($0) })
-        }
-        var since: UInt64 = 0
-        var rows: [SyncWire.PulledRow] = []
-        while true {
-            let page = try await pull(since)
-            rows += page.rows.filter { want.contains($0.table) }
-            if page.more, let last = page.rows.last { since = last.rev } else { break }
-        }
-        try applyPulled(db, folder: folder, rows: rows)
-        try markCaughtUp(db, Array(want))
+        let rows = try await fetchCatchUp(want: want, pull: pull)
+        try applyCatchUp(db, folder: folder, want: want, rows: rows)
         return rows
+    }
+
+    /// 补拉第一步，只走网络、不碰库：从修订号 0 起拉全部页，**逐页**只留 [want] 那几张表的行（不攒整份历史）。
+    /// 工作区开着时（`ServerSyncCoordinator.catchUpWhileOpen`）在后台拉，攒齐后再找空当在主线程做第二步。
+    public static func fetchCatchUp(want: Set<String>,
+                                    pull: (UInt64) async throws -> SyncWire.PullResponse) async throws -> [SyncWire.PulledRow] {
+        try await fetchPulled(since: 0, keep: { want.contains($0.table) }, pull: pull).rows
+    }
+
+    /// 补拉第二步，只碰库：清掉这几张表的基线 → 应用拉到的行 → 记上已补过。
+    /// 🔴 为什么清基线：旧版服务器不认识这几张表、推上去被忽略了，客户端却记成了「已推」（2026-11-19：Mac 上 10:34 导入的网页，
+    /// 服务器 11:12 才升级，那份永远推不上去）。清了基线，本机有、服务器没有的行在下一次推送里重新推；
+    /// 两边都有的按三方判定对上（一样 = 没变，不一样按 updated_at 取新）。
+    @discardableResult
+    public static func applyCatchUp(_ db: SQLiteDB, folder: URL, want: Set<String>,
+                                    rows: [SyncWire.PulledRow]) throws -> PullReport {
+        if MirrorStore.hasSyncBase(db), !want.isEmpty {
+            try db.run("DELETE FROM sync_base WHERE tbl IN (\(SQLiteDB.placeholders(want.count)))", want.sorted().map { .text($0) })
+        }
+        let report = try applyPulled(db, folder: folder, rows: rows)
+        try markCaughtUp(db, Array(want))
+        return report
     }
 
     /// 客户端私有的 meta 键（不在同步白名单里、只属于这台设备的这份库）。🔴 新加一个就往这里加：「变回本地工作区」
@@ -289,14 +296,15 @@ public enum SyncClient {
     }
 
     /// 从 [since] 起把服务器上的改动**全部页攒齐**（父行和子行可能分在不同页，必须攒齐了再 `applyPulled`）。
-    /// 返回行 + 服务器现在的修订号（没有新行也会返回，`pulledRev` 要跟着走）。
-    public static func fetchPulled(since start: UInt64,
+    /// 返回行 + 服务器现在的修订号（没有新行也会返回，`pulledRev` 要跟着走）。`keep` = 逐页筛掉不要的行（补拉只留那几张表）。
+    /// 按修订号分页拉取只有这一份循环（清理方案 63.5，原来五处各写一遍）。
+    public static func fetchPulled(since start: UInt64, keep: (SyncWire.PulledRow) -> Bool = { _ in true },
                             pull: (UInt64) async throws -> SyncWire.PullResponse) async throws -> (rows: [SyncWire.PulledRow], head: UInt64) {
         var since = start
         var acc: [SyncWire.PulledRow] = []
         while true {
             let page = try await pull(since)
-            acc += page.rows
+            acc += page.rows.filter(keep)
             if page.more, let last = page.rows.last { since = last.rev } else { since = max(since, page.head); break }
         }
         return (acc, since)
@@ -339,17 +347,11 @@ public enum SyncClient {
             rep.pushed = changes.count
             rep.push = resp
         }
-        var since = pulledRev(db)
-        var acc: [SyncWire.PulledRow] = []
-        while true {
-            let page = try await pull(since)
-            acc += page.rows
-            if page.more, let last = page.rows.last { since = last.rev } else { since = max(since, page.head); break }
-        }
+        let (rows, head) = try await fetchPulled(since: pulledRev(db), pull: pull)
         try Task.checkCancellation()
-        rep.pull = try applyPulled(db, folder: folder, rows: acc)
-        rep.pulled = acc.count
-        try setPulledRev(db, since)
+        rep.pull = try applyPulled(db, folder: folder, rows: rows)
+        rep.pulled = rows.count
+        try setPulledRev(db, head)
         return rep
     }
 }

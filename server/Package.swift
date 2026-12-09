@@ -32,6 +32,7 @@ let package = Package(
         ], path: "Sources/UniServerCore"),
         .target(name: "UniServerHTTP", dependencies: [
             "UniServerCore",
+            .product(name: "UniSync", package: "UniReaderKit"),
             .product(name: "Hummingbird", package: "hummingbird"),
             .product(name: "HTTPTypes", package: "swift-http-types"),
         ], path: "Sources/UniServerHTTP", plugins: ["EmbedWebAssets"]),

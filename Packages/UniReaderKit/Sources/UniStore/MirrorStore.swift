@@ -92,7 +92,7 @@ public enum MirrorStore {
     ///
     /// **源库永远不认识这张表**——它只是镜像的私有记账，不进跨端 schema 契约、不占 schema 版本号。
     /// `WITHOUT ROWID`：整张表就是 (tbl,row_id) → fp 的映射，省掉一份多余的 rowid 索引。
-    public static let syncBaseDDL = """
+    static let syncBaseDDL = """
     CREATE TABLE IF NOT EXISTS sync_base (
       tbl TEXT NOT NULL,
       row_id TEXT NOT NULL,
@@ -107,19 +107,26 @@ public enum MirrorStore {
     /// 记上」这个连续性假设，任何时候重跑一遍都得到正确的基线（方案 §3.2）。
     @discardableResult
     public static func rebuildSyncBase(_ db: SQLiteDB) throws -> Int {
-        try db.exec(syncBaseDDL)
         var rows = 0
         try db.transaction {
-            try db.run("DELETE FROM sync_base")
-            for spec in MirrorFp.specs {
-                for (rowId, fp) in try fingerprints(db, spec) {
-                    try db.run("INSERT INTO sync_base(tbl,row_id,fp) VALUES(?,?,?)",
-                               [.text(spec.table), .text(rowId), .text(fp)])
-                    rows += 1
-                }
-            }
+            var base: [String: [String: String]] = [:]
+            for spec in MirrorFp.specs { base[spec.table] = try fingerprints(db, spec) }
+            try replaceSyncBase(db, base)
+            rows = base.values.reduce(0) { $0 + $1.count }
         }
         return rows
+    }
+
+    /// 基线整表换成 [base]（`表名 → (row_id → fp)`）。**调用方开事务**（离线副本重算基线、服务器缓存建好 / 上传完记基线，
+    /// 清理方案 63.5：原来两处各写一遍「建表 → 删光 → 逐行插」）。
+    public static func replaceSyncBase(_ db: SQLiteDB, _ base: [String: [String: String]]) throws {
+        try db.exec(syncBaseDDL)
+        try db.run("DELETE FROM sync_base")
+        for (table, fps) in base {
+            for (rowId, fp) in fps {
+                try db.run("INSERT INTO sync_base(tbl,row_id,fp) VALUES(?,?,?)", [.text(table), .text(rowId), .text(fp)])
+            }
+        }
     }
 
     /// 一张表当前的 `row_id → fp`。`meta` 只取同步白名单里的键（方案 §4）——

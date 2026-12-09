@@ -49,28 +49,11 @@ public struct ServerClient: Sendable {
 
     // MARK: - 接口
 
-    public struct Paired: Decodable {
-        public let deviceId: String
-        public let token: String
-        public let schemaVersion: Int
-        public let serverId: String?
-        public let serverName: String?
-    }
-    public struct Info: Decodable {
-        public let serverVersion: String
-        public let schemaVersion: Int
-        public let deviceId: String
-        public let deviceName: String
-        public let serverId: String?
-        public let serverName: String?
-    }
-    public struct WorkspaceInfo: Decodable, Hashable {
-        public let id: String
-        public let name: String
-        public let head: UInt64
-    }
-    private struct WorkspaceList: Decodable { let workspaces: [WorkspaceInfo] }
-    private struct Upload: Decodable { let upload: String }
+    // JSON 结构与服务器共用一份（`UniSync.ServerAPI`）
+    public typealias Paired = ServerAPI.Paired
+    public typealias Info = ServerAPI.Info
+    public typealias WorkspaceInfo = ServerAPI.Workspace
+    public typealias Change = ServerAPI.Change
 
     public static func pair(baseURL: URL, code: String, deviceName: String) async throws -> Paired {
         let c = ServerClient(baseURL: baseURL, token: nil)
@@ -83,7 +66,7 @@ public struct ServerClient: Sendable {
     public func info() async throws -> Info { try decode(Info.self, try await send(request("v1/info")).0) }
 
     public func workspaces() async throws -> [WorkspaceInfo] {
-        try decode(WorkspaceList.self, try await send(request("v1/workspaces")).0).workspaces
+        try decode(ServerAPI.WorkspaceList.self, try await send(request("v1/workspaces")).0).workspaces
     }
 
     /// 改服务器工作区的名字，回改完的工作区（新名字 + 修订号）。
@@ -182,13 +165,6 @@ public struct ServerClient: Sendable {
 
     // MARK: 变更通知（S4，长轮询）
 
-    public struct Change: Decodable, Equatable {
-        public let rows: UInt64
-        public let notes: UInt64
-        /// 修订号和传去的不一样（有改动，或服务器数据被还原过）；false = 等到超时什么也没发生。
-        public let changed: Bool
-    }
-
     /// 挂住等工作区有改动：行修订号 / 笔记文件修订号和 [rows] / [notes] 不一样就立刻回答，否则最多等 [timeout] 秒。
     /// 取消任务就断开。服务器程序太旧没有这个接口 → `Failure.isUnsupportedRoute`。
     public func waitForChange(_ ws: String, rows: UInt64, notes: UInt64, timeout: TimeInterval = 25) async throws -> Change {
@@ -274,7 +250,7 @@ public struct ServerClient: Sendable {
     // MARK: 上传本地工作区
 
     public func newUpload() async throws -> String {
-        try decode(Upload.self, try await send(request("v1/uploads", method: "POST")).0).upload
+        try decode(ServerAPI.Upload.self, try await send(request("v1/uploads", method: "POST")).0).upload
     }
 
     func uploadFile(upload: String, path: String, file: URL, progress: ((Int64, Int64) -> Void)? = nil) async throws {
