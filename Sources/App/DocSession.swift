@@ -680,7 +680,7 @@ final class DocSession: ObservableObject, Identifiable {
     /// 供 OCR 缓存读写（App 级 `WorkspaceManager.store`，由 `ContentView.loadSelected` 注入）。仅主线程访问。
     var store: LibraryStore?
     /// OCR 页图渲染用串行队列。
-    private static let ocrRenderQueue = DispatchQueue(label: "com.xvan.unireader.ocr-render", qos: .userInitiated)
+    private static let ocrRenderQueue = DispatchQueue(label: "tech.xvanturing.unireader.ocr-render", qos: .userInitiated)
     /// OCR 渲染专用的**独立 `PDFDocument` 实例**（懒建，换文档时由 `reloadOCRState` 置空）。
     /// ⚠️ 理由同 `PadRenderService.setPad`（2026-07-27 实测）：`PDFDocument`/`PDFPage` 不是线程安全的，
     /// 而 OCR 渲染跑在 `ocrRenderQueue`、Mac 阅读区渲染跑在 `PageRenderEngine` 的串行队列——

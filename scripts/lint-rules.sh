@@ -109,6 +109,9 @@ rule owc-send "别从外面戳别的对象的 objectWillChange.send()：工作�
     Sources/App/DocSession.swift `# 闭包里的 self.objectWillChange（OCR 水印掩码变了）` \
     Sources/MCP/MCPServer.swift `# 闭包里的 self.objectWillChange（本机地址列表变了）`
 
+rule id-prefix "通知名 / 队列名 / 拖放类型等标识一律 tech.xvanturing.unireader. 前缀（AGENTS.md「项目包名」，清理方案 66.11）" \
+    '"com\.xvan\.' Sources --
+
 rule schema-literal "别写死 schemaVersion == 数字，比 LibraryStore.schemaVersion" 'schemaVersion *== *[0-9]' Sources Packages server/Sources server/Tests spike Tests --
 
 # 红线 ⑤：显示页图的窗口 colorSpace 必须 = 页图色彩空间（sRGB）。新开带页图的窗口加进这里

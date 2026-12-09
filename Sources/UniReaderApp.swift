@@ -514,10 +514,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 extension Notification.Name {
     /// 有卷挂上了 —— 可能就是那块源盘插回来了，提示条该重算一次
-    static let volumeDidMount = Notification.Name("com.xvan.UniReader.volumeDidMount")
+    static let volumeDidMount = Notification.Name("tech.xvanturing.unireader.volumeDidMount")
     /// 某个卷**就要**卸载（点了弹出）。`object` = 卷的 URL。
     /// 收到它只许做**不碰盘**的事（撤掉指向那个卷的提示条）——此刻多开一个 fd 就是弹不出去。
-    static let volumeWillUnmount = Notification.Name("com.xvan.UniReader.volumeWillUnmount")
+    static let volumeWillUnmount = Notification.Name("tech.xvanturing.unireader.volumeWillUnmount")
     /// 某个卷**已经**卸载（点弹出之后 / 硬拔）。`object` = 卷的 URL。这时候才可以重算。
-    static let volumeDidUnmount = Notification.Name("com.xvan.UniReader.volumeDidUnmount")
+    static let volumeDidUnmount = Notification.Name("tech.xvanturing.unireader.volumeDidUnmount")
 }

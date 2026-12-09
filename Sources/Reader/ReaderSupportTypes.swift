@@ -5,14 +5,14 @@ import UniCore
 // `NoteEditorSheet` / `AIWebArea` 里搬出来，内容未改）。
 
 extension Notification.Name {
-    static let readerCopy = Notification.Name("com.xvan.UniReader.readerCopy")
-    static let readerSelectAll = Notification.Name("com.xvan.UniReader.readerSelectAll")
+    static let readerCopy = Notification.Name("tech.xvanturing.unireader.readerCopy")
+    static let readerSelectAll = Notification.Name("tech.xvanturing.unireader.readerSelectAll")
     // 编辑（Edit 菜单里没人接时路由给阅读区 / 草稿纸；对象都是**框选选中集**）
-    static let readerCut = Notification.Name("com.xvan.UniReader.readerCut")
-    static let readerPaste = Notification.Name("com.xvan.UniReader.readerPaste")
-    static let readerDelete = Notification.Name("com.xvan.UniReader.readerDelete")
-    static let readerUndo = Notification.Name("com.xvan.UniReader.readerUndo")
-    static let readerRedo = Notification.Name("com.xvan.UniReader.readerRedo")
+    static let readerCut = Notification.Name("tech.xvanturing.unireader.readerCut")
+    static let readerPaste = Notification.Name("tech.xvanturing.unireader.readerPaste")
+    static let readerDelete = Notification.Name("tech.xvanturing.unireader.readerDelete")
+    static let readerUndo = Notification.Name("tech.xvanturing.unireader.readerUndo")
+    static let readerRedo = Notification.Name("tech.xvanturing.unireader.readerRedo")
 }
 
 /// Inspector 里点一条笔记的「编辑 / 查看」：交给同一扇窗口的阅读区弹 sheet（`ReaderWindowController` 接上，

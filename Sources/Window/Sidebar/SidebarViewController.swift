@@ -941,7 +941,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     // MARK: 拖拽：Finder 拖进来的 PDF + 同一组里拖拽排序（`SIDEBAR-DRAG-PLAN.md`）
 
-    static let rowDragType = NSPasteboard.PasteboardType("com.xvan.UniReader.sidebarRow")
+    static let rowDragType = NSPasteboard.PasteboardType("tech.xvanturing.unireader.sidebar-row")
 
     /// 能拖的行：书库分组里的书、目录里的笔记、画板、习题那一段的顶层各行（全部 / 错题本 / 收藏 / 每本书）
     /// 与错题本 / 收藏底下的书。段头、子目录、章节（跟着书里的页码走）不能拖。

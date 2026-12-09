@@ -10,7 +10,7 @@ import UniStore
 /// 一件事可以拖到别的格子（挪日子），右边列表里的事项也能拖进来。
 @MainActor
 final class ScheduleMonthView: NSView, NSDraggingSource {
-    static let dragType = NSPasteboard.PasteboardType("com.xvan.UniReader.scheduleItem")
+    static let dragType = NSPasteboard.PasteboardType("tech.xvanturing.unireader.schedule-item")
 
     var onSelectDay: (String) -> Void = { _ in }
     var onSelectItem: (_ id: String, _ day: String) -> Void = { _, _ in }

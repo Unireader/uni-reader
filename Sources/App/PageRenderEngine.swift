@@ -89,13 +89,13 @@ final class PageRenderEngine {
     /// 矩形量化到 1/64，平移一格就是一个新键。跟基图共用一个池的话，放大后随便平移几下就能把基图
     /// 全挤光（表现为「放大平移一圈，回头每页都要重渲」）。
     private let tileCache = RenderImageCache(limitBytes: 64 << 20)
-    private let queue = DispatchQueue(label: "com.xvan.unireader.pagerender", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "tech.xvanturing.unireader.pagerender", qos: .userInitiated)
     private let lock = NSLock()
     private var inFlight = Set<String>()
     private var wantedByClient: [String: Set<String>] = [:]   // 多窗口各自声明，互不覆盖
     private var ci: CIContext?        // 仅渲染队列使用，懒建
     private var pressureSource: DispatchSourceMemoryPressure?
-    private let reliefQueue = DispatchQueue(label: "com.xvan.unireader.malloc-relief", qos: .utility)
+    private let reliefQueue = DispatchQueue(label: "tech.xvanturing.unireader.malloc-relief", qos: .utility)
     private var lastRelief: CFAbsoluteTime = 0   // `relieveMallocPressure` 的限流时刻（lock 保护）
     private var reliefWork: DispatchWorkItem?    // 同上，尾随那一次（lock 保护）
 

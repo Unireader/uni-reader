@@ -104,7 +104,7 @@ final class LANServer: ObservableObject {
     /// 平板上报滚动锚点（页 + 页内归一化比例 + 发送端单调时钟 ms），在主线程调用。
     var onScroll: ((Int, Double, Double) -> Void)?
 
-    private let queue = DispatchQueue(label: "com.xvan.UniReader.lan")
+    private let queue = DispatchQueue(label: "tech.xvanturing.unireader.lan")
     /// 上一次 `/page.png` 处理完的时刻（只在 [queue] 上碰）。用于日志里那个「距上次页图请求结束」。
     private var lastPagePNGEnd: CFAbsoluteTime = 0
     private var httpListener: NWListener?
