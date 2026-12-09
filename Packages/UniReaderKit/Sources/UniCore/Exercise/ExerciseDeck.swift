@@ -276,16 +276,7 @@ public final class ExerciseDeck {
         let a = Answer(response: r, correct: correct, attemptId: aid)
         answers[e.id] = a
         drafts[e.id] = nil
-        var s = stats[e.id] ?? ExerciseAttemptStats()
-        s.attempts += 1
-        if correct == true { s.correct += 1 } else if correct == false { s.wrong += 1 } else { s.ungraded += 1 }
-        s.lastCorrect = correct
-        s.lastAnswer = r.answerString(e.kind)
-        s.lastAt = .now
-        s.lastId = aid
-        s.lastPracticedCorrect = correct
-        s.lastJudgedBy = ExerciseJudge.byProgram
-        stats[e.id] = s
+        refreshStats(e.id, ws)
         notify(.content)
         return a
     }
@@ -308,8 +299,14 @@ public final class ExerciseDeck {
             answers[e.id]?.correct = correct
             answers[e.id]?.judgedBy = ExerciseJudge.bySelf
         }
-        stats = ws.exerciseAttemptStats()   // 显示的是以前那次时，对错在统计里
+        refreshStats(e.id, ws)   // 显示的是以前那次时，对错在统计里
         notify(.content)
+    }
+
+    /// 刚交卷 / 判过的这道题：统计按库重读（与整表汇总同一份 SQL，清理方案 64.4；原来交卷后在这里手工累加，
+    /// 统计加了字段就会悄悄漏掉）。读不出来就留着原来的，这一轮的作答照样显示。
+    private func refreshStats(_ id: String, _ ws: any ExerciseWorkspace) {
+        if let s = ws.exerciseAttemptStats(ids: [id])[id] { stats[id] = s }
     }
 
     /// 「再做一次」：这道题当作没答过重新来（这一轮的、以前的作答都先不显示），库里的记录不动。

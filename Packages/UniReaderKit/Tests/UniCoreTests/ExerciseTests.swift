@@ -168,6 +168,10 @@ import Testing
         check(sa?.attempts == 3 && sa?.correct == 2 && sa?.wrong == 1 && sa?.lastCorrect == true, "做过的题：次数 / 对 / 错 / 最近一次")
         check(sa?.lastAnswer == "A" && sa?.lastAt != nil && sa?.markedAnswer == nil, "最近一次在 App 里的作答：选了什么、什么时候")
         check(st[rn.id]?.attempts == 1 && st[rn.id]?.lastCorrect == nil, "最近一次没法判 → lastCorrect nil")
+        check(try store.exerciseAttemptStats(ids: [ra.id]) == [ra.id: sa!], "只算一道：与整表汇总里那一道相同")
+        check(try store.exerciseAttemptStats(ids: [ra.id, rn.id, "没做过"]) == st.filter { [ra.id, rn.id].contains($0.key) },
+              "几道一起算；没做过的不在结果里")
+        check(try store.exerciseAttemptStats(ids: []).isEmpty, "一道都不给：空")
         check(st[rb.id] == nil, "没做过的题不在统计里")
         let c = try store.exerciseCounts()
         check(c.total == 3 && c.wrong == 1 && c.starred == 1 && c.byDocument[d1.id] == 3, "侧栏的数：总 3 / 错 1 / 藏 1 / 本篇 3")

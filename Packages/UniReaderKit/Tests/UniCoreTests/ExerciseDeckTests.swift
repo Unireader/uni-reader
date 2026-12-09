@@ -20,6 +20,7 @@ import Testing
         struct Refused: Error {}
 
         func exerciseAttemptStats() -> [String: ExerciseAttemptStats] { stats }
+        func exerciseAttemptStats(ids: [String]) -> [String: ExerciseAttemptStats] { stats.filter { ids.contains($0.key) } }
         func exercises(in scope: ExerciseScope) -> [Exercise] { all.filter { scopeIds?.contains($0.id) ?? true } }
         func exercise(id: String) -> Exercise? { all.first { $0.id == id } }
         func exerciseAttempt(id: String) -> LibExerciseAttempt? { attempts.first { $0.id == id } }
@@ -30,6 +31,7 @@ import Testing
             let a = LibExerciseAttempt(id: UUID().uuidString, exerciseId: id, answer: response.answerString(kind),
                                        correct: correct, elapsedMs: elapsedMs, createdAt: .now)
             attempts.append(a)
+            stats[id, default: ExerciseAttemptStats()].attempts += 1   // 库里的汇总（真库见 ExerciseTests「统计」）
             return a.id
         }
         func judgeExerciseAttempt(id: String, correct: Bool, by: String, feedback: String?) throws -> Bool {
@@ -86,7 +88,7 @@ import Testing
         #expect(answer.correct == true, "有答案的选择题当场判")
         #expect(ws.attempts.count == 1 && ws.attempts[0].exerciseId == a.id, "记进了库")
         #expect(deck.answer(for: a)?.attemptId == ws.attempts[0].id)
-        #expect(deck.stats[a.id]?.attempts == 1, "统计跟着加上（不用重查库）")
+        #expect(deck.stats[a.id]?.attempts == 1, "统计按库重读那一道")
         #expect(deck.sessionSummary.done == 1 && deck.sessionSummary.correct == 1)
 
         deck.index = 1

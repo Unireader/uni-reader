@@ -9,6 +9,8 @@ public protocol ExerciseWorkspace: AnyObject {
     var exerciseDeckKey: String { get }
     /// 每道题的作答统计（按题 id）。
     func exerciseAttemptStats() -> [String: ExerciseAttemptStats]
+    /// 只取这几道题的作答统计（交卷 / 判题后重读那一道）；读不出来 = 空。
+    func exerciseAttemptStats(ids: [String]) -> [String: ExerciseAttemptStats]
     /// 这个范围里的题（按范围自己的顺序）。
     func exercises(in scope: ExerciseScope) -> [Exercise]
     /// 按 id 取一道（不管范围；被删了 = nil）。

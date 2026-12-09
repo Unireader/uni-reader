@@ -266,15 +266,34 @@ extension LibraryStore {
     }
     /// 每道做过的题的作答统计（一条 GROUP BY + 一条取最近一次 + 一条取书上的作答）。没做过的题不在结果里。
     public func exerciseAttemptStats() throws -> [String: ExerciseAttemptStats] {
+        try exerciseAttemptStats(only: nil)
+    }
+
+    /// 只算这几道题的（交卷 / 判题后重读那一道，清理方案 64.4：原来交卷后在内存里手工累加，与这里的 SQL 是同一套规则的两份）。
+    public func exerciseAttemptStats(ids: [String]) throws -> [String: ExerciseAttemptStats] {
         var out: [String: ExerciseAttemptStats] = [:]
+        for chunk in SQLiteDB.chunked(ids) {
+            try out.merge(exerciseAttemptStats(only: chunk), uniquingKeysWith: { a, _ in a })
+        }
+        return out
+    }
+
+    /// [only] nil = 全部题；否则只算这几道（一批不超过 `SQLiteDB.chunked` 的上限）。
+    private func exerciseAttemptStats(only ids: [String]?) throws -> [String: ExerciseAttemptStats] {
+        var out: [String: ExerciseAttemptStats] = [:]
+        // 每条查询都加同一个「只算这几道」条件（ids 为 nil 时为空）
+        let inIds = ids.map { "exercise_id IN (\(SQLiteDB.placeholders($0.count)))" }
+        let idArgs: [SQLiteDB.Value] = ids?.map { .text($0) } ?? []
+        let whereIds = inIds.map { " WHERE \($0)" } ?? ""
+        let andIds = inIds.map { " AND \($0)" } ?? ""
         for (id, n, ok, bad, open) in try db.query("""
-        SELECT exercise_id, COUNT(*), SUM(correct=1), SUM(correct=0), SUM(correct IS NULL) FROM exercise_attempt GROUP BY exercise_id
-        """, row: { r in (r.text(0), Int(r.int64(1)), Int(r.int64(2)), Int(r.int64(3)), Int(r.int64(4))) }) {
+        SELECT exercise_id, COUNT(*), SUM(correct=1), SUM(correct=0), SUM(correct IS NULL) FROM exercise_attempt\(whereIds) GROUP BY exercise_id
+        """, idArgs, row: { r in (r.text(0), Int(r.int64(1)), Int(r.int64(2)), Int(r.int64(3)), Int(r.int64(4))) }) {
             out[id] = ExerciseAttemptStats(attempts: n, correct: ok, wrong: bad, ungraded: open)
         }
         for (id, ans, c, aid, by) in try db.query(
-            "SELECT exercise_id, answer, correct, id, judged_by FROM exercise_attempt WHERE source=?",
-            [.text(LibExerciseAttempt.markSource)],
+            "SELECT exercise_id, answer, correct, id, judged_by FROM exercise_attempt WHERE source=?\(andIds)",
+            [.text(LibExerciseAttempt.markSource)] + idArgs,
             row: { r -> (String, String, Int64?, String, String) in
                 (r.text(0), r.text(1), r.isNull(2) ? nil : r.int64(2), r.text(3), r.text(4))
             }) {
@@ -286,18 +305,18 @@ extension LibraryStore {
         // 最近一次：同一道题按 created_at 取最大那行（ISO 毫秒串，字典序 = 时间序）
         for (id, last) in try db.query("""
         SELECT a.exercise_id, a.correct FROM exercise_attempt a
-        JOIN (SELECT exercise_id, MAX(created_at) AS t FROM exercise_attempt GROUP BY exercise_id) m
+        JOIN (SELECT exercise_id, MAX(created_at) AS t FROM exercise_attempt\(whereIds) GROUP BY exercise_id) m
           ON a.exercise_id = m.exercise_id AND a.created_at = m.t
-        """, row: { r -> (String, Int64?) in (r.text(0), r.isNull(1) ? nil : r.int64(1)) }) {
+        """, idArgs, row: { r -> (String, Int64?) in (r.text(0), r.isNull(1) ? nil : r.int64(1)) }) {
             out[id]?.lastCorrect = last.map { $0 != 0 }
         }
         // App 里练的最近一次（书上那条除外）：练习页「上次作答」
         let mark = SQLiteDB.Value.text(LibExerciseAttempt.markSource)
         for (id, ans, at, aid, c, by) in try db.query("""
         SELECT a.exercise_id, a.answer, a.created_at, a.id, a.correct, a.judged_by FROM exercise_attempt a
-        JOIN (SELECT exercise_id, MAX(created_at) AS t FROM exercise_attempt WHERE source<>? GROUP BY exercise_id) m
+        JOIN (SELECT exercise_id, MAX(created_at) AS t FROM exercise_attempt WHERE source<>?\(andIds) GROUP BY exercise_id) m
           ON a.exercise_id = m.exercise_id AND a.created_at = m.t AND a.source<>?
-        """, [mark, mark], row: { r -> (String, String, String, String, Int64?, String) in
+        """, [mark] + idArgs + [mark], row: { r -> (String, String, String, String, Int64?, String) in
             (r.text(0), r.text(1), r.text(2), r.text(3), r.isNull(4) ? nil : r.int64(4), r.text(5))
         }) {
             out[id]?.lastAnswer = ans

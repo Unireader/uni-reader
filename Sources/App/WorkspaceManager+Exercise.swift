@@ -115,6 +115,11 @@ extension WorkspaceManager {
         return stats
     }
 
+    /// 只算这几道题的作答统计（`ExerciseDeck` 交卷 / 判题后重读那一道，不用整张表汇总）。
+    func exerciseAttemptStats(ids: [String]) -> [String: ExerciseAttemptStats] {
+        (try? store?.exerciseAttemptStats(ids: ids)) ?? [:]
+    }
+
     /// 一本书（或一份真题卷）的全部题。逐道解析题目内容很慢（网页每开一页要整本查十几份，采样里占主线程大头），
     /// 所以库没被写过就复用上次解析好的；库一被写就整个作废、按需重读。
     private func documentExercises(_ id: String, store: LibraryStore) -> [Exercise] {
