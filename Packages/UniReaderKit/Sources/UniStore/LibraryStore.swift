@@ -178,7 +178,7 @@ public final class LibraryStore {
     /// 这几道题里，有几道在 App 里做过（有 `source <> mark` 的作答）——清除做题记录只管这些。返回那几道的 id。
     public func exercisesWithAttempts(ids: [String]) throws -> [String] {
         guard !ids.isEmpty else { return [] }
-        let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+        let marks = SQLiteDB.placeholders(ids.count)
         return try db.query("""
         SELECT DISTINCT exercise_id FROM exercise_attempt WHERE exercise_id IN (\(marks)) AND source <> ?
         """, ids.map { .text($0) } + [.text(LibExerciseAttempt.markSource)], row: { $0.text(0) })
@@ -190,7 +190,7 @@ public final class LibraryStore {
     @discardableResult
     public func clearExerciseAttempts(ids: [String]) throws -> Int {
         guard !ids.isEmpty else { return 0 }
-        let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+        let marks = SQLiteDB.placeholders(ids.count)
         let params = ids.map { SQLiteDB.Value.text($0) }
         let mark = SQLiteDB.Value.text(LibExerciseAttempt.markSource)
         var removed = 0
@@ -637,12 +637,8 @@ public final class LibraryStore {
         try setMeta("schema_version", String(Self.schemaVersion))
     }
 
-    private func tableColumns(_ table: String) -> Set<String> {
-        let rows = (try? db.query("PRAGMA table_info(\(table))")) ?? []
-        return Set(rows.compactMap { $0["name"] as? String })
-    }
     private func addColumnIfMissing(_ table: String, _ column: String, _ decl: String) throws {
-        if !tableColumns(table).contains(column) {
+        if !(try db.columns(of: table)).contains(column) {
             try db.exec("ALTER TABLE \(table) ADD COLUMN \(column) \(decl)")
         }
     }
@@ -655,7 +651,7 @@ public final class LibraryStore {
         let file = folder.appendingPathComponent("UniReader/library.sqlite")
         guard FileManager.default.fileExists(atPath: file.path), let db = try? SQLiteDB(readOnlyPath: file.path) else { return nil }
         defer { db.close() }
-        let marks = keys.map { _ in "?" }.joined(separator: ",")
+        let marks = SQLiteDB.placeholders(keys.count)
         guard let rows = try? db.query("SELECT key, value FROM meta WHERE key IN (\(marks))", keys.map { .text($0) },
                                        row: { ($0.text(0), $0.text(1)) }) else { return nil }
         return Dictionary(rows.filter { !$0.1.isEmpty }, uniquingKeysWith: { a, _ in a })
@@ -684,12 +680,11 @@ public final class LibraryStore {
     // MARK: - meta
 
     public func meta(_ key: String) -> String? {
-        (try? db.query("SELECT value FROM meta WHERE key=?", [.text(key)]))?.first?["value"] as? String
+        (try? db.metaValue(key))
     }
     private func metaInt(_ key: String) -> Int? { meta(key).flatMap { Int($0) } }
     public func setMeta(_ key: String, _ value: String) throws {
-        try db.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                   [.text(key), .text(value)])
+        try db.setMetaValue(key, value)
     }
     public var workspaceName: String {
         get { meta("workspace_name") ?? "" }
@@ -1642,7 +1637,7 @@ public final class LibraryStore {
     /// 删几道题（作答记录随外键级联删掉）。归档进回收站由上层先做。
     public func deleteExercises(ids: [String]) throws {
         guard !ids.isEmpty else { return }
-        let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+        let marks = SQLiteDB.placeholders(ids.count)
         try db.run("DELETE FROM exercise WHERE id IN (\(marks))", ids.map { .text($0) })
     }
 
@@ -1708,7 +1703,7 @@ public final class LibraryStore {
 
     public func exerciseAttempts(ids: [String]) throws -> [LibExerciseAttempt] {
         guard !ids.isEmpty else { return [] }
-        let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+        let marks = SQLiteDB.placeholders(ids.count)
         return try db.query("SELECT * FROM exercise_attempt WHERE id IN (\(marks))", ids.map { .text($0) })
             .map(Self.exerciseAttempt)
     }
@@ -1722,7 +1717,7 @@ public final class LibraryStore {
         var args: [SQLiteDB.Value] = []
         if let ids = exerciseIds {
             guard !ids.isEmpty else { return ([], 0) }
-            conds.append("a.exercise_id IN (\(Array(repeating: "?", count: ids.count).joined(separator: ",")))")
+            conds.append("a.exercise_id IN (\(SQLiteDB.placeholders(ids.count)))")
             args += ids.map { .text($0) }
         } else if let documentId {
             conds.append("e.document_id=?")
@@ -1836,7 +1831,7 @@ public final class LibraryStore {
     /// 删几份。归档进回收站由上层先做（红线⑪）。
     public func deleteAgentContexts(ids: [String]) throws {
         guard !ids.isEmpty else { return }
-        let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+        let marks = SQLiteDB.placeholders(ids.count)
         try db.run("DELETE FROM agent_context WHERE id IN (\(marks))", ids.map { .text($0) })
     }
 
@@ -1860,7 +1855,7 @@ public final class LibraryStore {
     /// 删几条。归档进回收站由上层先做（红线⑪）。
     public func deleteAgentMemories(ids: [String]) throws {
         guard !ids.isEmpty else { return }
-        let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+        let marks = SQLiteDB.placeholders(ids.count)
         try db.run("DELETE FROM agent_memory WHERE id IN (\(marks))", ids.map { .text($0) })
     }
 
@@ -1993,13 +1988,13 @@ public final class LibraryStore {
     public func deleteSchedule(planIds: [String], itemIds: [String]) throws {
         try db.transaction {
             if !planIds.isEmpty {
-                let marks = Array(repeating: "?", count: planIds.count).joined(separator: ",")
+                let marks = SQLiteDB.placeholders(planIds.count)
                 let p = planIds.map { SQLiteDB.Value.text($0) }
                 try db.run("DELETE FROM schedule_item WHERE plan_id IN (\(marks))", p)
                 try db.run("DELETE FROM schedule_plan WHERE id IN (\(marks))", p)
             }
             if !itemIds.isEmpty {
-                let marks = Array(repeating: "?", count: itemIds.count).joined(separator: ",")
+                let marks = SQLiteDB.placeholders(itemIds.count)
                 try db.run("DELETE FROM schedule_item WHERE id IN (\(marks))", itemIds.map { .text($0) })
             }
         }

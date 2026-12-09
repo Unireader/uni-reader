@@ -220,7 +220,7 @@ enum StoreCases {
         x.check(FileManager.default.fileExists(atPath: point.path) && BackupService.items(in: folder).contains { $0.isRestorePoint },
               "还原前的库留成了还原点（\(point.lastPathComponent)）")
         let restorePointStore = try SQLiteDB(readOnlyPath: point.path)
-        let pointMark = try restorePointStore.query("SELECT value FROM meta WHERE key=?", [.text(key)]).first?["value"] as? String
+        let pointMark = try restorePointStore.metaValue(key)
         restorePointStore.close()
         x.check(pointMark == "备份之后改的", "还原点里是还原前那一刻的库（\(pointMark ?? "没有")）")
         let libDir = reopened.fileURL.deletingLastPathComponent()

@@ -32,8 +32,8 @@ enum ServerTrash {
             for child in TableRelations.deletedWith(table) {
                 guard let cs = MirrorFp.spec(child.table) else { continue }   // 不同步的表（location）服务器上没有
                 var childIds: [String] = []
-                for chunk in chunks(Array(fresh)) {
-                    childIds += try db.query("SELECT \(cs.key) FROM \(child.table) WHERE \(child.foreignKey) IN (\(marks(chunk.count)))",
+                for chunk in SQLiteDB.chunked(Array(fresh)) {
+                    childIds += try db.query("SELECT \(cs.key) FROM \(child.table) WHERE \(child.foreignKey) IN (\(SQLiteDB.placeholders(chunk.count)))",
                                              chunk.map { .text($0) }, row: { $0.text(0) })
                 }
                 try add(child.table, childIds)
@@ -52,10 +52,10 @@ enum ServerTrash {
             guard let spec = MirrorFp.spec(table) else { continue }
             let cols = try ensureTable(db, schema: schema, table: table)
             let list = cols.joined(separator: ",")
-            for chunk in chunks(Array(ids).sorted()) {
+            for chunk in SQLiteDB.chunked(Array(ids).sorted()) {
                 try db.run("""
                 INSERT INTO \(schema).\(table)(\(list),srv_archived_at,srv_device)
-                SELECT \(list),?,? FROM main.\(table) WHERE \(spec.key) IN (\(marks(chunk.count)))
+                SELECT \(list),?,? FROM main.\(table) WHERE \(spec.key) IN (\(SQLiteDB.placeholders(chunk.count)))
                 """, [.text(stamp), .text(device)] + chunk.map { .text($0) })
             }
         }
@@ -63,15 +63,13 @@ enum ServerTrash {
 
     /// 回收站里这张表不在就照主库的列建；在但缺列（主库升级过）就补列。返回主库的列名。
     private static func ensureTable(_ db: SQLiteDB, schema: String, table: String) throws -> [String] {
-        let mainCols = try db.query("PRAGMA main.table_info(\(table))").compactMap { $0["name"] as? String }
-        let exists = !(try db.query("SELECT name FROM \(schema).sqlite_master WHERE type='table' AND name=?",
-                                    [.text(table)]).isEmpty)
-        if !exists {
+        let mainCols = try db.columns(of: table)
+        if !(try db.hasTable(table, schema: schema)) {
             try db.exec("""
             CREATE TABLE \(schema).\(table) AS SELECT *, '' AS srv_archived_at, '' AS srv_device FROM main.\(table) WHERE 0
             """)
         } else {
-            let have = Set(try db.query("PRAGMA \(schema).table_info(\(table))").compactMap { $0["name"] as? String })
+            let have = Set(try db.columns(of: table, schema: schema))
             for c in mainCols where !have.contains(c) {
                 try db.exec("ALTER TABLE \(schema).\(table) ADD COLUMN \(c)")
             }
@@ -99,9 +97,4 @@ enum ServerTrash {
         }
     }
 
-    private static func chunks(_ ids: [String], size: Int = 500) -> [[String]] {
-        stride(from: 0, to: ids.count, by: size).map { Array(ids[$0..<min($0 + size, ids.count)]) }
-    }
-
-    private static func marks(_ n: Int) -> String { Array(repeating: "?", count: n).joined(separator: ",") }
 }

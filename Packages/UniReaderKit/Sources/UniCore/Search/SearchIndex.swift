@@ -52,7 +52,7 @@ public actor SearchIndex {
         let safe = workspaceID.replacingOccurrences(of: "/", with: "_")
         path = Self.root.appendingPathComponent(safe + ".sqlite")
         db = try SQLiteDB(path: path.path)
-        let v = (try? db.query("SELECT value FROM meta WHERE key='schema'"))?.first?["value"] as? String
+        let v = try? db.metaValue("schema")
         if v != Self.schemaVersion {
             try db.exec("""
             DROP TRIGGER IF EXISTS chunk_ai; DROP TRIGGER IF EXISTS chunk_ad; DROP TABLE IF EXISTS chunk_fts; DROP TABLE IF EXISTS chunk; DROP TABLE IF EXISTS source; DROP TABLE IF EXISTS meta;
@@ -639,12 +639,12 @@ public actor SearchIndex {
 
     private static func addFilter(_ filter: Filter, to clauses: inout [String], _ params: inout [SQLiteDB.Value]) {
         if !filter.kinds.isEmpty {
-            clauses.append("c.kind IN (" + filter.kinds.map { _ in "?" }.joined(separator: ",") + ")")
+            clauses.append("c.kind IN (" + SQLiteDB.placeholders(filter.kinds.count) + ")")
             params += filter.kinds.sorted().map { .text($0) }
         }
         if !filter.owners.isEmpty {
             // 限定文档：PDF 页与批注的 owner 是文档 id；习题的 owner 是题 id，所属文档记在 sub（`doc:<id>`）。笔记 / 上下文不属于文档，筛掉
-            let marks = filter.owners.map { _ in "?" }.joined(separator: ",")
+            let marks = SQLiteDB.placeholders(filter.owners.count)
             clauses.append("(c.owner IN (\(marks)) OR c.sub IN (\(marks)))")
             params += filter.owners.sorted().map { .text($0) } + filter.owners.sorted().map { .text("doc:" + $0) }
         }

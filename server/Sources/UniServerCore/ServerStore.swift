@@ -113,11 +113,10 @@ public final class ServerStore: @unchecked Sendable {
     }
 
     private func meta(_ key: String) -> String? {
-        (try? db.query("SELECT value FROM meta WHERE key=?", [.text(key)]))?.first?["value"] as? String
+        (try? db.metaValue(key))
     }
 
     private func setMeta(_ key: String, _ value: String) throws {
-        try db.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                   [.text(key), .text(value)])
+        try db.setMetaValue(key, value)
     }
 }

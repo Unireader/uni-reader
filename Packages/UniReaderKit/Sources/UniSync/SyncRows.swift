@@ -48,7 +48,7 @@ public enum SyncRows {
         case imageTable:
             return try db.query("SELECT * FROM image WHERE sha256=?", [.text(rowId)]).first
         case alignTable:
-            guard try hasTable(db, alignTable) else { return nil }
+            guard try db.hasTable(alignTable) else { return nil }
             return try db.query("SELECT * FROM page_align WHERE content_hash=?", [.text(rowId)]).first
         default:
             return nil
@@ -60,16 +60,12 @@ public enum SyncRows {
         var out: [String: [String: Any]] = [:]
         var wanted = ids
         if spec.table == "meta" { wanted = wanted.filter(MirrorFp.syncedMetaKeys.contains) }
-        var i = 0
-        while i < wanted.count {
-            let chunk = Array(wanted[i..<min(i + 500, wanted.count)])
-            let marks = Array(repeating: "?", count: chunk.count).joined(separator: ",")
-            for row in try db.query("SELECT * FROM \(spec.table) WHERE \(spec.key) IN (\(marks))",
+        for chunk in SQLiteDB.chunked(wanted) {
+            for row in try db.query("SELECT * FROM \(spec.table) WHERE \(spec.key) IN (\(SQLiteDB.placeholders(chunk.count)))",
                                     chunk.map { .text($0) }) {
                 guard case .text(let id) = MirrorFp.coerce(row[spec.key], as: .text) else { continue }
                 out[id] = row
             }
-            i += 500
         }
         return out
     }
@@ -107,15 +103,15 @@ public enum SyncRows {
     /// 返回是否真的写进去了（`ignoreIfPresent` 时已存在 = false）。
     @discardableResult
     public static func writeChannelRow(_ db: SQLiteDB, table: String, row: [String: Any], mode: WriteMode) throws -> Bool {
-        guard channelTables.contains(table), try hasTable(db, table) else { return false }
-        let cols = try db.query("PRAGMA table_info(\(table))").compactMap { $0["name"] as? String }
+        guard channelTables.contains(table), try db.hasTable(table) else { return false }
+        let cols = try db.columns(of: table)
         let use = cols.filter { row.index(forKey: $0) != nil }
         guard !use.isEmpty else { return false }
         guard let rowId = channelRowId(table: table, row: row) else { return false }
         if mode == .ignoreIfPresent, try fetch(db, table: table, rowId: rowId) != nil { return false }
         let verb = mode == .replace ? "INSERT OR REPLACE" : "INSERT OR IGNORE"
-        let ph = use.map { _ in "?" }.joined(separator: ",")
-        try db.run("\(verb) INTO \(table)(\(use.joined(separator: ","))) VALUES(\(ph))", use.map { bind(row[$0]) })
+        let ph = SQLiteDB.placeholders(use.count)
+        try db.run("\(verb) INTO \(table)(\(use.joined(separator: ","))) VALUES(\(ph))", use.map { SQLiteDB.Value(any: row[$0]) })
         return true
     }
 
@@ -132,18 +128,4 @@ public enum SyncRows {
         }
     }
 
-    public static func bind(_ v: Any?) -> SQLiteDB.Value {
-        switch v {
-        case let s as String: return .text(s)
-        case let n as Int64: return .int(n)
-        case let n as Int: return .int(Int64(n))
-        case let d as Double: return .double(d)
-        case let b as Data: return .blob(b)
-        default: return .null
-        }
-    }
-
-    public static func hasTable(_ db: SQLiteDB, _ name: String) throws -> Bool {
-        !(try db.query("SELECT name FROM sqlite_master WHERE type='table' AND name=?", [.text(name)]).isEmpty)
-    }
 }

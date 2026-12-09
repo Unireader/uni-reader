@@ -674,7 +674,7 @@ do {
         let d = try LibraryStore(workspaceFolder: dest); defer { d.close() }
         try d.withMirrorDB { db in
             check(try db.query("SELECT key FROM meta WHERE key LIKE 'srv%'").isEmpty, "srv_* 那几行 meta 都去掉了")
-            check(try !SyncRows.hasTable(db, "sync_base"), "基线表 sync_base 去掉了")
+            check(try !db.hasTable("sync_base"), "基线表 sync_base 去掉了")
             var rows = try SyncRows.specState(db), want = eRows
             rows["meta"] = nil; want["meta"] = nil
             check(rows == want, "资料一行不少（同步的各表与源缓存一致）")

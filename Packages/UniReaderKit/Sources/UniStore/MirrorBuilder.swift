@@ -191,8 +191,7 @@ public enum MirrorBuilder {
                 (MirrorStore.metaMirrorCreatedAt, ISO.string(.now)),
                 (MirrorStore.metaMirrorSourceHint, plan.sourceHint),
             ] {
-                try mdb.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                            [.text(k), .text(v)])
+                try mdb.setMetaValue(k, v)
             }
             // 「本机开着哪几篇」（`open_documents`，v0.3.44 及之前写的，老库里可能还有）是源设备的状态，别带进副本
             try mdb.run("DELETE FROM meta WHERE key IN ('open_documents','offline_checkouts')")

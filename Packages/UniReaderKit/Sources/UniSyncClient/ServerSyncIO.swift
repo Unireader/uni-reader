@@ -126,7 +126,7 @@ public enum ServerSyncIO {
     public static func applyCatchUp(_ db: SQLiteDB, folder: URL, want: Set<String>,
                              rows: [SyncWire.PulledRow]) throws -> SyncClient.PullReport {
         if MirrorStore.hasSyncBase(db), !want.isEmpty {
-            let marks = want.map { _ in "?" }.joined(separator: ",")
+            let marks = SQLiteDB.placeholders(want.count)
             try db.run("DELETE FROM sync_base WHERE tbl IN (\(marks))", want.sorted().map { .text($0) })
         }
         let report = try SyncClient.applyPulled(db, folder: folder, rows: rows)
@@ -258,7 +258,7 @@ public enum ServerSyncIO {
             try store.withMirrorDB { db in
                 try SyncClient.resetBase(db, folder: tmp, pulledRev: rev)
                 // 快照里本来就有的新表不用再补拉（服务器太旧、快照里没这张表的，留给之后补）
-                try SyncClient.markCaughtUp(db, SyncClient.catchUpTables.filter { (try? SyncRows.hasTable(db, $0)) == true })
+                try SyncClient.markCaughtUp(db, SyncClient.catchUpTables.filter { (try? db.hasTable($0)) == true })
             }
             store.checkpointTruncate()
         }

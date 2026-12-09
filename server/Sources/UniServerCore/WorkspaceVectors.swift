@@ -48,7 +48,7 @@ public final class WorkspaceVectors: @unchecked Sendable {
     // MARK: - 元数据
 
     private func meta(_ key: String) -> String? {
-        (try? db.query("SELECT value FROM meta WHERE key = ?", [.text(key)]))?.first?["value"] as? String
+        (try? db.metaValue(key))
     }
 
     private func setMeta(_ key: String, _ value: String) throws {

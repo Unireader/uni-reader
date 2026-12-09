@@ -67,13 +67,12 @@ public enum SyncClient {
     }
 
     public static func pulledRev(_ db: SQLiteDB) -> UInt64 {
-        ((try? db.query("SELECT value FROM meta WHERE key=?", [.text(metaPulledRev)]))?.first?["value"] as? String)
+        (try? db.metaValue(metaPulledRev))
             .flatMap { UInt64($0) } ?? 0
     }
 
     public static func setPulledRev(_ db: SQLiteDB, _ v: UInt64) throws {
-        try db.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                   [.text(metaPulledRev), .text(String(v))])
+        try db.setMetaValue(metaPulledRev, String(v))
     }
 
     // MARK: - 补拉新认识的表（`WEB-DOC-PLAN.md §4`「补拉旧版跳过的这两张表」）
@@ -86,7 +85,7 @@ public enum SyncClient {
 
     /// 还没补拉过的那几张。
     public static func pendingCatchUp(_ db: SQLiteDB) -> [String] {
-        let done = Set((((try? db.query("SELECT value FROM meta WHERE key=?", [.text(metaCatchUp)]))?.first?["value"] as? String) ?? "")
+        let done = Set(((try? db.metaValue(metaCatchUp)) ?? "")
             .split(separator: ",").map(String.init))
         return catchUpTables.filter { !done.contains($0) }
     }
@@ -94,8 +93,7 @@ public enum SyncClient {
     /// 记下这几张已经补过（建缓存时快照里本来就有，直接记上）。
     public static func markCaughtUp(_ db: SQLiteDB, _ tables: [String]) throws {
         let done = Set(catchUpTables).subtracting(pendingCatchUp(db)).union(tables)
-        try db.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                   [.text(metaCatchUp), .text(catchUpTables.filter(done.contains).joined(separator: ","))])
+        try db.setMetaValue(metaCatchUp, catchUpTables.filter(done.contains).joined(separator: ","))
     }
 
     /// 从修订号 0 起再拉一遍，只留没补过的那几张表的行（逐页过滤，不攒整份历史），应用，记上。返回拉到的行。
@@ -108,7 +106,7 @@ public enum SyncClient {
         let want = Set(pendingCatchUp(db))
         guard !want.isEmpty else { return [] }
         if MirrorStore.hasSyncBase(db) {
-            let marks = want.map { _ in "?" }.joined(separator: ",")
+            let marks = SQLiteDB.placeholders(want.count)
             try db.run("DELETE FROM sync_base WHERE tbl IN (\(marks))", want.sorted().map { .text($0) })
         }
         var since: UInt64 = 0
@@ -131,7 +129,7 @@ public enum SyncClient {
     /// 不再推也不再拉。服务器上那份不动。一个事务。库外的笔记同步基线文件由 `ServerSyncIO.detach` 一并去掉。
     public static func detach(_ db: SQLiteDB) throws {
         try db.transaction {
-            let marks = clientPrivateMetaKeys.map { _ in "?" }.joined(separator: ",")
+            let marks = SQLiteDB.placeholders(clientPrivateMetaKeys.count)
             try db.run("DELETE FROM meta WHERE key IN (\(marks))", clientPrivateMetaKeys.map { .text($0) })
             try db.run("DROP TABLE IF EXISTS sync_base")
         }

@@ -135,7 +135,7 @@ public enum TrashStore {
     /// 把几道习题连同它们的作答记录搬进快照库（练习界面 / MCP `delete_exercises`，`EXERCISE-PLAN.md §5`）。
     public static func archiveExercises(_ db: SQLiteDB, ids: [String], to path: String) throws -> Archived {
         try withAttached(db, path: path) { t in
-            let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+            let marks = SQLiteDB.placeholders(ids.count)
             let params = ids.map { SQLiteDB.Value.text($0) }
             try db.run("CREATE TABLE \(t).exercise AS SELECT * FROM main.exercise WHERE id IN (\(marks))", params)
             try db.run("""
@@ -150,7 +150,7 @@ public enum TrashStore {
     /// （题还在就不动），作答 OR REPLACE 放回去。
     public static func archiveExerciseAttempts(_ db: SQLiteDB, ids: [String], to path: String) throws -> Archived {
         try withAttached(db, path: path) { t in
-            let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+            let marks = SQLiteDB.placeholders(ids.count)
             let params = ids.map { SQLiteDB.Value.text($0) }
             try db.run("CREATE TABLE \(t).exercise AS SELECT * FROM main.exercise WHERE id IN (\(marks))", params)
             try db.run("""
@@ -164,7 +164,7 @@ public enum TrashStore {
     /// 把几条 Agent 记忆搬进快照库（管理窗口 / MCP `delete_memory`，`ACP-AGENT-PLAN.md §21`）。
     public static func archiveAgentMemories(_ db: SQLiteDB, ids: [String], to path: String) throws -> Archived {
         try withAttached(db, path: path) { t in
-            let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+            let marks = SQLiteDB.placeholders(ids.count)
             try db.run("CREATE TABLE \(t).agent_memory AS SELECT * FROM main.agent_memory WHERE id IN (\(marks))",
                        ids.map { .text($0) })
             return try summarize(db, schema: t)
@@ -175,7 +175,7 @@ public enum TrashStore {
     /// 连同它们名下的全部事项，再加上 `itemIds` 这几件单独的事项。两样都可以空（不能都空，调用方保证）。
     public static func archiveSchedule(_ db: SQLiteDB, planIds: [String], itemIds: [String], to path: String) throws -> Archived {
         try withAttached(db, path: path) { t in
-            func marks(_ n: Int) -> String { n == 0 ? "NULL" : Array(repeating: "?", count: n).joined(separator: ",") }
+            func marks(_ n: Int) -> String { n == 0 ? "NULL" : SQLiteDB.placeholders(n) }
             let p = planIds.map { SQLiteDB.Value.text($0) }
             let i = itemIds.map { SQLiteDB.Value.text($0) }
             try db.run("CREATE TABLE \(t).schedule_plan AS SELECT * FROM main.schedule_plan WHERE id IN (\(marks(p.count)))", p)
@@ -190,7 +190,7 @@ public enum TrashStore {
     /// 把几份 Agent 上下文搬进快照库（Agent 面板「删除」/ MCP，`ACP-AGENT-PLAN.md §12`）。
     public static func archiveAgentContexts(_ db: SQLiteDB, ids: [String], to path: String) throws -> Archived {
         try withAttached(db, path: path) { t in
-            let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+            let marks = SQLiteDB.placeholders(ids.count)
             try db.run("CREATE TABLE \(t).agent_context AS SELECT * FROM main.agent_context WHERE id IN (\(marks))",
                        ids.map { .text($0) })
             return try summarize(db, schema: t)
@@ -222,7 +222,7 @@ public enum TrashStore {
     /// 只搬 `note` 表——批注没有子表；恢复走同一个 `restore`（`note` 用 OR REPLACE，重复恢复幂等）。
     public static func archiveNotes(_ db: SQLiteDB, documentId: String, ids: [String], to path: String) throws -> Archived {
         try withAttached(db, path: path) { t in
-            let marks = Array(repeating: "?", count: ids.count).joined(separator: ",")
+            let marks = SQLiteDB.placeholders(ids.count)
             try db.run("""
             CREATE TABLE \(t).note AS SELECT * FROM main.note WHERE document_id=? AND id IN (\(marks))
             """, [.text(documentId)] + ids.map { .text($0) })
@@ -257,7 +257,7 @@ public enum TrashStore {
     /// 快照里没有 `variant` 表（图层级条目）时也返回 nil。
     static func mergeTarget(_ db: SQLiteDB, snapshot path: String) throws -> String? {
         try withAttached(db, path: path, create: false) { t in
-            let tables = try tableNames(db, schema: t)
+            let tables = try db.tableNames(schema: t)
             guard tables.contains("variant"), tables.contains("document") else { return nil }
             let own = try db.query("SELECT id FROM \(t).document", row: { $0.text(0) }).first ?? ""
             let hashes = try db.query("SELECT content_hash FROM \(t).variant", row: { $0.text(0) })
@@ -286,13 +286,13 @@ public enum TrashStore {
     @discardableResult
     public static func restore(_ db: SQLiteDB, snapshot path: String, remapDocumentId: String?) throws -> Int {
         try withAttached(db, path: path, create: false) { t in
-            let present = try tableNames(db, schema: t)
+            let present = try db.tableNames(schema: t)
             var written = 0
             try db.transaction {
                 for table in documentTables + boardTables + agentContextTables + agentMemoryTables + scheduleTables + webDocTables
                     where present.contains(table) {
                     if remapDocumentId != nil, ["document", "variant", "location"].contains(table) { continue }
-                    let cols = try columnNames(db, schema: t, table: table)
+                    let cols = try db.columns(of: table, schema: t)
                     guard !cols.isEmpty else { continue }
                     // board_note / exercise 同 document：有 CASCADE 子表（board_item / exercise_attempt），
                     // REPLACE 会把子行连根删掉
@@ -340,14 +340,6 @@ public enum TrashStore {
         }
     }
 
-    private static func tableNames(_ db: SQLiteDB, schema: String) throws -> Set<String> {
-        Set(try db.query("SELECT name FROM \(schema).sqlite_master WHERE type='table'", row: { $0.text(0) }))
-    }
-
-    private static func columnNames(_ db: SQLiteDB, schema: String, table: String) throws -> [String] {
-        try db.query("PRAGMA \(schema).table_info(\"\(table)\")").compactMap { $0["name"] as? String }
-    }
-
     private static func count(_ db: SQLiteDB, schema: String, table: String) throws -> Int {
         try db.query("SELECT COUNT(*) FROM \(schema).\"\(table)\"", row: { Int($0.int64(0)) }).first ?? 0
     }
@@ -355,7 +347,7 @@ public enum TrashStore {
     /// 数快照里有什么。表缺了就算 0（图层级条目只有 ink_layer + note）。
     private static func summarize(_ db: SQLiteDB, schema t: String) throws -> Archived {
         var out = Archived()
-        let present = try tableNames(db, schema: t)
+        let present = try db.tableNames(schema: t)
         if present.contains("note") {
             for (kind, n) in try db.query("SELECT kind, COUNT(*) FROM \(t).note GROUP BY kind",
                                           row: { r in (Int(r.int64(0)), Int(r.int64(1))) }) {

@@ -148,7 +148,16 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 
 | # | 项 | 状态 |
 |---|---|---|
-| 63 | T10 存储层结构 | ⬜ |
+| 63 | T10 存储层结构（太大，拆成下面九步，一步一个提交） | 🟡 |
+| 63.1 | SQL 小工具一份：`SQLiteDB.placeholders` / `chunked` / `columns(of:)` / `hasTable` / `metaValue` / `setMetaValue`、`SQLiteDB.Value(any:)`（DS B.4 / B.5 / B.6） | ✅ 本项提交 |
+| 63.2 | 声明式建表：`LibrarySchema.createStatements` + `addedColumns` + 短的 `migrate`（一个事务、只升不降）；「v1 一路补列」与「新建库」列集合相同；与安卓 `Schema.kt` 自动比对（只读安卓文件）（DS D.9 / F.4） | ⬜ |
+| 63.3 | 行映射：`Row` 按列名取值、每个模型一个 `init(row:)`，列名写错 / 类型变了不再静默成默认值（DS D.10、P0-18 时间那半） | ⬜ |
+| 63.4 | `LibraryStore` 按表拆成「对一条连接的函数」（`enum NoteTable` …），快照库写入（`location` 行、笔记行映射、网页文件哈希）复用同一份（DS C.1 / B.9 / B.10 / B.16） | ⬜ |
+| 63.5 | 同步：`fetchPulled` 一份、`catchUp` 拆成「拉」与「应用」、`writeSyncBase` 一份、`Key` 一份、HTTP 的 JSON 结构体两端共用（DS B.1-B.3 / B.14 / B.17） | ⬜ |
+| 63.6 | 「快照库 + 按库里的行拷文件资产」一个工具，`MirrorBuilder.create` / `ServerExport.prepare` / `ServerSyncIO.prepareUpload` 只留各自不同的那步（DS B.11） | ⬜ |
+| 63.7 | `withMirrorDB` 改成名字诚实的连接口（只在 Store / Sync 层用），App 层改调有名字的方法；表关系与日常说法挂在 `TableSpec` 上（DS D.1 / D.19 / B.12） | ⬜ |
+| 63.8 | `ServerSyncCoordinator` 按 DS C.1 拆文件，「什么时候推」抽成纯值类型并测（DS F.5） | ⬜ |
+| 63.9 | 收尾：`STRUCTURE.md` 补 `UniStore` 条目、各文档引用跟上 | ⬜ |
 | 64 | T2 `PersistedList` 推广到全部标注、画板、草稿纸 | ⬜ |
 | 65 | T1 标签内容只用 `TabContent` | ⬜ |
 | 66 | T3 状态变化通知的规矩 | ⬜ |

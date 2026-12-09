@@ -154,16 +154,12 @@ public enum MirrorStore {
         guard hasSyncBase(db) else { return [:] }
         var out: [String: [String: String]] = [:]
         for (table, ids) in keys {
-            var i = 0
-            while i < ids.count {
-                let chunk = Array(ids[i..<min(i + 500, ids.count)])
-                let marks = Array(repeating: "?", count: chunk.count).joined(separator: ",")
-                for row in try db.query("SELECT row_id,fp FROM sync_base WHERE tbl=? AND row_id IN (\(marks))",
+            for chunk in SQLiteDB.chunked(ids) {
+                for row in try db.query("SELECT row_id,fp FROM sync_base WHERE tbl=? AND row_id IN (\(SQLiteDB.placeholders(chunk.count)))",
                                         [.text(table)] + chunk.map { .text($0) }) {
                     guard let id = row["row_id"] as? String, let fp = row["fp"] as? String else { continue }
                     out[table, default: [:]][id] = fp
                 }
-                i += 500
             }
         }
         return out
@@ -221,8 +217,7 @@ public enum MirrorStore {
     /// **表不存在就当空**：安卓建的库（`Schema.kt` 早于 v14）和没被新版 Mac 打开过的老库都没有这张表，
     /// 查不到表就抛错的话整次同步都会失败。
     public static func alignStamps(_ db: SQLiteDB) throws -> [String: String] {
-        let has = try db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='page_align'")
-        guard !has.isEmpty else { return [:] }
+        guard try db.hasTable("page_align") else { return [:] }
         var out: [String: String] = [:]
         for row in try db.query("SELECT content_hash, updated_at FROM page_align") {
             guard let hash = row["content_hash"] as? String, let u = row["updated_at"] as? String else { continue }
@@ -293,7 +288,6 @@ public enum MirrorStore {
     }
 
     public static func hasSyncBase(_ db: SQLiteDB) -> Bool {
-        let r = (try? db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='sync_base'")) ?? []
-        return !r.isEmpty
+        (try? db.hasTable("sync_base")) == true
     }
 }

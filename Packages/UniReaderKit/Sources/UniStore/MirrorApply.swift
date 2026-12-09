@@ -122,18 +122,7 @@ public enum MirrorApply {
     /// 目标表实际有哪些列。**按目标库的列来写**，不按源行带来的键：两端 schema 版本可能差一格，
     /// 硬写会因"没有这一列"整批失败。
     private static func columns(_ db: SQLiteDB, _ table: String) -> [String] {
-        ((try? db.query("PRAGMA table_info(\(table))")) ?? []).compactMap { $0["name"] as? String }
-    }
-
-    private static func bind(_ v: Any?) -> SQLiteDB.Value {
-        switch v {
-        case let s as String: return .text(s)
-        case let n as Int64: return .int(n)
-        case let n as Int: return .int(Int64(n))
-        case let d as Double: return .double(d)
-        case let b as Data: return .blob(b)
-        default: return .null
-        }
+        (try? db.columns(of: table)) ?? []
     }
 
     /// 合并之后目标库里**还活着**的文档 id：现有的 ∪ 本批要插的 − 本批要删的。
@@ -252,12 +241,12 @@ public enum MirrorApply {
                 }
                 let use = cols.filter { row.index(forKey: $0) != nil }
                 guard !use.isEmpty else { continue }
-                let ph = use.map { _ in "?" }.joined(separator: ",")
+                let ph = SQLiteDB.placeholders(use.count)
                 let sets = use.filter { $0 != spec.key }
                     .map { "\($0)=excluded.\($0)" }.joined(separator: ",")
                 let sql = "INSERT INTO \(table)(\(use.joined(separator: ","))) VALUES(\(ph)) "
                     + "ON CONFLICT(\(spec.key)) DO UPDATE SET \(sets.isEmpty ? "\(spec.key)=excluded.\(spec.key)" : sets)"
-                try db.run(sql, use.map { bind(row[$0]) })
+                try db.run(sql, use.map { SQLiteDB.Value(any: row[$0]) })
                 if side == .source { result.sourceUpserts += 1 } else { result.mirrorUpserts += 1 }
             }
         }

@@ -89,7 +89,7 @@ extension HostedWorkspace {
                 InkLayerInfo(id: LibraryStore.inkLayerModelID(rowId: r.text(0), documentId: documentId), name: r.text(1),
                              colorKey: r.text(2), sortOrder: Int(r.int64(3)), visible: r.int64(4) != 0)
             }
-            let types = try db.query("SELECT value FROM meta WHERE key='note_types'").first?["value"] as? String
+            let types = try db.metaValue("note_types")
             var align: String?
             if let h = contentHash {
                 align = try db.query("SELECT payload FROM page_align WHERE content_hash=? AND enabled=1", [.text(h)]) { r in

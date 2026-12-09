@@ -62,8 +62,6 @@ public enum LibraryFileSwap {
         let db: SQLiteDB
         do { db = try SQLiteDB(readOnlyPath: url.path) } catch { throw SwapError.notALibrary }
         defer { db.close() }
-        guard let rows = try? db.query("SELECT value FROM meta WHERE key='schema_version'"),
-              let raw = rows.first?["value"] as? String else { return nil }
-        return Int(raw)
+        return (try? db.metaValue("schema_version")).flatMap { Int($0) }
     }
 }

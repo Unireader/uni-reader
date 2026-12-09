@@ -175,7 +175,7 @@ extension HostedWorkspace {
     // MARK: - 小工具
 
     static func noteHead(_ db: SQLiteDB) -> UInt64 {
-        ((try? db.query("SELECT value FROM meta WHERE key=?", [.text(metaNoteHead)]))?.first?["value"] as? String)
+        (try? db.metaValue(metaNoteHead))
             .flatMap { UInt64($0) } ?? 0
     }
 
@@ -191,8 +191,7 @@ extension HostedWorkspace {
     static func bumpNote(_ db: SQLiteDB, path: String, sha256: String, size: Int64, mtime: Double,
                          deleted: Bool) throws -> UInt64 {
         let rev = noteHead(db) + 1
-        try db.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                   [.text(metaNoteHead), .text(String(rev))])
+        try db.setMetaValue(metaNoteHead, String(rev))
         try db.run("""
         INSERT INTO srv_note(path,rev,sha256,size,mtime,deleted) VALUES(?,?,?,?,?,?)
         ON CONFLICT(path) DO UPDATE SET rev=excluded.rev, sha256=excluded.sha256, size=excluded.size,

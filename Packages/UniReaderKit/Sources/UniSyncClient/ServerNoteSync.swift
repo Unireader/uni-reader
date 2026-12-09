@@ -453,7 +453,7 @@ public enum ServerNoteSync {
 
     /// 库里 `meta.note_sources`（`MARKDOWN-NOTES-PLAN.md §10`）里的引用目录。
     public static func referenceSources(db: SQLiteDB) -> [ReferenceSource] {
-        guard let json = (try? db.query("SELECT value FROM meta WHERE key='note_sources'"))?.first?["value"] as? String,
+        guard let json = try? db.metaValue("note_sources"),
               let data = json.data(using: .utf8),
               let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
         return list.compactMap { d in

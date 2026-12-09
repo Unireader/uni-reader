@@ -102,7 +102,7 @@ public final class HostedWorkspace: @unchecked Sendable {
         guard FileManager.default.fileExists(atPath: lib.path) else { throw ServerError.notAWorkspace }
         // 没有版本号 = 不是工作区（`LibraryStore` 会把它当新库建表，所以先看一眼）
         let peek = try SQLiteDB(path: lib.path)
-        let raw = (try? peek.query("SELECT value FROM meta WHERE key='schema_version'"))?.first?["value"] as? String
+        let raw = try? peek.metaValue("schema_version")
         peek.close()
         guard raw.flatMap({ Int($0) }) != nil else { throw ServerError.notAWorkspace }
 
@@ -442,8 +442,7 @@ public final class HostedWorkspace: @unchecked Sendable {
             let key = "workspace_name"
             try db.transaction {
                 let before = SyncRows.fingerprint(table: "meta", row: try SyncRows.fetch(db, table: "meta", rowId: key))
-                try db.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                           [.text(key), .text(name)])
+                try db.setMetaValue(key, name)
                 let after = SyncRows.fingerprint(table: "meta", row: try SyncRows.fetch(db, table: "meta", rowId: key))
                 guard after != before else { return }
                 try Self.bump(db, head: &head, table: "meta", rowId: key, fp: after)
@@ -496,13 +495,12 @@ public final class HostedWorkspace: @unchecked Sendable {
     // MARK: - 修订号
 
     static func head(_ db: SQLiteDB) -> UInt64 {
-        ((try? db.query("SELECT value FROM meta WHERE key=?", [.text(metaHead)]))?.first?["value"] as? String)
+        (try? db.metaValue(metaHead))
             .flatMap { UInt64($0) } ?? 0
     }
 
     static func setHead(_ db: SQLiteDB, _ v: UInt64) throws {
-        try db.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                   [.text(metaHead), .text(String(v))])
+        try db.setMetaValue(metaHead, String(v))
     }
 
     static func rev(_ db: SQLiteDB, _ k: Key) -> UInt64 {

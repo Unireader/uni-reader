@@ -228,8 +228,7 @@ public enum ServerExport {
         try db.transaction {
             try db.run("DELETE FROM meta WHERE key=?", [.text(MirrorStore.metaCheckouts)])
             for (k, v) in [("workspace_id", id), ("workspace_name", name)] {
-                try db.run("INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                           [.text(k), .text(v)])
+                try db.setMetaValue(k, v)
             }
         }
         return id
