@@ -146,9 +146,8 @@ final class ReaderPaneController: NSViewController {
             .sink { [weak self] _ in self?.queueRefreshIfFront() }
             .store(in: &bag)
         let nc = NotificationCenter.default
-        observers.append(nc.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.queueRefreshIfFront() }
-        })
+        // 设置 ›「平滑滚动跟随」：刷新时交给阅读区（`readerPart`）。窗格读的设置只有这一项
+        Prefs.changes("scrollInterp").sink { [weak self] in self?.queueRefreshIfFront() }.store(in: &bag)
         observers.append(nc.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil,
                                         queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.queueRefreshIfFront() }

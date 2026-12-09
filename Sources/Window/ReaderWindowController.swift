@@ -129,9 +129,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
         bindTitle()
         // 设置 ›「始终显示标签页栏」切换（后台标签也挂：每扇管自己那一组，见 `tabBarPreferenceMaybeChanged`）
-        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.tabBarPreferenceMaybeChanged() }
+        Prefs.changes(Self.alwaysShowTabBarKey)
+            .sink { [weak self] in self?.tabBarPreferenceMaybeChanged() }
             .store(in: &bag)
         observeDeletePrompt()
         observeMenuCommands()
@@ -223,7 +222,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     }
 
     /// 设置项被切换：打开 → 收着的标签页栏都打开；关掉 → 只有一个标签的窗口收起（多个标签时系统本来就显示）。
-    /// 挂在 `UserDefaults.didChangeNotification` 上，值真变了才动；每扇窗口管自己那一组，同组第二扇看到状态已对就不动。
+    /// 订 `Prefs.changes`，值真变了才来；每扇窗口管自己那一组，同组第二扇看到状态已对就不动。
     private func tabBarPreferenceMaybeChanged() {
         let on = UserDefaults.standard.bool(forKey: Self.alwaysShowTabBarKey)
         guard tabBarPreferenceApplied, on != lastAlwaysShowTabBar else { return }
@@ -335,8 +334,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     }
 
     /// 拖动 / 缩放窗口时每帧都来：停手 0.4 秒再存一次。
-    /// 🔴 原来每帧都存（2026-12-05 性能排查）：每存一次写一次偏好，发一次 `UserDefaults.didChangeNotification`，
-    /// 全 App 十几处在听它（每个标签窗口自己就有两处），开几个标签就是几倍。松手（`windowDidEndLiveResize`）与关窗当场存。
+    /// 🔴 原来每帧都存（2026-12-05 性能排查）：每存一次写一次偏好，当时全 App 十几处在听整个 `UserDefaults.didChangeNotification`
+    /// （66.2 起只有 `Prefs` 一处听、按键分发），开几个标签就是几倍。松手（`windowDidEndLiveResize`）与关窗当场存。
     private func scheduleSaveFrame() {
         frameSaveWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.saveFrame() }
@@ -482,9 +481,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshToolbarStates() }
             .store(in: &bag)
-        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshToolbarStates() }
+        Prefs.changes("nightMode")   // 工具栏按钮里读设置的只有夜间那一个
+            .sink { [weak self] in self?.refreshToolbarStates() }
             .store(in: &bag)
     }
 

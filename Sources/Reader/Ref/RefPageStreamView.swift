@@ -70,9 +70,7 @@ final class RefPageStreamView: NSView {
                 self?.magnificationSettled()
             }
         })
-        observers.append(nc.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.nightChanged() }
-        })
+        Prefs.changes("nightMode").sink { [weak self] in self?.nightChanged() }.store(in: &bag)
         // 滚动条样式变了（系统设置 / 插拔鼠标）：常驻占一列、覆盖式不占，`availWidth` 把它算在内（同阅读区）
         observers.append(nc.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification,
                                         object: nil, queue: .main) { [weak self] _ in

@@ -115,10 +115,7 @@ final class PenRackNSView: NSView {
 
         app.objectWillChange.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.syncFromModel() }.store(in: &bag)
-        observers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
-                                                                queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.defaultsChanged() }
-        })
+        Prefs.changes(K.collapsed).sink { [weak self] in self?.defaultsChanged() }.store(in: &bag)
         syncFromModel()
         applyLayout(animated: false)
     }

@@ -38,6 +38,8 @@ struct ScanEnhanceParams: Equatable {
         static let grayscale = "scanEnhance.grayscale"
         static let supersample = "scanEnhance.supersample"
         static let docs = "scanEnhance.docs"   // [contentHash]
+        /// 全部（出图要跟着变的，`Prefs.changes` 订它们）。
+        static let all = [denoise, whitePoint, inkDarken, sharpen, grayscale, supersample, docs]
     }
 
     static var current: ScanEnhanceParams {

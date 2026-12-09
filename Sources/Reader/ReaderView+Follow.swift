@@ -112,13 +112,9 @@ extension ReaderView {
             MainActor.assumeIsolated { self?.refitNow() }
         })
         // 夜间模式（`@AppStorage("nightMode")`，窗口层的开关与自动跟随系统都写它）
-        observers.append(nc.addObserver(forName: UserDefaults.didChangeNotification,
-                                        object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.nightDefaultsChanged()
-                self?.enhanceDefaultsChanged()
-            }
-        })
+        Prefs.changes("nightMode").sink { [weak self] in self?.nightDefaultsChanged() }.store(in: &bag)
+        // 扫描页增强：哪几本开着、全局参数（菜单切换、设置页拖滑块都写 UserDefaults）
+        Prefs.changes(ScanEnhanceParams.Key.all).sink { [weak self] in self?.enhanceDefaultsChanged() }.store(in: &bag)
         // 菜单 / 工具栏的缩放命令由 `ReaderWindowController` 直接调 `commandZoom` / `commandZoomFit` / `commandZoomActual`
         //（菜单走响应者链，`NATIVE-TABS-PLAN.md §10.3`），这里不再订阅广播
 

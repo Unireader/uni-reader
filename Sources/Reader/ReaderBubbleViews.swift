@@ -67,6 +67,8 @@ final class FlippedView: NSView {
 /// 拖动中只改 `live`（预览）并重排自己，松手一次性 `onCommit`。移动 / 改大小都不许盖住自己的图钉（`NoteCardPin`）。
 /// **正文不吃鼠标**：卡片把命中全部收归自己（按在正文上拖 = 移动卡片，用户 2026-09-16），滚轮转交正文容器。
 class ReaderCardView: NSView {
+    /// 设置里「中英文之间自动留空」变了、正文已经换好：卡片按新高度重排。
+    private var cjkApplied: AnyCancellable?
     // 排版输入（每次 `update` 给，拖动中也用它们算预览）
     var metrics = NoteBubble.metrics(pageWidth: 1000, followsZoom: false)
     /// 页在覆盖层里的矩形（屏幕点）。
@@ -104,13 +106,11 @@ class ReaderCardView: NSView {
         layer?.addSublayer(background)
         // 卡片永远是纸白底深字：外观钉死浅色（正文引擎跟着这个 appearance 走）
         appearance = NSAppearance(named: .aqua)
-        // 设置里「中英文之间自动留空」变了：正文已经换好，卡片按新高度重排（选择器式观察，卡片释放时系统自己摘掉）
-        NotificationCenter.default.addObserver(self, selector: #selector(markdownLookChanged),
-                                               name: MarkdownLook.cjkSpacingChanged, object: nil)
+        cjkApplied = MarkdownLook.cjkSpacingApplied.sink { [weak self] in self?.markdownLookChanged() }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    @objc private func markdownLookChanged() { relayout() }
+    private func markdownLookChanged() { relayout() }
 
     /// 子类算好大小后调：定位（自动规则 / 摆过的卡片 / 推开图钉）并摆放自己。
     func placeCard(w: CGFloat, h: CGFloat) {

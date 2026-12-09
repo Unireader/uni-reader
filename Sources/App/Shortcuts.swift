@@ -276,13 +276,15 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
 }
 
 /// 快捷键映射表：默认值 + 用户改动（`UserDefaults`，只存改过的那几条；空串 = 这个动作不设快捷键）。
-/// 改动后发 `.shortcutsChanged`，主菜单据此重设各项的 key equivalent（`MainMenu.applyShortcuts`），
+/// 改动后发 `changed`，主菜单据此重设各项的 key equivalent（`MainMenu.applyShortcuts`），
 /// 阅读区监视器每次按键现查（`readerAction(for:)`）。
 final class Shortcuts: ObservableObject {
     static let shared = Shortcuts()
     private static let key = "shortcutOverrides"
 
     @Published private(set) var overrides: [String: String]
+    /// 改动存好之后发（主菜单据此重设快捷键；`@Published` 在改值之前发，读到的还是旧表，所以另给一个）。
+    let changed = PassthroughSubject<Void, Never>()
 
     private init() {
         overrides = UserDefaults.standard.dictionary(forKey: Self.key) as? [String: String] ?? [:]
@@ -315,7 +317,7 @@ final class Shortcuts: ObservableObject {
 
     private func persist() {
         UserDefaults.standard.set(overrides, forKey: Self.key)
-        NotificationCenter.default.post(name: .shortcutsChanged, object: nil)
+        changed.send()
     }
 
     /// 阅读区监视器：按下的这组键对应哪个阅读区动作（无 → nil）。逐条比对——表就二十来行，不值得建反查表。
@@ -360,9 +362,4 @@ final class Shortcuts: ObservableObject {
         if let other = ShortcutAction.allCases.first(where: { $0 != a && combo(for: $0) == c }) { return other.title }
         return nil
     }
-}
-
-extension Notification.Name {
-    /// 快捷键映射表变了（设置页改的）：主菜单重设 key equivalent。
-    static let shortcutsChanged = Notification.Name("com.xvan.UniReader.shortcutsChanged")
 }

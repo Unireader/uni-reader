@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import MarkdownEngineNative
 import UniCore
 
@@ -52,7 +53,7 @@ enum MarkdownLook {
     static let cjkSpacingKey = "markdownCJKSpacing"
     static var cjkSpacing: Bool { UserDefaults.standard.object(forKey: cjkSpacingKey) as? Bool ?? true }
     /// 开关变了、各视图已经换好之后发：气泡据此按新高度重排（`ReaderCardView`）；Agent 回复、编辑区自己会重排。
-    static let cjkSpacingChanged = Notification.Name("UniReader.markdownCJKSpacingChanged")
+    @MainActor static let cjkSpacingApplied = PassthroughSubject<Void, Never>()
 
     @MainActor private static let editors = NSHashTable<MarkdownEditorView>.weakObjects()
     @MainActor private static let statics = NSHashTable<MarkdownStaticView>.weakObjects()
@@ -72,15 +73,12 @@ enum MarkdownLook {
     }
 
     @MainActor private static func watchDefaults() { _ = defaultsObserver }
-    @MainActor private static let defaultsObserver: NSObjectProtocol = {
+    @MainActor private static let defaultsObserver: AnyCancellable = {
         appliedCJK = cjkSpacing
         appliedReading = readingKey
-        return NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
-                                                      queue: .main) { _ in
-            MainActor.assumeIsolated {
-                applyCJKIfChanged()
-                applyReadingIfChanged()
-            }
+        return Prefs.changes(cjkSpacingKey, readingTintKey, readingPatternKey).sink {
+            applyCJKIfChanged()
+            applyReadingIfChanged()
         }
     }()
 
@@ -90,7 +88,7 @@ enum MarkdownLook {
         appliedCJK = on
         for v in editors.allObjects { v.cjkLatinSpacing = on }
         for v in statics.allObjects { v.cjkLatinSpacing = on }
-        NotificationCenter.default.post(name: cjkSpacingChanged, object: nil)
+        cjkSpacingApplied.send()
     }
 
     // MARK: 笔记阅读背景

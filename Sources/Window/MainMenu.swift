@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniCore
 
 /// 主菜单（代码构建）。原先是 SwiftUI 的 `.commands { }`，迁移后由这里全权负责
@@ -19,9 +20,7 @@ enum MainMenu {
     static func install(actions a: MenuActions) {
         NSApp.mainMenu = build(actions: a)
         if shortcutsObserver == nil {
-            shortcutsObserver = NotificationCenter.default.addObserver(
-                forName: .shortcutsChanged, object: nil, queue: .main
-            ) { _ in MainActor.assumeIsolated { applyShortcuts() } }
+            shortcutsObserver = Shortcuts.shared.changed.sink { applyShortcuts() }
         }
     }
 
@@ -43,7 +42,7 @@ enum MainMenu {
 
     /// 可改快捷键的菜单项，按动作登记；设置页改了就地重设 key equivalent，菜单不重建。
     private static var bound: [ShortcutAction: NSMenuItem] = [:]
-    private static var shortcutsObserver: Any?
+    private static var shortcutsObserver: AnyCancellable?
 
     /// 把映射表里的当前值写到各菜单项上（用户清掉的 → 没有快捷键）。
     static func applyShortcuts() {

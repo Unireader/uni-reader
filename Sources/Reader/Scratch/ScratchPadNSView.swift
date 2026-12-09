@@ -221,9 +221,8 @@ final class ScratchPadNSView: NSView {
                 }
             })
         }
-        observers.append(nc.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.topBand.layer?.backgroundColor = self?.voidColor.cgColor }
-        })
+        Prefs.changes("nightMode").sink { [weak self] in self?.topBand.layer?.backgroundColor = self?.voidColor.cgColor }
+            .store(in: &bag)
     }
 
     override func viewDidMoveToWindow() {

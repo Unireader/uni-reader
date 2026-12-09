@@ -431,5 +431,37 @@ enum TabCases {
         x.check(sched.showsSchedule && (sched.scheduleShownDay == "2026-12-31" || sched.takeScheduleFocus()?.day == "2026-12-31"),
                 "日程带的去处交到了标签上（或日程页已经取走、停在那一天）")
     }
+
+    /// 改设置，界面跟着变（清理方案 66.2：原来十来处监听整个偏好通知，改成 `Prefs.changes` 按键订阅后，
+    /// 订错键 = 改了没反应）。夜间模式 → 阅读区与工具栏按钮；平滑滚动跟随 → 阅读区。最后恢复原值。
+    static func prefsFollow(_ x: SelfTestContext) async throws {
+        guard let reader = x.c.selfTestReaderView, let win = x.c.window else { throw SelfTestFailure("没有阅读区 / 窗口") }
+        let d = UserDefaults.standard
+        let keys = ["nightMode", "scrollInterp"]
+        let saved = keys.map { d.object(forKey: $0) }
+        defer {
+            for (k, v) in zip(keys, saved) { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } }
+        }
+        let nightButton = { (win.toolbar?.items.first { $0.itemIdentifier == NSToolbarItem.Identifier("doc.night") }?.view as? NSButton)?.state }
+
+        let night0 = d.bool(forKey: "nightMode")
+        d.set(!night0, forKey: "nightMode")
+        _ = await x.wait(2) { reader.nightLive == !night0 }
+        x.check(reader.nightLive == !night0, "夜间模式切换：阅读区跟着换（\(reader.nightLive)）")
+        x.check(nightButton() == (!night0 ? .on : .off), "夜间模式切换：工具栏按钮跟着换")
+        d.set(night0, forKey: "nightMode")
+        _ = await x.wait(2) { reader.nightLive == night0 }
+        x.check(reader.nightLive == night0, "切回来：阅读区跟着换回")
+
+        let interp0 = d.object(forKey: "scrollInterp") as? Bool ?? true
+        d.set(!interp0, forKey: "scrollInterp")
+        _ = await x.wait(2) { reader.interpEnabled == !interp0 }
+        x.check(reader.interpEnabled == !interp0, "平滑滚动跟随切换：阅读区跟着换（\(reader.interpEnabled)）")
+        d.set(interp0, forKey: "scrollInterp")
+        _ = await x.wait(2) { reader.interpEnabled == interp0 }
+
+        // 「始终显示标签页栏」不在这里查：它在窗口第一次成为前台窗口时才生效（`applyTabBarPreferenceOnce`），
+        // 自测副本在后台跑、不抢前台，窗口从不成为前台窗口（换回旧的整包监听实测也一样不动）。
+    }
 }
 #endif

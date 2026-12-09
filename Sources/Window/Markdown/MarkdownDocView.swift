@@ -230,16 +230,15 @@ final class MarkdownDocView: NSView {
             view.refresh()
         }
         // 设置 →「编辑框字号」改了：当场换字号（原来的 SwiftUI 编辑器经 @AppStorage 自动跟着变）
-        observers.append(NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, Self.fontSize != self.fontSize else { return }
-                    self.fontSize = Self.fontSize
-                    MarkdownLook.applySystem(self.editor.engine, appearance: self.editor.effectiveAppearance,
-                                             fontSize: self.fontSize, background: MarkdownLook.noteBackground)
-                    self.editor.refresh()
-                }
-            })
+        Prefs.changes(NoteBubble.editorFontSizeKey)
+            .sink { [weak self] in
+                guard let self, Self.fontSize != self.fontSize else { return }
+                self.fontSize = Self.fontSize
+                MarkdownLook.applySystem(self.editor.engine, appearance: self.editor.effectiveAppearance,
+                                         fontSize: self.fontSize, background: MarkdownLook.noteBackground)
+                self.editor.refresh()
+            }
+            .store(in: &bag)
         var restored = false
         editor.onLayout = { [weak self] in
             guard let self, !restored, self.editor.frame.height > 0 else { return }

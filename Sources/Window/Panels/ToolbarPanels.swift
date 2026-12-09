@@ -252,9 +252,9 @@ final class OCRPanelController: StackPanelController {
         }
         stack.addArrangedSubview(main)
 
-        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.queueRefresh() }.store(in: &bag)
+        // OCR 引擎设置（选哪个、本机服务地址；云端密钥在钥匙串里，不经偏好设置）
+        Prefs.changes(PaddleOCR.engineKey, LocalOCR.addressKey)
+            .sink { [weak self] in self?.queueRefresh() }.store(in: &bag)
         tabs.objectWillChange.receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.bindSession() }.store(in: &bag)
         bindSession()
