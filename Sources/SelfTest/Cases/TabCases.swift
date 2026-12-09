@@ -325,5 +325,53 @@ enum TabCases {
         await x.sleep(0.2)
         x.check(tab.content == nil && tab.isEmptyTab && s.pdf == nil, "PDF → 空标签")
     }
+
+    /// 标签组存档再恢复（清理方案 65.3：恢复计划抽成 `TabRestorePlan`，原方案这里是手工验证「多标签退出再开原样恢复」）。
+    /// 开 PDF / 笔记 / 画板 / 日程四个标签、存档；收掉另开的三个，在一个新开的空标签里恢复：
+    /// 停在的那个（日程）装进这个标签，其余按原顺序排在它左边，内容都对。
+    static func tabsRestore(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared, let folder = x.ws.folder else { throw SelfTestFailure("没有 AppDelegate / 工作区") }
+        let ws = x.ws
+        let note = try ws.createNote(title: "自测-恢复-笔记")
+        let board = try ws.createBoard(title: "自测-恢复-画板")
+        if x.pdfTab.docID != x.docId { x.pdfTab.select(x.docId) }
+        var opened: [ReaderWindowController] = []
+        defer { for c in opened { x.dismiss(c) }; x.c.tabs.focusWindow() }
+        func spawn(_ fill: (DocTabModel) -> Void) throws {
+            guard let host = opened.last?.tabs ?? Optional(x.c.tabs), let c = delegate.spawnTab(after: host, select: true) else {
+                throw SelfTestFailure("开不了标签")
+            }
+            fill(c.tabs.tab)
+            opened.append(c)
+        }
+        try spawn { $0.openMarkdown(note) }
+        try spawn { $0.openBoard(board.id) }
+        try spawn { $0.openSchedule() }
+        await x.sleep(0.4)
+        let want: [TabContent] = [.pdf(documentID: x.docId), .markdown(note), .board(board.id), .schedule]
+        x.c.tabs.persist()
+        let rec = UserDefaults.standard.dictionary(forKey: "tabs:" + folder.standardizedFileURL.path) ?? [:]
+        let items = ((rec["items"] as? [String]) ?? []).compactMap(TabContent.init(storageKey:))
+        x.check(items == want, "存档里是这四个、按标签组顺序（存的是 \(items.map(\.kind.rawValue))）")
+        x.check(rec["active"] as? String == TabContent.schedule.storageKey, "存档的停在哪一个 = 日程（存的是 \(rec["active"] ?? "nil")）")
+
+        // 收掉另开的三个，在新开的空标签里恢复（PDF 那个还开着，恢复出来是另一个标签）
+        for c in opened { x.dismiss(c) }
+        opened = []
+        await x.sleep(0.4)
+        UserDefaults.standard.set(rec, forKey: "tabs:" + folder.standardizedFileURL.path)   // 收标签时存档已被改写，放回去
+        guard let host = delegate.spawnTab(after: x.c.tabs, select: true) else { throw SelfTestFailure("开不了标签") }
+        opened.append(host)
+        let before = Set(delegate.readerWindowControllers.map { ObjectIdentifier($0) })
+        host.tabs.restoreTabs()
+        _ = await x.wait(3) { delegate.readerWindowControllers.count >= before.count + 3 }
+        await x.sleep(0.3)
+        let restored = delegate.readerWindowControllers.filter { !before.contains(ObjectIdentifier($0)) }
+        opened += restored
+        x.check(host.tabs.tab.content == .schedule, "停在的那个（日程）装进了这个标签（实际 \(TabContent.kind(of: host.tabs.tab.content))）")
+        let group = host.window?.tabGroup?.windows ?? []
+        let order = group.compactMap { w in ([host] + restored).first { $0.window === w }?.tabs.tab.content }
+        x.check(order == want, "恢复出来的四个按原顺序（\(order.map(\.kind.rawValue))）")
+    }
 }
 #endif

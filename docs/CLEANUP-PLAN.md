@@ -165,8 +165,8 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 64.4 | 交卷后按库重读统计，不再手工累加（WF 二·B.10） | ✅ 本项提交（`LibraryStore.exerciseAttemptStats(ids:)` 与整表汇总同一份 SQL、只加「只算这几道」条件；`ExerciseWorkspace` 加同名方法；`ExerciseDeck` 交卷与判题后都按这一道重读（判题原来整表重读）；`ExerciseTests` 加三条比对：只算一道 = 整表里那一道、几道一起算、空；`check.sh` 全过、Linux 交叉编译过） |
 | 65 | T1 标签内容只用 `TabContent` | 🟡 |
 | 65.1 | 侧栏选中键、标签存档键、前进 / 后退的目标都用 `TabContent`；「这一处还开得出来吗」只留一份（AS B2 / F3） | ✅ `76033e5`（`TabContent.rowID` / `init?(rowID:)` / `storageKey` / `init?(storageKey:)`，存档格式不变；删掉 `TabsModel.StoredTab`、`NavPlace.Target`、`SidebarNode` 与 `DocTabModel` 各自拼键；侧栏点开、拖拽排序里手写的 `md:` / `board:` 解析改用它；`WorkspaceManager.canShow` 供恢复标签与前进 / 后退共用（后退原来不查笔记 / 画板在不在）；`TabContentKeyTests` 4 项；`check.sh` 全过） |
-| 65.2 | `DocTabModel` 只存一个 `content`，7 个互斥属性改成由它算出 | ✅ 本项提交（`@Published var content`，`docID` 等 7 个名字改成只读、调用方不动；六处七项相或的判断换成 `content != nil`；`noteRef` / `exerciseScope` 的 `didSet` 挪进 `contentDidChange`、按新旧值比；自测加 `switchContent`（同一个标签依次换 7 种内容：标签报的内容、选中键、会话里上一种的状态、画板离开时落库），连同标签相关的 6 项 108 条全过；界面测试、lint 过） |
-| 65.3 | 标签恢复计划抽成纯函数（AS F18） | ⬜ |
+| 65.2 | `DocTabModel` 只存一个 `content`，7 个互斥属性改成由它算出 | ✅ `b9cfb02`（`@Published var content`，`docID` 等 7 个名字改成只读、调用方不动；六处七项相或的判断换成 `content != nil`；`noteRef` / `exerciseScope` 的 `didSet` 挪进 `contentDidChange`、按新旧值比；自测加 `switchContent`（同一个标签依次换 7 种内容：标签报的内容、选中键、会话里上一种的状态、画板离开时落库），连同标签相关的 6 项 108 条全过；界面测试、lint 过） |
+| 65.3 | 标签恢复计划抽成纯函数（AS F18） | ✅ 本项提交（`UniCore/Reader/TabRestorePlan.make`：认存档键、去掉打不开的、截断、挑活动项、还原共用标记（老存档按开的顺序每个目录第一个）；`TabsModel.restoreTabs` 只照计划开标签；`TabRestorePlanTests` 5 项；原方案的手工验证「多标签退出再开原样恢复」改成自测 `tabsRestore`（存档顺序与活动项、恢复出来的内容与顺序）；lint 过） |
 | 65.4 | 「让某样东西显示出来」只留 `showInWorkspace(ws, content:, activate:)`（AS B19） | ⬜ |
 | 66 | T3 状态变化通知的规矩 | ⬜ |
 | 67 | T4 编辑菜单与单键走响应者链、其余定向调用（先写演示程序定落点，§7 第 1 条） | ⬜ |

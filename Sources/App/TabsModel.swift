@@ -427,22 +427,19 @@ final class TabsModel: ObservableObject {
         // v2 记录**空也算数**：关掉某工作区的最后一扇窗会写一条空记录（`clearSavedTabs`），
         // 下次打开它就是空窗口（用户 2026-10-29 定：只做窗口恢复）。没有记录 = 空窗口。
         guard let k = storeKey, let d = UserDefaults.standard.dictionary(forKey: k), (d["version"] as? Int) == 2 else { return }
-        // 存档里记的共用标签；v0.3.40 之前的存档没有这个字段 → 退回按目录推（每个目录第一个标签算共用）
-        let sharedKeys = (d["shared"] as? [String]).map(Set.init)
-        var savedTabs = ((d["items"] as? [String]) ?? []).compactMap(TabContent.init(storageKey:))
-        let wantActive = (d["active"] as? String).flatMap(TabContent.init(storageKey:))
-        savedTabs = savedTabs.filter(workspace.canShow)   // 已删掉 / 引用源已移除的内容不恢复
-        guard !savedTabs.isEmpty else { return }
-        let restoring = Array(savedTabs.prefix(max))
-        DiagLog.ws("restoreTabs：\(savedTabs.count) 项 → 本窗口开 \(restoring.count) 个标签（PDF 只装活动项）")
+        // 开哪几个、哪个装进本窗口、哪些标成共用：纯函数算好（`TabRestorePlan`，模块测试 `TabRestorePlanTests`）
+        guard let plan = TabRestorePlan.make(
+            items: (d["items"] as? [String]) ?? [], active: d["active"] as? String, shared: d["shared"] as? [String], max: max,
+            canShow: workspace.canShow,   // 已删掉 / 引用源已移除的内容不恢复
+            shareSlot: { [self] c in shareSlot(c).flatMap { kind, group in kind.isOn ? "\(kind.rawValue)|\(group)" : nil } }
+        ) else { return }
+        DiagLog.ws("restoreTabs：本窗口开 \(plan.count) 个标签（PDF 只装活动项）")
         // PDF 一律 `stage`（只记 id 不装），最后由下面的 `bringToFront` 把用户上次停在的那一个装出来。
         // 从前这里是逐个 `select`，等于冷启动就把每一篇的 PDF、目录、笔迹全读一遍——而窗口里
         // 只有一个标签看得见（2026-09-02 剖析：大书一篇 0.33s，冷盘上近 1s）。
         // Markdown 没有 PDF 装载成本，只把 `noteRef` 放进标签；编辑器仍只为活动标签创建。
-        // 第一项装进本窗口；其余每项在本窗口的标签组里各开一扇窗口（下一拍：本窗口此刻还没上屏）。
-        var sharedSeen = Set<String>()
-        func apply(_ item: TabContent, to target: DocTabModel) {
-            switch item {
+        func apply(_ e: TabRestorePlan.Entry, to target: DocTabModel) {
+            switch e.content {
             case .pdf(let id): target.stage(id)
             case .markdown(let ref): target.stageMarkdown(ref)
             case .board(let id): target.stageBoard(id)
@@ -451,27 +448,21 @@ final class TabsModel: ObservableObject {
             case .web(let id): target.openWebDoc(id, recordOpen: false)
             case .image(let ref): target.openImage(ref)
             }
-            // 还原共用标记（设置里对应的开关关着就不标）；老存档没有记录 → 每个目录第一个算共用
-            if let (kind, group) = shareSlot(item), kind.isOn {
-                let key = "\(kind.rawValue)|\(group)"
-                let wanted = sharedKeys.map { $0.contains(item.storageKey) } ?? !sharedSeen.contains(key)
-                if wanted { target.shareKey = key; sharedSeen.insert(key) }
-            }
+            if let key = e.shareKey { target.shareKey = key }
         }
         // 上次停在的那个装进本窗口、马上显示；它左边的各项插在它左边，右边的依次接在右边。
         // 其余标签只建壳（标题 + 记下要开哪篇），界面第一次被选中时才建（`NATIVE-TABS-PLAN.md §4`）。
-        let ai = wantActive.flatMap { restoring.firstIndex(of: $0) } ?? 0
-        apply(restoring[ai], to: tab)
+        apply(plan.active, to: tab)
         bringToFront()
-        guard restoring.count > 1 else { persist(); return }
+        guard plan.count > 1 else { persist(); return }
         DispatchQueue.main.async { [weak self] in   // 下一拍：本窗口此刻还没上屏
             guard let self else { return }
-            for item in restoring[..<ai] {
+            for item in plan.before {
                 guard let c = AppDelegate.shared?.spawnTab(after: self, select: false, ordered: .below) else { break }
                 apply(item, to: c.tabs.tab)
             }
             var host = self
-            for item in restoring[(ai + 1)...] {
+            for item in plan.after {
                 guard let c = AppDelegate.shared?.spawnTab(after: host, select: false) else { break }
                 apply(item, to: c.tabs.tab)
                 host = c.tabs
