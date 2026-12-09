@@ -48,16 +48,15 @@ extension HostedWorkspace {
     public func noteList() throws -> Data {
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        return try store.withMirrorDB { db in
-            try reconcileNotes(db)
-            let rows = try db.query("SELECT path,rev,sha256,size,deleted FROM srv_note ORDER BY rev")
-            let files = rows.compactMap { r -> SyncNotes.Entry? in
-                guard let p = r["path"] as? String, let rev = r["rev"] as? Int64 else { return nil }
-                return SyncNotes.Entry(path: p, rev: UInt64(rev), sha256: r["sha256"] as? String ?? "",
-                                       size: r["size"] as? Int64 ?? 0, deleted: (r["deleted"] as? Int64 ?? 0) != 0)
-            }
-            return try JSONEncoder().encode(SyncNotes.ListResponse(head: Self.noteHead(db), files: files))
+        let db = store.connection
+        try reconcileNotes(db)
+        let rows = try db.query("SELECT path,rev,sha256,size,deleted FROM srv_note ORDER BY rev")
+        let files = rows.compactMap { r -> SyncNotes.Entry? in
+            guard let p = r["path"] as? String, let rev = r["rev"] as? Int64 else { return nil }
+            return SyncNotes.Entry(path: p, rev: UInt64(rev), sha256: r["sha256"] as? String ?? "",
+                                   size: r["size"] as? Int64 ?? 0, deleted: (r["deleted"] as? Int64 ?? 0) != 0)
         }
+        return try JSONEncoder().encode(SyncNotes.ListResponse(head: Self.noteHead(db), files: files))
     }
 
     /// 某个文件在服务器上的现状：有（未删除）→ 文件位置 + 修订号；没有 / 已删除 = nil。
@@ -65,12 +64,11 @@ extension HostedWorkspace {
         guard SyncNotes.isSyncablePath(path) else { throw ServerError.badRequest("不接受这个路径：\(path)") }
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        return try store.withMirrorDB { db in
-            try reconcileNotesOnce(db)
-            guard let row = Self.noteRow(db, path), !row.deleted,
-                  let url = Self.resolveInside(folder, path), FileManager.default.fileExists(atPath: url.path) else { return nil }
-            return (url, row.rev)
-        }
+        let db = store.connection
+        try reconcileNotesOnce(db)
+        guard let row = Self.noteRow(db, path), !row.deleted,
+              let url = Self.resolveInside(folder, path), FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return (url, row.rev)
     }
 
     // MARK: - 写
@@ -88,22 +86,21 @@ extension HostedWorkspace {
         lock.lock(); defer { lock.unlock() }
         do { try checkOpen() } catch { try? FileManager.default.removeItem(at: tmp); throw error }
         let fm = FileManager.default
-        return try store.withMirrorDB { db in
-            try reconcileNotesOnce(db)
-            if let row = Self.noteRow(db, path), !row.deleted {
-                if row.sha256 == sha { try? fm.removeItem(at: tmp); return (.unchanged, row.rev) }
-                if row.rev != base { try? fm.removeItem(at: tmp); return (.stale, row.rev) }
-            }
-            // 覆盖也是破坏性的：旧版本先放进回收站
-            if fm.fileExists(atPath: dst.path) { try archiveNote(at: dst, path: path, move: false, now: now) }
-            try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if fm.fileExists(atPath: dst.path) { try fm.removeItem(at: dst) }
-            try fm.moveItem(at: tmp, to: dst)
-            let size = (try? fm.attributesOfItem(atPath: dst.path)[.size] as? NSNumber)?.int64Value ?? 0
-            let rev = try Self.bumpNote(db, path: path, sha256: sha, size: size, mtime: Self.mtime(dst), deleted: false)
-            publishChange(db)
-            return (.applied, rev)
+        let db = store.connection
+        try reconcileNotesOnce(db)
+        if let row = Self.noteRow(db, path), !row.deleted {
+            if row.sha256 == sha { try? fm.removeItem(at: tmp); return (.unchanged, row.rev) }
+            if row.rev != base { try? fm.removeItem(at: tmp); return (.stale, row.rev) }
         }
+        // 覆盖也是破坏性的：旧版本先放进回收站
+        if fm.fileExists(atPath: dst.path) { try archiveNote(at: dst, path: path, move: false, now: now) }
+        try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if fm.fileExists(atPath: dst.path) { try fm.removeItem(at: dst) }
+        try fm.moveItem(at: tmp, to: dst)
+        let size = (try? fm.attributesOfItem(atPath: dst.path)[.size] as? NSNumber)?.int64Value ?? 0
+        let rev = try Self.bumpNote(db, path: path, sha256: sha, size: size, mtime: Self.mtime(dst), deleted: false)
+        publishChange(db)
+        return (.applied, rev)
     }
 
     /// 删一个文件：先挪进回收站，再记墓碑。[base] 对不上（别的设备改过）→ `stale`，不删。
@@ -114,15 +111,14 @@ extension HostedWorkspace {
         }
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        return try store.withMirrorDB { db in
-            try reconcileNotesOnce(db)
-            guard let row = Self.noteRow(db, path), !row.deleted else { return (.unchanged, Self.noteRow(db, path)?.rev ?? 0) }
-            if row.rev != base { return (.stale, row.rev) }
-            if FileManager.default.fileExists(atPath: dst.path) { try archiveNote(at: dst, path: path, move: true, now: now) }
-            let rev = try Self.bumpNote(db, path: path, sha256: "", size: 0, mtime: 0, deleted: true)
-            publishChange(db)
-            return (.applied, rev)
-        }
+        let db = store.connection
+        try reconcileNotesOnce(db)
+        guard let row = Self.noteRow(db, path), !row.deleted else { return (.unchanged, Self.noteRow(db, path)?.rev ?? 0) }
+        if row.rev != base { return (.stale, row.rev) }
+        if FileManager.default.fileExists(atPath: dst.path) { try archiveNote(at: dst, path: path, move: true, now: now) }
+        let rev = try Self.bumpNote(db, path: path, sha256: "", size: 0, mtime: 0, deleted: true)
+        publishChange(db)
+        return (.applied, rev)
     }
 
     // MARK: - 与磁盘对账

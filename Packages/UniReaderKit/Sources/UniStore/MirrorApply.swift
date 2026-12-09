@@ -394,7 +394,8 @@ public enum MirrorApply {
         // ② 源盘侧（先做：它在可移动介质上，中途被拔的概率更高，失败也只是回滚到原样）
         progress?(.writingSource, 0.25)
         let toSource = plan.changes(to: .source)
-        try sourceStore.withMirrorDB { db in
+        do {
+            let db = sourceStore.connection
             try db.transaction {
                 try write(db, toSource, result: &r, side: .source)
                 r.lastOpenedTouched += try writeLastOpened(db, plan.lastOpenedMerges)
@@ -404,7 +405,8 @@ public enum MirrorApply {
         // ③ 镜像侧
         progress?(.writingMirror, 0.55)
         let toMirror = plan.changes(to: .mirror)
-        try mirrorStore.withMirrorDB { db in
+        do {
+            let db = mirrorStore.connection
             try db.transaction {
                 try write(db, toMirror, result: &r, side: .mirror)
                 _ = try writeLastOpened(db, plan.lastOpenedMerges)

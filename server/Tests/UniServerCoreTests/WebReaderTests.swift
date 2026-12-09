@@ -172,7 +172,8 @@ final class WebEditTests: XCTestCase {
         let stroke = try XCTUnwrap(marks.first { $0.id == s1 })
         XCTAssertEqual(stroke.points.flatMap(InkPointsBlob.decode), [[0.1, 0.2, 0.5], [0.4, 0.3, 0.5]])
         XCTAssertEqual(stroke.createdAt, ISO.string(t1))
-        try ws.store.withMirrorDB { db in
+        do {
+            let db = ws.store.connection
             let row = try XCTUnwrap(try db.query("SELECT points_at, updated_at, payload FROM note WHERE id=?", [.text(s1)]).first)
             XCTAssertEqual(row["points_at"] as? String, row["updated_at"] as? String, "二进制有效（BINARY-INK-PLAN §3）")
             XCTAssertTrue(String(decoding: row["payload"] as? Data ?? Data(), as: UTF8.self).contains(#""points":[]"#))

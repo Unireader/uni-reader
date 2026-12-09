@@ -31,7 +31,8 @@ final class SyncTests: XCTestCase {
         // 每一行一个修订号：document 1 + note 2 + variant 1 + meta(workspace_name) 1 + ocr 1
         XCTAssertEqual(ws.head, 6)
         XCTAssertEqual(try f.serverState(ws), try a.specState())
-        try ws.store.withMirrorDB { db in
+        do {
+            let db = ws.store.connection
             let locs = try db.query("SELECT id FROM location").compactMap { $0["id"] as? String }
             XCTAssertFalse(locs.contains("L-ext"), "外部引用的路径在服务器上无意义")
             XCTAssertFalse(locs.contains("L-up"), "落到工作区外的路径一律不认")
@@ -61,7 +62,7 @@ final class SyncTests: XCTestCase {
         try Data("被改过的内容".utf8).write(to: a.folder.appendingPathComponent(rel))
         let ws = try f.upload(a)
         XCTAssertNil(ws.pdfFile(contentHash: hash))
-        try ws.store.withMirrorDB { XCTAssertTrue(try $0.query("SELECT id FROM location").isEmpty) }
+        try XCTAssertTrue(try ws.store.connection.query("SELECT id FROM location").isEmpty)
         XCTAssertEqual(try f.serverState(ws), try a.specState(), "只是文件不认，行照常同步")
     }
 
@@ -123,7 +124,8 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(outcome["E1"], .keptServer, "服务器存的是摘下来的那份（不是平板推的那份），带回去")
         XCTAssertEqual(outcome["A1"], .applied, "作答进了服务器")
 
-        try ws.store.withMirrorDB { db in
+        do {
+            let db = ws.store.connection
             let e = try db.query("SELECT document_id, tags FROM exercise WHERE id='E1'").first
             XCTAssertTrue(e?["document_id"] is NSNull, "服务器上那道题不关联 PDF")
             XCTAssertEqual(e?["tags"] as? String, "[\"真题\"]", "平板后改的内容进了服务器")
@@ -172,7 +174,8 @@ final class SyncTests: XCTestCase {
         XCTAssertEqual(try archived("note"), ["N1"], "书上的笔记跟着书删，归档")
         XCTAssertEqual(try archived("exercise"), [], "题只是摘下来、还在，不归档")
         XCTAssertEqual(try archived("exercise_attempt"), [], "作答也还在")
-        try ws.store.withMirrorDB { db in
+        do {
+            let db = ws.store.connection
             XCTAssertEqual(try db.query("SELECT id FROM exercise").count, 1, "服务器上题还在")
             XCTAssertEqual(try db.query("SELECT id FROM exercise_attempt").count, 1)
         }
@@ -370,7 +373,7 @@ final class SyncTests: XCTestCase {
         try await pad.sync(ws, pageSize: 1)
         XCTAssertEqual(try Seed.noteText(pad, "N"), "新书上的笔记")
         try await pad.sync(ws, pageSize: 1)
-        XCTAssertNotNil(try ws.store.withMirrorDB { try SyncRows.fetch($0, table: "note", rowId: "N") }, "服务器上的没被误删")
+        XCTAssertNotNil(try SyncRows.fetch(ws.store.connection, table: "note", rowId: "N"), "服务器上的没被误删")
         XCTAssertEqual(try pad.specState(), try f.serverState(ws))
     }
 
@@ -425,7 +428,8 @@ final class SyncTests: XCTestCase {
         XCTAssertNotNil(ws.pdfFile(contentHash: hash), "文件先到")
 
         try await mac.sync(ws)   // variant 行后到 → 补上 location
-        try ws.store.withMirrorDB { db in
+        do {
+            let db = ws.store.connection
             XCTAssertEqual(try db.query("""
             SELECT l.path FROM location l JOIN variant v ON v.id=l.variant_id WHERE v.content_hash=?
             """, [.text(hash)]).first?["path"] as? String, "PDFs/\(hash).pdf")

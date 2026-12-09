@@ -92,14 +92,14 @@ final class WorkspaceFailureTests: XCTestCase {
         let ws = try makeWorkspace()
         let e = try addExercise(ws)
         let store = try XCTUnwrap(ws.store)
-        try store.withMirrorDB { try $0.run("""
+        try store.connection.run("""
             CREATE TEMP TRIGGER test_refuse_attempt BEFORE INSERT ON exercise_attempt
             BEGIN SELECT RAISE(ABORT, 'test: write refused'); END
-            """) }
+            """)
         let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
         XCTAssertThrowsError(try deck.submit(["A"], elapsedMs: 1000, id: e.id), "作答记不进库：交卷报错")
         XCTAssertNil(deck.answer(for: e), "没记进库就不显示成做过（不然重开就没了）")
-        try store.withMirrorDB { try $0.run("DROP TRIGGER temp.test_refuse_attempt") }
+        try store.connection.run("DROP TRIGGER temp.test_refuse_attempt")
         XCTAssertNotNil(try deck.submit(["A"], elapsedMs: 1000, id: e.id), "库收了：交卷成功")
         XCTAssertEqual(deck.answer(for: e)?.correct, true)
     }

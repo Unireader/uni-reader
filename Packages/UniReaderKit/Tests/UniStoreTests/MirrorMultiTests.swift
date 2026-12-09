@@ -156,9 +156,7 @@ import Testing
         check(r3.hashClashesSkipped >= 1,
               "🔴 撞 content_hash 的 variant 被跳过并计数（\(r3.hashClashesSkipped) 条），"
               + "而不是让 UNIQUE 把整次同步炸掉")
-        let grouped = try! S.withMirrorDB {
-            try $0.query("SELECT content_hash, COUNT(*) AS n FROM variant GROUP BY content_hash")
-        }
+        let grouped = try! S.connection.query("SELECT content_hash, COUNT(*) AS n FROM variant GROUP BY content_hash")
         check(grouped.allSatisfy { (($0["n"] as? Int64) ?? 0) == 1 }, "源盘上每个 content_hash 仍然只有一行")
         check(try! S.variants(documentId: doc.id).count == 1, "原来那本书的版本数没被搅乱")
         // ⚠️ 这条**刻意**不收敛：下次干跑还会把它算成待写。「这两本是不是同一本书」是用户的语义判断，

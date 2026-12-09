@@ -110,7 +110,8 @@ final class HTTPTests: XCTestCase {
         let pdfHash = ContentHash.sha256Hex(pdf)
         try FileManager.default.createDirectory(at: local.appendingPathComponent("PDFs"), withIntermediateDirectories: true)
         try pdf.write(to: local.appendingPathComponent("PDFs/book.pdf"))
-        try lib.withMirrorDB { db in
+        do {
+            let db = lib.connection
             try db.run("INSERT INTO document(id,title,page_count,added_at,last_opened_at) VALUES('D1','书',1,'t','t')")
             try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('V1','D1',?,1,'t')", [.text(pdfHash)])
             try db.run("INSERT INTO location(id,variant_id,path,in_workspace) VALUES('L1','V1','PDFs/book.pdf',1)")
@@ -175,7 +176,8 @@ final class HTTPTests: XCTestCase {
             XCTAssertEqual(rev, ws.head)
             let pad = try LibraryStore(workspaceFolder: cache)
             defer { pad.close() }
-            try pad.withMirrorDB { db in
+            do {
+                let db = pad.connection
                 XCTAssertEqual(try db.query("SELECT title FROM document").first?["title"] as? String, "书")
                 try SyncClient.resetBase(db, folder: cache, pulledRev: rev)
                 try db.run("""
@@ -185,7 +187,7 @@ final class HTTPTests: XCTestCase {
             }
 
             // 推送（二进制）
-            let changes = try pad.withMirrorDB { try SyncClient.localChanges($0, folder: cache) }
+            let changes = try SyncClient.localChanges(pad.connection, folder: cache)
             XCTAssertEqual(changes.map(\.rowId), ["N2"])
             let pushBody = SyncWire.encode(SyncWire.PushRequest(schemaVersion: LibraryStore.schemaVersion, changes: changes))
             let resp = try await client.execute(uri: "/v1/workspaces/\(ws.id)/push", method: .post,
@@ -194,7 +196,7 @@ final class HTTPTests: XCTestCase {
                 return try SyncWire.decodePushResponse(Data(r.body.readableBytesView))
             }
             XCTAssertEqual(resp.results.map(\.outcome), [.applied])
-            _ = try pad.withMirrorDB { try SyncClient.applyPushResponse($0, folder: cache, pushed: changes, response: resp) }
+            _ = try SyncClient.applyPushResponse(pad.connection, folder: cache, pushed: changes, response: resp)
 
             // 拉取（二进制）
             try await client.execute(uri: "/v1/workspaces/\(ws.id)/pull?since=\(rev)", method: .get,
@@ -366,7 +368,8 @@ final class HTTPTests: XCTestCase {
         let pdf = Data("fake pdf".utf8), hash = ContentHash.sha256Hex(pdf)
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("PDFs"), withIntermediateDirectories: true)
         try pdf.write(to: dir.appendingPathComponent("PDFs/book.pdf"))
-        try lib.withMirrorDB { db in
+        do {
+            let db = lib.connection
             try db.run("INSERT INTO document(id,title,page_count,added_at,last_opened_at) VALUES('D1','书',1,'t','t')")
             try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('V1','D1',?,1,'t')", [.text(hash)])
             try db.run("INSERT INTO location(id,variant_id,path,in_workspace) VALUES('L1','V1','PDFs/book.pdf',1)")

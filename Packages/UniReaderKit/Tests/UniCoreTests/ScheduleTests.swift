@@ -169,7 +169,7 @@ import Testing
         print("— 离线镜像指纹与表结构一致")
         do {
             for t in ["schedule_plan", "schedule_item"] {
-                let cols = try store.withMirrorDB { db in try db.query("PRAGMA table_info(\(t))").map { $0["name"] as? String ?? "" } }
+                let cols = try store.connection.query("PRAGMA table_info(\(t))").map { $0["name"] as? String ?? "" }
                 eq(MirrorFp.spec(t)?.columns.map(\.name) ?? [], cols, "\(t) 指纹列序 = 表的列序")
                 eq(MirrorFp.spec(t)?.lww, "updated_at", "\(t) 按 updated_at 取新")
             }
@@ -235,7 +235,8 @@ import Testing
             let dir2 = tmp.appendingPathComponent("old", isDirectory: true)
             try FileManager.default.createDirectory(at: dir2, withIntermediateDirectories: true)
             var s2: LibraryStore! = try LibraryStore(workspaceFolder: dir2)
-            try s2.withMirrorDB { db in
+            do {
+                let db = s2.connection
                 try db.exec("DROP TABLE schedule_item")
                 try db.exec("DROP TABLE schedule_plan")
                 try db.run("UPDATE meta SET value='25' WHERE key='schema_version'")

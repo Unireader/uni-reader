@@ -1249,7 +1249,8 @@ import Testing
             try store.recordExerciseAttempt(LibExerciseAttempt(id: "sy-a1", exerciseId: "sy-1", answer: "B", correct: false, elapsedMs: 1, createdAt: .now))
             try store.recordExerciseAttempt(LibExerciseAttempt(id: "sy-a2", exerciseId: "sy-2", answer: "A", correct: true, elapsedMs: 1, createdAt: .now))
             var res = MirrorApply.Result()
-            try store.withMirrorDB { db in
+            do {
+                let db = store.connection
                 var r1 = try db.query("SELECT * FROM exercise WHERE id='sy-1'")[0]
                 r1["document_id"] = NSNull(); r1["page"] = NSNull(); r1["chapter"] = "[\"同步删文档\",\"一\"]"
                 let changes = [

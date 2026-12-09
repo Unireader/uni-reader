@@ -82,7 +82,8 @@ import Testing
         let g2 = DispatchGroup()
         DispatchQueue.global(qos: .userInitiated).async(group: g2) {
             do {
-                try store.withMirrorDB { db in
+                do {
+                    let db = store.connection
                     try db.transaction {
                         for i in 0..<200 {
                             try db.run("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)",
@@ -102,7 +103,7 @@ import Testing
         }
         check(g2.wait(timeout: .now() + 60) == .success, "事务 + 并发读，60s 内跑完（没死锁）")
         check(txErr == nil, "事务没被并发读搅黄（\(txErr ?? "—")）")
-        check((try! store.withMirrorDB { try $0.query("SELECT COUNT(*) AS n FROM meta WHERE key LIKE 'k%'") })
+        check((try! store.connection.query("SELECT COUNT(*) AS n FROM meta WHERE key LIKE 'k%'"))
                 .first?["n"] as? Int64 == 20, "事务里那 20 个键都在")
 
         print("③ 关连接与并发读撞车")

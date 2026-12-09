@@ -30,9 +30,7 @@ import Testing
         func noteIds() throws -> Set<String> { Set(try store.notes(documentId: docId).map(\.id)) }
 
         func metaKeys() throws -> Set<String> {
-            try store.withMirrorDB { db in
-                Set(try db.query("SELECT key FROM meta") { $0.text(0) })
-            }
+            Set(try store.connection.query("SELECT key FROM meta") { $0.text(0) })
         }
 
         func cleanUp() {
@@ -51,7 +49,8 @@ import Testing
         var outcome: Error?
         DispatchQueue.global().async(group: done) {
             do {
-                try fx.store.withMirrorDB { db in
+                do {
+                    let db = fx.store.connection
                     try db.transaction {
                         try db.run("INSERT INTO meta(key,value) VALUES('background','1')")
                         inTransaction.signal()
@@ -96,7 +95,8 @@ import Testing
         var first: Error?
         DispatchQueue.global().async(group: done) {
             do {
-                try fx.store.withMirrorDB { db in
+                do {
+                    let db = fx.store.connection
                     try db.transaction {
                         try db.run("INSERT INTO meta(key,value) VALUES('first','1')")
                         inTransaction.signal()
@@ -106,7 +106,8 @@ import Testing
             } catch { first = error }
         }
         inTransaction.wait()
-        try fx.store.withMirrorDB { db in
+        do {
+            let db = fx.store.connection
             try db.transaction { try db.run("INSERT INTO meta(key,value) VALUES('second','1')") }
         }
         done.wait()
@@ -121,7 +122,8 @@ import Testing
             DispatchQueue.global().async(group: stress) {
                 for i in 0..<50 {
                     do {
-                        try fx.store.withMirrorDB { db in
+                        do {
+                            let db = fx.store.connection
                             try db.transaction {
                                 for j in 0..<5 { try db.run("INSERT INTO meta(key,value) VALUES(?, '1')", [.text("stress-\(t)-\(i)-\(j)")]) }
                             }
@@ -148,7 +150,8 @@ import Testing
         // 改成 BEGIN IMMEDIATE：一开始就拿写锁，对方在 busy_timeout 里排队，等这边提交后再写。
         let otherDone = DispatchGroup()
         var otherError: Error?
-        try fx.store.withMirrorDB { db in
+        do {
+            let db = fx.store.connection
             try db.transaction {
                 _ = try db.query("SELECT COUNT(*) FROM meta") { $0.int64(0) }
                 DispatchQueue.global().async(group: otherDone) {
@@ -169,11 +172,11 @@ import Testing
         defer { fx.cleanUp() }
         fx.store.expectMainThreadTransactions()
         try await MainActor.run {
-            try fx.store.withMirrorDB { db in try db.transaction { try db.run("INSERT INTO meta(key,value) VALUES('main','1')") } }
+            try fx.store.connection.transaction { try fx.store.connection.run("INSERT INTO meta(key,value) VALUES('main','1')") }
         }
         #expect(fx.store.offMainTransactions == 0, "主线程开的不算")
         try await Task.detached {
-            try fx.store.withMirrorDB { db in try db.transaction { try db.run("INSERT INTO meta(key,value) VALUES('bg','1')") } }
+            try fx.store.connection.transaction { try fx.store.connection.run("INSERT INTO meta(key,value) VALUES('bg','1')") }
         }.value
         #expect(fx.store.offMainTransactions == 1, "后台线程开的记一笔（照常执行）")
         #expect(try fx.metaKeys().isSuperset(of: ["main", "bg"]))

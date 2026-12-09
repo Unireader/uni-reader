@@ -16,10 +16,10 @@ import Testing
         try store.setMeta(SyncClient.metaServerURL, "http://127.0.0.1:8790")
         try Data("{}".utf8).write(to: ServerNoteSync.baseFile(root))
 
-        try store.withMirrorDB { try ServerSyncIO.detach($0, folder: root) }
+        try ServerSyncIO.detach(store.connection, folder: root)
 
         #expect(ServerSyncIO.serverLink(of: root) == nil, "库里不再记服务器")
         #expect(!FileManager.default.fileExists(atPath: ServerNoteSync.baseFile(root).path), "笔记同步基线文件删了")
-        #expect(throws: Never.self) { try store.withMirrorDB { try ServerSyncIO.detach($0, folder: root) } }
+        #expect(throws: Never.self) { try ServerSyncIO.detach(store.connection, folder: root) }
     }
 }

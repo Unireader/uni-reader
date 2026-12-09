@@ -172,7 +172,8 @@ import Testing
             let dir2 = tmp.appendingPathComponent("old", isDirectory: true)
             try FileManager.default.createDirectory(at: dir2, withIntermediateDirectories: true)
             var s2: LibraryStore! = try LibraryStore(workspaceFolder: dir2)
-            try s2.withMirrorDB { db in
+            do {
+                let db = s2.connection
                 try db.exec("DROP TABLE agent_memory")
                 try db.exec("DROP TABLE agent_turn")
                 try db.run("UPDATE meta SET value='24' WHERE key='schema_version'")

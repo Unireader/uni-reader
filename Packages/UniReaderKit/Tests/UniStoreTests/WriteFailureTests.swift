@@ -21,10 +21,10 @@ import Testing
 
     /// 让库拒收某个 id 的插入（同自测 `persistRetry` 的做法）。
     private func refuse(_ id: String, in store: LibraryStore) throws {
-        try store.withMirrorDB { try $0.run("""
+        try store.connection.run("""
         CREATE TEMP TRIGGER refuse BEFORE INSERT ON note WHEN NEW.id = '\(id)'
         BEGIN SELECT RAISE(ABORT, 'refused'); END
-        """) }
+        """)
     }
 
     @Test func writesAfterCloseThrowClosed() throws {

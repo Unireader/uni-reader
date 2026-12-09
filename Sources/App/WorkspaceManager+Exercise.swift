@@ -134,10 +134,7 @@ extension WorkspaceManager {
     /// 用 SQLite 自己的两个数——这条连接累计改过的行数 + `PRAGMA data_version`（别的连接提交过就变）。
     /// 有写入就变（不管写的是哪张表），宁可多算、不会算旧。读不到 data_version 时返回 nil = 不缓存。
     private func storeChangeKey(_ store: LibraryStore) -> StoreChangeKey? {
-        store.withMirrorDB { db in
-            guard let v = (try? db.query("PRAGMA data_version", row: { $0.int64(0) }))?.first else { return nil }
-            return StoreChangeKey(store: ObjectIdentifier(store), changes: db.totalChanges, dataVersion: v)
-        }
+        store.changeStamp().map { StoreChangeKey(store: ObjectIdentifier(store), changes: $0.changes, dataVersion: $0.dataVersion) }
     }
 
     /// 侧栏 / 标签栏上这个范围叫什么。

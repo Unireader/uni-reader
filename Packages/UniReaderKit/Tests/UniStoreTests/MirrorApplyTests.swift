@@ -179,9 +179,7 @@ import Testing
 
         // 只把源盘那一侧写下去（模拟「写完源盘就被拔盘/崩了」，基线**没有**重算）
         var half = MirrorApply.Result()
-        try! store2.withMirrorDB { db in
-            try db.transaction { try MirrorApply.write(db, plan2.changes(to: .source), result: &half, side: .source) }
-        }
+        try! store2.connection.transaction { try MirrorApply.write(store2.connection, plan2.changes(to: .source), result: &half, side: .source) }
         let after = planOf(mirror2, store2)
         check(after.changes.count == 1 && after.changes[0].side == .mirror,
               "🔴 再跑一次只剩镜像那一侧的活（已落到源盘的那条被判成『两端改成一样了』→ 无操作）")

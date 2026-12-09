@@ -7,10 +7,10 @@ import Testing
 /// 显示成「现在」本身随 T10 的行映射（按列名取值、坏行跳过）一起改。
 @Suite struct CreatedAtPreservedTests {
     private func raw(_ store: LibraryStore, _ table: String, _ id: String) throws -> String? {
-        try store.withMirrorDB { try $0.query("SELECT created_at FROM \(table) WHERE id=?", [.text(id)]).first?["created_at"] as? String }
+        try store.connection.query("SELECT created_at FROM \(table) WHERE id=?", [.text(id)]).first?["created_at"] as? String
     }
     private func corrupt(_ store: LibraryStore, _ table: String, _ id: String) throws {
-        try store.withMirrorDB { try $0.run("UPDATE \(table) SET created_at='坏的时间' WHERE id=?", [.text(id)]) }
+        try store.connection.run("UPDATE \(table) SET created_at='坏的时间' WHERE id=?", [.text(id)])
     }
 
     @Test func writingBackARowWhoseCreatedAtIsUnreadableKeepsTheStoredValue() throws {

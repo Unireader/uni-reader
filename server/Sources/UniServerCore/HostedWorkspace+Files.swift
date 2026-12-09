@@ -13,7 +13,7 @@ extension HostedWorkspace {
         if let url = pdfLocations.get(contentHash), FileManager.default.fileExists(atPath: url.path) { return url }
         lock.lock(); defer { lock.unlock() }
         guard !closed else { return nil }
-        let url = store.withMirrorDB { pdfFileLocked($0, contentHash: contentHash) }
+        let url = pdfFileLocked(store.connection, contentHash: contentHash)
         if let url { pdfLocations.set(contentHash, url) }
         return url
     }
@@ -42,7 +42,8 @@ extension HostedWorkspace {
         }
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        try store.withMirrorDB { db in
+        do {
+            let db = store.connection
             let fm = FileManager.default
             if pdfFileLocked(db, contentHash: contentHash) != nil {
                 try? fm.removeItem(at: tmp)

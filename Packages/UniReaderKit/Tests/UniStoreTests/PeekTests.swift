@@ -15,7 +15,7 @@ import Testing
         try store.setWorkspaceName(name)
         _ = try store.ensureWorkspaceId()
         // 跟 `VACUUM INTO` 出来的库（备份、离线副本刚建好）一样：不是 WAL
-        try store.withMirrorDB { _ = try $0.query("PRAGMA journal_mode=DELETE") }
+        try _ = try store.connection.query("PRAGMA journal_mode=DELETE")
         store.close()
         return ws
     }

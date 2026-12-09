@@ -31,12 +31,16 @@ public enum MirrorReport {
         }
     }
 
+    /// 同步的表 → 人话。离线副本报告、服务器同步的冲突提示与「删得太多」的确认都用这一份
+    /// （清理方案 63.7：原来另有一份在 `ServerSyncCoordinator`，两份说法不一、都缺表，缺的就把原始表名显示给用户）。
+    /// 🔴 加了同步的表（`MirrorFp.specs` / 通道表）就在这里加一行：`MirrorReportTests` 核对每张都有人话。
     public static func tableName(_ table: String) -> String {
         switch table {
         // 「文档信息」是表名漏到界面上（2026-09-01 用户问「这是什么意思」）。这张表存的就是
         // 书名、分组、排序这些——说「书的信息」谁都懂。
         case "document": return L("Book Info")
         case "variant": return L("Document Version")
+        case "note": return L("Annotation or ink stroke")   // 知道 kind 时用 `noteKindName` 细分
         case "ink_layer": return L("Ink Layer")
         case "scratch_pad": return L("Scratch Paper")
         case "md_doc": return L("Markdown Note")
@@ -45,7 +49,18 @@ public enum MirrorReport {
         case "board_page": return L("Board Note Page")
         case "exercise": return L("Exercise")
         case "exercise_attempt": return L("Practice Record")
+        case "agent_context": return L("Agent Context")
+        case "agent_memory": return L("Agent Memory")
+        case "agent_turn": return L("Agent Conversation")
+        case "schedule_plan": return L("Schedule Plan")
+        case "schedule_item": return L("Schedule Item")
+        case "web_doc": return L("Web Page")
+        case "web_kv": return L("Web Page Data")
         case "meta": return L("Workspace Settings")
+        // 通道表（只补不删，`SyncRows.channelTables`）
+        case "ocr_page": return L("Recognized Text")
+        case "image": return L("Image")
+        case "page_align": return L("Scan Alignment")
         default: return table
         }
     }

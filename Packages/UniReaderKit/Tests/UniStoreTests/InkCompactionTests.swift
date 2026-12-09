@@ -22,7 +22,8 @@ import Testing
             let docId = try store.findOrCreate(hash: "h", title: "整理测试", pageCount: 3, path: "a.pdf").0.id
             self.docId = docId
             // 旧版 App 写的行：没有二进制、payload 里带 JSON 点
-            try store.withMirrorDB { db in
+            do {
+                let db = store.connection
                 try db.transaction {
                     for i in 0..<legacyRows {
                         try db.run("""
@@ -42,9 +43,7 @@ import Testing
 
         /// 还没整理的旧行数
         func legacyLeft() throws -> Int {
-            try store.withMirrorDB { db in
-                try db.query("SELECT COUNT(*) FROM note WHERE id LIKE 'legacy-%' AND points IS NULL") { Int($0.int64(0)) }[0]
-            }
+            try store.connection.query("SELECT COUNT(*) FROM note WHERE id LIKE 'legacy-%' AND points IS NULL") { Int($0.int64(0)) }[0]
         }
 
         func cleanUp() {
@@ -84,11 +83,9 @@ import Testing
         #expect(mainIds.count == 150, "界面写的 150 行都在，实际 \(mainIds.count)")
 
         // 整理结果：二进制 = 原来的 JSON 点，payload 摘掉了点，updated_at 不动
-        let row = try fx.store.withMirrorDB { db in
-            try db.query("SELECT points, payload, updated_at, points_at FROM note WHERE id='legacy-00000'") {
-                ($0.blob(0), $0.blob(1), $0.text(2), $0.text(3))
-            }[0]
-        }
+        let row = try fx.store.connection.query("SELECT points, payload, updated_at, points_at FROM note WHERE id='legacy-00000'") {
+            ($0.blob(0), $0.blob(1), $0.text(2), $0.text(3))
+        }[0]
         #expect(InkPointsBlob.decode(row.0) == [SIMD3<Float>(0.25, 0.5, 1), SIMD3<Float>(0.75, 0.125, 0.5)])
         #expect(String(decoding: row.1, as: UTF8.self) == #"{"points":[],"w":1}"#, "JSON 点摘掉了，其余字段原样")
         #expect(row.2 == Self.stamp && row.3 == Self.stamp)

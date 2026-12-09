@@ -63,11 +63,10 @@ public final class HostedWorkspace: @unchecked Sendable {
             throw ServerError.notAWorkspace
         }
         self.id = id
-        let state = try store.withMirrorDB { db -> ChangeState in
-            try db.exec(Self.revDDL)
-            try db.exec(Self.noteDDL)
-            return ChangeState(rows: Self.head(db), notes: Self.noteHead(db))
-        }
+        let db = store.connection
+        try db.exec(Self.revDDL)
+        try db.exec(Self.noteDDL)
+        let state = ChangeState(rows: Self.head(db), notes: Self.noteHead(db))
         changeSignal = ChangeSignal(state)
     }
 
@@ -89,7 +88,7 @@ public final class HostedWorkspace: @unchecked Sendable {
 
     public var head: UInt64 {
         lock.lock(); defer { lock.unlock() }
-        return store.withMirrorDB { Self.head($0) }
+        return Self.head(store.connection)
     }
 
     // MARK: - 登记上传的工作区
@@ -117,7 +116,8 @@ public final class HostedWorkspace: @unchecked Sendable {
             guard !FileManager.default.fileExists(atPath: paths.workspaceFolder(id).path) else {
                 throw ServerError.alreadyHosted(id)
             }
-            try store.withMirrorDB { db in
+            do {
+                let db = store.connection
                 try db.exec(revDDL)
                 try db.transaction {
                     for k in deviceLocalMeta { try db.run("DELETE FROM meta WHERE key=?", [.text(k)]) }
@@ -203,11 +203,10 @@ public final class HostedWorkspace: @unchecked Sendable {
         }
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        return try store.withMirrorDB { db in
-            let resp = try pushLocked(db, req, deviceName: deviceName, now: now)
-            publishChange(db)
-            return resp
-        }
+        let db = store.connection
+        let resp = try pushLocked(db, req, deviceName: deviceName, now: now)
+        publishChange(db)
+        return resp
     }
 
     typealias Key = SyncClient.Key
@@ -399,23 +398,22 @@ public final class HostedWorkspace: @unchecked Sendable {
     func pullRows(since: UInt64, limit: Int = 5000) throws -> SyncWire.PullResponse {
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        return try store.withMirrorDB { db in
-            let head = Self.head(db)
-            let entries = try db.query("SELECT tbl,row_id,rev,deleted FROM srv_rev WHERE rev>? ORDER BY rev LIMIT ?",
-                                       [.int(Int64(clamping: since)), .int(Int64(max(1, limit) + 1))])
-            let more = entries.count > max(1, limit)
-            var rows: [SyncWire.PulledRow] = []
-            for e in entries.prefix(max(1, limit)) {
-                guard let t = e["tbl"] as? String, let rid = e["row_id"] as? String,
-                      let rev = e["rev"] as? Int64 else { continue }
-                if (e["deleted"] as? Int64 ?? 0) != 0 {
-                    rows.append(SyncWire.PulledRow(table: t, rowId: rid, rev: UInt64(rev), deleted: true, row: nil))
-                } else {
-                    rows.append(try Self.pulledRow(db, table: t, rowId: rid, rev: UInt64(rev)))
-                }
+        let db = store.connection
+        let head = Self.head(db)
+        let entries = try db.query("SELECT tbl,row_id,rev,deleted FROM srv_rev WHERE rev>? ORDER BY rev LIMIT ?",
+                                   [.int(Int64(clamping: since)), .int(Int64(max(1, limit) + 1))])
+        let more = entries.count > max(1, limit)
+        var rows: [SyncWire.PulledRow] = []
+        for e in entries.prefix(max(1, limit)) {
+            guard let t = e["tbl"] as? String, let rid = e["row_id"] as? String,
+                  let rev = e["rev"] as? Int64 else { continue }
+            if (e["deleted"] as? Int64 ?? 0) != 0 {
+                rows.append(SyncWire.PulledRow(table: t, rowId: rid, rev: UInt64(rev), deleted: true, row: nil))
+            } else {
+                rows.append(try Self.pulledRow(db, table: t, rowId: rid, rev: UInt64(rev)))
             }
-            return SyncWire.PullResponse(head: head, more: more, rows: rows)
         }
+        return SyncWire.PullResponse(head: head, more: more, rows: rows)
     }
 
     static func pulledRow(_ db: SQLiteDB, table: String, rowId: String, rev: UInt64) throws -> SyncWire.PulledRow {
@@ -437,20 +435,19 @@ public final class HostedWorkspace: @unchecked Sendable {
         guard name.count <= 255 else { throw ServerError.badRequest("名字太长") }
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        return try store.withMirrorDB { db in
-            var head = Self.head(db)
-            let key = "workspace_name"
-            try db.transaction {
-                let before = SyncRows.fingerprint(table: "meta", row: try SyncRows.fetch(db, table: "meta", rowId: key))
-                try db.setMetaValue(key, name)
-                let after = SyncRows.fingerprint(table: "meta", row: try SyncRows.fetch(db, table: "meta", rowId: key))
-                guard after != before else { return }
-                try Self.bump(db, head: &head, table: "meta", rowId: key, fp: after)
-                try Self.setHead(db, head)
-            }
-            publishChange(db)
-            return head
+        let db = store.connection
+        var head = Self.head(db)
+        let key = "workspace_name"
+        try db.transaction {
+            let before = SyncRows.fingerprint(table: "meta", row: try SyncRows.fetch(db, table: "meta", rowId: key))
+            try db.setMetaValue(key, name)
+            let after = SyncRows.fingerprint(table: "meta", row: try SyncRows.fetch(db, table: "meta", rowId: key))
+            guard after != before else { return }
+            try Self.bump(db, head: &head, table: "meta", rowId: key, fp: after)
+            try Self.setHead(db, head)
         }
+        publishChange(db)
+        return head
     }
 
     // MARK: - 快照
@@ -459,7 +456,7 @@ public final class HostedWorkspace: @unchecked Sendable {
     public func exportSnapshot(to dst: URL) throws -> UInt64 {
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        let head = store.withMirrorDB { Self.head($0) }
+        let head = Self.head(store.connection)
         store.checkpointTruncate()
         try store.vacuumInto(dst.path)
         let copy = try SQLiteDB(path: dst.path)

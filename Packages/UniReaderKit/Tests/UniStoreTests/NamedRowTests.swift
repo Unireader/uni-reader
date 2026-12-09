@@ -63,7 +63,8 @@ import Testing
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = try LibraryStore(workspaceFolder: dir)
         defer { store.close() }
-        try store.withMirrorDB { db in
+        do {
+            let db = store.connection
             try db.run("INSERT INTO document(id,title,page_count,added_at,last_opened_at) VALUES('D1','书',3,'坏的','2026-12-09T08:00:00.000Z')")
         }
         let a = try #require(try store.document(id: "D1"))
@@ -81,7 +82,8 @@ import Testing
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = try LibraryStore(workspaceFolder: dir)
         defer { store.close() }
-        try store.withMirrorDB { db in
+        do {
+            let db = store.connection
             try db.exec("PRAGMA foreign_keys=OFF")
             defer { try? db.exec("PRAGMA foreign_keys=ON") }
             func fill(_ table: String) throws {

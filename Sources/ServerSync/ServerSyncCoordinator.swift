@@ -108,23 +108,8 @@ final class ServerSyncCoordinator: ObservableObject {
         return "\(tableName(c.table)) · \(what) · \(kept)"
     }
 
-    /// 表名的日常说法（冲突报告 / 删除确认里用）。
-    nonisolated static func tableName(_ table: String) -> String {
-        switch table {
-        case "document", "variant", "location": return L("Book")
-        case "note": return L("Annotation or ink stroke")
-        case "ink_layer": return L("Ink layer")
-        case "scratch_pad": return L("Scratchpad")
-        case "board_note", "board_page": return L("Board")
-        case "board_item": return L("Board stroke or image")
-        case "exercise": return L("Exercise")
-        case "exercise_attempt": return L("Exercise answer")
-        case "md_doc": return L("Markdown note")
-        case "agent_context": return L("Agent context")
-        case "meta": return L("Workspace setting")
-        default: return table
-        }
-    }
+    /// 表名的日常说法（冲突报告 / 删除确认里用；与离线副本报告共用一份，`MirrorReport.tableName`）。
+    nonisolated static func tableName(_ table: String) -> String { MirrorReport.tableName(table) }
 
     private func record(_ k: String, round: SyncClient.RoundReport) {
         record(k, round.push.conflicts.map(Self.describe) + round.pull.conflicts.map(Self.describe))
@@ -295,7 +280,7 @@ final class ServerSyncCoordinator: ObservableObject {
         let s = Session()
         s.manager = m
         s.link = m.store.flatMap(ServerSyncIO.serverLink)
-        s.seenChanges = m.store?.withMirrorDB { $0.totalChanges } ?? 0
+        s.seenChanges = m.store?.connection.totalChanges ?? 0
         // 打开前不再先同步（`readyToOpen`）：标脏，停手 2 秒后就推一次，把上次没推出去的改动送上去（不用等每分钟的兜底）
         s.dirtyAt = Date()
         s.timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self, weak m, weak s] _ in
@@ -343,7 +328,7 @@ final class ServerSyncCoordinator: ObservableObject {
                 s?.vectors = nil
             }
         }
-        let changes = store.withMirrorDB { $0.totalChanges }
+        let changes = store.connection.totalChanges
         if changes != s.seenChanges { s.seenChanges = changes; s.dirtyAt = now; s.dbPending = true }
         let quiet = s.dirtyAt.map { now.timeIntervalSince($0) >= Self.quietBeforePush } ?? false
         let sinceLast = now.timeIntervalSince(s.lastPush)
@@ -389,7 +374,7 @@ final class ServerSyncCoordinator: ObservableObject {
         while !Task.isCancelled {
             guard let folder = m.folder, let store = m.store, sessions[WorkspaceRegistry.key(folder)] === s else { return }
             guard let ep = endpoint(for: folder) else { await Self.pause(10); continue }
-            let db = store.withMirrorDB { $0 }
+            let db = store.connection
             let rows = SyncClient.pulledRev(db), notes = s.noteHead
             do {
                 let ch = try await ep.client.waitForChange(ep.wid, rows: rows, notes: notes)
@@ -423,7 +408,7 @@ final class ServerSyncCoordinator: ObservableObject {
     private func catchUpWhileOpen(_ m: WorkspaceManager, _ s: Session) async {
         guard let folder = m.folder, let store = m.store else { return }
         let k = WorkspaceRegistry.key(folder)
-        let db = store.withMirrorDB { $0 }
+        let db = store.connection
         let want = Set(SyncClient.pendingCatchUp(db))
         guard !want.isEmpty, let ep = endpoint(for: folder) else { return }
         let t0 = CFAbsoluteTimeGetCurrent()
@@ -470,7 +455,7 @@ final class ServerSyncCoordinator: ObservableObject {
         guard let store = m.store, sessions[k] === s else { return }
         s.pulling = true
         defer { s.pulling = false }
-        let db = store.withMirrorDB { $0 }
+        let db = store.connection
         let t0 = CFAbsoluteTimeGetCurrent()
 
         // ① 行
@@ -533,7 +518,7 @@ final class ServerSyncCoordinator: ObservableObject {
         s.dirtyAt = nil
         s.lastPush = Date()
         defer { s.pushing = false }
-        let db = store.withMirrorDB { $0 }
+        let db = store.connection
         let nowChanges = db.totalChanges
         if nowChanges != s.seenChanges { s.seenChanges = nowChanges; s.dbPending = true }   // 上一次 tick 之后才改的
         let compareDB = !onlyIfPending || s.dbPending
@@ -981,7 +966,7 @@ final class ServerSyncCoordinator: ObservableObject {
         }
         let store = try LibraryStore(workspaceFolder: folder)
         defer { store.close() }
-        try store.withMirrorDB { try ServerSyncIO.detach($0, folder: folder) }
+        try ServerSyncIO.detach(store.connection, folder: folder)
         return .detached(folder)
     }
 
@@ -1041,7 +1026,7 @@ final class ServerSyncCoordinator: ObservableObject {
         // 记成服务器工作区：主线程写（这条连接窗口也在用）
         try store.setMeta(SyncClient.metaServerURL, a.url)
         if let sid = a.serverId { try store.setMeta(SyncClient.metaServerID, sid) }
-        try store.withMirrorDB { try SyncClient.writeBase($0, plan.base, pulledRev: ws.head) }
+        try SyncClient.writeBase(store.connection, plan.base, pulledRev: ws.head)
         m.objectWillChange.send()
         status[WorkspaceRegistry.key(folder)] = .synced(Date())
         workspaceOpened(m)
@@ -1060,7 +1045,7 @@ final class ServerSyncCoordinator: ObservableObject {
             running.task.cancel()
             await running.task.value
         }
-        try store.withMirrorDB { try ServerSyncIO.detach($0, folder: folder) }
+        try ServerSyncIO.detach(store.connection, folder: folder)
         status[k] = nil
         m.objectWillChange.send()
     }

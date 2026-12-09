@@ -24,30 +24,29 @@ extension HostedWorkspace {
     public func documents() throws -> [DocumentInfo] {
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        return try store.withMirrorDB { db in
-            var variants: [String: [(hash: String, pages: Int)]] = [:]
-            for r in try db.query("SELECT document_id, content_hash, page_count FROM variant ORDER BY added_at ASC") {
-                guard let doc = r["document_id"] as? String, let hash = r["content_hash"] as? String else { continue }
-                variants[doc, default: []].append((hash, Int(r["page_count"] as? Int64 ?? 0)))
+        let db = store.connection
+        var variants: [String: [(hash: String, pages: Int)]] = [:]
+        for r in try db.query("SELECT document_id, content_hash, page_count FROM variant ORDER BY added_at ASC") {
+            guard let doc = r["document_id"] as? String, let hash = r["content_hash"] as? String else { continue }
+            variants[doc, default: []].append((hash, Int(r["page_count"] as? Int64 ?? 0)))
+        }
+        return try db.query("""
+        SELECT id, title, group_name, page_count, read_page, read_frac FROM document
+        ORDER BY sort_order ASC, last_opened_at DESC
+        """).compactMap { r -> DocumentInfo? in
+            guard let id = r["id"] as? String else { return nil }
+            var pages = Int(r["page_count"] as? Int64 ?? 0)
+            var hash: String?, bytes: Int64?
+            for v in variants[id] ?? [] {
+                guard let url = pdfFileLocked(db, contentHash: v.hash) else { continue }
+                hash = v.hash
+                bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
+                if v.pages > 0 { pages = v.pages }
+                break
             }
-            return try db.query("""
-            SELECT id, title, group_name, page_count, read_page, read_frac FROM document
-            ORDER BY sort_order ASC, last_opened_at DESC
-            """).compactMap { r -> DocumentInfo? in
-                guard let id = r["id"] as? String else { return nil }
-                var pages = Int(r["page_count"] as? Int64 ?? 0)
-                var hash: String?, bytes: Int64?
-                for v in variants[id] ?? [] {
-                    guard let url = pdfFileLocked(db, contentHash: v.hash) else { continue }
-                    hash = v.hash
-                    bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
-                    if v.pages > 0 { pages = v.pages }
-                    break
-                }
-                return DocumentInfo(id: id, title: r["title"] as? String ?? "", group: r["group_name"] as? String ?? "",
-                                    pageCount: pages, readPage: Int(r["read_page"] as? Int64 ?? 0),
-                                    readFrac: r["read_frac"] as? Double ?? 0, contentHash: hash, pdfBytes: bytes)
-            }
+            return DocumentInfo(id: id, title: r["title"] as? String ?? "", group: r["group_name"] as? String ?? "",
+                                pageCount: pages, readPage: Int(r["read_page"] as? Int64 ?? 0),
+                                readFrac: r["read_frac"] as? Double ?? 0, contentHash: hash, pdfBytes: bytes)
         }
     }
 }
@@ -78,26 +77,25 @@ extension HostedWorkspace {
     public func documentView(documentId: String, contentHash: String?) throws -> DocumentView {
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        return try store.withMirrorDB { db in
-            guard try !db.query("SELECT 1 FROM document WHERE id=?", [.text(documentId)]).isEmpty else {
-                throw ServerError.unknownDocument(documentId)
-            }
-            let layers = try db.query("""
-            SELECT id, name, color_key, sort_order, visible FROM ink_layer WHERE document_id=? ORDER BY sort_order ASC, created_at ASC
-            """, [.text(documentId)]) { r in
-                // 默认图层的行 id = 文档 id（v29，`LibraryStore.inkLayerRowID`）：对网页报 `00…01`，笔迹的 layerId 认的是它
-                InkLayerInfo(id: LibraryStore.inkLayerModelID(rowId: r.text(0), documentId: documentId), name: r.text(1),
-                             colorKey: r.text(2), sortOrder: Int(r.int64(3)), visible: r.int64(4) != 0)
-            }
-            let types = try db.metaValue("note_types")
-            var align: String?
-            if let h = contentHash {
-                align = try db.query("SELECT payload FROM page_align WHERE content_hash=? AND enabled=1", [.text(h)]) { r in
-                    String(decoding: r.blob(0), as: UTF8.self)
-                }.first
-            }
-            return DocumentView(layers: layers, noteTypes: types, align: align)
+        let db = store.connection
+        guard try !db.query("SELECT 1 FROM document WHERE id=?", [.text(documentId)]).isEmpty else {
+            throw ServerError.unknownDocument(documentId)
         }
+        let layers = try db.query("""
+        SELECT id, name, color_key, sort_order, visible FROM ink_layer WHERE document_id=? ORDER BY sort_order ASC, created_at ASC
+        """, [.text(documentId)]) { r in
+            // 默认图层的行 id = 文档 id（v29，`LibraryStore.inkLayerRowID`）：对网页报 `00…01`，笔迹的 layerId 认的是它
+            InkLayerInfo(id: LibraryStore.inkLayerModelID(rowId: r.text(0), documentId: documentId), name: r.text(1),
+                         colorKey: r.text(2), sortOrder: Int(r.int64(3)), visible: r.int64(4) != 0)
+        }
+        let types = try db.metaValue("note_types")
+        var align: String?
+        if let h = contentHash {
+            align = try db.query("SELECT payload FROM page_align WHERE content_hash=? AND enabled=1", [.text(h)]) { r in
+                String(decoding: r.blob(0), as: UTF8.self)
+            }.first
+        }
+        return DocumentView(layers: layers, noteTypes: types, align: align)
     }
 
     /// 页面上的一条标记：文字笔记（kind 0）、笔迹（2）、高亮（3）。
@@ -125,32 +123,31 @@ extension HostedWorkspace {
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
         guard from <= to else { return [] }
-        return try store.withMirrorDB { db in
-            guard try !db.query("SELECT 1 FROM document WHERE id=?", [.text(documentId)]).isEmpty else {
-                throw ServerError.unknownDocument(documentId)
-            }
-            return try db.query("""
-            SELECT id, kind, page, anchor_x, anchor_y, anchor_w, anchor_h, payload, points, points_at IS updated_at,
-                   created_at, updated_at FROM note
-            WHERE document_id=? AND kind IN (\(kinds.map(String.init).joined(separator: ","))) AND page BETWEEN ? AND ?
-            ORDER BY page ASC, created_at ASC
-            """, [.text(documentId), .int(Int64(from)), .int(Int64(to))]) { r -> PageMark? in
-                let kind = Int(r.int64(1))
-                var payload = r.blob(7)
-                var points: Data?
-                if kind == 2 {
-                    let blob = r.blob(8)
-                    guard let ink = Self.inkPoints(payload: payload, blob: blob.isEmpty ? nil : blob, blobValid: r.int64(9) != 0)
-                    else { return nil }
-                    payload = ink.payload
-                    points = ink.points
-                }
-                return PageMark(id: r.text(0), kind: kind, page: Int(r.int64(2)),
-                                anchor: [r.double(3), r.double(4), r.double(5), r.double(6)],
-                                payload: String(decoding: payload, as: UTF8.self), points: points,
-                                createdAt: r.text(10), updatedAt: r.text(11))
-            }.compactMap { $0 }
+        let db = store.connection
+        guard try !db.query("SELECT 1 FROM document WHERE id=?", [.text(documentId)]).isEmpty else {
+            throw ServerError.unknownDocument(documentId)
         }
+        return try db.query("""
+        SELECT id, kind, page, anchor_x, anchor_y, anchor_w, anchor_h, payload, points, points_at IS updated_at,
+               created_at, updated_at FROM note
+        WHERE document_id=? AND kind IN (\(kinds.map(String.init).joined(separator: ","))) AND page BETWEEN ? AND ?
+        ORDER BY page ASC, created_at ASC
+        """, [.text(documentId), .int(Int64(from)), .int(Int64(to))]) { r -> PageMark? in
+            let kind = Int(r.int64(1))
+            var payload = r.blob(7)
+            var points: Data?
+            if kind == 2 {
+                let blob = r.blob(8)
+                guard let ink = Self.inkPoints(payload: payload, blob: blob.isEmpty ? nil : blob, blobValid: r.int64(9) != 0)
+                else { return nil }
+                payload = ink.payload
+                points = ink.points
+            }
+            return PageMark(id: r.text(0), kind: kind, page: Int(r.int64(2)),
+                            anchor: [r.double(3), r.double(4), r.double(5), r.double(6)],
+                            payload: String(decoding: payload, as: UTF8.self), points: points,
+                            createdAt: r.text(10), updatedAt: r.text(11))
+        }.compactMap { $0 }
     }
 
     /// 一行笔迹的点从哪来，规则同 App（`BINARY-INK-PLAN.md §3`，Mac `InkStrokePayload.read`）：
@@ -235,66 +232,65 @@ extension HostedWorkspace {
         for d in deletes where UUID(uuidString: d.id) == nil { throw ServerError.badRequest("笔记 id 不是 UUID：\(d.id)") }
         lock.lock(); defer { lock.unlock() }
         try checkOpen()
-        return try store.withMirrorDB { db in
-            guard try !db.query("SELECT 1 FROM document WHERE id=?", [.text(documentId)]).isEmpty else {
-                throw ServerError.unknownDocument(documentId)
-            }
-            let stamp = ISO.string(now)
-            var changes: [SyncWire.RowChange] = []
-            var outcomes: [String: WebEditOutcome] = [:]
-            var order: [String] = []
-
-            /// 服务器上这一行（只认这本书的文字笔记 / 页内笔迹，别的一律当「不能碰」）。
-            func current(_ id: String) throws -> (row: [String: Any]?, ok: Bool) {
-                guard let row = try SyncRows.fetch(db, table: "note", rowId: id) else { return (nil, true) }
-                let kind = row["kind"] as? Int64 ?? -1
-                return (row, row["document_id"] as? String == documentId && (kind == 0 || kind == 2))
-            }
-
-            for u in upserts {
-                order.append(u.id)
-                let (old, ok) = try current(u.id)
-                guard ok else { outcomes[u.id] = .rejected; continue }
-                if let old, old["updated_at"] as? String != u.baseUpdatedAt { outcomes[u.id] = .stale; continue }
-                if old == nil, u.baseUpdatedAt != nil { outcomes[u.id] = .stale; continue }   // 看到过、现在没了 = 别人删了
-                var payload = Data(u.payload.utf8)
-                if u.kind == 2, let s = InkPayloadFast.stripPoints(payload) { payload = s.rest }
-                let row: [String: Any] = [
-                    "id": u.id, "document_id": documentId, "kind": Int64(u.kind), "page": Int64(u.page),
-                    "anchor_x": u.anchor[0], "anchor_y": u.anchor[1], "anchor_w": u.anchor[2], "anchor_h": u.anchor[3],
-                    "payload": payload,
-                    "created_at": old?["created_at"] as? String ?? u.createdAt ?? stamp,
-                    "updated_at": stamp,
-                    "points": u.kind == 2 ? (u.points ?? Data()) as Any : NSNull(),
-                    "points_at": u.kind == 2 ? stamp as Any : NSNull(),
-                ]
-                changes.append(SyncWire.RowChange(table: "note", rowId: u.id, op: .upsert,
-                                                  baseFp: SyncRows.fingerprint(table: "note", row: old),
-                                                  row: SyncWire.row(fromSQLite: row)))
-            }
-            for d in deletes {
-                order.append(d.id)
-                let (old, ok) = try current(d.id)
-                guard let old else {
-                    outcomes[d.id] = d.baseUpdatedAt == nil ? .applied : .stale
-                    continue
-                }
-                guard ok else { outcomes[d.id] = .rejected; continue }
-                if let b = d.baseUpdatedAt, old["updated_at"] as? String != b { outcomes[d.id] = .stale; continue }
-                changes.append(SyncWire.RowChange(table: "note", rowId: d.id, op: .delete,
-                                                  baseFp: SyncRows.fingerprint(table: "note", row: old), row: nil))
-            }
-
-            var head = Self.head(db)
-            if !changes.isEmpty {
-                let resp = try pushLocked(db, SyncWire.PushRequest(schemaVersion: LibraryStore.schemaVersion, changes: changes),
-                                          deviceName: deviceName, now: now)
-                head = resp.head
-                publishChange(db)
-                for r in resp.results { outcomes[r.rowId] = r.outcome == .applied ? .applied : .rejected }
-            }
-            return WebEditResult(head: head, updatedAt: stamp, results: order.map { ($0, outcomes[$0] ?? .rejected) })
+        let db = store.connection
+        guard try !db.query("SELECT 1 FROM document WHERE id=?", [.text(documentId)]).isEmpty else {
+            throw ServerError.unknownDocument(documentId)
         }
+        let stamp = ISO.string(now)
+        var changes: [SyncWire.RowChange] = []
+        var outcomes: [String: WebEditOutcome] = [:]
+        var order: [String] = []
+
+        /// 服务器上这一行（只认这本书的文字笔记 / 页内笔迹，别的一律当「不能碰」）。
+        func current(_ id: String) throws -> (row: [String: Any]?, ok: Bool) {
+            guard let row = try SyncRows.fetch(db, table: "note", rowId: id) else { return (nil, true) }
+            let kind = row["kind"] as? Int64 ?? -1
+            return (row, row["document_id"] as? String == documentId && (kind == 0 || kind == 2))
+        }
+
+        for u in upserts {
+            order.append(u.id)
+            let (old, ok) = try current(u.id)
+            guard ok else { outcomes[u.id] = .rejected; continue }
+            if let old, old["updated_at"] as? String != u.baseUpdatedAt { outcomes[u.id] = .stale; continue }
+            if old == nil, u.baseUpdatedAt != nil { outcomes[u.id] = .stale; continue }   // 看到过、现在没了 = 别人删了
+            var payload = Data(u.payload.utf8)
+            if u.kind == 2, let s = InkPayloadFast.stripPoints(payload) { payload = s.rest }
+            let row: [String: Any] = [
+                "id": u.id, "document_id": documentId, "kind": Int64(u.kind), "page": Int64(u.page),
+                "anchor_x": u.anchor[0], "anchor_y": u.anchor[1], "anchor_w": u.anchor[2], "anchor_h": u.anchor[3],
+                "payload": payload,
+                "created_at": old?["created_at"] as? String ?? u.createdAt ?? stamp,
+                "updated_at": stamp,
+                "points": u.kind == 2 ? (u.points ?? Data()) as Any : NSNull(),
+                "points_at": u.kind == 2 ? stamp as Any : NSNull(),
+            ]
+            changes.append(SyncWire.RowChange(table: "note", rowId: u.id, op: .upsert,
+                                              baseFp: SyncRows.fingerprint(table: "note", row: old),
+                                              row: SyncWire.row(fromSQLite: row)))
+        }
+        for d in deletes {
+            order.append(d.id)
+            let (old, ok) = try current(d.id)
+            guard let old else {
+                outcomes[d.id] = d.baseUpdatedAt == nil ? .applied : .stale
+                continue
+            }
+            guard ok else { outcomes[d.id] = .rejected; continue }
+            if let b = d.baseUpdatedAt, old["updated_at"] as? String != b { outcomes[d.id] = .stale; continue }
+            changes.append(SyncWire.RowChange(table: "note", rowId: d.id, op: .delete,
+                                              baseFp: SyncRows.fingerprint(table: "note", row: old), row: nil))
+        }
+
+        var head = Self.head(db)
+        if !changes.isEmpty {
+            let resp = try pushLocked(db, SyncWire.PushRequest(schemaVersion: LibraryStore.schemaVersion, changes: changes),
+                                      deviceName: deviceName, now: now)
+            head = resp.head
+            publishChange(db)
+            for r in resp.results { outcomes[r.rowId] = r.outcome == .applied ? .applied : .rejected }
+        }
+        return WebEditResult(head: head, updatedAt: stamp, results: order.map { ($0, outcomes[$0] ?? .rejected) })
     }
 
     static func validate(_ u: WebNoteUpsert) throws {

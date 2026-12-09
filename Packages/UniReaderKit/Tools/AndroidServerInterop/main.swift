@@ -24,10 +24,8 @@ let t0 = "2026-10-29T12:00:00.000Z"
 
 func payloads(_ folder: URL, doc: String) throws -> [String] {
     let s = try LibraryStore(workspaceFolder: folder); defer { s.close() }
-    return try s.withMirrorDB { db in
-        try db.query("SELECT payload FROM note WHERE document_id=?", [.text(doc)]).compactMap {
-            ($0["payload"] as? Data).flatMap { String(data: $0, encoding: .utf8) } ?? ($0["payload"] as? String)
-        }
+    return try s.connection.query("SELECT payload FROM note WHERE document_id=?", [.text(doc)]).compactMap {
+        ($0["payload"] as? Data).flatMap { String(data: $0, encoding: .utf8) } ?? ($0["payload"] as? String)
     }
 }
 
@@ -40,7 +38,8 @@ case "seed":
     let store = try LibraryStore(workspaceFolder: m)
     try store.setWorkspaceName("Mac建的")
     _ = try store.ensureWorkspaceId()
-    try store.withMirrorDB { db in
+    do {
+        let db = store.connection
         try db.run("INSERT INTO document(id,title,page_count,added_at,last_opened_at) VALUES('MD1','Mac 的书',1,?,?)", [.text(t0), .text(t0)])
         try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('MV1','MD1',?,1,?)",
                    [.text(ContentHash.sha256Hex(pdf)), .text(t0)])
@@ -70,9 +69,9 @@ case "verify":
     let ac = try await ServerSyncIO.createCache(in: root.appendingPathComponent("c2"), name: "a", serverURL: base.absoluteString,
                                                 client: client, wid: aws.id) { _ in }
     let s = try LibraryStore(workspaceFolder: ac)
-    let docs = try s.withMirrorDB { try $0.query("SELECT id FROM document") }.compactMap { $0["id"] as? String }
-    let hash = try s.withMirrorDB { try $0.query("SELECT content_hash FROM variant") }.first?["content_hash"] as? String
-    let imgs = try s.withMirrorDB { try $0.query("SELECT sha256, ext FROM image") }
+    let docs = try s.connection.query("SELECT id FROM document").compactMap { $0["id"] as? String }
+    let hash = try s.connection.query("SELECT content_hash FROM variant").first?["content_hash"] as? String
+    let imgs = try s.connection.query("SELECT sha256, ext FROM image")
     s.close()
     check(docs.count == 1, "一本书")
     let p2 = try payloads(ac, doc: docs.first ?? "")

@@ -29,11 +29,11 @@ func sha(_ d: Data) -> String { ContentHash.sha256Hex(d) }
 func randomData(_ n: Int) -> Data { Data((0..<n).map { _ in UInt8.random(in: 0...255) }) }
 func noteCount(_ folder: URL, id: String) throws -> Int {
     let s = try LibraryStore(workspaceFolder: folder); defer { s.close() }
-    return try s.withMirrorDB { try $0.query("SELECT id FROM note WHERE id=?", [.text(id)]).count }
+    return try s.connection.query("SELECT id FROM note WHERE id=?", [.text(id)]).count
 }
 func specState(_ folder: URL) throws -> [String: [String: String]] {
     let s = try LibraryStore(workspaceFolder: folder); defer { s.close() }
-    return try s.withMirrorDB { try SyncRows.specState($0) }
+    return try SyncRows.specState(s.connection)
 }
 
 // ============================================================
@@ -67,7 +67,8 @@ try fm.createDirectory(at: ImageAssets.folder(in: a), withIntermediateDirectorie
 try img.write(to: ImageAssets.url(in: a, sha256: imgSha, ext: "png"))
 try fm.createDirectory(at: a.appendingPathComponent("Notes/子目录"), withIntermediateDirectories: true)
 try Data("# 笔记".utf8).write(to: a.appendingPathComponent("Notes/子目录/a.md"))
-try storeA.withMirrorDB { db in
+do {
+    let db = storeA.connection
     try db.run("INSERT INTO document(id,title,page_count,added_at,last_opened_at) VALUES('D1','书',1,?,?)", [.text(t(0)), .text(t(0))])
     try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('V1','D1',?,1,?)", [.text(hashA), .text(t(0))])
     try db.run("INSERT INTO location(id,variant_id,path,in_workspace) VALUES('L1','V1',?,0)",
@@ -87,10 +88,10 @@ check(plan.missingPDFs == 0, "没有找不到文件的书")
 let ws = try await ServerSyncIO.upload(plan, client: client) { _, _, _ in }
 check(ws.id == wid && ws.name == "客户端测试", "登记成功：\(ws.name)")
 try storeA.setMeta(SyncClient.metaServerURL, base.absoluteString)
-try storeA.withMirrorDB { try SyncClient.writeBase($0, plan.base, pulledRev: ws.head) }
+try SyncClient.writeBase(storeA.connection, plan.base, pulledRev: ws.head)
 check(try await client.workspaces().map(\.id) == [wid], "工作区列表里有它")
 check(try await client.pdfSize(wid, hash: hashA) == Int64(pdfA.count), "PDF 传上去了")
-check(try storeA.withMirrorDB { try SyncClient.localChanges($0, folder: a) }.isEmpty, "上传完本机与服务器一致（没有待推的改动）")
+check(try SyncClient.localChanges(storeA.connection, folder: a).isEmpty, "上传完本机与服务器一致（没有待推的改动）")
 storeA.close()
 
 // ============================================================
@@ -114,7 +115,8 @@ let big = randomData(20 * 1024 * 1024)
 let bigHash = sha(big)
 try fm.createDirectory(at: a.appendingPathComponent("PDFs"), withIntermediateDirectories: true)
 try big.write(to: a.appendingPathComponent("PDFs/big.pdf"))
-try storeA.withMirrorDB { db in
+do {
+    let db = storeA.connection
     try db.run("INSERT INTO document(id,title,page_count,added_at,last_opened_at) VALUES('D2','大书',1,?,?)", [.text(t(2)), .text(t(2))])
     try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('V2','D2',?,1,?)", [.text(bigHash), .text(t(2))])
     try db.run("INSERT INTO location(id,variant_id,path,in_workspace) VALUES('L2','V2','PDFs/big.pdf',1)")
@@ -136,7 +138,8 @@ check((try? Data(contentsOf: bigBack)) == big, "20MB 带进度下载，逐字节
 check(reported.last == Int64(big.count) && reported == reported.sorted(),
       "进度回调单调递增、最后一次 = 文件大小（共 \(reported.count) 次）")
 let storeB = try LibraryStore(workspaceFolder: b)
-try storeB.withMirrorDB { db in
+do {
+    let db = storeB.connection
     try db.run("""
     INSERT INTO note(id,document_id,kind,page,anchor_x,anchor_y,anchor_w,anchor_h,payload,created_at,updated_at)
     VALUES('N3','D1',0,0,0,0,0,0,X'7B7D',?,?)
@@ -182,7 +185,8 @@ check(try specState(a) == specState(b), "网页同步后两台设备的行一致
 // 旧版客户端拉取时跳过了网页两张表、修订号却记到了后面（2026-11-19 平板上踩到）：升级后的第一轮要补拉回来
 do {
     let sb = try LibraryStore(workspaceFolder: b)
-    try sb.withMirrorDB { db in
+    do {
+        let db = sb.connection
         try db.run("DELETE FROM web_kv"); try db.run("DELETE FROM web_doc")
         try db.run("DELETE FROM sync_base WHERE tbl IN ('web_doc','web_kv')")
         try db.run("DELETE FROM meta WHERE key=?", [.text(SyncClient.metaCatchUp)])
@@ -194,7 +198,7 @@ do {
     let sb = try LibraryStore(workspaceFolder: b)
     check((try sb.webDoc(id: webId)) != nil, "补拉：旧版跳过的网页这一轮拉回来了")
     check((try sb.webKVValue(webId: webId, key: "progress")) == "{\"ch\":2}", "补拉：页面存的数据也回来了")
-    check(sb.withMirrorDB { SyncClient.pendingCatchUp($0) }.isEmpty, "补拉：记下已补过，下一轮不再从头拉")
+    check(SyncClient.pendingCatchUp(sb.connection).isEmpty, "补拉：记下已补过，下一轮不再从头拉")
     sb.close()
 }
 check(try specState(a) == specState(b), "补拉后两台设备的行一致")
@@ -208,7 +212,8 @@ do {
     let sa = try LibraryStore(workspaceFolder: a)
     try sa.upsertWebDoc(LibWebDoc(id: lateId, title: "旧服务器时导入", entry: "index.html", manifest: WebAssets.encode(es),
                                   bytes: es.reduce(0) { $0 + $1.n }, createdAt: .now, updatedAt: .now, lastOpenedAt: nil))
-    try sa.withMirrorDB { db in
+    do {
+        let db = sa.connection
         try MirrorStore.rebuildSyncBase(db)   // 像推过了一样记进基线（服务器其实没有）
         try db.run("DELETE FROM meta WHERE key=?", [.text(SyncClient.metaCatchUp)])
     }
@@ -229,20 +234,21 @@ check(try specState(a) == specState(b), "补推后两台设备的行一致")
 do {
     // B：像旧版那样跳过了网页两张表
     let sb = try LibraryStore(workspaceFolder: b)
-    try sb.withMirrorDB { db in
+    do {
+        let db = sb.connection
         try db.run("DELETE FROM web_kv"); try db.run("DELETE FROM web_doc")
         try db.run("DELETE FROM sync_base WHERE tbl IN ('web_doc','web_kv')")
         try db.run("DELETE FROM meta WHERE key=?", [.text(SyncClient.metaCatchUp)])
     }
-    let want = Set(sb.withMirrorDB { SyncClient.pendingCatchUp($0) })
+    let want = Set(SyncClient.pendingCatchUp(sb.connection))
     check(want == ["web_doc", "web_kv"], "开着时补拉：B 还没补过网页两张表")
     let rows = try await ServerSyncIO.fetchCatchUp(client: client, wid: wid, want: want)
     check(!rows.isEmpty && rows.allSatisfy { want.contains($0.table) }, "开着时补拉：只拉回网页两张表的行（\(rows.count) 行）")
-    _ = try sb.withMirrorDB { db in try SyncClient.applyCatchUp(db, folder: b, want: want, rows: rows) }
+    _ = try SyncClient.applyCatchUp(sb.connection, folder: b, want: want, rows: rows)
     let backA = try sb.webDoc(id: webId), backB = try sb.webDoc(id: lateId)
     check(backA != nil && backB != nil, "开着时补拉：两份网页都回来了")
     check((try sb.webKVValue(webId: webId, key: "progress")) == "{\"ch\":2}", "开着时补拉：页面存的数据也回来了")
-    check(sb.withMirrorDB { SyncClient.pendingCatchUp($0) }.isEmpty, "开着时补拉：记下已补过")
+    check(SyncClient.pendingCatchUp(sb.connection).isEmpty, "开着时补拉：记下已补过")
     sb.close()
 }
 check(try specState(a) == specState(b), "开着时补拉后两台设备的行一致")
@@ -256,13 +262,14 @@ do {
     let sa = try LibraryStore(workspaceFolder: a)
     try sa.upsertWebDoc(LibWebDoc(id: openLateId, title: "开着时补推", entry: "index.html", manifest: WebAssets.encode(es),
                                   bytes: es.reduce(0) { $0 + $1.n }, createdAt: .now, updatedAt: .now, lastOpenedAt: nil))
-    try sa.withMirrorDB { db in
+    do {
+        let db = sa.connection
         try MirrorStore.rebuildSyncBase(db)
         try db.run("DELETE FROM meta WHERE key=?", [.text(SyncClient.metaCatchUp)])
     }
-    let want = Set(sa.withMirrorDB { SyncClient.pendingCatchUp($0) })
+    let want = Set(SyncClient.pendingCatchUp(sa.connection))
     let rows = try await ServerSyncIO.fetchCatchUp(client: client, wid: wid, want: want)
-    _ = try sa.withMirrorDB { db in try SyncClient.applyCatchUp(db, folder: a, want: want, rows: rows) }
+    _ = try SyncClient.applyCatchUp(sa.connection, folder: a, want: want, rows: rows)
     check((try sa.webDoc(id: openLateId)) != nil, "开着时补推：A 本机那份没被补拉冲掉")
     sa.close()
 }
@@ -304,7 +311,7 @@ print("⑥ 变回本地工作区（A 是就地变成缓存的原件）")
 let rowsBefore = try specState(a)
 do {
     let s = try LibraryStore(workspaceFolder: a); defer { s.close() }
-    try s.withMirrorDB { try ServerSyncIO.detach($0, folder: a) }
+    try ServerSyncIO.detach(s.connection, folder: a)
 }
 check(ServerSyncIO.serverLink(of: a) == nil, "库里不再记服务器（App 当它是本地工作区）")
 check(ServerSyncIO.findCache(workspaceId: wid, root: root)?.resolvingSymlinksInPath().path == b.resolvingSymlinksInPath().path,
@@ -487,7 +494,7 @@ try? fm.moveItem(at: moved, to: vault)
 // ============================================================
 print("⑩c 开着工作区（S4）：服务器通知 → 拉取，开着的笔记绕开")
 let liveB = try LibraryStore(workspaceFolder: b)        // B 现在「开着」：窗口持有这条连接
-let liveDB = liveB.withMirrorDB { $0 }
+let liveDB = liveB.connection
 func decodePull(_ rev: UInt64) async throws -> SyncWire.PullResponse { try SyncWire.decodePullResponse(try await client.pull(wid, since: rev)) }
 
 // 没有动静 → 超时回 changed:false
@@ -509,7 +516,8 @@ async let woke = client.waitForChange(wid, rows: headNow, notes: idleNotes, time
 try await Task.sleep(nanoseconds: 400_000_000)
 do {
     let sd = try LibraryStore(workspaceFolder: d); defer { sd.close() }
-    try sd.withMirrorDB { db in
+    do {
+        let db = sd.connection
         try db.run("""
         INSERT INTO note(id,document_id,kind,page,anchor_x,anchor_y,anchor_w,anchor_h,payload,created_at,updated_at)
         VALUES('N-LIVE','D1',0,0,0,0,0,0,X'7B7D',?,?)
@@ -637,11 +645,12 @@ do {
 
     // 本机：V1 有文件；V2（20MB）只在服务器上；D3 一个版本都没有；D1 另有一个哪儿都没有的旧版本 V4
     var store = try LibraryStore(workspaceFolder: e)
-    let v1Rel = try store.withMirrorDB { try $0.query("SELECT path FROM location WHERE variant_id='V1' AND in_workspace=1") }
+    let v1Rel = try store.connection.query("SELECT path FROM location WHERE variant_id='V1' AND in_workspace=1")
         .first?["path"] as? String ?? "PDFs/v1.pdf"
     try await client.downloadPDF(wid, hash: hashA, to: e.appendingPathComponent(v1Rel))
     let fake = { String(repeating: "f", count: 63) + $0 }
-    try store.withMirrorDB { db in
+    do {
+        let db = store.connection
         try db.run("INSERT INTO document(id,title,page_count,added_at,last_opened_at) VALUES('D3','缺书',1,?,?)", [.text(t(9)), .text(t(9))])
         try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('V3','D3',?,1,?)", [.text(fake("3")), .text(t(9))])
         try db.run("INSERT INTO variant(id,document_id,content_hash,page_count,added_at) VALUES('V4','D1',?,1,?)", [.text(fake("4")), .text(t(9))])
@@ -650,7 +659,7 @@ do {
     try Data("x".utf8).write(to: e.appendingPathComponent("UniReader/Backups/library-20261201-000000.sqlite"))
     try fm.createDirectory(at: e.appendingPathComponent("UniReader/Trash/t1"), withIntermediateDirectories: true)
     try Data("{}".utf8).write(to: e.appendingPathComponent("UniReader/Trash/t1/manifest.json"))
-    let eRows = try store.withMirrorDB { try SyncRows.specState($0) }
+    let eRows = try SyncRows.specState(store.connection)
 
     let outDir = root.appendingPathComponent("导出")
     let dest = outDir.appendingPathComponent("导出测试.unrd")
@@ -672,7 +681,8 @@ do {
     check(ServerSyncIO.serverLink(of: dest) == nil, "不再记服务器（是本地工作区）")
     do {
         let d = try LibraryStore(workspaceFolder: dest); defer { d.close() }
-        try d.withMirrorDB { db in
+        do {
+            let db = d.connection
             check(try db.query("SELECT key FROM meta WHERE key LIKE 'srv%'").isEmpty, "srv_* 那几行 meta 都去掉了")
             check(try !db.hasTable("sync_base"), "基线表 sync_base 去掉了")
             var rows = try SyncRows.specState(db), want = eRows

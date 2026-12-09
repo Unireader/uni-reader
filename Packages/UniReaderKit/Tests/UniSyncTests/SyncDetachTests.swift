@@ -16,7 +16,8 @@ import Testing
         _ = try store.findOrCreate(hash: "h", title: "书", pageCount: 3, path: "a.pdf")
         try store.setMeta(SyncClient.metaServerURL, "http://127.0.0.1:8790")
         try store.setMeta(SyncClient.metaServerID, "SERVER-ID")
-        try store.withMirrorDB { db in
+        do {
+            let db = store.connection
             try SyncClient.resetBase(db, folder: root, pulledRev: 7)
             try SyncClient.markCaughtUp(db, SyncClient.catchUpTables)
         }
@@ -24,7 +25,7 @@ import Testing
     }
 
     private func srvKeys(_ store: LibraryStore) throws -> [String] {
-        try store.withMirrorDB { db in try db.query("SELECT key FROM meta WHERE key LIKE 'srv\\_%' ESCAPE '\\'") { $0.text(0) } }
+        try store.connection.query("SELECT key FROM meta WHERE key LIKE 'srv\\_%' ESCAPE '\\'") { $0.text(0) }
     }
 
     @Test func detachLeavesNoClientSyncState() throws {
@@ -33,15 +34,13 @@ import Testing
         #expect(try Set(srvKeys(store)) == Set(SyncClient.clientPrivateMetaKeys), "准备好的工作区带着全部私有键")
         let docsBefore = try store.allDocuments().map(\.id)
 
-        try store.withMirrorDB { try SyncClient.detach($0) }
+        try SyncClient.detach(store.connection)
 
         #expect(try srvKeys(store).isEmpty, "一个 srv_ 键都不剩")
-        let hasBase = try store.withMirrorDB { db in
-            try db.query("SELECT COUNT(*) FROM sqlite_master WHERE name='sync_base'") { $0.int64(0) }[0] > 0
-        }
+        let hasBase = try store.connection.query("SELECT COUNT(*) FROM sqlite_master WHERE name='sync_base'") { $0.int64(0) }[0] > 0
         #expect(!hasBase, "基线表删了")
         #expect(try store.allDocuments().map(\.id) == docsBefore, "资料一行不少")
-        #expect(throws: Never.self) { try store.withMirrorDB { try SyncClient.detach($0) } }
+        #expect(throws: Never.self) { try SyncClient.detach(store.connection) }
     }
 
     @Test func everyClientPrivateKeyFollowsTheNamingRule() {

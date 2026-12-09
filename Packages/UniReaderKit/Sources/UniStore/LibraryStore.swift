@@ -132,13 +132,19 @@ public final class LibraryStore {
     @discardableResult
     public func rebuildSyncBase() throws -> Int { try MirrorStore.rebuildSyncBase(db) }
 
-    /// 把底层连接**限时**交给离线镜像的合并逻辑（`MirrorApply`）。
-    ///
-    /// 这是本类「所有读写走 DAO」这条约定的**唯一例外**，理由在于合并要对**任意表**做通用的
-    /// upsert/delete（列由 `PRAGMA table_info` 现取），给它写一套 DAO 等于把 `MirrorApply`
-    /// 抄进这个文件。作用域式交出、只此一处、名字里带 `mirror` 便于 grep ——
-    /// **别拿它当"拿连接的口子"用**，下一个功能照着做，这个类就名存实亡了。
-    public func withMirrorDB<T>(_ body: (SQLiteDB) throws -> T) rethrows -> T { try body(db) }
+    /// 这个库的连接，给**按连接工作的存储 / 同步层**用：离线副本合并（`MirrorApply`）、服务器同步（`SyncClient` /
+    /// `ServerSyncIO` 与 App 的同步调度 `ServerSyncCoordinator`）、服务器核心（`HostedWorkspace`），以及测试。
+    /// 它们要对任意表做按列通用的读写（列由 `PRAGMA table_info` 现取），给每样写一套方法等于把它们抄进这个类。
+    /// 界面、窗口这些 App 层的代码别用它，调有名字的方法（清理方案 63.7：原来叫 `withMirrorDB`，注释写「唯一例外、只此一处」，
+    /// 实际三十来处在用，名不副实）。连接自带锁，规矩见 `SQLiteDB`。
+    public var connection: SQLiteDB { db }
+
+    /// 「库从上次到现在写没写过」的戳：这条连接累计改过的行数 + `PRAGMA data_version`（别的连接提交过就变）。
+    /// 有写入就变（不管写的是哪张表），宁可多算、不会算旧；读不到 data_version 时返回 nil（调用方就别缓存）。
+    public func changeStamp() -> (changes: Int, dataVersion: Int64)? {
+        guard let v = (try? db.query("PRAGMA data_version", row: { $0.int64(0) }))?.first else { return nil }
+        return (db.totalChanges, v)
+    }
 
     // MARK: - 回收站（`BACKUP-PLAN.md §2`，实现在 `TrashStore`）
     //

@@ -13,17 +13,15 @@ enum StoreCases {
         guard let store = x.ws.store else { throw SelfTestFailure("工作区没开着") }
         let s = x.s
         func refuse(_ id: UUID) throws {
-            try store.withMirrorDB { try $0.run("""
+            try store.connection.run("""
             CREATE TEMP TRIGGER selftest_refuse BEFORE INSERT ON note WHEN NEW.id = '\(id.uuidString)'
             BEGIN SELECT RAISE(ABORT, 'selftest: write refused'); END
-            """) }
+            """)
         }
-        func allow() { try? store.withMirrorDB { try $0.run("DROP TRIGGER IF EXISTS temp.selftest_refuse") } }
+        func allow() { try? store.connection.run("DROP TRIGGER IF EXISTS temp.selftest_refuse") }
         defer { allow() }
         func inDB(_ id: UUID) -> Bool {
-            ((try? store.withMirrorDB { db in
-                try db.query("SELECT COUNT(*) FROM note WHERE id=?", [.text(id.uuidString)]) { $0.int64(0) }
-            })?.first ?? 0) > 0
+            ((try? store.connection.query("SELECT COUNT(*) FROM note WHERE id=?", [.text(id.uuidString)]) { $0.int64(0) })?.first ?? 0) > 0
         }
 
         // 文字批注：逐条写
@@ -157,7 +155,8 @@ enum StoreCases {
         let n = 10_000, page = x.pageCount - 1
         let payload = Data(#"{"points":[[0.25,0.5,1],[0.75,0.125,0.5]],"w":1}"#.utf8)
         let stamp = "2026-01-01T00:00:00.000Z"
-        try store.withMirrorDB { db in
+        do {
+            let db = store.connection
             try db.transaction {
                 for i in 0..<n {
                     try db.run("""
@@ -169,13 +168,11 @@ enum StoreCases {
             }
         }
         defer {
-            try? store.withMirrorDB { try $0.run("DELETE FROM note WHERE id LIKE 'selftest-legacy-%'") }
-            try? store.withMirrorDB { try $0.run("DELETE FROM meta WHERE key='selftest_compaction_tick'") }
+            try? store.connection.run("DELETE FROM note WHERE id LIKE 'selftest-legacy-%'")
+            try? store.connection.run("DELETE FROM meta WHERE key='selftest_compaction_tick'")
         }
         func left() -> Int {
-            ((try? store.withMirrorDB { db in
-                try db.query("SELECT COUNT(*) FROM note WHERE id LIKE 'selftest-legacy-%' AND points IS NULL") { Int($0.int64(0)) }
-            })?.first) ?? -1
+            ((try? store.connection.query("SELECT COUNT(*) FROM note WHERE id LIKE 'selftest-legacy-%' AND points IS NULL") { Int($0.int64(0)) })?.first) ?? -1
         }
 
         x.ws.startInkPointsCompaction()

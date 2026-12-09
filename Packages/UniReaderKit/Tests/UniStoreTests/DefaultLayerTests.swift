@@ -33,10 +33,8 @@ import Testing
             LibInkLayer(id: id, documentId: doc, name: name, colorKey: "red", sortOrder: 0, visible: visible, createdAt: .now)
         }
         func rows() -> [(id: String, doc: String, name: String)] {
-            store.withMirrorDB { db in
-                (try! db.query("SELECT id, document_id, name FROM ink_layer ORDER BY document_id")).map {
-                    ($0["id"] as! String, $0["document_id"] as! String, $0["name"] as! String)
-                }
+            (try! store.connection.query("SELECT id, document_id, name FROM ink_layer ORDER BY document_id")).map {
+                ($0["id"] as! String, $0["document_id"] as! String, $0["name"] as! String)
             }
         }
 
@@ -59,11 +57,9 @@ import Testing
         check((try! store.inkLayers(documentId: a.id)).count == 1, "A 的还在")
 
         print("\n— 3) 老库的默认层行（id = 00…01）打开时改成所属文档 id —")
-        store.withMirrorDB { db in
-            try! db.run("DELETE FROM ink_layer")
-            try! db.run("INSERT INTO ink_layer(id,document_id,name,color_key,sort_order,visible,created_at) VALUES(?,?,?,?,?,?,?)",
-                        [.text(def), .text(b.id), .text("老行"), .text("red"), .int(0), .int(1), .text("2026-08-11T00:00:00Z")])
-        }
+        try! store.connection.run("DELETE FROM ink_layer")
+        try! store.connection.run("INSERT INTO ink_layer(id,document_id,name,color_key,sort_order,visible,created_at) VALUES(?,?,?,?,?,?,?)",
+                                  [.text(def), .text(b.id), .text("老行"), .text("red"), .int(0), .int(1), .text("2026-08-11T00:00:00Z")])
         check((try! store.normalizeDefaultInkLayers()) == 1, "改了一行")
         let r3 = rows()
         check(r3.count == 1 && r3[0].id == b.id && r3[0].name == "老行", "行 id 换成 B 的文档 id，内容不变")

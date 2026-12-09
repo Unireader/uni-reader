@@ -67,9 +67,7 @@ import Testing
             check(try! src.pageAlign(contentHash: "nope") == nil, "没测过 → nil")
 
             // 手写一个「别的端写的」时间戳格式，验证逐字搬
-            try! src.withMirrorDB { db in
-                try db.run("UPDATE page_align SET updated_at=? WHERE content_hash=?", [.text("2026-09-17T08:00:00Z"), .text("H1")])
-            }
+            try! src.connection.run("UPDATE page_align SET updated_at=? WHERE content_hash=?", [.text("2026-09-17T08:00:00Z"), .text("H1")])
             check(try! src.copyPageAlign(contentHash: "H1", to: mir), "copyPageAlign 成功")
             check((try! mir.mirrorAlignStamps())["H1"] == "2026-09-17T08:00:00Z", "时间戳字符串逐字搬过去")
             check(try! mir.pageAlign(contentHash: "H1")?.payload == payload, "payload 逐字节相同")
@@ -79,9 +77,7 @@ import Testing
         print("④ fillAlign 收敛")
         do {
             // 副本上打开（较新），硬盘上还有另一本
-            try! mir.withMirrorDB { db in
-                try db.run("UPDATE page_align SET enabled=1, updated_at=? WHERE content_hash=?", [.text("2026-09-17T09:00:00Z"), .text("H1")])
-            }
+            try! mir.connection.run("UPDATE page_align SET enabled=1, updated_at=? WHERE content_hash=?", [.text("2026-09-17T09:00:00Z"), .text("H1")])
             try! src.upsertPageAlign(PageAlignRow(contentHash: "H2", enabled: true, pageCount: 3, payload: Data("{}".utf8),
                                                   createdAt: .now, updatedAt: .now))
             let p = MirrorDiff.alignPlan(mine: try! mir.mirrorAlignStamps(), theirs: try! src.mirrorAlignStamps())

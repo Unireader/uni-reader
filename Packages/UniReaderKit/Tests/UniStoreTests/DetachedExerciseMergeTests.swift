@@ -59,7 +59,7 @@ import Testing
     private func attemptIds(_ folder: URL) throws -> [String] {
         let st = try LibraryStore(workspaceFolder: folder)
         defer { st.close() }
-        return try st.withMirrorDB { db in try db.query("SELECT id FROM exercise_attempt ORDER BY id") { $0.text(0) } }
+        return try st.connection.query("SELECT id FROM exercise_attempt ORDER BY id") { $0.text(0) }
     }
 
     @Test func mergingIntoTheSideThatDeletedTheBookKeepsTheExerciseAndItsAttempts() throws {
@@ -91,7 +91,7 @@ import Testing
         defer { fx.cleanUp() }
         let s = try LibraryStore(workspaceFolder: fx.source)
         defer { s.close() }
-        var row = try #require(try s.withMirrorDB { db in try SyncRowsForTest.exerciseRow(db, id: fx.exerciseId) })
+        var row = try #require(try SyncRowsForTest.exerciseRow(s.connection, id: fx.exerciseId))
         row["tags"] = "[\"真题\"]"
         row["updated_at"] = ISO.string(Self.earlier.addingTimeInterval(120))
         let attempt: [String: Any] = ["id": "A1", "exercise_id": fx.exerciseId, "answer": "B", "correct": Int64(1),
@@ -105,7 +105,7 @@ import Testing
                        change("exercise", fx.exerciseId, .upsert, row),
                        change("exercise_attempt", "A1", .upsert, attempt)]
         var result = MirrorApply.Result()
-        try s.withMirrorDB { db in try db.transaction { try MirrorApply.write(db, changes, result: &result, side: .mirror) } }
+        try s.connection.transaction { try MirrorApply.write(s.connection, changes, result: &result, side: .mirror) }
         #expect(result.orphansSkipped == 0)
         let e = try s.exercise(id: fx.exerciseId)
         #expect(e?.documentId == nil && e?.tags == ["真题"], "题摘下来、新内容写上")

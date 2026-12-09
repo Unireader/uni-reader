@@ -120,9 +120,9 @@ import Testing
         try! store.setWebKV(webId: doc.id, key: "done", value: "[1,2]")
         check((try? store.webKVValue(webId: doc.id, key: "progress")) == "{\"ch\":3}", "读一个键")
         check((try? store.webKV(webId: doc.id).map(\.key)) == ["done", "progress"], "按键排序列出")
-        let fpBefore = try! store.withMirrorDB { try MirrorStore.fingerprints($0, MirrorFp.spec("web_kv")!) }
+        let fpBefore = try! MirrorStore.fingerprints(store.connection, MirrorFp.spec("web_kv")!)
         try! store.setWebKV(webId: doc.id, key: "progress", value: "{\"ch\":3}", at: now.addingTimeInterval(99))
-        let fpAfter = try! store.withMirrorDB { try MirrorStore.fingerprints($0, MirrorFp.spec("web_kv")!) }
+        let fpAfter = try! MirrorStore.fingerprints(store.connection, MirrorFp.spec("web_kv")!)
         check(fpBefore == fpAfter, "值没变就不改 updated_at（同步不当成改动）")
         try! store.removeWebKV(webId: doc.id, key: "done")
         check((try? store.webKV(webId: doc.id).count) == 1, "删一个键")

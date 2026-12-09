@@ -11,16 +11,14 @@ import Testing
         let store = try LibraryStore(workspaceFolder: root)
         defer { store.close() }
         struct FK: Hashable { let parent, child, column: String }
-        let inSchema: Set<FK> = try store.withMirrorDB { db in
-            var out = Set<FK>()
-            let tables = try db.query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'") { $0.text(0) }
-            for t in tables {
-                for r in try db.query("PRAGMA foreign_key_list(\(t))") {
-                    #expect(r["on_delete"] as? String == "CASCADE", "\(t).\(r["from"] ?? "") 的外键不是 ON DELETE CASCADE")
-                    out.insert(FK(parent: r["table"] as! String, child: t, column: r["from"] as! String))
-                }
+        let db = store.connection
+        var inSchema = Set<FK>()
+        let tables = try db.query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'") { $0.text(0) }
+        for t in tables {
+            for r in try db.query("PRAGMA foreign_key_list(\(t))") {
+                #expect(r["on_delete"] as? String == "CASCADE", "\(t).\(r["from"] ?? "") 的外键不是 ON DELETE CASCADE")
+                inSchema.insert(FK(parent: r["table"] as! String, child: t, column: r["from"] as! String))
             }
-            return out
         }
         let declared = Set(TableRelations.children.flatMap { parent, kids in kids.map { FK(parent: parent, child: $0.table, column: $0.foreignKey) } })
         #expect(declared == inSchema, "声明的表关系与建表语句里的外键一一对上（多：\(declared.subtracting(inSchema))，少：\(inSchema.subtracting(declared))）")
