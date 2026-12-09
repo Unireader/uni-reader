@@ -148,7 +148,7 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 
 | # | 项 | 状态 |
 |---|---|---|
-| 63 | T10 存储层结构（太大，拆成下面九步，一步一个提交） | 🟡 |
+| 63 | T10 存储层结构（太大，拆成下面九步，一步一个提交） | ✅ 63.1~63.9 |
 | 63.1 | SQL 小工具一份：`SQLiteDB.placeholders` / `chunked` / `columns(of:)` / `hasTable` / `metaValue` / `setMetaValue`、`SQLiteDB.Value(any:)`（DS B.4 / B.5 / B.6） | ✅ `7eb6820` |
 | 63.2 | 声明式建表：`LibrarySchema.createStatements` + `addedColumns` + 短的 `migrate`（一个事务、只升不降）；「v1 一路补列」与「新建库」列集合相同；与安卓 `Schema.kt` 自动比对（只读安卓文件）（DS D.9 / F.4） | ✅ `abb9f72`（`LibraryStore` 2332 → 1943 行；`location` 建表语句带上 `is_relative`，与安卓逐字相同，新库列序不变；`LibrarySchemaTests` 3 项，比对把 `location` 改回旧写法会失败；**安卓要跟着改的**：`Schema.kt` 文件头与 `DDL` 注释里「逐条对应 Mac `migrate()`」「`location` 唯一形式上的出入」两处说法过时，只是注释） |
 | 63.3 | 行映射：`Row` 按列名取值、每个模型一个 `init(row:)`，列名写错 / 类型变了不再静默成默认值（DS D.10、P0-18 时间那半） | ✅ `73b3139`（`SQLiteDB.NamedRow` + `query(_:_:named:)`：结果里没有的列抛 `.noSuchColumn`，NOT NULL 列不写默认值、可空列明写 `optional…`；21 个模型的 `init(row:)` 在 `LibraryRows.swift`（63.4 再跟着各表拆），`LibraryStore` 52 处调用改过去；**行为变化一处**：认不出的时间从「现在」改成 1970-01-01 并记日志（稳定、不会被当成刚改过）；`NamedRowTests` 5 项，其中「每张表塞一行、用对应映射读」在把一个列名写错时失败） |
@@ -156,8 +156,8 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 63.5 | 同步：`fetchPulled` 一份、`catchUp` 拆成「拉」与「应用」、`writeSyncBase` 一份、`Key` 一份、HTTP 的 JSON 结构体两端共用（DS B.1-B.3 / B.14 / B.17） | ✅ `f27e220`（分页拉取只剩 `SyncClient.fetchPulled`，多一个逐页筛的 `keep`；补拉拆成 `SyncClient.fetchCatchUp`（只走网络）/ `applyCatchUp`（只碰库），App 那份 `ServerSyncIO.applyCatchUp` 删掉、`fetchCatchUp` 只剩组拉取闭包（保证解码不在主线程）；基线整表重写 `MirrorStore.replaceSyncBase` 一份；服务器 `HostedWorkspace.Key` = `SyncClient.Key`；HTTP 的 JSON 结构挪进 `UniSync.ServerAPI`（`Paired` / `Info` / `Workspace` / `WorkspaceList` / `Upload` / `Change`），客户端与服务器都用它；`SyncPagingAndAPITests` 3 项，字段名钉成契约——安卓客户端也按这些名字解） |
 | 63.6 | 「快照库 + 按库里的行拷文件资产」一个工具，`MirrorBuilder.create` / `ServerExport.prepare` / `ServerSyncIO.prepareUpload` 只留各自不同的那步（DS B.11） | ✅ `033a94d`（`UniStore.WorkspaceCopy`：`snapshotLibrary`（checkpoint + `VACUUM INTO` + 开连接，三处共用）、`copyAssets`（图片 + 网页文件按库里的行拷，离线副本 / 下载为本地共用；上传只列文件不拷，不用它）、`availableCapacity`（原来两份，下载为本地那份没有 Linux 分支）；`imagesToCopy` / `webFilesToCopy` 从 `MirrorBuilder` 挪过来。`ServerExport.prepare` 的 PDF 那一大段（排版本、问服务器、拷 / 下）只它自己有，没拆。`WorkspaceCopyTests` 1 项） |
 | 63.7 | `withMirrorDB` 改成名字诚实的连接口（只在 Store / Sync 层用），App 层改调有名字的方法；表关系与日常说法挂在 `TableSpec` 上（DS D.1 / D.19 / B.12） | ✅ `ceb13c3`（`LibraryStore.withMirrorDB { }` → `public var connection`，注释写明给谁用：离线副本合并、服务器同步（含 App 的同步调度 `ServerSyncCoordinator`，它本来就是同步层）、服务器核心、测试；App 界面层唯一一处（`WorkspaceManager+Exercise` 判库有没有写过）改调新方法 `changeStamp()`；约 130 处调用由脚本按括号匹配改写成普通语句，再逐处核对（单表达式闭包、隐式返回、`do {}` 里没有会提前退出函数的 `return`），全部编译 + 测试通过。D.19 定为：App 用 `LibraryStore` 上有名字的方法（回收站 / 离线副本那些转发方法照留），存储 / 同步层用 `connection`。表关系已在 P0-20 收成 `TableRelations`；**日常说法**没挂到 `TableSpec`（Store 层没有 `L()`），改成 `MirrorReport.tableName` 一份覆盖全部同步表 + 通道表，服务器同步的冲突 / 删除确认改用它（补上 Agent / 日程 / 网页 / 通道表），`MirrorReportTests` 核对每张同步表都有人话；`Localizable.strings` 两份去掉 8 个不再用的键、加 6 个） |
-| 63.8 | `ServerSyncCoordinator` 按 DS C.1 拆文件，「什么时候推」抽成纯值类型并测（DS F.5） | ✅ 本项提交（`UniSyncClient.PushSchedule`：停手 2 秒 / 至少隔 5 秒 / 每分钟兜底 / 库没改过不比对 / 同步自己写的不算本机改动，`PushScheduleTests` 7 项——测出「开工作区后约 2 秒推」的旧注释不对，实际第一秒就推，行为不改、改了说法；调度器拆成主文件（状态、冲突与删除确认、退出、错误，235 行）+ `+ClosedRound` / `+LiveSession` / `+PDFs` / `+Launcher` / `+Admin`，扩展里不能放存储属性，状态全在主文件；文件头时机表按 S4 现状改（DS E.3）；两条 Sendable 警告是原来就有的） |
-| 63.9 | 收尾：`STRUCTURE.md` 补 `UniStore` 条目、各文档引用跟上 | ⬜ |
+| 63.8 | `ServerSyncCoordinator` 按 DS C.1 拆文件，「什么时候推」抽成纯值类型并测（DS F.5） | ✅ `25d97eb`（`UniSyncClient.PushSchedule`：停手 2 秒 / 至少隔 5 秒 / 每分钟兜底 / 库没改过不比对 / 同步自己写的不算本机改动，`PushScheduleTests` 7 项——测出「开工作区后约 2 秒推」的旧注释不对，实际第一秒就推，行为不改、改了说法；调度器拆成主文件（状态、冲突与删除确认、退出、错误，235 行）+ `+ClosedRound` / `+LiveSession` / `+PDFs` / `+Launcher` / `+Admin`，扩展里不能放存储属性，状态全在主文件；文件头时机表按 S4 现状改（DS E.3）；两条 Sendable 警告是原来就有的） |
+| 63.9 | 收尾：`STRUCTURE.md` 补 `UniStore` 条目、各文档引用跟上 | ✅ 本项提交（`STRUCTURE.md` 加 `UniStore` 与 `UniSync` / `UniSyncClient` 两条、删掉指向已不存在的 `Sources/Store` / `Sources/Sync` 的旧条目（DS E.4 / E.5）；`SyncClient.recordPushed` 注释与 `PROTOCOL.md §9.5`「开着时只推」按现状改（DS E.6 / E.7）） |
 | 64 | T2 `PersistedList` 推广到全部标注、画板、草稿纸 | ⬜ |
 | 65 | T1 标签内容只用 `TabContent` | ⬜ |
 | 66 | T3 状态变化通知的规矩 | ⬜ |
@@ -751,7 +751,7 @@ T10 存储层（第 1 阶段已开头）→ T2 `PersistedList`（P0-3 已开头�
 - 目标：照 `ScanEnhanceParams.Key` + `.defaults` 的样子，每个设置在读取方旁边定义 `key` 与 `defaultValue`；`NightMode` 一处（键 + 读 + 切换）；选项与文字挂在 `BackupService.intervalChoices` / `Trash.Retention`；策略文字用格式串从常量拼；菜单与保留表由一张表生成；`EmbeddingProviderKind`；`SettingsWindowController` 挪进 `Sources/Settings/`（红线②的白名单因此只剩一个目录）。
 - 验证：lint：`Sources/Settings/` 里的 `@AppStorage(` 必须引用常量；`UniCoreTests`：默认值表、`KeyCombo` 往返与冲突（AL F2）；`backup-retention` 测试断言界面文字里的数字等于常量。
 
-### T10 存储层结构
+### ~~T10 存储层结构~~（✅ 第 63 项，2026-12-09）
 
 - 问题：`LibraryStore.swift` 2422 行；`migrate()` 385 行一个函数；`withMirrorDB` 名义「唯一例外」、实际约 30 处用；SQL 小工具（占位符 22 处、列名 5 处、查表在不在 5 处、分批 `IN` 3 处、meta 读写 33 处）到处手写；行映射 200 行静默默认值；偷看库四份；拉取分页循环 5 份、补拉两份（注释明说「这里不去改它」）、整表重写基线两份；外键关系三份；表名说法两份都不全；「复制出一份工作区」三套流程；`ServerSyncCoordinator` 1118 行（DS C.1 / D.1-D.19 / B.1-B.16）。
 - 目标：每张表的读写写成「对一条连接的函数」（`enum NoteTable { static func upsert(_ db:, _ n:) }`），`LibraryStore` 只做薄转发，快照库写入（`ServerSyncIO`、`ServerExport`、`MirrorBuilder`、服务器 `HostedWorkspace+Web`）复用同一份；声明式 schema（`LibrarySchema.createStatements` + `addedColumns`）+ 与安卓 `Schema.kt` 自动比对（DS F.4，跨端：安卓文件只读不改）；`SQLiteDB` 扩展（`placeholders` / `columns(of:)` / `hasTable` / `queryIn(chunked:)` / `metaValue`）；`Row` 按列名取值；`SyncClient.fetchPulled` 一份、`catchUp` 拆成「拉」与「应用」；`writeSyncBase` 一份；表关系与说法挂在 `TableSpec` 上；「快照库 + 拷资产」一个工具；`ServerSyncCoordinator` 按 DS C.1 拆，「什么时候推」抽成纯值类型；`Mirror*` 改中性名见决策 18。

@@ -198,9 +198,9 @@ public enum SyncClient {
 
     /// 只记基线：服务器收下的（或本来就一致的）行，基线改成推上去的样子。**不开事务、不写用户数据**。
     ///
-    /// 工作区开着时（只推不拉）单独用它：那条连接 App 也在用，在别人的事务中途插进 BEGIN / ROLLBACK 会把别人的写
-    /// 一起带走；而基线一行一行写，写到一半断了也没事（没写上的行下一轮再推一次，服务器答「一致」再补上）。
-    /// 服务器保留自己那份的行（`serverRows`）这时不碰——等下次完整同步。
+    /// 工作区开着时推送（`ServerSyncCoordinator+LiveSession`）单独用它：基线一行一行写，写到一半断了也没事
+    /// （没写上的行下一轮再推一次，服务器答「一致」再补上），不必为它开事务。服务器保留自己那份的行（`serverRows`）这时不碰，
+    /// 等服务器通知来了那次拉取（开着时也拉）或关掉后那一轮。连接自带锁、事务整段持锁（`SQLiteDB`），别的线程插不进来。
     public static func recordPushed(_ db: SQLiteDB, pushed: [SyncWire.RowChange], response: SyncWire.PushResponse) throws {
         var byKey: [Key: SyncWire.RowChange] = [:]
         for c in pushed { byKey[Key(table: c.table, rowId: c.rowId)] = c }
