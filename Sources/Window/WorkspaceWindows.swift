@@ -16,8 +16,14 @@ final class WorkspaceWindows {
     private unowned let workspace: WorkspaceManager
     private weak var app: AppModel?
     private var bag = Set<AnyCancellable>()
-    /// 后开、还没摆过工作区快照的窗口（`register` 合并到下一拍一起摆）。
+    /// 后开、还没摆过书单的窗口（`register` 攒着，下一拍一起摆、平板只广播一遍）。
     private var pendingSnapshot: [Member] = []
+    private lazy var snapshotRefresh = CoalescedRefresh { [weak self] in
+        guard let self else { return }
+        let list = self.pendingSnapshot.compactMap(\.controller)
+        self.pendingSnapshot = []
+        self.applyDocuments(to: list)
+    }
 
     init(workspace: WorkspaceManager) { self.workspace = workspace }
 
@@ -98,19 +104,19 @@ final class WorkspaceWindows {
         if bag.isEmpty {
             observeWorkspace()   // `$documents` 不带 dropFirst：订阅当场（下一拍）就替这第一扇摆一次
         } else {
-            // 后开的窗口：自己那份工作区快照照样要摆一次（同第一扇在订阅里收到的那次）；
-            // 平板广播合并到下一拍一次（冷启动恢复 N 个标签时别广播 N 遍）
+            // 后开的窗口：订阅只在第一扇登记时建、之后书单没变就不再来，所以它那一次得自己补（同第一扇在订阅里收到的那次）；
+            // 攒到下一拍一起摆（冷启动恢复 N 个标签时平板只广播一遍）
             pendingSnapshot.append(Member(controller: c))
-            guard pendingSnapshot.count == 1 else { return }
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                let list = self.pendingSnapshot.compactMap(\.controller)
-                self.pendingSnapshot = []
-                for c in list { c.workspaceDocumentsChanged(self.workspace.documents) }
-                self.app?.broadcastLibrary()
-                self.app?.broadcastDocs()
-            }
+            snapshotRefresh.request()
         }
+    }
+
+    /// 书单变了 / 窗口刚开：这几扇的标签按书单摆（被删的书退掉、某篇的习题标签跟着退），平板的书库与标签列表广播一遍
+    /// （`docs` 每项带工作区名，客户端按它分组，那个名字就是刚摆进各会话的快照）。
+    private func applyDocuments(to list: [ReaderWindowController]) {
+        for c in list { c.workspaceDocumentsChanged(workspace.documents) }
+        app?.broadcastLibrary()
+        app?.broadcastDocs()
     }
 
     /// 窗口结清（`ReaderWindowController.shutdown`）。返回 true = 这个工作区的最后一扇也关了。
@@ -166,12 +172,9 @@ final class WorkspaceWindows {
         // 文档被删除 / 改名 → 标签与平板书库跟着变
         workspace.$documents
             .receive(on: RunLoop.main)
-            .sink { [weak self] docs in
+            .sink { [weak self] _ in
                 guard let self else { return }
-                for c in self.all { c.workspaceDocumentsChanged(docs) }
-                self.app?.broadcastLibrary()
-                // `docs` 每项带工作区名（客户端按它分组），而那个名字就是刚摆进各会话的快照
-                self.app?.broadcastDocs()
+                self.applyDocuments(to: self.all)
             }
             .store(in: &bag)
     }

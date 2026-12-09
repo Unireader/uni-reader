@@ -10,7 +10,7 @@
 
 - **形态**（§1）：一个标签 = 一扇 `ReaderWindowController` 窗口，窗口里只装一个 `DocTabModel`；标签栏由系统画。同一工作区的窗口共用 `tabbingIdentifier = "UniReader.reader.<工作区路径>"`（`ReaderWindowController.swift`）。底部自建标签栏（`TabBarNSView` 等）已整体删除。参考窗、Markdown 独立笔记窗是 `.disallowed`，不进标签组（§6）。
 - **`TabsModel` 只装一个标签**（§10.3、§10.5）：`let tab: DocTabModel`（`Sources/App/TabsModel.swift`）；`activate(id)` 换成 `bringToFront()`；全项目 `tabs.active` 改 `tabs.tab`。§2 写的「新增应用级 `TabGroupRouter`」**没有照做**，实际是 `TabsModel.place(existing:load:)` 一处收口（`open` / `openMarkdown` / `openBoard` / `openSchedule` / `openWebDoc` / `openShared` 走它）（§9.1）。
-- **一个工作区的全部标签 = `workspace.readers`**（§10.3、§10.5）：`Sources/Window/WorkspaceWindows.swift`。窗口建好就 `register`（先于建界面）、结清时 `unregister`；`front` 在 `windowDidBecomeKey` → `cameToFront` 里更新；`preferred`（front，关了就取屏幕上最靠前的）是「挑一扇来显示」的唯一规则（`showDocument` / MCP / 链接 / 习题 / 日程共用）；`$documents` / `$boards` 只在这里订阅一次再分发。「返回」历史（⌘[ ⌘]）跨标签、并在这里（`TabNavGroup` 已删）。
+- **一个工作区的全部标签 = `workspace.readers`**（§10.3、§10.5）：`Sources/Window/WorkspaceWindows.swift`。窗口建好就 `register`（先于建界面）、结清时 `unregister`；`front` 在 `windowDidBecomeKey` → `cameToFront` 里更新；`preferred`（front，关了就取屏幕上最靠前的）是「挑一扇来显示」的唯一规则（`showDocument` / MCP / 链接 / 习题 / 日程共用）；`$documents` / `$boards`、插拔盘（重算书在不在本机）、同步要确认删除（弹在 `preferred` 那扇）只在这里订阅一次再分发（清理方案第 69 项）。「返回」历史（⌘[ ⌘]）跨标签、并在这里（`TabNavGroup` 已删）。
 - **切标签只走一条路**（§10.3）：`Sources/Window/ReaderTabGroups.swift` 用 KVO 观察每个标签组的 `selectedWindow` / `windows`，「旧 → 新」时调 `新.tabWillShow(after: 旧)`（`ReaderWindowController.swift`）：建界面（后台标签懒建，`realizeChrome`）→ 侧栏 / 阅读窗格 / Inspector `prepareToShow`（Agent `catchUp`）→ `adoptChrome(旧的快照)`。判断「前台标签」只用 `NSWindow.isSelectedTab`（`ReaderTabGroups.swift`）/ `ReaderWindowController.isFrontTab`。`ReaderNSWindow` 只留 `order` 一处兜底建界面。
 - **窗口级状态**（§3）：侧栏 / Inspector 的开合、宽度、当前页在组内同步（切标签时从上一个标签抄）；Agent 对话按工作区记（`AgentPanelModel.chats(in:)` 等收 `WorkspaceManager`）；输入框草稿放 `AgentChat`；Agent 滚动位置是视图状态，随切标签从旧标签抄（快照里的 `agentScroll`）。
 - **打开集的保存 / 恢复**（§4、§9.1）：`UserDefaults` 键 `tabs:<工作区路径>`（v2）；`persist()` 按系统标签组顺序收整个工作区；退出时先每个工作区存一次再置 `AppDelegate.isTerminating`（之后不写）；恢复时上次停的那项装进第一扇，左边的 `addTabbedWindow(.below)`、右边的 `.above`；其余后台标签懒建界面。
@@ -255,7 +255,9 @@
 - **`WorkspaceWindows`**（`Sources/Window/WorkspaceWindows.swift`，`workspace.readers`）：窗口建好就 `register`（先于建界面）、结清时 `unregister`（返回「最后一扇也关了」→ Agent 对话结束）。
   `front` 在 `windowDidBecomeKey` 里经 `cameToFront` 更新，顺带记「返回」历史的离开一处、改 `DocTabModel.isActive`；
   `preferred`（`front`，关了就屏幕上最靠前的那扇）取代各处「key 的 → 第一扇」；`AppDelegate.frontmostReader` 是不分工作区的同一条规则（MCP / 链接 / 搜索索引窗）。
-  `$documents` / `$boards` 只在这里订阅一次，分给各扇（`workspaceDocumentsChanged` / `workspaceBoardsChanged`），平板广播一遍。
+  `$documents` / `$boards` 只在这里订阅一次，分给各扇（`applyDocuments(to:)` / `workspaceBoardsChanged`），平板广播一遍；
+  后开的窗口书单没变时订阅不会再来，`register` 把它攒到下一拍补一次（冷启动恢复 N 个标签只广播一遍）。
+  插拔盘重算 `localFileFlags` 一次、同步卡在「删得太多要确认」时在 `preferred` 那扇弹一次（`offerDeleteReview`），也只在这里订（清理方案第 69 项）。
   `TabNavGroup` 删除，历史并进来；`AppDelegate.tabPeers` 删除，改 `readers.peers(of:)`。
 - **`ReaderTabGroups`**（`Sources/Window/ReaderTabGroups.swift`）：观察每个标签组的 `selectedWindow` 与 `windows`；「旧 → 新」时 `新.tabWillShow(after: 旧)`。
   `tabWillShow`：`realizeChrome` → 侧栏 `prepareToShow` → 阅读窗格 `prepareToShow` → Inspector `prepareToShow`（Agent `catchUp`）→ `adoptChrome(旧的快照)`。

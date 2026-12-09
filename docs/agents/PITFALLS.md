@@ -222,6 +222,9 @@
   关整组是自己的 `ReaderWindowController.closeTabGroup:`），改了菜单要在真菜单里看一眼有没有重复（2026-11-29 这一版用户确认没有重复）。
 - 🔴 **侧栏 / Inspector 的菜单动作别交给 `NSSplitViewController`**（`toggleSidebar:` / `toggleInspector:`）：分栏控制器只有焦点在它子视图里时
   才在响应者链上；焦点在窗口本身（阅读区不接焦点、收起网页时 `makeFirstResponder(nil)`）时菜单项变灰、快捷键没反应。挂在窗口控制器上。
+- 🔴 **工作区一级的事别在每扇标签窗口里各做一遍**（2026-12-09，清理方案第 69 项）：一个标签 = 一扇窗口，窗口 / 侧栏里订卷通知、
+  同步状态这类工作区级的变化，开 N 个标签就做 N 遍（插盘查库 + stat N 遍；删除确认靠「先到先得」认领，弹在哪扇看订阅先后）。
+  订阅放进 `WorkspaceWindows.observeWorkspace`，要弹东西挑 `preferred` 那扇；各扇只订结果。自测 `workspaceOnce` 开三个标签数次数、看弹在哪扇。
 - 🔴 **判断「是不是前台标签」别用 `isVisible`**：没选中的标签窗口系统并不 order out（order out 会把它移出组），`isVisible` 一直是 true；
   用 `NSWindow.isSelectedTab`（= `tabGroup.selectedWindow === self`）。`occlusionState` 也能区分，但通知在窗口画出来之后才到，切标签时会闪一下旧内容。
 - 🔴 **切标签要做的事挂在 `ReaderTabGroups` → `tabWillShow`，别重写 `makeKey` / 看 key 窗口变化**：`selectedWindow` 的 KVO「旧 → 新」
