@@ -21,24 +21,24 @@ final class ReaderPaneController: NSViewController {
     var onIngest: ([URL]) -> Void = { _ in }
 
     private(set) var readerView: ReaderView?
-    /// 当前标签开的是 Markdown 笔记时的整篇编辑区（v15）。
-    /// 与 `readerView` 互斥——标签里 `docID` 与 `mdID` 本来就互斥。
-    private var mdView: MarkdownDocView?
-    /// 当前标签开的是习题时的练习 / 列表页（v20，`EXERCISE-PLAN.md §4`）。与阅读区、`mdView` 互斥。
-    private var exView: ExerciseTabView?
-    /// 日程标签（v26，`SCHEDULE-PLAN.md §4`）：整个窗格是它。
-    private var schedView: ScheduleTabView?
-    private var webView: WebDocView?
-    /// 图片标签：整个窗格是它（换一张就重建）。
-    private(set) var imageView: ImageTabView?
+    /// 整页内容：Markdown 笔记的编辑区（v15）、习题的练习 / 列表页（v20）、日程（v26）、网页、图片——标签在显示哪一种，
+    /// 窗格里就是哪一个（与阅读区、画板的纸互斥）。🔴 **只有这一个槽位**（清理方案 65.6 / `reader.md` B11）：
+    /// 原来五种各一个可选属性，`refresh()` 里五段「换了就拆旧建新」、布局里五段同样的摆法。装卸见 `ReaderPaneController+Page.swift`。
+    var page: PaneContentView?
+    /// 下面五个按种类从 `page` 取（别处要用各自的方法：查找、草稿纸那一块、缩放）。
+    var mdView: MarkdownDocView? { page as? MarkdownDocView }
+    var exView: ExerciseTabView? { page as? ExerciseTabView }
+    var schedView: ScheduleTabView? { page as? ScheduleTabView }
+    var webView: WebDocView? { page as? WebDocView }
+    var imageView: ImageTabView? { page as? ImageTabView }
     /// `webView` 属于哪个标签（`DocTabModel.id`）。
-    private var webViewTab: UUID?
+    var webViewTab: UUID?
     /// 切走的网页标签：`WKWebView` 藏起来留着（按标签 id），切回来直接显示，不重新载入、不重跑页面脚本
     /// （重新载入要等页面重查数据、再滚回原位，切一次抖一下，2026-11-24 用户要求保留）。标签关了 / 换了别的内容才拆。
-    private var parkedWebViews: [UUID: WebDocView] = [:]
+    var parkedWebViews: [UUID: WebDocView] = [:]
     /// 鼠标侧键（后退 / 前进键）的事件监听，见 `installMouseNavigation`。
     private var mouseNavMonitor: Any?
-    private let placeholder = PlaceholderView()
+    let placeholder = PlaceholderView()
     private let findBanner = FindBannerView()
     private let badge = StatusBadgeView()
     /// 参考窗覆盖层 / 跳转历史：摆在安全区里（让开工具栏与左右两侧栏），身份跟窗口走（切标签不重建）。
@@ -75,8 +75,8 @@ final class ReaderPaneController: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var tab: DocTabModel { tabs.tab }
-    private var session: DocSession { tab.session }
+    var tab: DocTabModel { tabs.tab }
+    var session: DocSession { tab.session }
 
     override func loadView() {
         let v = ReaderPaneRootView()
@@ -248,7 +248,7 @@ final class ReaderPaneController: NSViewController {
         refresh()
     }
 
-    private func queueRefresh() {
+    func queueRefresh() {
         guard !refreshQueued else { return }
         refreshQueued = true
         DispatchQueue.main.async { [weak self] in
@@ -263,135 +263,25 @@ final class ReaderPaneController: NSViewController {
         Probe.hit(.paneRefresh)   // 阅读窗格整体刷新一次（自测：平板写字时不该每个笔点都来）
         bindSession()
         let s = session
-        // 习题标签（v20）：换一组就重建（练到哪了在 `ExerciseDeck.shared` 里，拆了不丢）
-        if let scope = tab.exerciseScope {
-            if exView?.scope != scope {
-                exView?.removeFromSuperview()
-                let v = ExerciseTabView(scope: scope, workspace: workspace, app: app)
-                v.onOpenSource = { [weak self] e in self?.openExerciseSource(e) }
-                // 题目草稿纸（`EXERCISE-PLAN.md §29`）：换了一张纸 → 笔架绑过去；那一块挪了 → 笔架跟着摆
-                v.onScratchChange = { [weak self] in self?.queueRefresh() }
-                v.onScratchLayout = { [weak self] in self?.view.needsLayout = true }
-                v.agentWindow = { [weak self] in self?.session.id }
-                view.addSubview(v, positioned: .below, relativeTo: placeholder)
-                exView = v
-                view.needsLayout = true
-            }
-        } else if exView != nil {
-            exView?.removeFromSuperview()
-            exView = nil
-        }
-        // 日程标签（v26）：开着就建一个（停在哪一天记在标签上，重建时接着看那一天）；带了去处就过去
-        if tab.showsSchedule {
-            if let v = schedView {
-                if let f = tab.takeScheduleFocus() { v.focus(f) }
-            } else {
-                let f = tab.takeScheduleFocus()
-                let v = ScheduleTabView(workspace: workspace, day: f?.day ?? (tab.scheduleShownDay.isEmpty ? nil : tab.scheduleShownDay),
-                                        itemId: f?.itemId ?? (f == nil ? tab.scheduleSelectedItem : nil))
-                if let f, f.day == nil, f.itemId != nil { v.focus(f) }
-                v.agentWindow = { [weak self] in self?.session.id }
-                v.onOpenLink = { [weak self] raw in
-                    guard let self, let t = self.workspace.linkTarget(raw) else { return }
-                    self.openLink(t)
-                }
-                let tabRef = tab
-                v.onSelectionChange = { [weak tabRef] day, item in
-                    tabRef?.scheduleShownDay = day
-                    tabRef?.scheduleSelectedItem = item
-                }
-                v.reportSelection()
-                view.addSubview(v, positioned: .below, relativeTo: placeholder)
-                schedView = v
-                view.needsLayout = true
-            }
-        } else if schedView != nil {
-            schedView?.removeFromSuperview()
-            schedView = nil
-        }
-        // 网页标签（`WEB-DOC-PLAN.md §3`）：每个标签一份 `WebDocView`，切走藏起来留着（`parkedWebViews`）；
-        // 同一份时跟上改名 / 重新导入 / 文件下完
-        if let wid = tab.webDocID {
-            if webView?.webId != wid || webViewTab != tab.id {
-                parkWebView()
-                if let v = parkedWebViews.removeValue(forKey: tab.id), v.webId == wid {
-                    v.isHidden = false
-                    v.isParked = false
-                    v.refreshFromWorkspace()   // 藏着时可能重新导入过 / 同步来了新版
-                    webView = v
-                } else {
-                    let v = WebDocView(webId: wid, workspace: workspace)
-                    // 页面标题报给标签（工具栏的窗口标题用它）；藏起来留着的网页视图仍对应建它时的那个标签
-                    let owner = tab
-                    v.onPageTitle = { [weak owner] t in
-                        guard let owner else { return }
-                        if owner.webPageTitle?.webId != wid || owner.webPageTitle?.title != t { owner.webPageTitle = (wid, t) }
-                    }
-                    view.addSubview(v, positioned: .below, relativeTo: placeholder)
-                    webView = v
-                }
-                webViewTab = tab.id
-                view.needsLayout = true
-            } else {
-                webView?.refreshFromWorkspace()
-            }
-        } else if webView != nil {
-            parkWebView()
-        }
-        pruneParkedWebViews()
-        // 图片标签：换一张就重建
-        if let ref = tab.imageRef {
-            if imageView?.ref != ref {
-                imageView?.removeFromSuperview()
-                let v = ImageTabView(ref: ref, url: workspace.noteFileURL(ref))
-                view.addSubview(v, positioned: .below, relativeTo: placeholder)
-                imageView = v
-                view.needsLayout = true
-            }
-        } else if imageView != nil {
-            imageView?.removeFromSuperview()
-            imageView = nil
-        }
-        // Markdown 笔记标签（v15）：换一篇就重建（旧那份离开窗口时自己补存）。
+        // 整页内容（习题 / 日程 / 网页 / 图片 / Markdown 笔记）：不是标签要的那一个就拆，没有就建，还是那一个就跟上
+        syncPage()
         // 🔴 **不能在这里早退**——后面还有查找条 / 角标 / 浮层要刷，早退一次就是一个
         // 「开了笔记之后它们不更新」的 bug（当年是底部标签栏，2026-11-28 已删）。
-        if let ref = tab.noteRef {
+        if page != nil || s.isBoard || tab.boardID != nil {
+            // 整页内容、画板笔记（v16，整个窗格就是那张纸，`syncScratchPad` 装）：没有阅读区，也不要占位提示
             readerView?.removeFromSuperview(); readerView = nil
             placeholder.isHidden = true
-            if mdView?.ref != ref {
-                mdView?.flush()
-                mdView?.removeFromSuperview()
-                let v = MarkdownDocView(ref: ref, workspace: workspace)
-                v.onOpenNote = { [weak self] t in self?.openLink(t) }
-                v.onSearchStateChange = { [weak self] in self?.queueRefresh() }
-                view.addSubview(v, positioned: .below, relativeTo: placeholder)
-                mdView = v
-                view.needsLayout = true
-            }
         } else {
-            if mdView != nil {
-                mdView?.flush()
-                mdView?.removeFromSuperview()
-                mdView = nil
-            }
-            if s.isBoard || tab.boardID != nil || tab.exerciseScope != nil || tab.showsSchedule || tab.webDocID != nil
-                || tab.imageRef != nil {
-                // 画板笔记（v16）：整个窗格就是那张纸（`syncScratchPad` 装）；习题（v20）：整个窗格是 `exView`。
-                // 都没有阅读区，也不要占位提示
-                readerView?.removeFromSuperview(); readerView = nil
-                placeholder.isHidden = true
-            } else {
-                readerPart(s)
-            }
+            readerPart(s)
         }
         syncScratchPad()
         finishRefresh(s)
     }
 
     /// 当前的网页视图离场：它的标签还开着同一份网页就藏起来留着，否则拆掉。
-    private func parkWebView() {
+    func parkWebView() {
         guard let v = webView else { return }
-        webView = nil
+        page = nil
         let owner = webViewTab
         webViewTab = nil
         // 藏起来的网页别还拿着键盘焦点（按键会进看不见的页面）
@@ -407,7 +297,7 @@ final class ReaderPaneController: NSViewController {
     }
 
     /// 标签关了、或那个标签换成了别的内容：留着的网页视图拆掉（每份 `WKWebView` 有自己的网页进程，别攒着）。
-    private func pruneParkedWebViews() {
+    func pruneParkedWebViews() {
         guard !parkedWebViews.isEmpty else { return }
         for (id, v) in parkedWebViews where !(tab.id == id && tab.webDocID == v.webId) {
             v.removeFromSuperview()
@@ -416,7 +306,7 @@ final class ReaderPaneController: NSViewController {
     }
 
     /// 习题的「到 PDF 原页」（与平板那条共用 `AppDelegate.showExerciseSource`）。
-    private func openExerciseSource(_ e: Exercise) {
+    func openExerciseSource(_ e: Exercise) {
         AppDelegate.shared?.showExerciseSource(e, in: workspace)
     }
 
@@ -618,25 +508,9 @@ final class ReaderPaneController: NSViewController {
                           height: max(0, b.height - si.top - si.bottom))
         placeholder.frame = safe
         floating.frame = safe
-        if let md = mdView {
-            md.frame = NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height)
-            md.topInset = si.top
-        }
-        if let ex = exView {
-            ex.frame = NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height)
-            ex.topInset = si.top
-        }
-        if let sv = schedView {
-            sv.frame = NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height)
-            sv.topInset = si.top
-        }
-        if let wv = webView {
-            wv.frame = NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height)
-            wv.topInset = si.top
-        }
-        if let iv = imageView {
-            iv.frame = NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height)
-            iv.topInset = si.top
+        if let p = page {
+            p.frame = NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height)
+            p.topInset = si.top
         }
         if let pad = scratchPad {
             pad.frame = NSRect(x: 0, y: 0, width: max(0, b.width - si.right), height: b.height)

@@ -1776,6 +1776,8 @@ extension ReaderWindowController: NSMenuItemValidation {
 // MARK: - 自测用的访问口（`Sources/SelfTest/`，只在 Debug 包里有）
 extension ReaderWindowController {
     var selfTestReaderView: ReaderView? { readerPane?.readerView }
+    /// 窗格里眼下的整页内容（笔记 / 习题 / 日程 / 网页 / 图片；没有 = nil）。
+    var selfTestPage: NSView? { readerPane?.page }
     var selfTestInspector: InspectorViewController { inspectorVC }
     var selfTestInspectorCollapsed: Bool { inspectorItem.isCollapsed }
     var selfTestSidebar: SidebarViewController? { sidebarVC }

@@ -305,6 +305,21 @@ enum TabCases {
             x.check(s.exerciseScopeKey.isEmpty == (want.kind != .exercises), "\(what)：习题范围只在习题时有")
             x.check((s.board != nil) == (want.kind == .board), "\(what)：画板只在画板时装着")
             x.check(tab.rowID == want.rowID, "\(what)：选中键跟着换")
+            // 窗格里只有标签要的那一种整页内容（清理方案 65.6：五种共一个槽位）
+            let page = c.selfTestPage
+            let pageOK: Bool = {
+                switch want {
+                case .markdown(let r): return (page as? MarkdownDocView)?.ref == r
+                case .exercises(let sc): return (page as? ExerciseTabView)?.scope == sc
+                case .schedule: return page is ScheduleTabView
+                case .web(let id): return (page as? WebDocView)?.webId == id
+                case .image(let r): return (page as? ImageTabView)?.ref == r
+                case .pdf, .board: return page == nil
+                }
+            }()
+            x.check(pageOK, "\(what)：窗格里的整页内容是 \(page.map { "\(type(of: $0))" } ?? "无")")
+            x.check((c.selfTestReaderView != nil) == (want.kind == .pdf), "\(what)：只有 PDF 才有阅读区")
+            x.check((c.selfTestScratchPad != nil) == (want.kind == .board), "\(what)：只有画板才铺着那张纸")
         }
 
         tab.select(x.docId); await expect(.pdf(documentID: x.docId), "开 PDF")
