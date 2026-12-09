@@ -432,9 +432,10 @@ final class WorkspaceManager: ObservableObject {
     /// 这里存结果，视图只读字典。
     @Published private(set) var localFileFlags: [String: Bool] = [:]
 
-    /// 重算全部标志。命中时机：库变了（[refresh]）、卷挂载/卸载（`SidebarView` 的三条 `onReceive`）。
+    /// 重算全部标志。命中时机：库变了（[refresh]）、卷挂载/卸载（`WorkspaceWindows.observeWorkspace`，一个工作区一次）。
     /// 这两类事件都是低频的，与「每帧」不在一个量级。
     func refreshLocalFileFlags() {
+        Probe.hit(.wsLocalFileFlags)
         var out: [String: Bool] = [:]
         for d in documents { out[d.id] = currentFilePath(documentId: d.id) != nil }
         if out != localFileFlags { localFileFlags = out }

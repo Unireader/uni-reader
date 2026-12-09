@@ -42,7 +42,6 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
     /// 正在拖侧栏自己的行（拖拽排序）：这期间工作区变了不动行，拖完补上（`draggingSession(endedAt:)`）。
     private var draggingRows = false
     private var bag = Set<AnyCancellable>()
-    private var observers: [NSObjectProtocol] = []
 
     /// 离线副本提示：工作区一级的 `MirrorMonitor` 算好，这里只显示（清理方案 P0-2）。
     private var notice: MirrorMonitor.Notice?
@@ -134,20 +133,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             .removeDuplicates()
             .sink { [weak self] n in self?.setNotice(n) }
             .store(in: &bag)
-        let nc = NotificationCenter.default
-        func on(_ name: Notification.Name, _ f: @escaping (SidebarViewController, Notification) -> Void) {
-            observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
-                MainActor.assumeIsolated { if let self { f(self, n) } }
-            })
-        }
         // 菜单命令（工作区改名 / 离线副本 / 回收站 / 备份 / 在侧栏中显示）由本窗口的 `ReaderWindowController` 直接调
-        //（菜单走响应者链，`NATIVE-TABS-PLAN.md §10.3`）；设置窗里的「管理备份…」经 `AppDelegate.showWorkspaceBackups`
-        // 盘回来了 / 拔了：灰着的书恢复可打开（`localFileFlags` 变了会重画书行）；引用的笔记目录在不在这台电脑上也跟着变（段头）
-        on(.volumeDidMount) { c, _ in c.workspace.refreshLocalFileFlags(); c.markRowsDirty() }
-        on(.volumeDidUnmount) { c, _ in c.workspace.refreshLocalFileFlags(); c.markRowsDirty() }
+        //（菜单走响应者链，`NATIVE-TABS-PLAN.md §10.3`）；设置窗里的「管理备份…」经 `AppDelegate.showWorkspaceBackups`。
+        // 插拔盘由工作区一级重算一次（`WorkspaceWindows.observeWorkspace`），这里只订结果（`localFileFlags` / `.documentMarksChanged`）
     }
-
-    deinit { for o in observers { NotificationCenter.default.removeObserver(o) } }
 
     // MARK: 展开状态（记忆）
 

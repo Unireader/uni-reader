@@ -127,6 +127,17 @@ final class WorkspaceWindows {
     /// 工作区一级的变化只在这里订阅一次：各扇窗口自己的标签跟着摆，平板的书库 / 标签 / 画板列表只广播一遍
     /// （原先每扇窗口各订各的，开 N 个标签平板就收到 N 遍）。
     private func observeWorkspace() {
+        // 插拔盘：书在不在这台电脑上的缓存重算一次（原来每扇窗口的侧栏各算一遍，开 N 个标签就查库 + stat N 遍）；
+        // 各侧栏订的是结果（`localFileFlags`、`.documentMarksChanged` 重画书行与引用笔记目录的段头）
+        NotificationCenter.default.publisher(for: .volumeDidMount)
+            .merge(with: NotificationCenter.default.publisher(for: .volumeDidUnmount))
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let ws = self?.workspace else { return }
+                ws.refreshLocalFileFlags()
+                ws.emit(.documentMarksChanged)
+            }
+            .store(in: &bag)
         // 画板笔记增删改名 → 标签标题 / 被删的标签 / 平板的画板列表跟着变
         workspace.$boards
             .dropFirst()

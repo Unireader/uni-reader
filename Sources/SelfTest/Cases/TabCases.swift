@@ -580,5 +580,30 @@ enum TabCases {
         if let sheet = win.attachedSheet { win.endSheet(sheet) }
         _ = await x.wait(2) { win.attachedSheet == nil }
     }
+
+    /// 工作区一级的事只做一次（清理方案第 69 项）：开着三个标签（各露过一次面，侧栏都装上了），
+    /// 插拔盘时「书在不在这台电脑上」只重算一次（原来每扇的侧栏各算一遍）。
+    static func workspaceOnce(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        var extra: [ReaderWindowController] = []
+        defer { for c in extra { x.dismiss(c) } }
+        for _ in 0..<2 {
+            guard let c = delegate.spawnTab(after: x.c.tabs, select: true) else { continue }
+            extra.append(c)
+            c.tabs.focusWindow()
+            await x.sleep(0.4)
+        }
+        x.check(extra.count == 2 && extra.allSatisfy { $0.selfTestSidebar?.isViewLoaded == true }, "另开两个标签，侧栏都装上了")
+        await x.sleep(0.3)
+        _ = Probe.take()
+        NotificationCenter.default.post(name: .volumeDidMount, object: nil)
+        await x.sleep(0.4)
+        NotificationCenter.default.post(name: .volumeDidUnmount, object: nil)
+        await x.sleep(0.4)
+        let c = Probe.take()
+        x.check(c[.wsLocalFileFlags] == 2, "开着 \(1 + extra.count) 个标签，插一次、拔一次盘：重算书在不在本机 \(c[.wsLocalFileFlags]) 次（应为 2）")
+        x.c.tabs.focusWindow()
+        await x.sleep(0.3)
+    }
 }
 #endif

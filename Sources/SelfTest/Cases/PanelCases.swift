@@ -199,6 +199,13 @@ enum PanelCases {
     static func sidebarSegments(_ x: SelfTestContext) async throws {
         guard let sb = x.c.selfTestSidebar else { throw SelfTestFailure("侧栏不在") }
         let ws = x.ws
+        if ws.documents.count < 2 {   // 单独跑时书库里只有自测那一本：补一本（不靠 `import` 先跑）
+            let u = x.out.appendingPathComponent("data/selftest-sidebar.pdf")
+            try FileManager.default.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Fixtures.makeTextPDF(at: u, pages: 2)
+            _ = try await ws.importPDF(at: u)
+            await x.sleep(0.3)
+        }
         let order0 = ws.documentsInSidebarOrder.map(\.id)
         guard order0.count >= 2, let other = order0.first(where: { $0 != x.docId }) else { throw SelfTestFailure("书库里不到两本书") }
         let tabRow = x.pdfTab.rowID

@@ -79,6 +79,7 @@ enum ProbeKey: String, CaseIterable {
     case paneRefresh = "pane.refresh"                 // 阅读窗格整体刷新一次
     case windowTitle = "window.title"                 // 窗口标题刷新一次
     case windowSaveFrame = "window.saveFrame"         // 真的存了一次窗口位置
+    case wsLocalFileFlags = "ws.localFileFlags"       // 重算「书在不在这台电脑上」一次（查库 + 逐个 stat）
     case sidebarReload = "sidebar.reload"             // 侧栏整棵重建一次（只在刚建好时；之后按段更新）
     case sidebarSync = "sidebar.sync"                 // 侧栏按标签摆选中一次
     case sidebarLibrary = "sidebar.library"           // 侧栏按段更新：书库段重建一次值、和屏幕上的比一次
