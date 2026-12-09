@@ -20,6 +20,10 @@ import UniSyncClient
 final class WorkspaceManager: ObservableObject {
     /// 本工作区的领域变化（`WorkspaceEvent`，发用 `emit`）。
     let events = PassthroughSubject<WorkspaceEvent, Never>()
+
+    /// 状态变了、但它不在 `@Published` 字段里（库里的 meta、本机偏好，如离线标记、服务器关联、侧栏顺序）：
+    /// 让订整个工作区变化的（侧栏、Inspector）重画。🔴 别处别直接 `ws.objectWillChange.send()`（lint `owc-send`）。
+    func stateChanged() { objectWillChange.send() }
     @Published private(set) var folder: URL?
     @Published private(set) var name: String = ""
     @Published private(set) var documents: [LibDocument] = []

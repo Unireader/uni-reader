@@ -104,6 +104,11 @@ rule ocr-runs "消费 OCR 文字用 DocSession.ocrVisibleRuns(page:)，别直接
     Sources/App/DocSession.swift Sources/SelfTest/Cases/TabCases.swift
 
 # 测试里别写死结构版本号（P0-0 改成 == LibraryStore.schemaVersion）
+rule owc-send "别从外面戳别的对象的 objectWillChange.send()：工作区用 stateChanged()，一次性命令直接调拥有者（AGENTS.md「变化通知」，清理方案 66.5）" \
+    '[A-Za-z0-9_)\]]\.objectWillChange\.send\(\)' Sources -- \
+    Sources/App/DocSession.swift `# 闭包里的 self.objectWillChange（OCR 水印掩码变了）` \
+    Sources/MCP/MCPServer.swift `# 闭包里的 self.objectWillChange（本机地址列表变了）`
+
 rule schema-literal "别写死 schemaVersion == 数字，比 LibraryStore.schemaVersion" 'schemaVersion *== *[0-9]' Sources Packages server/Sources server/Tests spike Tests --
 
 # 红线 ⑤：显示页图的窗口 colorSpace 必须 = 页图色彩空间（sRGB）。新开带页图的窗口加进这里

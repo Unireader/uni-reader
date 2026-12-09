@@ -139,7 +139,7 @@ extension ServerSyncCoordinator {
         try store.setMeta(SyncClient.metaServerURL, a.url)
         if let sid = a.serverId { try store.setMeta(SyncClient.metaServerID, sid) }
         try SyncClient.writeBase(store.connection, plan.base, pulledRev: ws.head)
-        m.objectWillChange.send()
+        m.stateChanged()
         status[WorkspaceRegistry.key(folder)] = .synced(Date())
         workspaceOpened(m)
         return (ws, plan.missingPDFs)
@@ -159,7 +159,7 @@ extension ServerSyncCoordinator {
         }
         try ServerSyncIO.detach(store.connection, folder: folder)
         status[k] = nil
-        m.objectWillChange.send()
+        m.stateChanged()
     }
 
     /// 这个文件夹是不是 App 自己建的缓存（`cachesRoot` 下面）。

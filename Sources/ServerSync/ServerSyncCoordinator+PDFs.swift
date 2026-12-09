@@ -115,7 +115,7 @@ extension ServerSyncCoordinator {
     /// （调用方照「从服务器下载」那样下，失败了告诉用户）。
     func setKeepOffline(_ m: WorkspaceManager, ids: Set<String>, on: Bool) -> [String] {
         ServerOfflinePrefs.setKeepOffline(ids, on, wid: m.workspaceId)
-        m.objectWillChange.send()      // 侧栏那一行的标记跟着变
+        m.stateChanged()      // 侧栏那一行的标记跟着变
         guard on else { return [] }
         return m.documents.map(\.id).filter {
             ids.contains($0) && !m.hasLocalFileCached($0) && downloadProgress(m, documentId: $0) == nil

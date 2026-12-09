@@ -75,11 +75,11 @@ extension WorkspaceManager {
         return SidebarOrder.apply(rows, order: exerciseOrder, id: \.scope.key)
     }
 
-    /// 侧栏拖完：存下顶层各行的新顺序。侧栏靠 `objectWillChange` 重建；平板抽屉经 `.exercisesChanged` 重发分组
+    /// 侧栏拖完：存下顶层各行的新顺序。侧栏靠 `stateChanged()` 重建；平板抽屉经 `.exercisesChanged` 重发分组
     /// （不加 `exerciseRevision`：题目没变，开着的习题标签不用重读）。
     func setExerciseOrder(_ keys: [String]) throws {
         try setMetaJSON(Self.exerciseOrderKey, keys)
-        objectWillChange.send()
+        stateChanged()
         emit(.exercisesChanged)
     }
 

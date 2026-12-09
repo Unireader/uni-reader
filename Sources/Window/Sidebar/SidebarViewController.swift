@@ -1819,7 +1819,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                         failed.append((title(id), error.localizedDescription))
                     }
                 }
-                ws.objectWillChange.send()     // 「保持离线」的标记也要跟着去掉
+                ws.stateChanged()     // 「保持离线」的标记也要跟着去掉
                 guard !failed.isEmpty else { return }
                 let b = NSAlert()
                 if failed.count == 1, let f = failed.first {

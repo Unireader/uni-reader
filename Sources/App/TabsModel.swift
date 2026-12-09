@@ -13,7 +13,7 @@ import UniStore
 /// 🔴 **工作区仍是窗口级**：切工作区 = 换窗口（`RootView` 的既有纪律），标签不跨工作区
 /// ——那要同时挂多份库连接，与「同一个库只许一个连接」的红线顶着来（同安卓端 §13 的拍板）。
 @MainActor
-final class TabsModel: ObservableObject {
+final class TabsModel {
 
     /// 这扇窗口的标签。
     let tab: DocTabModel

@@ -12,7 +12,7 @@ import UniSyncClient
 /// 单独一个 `ObservableObject` 而不是塞进 `DocSession`：它是**窗口级**的（一扇窗一份），
 /// 而会话是**标签级**的（一个标签一份）。阅读区要的 `isActiveWindow` 正是窗口级。
 @MainActor
-final class WindowChrome: ObservableObject {
+final class WindowChrome {
     @Published var isKeyWindow = false
 }
 

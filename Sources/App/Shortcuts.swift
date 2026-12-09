@@ -278,6 +278,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
 /// 快捷键映射表：默认值 + 用户改动（`UserDefaults`，只存改过的那几条；空串 = 这个动作不设快捷键）。
 /// 改动后发 `changed`，主菜单据此重设各项的 key equivalent（`MainMenu.applyShortcuts`），
 /// 阅读区监视器每次按键现查（`readerAction(for:)`）。
+@MainActor
 final class Shortcuts: ObservableObject {
     static let shared = Shortcuts()
     private static let key = "shortcutOverrides"

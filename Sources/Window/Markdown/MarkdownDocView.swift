@@ -52,7 +52,8 @@ final class MarkdownDocView: NSView {
     var searchMatchCount: Int { searchQuery.isEmpty ? 0 : editor.engine.findStatus.count }
     var currentSearchIndex: Int? { searchQuery.isEmpty ? nil : editor.engine.findStatus.current }
 
-    final class TextBox: ObservableObject {
+    /// 正文（订 `$text`：编辑区报上来的、从外面换的都经它）。
+    @MainActor final class TextBox {
         @Published var text: String
         init(_ t: String) { text = t }
     }

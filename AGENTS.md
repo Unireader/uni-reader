@@ -20,7 +20,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - **界面测试**（离屏视图 / 图层）：`bash scripts/uitest.sh`——宿主是另起包名的副本（同自测），🔴 别在 Xcode 里直接 ⌘U（会关掉用户开着的 UniReader）；写法见 `docs/SELFTEST.md`「界面测试」。
 - **推送后 GitHub Actions 自动跑**（`.github/workflows/ci.yml`）：Linux 上服务器测试、macOS 上纯逻辑模块测试、网页阅读器检查；App 与界面测试只在本机跑。
 - **一条命令跑完全部自动检查**：`bash scripts/check.sh`（模块测试、服务器测试、界面测试、`spike/MANIFEST.tsv` 里「需要 = 无」的集成脚本、lint；`--selftest` / `--linux` / `--device` 加跑自测 / Linux 交叉编译 / 平板端到端），提交前跑它。
-- **工程规矩的 grep 检查**：`bash scripts/lint-rules.sh`（18 条：红线 ①②⑤⑥、光标区域、材质底次要色、拖拽 `.gap`、自绘投影、MLX 入口、手动 `tile()`、`relayout`、`"paddle"`、`ocrRuns`、写死结构版本号、spike 登记、埋点的键、纯逻辑模块用不到的 `public`、本地化文字重键；规则与白名单写在脚本里）。
+- **工程规矩的 grep 检查**：`bash scripts/lint-rules.sh`（19 条：红线 ①②⑤⑥、光标区域、材质底次要色、拖拽 `.gap`、自绘投影、MLX 入口、手动 `tile()`、`relayout`、`"paddle"`、`ocrRuns`、写死结构版本号、spike 登记、埋点的键、纯逻辑模块用不到的 `public`、本地化文字重键、从外面戳 `objectWillChange.send()`；规则与白名单写在脚本里）。
 - **自测模式**（2026-12-05）：`bash scripts/selftest.sh`——App 自己跑写字 / 翻页 / 缩放 / 拖选等用例、计数计时、出报告（约 2 分钟；`--seed` 照报告里的种子重跑同一遍）。
   另起包名的副本 + 临时家目录 + 不开服务，**不动鼠标、不碰用户开着的 UniReader**；用法、隔离方式与加用例见 `docs/SELFTEST.md`。
 - 🔴 **测试分工（用户 2026-12-05 定）**：好不好看归用户；**功能对不对、会不会闪、位置对不对、快不快、内存，都是能度量的，必须有自动测试**
@@ -101,6 +101,10 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 目录地图：`Sources/App/`（单例 + 渲染管线 + 笔迹纯函数 `InkEdit`/`InkUndo`/`InkWindow` 等）、`Packages/UniReaderKit/`（纯逻辑模块：`UniStore` 工作区 SQLite、`UniSync` 连接服务器的同步线格式 + 客户端算法，App 与 `server/` 共用；`UniCore` App 的纯逻辑）、`Sources/ServerSync/`（App 这一侧：账号 / 局域网发现 / 同步调度；HTTP 客户端与一轮同步的读写在 `UniSyncClient`）、`Sources/Server/`（LAN WS + UDP，契约 `docs/PROTOCOL.md §6`）、`Sources/MCP/`、`Sources/Search/`（全工作区搜索索引）、`Sources/Agent/`、`Sources/Reader/`（阅读区 AppKit，`ReaderView` + 扩展 + `Pane/Ref/Rack/Scratch/`）、`Sources/Window/`、`Sources/Settings/`、`Sources/Markdown/`。**改哪个模块，先读 `docs/agents/STRUCTURE.md` 对应条目 + 该模块方案文档**（文件头还有各 spike 测试）。跨条目的硬约束已抄进上面的红线；其余不变量：
 
 - MCP：`MCPFacade` 是唯一碰 App 活状态处；页码对外 1 起、对内 0 起，换算只在 `PageNo`。
+- 变化通知（清理方案 T3，2026-12-09）：模型类 `@MainActor final class`；`ObservableObject` 只在设置页 SwiftUI 要绑、或给界面一条「整个对象变了」的流时用——**订一次、不转发**（会话 / 标签的变化不往标签 / 窗口转发，要画的直接订）。
+  工作区级变化发 `WorkspaceEvent`（`ws.events`，App 级订 `WorkspaceEvents.all`）；偏好设置按键订 `Prefs.changes(键)`，别听整个 `UserDefaults.didChangeNotification`；
+  一次性命令直接调拥有者（平板请求按 `AppModel.controller(forSession:)` 找窗口），「等视图来取」用 `PendingEvent`；同一拍合并刷新用 `CoalescedRefresh`；
+  别从外面戳别人的 `objectWillChange.send()`（工作区用 `stateChanged()`，lint `owc-send`）。`NotificationCenter` 只留系统事件（卷挂载、外观、零点）与编辑菜单（T4 再收）。
 - DeepLink/MCP：🔴 「让某样东西显示出来」只有 `AppDelegate.show(_ content: TabContent, in:window:activate:)` 一份（`AppDelegate+Show.swift`；日程 / 习题是带去处 / 题组状态的一行包装），别在两边各写找标签/挑窗口。
 - Agent 面板：只住 Inspector「Agent」页；流式碎片只就地换文字、不重建视图。
 - Markdown 笔记：`DocTabModel.noteRef` 与 `docID` 互斥；`WorkspaceWikiIndex` 一个工作区一个；存正文刻意不调 `refreshNotes()`。
