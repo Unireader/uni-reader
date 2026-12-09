@@ -25,7 +25,7 @@ final class AgentChatNSView: NSView {
     private let handoffView = AgentQueueView(header: L("Context carried into your next message"), editable: false)
     private let composer: AgentComposerView
     private var bag = Set<AnyCancellable>()
-    private var queued = false
+    private lazy var refresher = CoalescedRefresh { [weak self] in self?.refresh() }
     private var started = false
     /// 上次按新尺寸摆过位的面板大小 / 那一刻的时间。连着变 = 正在拖，见 `layout`。
     private var lastLaidOutSize: NSSize = .zero
@@ -204,14 +204,7 @@ final class AgentChatNSView: NSView {
 
     // MARK: 刷新
 
-    private func queueRefresh() {
-        guard !queued else { return }
-        queued = true
-        DispatchQueue.main.async { [weak self] in
-            self?.queued = false
-            self?.refresh()
-        }
-    }
+    private func queueRefresh() { refresher.request() }
 
     /// 藏着的时候来过更新、没刷（见 `refresh`）。
     private var refreshSkipped = false

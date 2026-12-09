@@ -208,15 +208,8 @@ final class DocTabModel: ObservableObject, Identifiable {
     }
 
     private func bind() {
-        // 🔴 **把会话的变更原样转发给本对象**。`ContentView` 以前是 `@StateObject var session`、
-        // 直接观察会话；现在它只观察 `tab`，少了这一条，标题栏 / 工具栏禁用态 / 查找条 / OCR 面板
-        // 就再也不会跟着会话刷新（表现：翻页了副标题还停在旧页码）。转发之后二者等价，
-        // 刷新频率也与从前一模一样——`readZoom` 仍是「缩放稳定后才写一次」，
-        // `readHFrac` 仍被刻意排除在 `@Published` 之外（那两条性能红线不受影响）。
-        session.objectWillChange
-            .sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &bag)
-
+        // 会话的变化**不转发**给本对象（清理方案 66.4）：要画会话的（窗格、标题栏、Inspector、OCR 面板）直接订会话，
+        // 原来一路转发到标签再到窗口，窗格同一次变化收三遍。
         on(session.$currentPageIndex) { s in
             s.app.sessionChanged(s.session)
             s.saveProgress(why: "翻页")   // 翻页即存，避免只靠节流/关窗丢进度

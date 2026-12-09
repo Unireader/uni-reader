@@ -27,7 +27,7 @@ final class RefCard: NSObject {
     private var popover: NSPopover?
     private var bag = Set<AnyCancellable>()
     private var lastContainer: CGSize = .zero
-    private var queued = false
+    private lazy var syncer = CoalescedRefresh { [weak self] in self?.sync() }
 
     /// 窄于此就不显示页码（先让文档名和那几枚按钮活下来）。
     private static let pageNumMinWidth: CGFloat = 330
@@ -95,14 +95,7 @@ final class RefCard: NSObject {
 
     // MARK: 状态
 
-    private func queueSync() {
-        guard !queued else { return }
-        queued = true
-        DispatchQueue.main.async { [weak self] in
-            self?.queued = false
-            self?.sync()
-        }
-    }
+    private func queueSync() { syncer.request() }
 
     func layout(in container: CGSize) {
         lastContainer = container

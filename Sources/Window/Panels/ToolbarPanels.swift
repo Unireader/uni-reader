@@ -173,8 +173,7 @@ final class NoteTOCPanelController: NSViewController {
 final class OCRPanelController: StackPanelController {
     let tabs: TabsModel
     private var bag = Set<AnyCancellable>()
-    private var sessionBag = Set<AnyCancellable>()
-    private var queued = false
+    private lazy var refresher = CoalescedRefresh { [weak self] in self?.refresh() }
 
     private let setupHint = NSStackView()
     private let main = NSStackView()
@@ -255,32 +254,13 @@ final class OCRPanelController: StackPanelController {
         // OCR 引擎设置（选哪个、本机服务地址；云端密钥在钥匙串里，不经偏好设置）
         Prefs.changes(PaddleOCR.engineKey, LocalOCR.addressKey)
             .sink { [weak self] in self?.queueRefresh() }.store(in: &bag)
-        tabs.objectWillChange.receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.bindSession() }.store(in: &bag)
-        bindSession()
+        // 本窗口的会话（建好就不换）：OCR 进度 / 开关都在它上面
+        session.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.queueRefresh() }.store(in: &bag)
         refresh()   // 弹出之前就要量好尺寸
     }
 
-    private weak var bound: DocSession?
-    private func bindSession() {
-        let s = session
-        if bound !== s {
-            bound = s
-            sessionBag.removeAll()
-            s.objectWillChange.receive(on: DispatchQueue.main)
-                .sink { [weak self] _ in self?.queueRefresh() }.store(in: &sessionBag)
-        }
-        queueRefresh()
-    }
-
-    private func queueRefresh() {
-        guard !queued else { return }
-        queued = true
-        DispatchQueue.main.async { [weak self] in
-            self?.queued = false
-            self?.refresh()
-        }
-    }
+    private func queueRefresh() { refresher.request() }
 
     private func refresh() {
         let s = session
@@ -343,7 +323,7 @@ final class OCRPanelController: StackPanelController {
 final class ServerPanelController: StackPanelController {
     let server: LANServer
     private var bag = Set<AnyCancellable>()
-    private var queued = false
+    private lazy var refresher = CoalescedRefresh { [weak self] in self?.refresh() }
     /// 用户在下拉框里临时换的那个 IP。**不记到下次**：二维码默认永远用系统优先的那个（用户 2026-10-07 定），
     /// 这个地址不在了（网络变了）也退回优先的那个。
     private var pickedHost: String?
@@ -455,14 +435,7 @@ final class ServerPanelController: StackPanelController {
         refresh()
     }
 
-    private func queueRefresh() {
-        guard !queued else { return }
-        queued = true
-        DispatchQueue.main.async { [weak self] in
-            self?.queued = false
-            self?.refresh()
-        }
-    }
+    private func queueRefresh() { refresher.request() }
 
     private func refresh() {
         let on = server.isRunning

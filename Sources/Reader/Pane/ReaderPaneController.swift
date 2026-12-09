@@ -60,10 +60,9 @@ final class ReaderPaneController: NSViewController {
     private var gotoPageShowing = false
 
     private var bag = Set<AnyCancellable>()
-    private var sessionBag = Set<AnyCancellable>()
     private var observers: [NSObjectProtocol] = []
-    private var boundSession: DocSession?
-    private var refreshQueued = false
+    /// 同一拍里的多次刷新要求合并成下一拍一次。
+    private lazy var refresher = CoalescedRefresh { [weak self] in self?.refresh() }
 
     init(tabs: TabsModel, chrome: WindowChrome, refWindow: RefWindowModel, jumpPanel: JumpHistoryPanel,
          app: AppModel, workspace: WorkspaceManager) {
@@ -113,10 +112,7 @@ final class ReaderPaneController: NSViewController {
     // MARK: 订阅（标签 / 会话 / 窗口 / 偏好）
 
     private func installObservers() {
-        tabs.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.queueRefresh() }
-            .store(in: &bag)
+        bindSession()
         chrome.$isKeyWindow
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.queueRefresh() }
@@ -203,26 +199,23 @@ final class ReaderPaneController: NSViewController {
     /// 眼下的网页标签里网页自己还能不能后退（工具栏「返回」的启用状态）。
     var webCanGoBack: Bool { webView.map { !$0.isHidden && $0.canGoBack } ?? false }
 
-    /// 当前标签的会话换了：重接会话上的订阅。
+    /// 本窗格画的会话与标签（一个窗口一个标签、一个会话，建好就不换）：各订一次。
     private func bindSession() {
         let s = session
-        guard boundSession !== s else { return }
-        boundSession = s
-        sessionBag.removeAll()
         s.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.queueRefresh() }
-            .store(in: &sessionBag)
+            .store(in: &bag)
         tab.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.queueRefresh() }
-            .store(in: &sessionBag)
+            .store(in: &bag)
         s.$searchQuery
             .removeDuplicates()
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak s] _ in s?.scheduleSearch() }
-            .store(in: &sessionBag)
+            .store(in: &bag)
     }
 
     private func syncAutoNight() {
@@ -249,20 +242,12 @@ final class ReaderPaneController: NSViewController {
         refresh()
     }
 
-    func queueRefresh() {
-        guard !refreshQueued else { return }
-        refreshQueued = true
-        DispatchQueue.main.async { [weak self] in
-            self?.refreshQueued = false
-            self?.refresh()
-        }
-    }
+    func queueRefresh() { refresher.request() }
 
     // MARK: 刷新
 
     func refresh() {
         Probe.hit(.paneRefresh)   // 阅读窗格整体刷新一次（自测：平板写字时不该每个笔点都来）
-        bindSession()
         let s = session
         // 整页内容（习题 / 日程 / 网页 / 图片 / Markdown 笔记）：不是标签要的那一个就拆，没有就建，还是那一个就跟上
         syncPage()

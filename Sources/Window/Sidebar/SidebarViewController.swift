@@ -113,9 +113,10 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.checkMissingRecent() }
             .store(in: &bag)
-        tabs.objectWillChange
+        // 标签换了内容：选中跟着摆（只看标签显示的是什么，会话的变化与它无关）
+        tabs.tab.$content
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.syncSelectionFromTabs() }
+            .sink { [weak self] _ in self?.syncSelectionFromTabs() }
             .store(in: &bag)
         // 答对一道新题：只是习题那几行行尾的「已做」变了，就地改（`exerciseDone` 不是 `@Published`，不发 `objectWillChange`）
         // 日程变了（打勾 / 加 / Agent 排计划）：只重画「日程」那一行的「做完 / 今天几件」，不重建列表

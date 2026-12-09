@@ -41,9 +41,12 @@ final class InspectorViewController: NSViewController {
     /// 顶部分段此刻有哪几页（Agent 关掉时没有最后那段）。
     private var tabList: [InspectorTab] = []
     private var bag = Set<AnyCancellable>()
-    private var sessionBag = Set<AnyCancellable>()
-    private weak var boundSession: DocSession?
-    private var refreshQueued = false
+    /// 同一拍合并刷新；到点时已经收起 / 在后台就只记一笔（`refreshDeferred`）。
+    private lazy var refresher = CoalescedRefresh { [weak self] in
+        guard let self else { return }
+        guard self.isShowing else { self.refreshDeferred = true; return }
+        self.refresh()
+    }
     /// 看不见时（收起 / 不是最前面的标签 / 还没进窗口）攒下的刷新，露面时补（`flushIfShowing`）。
     private var refreshDeferred = false
     /// 「今天」页要重读日程（只看日程通知 / 工作区变化 / 切到这一页；会话的变化与它无关，翻页写字都不该查库）。
@@ -212,7 +215,8 @@ final class InspectorViewController: NSViewController {
         NotificationCenter.default.publisher(for: NSView.boundsDidChangeNotification, object: listScroll.contentView)
             .sink { [weak self] _ in self?.loadMoreIfNeeded() }
             .store(in: &bag)
-        tabs.objectWillChange
+        bindSession()
+        tabs.tab.objectWillChange   // 标签换内容（笔记大纲、习题等页签看它）；会话的变化在 `bindSession`
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.queueRefresh() }
             .store(in: &bag)
@@ -311,38 +315,27 @@ final class InspectorViewController: NSViewController {
         onTabChange()
     }
 
+    /// 本窗口的会话（建好就不换）：订一次。
     private func bindSession() {
         let s = session
-        guard boundSession !== s else { return }
-        boundSession = s
-        sessionBag.removeAll()
-        lastSignature = ""
-        resetPaging()   // 换了文档 = 换了一份列表
         s.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.queueRefresh() }
-            .store(in: &sessionBag)
+            .store(in: &bag)
         // 笔迹按页汇总：每写一笔 `inkRev` 都变，歇 0.3s 再查（连着写字时前面的请求作废）。
         // 只在笔迹分区看得见时查：这条是整篇 `json_extract` 汇总，和主线程共用一把库锁，别的页签开着时白查还挡写库
         s.$strokes
             .dropFirst()
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.inkSummariesStale = true; self?.loadInkSummariesIfShown() }
-            .store(in: &sessionBag)
+            .store(in: &bag)
         inkSummariesStale = true
         inkSummaries = []
     }
 
     private func queueRefresh() {
         guard isShowing else { refreshDeferred = true; return }
-        guard !refreshQueued else { return }
-        refreshQueued = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.refreshQueued = false
-            guard self.isShowing else { self.refreshDeferred = true; return }
-            self.refresh()
-        }
+        refresher.request()
     }
 
     /// 看得见：在窗口里、是它那组里正显示着的标签、Inspector 没收起。
@@ -435,7 +428,6 @@ final class InspectorViewController: NSViewController {
 
     private func refresh() {
         Probe.hit(.inspectorRefresh)   // Inspector 刷新一次（自测：收起 / 后台时不该来）
-        bindSession()
         let s = session
         thumbs.isHidden = tab != .thumbnails
         tocPage.isHidden = tab != .contents

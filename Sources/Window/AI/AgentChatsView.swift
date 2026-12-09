@@ -33,7 +33,7 @@ final class AgentChatsView: NSView {
     private var bag = Set<AnyCancellable>()
     private var chatBag = Set<AnyCancellable>()
     private var stripKey = ""
-    private var refreshQueued = false
+    private lazy var stripRefresher = CoalescedRefresh { [weak self] in self?.refreshStrip() }
 
     private static let stripHeight: CGFloat = 34
 
@@ -137,14 +137,7 @@ final class AgentChatsView: NSView {
     }
 
     /// 流式回复每个碎片都会触发：合并到下一拍，标签没变就什么都不做（`refreshStrip` 比的是标签内容）。
-    private func queueStripRefresh() {
-        guard !refreshQueued else { return }
-        refreshQueued = true
-        DispatchQueue.main.async { [weak self] in
-            self?.refreshQueued = false
-            self?.refreshStrip()
-        }
-    }
+    private func queueStripRefresh() { stripRefresher.request() }
 
     private struct Tab { var label: String; var symbol: String?; var tip: String }
 

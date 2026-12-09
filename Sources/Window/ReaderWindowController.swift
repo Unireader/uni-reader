@@ -453,7 +453,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 迁移前这是 `navigationTitle`/`navigationSubtitle`（SwiftUI 接管标题栏后不许再直写
     /// `window.title`）；现在窗口是我们的，直写即可，那条禁令随之作废。
     private func bindTitle() {
-        tabs.objectWillChange
+        // 标题 / 副标题 / 工具栏按下态读的是标签（显示什么）与会话（页码、画板模式…）：两个都订
+        tabs.tab.objectWillChange.merge(with: session.objectWillChange)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshTitle() }
             .store(in: &bag)

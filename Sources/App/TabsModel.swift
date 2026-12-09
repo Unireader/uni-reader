@@ -33,7 +33,6 @@ final class TabsModel: ObservableObject {
     /// 这一轮刚到一处（见 `noteArrival`）。
     var arrivingThisTurn = false
     /// 转发标签的变更（标签又转发着它会话的变更：会话 → 标签 → 本对象 → 窗口里的各部件）。
-    private var tabBag = Set<AnyCancellable>()
     private var bag = Set<AnyCancellable>()
     private var closed = false
     /// 本窗口的 NSWindow（`WindowAccessor` 拿到就交过来）。**新建标签时要立刻替它登记**——
@@ -55,9 +54,7 @@ final class TabsModel: ObservableObject {
         self.workspace = workspace
         tab = DocTabModel(app: app, workspace: workspace)
         adoptForNavigation(tab)
-        tab.objectWillChange
-            .sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &tabBag)
+        // 标签的变化不转发给本对象（清理方案 66.4）：要画它的直接订 `tab` / `tab.session`
         bindPadPin()
     }
 
@@ -349,7 +346,6 @@ final class TabsModel: ObservableObject {
     func closeWindow() {
         guard !closed else { return }
         closed = true
-        tabBag.removeAll()
         tab.close()
     }
 
