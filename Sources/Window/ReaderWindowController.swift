@@ -546,7 +546,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     /// 画板笔记增删改名：标签标题跟着变，被删的标签退回空态。
     func workspaceBoardsChanged() {
-        tabs.syncWorkspaceSnapshot()
         tabs.pruneMissingBoards()
     }
 
@@ -554,7 +553,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     func workspaceDocumentsChanged(_ docs: [LibDocument]) {
         tabs.pruneMissing(docs)
         tabs.pruneMissingExerciseScopes()
-        tabs.syncWorkspaceSnapshot()
     }
 
     // MARK: - 菜单动作（响应者链，`NATIVE-TABS-PLAN.md §10.3`）

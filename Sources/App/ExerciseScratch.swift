@@ -74,7 +74,7 @@ final class ExerciseScratchHost {
         self.app = app
         let s = session
         s.store = ws.store
-        s.workspaceFolder = ws.folder
+        s.workspace = ws
         let saved = ws.board(id: uuid)
         rowSaved = saved != nil
         var b = saved ?? BoardNote(id: uuid, title: "", pattern: .grid,

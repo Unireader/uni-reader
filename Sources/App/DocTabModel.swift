@@ -163,8 +163,8 @@ final class DocTabModel: ObservableObject, Identifiable {
         self.id = s.id
         self.app = app
         self.workspace = workspace
-        // 必须在 register 之前：AppModel 要靠会话捎带的工作区快照才知道该把哪个书库广播给平板。
-        syncWorkspaceSnapshot()
+        // 必须在 register 之前：AppModel 要经会话找到工作区，才知道该把哪个书库广播给平板。
+        s.workspace = workspace
         app.register(s)
         WorkspaceRegistry.shared.noteWindow(s.id, path: workspace.folder?.path)
         bind()
@@ -396,20 +396,6 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     // MARK: - 工作区快照
 
-    /// 把本标签所属工作区的名字/路径/书库拷进会话，供 `AppModel.broadcastLibrary`（App 级、
-    /// 够不着窗口级的 `@MainActor WorkspaceManager`）与 `openPadDoc` 判定「这个文档是不是
-    /// 同工作区里已开着的」。
-    func syncWorkspaceSnapshot() {
-        session.workspaceName = workspace.name
-        session.workspaceFolder = workspace.folder
-        // 书库没变就别重建参考索引：那次遍历要逐篇查 location + variant 两张表，而本方法的触发点
-        // 很密（换文档 / 开关窗口 / 工作区改名都会调）。
-        session.workspaceBoards = workspace.boards
-        if session.libraryDocs != workspace.documents {
-            session.libraryDocs = workspace.documents
-            session.libraryRefIndex = workspace.refDocIndex()
-        }
-    }
 
     // MARK: - 选中加载
 
@@ -896,9 +882,9 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     private func finishScanAlignSwitch(_ hash: String) {
         workspace.deleteOCR(contentHash: hash)   // 行框按切换前的页面存的，留着就错位（方案 §1）
-        // 参考索引平时只在书库变了才重建（`syncWorkspaceSnapshot`），开关不算书库变化——手动刷一次，
+        // 参考索引平时只在书库变了才重建，开关不算书库变化——作废一次，
         // 否则平板参考窗看这本书时还按切换前的页面出图
-        session.libraryRefIndex = workspace.refDocIndex()
+        workspace.invalidateRefDocIndex()
         saveProgress(why: "扫描页对齐切换")        // 重载按库里的进度恢复位置
         reload()
     }

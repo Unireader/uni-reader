@@ -351,8 +351,6 @@ final class TabsModel {
 
     // MARK: - 窗口级转发
 
-    func syncWorkspaceSnapshot() { tab.syncWorkspaceSnapshot() }
-
     /// 标签的会话登记到这扇 NSWindow：`WorkspaceRegistry` 按会话 id 找窗口
     /// （「双击已打开的工作区 → 激活那扇窗」、盘要弹时关窗），不登记就查不到。
     func noteWindowObject(_ window: NSWindow?) {

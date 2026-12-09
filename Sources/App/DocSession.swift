@@ -77,17 +77,17 @@ final class DocSession: ObservableObject, Identifiable {
     /// 这篇文档的回顾点（note kind=8，`ReviewMark.before` 序）。页边标记、Inspector 回顾分区用。
     @Published var reviewMarks: [ReviewMark] = []
 
-    // MARK: 所属工作区的快照（`ContentView.syncWorkspaceSnapshot` 注入，主线程写）
+    // MARK: 所属工作区
     //
     // `AppModel` 是 App 级单例、`WorkspaceManager` 是窗口级（多工作区并存），要把「平板跟随的这个
-    // 窗口所在工作区」的书库广播给平板，由会话捎带。当初存快照而不持 `WorkspaceManager` 引用，是因为 `AppModel` 不是 `@MainActor`、
-    // 碰不得那个类；2026-12-06 起两边都是 `@MainActor`，换成直接持 `weak var workspace`、删掉快照在清理方案 T3。
-    var workspaceName = ""
-    var workspaceFolder: URL?
-    var libraryDocs: [LibDocument] = []
-    /// 参考窗取图/定位要的索引（id → 路径/哈希/标题/进度）。与 `libraryDocs` 同批注入，
-    /// 只在书库真的变了时重建（那次遍历要查 location/variant 两张表）。
-    var libraryRefIndex: [String: RefDocInfo] = [:]
+    // 窗口所在工作区」的书库广播给平板，经会话找到它。原来存一份快照（`AppModel` 当初不是 `@MainActor`、碰不得那个类），
+    // 由标签在换文档 / 书库变了时拷进来；两边都是 `@MainActor` 之后改成直接持工作区（清理方案 66.6 / `app-session.md` D14）。
+    weak var workspace: WorkspaceManager?
+    var workspaceName: String { workspace?.name ?? "" }
+    var workspaceFolder: URL? { workspace?.folder }
+    var libraryDocs: [LibDocument] { workspace?.documents ?? [] }
+    /// 参考窗取图 / 定位要的索引（id → 路径 / 哈希 / 标题 / 进度），工作区缓存着、书库变了才重建。
+    var libraryRefIndex: [String: RefDocInfo] { workspace?.cachedRefDocIndex ?? [:] }
 
     /// 阅读区当前缩放倍率（相对 fit-width，1=贴合宽度）。ContentView 读来存进度。
     /// ⚠️ **只许在缩放稳定后（settleRender）写一次，严禁每帧回报**（2026-07-29 掉帧根因）：
@@ -293,9 +293,8 @@ final class DocSession: ObservableObject, Identifiable {
     weak var boardView: AnyObject?
     /// 是不是画板标签（平板 `boards.kind`、窗格装配、笔架都看它）。
     var isBoard: Bool { board != nil }
-    /// 本会话所属工作区的画板列表快照（平板 `boards` 广播用；App 级的 `AppModel` 够不着窗口级的
-    /// `WorkspaceManager`，同 `libraryDocs` 的做法，由 `DocTabModel.syncWorkspaceSnapshot` 拷进来）。
-    var workspaceBoards: [BoardNote] = []
+    /// 本会话所属工作区的画板列表（平板 `boards` 广播用）。
+    var workspaceBoards: [BoardNote] { workspace?.boards ?? [] }
     /// 本标签正显示着 Markdown 笔记（平板 `boards.kind = 1`，客户端据此显示空状态）。
     var showsMarkdown = false
     /// 本标签正显示的那篇 Markdown 笔记（平板 `mdNote` 发它的正文，`PROTOCOL.md §4.10`）。由 `DocTabModel.noteRef` 写。

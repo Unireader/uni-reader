@@ -59,11 +59,8 @@ extension AppModel {
             .store(in: &exerciseSyncBag)
     }
 
-    /// 被跟随会话所属的工作区（`@MainActor` 实例，按路径从登记表里找）。
-    var padWorkspace: WorkspaceManager? {
-        guard let folder = padSession?.workspaceFolder else { return nil }
-        return WorkspaceRegistry.shared.openManager(at: folder)
-    }
+    /// 被跟随会话所属的工作区。
+    var padWorkspace: WorkspaceManager? { padSession?.workspace }
 
     // MARK: - 下行
 

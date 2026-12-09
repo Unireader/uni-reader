@@ -24,6 +24,17 @@ final class WorkspaceManager: ObservableObject {
     /// 状态变了、但它不在 `@Published` 字段里（库里的 meta、本机偏好，如离线标记、服务器关联、侧栏顺序）：
     /// 让订整个工作区变化的（侧栏、Inspector）重画。🔴 别处别直接 `ws.objectWillChange.send()`（lint `owc-send`）。
     func stateChanged() { objectWillChange.send() }
+
+    /// 参考窗 / 平板出图要的索引（`refDocIndex()`）的缓存：那次遍历要逐篇查 location + variant 两张表，
+    /// 书库（`documents`，含进度）没变就用上次的；扫描页对齐开关不算书库变化，切完调 `invalidateRefDocIndex()`。
+    private var refIndexCache: (docs: [LibDocument], index: [String: RefDocInfo])?
+    var cachedRefDocIndex: [String: RefDocInfo] {
+        if let c = refIndexCache, c.docs == documents { return c.index }
+        let index = refDocIndex()
+        refIndexCache = (documents, index)
+        return index
+    }
+    func invalidateRefDocIndex() { refIndexCache = nil }
     @Published private(set) var folder: URL?
     @Published private(set) var name: String = ""
     @Published private(set) var documents: [LibDocument] = []
@@ -581,8 +592,7 @@ final class WorkspaceManager: ObservableObject {
     /// 对整个书库批量调用等于每次同步都把「最近打开」全刷一遍。这里只读，文件在不在留给
     /// 渲染时 `PDFDocument(url:)` 失败去报 404。
     ///
-    /// 调用方是主线程（`WorkspaceManager` 是 `@MainActor`，而服务 queue 够不着它）——
-    /// 结果由 `DocSession` 捎带成快照，同 `libraryDocs` 的既有办法。
+    /// 调用方是主线程（`WorkspaceManager` 是 `@MainActor`，而服务 queue 够不着它）；平时取 `cachedRefDocIndex`。
     func refDocIndex() -> [String: RefDocInfo] {
         guard let store else { return [:] }
         // 开着扫描页对齐的那几份一次取齐（参考窗出图 / 页尺寸都要按对齐后的页面来，见 `RefDocInfo.align`）
