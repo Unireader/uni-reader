@@ -159,8 +159,8 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 63.8 | `ServerSyncCoordinator` 按 DS C.1 拆文件，「什么时候推」抽成纯值类型并测（DS F.5） | ✅ `25d97eb`（`UniSyncClient.PushSchedule`：停手 2 秒 / 至少隔 5 秒 / 每分钟兜底 / 库没改过不比对 / 同步自己写的不算本机改动，`PushScheduleTests` 7 项——测出「开工作区后约 2 秒推」的旧注释不对，实际第一秒就推，行为不改、改了说法；调度器拆成主文件（状态、冲突与删除确认、退出、错误，235 行）+ `+ClosedRound` / `+LiveSession` / `+PDFs` / `+Launcher` / `+Admin`，扩展里不能放存储属性，状态全在主文件；文件头时机表按 S4 现状改（DS E.3）；两条 Sendable 警告是原来就有的） |
 | 63.9 | 收尾：`STRUCTURE.md` 补 `UniStore` 条目、各文档引用跟上 | ✅ 本项提交（`STRUCTURE.md` 加 `UniStore` 与 `UniSync` / `UniSyncClient` 两条、删掉指向已不存在的 `Sources/Store` / `Sources/Sync` 的旧条目（DS E.4 / E.5）；`SyncClient.recordPushed` 注释与 `PROTOCOL.md §9.5`「开着时只推」按现状改（DS E.6 / E.7）） |
 | 64 | T2 `PersistedList` 推广到全部标注、画板、草稿纸（`PersistedList` 本身 P0-3 已用到 10 类；这里拆成四步） | 🟡 |
-| 64.1 | 每类标注一份「怎么读、怎么写、怎么删」：清空 / 装载 / 对账 / 收远端都在它里面，「快照先于列表」由代码保证（AS B1） | ✅ 本项提交（App 的 `AnnotationTrack` + `AnnotationTracks`（文字批注 / 高亮 / 图片笔记 / 书签 / 图层，一类一行）；`PersistedList.reloadIfClean`（纯逻辑，`PersistedListTests` 加一项）；`DocTabModel` 删掉 4 类各 3 个函数、`applyRemote` 五段同样的判断收成一行一类；界面测试 `AnnotationTrackTests` 2 项（订阅收到新列表时快照已就位、换篇对账不删上一篇的行、本机有没落库的改动时不换）；自测 181 项全过。草稿纸 / 笔迹走批量写、画板见 64.3，不在这里） |
-| 64.2 | 远端行分类抽成纯函数（AS F15） | ⬜ |
+| 64.1 | 每类标注一份「怎么读、怎么写、怎么删」：清空 / 装载 / 对账 / 收远端都在它里面，「快照先于列表」由代码保证（AS B1） | ✅ `1e238d3`（App 的 `AnnotationTrack` + `AnnotationTracks`（文字批注 / 高亮 / 图片笔记 / 书签 / 图层，一类一行）；`PersistedList.reloadIfClean`（纯逻辑，`PersistedListTests` 加一项）；`DocTabModel` 删掉 4 类各 3 个函数、`applyRemote` 五段同样的判断收成一行一类；界面测试 `AnnotationTrackTests` 2 项（订阅收到新列表时快照已就位、换篇对账不删上一篇的行、本机有没落库的改动时不换）；自测 181 项全过。草稿纸 / 笔迹走批量写、画板见 64.3，不在这里） |
+| 64.2 | 远端行分类抽成纯函数（AS F15） | ✅ 本项提交（`UniCore/Notes/RemoteNoteChanges.classify`：拉下来的行 + 内存里已落库的各类 id → 要重读的类 / 笔迹页 / 被删的笔迹；`DocTabModel.applyRemote` 只剩收集 id 与按类重读；`RemoteNoteChangesTests` 4 项：别的文档的行不算、删除行按 id 归类、默认图层行 id = 文档 id、笔记类型 meta 行） |
 | 64.3 | 画板会话的装配 / 清理只留一份：`DocSession.installBoard` / `clearBoard` / `flushBoard`（AS B14） | ⬜ |
 | 64.4 | 交卷后按库重读统计，不再手工累加（WF 二·B.10） | ⬜ |
 | 65 | T1 标签内容只用 `TabContent` | ⬜ |

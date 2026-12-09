@@ -1303,49 +1303,17 @@ extension DocTabModel {
     /// 本机正在改的优先，别的类不受影响。阅读进度、窗口位置一概不碰——**不把正在读的人拽走**。
     func applyRemote(_ rows: [SyncWire.PulledRow]) {
         guard let docId = session.documentId, noteRef == nil else { return }
-        enum Kind { case text, highlight, image, bookmark, layers, noteTypes, customTOC, review }
-        var kinds = Set<Kind>()
-        var inkPages = Set<Int>()
-        var inkDeletes = Set<UUID>()
-
-        for r in rows {
-            switch r.table {
-            case "note":
-                if r.deleted {
-                    guard let u = UUID(uuidString: r.rowId) else { continue }
-                    if session.persistedTextNotes[u] != nil { kinds.insert(.text) }
-                    else if session.persistedHighlights[u] != nil { kinds.insert(.highlight) }
-                    else if session.persistedImageNotes[u] != nil { kinds.insert(.image) }
-                    else if session.persistedBookmarks[u] != nil { kinds.insert(.bookmark) }
-                    else if session.persistedStrokes[u] != nil { inkDeletes.insert(u) }
-                    else if session.customTOC.contains(where: { $0.id == u }) { kinds.insert(.customTOC) }
-                    else if session.reviewMarks.contains(where: { $0.id == u }) { kinds.insert(.review) }
-                } else if let row = r.row.map(SyncWire.sqliteRow), row["document_id"] as? String == docId {
-                    switch row["kind"] as? Int64 {
-                    case Int64(TextNote.noteKind): kinds.insert(.text)
-                    case Int64(Highlight.noteKind): kinds.insert(.highlight)
-                    case Int64(ImageNote.noteKind): kinds.insert(.image)
-                    case Int64(Bookmark.noteKind): kinds.insert(.bookmark)
-                    case Int64(InkStroke.noteKind): if let p = row["page"] as? Int64 { inkPages.insert(Int(p)) }
-                    case Int64(CustomTOCItem.noteKind): kinds.insert(.customTOC)
-                    case Int64(ReviewMark.noteKind): kinds.insert(.review)
-                    default: break
-                    }
-                }
-            case "ink_layer":
-                if r.deleted {
-                    // 默认图层的行 id 是文档 id（v29，`LibraryStore.inkLayerRowID`）
-                    let mid = LibraryStore.inkLayerModelID(rowId: r.rowId, documentId: docId)
-                    if UUID(uuidString: mid).map({ session.persistedInkLayers[$0] != nil }) == true { kinds.insert(.layers) }
-                } else if let row = r.row.map(SyncWire.sqliteRow), row["document_id"] as? String == docId {
-                    kinds.insert(.layers)
-                }
-            case "meta":
-                if r.rowId == "note_types" { kinds.insert(.noteTypes) }
-            default:
-                break
-            }
-        }
+        var known = RemoteNoteChanges.Known()
+        known.text = Set(session.persistedTextNotes.saved.keys)
+        known.highlight = Set(session.persistedHighlights.saved.keys)
+        known.image = Set(session.persistedImageNotes.saved.keys)
+        known.bookmark = Set(session.persistedBookmarks.saved.keys)
+        known.strokes = Set(session.persistedStrokes.saved.keys)
+        known.layers = Set(session.persistedInkLayers.saved.keys)
+        known.customTOC = Set(session.customTOC.map(\.id))
+        known.review = Set(session.reviewMarks.map(\.id))
+        let changes = RemoteNoteChanges.classify(rows, documentId: docId, known: known)
+        let kinds = changes.kinds
 
         if kinds.contains(.text) { AnnotationTracks.textNotes.reloadIfClean(session, from: workspace, documentId: docId) }
         if kinds.contains(.highlight) { AnnotationTracks.highlights.reloadIfClean(session, from: workspace, documentId: docId) }
@@ -1363,7 +1331,9 @@ extension DocTabModel {
         }
         if kinds.contains(.customTOC) { loadCustomTOC(documentId: docId) }
         if kinds.contains(.review) { loadReviewMarks(documentId: docId) }   // 整个工作区的回顾列表由 `applyRemoteRows` 发通知刷
-        if !inkPages.isEmpty || !inkDeletes.isEmpty { applyRemoteInk(documentId: docId, pages: inkPages, deletes: inkDeletes) }
+        if !changes.inkPages.isEmpty || !changes.inkDeletes.isEmpty {
+            applyRemoteInk(documentId: docId, pages: changes.inkPages, deletes: changes.inkDeletes)
+        }
     }
 
     /// 笔迹是按页窗口装载的（`session.strokes` 只是已装载页）：只重读**已装载**的、被改到的页，
