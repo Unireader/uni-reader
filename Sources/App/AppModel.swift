@@ -83,14 +83,15 @@ final class AppModel: ObservableObject {
     @Published var pens: [PenPreset] = PenPresets.load() {
         didSet {
             PenPresets.save(pens)
-            broadcastPens()
+            pensSync.request()   // 下一拍发一次：同一拍里连改下标（删笔）也只发最终那份
         }
     }
+    private lazy var pensSync = CoalescedRefresh { [weak self] in self?.broadcastPens() }
     /// 橡皮半径（页宽归一化，默认 0.02；直径 = 2×半径）：本机持久化，改动即广播 `eraser` 给 pad 双向对齐。
     @Published var eraserRadius: Double = AppModel.loadEraserRadius() {
         didSet {
             UserDefaults.standard.set(eraserRadius, forKey: AppModel.eraserRadiusKey)
-            broadcastEraser()
+            toolsSync.request()
         }
     }
     private static let eraserRadiusKey = "eraserRadius"
@@ -102,17 +103,15 @@ final class AppModel: ObservableObject {
     @Published var eraserMode: EraserMode = EraserMode(rawValue: UserDefaults.standard.string(forKey: "eraserMode") ?? "") ?? .partial {
         didSet {
             UserDefaults.standard.set(eraserMode.rawValue, forKey: "eraserMode")
-            broadcastEraser()
+            toolsSync.request()
         }
     }
     @Published var eraserRing: Bool = UserDefaults.standard.object(forKey: "eraserRing") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(eraserRing, forKey: "eraserRing")
-            broadcastEraser()
+            toolsSync.request()
         }
     }
-    /// 应用平板上行 `eraser` 时置真：抑制 didSet 的回播（值来自 pad，回声无意义还会三连发）。
-    private var applyingRemoteEraser = false
 
     /// 书写锁定模式（用户 2026-09-26 提，09-27 改口径：锁的是**切笔本身**，不只是环形盘）：锁定后
     /// 只能在「当前这支笔 ↔ 橡皮」之间来回——换别的笔（笔架 / ⌥1~4 / 数字键 / 菜单 / 环形盘）、切翻页、
@@ -122,11 +121,9 @@ final class AppModel: ObservableObject {
     @Published var writingLocked: Bool = UserDefaults.standard.bool(forKey: "writingLocked") {
         didSet {
             UserDefaults.standard.set(writingLocked, forKey: "writingLocked")
-            broadcastLock()
+            toolsSync.request()
         }
     }
-    /// 应用平板上行 `lock` 时置真：抑制 didSet 的回播，同 `applyingRemoteEraser`。
-    private var applyingRemoteLock = false
 
     /// 相对粗细模式（用户 2026-09-26 提）：开着时，落笔那一刻按**当前缩放**把预设粗细折算成页面坐标下
     /// 更细的值——放大 200% 写的字，缩回 100% 看就是当初视觉粗细的一半；关着（默认）是现在的行为，
@@ -136,11 +133,39 @@ final class AppModel: ObservableObject {
     @Published var relativeInkWidth: Bool = UserDefaults.standard.bool(forKey: "relativeInkWidth") {
         didSet {
             UserDefaults.standard.set(relativeInkWidth, forKey: "relativeInkWidth")
-            broadcastRelInk()
+            toolsSync.request()
         }
     }
-    /// 应用平板上行 `relInk` 时置真：抑制 didSet 的回播，同 `applyingRemoteLock`。
-    private var applyingRemoteRelInk = false
+
+    /// 设备级工具设置（橡皮、书写锁定、相对粗细；Mac 与平板双向同步）。
+    struct DeviceTools: Equatable {
+        var eraserRadius: Double
+        var eraserMode: EraserMode
+        var eraserRing: Bool
+        var locked: Bool
+        var relativeInk: Bool
+
+        /// 平板手上是 [old]（nil = 不知道）、本机是 [new] 时要发的消息：哪段不一样发哪段。
+        static func messages(from old: DeviceTools?, to new: DeviceTools) -> [[String: Any]] {
+            var out: [[String: Any]] = []
+            if old?.eraserRadius != new.eraserRadius || old?.eraserMode != new.eraserMode || old?.eraserRing != new.eraserRing {
+                out.append(["type": "eraser", "size": new.eraserRadius,
+                            "mode": new.eraserMode == .partial ? 1 : 0, "ring": new.eraserRing ? 1 : 0])
+            }
+            if old?.locked != new.locked { out.append(["type": "lock", "on": new.locked]) }
+            if old?.relativeInk != new.relativeInk { out.append(["type": "relInk", "on": new.relativeInk]) }
+            return out
+        }
+    }
+    var deviceTools: DeviceTools {
+        DeviceTools(eraserRadius: eraserRadius, eraserMode: eraserMode, eraserRing: eraserRing,
+                    locked: writingLocked, relativeInk: relativeInkWidth)
+    }
+    /// 平板手上的那份（它报上来的、或我们最后发过去的；nil = 不知道，全发）。本机的和它不一样才发——
+    /// 平板改的值写回来时先记在这里再赋值，就不会原样回发（清理方案 66.7：原来三个「正在应用平板的值」重入标记）。
+    private(set) var padTools: DeviceTools?
+    /// 改动合并到下一拍对账一次：橡皮三项连着改，只发最终那份（原来每改一项发一次）。
+    private lazy var toolsSync = CoalescedRefresh { [weak self] in self?.syncDeviceTools() }
 
     /// 环形盘当前该给哪些扇区（渲染 / 命中判定 / 广播给 pad 三处共用同一份，见 `RadialLayout`）：
     /// 书写锁定时只剩「当前笔 + 橡皮」，笔固定用当前选中那支（`padPenIndex`），不是笔架第 0 支。
@@ -228,7 +253,7 @@ final class AppModel: ObservableObject {
             .receive(on: RunLoop.main)
             .sink { [weak self] running in
                 if running {
-                    self?.push(); self?.broadcastDocs(); self?.broadcastPens(); self?.broadcastEraser(); self?.broadcastLock(); self?.broadcastRelInk()
+                    self?.push(); self?.broadcastDocs(); self?.broadcastPens(); self?.resendDeviceTools()
                     self?.broadcastLibrary(force: true); self?.broadcastTOC(force: true)
                     self?.broadcastBookmarks()
                     self?.broadcastScratchPads(); self?.broadcastScratchStrokes()
@@ -247,7 +272,7 @@ final class AppModel: ObservableObject {
         server.$clientCount
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                self?.broadcastDocs(); self?.push(); self?.pushLayout(force: true); self?.broadcastPens(); self?.broadcastEraser(); self?.broadcastLock(); self?.broadcastRelInk(); self?.broadcastStrokes(); self?.broadcastNotes(); self?.broadcastLayers()
+                self?.broadcastDocs(); self?.push(); self?.pushLayout(force: true); self?.broadcastPens(); self?.resendDeviceTools(); self?.broadcastStrokes(); self?.broadcastNotes(); self?.broadcastLayers()
                 self?.broadcastLibrary(force: true); self?.broadcastTOC(force: true)   // 新客户端要补书库 + 目录
                 self?.broadcastBookmarks()                                             // 书签与目录合并显示，一起补
                 self?.broadcastScratchPads(); self?.broadcastScratchStrokes()          // 草稿纸列表 + 开着那张的笔迹
@@ -331,25 +356,8 @@ final class AppModel: ObservableObject {
         }
         // 平板改笔宽/橡皮尺寸：设备级状态（不挂文档会话），同样放判空之前。
         if obj["type"] as? String == "penset" { applyPenSet(obj); return }
-        if obj["type"] as? String == "eraser" {
-            applyingRemoteEraser = true
-            defer { applyingRemoteEraser = false }
-            let v = (obj["size"] as? NSNumber)?.doubleValue ?? 0
-            if v > 0 { eraserRadius = v }
-            eraserMode = ((obj["mode"] as? NSNumber)?.intValue ?? 1) == 0 ? .stroke : .partial
-            eraserRing = ((obj["ring"] as? NSNumber)?.intValue ?? 1) != 0
-            return
-        }
-        if obj["type"] as? String == "lock" {
-            applyingRemoteLock = true
-            defer { applyingRemoteLock = false }
-            writingLocked = (obj["on"] as? NSNumber)?.boolValue ?? false
-            return
-        }
-        if obj["type"] as? String == "relInk" {
-            applyingRemoteRelInk = true
-            defer { applyingRemoteRelInk = false }
-            relativeInkWidth = (obj["on"] as? NSNumber)?.boolValue ?? false
+        if let t = obj["type"] as? String, ["eraser", "lock", "relInk"].contains(t) {
+            applyPadTools(obj)
             return
         }
         // 习题（`AppModel+Exercise`）：只认工作区，不挂被跟随会话的文档；也别让草稿纸那道拦截碰到它们
@@ -927,25 +935,41 @@ final class AppModel: ObservableObject {
         if let a = (obj["active"] as? NSNumber)?.intValue, pens.indices.contains(a) { padPenIndex = a }
     }
 
-    /// 橡皮设置变更 → 推给 pad（服务启动/新客户端接入时也补发一次，双向同步的 Mac→pad 方向）。
-    /// 平板上行应用期间（`applyingRemoteEraser`）抑制回播（值来自 pad，回声无意义还会三连发）。
-    func broadcastEraser() {
-        guard !applyingRemoteEraser, server.hasClients else { return }
-        server.broadcast(["type": "eraser", "size": eraserRadius,
-                          "mode": eraserMode == .partial ? 1 : 0,
-                          "ring": eraserRing ? 1 : 0])
+    /// 设备工具设置 Mac → 平板：和平板手上那份（`padTools`）比，哪段不一样发哪段（`eraser` / `lock` / `relInk`）。
+    /// Mac 与平板上各有一套开关，共一份设置（书写锁定是同一把锁）。
+    func syncDeviceTools() {
+        guard server.hasClients else { padTools = nil; return }   // 没人连着：下次连上全发
+        let now = deviceTools
+        for m in DeviceTools.messages(from: padTools, to: now) { server.broadcast(m) }
+        padTools = now
     }
 
-    /// 书写锁定变更 → 推给 pad，同 `broadcastEraser` 那套双向同步（Mac 与 pad 上各有一枚开关，共一把锁）。
-    func broadcastLock() {
-        guard !applyingRemoteLock, server.hasClients else { return }
-        server.broadcast(["type": "lock", "on": writingLocked])
+    /// 服务刚起 / 新平板连上：全发一遍。
+    func resendDeviceTools() {
+        padTools = nil
+        syncDeviceTools()
     }
 
-    /// 相对粗细模式变更 → 推给 pad，同 `broadcastLock`。
-    func broadcastRelInk() {
-        guard !applyingRemoteRelInk, server.hasClients else { return }
-        server.broadcast(["type": "relInk", "on": relativeInkWidth])
+    /// 平板上行改了设备工具设置（`eraser` / `lock` / `relInk`）：先记成「平板手上就是这样」，再写进本机——
+    /// 随后的对账比出来一样，不回发。
+    func applyPadTools(_ obj: [String: Any]) {
+        var t = padTools ?? deviceTools
+        switch obj["type"] as? String {
+        case "eraser":
+            let v = (obj["size"] as? NSNumber)?.doubleValue ?? 0
+            if v > 0 { t.eraserRadius = v }
+            t.eraserMode = ((obj["mode"] as? NSNumber)?.intValue ?? 1) == 0 ? .stroke : .partial
+            t.eraserRing = ((obj["ring"] as? NSNumber)?.intValue ?? 1) != 0
+        case "lock": t.locked = (obj["on"] as? NSNumber)?.boolValue ?? false
+        case "relInk": t.relativeInk = (obj["on"] as? NSNumber)?.boolValue ?? false
+        default: return
+        }
+        padTools = t
+        if eraserRadius != t.eraserRadius { eraserRadius = t.eraserRadius }
+        if eraserMode != t.eraserMode { eraserMode = t.eraserMode }
+        if eraserRing != t.eraserRing { eraserRing = t.eraserRing }
+        if writingLocked != t.locked { writingLocked = t.locked }
+        if relativeInkWidth != t.relativeInk { relativeInkWidth = t.relativeInk }
     }
 
     /// 新增一支收藏笔（默认样式），立即选中。返回新笔下标，供调用方直接弹出编辑面板。
@@ -961,14 +985,12 @@ final class AppModel: ObservableObject {
 
     /// 删除一支收藏笔（至少保留 1 支，调用方需先自行判断 `pens.count > 1`）。
     /// 删掉的是当前选中的那支时回退到第 0 支；删掉的在选中项之前则下标平移，避免选中项错位。
-    /// **顺序注意**：`pens` 的 `didSet` 会立即广播一次（带着还没修正的旧 `padPenIndex`），
-    /// 修正完下标后必须再广播一次纠正——不然 pad 短暂收到一个跟 Mac 实际不一致的 active 下标。
+    /// 笔列表与下标都改完，下一拍发一次（`pensSync`；原来先带着旧下标发一次、改完再发一次纠正）。
     func removePen(id: UUID) {
         guard pens.count > 1, let idx = pens.firstIndex(where: { $0.id == id }) else { return }
-        pens.remove(at: idx)   // didSet 立即广播一次（此时 padPenIndex 还没修正）
+        pens.remove(at: idx)
         if padPenIndex == idx { padPenIndex = 0 }
         else if padPenIndex > idx { padPenIndex -= 1 }
-        broadcastPens()   // 用修正后的 padPenIndex 再广播一次，纠正上面那次的 active 下标
     }
 
     // 供 WS、模拟窗口与本机落墨共用的落墨 API。`in session` 缺省 = 平板当前会话（handleInk 既有调用点
