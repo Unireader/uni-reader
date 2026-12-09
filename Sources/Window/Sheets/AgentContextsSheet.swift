@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniCore
 import UniStore
 
@@ -23,7 +24,7 @@ final class AgentContextsSheetController: StackPanelController, NSTableViewDataS
     private var attachButton: NSButton!
     /// 正在编辑的那一份（换选中 / 关窗前改过就先存）。
     private var editingId: String?
-    private var observer: NSObjectProtocol?
+    private var observer: AnyCancellable?
     /// 自己在写库：那一下发出的「上下文变了」不重读（换选中途中重排表格会打乱选中）。
     private var selfWriting = false
 
@@ -96,18 +97,14 @@ final class AgentContextsSheetController: StackPanelController, NSTableViewDataS
         stack.addArrangedSubview(row([SheetKit.spacer(), close]))
 
         // 别处改了（同步拉下来、MCP 存了一份、回收站放回）→ 下一拍重读；自己在编辑的那份不打断（`showSelection`）。
-        // 发通知的一定是主线程（`WorkspaceManager` 在主线程），`queue: nil` = 当场在发的线程上跑，好认出是不是自己写的
-        observer = NotificationCenter.default.addObserver(forName: .agentContextsDidChange, object: workspace,
-                                                          queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, !self.selfWriting else { return }
-                DispatchQueue.main.async { [weak self] in self?.reload() }
-            }
+        // 事件当场在发的那一拍收到（主线程，`WorkspaceManager` 在主线程），好认出是不是自己写的
+        observer = workspace.events.sink { [weak self] e in
+            guard e == .agentContextsChanged, let self, !self.selfWriting else { return }
+            DispatchQueue.main.async { [weak self] in self?.reload() }
         }
         reload()
     }
 
-    deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
 
     private func reload() {
         let keep = Set(selected.map(\.id))

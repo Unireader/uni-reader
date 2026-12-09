@@ -11,7 +11,7 @@
 - 日子是字符串（跟时区无关，过期 = `day < 今天 AND done_at = ''`）；事项与书 / 笔记的关系只从 `detail` 里的链接认；`plan_id` 没有外键，事项指向的计划不在了就当「不属于哪份计划」（§2）。
 - 同步：两张表进 `MirrorFp.specs`（按 `updated_at` 取新），跨端向量 #38 #39；旧服务器传不了这两张表（§2）。
 
-**纯逻辑与执行层**：`Sources/App/ScheduleText.swift`（`ScheduleDay` / `ScheduleTime` / `agentLine` / `ScheduleFocus`，纯 Foundation）；`Sources/App/WorkspaceManager+Schedule.swift`（读写、打勾、挪日子）；写库处一律发 `.scheduleDidChange`（§3）。
+**纯逻辑与执行层**：`Sources/App/ScheduleText.swift`（`ScheduleDay` / `ScheduleTime` / `agentLine` / `ScheduleFocus`，纯 Foundation）；`Sources/App/WorkspaceManager+Schedule.swift`（读写、打勾、挪日子）；写库处一律发 工作区事件 `.scheduleChanged`（§3）。
 
 **界面（Mac，`Sources/Window/Schedule/`）**：标签页内容第五种（与 PDF / Markdown / 画板 / 习题互斥，一扇窗口至多一个日程标签，键 `schedule`），`ScheduleTabView` + `ScheduleMonthView`（月历，格子里可拖挪日子）+ `ScheduleDayList`（「添加」框、过期没做完、没排日期）+ `ScheduleItemEditor`（说明平时显示排好版的 Markdown、点链接跳书页）；侧栏最上面「日程」行；Inspector「今天」页；「计划」下拉与「请 Agent 安排 / 调整…」（§4）。入口代码 `Sources/App/AppDelegate+Schedule.swift`。
 
@@ -62,7 +62,7 @@
 - 同步：两张表进 `MirrorFp.specs`（`agent_turn` 之后、`meta` 之前，都按 `updated_at` 取新），跨端向量 #38 #39（`spike/mirror-fp-vectors.txt`）。
   `plan_id` 没有外键：合并时两张表各管各的行；事项指向的计划不在了（别处删了）就当「不属于哪份计划」显示。
   服务器经符号链接编同一份 `Sources/Store/`，升级到带 v26 的服务器才能同步日程（旧服务器上传不了这两张表，App 照常用）。
-- 刷新：写库的地方一律发 `.scheduleDidChange`（object = 工作区）；同步拉到这两张表（`applyRemoteRows`）、离线副本合并完、回收站放回也发。
+- 刷新：写库的地方一律发 工作区事件 `.scheduleChanged`；同步拉到这两张表（`applyRemoteRows`）、离线副本合并完、回收站放回也发。
   日程页、Inspector「今天」、侧栏「日程」那一行听它。
 
 ## 3. 纯逻辑（`Sources/App/ScheduleText.swift`）

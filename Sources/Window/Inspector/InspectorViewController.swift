@@ -70,7 +70,7 @@ final class InspectorViewController: NSViewController {
 
     /// 回顾分区的筛选（全 App 一份，只在内存）。
     private static var reviewFilter = ReviewFilter()
-    /// 整个工作区的回顾点（只在「整个工作区」范围时读；收到 `reviewMarksDidChange` 作废）。
+    /// 整个工作区的回顾点（只在「整个工作区」范围时读；收到工作区事件 `.reviewMarksChanged` 作废）。
     private var allReviewsCache: [ReviewMark]?
 
     private static let sectionKey = "inspectorNotesSection"
@@ -227,7 +227,8 @@ final class InspectorViewController: NSViewController {
             }
             .store(in: &bag)
         // 笔记存了（本窗口打字的自动保存，或别处 / Agent 改的）：关联页的链出 / 反向链接可能变了
-        NotificationCenter.default.publisher(for: .markdownNoteSavedInApp, object: workspace)
+        workspace.events
+            .filter { if case .noteSavedInApp = $0 { return true } else { return false } }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.linksMayHaveChanged()
@@ -235,7 +236,8 @@ final class InspectorViewController: NSViewController {
             }
             .store(in: &bag)
         // 回顾点变了（任何文档）：整个工作区那份作废，回顾分区重读
-        NotificationCenter.default.publisher(for: .reviewMarksDidChange, object: workspace)
+        workspace.events
+            .filter { if case .reviewMarksChanged = $0 { return true } else { return false } }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
@@ -244,7 +246,8 @@ final class InspectorViewController: NSViewController {
             }
             .store(in: &bag)
         // 日程变了（打勾 / 加 / Agent 排计划 / 同步拉来）：「今天」页重读（内容没变不重建）
-        NotificationCenter.default.publisher(for: .scheduleDidChange, object: workspace)
+        workspace.events
+            .filter { $0 == .scheduleChanged }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }

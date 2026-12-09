@@ -38,7 +38,7 @@ enum PanelCases {
         c = Probe.take()
         x.check(c[.inspectorToday] == 0, "「今天」页开着时写字：不查日程（查了 \(c[.inspectorToday]) 次）")
         x.check(c[.inspectorInkSummary] == 0, "不在笔迹分区：写字不查笔迹汇总（查了 \(c[.inspectorInkSummary]) 次）")
-        NotificationCenter.default.post(name: .scheduleDidChange, object: x.ws)
+        x.ws.emit(.scheduleChanged)
         await x.sleep(0.5)
         c = Probe.take()
         x.check(c[.inspectorToday] >= 1, "日程变了：「今天」页重读（\(c[.inspectorToday]) 次）")

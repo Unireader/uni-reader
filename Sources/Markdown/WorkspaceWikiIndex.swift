@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import MarkdownEngineNative
 import UniCore
 
@@ -12,7 +13,7 @@ import UniCore
 /// 做成全局单例的话 A 工作区的 `[[极限]]` 会连到 B 工作区那篇同名的去。
 ///
 /// 线程：引擎在主线程排版时同步调；索引快照可能从别处换，内部用锁护着（`@unchecked Sendable`）。
-/// 快照由 `WorkspaceManager.refreshNotes()` 换；换了发 `.workspaceWikiIndexChanged`，开着的编辑区 / 气泡据此让引擎重问
+/// 快照由 `WorkspaceManager.refreshNotes()` 换；换了发 `changes`，开着的编辑区 / 气泡据此让引擎重问
 /// （新导入一批笔记之后，原先的断链当场接上）。
 final class WorkspaceWikiIndex: @unchecked Sendable {
 
@@ -21,11 +22,11 @@ final class WorkspaceWikiIndex: @unchecked Sendable {
 
     init() {}
 
+    /// 索引换了（在主线程发）：开着的编辑区 / 气泡让引擎重问 `[[…]]`。
+    let changes = PassthroughSubject<Void, Never>()
+
     private func changed() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            NotificationCenter.default.post(name: .workspaceWikiIndexChanged, object: self)
-        }
+        DispatchQueue.main.async { [weak self] in self?.changes.send() }
     }
 
     /// 换一份索引（`refreshNotes()` 重扫目录之后调）。
@@ -131,9 +132,4 @@ enum NoteMarkdownLinks {
         }
         return true
     }
-}
-
-extension Notification.Name {
-    /// `WorkspaceWikiIndex` 换了快照（object = 那个索引）。
-    static let workspaceWikiIndexChanged = Notification.Name("UniReader.workspaceWikiIndexChanged")
 }

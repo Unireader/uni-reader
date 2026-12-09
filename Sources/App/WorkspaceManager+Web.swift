@@ -2,11 +2,6 @@ import Foundation
 import UniCore
 import UniStore
 
-extension Notification.Name {
-    /// 某份网页存的数据被同步改了（`object` = 工作区）。开着的网页据此发 `unireader:change` 事件。
-    static let webKVDidChangeRemotely = Notification.Name("UniReader.webKVDidChangeRemotely")
-}
-
 /// 网页（静态 HTML 课件，`docs/WEB-DOC-PLAN.md`）的执行层：导入 / 改名 / 删除 / 清理文件 + 页面存的数据（`web_kv`）。
 /// 同步不用另做：两张表都在 `MirrorFp.specs` 里；文件按清单里的哈希补（`MirrorApply.fillWebFiles` / `ServerSyncIO`）。
 extension WorkspaceManager {
@@ -283,6 +278,6 @@ extension WorkspaceManager {
 
     /// 同步拉到了别处改的 `web_kv` 行。
     func webKVChangedRemotely() {
-        NotificationCenter.default.post(name: .webKVDidChangeRemotely, object: self)
+        emit(.webKVChangedRemotely)
     }
 }

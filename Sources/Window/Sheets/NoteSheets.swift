@@ -32,7 +32,8 @@ final class MarkdownEditorHost: NSView {
 
     /// 输入 `[[` 的候选（笔记 / 书 / 书页 / 批注，`KNOWLEDGE-LINKS-PLAN.md §3`）。
     private let links: NoteLinkCompleter
-    private var wikiObserver: NSObjectProtocol?
+    /// 跟着 wiki 索引换（笔记增删 / 改名后 `[[…]]` 重问）。
+    private var wikiChanges: AnyCancellable?
 
     /// `[[…]]` 按 `workspace.wiki` 解析、显示。
     init(text: String, placeholder: String, workspace: WorkspaceManager) {
@@ -67,15 +68,8 @@ final class MarkdownEditorHost: NSView {
         links.attach(to: editor)
         editor.onTextChange = { [weak links] _ in links?.textChanged() }
         editor.onSelectionChange = { [weak links] in links?.selectionChanged() }
-        wikiObserver = NotificationCenter.default.addObserver(forName: .workspaceWikiIndexChanged, object: wiki,
-                                                              queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.editor.reloadWiki() }
-        }
+        wikiChanges = wiki.changes.sink { [weak self] in self?.editor.reloadWiki() }
         addSubview(scroll)
-    }
-
-    deinit {
-        if let wikiObserver { NotificationCenter.default.removeObserver(wikiObserver) }
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {

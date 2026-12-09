@@ -247,24 +247,16 @@ final class DocTabModel: ObservableObject, Identifiable {
             }
             .store(in: &bag)
         // 自建目录 / 回顾点变了（Inspector、阅读区、MCP、回收站放回都只写库再发通知）：本篇的就从库里重读
-        NotificationCenter.default.publisher(for: .customTOCDidChange, object: workspace)
+        workspace.events
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] n in
-                MainActor.assumeIsolated {
-                    guard let self, !self.closed, let id = self.session.documentId,
-                          n.userInfo?["documentId"] as? String == id else { return }
-                    self.loadCustomTOC(documentId: id)
-                }
-            }
-            .store(in: &bag)
-        NotificationCenter.default.publisher(for: .reviewMarksDidChange, object: workspace)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] n in
+            .sink { [weak self] e in
                 MainActor.assumeIsolated {
                     guard let self, !self.closed, let id = self.session.documentId else { return }
-                    let ids = n.userInfo?["documentIds"] as? [String] ?? []
-                    guard ids.isEmpty || ids.contains(id) else { return }
-                    self.loadReviewMarks(documentId: id)
+                    switch e {
+                    case .customTOCChanged(let doc) where doc == id: self.loadCustomTOC(documentId: id)
+                    case .reviewMarksChanged(let ids) where ids.isEmpty || ids.contains(id): self.loadReviewMarks(documentId: id)
+                    default: break
+                    }
                 }
             }
             .store(in: &bag)

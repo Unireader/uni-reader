@@ -199,11 +199,6 @@ final class ServerSyncCoordinator: ObservableObject {
     }
 }
 
-extension Notification.Name {
-    /// 服务器工作区里一本书下载完了（object = `WorkspaceManager`，userInfo `documentId`）。
-    static let serverPDFDownloaded = Notification.Name("com.xvan.UniReader.serverPDFDownloaded")
-}
-
 enum ServerSyncError: LocalizedError, Equatable {
     case noAccount, notOnServer, notOpen, alreadyOnServer, hasOfflineCopy, serverTooOld, workspaceOpen
     case downloading, documentOpen, notInWorkspace, onlyCopy

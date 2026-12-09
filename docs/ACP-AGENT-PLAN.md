@@ -304,7 +304,7 @@ session_id（那段对话在原 Agent 里的 id，只对同一家有意义）, c
 | 层 | 文件 |
 |---|---|
 | 存储 | `Store/LibraryStore.swift`（v23 DDL、DAO）、`Store/LibraryModels.swift`（`LibAgentContext`）、`Store/MirrorFingerprint.swift`、`Store/TrashStore.swift` |
-| 执行层 | `App/WorkspaceManager+AgentContext.swift`（存 / 改 / 删先归档、`.agentContextsDidChange`）、`App/WorkspaceManager+Trash.swift`、`App/TrashModel.swift` |
+| 执行层 | `App/WorkspaceManager+AgentContext.swift`（存 / 改 / 删先归档、工作区事件 `.agentContextsChanged`）、`App/WorkspaceManager+Trash.swift`、`App/TrashModel.swift` |
 | Agent | `Agent/AgentContextText.swift`（纯 Foundation：写法要求 / 切标题 / 带过去的那一块）、`Agent/AgentChat.swift`（`saveContext` / `handoffs`）、`Agent/AgentPanelModel.swift` |
 | 界面 | `Window/AI/AgentChatNSView.swift`（标题行按钮 + `AgentMenus.contexts` + 输入框上方那块）、`Window/AI/AgentQueueView.swift`（可换标题、可不要「编辑」）、`Window/Sheets/AgentContextsSheet.swift`、`Window/Sheets/TrashSheet.swift` |
 | MCP | `MCP/MCPTools+AgentContext.swift`（工具 + 执行）、`MCP/MCPTools.swift`、`MCP/MCPServer.swift` |

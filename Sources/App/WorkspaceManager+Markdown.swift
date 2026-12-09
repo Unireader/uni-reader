@@ -254,7 +254,7 @@ extension WorkspaceManager {
     /// 一批文件事件：
     ///  · 目录结构变了（加 / 删 / 改名，含引用的外部目录）→ 整个 `refreshNotes()`，侧栏跟着变；
     ///  · 只是正文被外面改了 → 只重登 `[[名字|别名]]` 的别名（不重建侧栏）；
-    ///  · 两种情况都发 `.markdownNotesChangedOnDisk`，开着的那篇自己去读新内容。
+    ///  · 两种情况都发 `.notesChangedOnDisk`，开着的那篇自己去读新内容。
     /// 自己存盘引起的事件（内容与 `selfWrittenNotes` 相同、`.part` 临时文件）一概不理——
     /// 否则打字时每 0.8 秒一次自动保存就会重扫一遍目录。
     private func noteFilesChanged(_ paths: [String]) {
@@ -283,8 +283,7 @@ extension WorkspaceManager {
             wiki.update(index: index)
         }
         if !changedNotes.isEmpty {
-            NotificationCenter.default.post(name: .markdownNotesChangedOnDisk, object: self,
-                                            userInfo: ["paths": changedNotes])
+            emit(.notesChangedOnDisk(paths: changedNotes))
         }
     }
 
@@ -354,8 +353,7 @@ extension WorkspaceManager {
             try? store?.touchMarkdownDoc(id: row.id)   // 只是「最近修改」的排序依据；正文已经落盘
         }
         // 同一篇可能同时开在标签页和笔记小窗里：告诉其余编辑器换成这一版
-        NotificationCenter.default.post(name: .markdownNoteSavedInApp, object: self,
-                                        userInfo: ["key": ref.key, "text": text])
+        emit(.noteSavedInApp(key: ref.key, text: text))
     }
 
     func noteWasOpened(_ ref: NoteRef) {
@@ -810,13 +808,4 @@ extension NoteFolder {
         fillNotes(cache)
         for f in folders { f.fill(from: cache) }
     }
-}
-
-extension Notification.Name {
-    /// 笔记文件被外部改了（`object` = 那个 `WorkspaceManager`，`userInfo["paths"]` = `Set<String>`，
-    /// `NoteFileWatcher.canonicalPath` 口径）。开着的 `MarkdownDocView` 听它重读正文。
-    static let markdownNotesChangedOnDisk = Notification.Name("UniReader.markdownNotesChangedOnDisk")
-    /// App 里存了某篇笔记（`object` = `WorkspaceManager`，`userInfo["key"]` = `NoteRef.key`，`["text"]` = 正文）。
-    /// 同一篇开在别的编辑器里（标签页 / 笔记小窗）的据此同步。
-    static let markdownNoteSavedInApp = Notification.Name("UniReader.markdownNoteSavedInApp")
 }

@@ -2,11 +2,6 @@ import Foundation
 import UniCore
 import UniStore
 
-extension Notification.Name {
-    /// 某个工作区的日程变了（加 / 改 / 打勾 / 删 / 同步拉来 / 回收站放回；object = 那个工作区）。日程页、Inspector「今天」据此重读。
-    static let scheduleDidChange = Notification.Name("UniReader.scheduleDidChange")
-}
-
 /// 日程的执行层（`SCHEDULE-PLAN.md`）：`schedule_plan`、`schedule_item` 两张表（v26）的读写。
 /// 写入口：日程页 / Inspector「今天」（用户自己加、改、打勾、拖到别的日子）、MCP（Agent 排计划、挪日子、打勾）。
 /// 删除一律先进回收站（红线⑪）。同步不用另做：两张表都在 `MirrorFp.specs` 里。
@@ -179,7 +174,7 @@ extension WorkspaceManager {
     }
 
     func scheduleChanged() {
-        NotificationCenter.default.post(name: .scheduleDidChange, object: self)
+        emit(.scheduleChanged)
     }
 
     /// 随新对话第一句话带上的那一行（`ScheduleText.agentLine`）。

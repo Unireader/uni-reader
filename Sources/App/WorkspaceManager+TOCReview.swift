@@ -1,13 +1,6 @@
 import Foundation
 import UniCore
 
-extension Notification.Name {
-    /// 某篇文档的自建目录变了（object = 工作区，userInfo["documentId"]）。开着这篇的标签据此重读。
-    static let customTOCDidChange = Notification.Name("UniReader.customTOCDidChange")
-    /// 某个工作区的回顾点变了（object = 工作区，userInfo["documentIds"] = [String]，可能为空 = 不确定哪几篇）。
-    static let reviewMarksDidChange = Notification.Name("UniReader.reviewMarksDidChange")
-}
-
 /// 自建目录（note kind=7）与回顾点（note kind=8）的读写（`TOC-REVIEW-PLAN.md`）。
 ///
 /// 两样都**直接写库**、写完发通知，界面收到通知重读——不走书签那套「会话列表 + 增量对账」：
@@ -63,7 +56,7 @@ extension WorkspaceManager {
     }
 
     func postCustomTOCChanged(_ documentId: String) {
-        NotificationCenter.default.post(name: .customTOCDidChange, object: self, userInfo: ["documentId": documentId])
+        emit(.customTOCChanged(documentId: documentId))
     }
 
     // MARK: - 回顾点
@@ -125,6 +118,6 @@ extension WorkspaceManager {
     }
 
     func postReviewsChanged(_ documentIds: [String]) {
-        NotificationCenter.default.post(name: .reviewMarksDidChange, object: self, userInfo: ["documentIds": documentIds])
+        emit(.reviewMarksChanged(documentIds: documentIds))
     }
 }

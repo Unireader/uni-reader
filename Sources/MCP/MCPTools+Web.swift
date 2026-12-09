@@ -2,11 +2,6 @@ import AppKit
 import UniCore
 import UniStore
 
-extension Notification.Name {
-    /// 让开着的网页标签跳到某一页（`object` = 工作区，userInfo `id` / `path`）。MCP `open_web_page` 发。
-    static let webDocNavigate = Notification.Name("UniReader.webDocNavigate")
-}
-
 /// 批 9（2026-11-19）：网页（静态 HTML 课件，`WEB-DOC-PLAN.md §7.1`）。Agent 能列出、读文件、改文件、新建、打开给用户看，
 /// 以及读写页面存的数据（`window.unireader`）。
 /// 🔴 每个返回的键都要在 `outputSchema` 里声明（Kimi 严格校验，多一个键整次调用作废）。
@@ -468,7 +463,7 @@ extension MCPFacade {
         guard let delegate = AppDelegate.shared else { throw MCPToolError("app is not ready") }
         try delegate.show(.web(w.id), in: ws, activate: true)
         if let path, !path.isEmpty {   // 已经开着的标签：跳过去
-            NotificationCenter.default.post(name: .webDocNavigate, object: ws, userInfo: ["id": w.id, "path": path])
+            ws.emit(.webDocNavigate(id: w.id, path: path))
         }
         return ["id": w.id, "title": w.title]
     }

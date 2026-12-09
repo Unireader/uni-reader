@@ -164,13 +164,13 @@ final class ReaderPaneController: NSViewController {
                 self.queueRefresh()
             }
             .store(in: &bag)
-        observers.append(nc.addObserver(forName: .serverPDFDownloaded, object: workspace, queue: .main) { [weak self] n in
-            MainActor.assumeIsolated {
-                guard let self, let id = n.userInfo?["documentId"] as? String else { return }
+        workspace.events
+            .sink { [weak self] e in
+                guard let self, case .pdfDownloaded(let id) = e else { return }
                 if self.serverDownloadError?.docId == id { self.serverDownloadError = nil }
                 if self.tab.docID == id, self.tab.missingDoc != nil { self.tab.reload() }
             }
-        })
+            .store(in: &bag)
         // 菜单命令（书签 / 跳页 / 返回 / 画板模式 / 扫描页…）走响应者链，由 `ReaderWindowController` 直接调本对象（`NATIVE-TABS-PLAN.md §10.3`）
         // 自动夜间：跟系统外观走
         observers.append(DistributedNotificationCenter.default().addObserver(
@@ -311,7 +311,7 @@ final class ReaderPaneController: NSViewController {
     }
 
     /// 服务器工作区里下载失败的那一本（占位页显示错误）。正在下的进度看 `ServerSyncCoordinator.downloads`——
-    /// 侧栏右键下载与这里的按钮是同一趟，那一行和这一页显示同一个进度；下完了由 `.serverPDFDownloaded` 重新载入。
+    /// 侧栏右键下载与这里的按钮是同一趟，那一行和这一页显示同一个进度；下完了由 `.pdfDownloaded` 事件重新载入。
     private var serverDownloadError: (docId: String, message: String)?
     /// 占位页上一次显示的进度（下载进度每变一个百分点发一次，只有当前标签那本变了才刷新）。
     private var shownDownload: Double?

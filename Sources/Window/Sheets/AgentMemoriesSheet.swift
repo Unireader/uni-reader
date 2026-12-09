@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniCore
 import UniStore
 
@@ -20,7 +21,7 @@ final class AgentMemoriesSheetController: StackPanelController, NSTableViewDataS
     /// 正在编辑的那一条（换选中 / 关窗前改过就先存）；`addingNew` = 正在写一条新的。
     private var editingId: String?
     private var addingNew = false
-    private var observer: NSObjectProtocol?
+    private var observer: AnyCancellable?
     /// 自己在写库：那一下发出的「记忆变了」不重读（换选中途中重排表格会打乱选中）。
     private var selfWriting = false
 
@@ -88,17 +89,13 @@ final class AgentMemoriesSheetController: StackPanelController, NSTableViewDataS
         stack.addArrangedSubview(row([SheetKit.spacer(), close]))
 
         // 别处改了（Agent 经 MCP 记了一条、同步拉下来、回收站放回）→ 下一拍重读；自己在编辑的那条不打断。
-        observer = NotificationCenter.default.addObserver(forName: .agentMemoriesDidChange, object: workspace,
-                                                          queue: nil) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, !self.selfWriting else { return }
-                DispatchQueue.main.async { [weak self] in self?.reload() }
-            }
+        observer = workspace.events.sink { [weak self] e in
+            guard e == .agentMemoriesChanged, let self, !self.selfWriting else { return }
+            DispatchQueue.main.async { [weak self] in self?.reload() }
         }
         reload()
     }
 
-    deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
 
     private func reload() {
         let keep = Set(selected.map(\.id))

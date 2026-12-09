@@ -2,11 +2,6 @@ import Foundation
 import UniCore
 import UniStore
 
-extension Notification.Name {
-    /// 某个工作区的 Agent 上下文变了（存 / 改 / 删；object = 那个工作区）。管理窗口据此重读。
-    static let agentContextsDidChange = Notification.Name("UniReader.agentContextsDidChange")
-}
-
 /// Agent 上下文的执行层（`ACP-AGENT-PLAN.md §12`）：`agent_context` 表的读写。
 /// 写入只有三个口：Agent 面板「保存上下文」（Agent 写完摘要那一轮）、管理窗口改标题 / 摘要、MCP `save_agent_context`。
 /// 删除一律先进回收站（红线⑪）。同步不用另做：这张表在 `MirrorFp.specs` 里，离线副本 / 服务器照常带上。
@@ -63,6 +58,6 @@ extension WorkspaceManager {
     }
 
     func agentContextsChanged() {
-        NotificationCenter.default.post(name: .agentContextsDidChange, object: self)
+        emit(.agentContextsChanged)
     }
 }

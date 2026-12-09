@@ -2,13 +2,6 @@ import Foundation
 import UniCore
 import UniStore
 
-extension Notification.Name {
-    /// 某个工作区的 Agent 记忆变了（存 / 改 / 删；object = 那个工作区）。管理窗口据此重读。
-    static let agentMemoriesDidChange = Notification.Name("UniReader.agentMemoriesDidChange")
-    /// 某个工作区记了一轮新的 Agent 对话（object = 那个工作区）。搜索索引据此对账。
-    static let agentTurnsDidChange = Notification.Name("UniReader.agentTurnsDidChange")
-}
-
 /// Agent 记忆与对话记录的执行层（`ACP-AGENT-PLAN.md §21–22`）：`agent_memory`、`agent_turn` 两张表（v25）的读写。
 /// 记忆的写入口：MCP `save_memory`（Agent 自己记）、管理窗口改正文；删除一律先进回收站（红线⑪）。
 /// 对话记录只在 Agent 面板一轮正常答完时追加一行（`AgentChat`），没有删除入口。
@@ -68,7 +61,7 @@ extension WorkspaceManager {
     }
 
     func agentMemoriesChanged() {
-        NotificationCenter.default.post(name: .agentMemoriesDidChange, object: self)
+        emit(.agentMemoriesChanged)
     }
 
     static func cleanMemory(_ s: String) -> String {
@@ -95,7 +88,6 @@ extension WorkspaceManager {
         let t = LibAgentTurn(id: UUID().uuidString, conversationId: conversationId, agent: agent, sessionId: sessionId,
                              userText: u, replyText: r, createdAt: now, updatedAt: now)
         try store.insertAgentTurn(t)
-        NotificationCenter.default.post(name: .agentTurnsDidChange, object: self)
     }
 
     func agentTurns(conversationId: String) -> [LibAgentTurn] {

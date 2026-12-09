@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import PDFKit
 import AppKit
@@ -17,6 +18,8 @@ import UniSyncClient
 /// 也搬去了 registry。
 @MainActor
 final class WorkspaceManager: ObservableObject {
+    /// 本工作区的领域变化（`WorkspaceEvent`，发用 `emit`）。
+    let events = PassthroughSubject<WorkspaceEvent, Never>()
     @Published private(set) var folder: URL?
     @Published private(set) var name: String = ""
     @Published private(set) var documents: [LibDocument] = []
@@ -36,19 +39,18 @@ final class WorkspaceManager: ObservableObject {
     @Published var exerciseSummary = ExerciseSummary()
     /// 习题**内容**变了就加一（导入 / 改 / 删 / 收藏 / 进出错题本；记作答不算）：开着的习题标签据此重读。
     /// 🔴 只许 `WorkspaceManager+Exercise` 写。
-    /// 每次变都发一条 `.exercisesDidChange`（object = 本工作区）：平板同步（`AppModel+Exercise`）够不着
-    /// `@MainActor` 的工作区实例，靠它知道「平板开着的那组题 / 抽屉分组」该重发了。
+    /// 每次变都发 `.exercisesChanged`（平板同步订 `WorkspaceEvents.all`，靠它知道「平板开着的那组题 / 抽屉分组」该重发了）。
     /// 每组题做过几道（侧栏行尾「已做 / 共」，`EXERCISE-PLAN.md §16`）。和 `exerciseSummary` 分开放：
     /// 每答一道新题它就变，但不该让开着的习题标签重读（不碰 `exerciseRevision`）。🔴 只许 `refreshExerciseDone()` 写。
-    /// 变了发 `.exerciseDoneDidChange`（object = 本工作区）：平板抽屉的「已做 / 共」跟着重发（`exGroups` 尾部），
+    /// 变了发 `.exerciseDoneChanged`：平板抽屉的「已做 / 共」跟着重发（`exGroups` 尾部），
     /// 侧栏就地改那几行（`SidebarViewController.refreshExerciseDoneRows`）。
     /// 🔴 **不是 `@Published`**（2026-12-05）：每答对一道新题它就变，挂在 `objectWillChange` 上 = 每个窗口的侧栏整棵重建、
-    /// Inspector 跟着刷新一遍。要知道它变了就听那条通知。
+    /// Inspector 跟着刷新一遍。要知道它变了就订 `events`。
     var exerciseDone = ExerciseDoneSummary() {
-        didSet { NotificationCenter.default.post(name: .exerciseDoneDidChange, object: self) }
+        didSet { emit(.exerciseDoneChanged) }
     }
     @Published var exerciseRevision = 0 {
-        didSet { NotificationCenter.default.post(name: .exercisesDidChange, object: self) }
+        didSet { emit(.exercisesChanged) }
     }
     /// 笔记源的外部改动监听与它的记账（`WorkspaceManager+Markdown` 的「盯外部改动」一节用；
     /// 扩展里放不了存储属性，故放这里）。🔴 同 `noteTrees`：只许那一节和 `refreshNotes()` 写。

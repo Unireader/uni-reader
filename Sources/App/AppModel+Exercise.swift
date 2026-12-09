@@ -45,16 +45,16 @@ extension AppModel {
             .sink { [weak self] ev in self?.exerciseDeckChanged(ev.deck, change: ev.change) }
             .store(in: &exerciseSyncBag)
         // 某个工作区的习题内容变了（导入 / 收藏 / 进出错题本 / 删 / 删书）→ 抽屉分组、平板开着的那组都要重发
-        NotificationCenter.default.publisher(for: .exercisesDidChange)
-            .receive(on: RunLoop.main)   // 发在 `@Published` 的 didSet 里：跳一拍，别在别人改值的半路上重读
-            .sink { [weak self] note in self?.workspaceExercisesChanged(note.object as? WorkspaceManager) }
-            .store(in: &exerciseSyncBag)
         // 做过几道变了（答了一道新题）→ 抽屉的「已做 / 共」重发（`exGroups` 尾部 done）
-        NotificationCenter.default.publisher(for: .exerciseDoneDidChange)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] note in
-                guard let self, let ws = note.object as? WorkspaceManager, ws === self.padWorkspace else { return }
-                self.broadcastExerciseGroups()
+        WorkspaceEvents.all
+            .receive(on: RunLoop.main)   // 发在 `@Published` 的 didSet 里：跳一拍，别在别人改值的半路上重读
+            .sink { [weak self] ws, e in
+                guard let self else { return }
+                switch e {
+                case .exercisesChanged: self.workspaceExercisesChanged(ws)
+                case .exerciseDoneChanged where ws === self.padWorkspace: self.broadcastExerciseGroups()
+                default: break
+                }
             }
             .store(in: &exerciseSyncBag)
     }

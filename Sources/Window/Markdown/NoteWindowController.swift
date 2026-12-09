@@ -12,7 +12,7 @@ import UniCore
 /// - **阅读窗的子窗口**（同参考窗独立窗口，`RefWindowController`）：恒在阅读窗之上、跟着它走、随它最小化；
 ///   关阅读窗时一起关。开着没有不记（冷启动不自动弹），位置 / 大小按笔记记（frame autosave）。
 /// - 保存与标签页里的编辑区完全一样（停手 0.8 秒 / 离开窗口 / 退出）；同一篇同时开在标签页和小窗里，
-///   一边存了另一边跟着换（`.markdownNoteSavedInApp`）。
+///   一边存了另一边跟着换（工作区事件 `.noteSavedInApp`）。
 @MainActor
 final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSMenuDelegate {
     private(set) var ref: NoteRef

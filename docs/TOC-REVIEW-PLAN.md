@@ -15,7 +15,7 @@
 
 **生效规则**：`DocSession.toc` = 当前生效目录（有自建且没切回 → 自建，否则 PDF 自带 `pdfTOC`），只经 `applyTOC()` 写；Inspector 目录页、平板 `toc` 广播、「所在章节」、跳转历史、搜索结果卡自动用它；「切回 PDF 目录」只在内存（`tocShowsPDF`）；加新自建条目自动切回自建；参考窗只读用自建（§2.1）。
 
-**读写**：全部直接写库（`Sources/App/WorkspaceManager+TOCReview.swift`，模型 `CustomTOC.swift` / `ReviewMark.swift`），写完发 `.customTOCDidChange` / `.reviewMarksDidChange`；删除 / 清空 / 整份替换先归档进回收站再删（红线 11）；同步拉到 kind=7 的行 → `DocTabModel.applyRemote` 重读（§2.2、§3）。
+**读写**：全部直接写库（`Sources/App/WorkspaceManager+TOCReview.swift`，模型 `CustomTOC.swift` / `ReviewMark.swift`），写完发 工作区事件 `.customTOCChanged` / `.reviewMarksChanged`；删除 / 清空 / 整份替换先归档进回收站再删（红线 11）；同步拉到 kind=7 的行 → `DocTabModel.applyRemote` 重读（§2.2、§3）。
 
 **界面（Mac）**：Inspector 目录页左下角下拉（显示自建 / PDF 目录、在当前位置添加、复制 PDF 目录来修改、清空）、条目右键编辑 / 升降级 / 删除；阅读区右键「在此添加目录项…」「在此添加回顾点…」；页左缘淡紫圆钉 + 气泡；Inspector「笔记」页「回顾」分区（范围 / 标签 / 期号筛选，「看完后推 k 期」，k 存 UserDefaults `reviewAdvanceStep`）（§2.3、§3）。
 
@@ -52,7 +52,7 @@
 - 参考窗：有自建目录就用自建目录，只读不切换。
 
 ### 2.2 读写
-- 全部直接写库（`WorkspaceManager+TOCReview.swift`），写完发 `.customTOCDidChange`，开着这篇的标签重读——不走书签那套「会话列表 + 增量对账」。
+- 全部直接写库（`WorkspaceManager+TOCReview.swift`），写完发 工作区事件 `.customTOCChanged`，开着这篇的标签重读——不走书签那套「会话列表 + 增量对账」。
 - 删除 / 清空 / 整份替换（复制 PDF 目录、Agent `set_toc`）一律**先归档进回收站再删**（红线 11）；整份替换在一个事务里删旧写新。
 - 同步拉到 kind=7 的行 → `DocTabModel.applyRemote` 重读。
 
@@ -71,7 +71,7 @@
   - 卡片：标签、第 n 期、备注、页码（整个工作区时带书名）、已回顾几次；按钮：看完后推、编辑、删除。
   - 点卡片：本篇就地跳；别的文档经 `AppDelegate.show` 打开再跳。
   - 排序：期号 → 书名 → 页 → 页内位置。
-- 写完发 `.reviewMarksDidChange`；同步拉到 kind=8 的行（或任何 note 删除行）、回收站放回都发这条，整个工作区的列表跟着重读。
+- 写完发 工作区事件 `.reviewMarksChanged`；同步拉到 kind=8 的行（或任何 note 删除行）、回收站放回都发这条，整个工作区的列表跟着重读。
 
 ## 4. MCP
 

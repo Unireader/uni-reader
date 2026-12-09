@@ -118,14 +118,16 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             .sink { [weak self] in self?.syncSelectionFromTabs() }
             .store(in: &bag)
         // 答对一道新题：只是习题那几行行尾的「已做」变了，就地改（`exerciseDone` 不是 `@Published`，不发 `objectWillChange`）
-        NotificationCenter.default.publisher(for: .exerciseDoneDidChange, object: workspace)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshExerciseDoneRows() }
-            .store(in: &bag)
         // 日程变了（打勾 / 加 / Agent 排计划）：只重画「日程」那一行的「做完 / 今天几件」，不重建列表
-        NotificationCenter.default.publisher(for: .scheduleDidChange, object: workspace)
+        workspace.events
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.reloadScheduleRow() }
+            .sink { [weak self] e in
+                switch e {
+                case .exerciseDoneChanged: self?.refreshExerciseDoneRows()
+                case .scheduleChanged: self?.reloadScheduleRow()
+                default: break
+                }
+            }
             .store(in: &bag)
         // 服务器工作区的书在下载：就地改那一行的进度，不重建列表
         ServerSyncCoordinator.shared.$downloads

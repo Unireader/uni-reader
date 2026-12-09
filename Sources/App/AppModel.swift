@@ -290,13 +290,15 @@ final class AppModel: ObservableObject {
             .store(in: &cancellables)
 
         // 平板在看的 Markdown 笔记存盘 / 被外部改了 → 重发正文（`PROTOCOL.md §4.10`，内容没变不发）
-        NotificationCenter.default.publisher(for: .markdownNoteSavedInApp)
+        WorkspaceEvents.all
             .receive(on: RunLoop.main)
-            .sink { [weak self] n in self?.markdownNoteChanged(key: n.userInfo?["key"] as? String) }
-            .store(in: &cancellables)
-        NotificationCenter.default.publisher(for: .markdownNotesChangedOnDisk)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.markdownNoteChanged(key: nil) }
+            .sink { [weak self] _, e in
+                switch e {
+                case .noteSavedInApp(let key, _): self?.markdownNoteChanged(key: key)
+                case .notesChangedOnDisk: self?.markdownNoteChanged(key: nil)
+                default: break
+                }
+            }
             .store(in: &cancellables)
 
         // 平板切换文档。

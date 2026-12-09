@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniCore
 import UniStore
 
@@ -44,6 +45,7 @@ final class ScheduleTabView: NSView {
     private var plans: [String: LibSchedulePlan] = [:]
     private var reloadQueued = false
     private var observers: [NSObjectProtocol] = []
+    private var events: AnyCancellable?
 
     init(workspace: WorkspaceManager, day: String?, itemId: String?) {
         self.workspace = workspace
@@ -131,9 +133,7 @@ final class ScheduleTabView: NSView {
         editor.onHeightChange = { [weak self] in self?.needsLayout = true }
 
         let nc = NotificationCenter.default
-        observers.append(nc.addObserver(forName: .scheduleDidChange, object: workspace, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.queueReload() }
-        })
+        events = workspace.events.sink { [weak self] e in if e == .scheduleChanged { self?.queueReload() } }
         // 过了零点：「今天」换一天
         observers.append(nc.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.queueReload() }

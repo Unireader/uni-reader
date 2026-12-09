@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import AppKit
 import UniCore
@@ -30,7 +31,7 @@ extension ServerSyncCoordinator {
         /// 库比对要整表读出全部同步表再逐行算 SHA-256，且整条语句占着库锁（主线程的读写都得等），所以能不比就不比。
         var schedule: PushSchedule
         init(schedule: PushSchedule) { self.schedule = schedule }
-        var noteSaved: NSObjectProtocol?
+        var noteSaved: AnyCancellable?
         /// 块向量上传（`ServerVectorSync`）：上次检查的时刻、上次传成功时索引的向量指纹、正在传的任务。
         var vectorCheckedAt = Date.distantPast
         var vectorSig: String?
@@ -53,8 +54,8 @@ extension ServerSyncCoordinator {
             Task { @MainActor in if let self, let m, let s { await self.tick(m, s) } }
         }
         // 笔记正文存盘（自动保存）：文件改动不经过库，单独记一笔
-        s.noteSaved = NotificationCenter.default.addObserver(forName: .markdownNoteSavedInApp, object: m, queue: .main) { [weak s] _ in
-            s?.schedule.noteSaved(at: Date())
+        s.noteSaved = m.events.sink { [weak s] e in
+            if case .noteSavedInApp = e { s?.schedule.noteSaved(at: Date()) }
         }
         sessions[k] = s
         s.prefetch = Task { [weak self, weak m] in if let m { await self?.prefetchSmallPDFs(m) } }
@@ -80,7 +81,7 @@ extension ServerSyncCoordinator {
         s.watch?.cancel()
         s.catchUp?.cancel()
         s.vectors?.cancel()
-        if let o = s.noteSaved { NotificationCenter.default.removeObserver(o) }
+        s.noteSaved = nil
     }
 
     /// 每秒一次：本机有改动且停手满 2 秒 → 推；距上次推送满一分钟 → 兜底推一次。

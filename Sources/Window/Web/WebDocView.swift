@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniCore
 import WebKit
 import UniStore
@@ -29,7 +30,7 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     private let web: WKWebView
     private let handler: WebDocSchemeHandler
     private var observations: [NSKeyValueObservation] = []
-    private var observers: [NSObjectProtocol] = []
+    private var events: AnyCancellable?
     /// 清单变了（重新导入 / 同步拉到新版）时整页重新载入；记下上次装的那份。
     private var loadedManifest = ""
     /// 下一次页面来问时要不要把记下的位置交出去滚回去（打开 / 重新载入时置上，交一次就落下）。
@@ -108,31 +109,23 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
             web.observe(\.url) { [weak self] _, _ in MainActor.assumeIsolated { self?.updateNav() } },
             web.observe(\.title) { [weak self] _, _ in MainActor.assumeIsolated { self?.updateTitle() } },
         ]
-        observers.append(NotificationCenter.default.addObserver(forName: .webKVDidChangeRemotely, object: workspace, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.dispatchEvent(WebBridgeScript.changeEvent) }
-        })
-        // 习题 / 作答有变 → 页面收到 unireader:exercises（页面自己重查；脚本那头停手才调、这里不必合并）
-        for name in [Notification.Name.exercisesDidChange, .exerciseDoneDidChange, .exerciseAttemptDidRecord] {
-            observers.append(NotificationCenter.default.addObserver(forName: name, object: workspace, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.dispatchEvent(WebBridgeScript.exercisesEvent) }
-            })
-        }
-        observers.append(NotificationCenter.default.addObserver(forName: .webDocNavigate, object: workspace, queue: .main) { [weak self] n in
-            MainActor.assumeIsolated {
-                guard let self, (n.userInfo?["id"] as? String) == self.webId, let p = n.userInfo?["path"] as? String,
-                      let url = Self.url(webId: self.webId, path: p) else { return }
+        events = workspace.events.sink { [weak self] e in
+            guard let self else { return }
+            switch e {
+            case .webKVChangedRemotely: self.dispatchEvent(WebBridgeScript.changeEvent)
+            // 习题 / 作答有变 → 页面收到 unireader:exercises（页面自己重查；脚本那头停手才调、这里不必合并）
+            case .exercisesChanged, .exerciseDoneChanged, .exerciseAttemptRecorded: self.dispatchEvent(WebBridgeScript.exercisesEvent)
+            case .webDocNavigate(let id, let path):
+                guard id == self.webId, let url = Self.url(webId: self.webId, path: path) else { return }
                 self.web.load(URLRequest(url: url))
+            default: break
             }
-        })
+        }
         updateNav()
         load()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
-
-    deinit {
-        for o in observers { NotificationCenter.default.removeObserver(o) }
-    }
 
     override var isFlipped: Bool { true }
 

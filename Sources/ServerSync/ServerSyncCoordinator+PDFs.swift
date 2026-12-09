@@ -93,7 +93,7 @@ extension ServerSyncCoordinator {
     }
 
     /// 下载一份 PDF：有工作区内的 location 但文件不在 → 下到那个路径；否则下到 `PDFs/<hash>.pdf` 并补一条 location。
-    /// 下完发 `.serverPDFDownloaded`，开着这本书（显示「还没有下载」）的标签据此重新载入。
+    /// 下完发 `.pdfDownloaded`，开着这本书（显示「还没有下载」）的标签据此重新载入。
     func fetchPDF(_ m: WorkspaceManager, variant v: LibVariant, folder: URL,
                           ep: (client: ServerClient, wid: String),
                           progress: @escaping @Sendable (Int64) -> Void) async throws {
@@ -106,7 +106,7 @@ extension ServerSyncCoordinator {
         guard let store = m.store else { return }
         if existing == nil { _ = try store.addLocation(variantId: v.id, path: rel, inWorkspace: true) }
         m.refreshLocalFileFlags()
-        NotificationCenter.default.post(name: .serverPDFDownloaded, object: m, userInfo: ["documentId": v.documentId])
+        m.emit(.pdfDownloaded(documentId: v.documentId))
     }
 
     // MARK: - 保持离线 / 移除本机文件（书库右键，§13.15）

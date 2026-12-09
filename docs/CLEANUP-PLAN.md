@@ -169,8 +169,14 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 65.3 | 标签恢复计划抽成纯函数（AS F18） | ✅ `bd03c11`（`UniCore/Reader/TabRestorePlan.make`：认存档键、去掉打不开的、截断、挑活动项、还原共用标记（老存档按开的顺序每个目录第一个）；`TabsModel.restoreTabs` 只照计划开标签；`TabRestorePlanTests` 5 项；原方案的手工验证「多标签退出再开原样恢复」改成自测 `tabsRestore`（存档顺序与活动项、恢复出来的内容与顺序）；lint 过） |
 | 65.4 | 「让某样东西显示出来」只留一份（AS B19 / MS B19） | ✅ `4e492df`（`AppDelegate+Show.swift`：`show(_ content:in:window:activate:)`，窗口 = 给的 / 眼下在用的 / 新开一扇，标签交给新加的 `TabsModel.open(_ content:)`，`activate` 一律「App 到前台 + 装着它的那扇提到最前」；删 `showDocument` / `showMarkdown` / `showBoard` / `showWebDoc` / `showInWorkspace` / `tabShowing`、`AppDelegate+Schedule.swift`，日程 / 习题 / 到原页是一行包装、挪进同一个文件；调用方 6 处自己写的激活 + 提到最前删掉；前进 / 后退的 `visit` 也用 `TabsModel.open(_ content:)`；`AGENTS.md` 速记与三份方案文档改名；自测加 `showContent`；`check.sh` 全过。行为变化：PDF 不再跨工作区找开着的标签（离线副本与原工作区里同一篇 id 相同时会切到别的工作区去）；工作区没开窗口时，链接 / MCP 开 PDF 也照常恢复那个工作区的标签组（原来只有 PDF 不恢复）） |
 | 65.5 | 一扇窗口只留一个身份：标签 id（AS B21） | ✅ `75e3179`（`ReaderWindowController.windowId` 改成 `tabs.tab.id`，删 `TabsModel.windowID`、`DocSession.windowID`（Agent 面板宿主等改用 `session.id`）；MCP 的 `window_id` 从此与 `session_id` 相同（都是不透明 id，按它找窗口照旧）；`WorkspaceRegistry` 按窗口 / 按会话的两张表现在键相同，合并随 T3（AS D10）；窗口 / 工作区相关自测 8 项 133 条、界面测试、lint 过） |
-| 65.6 | 窗格的整页内容只有一个槽位（RD B11） | ✅ 本项提交（`ReaderPaneController.page: PaneContentView?` 一个槽位，`mdView` / `exView` / `schedView` / `webView` / `imageView` 改成按类型从它取；`refresh()` 里五段「换了就拆旧建新」收成 `syncPage()`（不是标签要的就拆、没有就建、还是那一个就跟上），装卸挪进 `ReaderPaneController+Page.swift`；布局五段同样的摆法收成一段；自测 `switchContent` 每步加查窗格里的整页内容、阅读区、画板的纸；完整自测 279 条、界面测试、lint 过） |
-| 66 | T3 状态变化通知的规矩 | ⬜ |
+| 65.6 | 窗格的整页内容只有一个槽位（RD B11） | ✅ `d7b0bd1`（`ReaderPaneController.page: PaneContentView?` 一个槽位，`mdView` / `exView` / `schedView` / `webView` / `imageView` 改成按类型从它取；`refresh()` 里五段「换了就拆旧建新」收成 `syncPage()`（不是标签要的就拆、没有就建、还是那一个就跟上），装卸挪进 `ReaderPaneController+Page.swift`；布局五段同样的摆法收成一段；自测 `switchContent` 每步加查窗格里的整页内容、阅读区、画板的纸；完整自测 279 条、界面测试、lint 过） |
+| 66 | T3 状态变化通知的规矩 | 🟡 |
+| 66.1 | ④ 工作区一级的领域变化：`WorkspaceManager.events`（类型化），`NotificationCenter` 名字删掉 | ✅ 本项提交（`WorkspaceEvent` 13 种：习题内容 / 已做 / 作答、日程、自建目录、回顾点、笔记外部改动 / App 里存了、Agent 记忆 / 上下文、网页数据被同步改、网页跳页、PDF 下载完；拿得到工作区的订 `workspace.events`，平板同步订 App 级的 `WorkspaceEvents.all`；wiki 索引换成自己的 `changes`；删没人收的 `agentTurnsDidChange`；`exerciseRevision` 不再一次变化两条路各发一遍里的通知那条；订阅方 12 处改写、存观察者令牌的改成 `AnyCancellable`；界面测试 `WorkspaceEventTests`（七种写操作各发对事件、别的工作区收不到）；完整自测 279 条、lint 过） |
+| 66.2 | ⑤ 偏好设置按键订阅；App 级的设置变化（快捷键、中英文留空）不走全局通知 | ⬜ |
+| 66.3 | ③⑦ 一次性命令直接调拥有者：平板 / AI 的「广播再认领」改成按会话找到目标再调（AS D2）；「放个值等人来取」改 `PendingEvent`（AS D11） | ⬜ |
+| 66.4 | ②⑥ 不再把整个对象的变化往上转发（会话 → 标签 → 窗口）：订阅方按部件订；同一拍合并刷新用 `CoalescedRefresh` | ⬜ |
+| 66.5 | ① 模型类 `@MainActor final class`，只有设置页要的保留 `ObservableObject`；规矩写进 `AGENTS.md`，lint 加「`objectWillChange.send()` 只许在白名单」 | ⬜ |
+| 66.6 | 连带：会话直接持工作区、删工作区快照（AS D14）；平板镜像只由变化订阅驱动（D5）；三个重入标记（D3 / D4）；草稿纸平板擦除手势对象（D6）；`WorkspaceRegistry` 四张表删三张（D10）；通知名 / 队列名统一 `tech.xvanturing.` 前缀 | ⬜ |
 | 67 | T4 编辑菜单与单键走响应者链、其余定向调用（先写演示程序定落点，§7 第 1 条） | ⬜ |
 | 68 | T5 侧栏按段增量更新 | ⬜ |
 | 69 | T6 工作区一级的事只做一次 | ⬜ |
