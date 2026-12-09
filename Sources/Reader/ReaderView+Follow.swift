@@ -153,10 +153,6 @@ extension ReaderView {
                 self.session.enqueueOCR(Array(self.realized))
             }
             .store(in: &bag)
-        session.$revealNoteID
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] id in self?.revealNote(id) }
-            .store(in: &bag)
 
         // 关窗 teardown（`DocSession.teardown`）替本阅读区放掉帧驱动与防抖任务
         let cid = clientID

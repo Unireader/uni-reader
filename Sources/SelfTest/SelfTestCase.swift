@@ -53,6 +53,7 @@ struct SelfTestCase {
         .init(key: "tabsRestore", title: "标签组存档再恢复（停在的那个装进本标签、其余按原顺序、内容都对）", run: TabCases.tabsRestore),
         .init(key: "showContent", title: "让某样东西显示出来（7 种内容；再显示一次切回同一个标签、不另开；日程带去处）", run: TabCases.showContent),
         .init(key: "prefsFollow", title: "改设置界面跟着变（夜间模式、平滑滚动跟随）", run: TabCases.prefsFollow),
+        .init(key: "padRequests", title: "平板的上行请求直接交给它跟随的标签（画板模式、新建 / 打开画板、打开还没开的文档）；链接展开笔记气泡；Inspector「编辑」交给本窗口阅读区", run: TabCases.padRequests),
         .init(key: "leaveContent", title: "标签换走（改开笔记 / 文件找不到）时不留上一篇的内容哈希与 OCR 文字", run: TabCases.leaveContent),
         .init(key: "highlightUndo", title: "高亮进撤销栈（铺 / 改色 / 改画法 / 删都撤得回、重做得了，库里的行跟着变）", run: ReaderCases.highlightUndo),
         .init(key: "sharedTabKeepsUnsaved", title: "共用标签里的笔记没存上时，点同目录的另一篇另开标签（编辑区不拆、正文不丢）", run: TabCases.sharedTabKeepsUnsaved),

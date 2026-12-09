@@ -33,34 +33,6 @@ final class AppModel: ObservableObject {
     @Published var activeSessionID: UUID?
     @Published var padSelectedSessionID: UUID?
 
-    /// 平板要打开一个尚未打开的工作区文档 → 请某个窗口去开新窗口（`openWindow` 是 View 层的
-    /// environment action，App 级单例够不着）。`sessionID` = 该由哪个窗口执行，其余窗口忽略，
-    /// 否则每个窗口都会开一个。
-    struct PadOpenDocRequest: Equatable {
-        let id = UUID()
-        let sessionID: UUID
-        let workspacePath: String
-        let docId: String
-    }
-    @Published var padOpenDocRequest: PadOpenDocRequest?
-    /// 平板请求切画板模式（`canvas` 上行）：由 `sessionID` 那个窗口的 ContentView 认领并落库。
-    struct PadCanvasRequest: Equatable {
-        let id = UUID()
-        let sessionID: UUID
-        let on: Bool
-    }
-    @Published var padCanvasRequest: PadCanvasRequest?
-    /// 平板请求打开 / 新建画板笔记（`boardOpen` / `boardAdd` 上行，`BOARD-NOTE-PLAN.md §4.2`）：
-    /// 由 `sessionID` 那扇窗口认领（在那扇窗口里开标签）。`boardID == nil` = 新建一篇。
-    struct PadBoardRequest: Equatable {
-        let id = UUID()
-        let sessionID: UUID
-        let boardID: UUID?
-        /// 新建时的分页参数（`boardAdd` 可选尾部，`BOARD-NOTE-PLAN.md §9.5`）；nil = 无限画布
-        var paged: PagedSpec? = nil
-        struct PagedSpec: Equatable { var width: Double; var height: Double; var template: BoardTemplate; var count: Int }
-    }
-    @Published var padBoardRequest: PadBoardRequest?
     /// 画板标签没激活时，平板滚动位置的节流写库（`AppModel+Board.scheduleDetachedBoardSave`）。
     var detachedBoardSave: DispatchWorkItem?
     /// 习题的平板同步（`AppModel+Exercise`，`EXERCISE-PLAN.md §10.4`）：平板此刻开着哪一组（`exOpen`），nil = 不在习题上。
@@ -443,13 +415,9 @@ final class AppModel: ObservableObject {
             }
         case "mode":
             if let m = obj["mode"] as? String { padMode = m }
-        // 平板请求切画板模式（C→S 只有 on 有意义）。这里**不直接改 session**——开关要逐文档落库，
-        // 当初 `AppModel` 不是 @MainActor、够不着 `WorkspaceManager`（2026-12-06 起已是；改成直接调用在清理方案 T3 ③）；照 `padOpenDocRequest` 的老路子
-        // 发个请求，由那个窗口的 ContentView 认领（它知道 selectedDocID，也拿得到 workspace）。
+        // 平板请求切画板模式（C→S 只有 on 有意义）：交给那个标签，与工具栏按钮同一条路径（改会话 + 逐文档落库）
         case "canvas":
-            if let on = obj["on"] as? Bool {
-                padCanvasRequest = PadCanvasRequest(sessionID: s.id, on: on)
-            }
+            if let on = obj["on"] as? Bool { applyPadCanvas(on, session: s) }
         case "pen":
             if let i = (obj["index"] as? NSNumber)?.intValue { padPenIndex = i }
         // 多层笔迹：平板只发「请求」，图层的增删改全部由 Mac 判定；应用后 s.inkLayers/activeLayerID
@@ -1327,10 +1295,10 @@ final class AppModel: ObservableObject {
 
     /// 平板请求打开工作区里的某个文档（库文档 id）。
     ///
-    /// 已在**同一工作区**的某个窗口里开着 → 等价于平板选中那个窗口（不重复开窗）；否则请求「平板当前
-    /// 跟随的那个窗口」去 `openWindow` 一个新窗口装它（用户 2026-08-05 定：新开窗口，不顶掉当前文档）。
-    /// 新窗口的会话 id 此刻还不存在，故先把 docId 记进 `pendingPadFollowDocId`，等它 `loadSelected`
-    /// 完成时（`sessionDocumentChanged`）再把平板锁过去。
+    /// 已在**同一工作区**的某个窗口里开着 → 等价于平板选中那个窗口（不重复开窗）；否则在「平板当前
+    /// 跟随的那个窗口」的标签组里开一个新标签装它（用户 2026-08-05 定：新开，不顶掉当前文档）。
+    /// 新标签的会话 id 此刻还不存在，故先把 docId 记进 `pendingPadFollowDocId`，等它装完
+    /// （`sessionDocumentChanged`）再把平板锁过去。
     func openPadDoc(_ docId: String) {
         guard !docId.isEmpty, let cur = padSession else { return }
         let folder = cur.workspaceFolder
@@ -1338,9 +1306,20 @@ final class AppModel: ObservableObject {
             selectPadDoc(hit.id.uuidString)
             return
         }
-        guard let path = folder?.standardizedFileURL.path else { return }
+        guard let c = Self.controller(forSession: cur.id) else { return }
         pendingPadFollowDocId = docId
-        padOpenDocRequest = PadOpenDocRequest(sessionID: cur.id, workspacePath: path, docId: docId)
+        _ = c.tabs.open(docId)
+    }
+
+    /// 平板 `canvas` 上行：那个标签切画板模式（清理方案 66.3：原来发一个请求，每个标签各自比会话 id 再认领）。
+    func applyPadCanvas(_ on: Bool, session s: DocSession) {
+        Self.controller(forSession: s.id)?.tabs.tab.setCanvasMode(on)
+    }
+
+    /// 装着这个会话（标签）的那扇窗口（一个标签 = 一扇窗口）。平板的上行请求按它直接找到目标再调，
+    /// 不再「放一个请求、每扇窗口各自比会话 id 认领」（清理方案 66.3 / `app-session.md` D2）。
+    static func controller(forSession id: UUID) -> ReaderWindowController? {
+        AppDelegate.shared?.readerWindowControllers.first { $0.tabs.owns(id) }
     }
 
     /// 某会话换了文档（`ContentView.loadSelected` 之后）：标题/书库 open 标记/目录全会变。

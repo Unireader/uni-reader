@@ -15,6 +15,8 @@ final class InspectorViewController: NSViewController {
     let workspace: WorkspaceManager
     /// 切了页（阅读窗口据此刷工具栏 Agent 开关的按下态）。
     var onTabChange: () -> Void = {}
+    /// 点一条笔记的「编辑 / 查看」：交给同一扇窗口的阅读区（`ReaderWindowController` 接上）。
+    var onNoteCommand: (NoteCommand, UUID) -> Void = { _, _ in }
     var currentTab: InspectorTab { tab }
 
     private let tabControl = NSSegmentedControl()
@@ -1067,11 +1069,9 @@ final class InspectorViewController: NSViewController {
             buttons.append(b)
         }
         let id = n.id
-        // 编辑：跟图片笔记一样发通知给本会话的阅读区，由它弹批注编辑器（`ReaderView.openNoteEditor`）
+        // 编辑：交给本窗口的阅读区，由它弹批注编辑器（`ReaderView.openNoteEditor`）
         buttons.append(iconButton("pencil.circle.fill", L("Edit this note"), tint: .labelColor) { [weak self] in
-            guard let self else { return }
-            NotificationCenter.default.post(name: .textNoteEdit,
-                                            object: NoteRequest(sessionID: self.session.id, noteID: id))
+            self?.onNoteCommand(.editText, id)
         })
         buttons.append(iconButton("xmark.circle.fill", L("Delete this note")) { [weak self] in
             guard let s = self?.session else { return }
@@ -1186,17 +1186,14 @@ final class InspectorViewController: NSViewController {
         let sub = label(n.caption.isEmpty ? String(format: L("Page %d"), n.page + 1)
                                           : "\(String(format: L("Page %d"), n.page + 1)) · \(n.sourceLabel)", .caption1)
         sub.textColor = .labelColor
-        let req: (Notification.Name) -> Void = { [weak self] name in
-            guard let self else { return }
-            NotificationCenter.default.post(name: name, object: NoteRequest(sessionID: self.session.id, noteID: n.id))
-        }
+        let req: (NoteCommand) -> Void = { [weak self] cmd in self?.onNoteCommand(cmd, n.id) }
         let id = n.id
         let delete: () -> Void = { [weak self] in
             guard let s = self?.session else { return }
             s.inkEdit("Delete Image Note", kind: .delete) { s.imageNotes.removeAll { $0.id == id } }
         }
         let card = InspectorCard(content: hstack([thumb, vstack([title, sub], spacing: 2)], alignment: .top, spacing: 8),
-                                 buttons: [iconButton("pencil.circle.fill", L("Edit this image note"), tint: .labelColor) { req(.imageNoteEdit) },
+                                 buttons: [iconButton("pencil.circle.fill", L("Edit this image note"), tint: .labelColor) { req(.editImage) },
                                            iconButton("xmark.circle.fill", L("Delete this image note"), action: delete)])
         // 图片笔记摆到视口中间（贴顶看不全图，用户 2026-10-13）；导入的是点锚，高 0 = 对准落点
         card.onTap = { [weak self] in
@@ -1204,8 +1201,8 @@ final class InspectorViewController: NSViewController {
         }
         card.menuProvider = {
             let m = NSMenu()
-            m.addItem(ClosureMenuItem(L("Edit…")) { req(.imageNoteEdit) })
-            let v = ClosureMenuItem(L("View Full Size")) { req(.imageNoteView) }
+            m.addItem(ClosureMenuItem(L("Edit…")) { req(.editImage) })
+            let v = ClosureMenuItem(L("View Full Size")) { req(.viewImage) }
             v.isEnabled = info != nil
             m.autoenablesItems = false
             m.addItem(v)

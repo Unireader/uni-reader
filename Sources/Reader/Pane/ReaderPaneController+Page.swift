@@ -48,11 +48,11 @@ extension ReaderPaneController {
         (p as? MarkdownDocView)?.flush()
         p.removeFromSuperview()
         page = nil
+        pageEvents = nil
     }
 
-    /// 还是那一个：跟上变化（日程带来的新去处、网页改名 / 重新导入 / 文件下完）。
+    /// 还是那一个：跟上变化（网页改名 / 重新导入 / 文件下完）。日程的新去处经 `scheduleFocus` 当场送到。
     private func update(_ p: PaneContentView) {
-        if let v = p as? ScheduleTabView, let f = tab.takeScheduleFocus() { v.focus(f) }
         (p as? WebDocView)?.refreshFromWorkspace()
     }
 
@@ -70,7 +70,7 @@ extension ReaderPaneController {
             return v
         case .schedule?:
             // 停在哪一天记在标签上，重建时接着看那一天；带了去处就过去
-            let f = tab.takeScheduleFocus()
+            let f = tab.scheduleFocus.take()
             let v = ScheduleTabView(workspace: workspace, day: f?.day ?? (tab.scheduleShownDay.isEmpty ? nil : tab.scheduleShownDay),
                                     itemId: f?.itemId ?? (f == nil ? tab.scheduleSelectedItem : nil))
             if let f, f.day == nil, f.itemId != nil { v.focus(f) }
@@ -85,6 +85,8 @@ extension ReaderPaneController {
                 tabRef?.scheduleSelectedItem = item
             }
             v.reportSelection()
+            // 开着时又带来的去处（菜单「日程」/ MCP `open_schedule`）当场过去
+            pageEvents = tab.scheduleFocus.receive { [weak v] f in v?.focus(f) }
             return v
         case .web(let wid)?:
             // 每个标签一份 `WebDocView`，切走藏起来留着（`parkedWebViews`）

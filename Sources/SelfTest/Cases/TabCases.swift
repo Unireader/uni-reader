@@ -428,7 +428,7 @@ enum TabCases {
         // 日程带去处
         let (_, sched) = try delegate.showSchedule(focus: ScheduleFocus(day: "2026-12-31", itemId: nil), in: ws, activate: false)
         await x.sleep(0.3)
-        x.check(sched.showsSchedule && (sched.scheduleShownDay == "2026-12-31" || sched.takeScheduleFocus()?.day == "2026-12-31"),
+        x.check(sched.showsSchedule && (sched.scheduleShownDay == "2026-12-31" || sched.scheduleFocus.take()?.day == "2026-12-31"),
                 "日程带的去处交到了标签上（或日程页已经取走、停在那一天）")
     }
 
@@ -462,6 +462,76 @@ enum TabCases {
 
         // 「始终显示标签页栏」不在这里查：它在窗口第一次成为前台窗口时才生效（`applyTabBarPreferenceOnce`），
         // 自测副本在后台跑、不抢前台，窗口从不成为前台窗口（换回旧的整包监听实测也一样不动）。
+    }
+
+    /// 平板的上行请求直接交给它跟随的那个标签（清理方案 66.3：原来放一个请求、每扇窗口 / 每个标签各自比会话 id 认领）：
+    /// 切画板模式、新建画板、打开画板、打开一篇还没开的文档；外加链接要展开的笔记气泡（`PendingEvent`）送到阅读区、Inspector 的「编辑」交给本窗口的阅读区。
+    static func padRequests(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let app = x.app, ws = x.ws, tab = x.pdfTab, s = tab.session
+        if tab.docID != x.docId { tab.select(x.docId) }
+        let pinned0 = app.padSelectedSessionID
+        let before = Set(delegate.readerWindowControllers.map { ObjectIdentifier($0) })
+        defer {
+            app.padSelectedSessionID = pinned0
+            for c in delegate.readerWindowControllers where !before.contains(ObjectIdentifier(c)) { x.dismiss(c) }
+            if s.canvasMode { tab.setCanvasMode(false) }
+            x.c.tabs.focusWindow()
+        }
+        app.padSelectedSessionID = tab.id
+
+        // 切画板模式：只动它跟随的那个标签
+        app.applyPadCanvas(true, session: s)
+        x.check(s.canvasMode, "平板请求切画板模式：它跟随的那个标签切过去了")
+        app.applyPadCanvas(false, session: s)
+        x.check(!s.canvasMode, "平板请求关画板模式：切回来了")
+
+        // 新建画板：开在它跟随的那扇窗口的标签组里，平板跟过去
+        let boards0 = Set(ws.boards.map(\.id))
+        app.applyBoardAdd([:])
+        await x.sleep(0.3)
+        let made = ws.boards.first { !boards0.contains($0.id) }
+        x.check(made != nil, "平板请求新建画板：库里多了一篇")
+        let boardTab = delegate.readerWindowControllers.first { $0.tabs.tab.boardID == made?.id }?.tabs.tab
+        x.check(boardTab != nil, "新建的画板开在了标签里")
+        x.check(boardTab.map { app.padSelectedSessionID == $0.id } ?? false, "平板跟到了那个画板标签")
+
+        // 打开画板：已经开着 → 切过去，不另开
+        if let made {
+            app.padSelectedSessionID = tab.id
+            let count = delegate.readerWindowControllers.count
+            app.applyBoardOpen(["id": made.id.uuidString])
+            await x.sleep(0.2)
+            x.check(delegate.readerWindowControllers.count == count, "平板请求打开已开着的画板：切过去，不另开")
+        }
+
+        // 打开一篇还没开的文档：在它跟随的那扇窗口的标签组里开
+        guard let store = ws.store else { throw SelfTestFailure("库没开") }
+        let other = try store.findOrCreate(hash: "selftest-pad-open-\(UUID().uuidString)", title: "自测-平板打开", pageCount: 3,
+                                           path: "/nonexistent/selftest-pad-open.pdf").document
+        ws.reloadDocumentList()
+        app.padSelectedSessionID = tab.id
+        app.openPadDoc(other.id)
+        await x.sleep(0.3)
+        x.check(delegate.readerWindowControllers.contains { $0.tabs.tab.docID == other.id }, "平板请求打开还没开的文档：开了一个标签装它")
+
+        // 链接要展开的笔记气泡：阅读区在就当场送到
+        guard let reader = x.c.selfTestReaderView else { throw SelfTestFailure("没有阅读区") }
+        let noteId = UUID()
+        s.revealNote.send(noteId)
+        x.check(reader.expandedNotes.contains(noteId), "链接要展开的笔记气泡：阅读区当场收到")
+        reader.expandedNotes.remove(noteId)
+
+        // Inspector 里点一条批注的「编辑」：同一扇窗口的阅读区弹出编辑 sheet（原来发全局通知、各窗口比会话 id 认领）
+        guard let win = x.c.window else { throw SelfTestFailure("没有窗口") }
+        let note = TextNote(page: 0, anchor: CGRect(x: 0.1, y: 0.1, width: 0.1, height: 0.02), quote: "", text: "自测-编辑", rects: [])
+        s.textNotes.append(note)
+        defer { s.textNotes.removeAll { $0.id == note.id } }
+        x.c.selfTestInspector.onNoteCommand(.editText, note.id)
+        _ = await x.wait(2) { win.attachedSheet != nil }
+        x.check(win.attachedSheet != nil, "Inspector 点「编辑」：本窗口的阅读区弹出批注编辑")
+        if let sheet = win.attachedSheet { win.endSheet(sheet) }
+        await x.sleep(0.2)
     }
 }
 #endif

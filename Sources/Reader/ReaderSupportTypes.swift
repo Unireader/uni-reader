@@ -13,16 +13,12 @@ extension Notification.Name {
     static let readerDelete = Notification.Name("com.xvan.UniReader.readerDelete")
     static let readerUndo = Notification.Name("com.xvan.UniReader.readerUndo")
     static let readerRedo = Notification.Name("com.xvan.UniReader.readerRedo")
-    // 笔记：Inspector 那边点「编辑 / 查看」→ 阅读区弹 sheet。`object` = `NoteRequest`，非本会话的窗口不认领。
-    static let imageNoteEdit = Notification.Name("com.xvan.UniReader.imageNoteEdit")
-    static let imageNoteView = Notification.Name("com.xvan.UniReader.imageNoteView")
-    static let textNoteEdit = Notification.Name("com.xvan.UniReader.textNoteEdit")
 }
 
-/// `imageNoteEdit` / `imageNoteView` / `textNoteEdit` 通知的载荷。
-struct NoteRequest {
-    var sessionID: UUID
-    var noteID: UUID
+/// Inspector 里点一条笔记的「编辑 / 查看」：交给同一扇窗口的阅读区弹 sheet（`ReaderWindowController` 接上，
+/// 清理方案 66.3；原来发全局通知、每扇窗口的阅读区各自比会话 id 认领）。
+enum NoteCommand {
+    case editImage, viewImage, editText
 }
 
 /// 高倍清晰贴片：normRect = 页内归一化区域（0~1，左上原点）→ 显示时 × 页尺寸，随缩放拉伸。

@@ -33,6 +33,8 @@ final class ReaderPaneController: NSViewController {
     var imageView: ImageTabView? { page as? ImageTabView }
     /// `webView` 属于哪个标签（`DocTabModel.id`）。
     var webViewTab: UUID?
+    /// 整页内容接着的一次性请求（日程的去处，`ReaderPaneController+Page`）；换掉那一页就断开。
+    var pageEvents: AnyCancellable?
     /// 切走的网页标签：`WKWebView` 藏起来留着（按标签 id），切回来直接显示，不重新载入、不重跑页面脚本
     /// （重新载入要等页面重查数据、再滚回原位，切一次抖一下，2026-11-24 用户要求保留）。标签关了 / 换了别的内容才拆。
     var parkedWebViews: [UUID: WebDocView] = [:]

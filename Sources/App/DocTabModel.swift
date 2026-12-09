@@ -90,8 +90,8 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 网页标签里正在显示的那一页的 HTML 标题（`WebDocView` 报上来，带上网页 id：换了别的网页就不算数）。
     /// 工具栏的窗口标题用它（`ReaderWindowController.refreshTitle`，2026-11-28 用户定：网页标题用 HTML 的）。
     @Published var webPageTitle: (webId: String, title: String)?
-    /// 待日程页处理的「去某一天 / 选中某一件」（打开日程时带的）；日程页 `takeScheduleFocus()` 取走。
-    private(set) var scheduleFocus: ScheduleFocus?
+    /// 待日程页处理的「去某一天 / 选中某一件」（打开日程时带的）：日程页在就当场送到，还没建就存着、建的时候按它摆。
+    let scheduleFocus = PendingEvent<ScheduleFocus>()
     /// 日程页此刻看的是哪一天、选中了哪一件（日程页写，MCP `get_current_view` / Agent 上下文读）。
     var scheduleShownDay = ""
     var scheduleSelectedItem: String?
@@ -186,8 +186,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// · **`receive(on: DispatchQueue.main)`** —— 最要命的一条：`@Published` 是在 **`willSet`**
     ///   发送的，同步回调里 `session.x` 读到的还是**旧值**，而下面这些 `persist*` /
     ///   `app.broadcast*` 全都直接读 `session.x`。异步跳一拍、等值落定之后再跑，语义才与
-    ///   `onChange` 一致。顺带还解决了「在 willSet 里反手改另一个 `@Published`」的重入问题
-    ///   （`app.padCanvasRequest = nil` 就是这种）。
+    ///   `onChange` 一致。顺带还解决了「在 willSet 里反手改另一个 `@Published`」的重入问题。
     ///
     /// ⚠️ 与 `onChange` 唯一的语义差：**同一轮里对同一个属性赋 N 次值 = N 次回调**
     /// （`onChange` 会合并成一次带最终值的回调）。因为异步跳拍，这 N 次读到的都是同一份最终状态，
@@ -331,12 +330,6 @@ final class DocTabModel: ObservableObject, Identifiable {
             s.app.broadcastScratchPads()
             s.app.broadcastScratchStrokes()
         }
-        // 平板请求切画板模式（`canvas` 上行）：只有 sessionID 对上的那个标签认领。
-        on(app.$padCanvasRequest) { s in
-            guard let req = s.app.padCanvasRequest, req.sessionID == s.session.id else { return }
-            s.app.padCanvasRequest = nil
-            s.setCanvasMode(req.on)      // 与工具栏按钮同一条路径（改 session + 逐文档落库）
-        }
     }
 
     // MARK: - 关闭
@@ -430,7 +423,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 切到另一篇文档（原 `ContentView.onChange(of: selectedDocID)` 那一整块）。
     func select(_ id: String?) {
         guard content != id.map({ .pdf(documentID: $0) }) else { return }
-        scheduleFocus = nil
+        scheduleFocus.clear()
         leaveBoard()        // 画板：先结清画板的落库再清状态
         // md / 习题 / 日程 / 网页 / 图片：没有要结清的（作答、日程、网页数据当场落库，图片只读）
         if docID == nil { content = nil }
@@ -488,13 +481,12 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 打开日程（v26，`SCHEDULE-PLAN.md §4`）：规矩同 `openExercises`，先把别的内容收干净。冷启动恢复也走这里。
     /// `focus` = 去哪一天 / 选中哪一件（nil = 日程页停在哪就是哪，第一次开是今天）。
     func openSchedule(focus: ScheduleFocus? = nil) {
-        if let focus { scheduleFocus = focus }
         guard !showsSchedule else {
-            if focus != nil { objectWillChange.send() }   // 已经开着：让窗格刷一下，日程页取走新的去处
+            if let focus { scheduleFocus.send(focus) }   // 已经开着：日程页当场去那儿
             return
         }
         if content != nil { select(nil) }
-        if let focus { scheduleFocus = focus }   // `select(nil)` 清掉了，重新放上
+        if let focus { scheduleFocus.send(focus) }   // 日程页还没建：存着，建的时候按它摆
         content = .schedule
         staged = false
         session.title = L("Schedule")   // 窗口标题读它（同习题）
@@ -531,11 +523,6 @@ final class DocTabModel: ObservableObject, Identifiable {
         app.sessionDocumentChanged(session)
     }
 
-    /// 日程页取走待处理的去处（取一次就没了）。
-    func takeScheduleFocus() -> ScheduleFocus? {
-        defer { scheduleFocus = nil }
-        return scheduleFocus
-    }
 
     /// 这组题的来源文档被删了 → 标签退回空态（全部 / 错题本 / 收藏三个范围永远在，空了只是没题）。
     /// 某本书的某一章也算（`documentId` 管 `.document` 和 `.chapter` 两种）。
@@ -830,7 +817,7 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     /// 设画板模式：改 session（阅读区 onChange 里做布局补偿 + 广播给平板）+ 立即落库（逐文档记，
     /// 不走阅读进度那套节流——它不像滚动位置那样每帧都变）。没开文档时空转。
-    /// 本机按钮与**平板上行**（`padCanvasRequest`）共用这一条，别在两处各写一遍落库。
+    /// 本机按钮与**平板上行**（`AppModel.applyPadCanvas`）共用这一条，别在两处各写一遍落库。
     func setCanvasMode(_ on: Bool) {
         guard session.pdf != nil, let id = docID, session.canvasMode != on else { return }
         session.canvasMode = on

@@ -381,7 +381,8 @@ final class ReaderView: NSView {
 
         suppressEmitUntil = CACurrentMediaTime() + 0.3
         scheduleSettle(after: 0)
-        revealNote(session.revealNoteID)
+        // 链接要展开的笔记气泡：存着的现在送过来，之后的当场送到
+        session.revealNote.receive { [weak self] id in self?.expandedNotes.insert(id) }.store(in: &bag)
     }
 
     /// 布局：会话缓存 → 扫描页对齐参数 → 库里存的页高 → 现算（现算完后台回填库）。与 SwiftUI 版 `setup` 同一顺序。
@@ -697,15 +698,6 @@ final class ReaderView: NSView {
     func activeWindowChanged() {
         guard didSetup, !isZooming else { return }
         updateRealized()
-    }
-
-    // MARK: 链接展开笔记
-
-    /// `unireader://open?note=…` 要求展开某条笔记的气泡（`DocSession.revealNoteID`）。取走即清。
-    func revealNote(_ id: UUID?) {
-        guard let id else { return }
-        expandedNotes.insert(id)
-        session.revealNoteID = nil
     }
 
     // MARK: 拆除

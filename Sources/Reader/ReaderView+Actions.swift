@@ -39,6 +39,15 @@ extension ReaderView {
             onCancel: { [weak self] in self?.dismissSheet() })))
     }
 
+    /// Inspector 里点一条笔记的「编辑 / 查看」（`NoteCommand`）。
+    func perform(_ command: NoteCommand, note id: UUID) {
+        switch command {
+        case .editImage: openImageEditor(id)
+        case .viewImage: openImageViewer(id)
+        case .editText: openNoteEditor(id)
+        }
+    }
+
     func openNoteEditor(_ id: UUID) {
         guard let n = session.textNotes.first(where: { $0.id == id }) else { return }
         presentNoteEditor(.edit(n))

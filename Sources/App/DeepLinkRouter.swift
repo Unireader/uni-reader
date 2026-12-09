@@ -14,7 +14,7 @@ import UniCore
 ///  2. 窗口：该工作区没有窗口就新开一扇（**照常恢复它的标签**，与双击 `.unrd` 一样——链接只是多开一篇）。
 ///  3. 文档：`doc` 找不到再按 `hash` 找 `variant`；给了却找不到就报错（不静默落在别的文档上）。
 ///  4. 位置：`note`（所在页 + 锚点上沿，同 Inspector 点条目的口径）> `page`+`frac`；页码越界钳到末页。
-///  5. 展开：文字 / 图片笔记把 id 交给 `DocSession.revealNoteID`，阅读区把它加进 `expandedNotes`。
+///  5. 展开：文字 / 图片笔记把 id 交给 `DocSession.revealNote`，阅读区把它加进 `expandedNotes`。
 @MainActor
 enum DeepLinkRouter {
     enum RouteError: LocalizedError {
@@ -86,7 +86,7 @@ enum DeepLinkRouter {
         // 4 + 5：位置与展开（标签是空的——工作区级链接、当前标签没文档——就没有「位置」可言）
         if tab.docID != nil, let target = target(for: link, in: tab.session) {
             tab.session.jump(page: target.page, frac: target.frac, kind: .list, label: L("Link"), origin: "link")
-            if let id = target.reveal { tab.session.revealNoteID = id }
+            if let id = target.reveal { tab.session.revealNote.send(id) }
         }
 
         NSApp.activate(ignoringOtherApps: true)
@@ -200,7 +200,7 @@ enum DeepLinkRouter {
                 let (_, tab) = try delegate.show(.pdf(documentID: id), in: ws, activate: true)
                 if let t = Self.target(for: DeepLink(page: page.map { $0 + 1 }, noteId: UUID(uuidString: note)), in: tab.session) {
                     tab.session.jump(page: t.page, frac: t.frac, kind: .list, label: L("Link"), origin: "link")
-                    if let r = t.reveal { tab.session.revealNoteID = r }
+                    if let r = t.reveal { tab.session.revealNote.send(r) }
                 }
             }
         } catch {

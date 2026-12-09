@@ -133,7 +133,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             .sink { [weak self] in self?.tabBarPreferenceMaybeChanged() }
             .store(in: &bag)
         observeDeletePrompt()
-        observeMenuCommands()
         decideInitialContent(launchDocId: launchDocId)
 
         // ⚠️ `NSWindowController.shouldCascadeWindows` 默认 true，`showWindow` 时会**覆盖**
@@ -387,6 +386,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         // Inspector：AppKit（第 4 步，替代 SwiftUI `InspectorView`）
         let inspector = InspectorViewController(tabs: tabs, workspace: workspace)
         inspector.onTabChange = { [weak self] in self?.refreshToolbarStates() }
+        inspector.onNoteCommand = { [weak self] cmd, id in self?.readerPane?.readerView?.perform(cmd, note: id) }
         inspectorVC = inspector
 
         // 🔴 **三段都要关掉尺寸传播**：`NSHostingController` 默认把 SwiftUI 内容的 fitting size
@@ -540,37 +540,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             .store(in: &bag)
     }
 
-    private func observeMenuCommands() {
-        // 平板请求打开工作区里尚未打开的文档 → 在它跟随的那扇窗口里开新标签
-        app.$padOpenDocRequest
-            .compactMap { $0 }
-            .receive(on: RunLoop.main)
-            .sink { [weak self] req in
-                guard let self, self.tabs.owns(req.sessionID) else { return }
-                self.app.padOpenDocRequest = nil
-                _ = self.tabs.open(req.docId)
-            }
-            .store(in: &bag)
-
-        // 平板请求打开 / 新建画板笔记 → 在它跟随的那扇窗口里开标签（`BOARD-NOTE-PLAN.md §4.2`）
-        app.$padBoardRequest
-            .compactMap { $0 }
-            .receive(on: RunLoop.main)
-            .sink { [weak self] req in
-                guard let self, self.tabs.owns(req.sessionID) else { return }
-                self.app.padBoardRequest = nil
-                let spec = WorkspaceManager.BoardSpec(paged: req.paged.map {
-                    (CGSize(width: $0.width, height: $0.height), $0.template, $0.count)
-                })
-                do {
-                    let tab = try req.boardID.map { self.tabs.openBoard($0) } ?? self.tabs.newBoard(spec: spec)
-                    if let tab { self.app.padFollowBoardTab(tab.session) }
-                } catch {
-                    Alerts.report(error, in: self.window)
-                }
-            }
-            .store(in: &bag)
-    }
 
     // MARK: - 工作区一级的变化（`WorkspaceWindows` 订阅一次、分给各扇）
 

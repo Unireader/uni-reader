@@ -131,21 +131,26 @@ extension AppModel {
 
     /// 平板 `boardOpen`：在它跟随的那扇窗口里打开这篇画板（已开着就切过去）。
     func applyBoardOpen(_ obj: [String: Any]) {
-        guard let cur = padSession, let id = UUID(uuidString: obj["id"] as? String ?? "") else { return }
-        padBoardRequest = PadBoardRequest(sessionID: cur.id, boardID: id)
+        guard let cur = padSession, let id = UUID(uuidString: obj["id"] as? String ?? ""),
+              let c = Self.controller(forSession: cur.id) else { return }
+        padFollowBoardTab(c.tabs.openBoard(id).session)
     }
 
     /// 平板 `boardAdd`：新建一篇并打开。带可选尾部（`mode = 1`）= 分页画板（`BOARD-NOTE-PLAN.md §9.5`）。
     func applyBoardAdd(_ obj: [String: Any] = [:]) {
-        guard let cur = padSession else { return }
-        var req = PadBoardRequest(sessionID: cur.id, boardID: nil)
+        guard let cur = padSession, let c = Self.controller(forSession: cur.id) else { return }
+        var spec = WorkspaceManager.BoardSpec(paged: nil)
         if (obj["mode"] as? NSNumber)?.intValue == 1 {
             let w = (obj["w"] as? NSNumber)?.doubleValue ?? 595, h = (obj["h"] as? NSNumber)?.doubleValue ?? 842
-            req.paged = .init(width: w > 1 ? w : 595, height: h > 1 ? h : 842,
-                              template: BoardTemplate(code: (obj["template"] as? NSNumber)?.intValue ?? 0),
-                              count: max(1, min((obj["count"] as? NSNumber)?.intValue ?? 1, 100)))
+            spec = WorkspaceManager.BoardSpec(paged: (CGSize(width: w > 1 ? w : 595, height: h > 1 ? h : 842),
+                                                      BoardTemplate(code: (obj["template"] as? NSNumber)?.intValue ?? 0),
+                                                      max(1, min((obj["count"] as? NSNumber)?.intValue ?? 1, 100))))
         }
-        padBoardRequest = req
+        do {
+            if let tab = try c.tabs.newBoard(spec: spec) { padFollowBoardTab(tab.session) }
+        } catch {
+            Alerts.report(error, in: c.window)
+        }
     }
 
     /// 分页画板的页（不是分页画板时发 `n = 0`）。客户端按布局契约（`§9.2`）自己排页、画背景。
