@@ -7,7 +7,7 @@ import UniSync
 ///
 /// - 资料库：`VACUUM INTO`（同上传 / 离线副本 / 备份那套一致快照），然后**换一个新的 `workspace_id`**、
 ///   去掉服务器那几行 meta（`srv_*`）和基线表 `sync_base`（`SyncClient.detach`）——否则同一个身份会有两个正本。
-/// - 文件：图片 / 网页文件按库里的行拷（`MirrorBuilder.imagesToCopy` / `webFilesToCopy`，本机缺的再从服务器补）；
+/// - 文件：图片 / 网页文件按库里的行拷（`WorkspaceCopy.copyAssets`，本机缺的再从服务器补）；
 ///   `Notes/`、`NotesMirror/`、回收站 `UniReader/Trash/` 整个拷；PDF **每个版本都要**：本机有就拷，没有就从服务器下。
 ///   不拷：`UniReader/note-sync.json`（笔记同步基线）、`UniReader/Backups/`（缓存自己的备份，里面带着服务器身份）。
 /// - 🔴 先在**目标所在卷的临时目录**里做完整，`commit` 时才挪到用户选的位置；中途失败 / 取消整个临时目录删掉，不留半成品。
@@ -74,12 +74,8 @@ public enum ServerExport {
         do {
             // ① 资料库：一致快照 → 变成独立的本地工作区
             progress(.library, nil)
-            try fm.createDirectory(at: staging.appendingPathComponent("UniReader", isDirectory: true),
-                                   withIntermediateDirectories: true)
             let libPath = staging.appendingPathComponent("UniReader/library.sqlite").path
-            store.checkpointTruncate()
-            try store.vacuumInto(libPath)
-            let db = try SQLiteDB(path: libPath)
+            let db = try WorkspaceCopy.snapshotLibrary(store, to: URL(fileURLWithPath: libPath))
             defer { db.close() }
             let newId = try makeStandalone(db, name: name)
             try Task.checkCancellation()
@@ -93,13 +89,7 @@ public enum ServerExport {
                 try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try fm.copyItem(at: src, to: dst)
             }
-            for im in MirrorBuilder.imagesToCopy(store: store, folder: folder) {
-                try ImageAssets.copy(from: ImageAssets.url(in: folder, sha256: im.sha256, ext: im.ext),
-                                     to: staging, sha256: im.sha256, ext: im.ext)
-            }
-            for sha in MirrorBuilder.webFilesToCopy(store: store, folder: folder) {
-                try WebAssets.copy(from: WebAssets.url(in: folder, sha256: sha), to: staging, sha256: sha)
-            }
+            try WorkspaceCopy.copyAssets(of: store, from: folder, to: staging)
             // 本机缓存里缺的（之前没补下来的）从服务器补；补不下来不拦（同建缓存的口径）
             if let client {
                 do {
@@ -159,7 +149,7 @@ public enum ServerExport {
             }
             let total = items.reduce(Int64(0)) { $0 + $1.size }
             let need = Int64(Double(total + ServerSyncIO.size(URL(fileURLWithPath: libPath))) * 1.05)
-            if let free = availableCapacity(destination.deletingLastPathComponent()), free < need {
+            if let free = WorkspaceCopy.availableCapacity(destination.deletingLastPathComponent()), free < need {
                 throw Failure.notEnoughSpace(need: need, free: free)
             }
 
@@ -269,10 +259,5 @@ public enum ServerExport {
         let u = fm.temporaryDirectory.appendingPathComponent("unireader-export-\(UUID().uuidString)", isDirectory: true)
         try? fm.createDirectory(at: u, withIntermediateDirectories: true)
         return u
-    }
-
-    private static func availableCapacity(_ dir: URL) -> Int64? {
-        (try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-            .volumeAvailableCapacityForImportantUsage
     }
 }

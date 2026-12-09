@@ -65,16 +65,16 @@ public enum MirrorBuilder {
         var unresolved: [String] = []
         let fm = FileManager.default
         // 库本身（VACUUM INTO 后通常更小，按原大小算即多留一点余量）
-        bytes += fileSize(fm, store.fileURL.path)
+        bytes += WorkspaceCopy.fileSize(store.fileURL.path)
         // 图片本体全部带上（`IMAGE-NOTE-PLAN.md §7`：小文件、不做选择性）
-        for im in imagesToCopy(store: store, folder: source) {
+        for im in WorkspaceCopy.imagesToCopy(store: store, folder: source) {
             files += 1
             bytes += Int64(im.bytes)
         }
         // 网页文件同图片：全部带上（`WEB-DOC-PLAN.md §4`）
-        for sha in webFilesToCopy(store: store, folder: source) {
+        for sha in WorkspaceCopy.webFilesToCopy(store: store, folder: source) {
             files += 1
-            bytes += fileSize(fm, WebAssets.url(in: source, sha256: sha).path)
+            bytes += WorkspaceCopy.fileSize(WebAssets.url(in: source, sha256: sha).path)
         }
         for docId in plan.documentsWithPDF.sorted() {
             guard let (path, _) = pickSource(store: store, documentId: docId, resolve: resolve) else {
@@ -82,7 +82,7 @@ public enum MirrorBuilder {
                 continue
             }
             files += 1
-            bytes += fileSize(fm, path)
+            bytes += WorkspaceCopy.fileSize(path)
         }
         return Estimate(files: files, bytes: bytes, unresolved: unresolved)
     }
@@ -109,7 +109,7 @@ public enum MirrorBuilder {
         // 空间：拿目标卷的可用容量比，留 5% 余量
         let est = estimate(source: source, store: store, plan: plan, resolve: resolve)
         let need = Int64(Double(est.bytes) * 1.05)
-        if let free = availableCapacity(destination.deletingLastPathComponent()), free < need {
+        if let free = WorkspaceCopy.availableCapacity(destination.deletingLastPathComponent()), free < need {
             throw Failure.notEnoughSpace(need: need, free: free)
         }
 
@@ -126,14 +126,9 @@ public enum MirrorBuilder {
             try fm.createDirectory(at: destination.appendingPathComponent("PDFs", isDirectory: true),
                                    withIntermediateDirectories: true)
 
-            // ① 一致快照。先 checkpoint 把 -wal 收回主库，再 VACUUM INTO（见 LibraryStore 两个方法的注释）
+            // ① 一致快照 + ② 镜像库自己的连接（`WorkspaceCopy.snapshotLibrary`）
             progress?(.copyingLibrary, 0.05)
-            store.checkpointTruncate()
-            let mirrorDBPath = destination.appendingPathComponent("UniReader/library.sqlite").path
-            try store.vacuumInto(mirrorDBPath)
-
-            // ② 镜像库自己的连接（新文件，全 app 没有第二个人持有它）
-            let mdb = try SQLiteDB(path: mirrorDBPath)
+            let mdb = try WorkspaceCopy.snapshotLibrary(store, to: destination.appendingPathComponent("UniReader/library.sqlite"))
             defer { mdb.close() }
 
             // ③ 拷 PDF + 内化外部文件
@@ -149,7 +144,7 @@ public enum MirrorBuilder {
                 try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try copyAtomically(from: path, to: dst)
                 copied += 1
-                copiedBytes += fileSize(fm, dst.path)
+                copiedBytes += WorkspaceCopy.fileSize(dst.path)
                 if !loc.inWorkspace {
                     // 内化：在**镜像库**里补一条工作区内 location。原来那条外部路径的行留着不动——
                     // 它在镜像上解析不到只是灰一档，而 location 本就不参与同步（方案 §4），
@@ -160,23 +155,11 @@ public enum MirrorBuilder {
                 }
             }
 
-            // ③.5 图片本体：表已随 VACUUM 整份过去，文件按表里的行拷（`Images/` 里没有行指着的孤儿文件不拷）。
-            // 已到期的待删除图不带（`imagesToCopy` 滤掉），镜像库里那几行留着也无妨——镜像打开时自己会清。
+            // ③.5 图片本体与网页文件：表已随 VACUUM 整份过去，文件按表里的行拷（`WorkspaceCopy.copyAssets`）
             progress?(.copyingImages, 0.9)
-            var copiedImages = 0
-            for im in imagesToCopy(store: store, folder: source) {
-                try ImageAssets.copy(from: ImageAssets.url(in: source, sha256: im.sha256, ext: im.ext),
-                                     to: destination, sha256: im.sha256, ext: im.ext)
-                copiedImages += 1
-                copiedBytes += Int64(im.bytes)
-            }
-
-            // ③.6 网页文件（`Web/`）：按库里各份网页的清单拷，同图片
-            for sha in webFilesToCopy(store: store, folder: source) {
-                let src = WebAssets.url(in: source, sha256: sha)
-                try WebAssets.copy(from: src, to: destination, sha256: sha)
-                copiedBytes += fileSize(FileManager.default, src.path)
-            }
+            let assets = try WorkspaceCopy.copyAssets(of: store, from: source, to: destination)
+            let copiedImages = assets.images
+            copiedBytes += assets.bytes
 
             // ④ 血缘 meta。**镜像必须换一个自己的 workspace_id**：VACUUM 出来的副本原样带着源库的 id，
             // 不换的话「扫一圈盘按 workspace_id 找源」会把镜像自己也认成源。
@@ -221,20 +204,6 @@ public enum MirrorBuilder {
 
     // MARK: - 内部
 
-    /// 要带进镜像的图片：表里有行、文件在、且不是已到期的待删除。
-    /// 要带去镜像的网页文件：各份网页清单里用到、本机又有的。
-    public static func webFilesToCopy(store: LibraryStore, folder: URL) -> [String] {
-        ((try? store.webFileHashes()) ?? []).filter { WebAssets.exists(in: folder, sha256: $0) }.sorted()
-    }
-
-    public static func imagesToCopy(store: LibraryStore, folder: URL, now: Date = .now) -> [LibImage] {
-        let cutoff = now.addingTimeInterval(-LibraryStore.imagePurgeAfter)
-        return ((try? store.images()) ?? []).filter { im in
-            (im.orphanedAt.map { $0 >= cutoff } ?? true)
-                && ImageAssets.exists(in: folder, sha256: im.sha256, ext: im.ext)
-        }
-    }
-
     /// 挑一条能打开的 location：**工作区内的优先**（那条随文件夹走、最稳），其次外部。
     static func pickSource(store: LibraryStore, documentId: String,
                            resolve: (LibLocation) -> String?) -> (path: String, loc: LibLocation)? {
@@ -257,17 +226,5 @@ public enum MirrorBuilder {
         try fm.moveItem(at: tmp, to: to)
     }
 
-    private static func fileSize(_ fm: FileManager, _ path: String) -> Int64 {
-        ((try? fm.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value ?? 0
-    }
 
-    private static func availableCapacity(_ dir: URL) -> Int64? {
-        #if os(macOS)
-        (try? dir.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
-            .volumeAvailableCapacityForImportantUsage
-        #else
-        // Linux 上的服务器经符号链接也编这个文件：没有上面那个键，用文件系统的剩余空间
-        ((try? FileManager.default.attributesOfFileSystem(forPath: dir.path))?[.systemFreeSize] as? NSNumber)?.int64Value
-        #endif
-    }
 }

@@ -401,11 +401,8 @@ public enum ServerSyncIO {
     /// 上传时传原文件）；列出要传的 PDF、图片、`Notes/` 下的笔记；对着快照算基线。
     public static func prepareUpload(store: LibraryStore, folder: URL, staging: URL) throws -> UploadPlan {
         let fm = FileManager.default
-        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         let lib = staging.appendingPathComponent("library.sqlite")
-        store.checkpointTruncate()
-        try store.vacuumInto(lib.path)
-        let db = try SQLiteDB(path: lib.path)
+        let db = try WorkspaceCopy.snapshotLibrary(store, to: lib)
         defer { db.close() }
 
         var files: [UploadFile] = []
