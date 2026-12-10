@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import Foundation
 
 /// 笔记正文是 **Markdown 源**（编辑器与页面气泡都用 Markdown 引擎包 markdown-engine-native 画：编辑 `MarkdownEditorView`、
@@ -60,17 +61,17 @@ enum NoteMarkdown {
     /// 逐行**不折行**排出来的最宽那一行有多宽（含块级结构占的地方：标题放大、列表缩进、引用竖条）。
     /// 气泡拿它在设置的最小/最大宽度之间收窄——短笔记不再一律满宽。
     /// 这是估计值（真正排版的是引擎），调用方加点余量；估窄了顶多多折一行，不会溢出。
-    ///  - `headingScales`：一到六级标题的字号倍率（与 `MarkdownNoteEditor.applyNoteTypography` 同一份）
-    ///  - `listIndent`：列表每级缩进
+    ///  - `headingScales`：一到六级标题的字号倍率（默认同气泡排版 `MarkdownLook.compactHeadingScales`，AM B.5：原来抄了一份数值）
+    ///  - `listIndent`：列表每级缩进（默认同 `MarkdownLook.compactListIndent`）
     static func naturalWidth(_ source: String, font: NSFont,
-                             headingScales: [CGFloat] = [1.4, 1.25, 1.12, 1.05, 1.0, 1.0],
-                             listIndent: CGFloat = 16) -> CGFloat {
+                             headingScales: [CGFloat] = MarkdownLook.compactHeadingScales,
+                             listIndent: CGFloat = MarkdownLook.compactListIndent) -> CGFloat {
         var widest: CGFloat = 0
-        var inFence = false
-        for raw in source.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(raw)
+        let scan = MarkdownScan.scan(source)   // 围栏怎么认在 `MarkdownScan`（原来遇到 ``` 就翻转，不比长度）
+        for (l, kind) in zip(scan.lines, scan.kinds) where kind != .fenceMarker {
+            let line = l.text
+            let inFence = kind == .fenceBody
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { inFence.toggle(); continue }
             guard !trimmed.isEmpty else { continue }
             let ns = line as NSString
             let all = NSRange(location: 0, length: ns.length)
@@ -109,15 +110,10 @@ enum NoteMarkdown {
     /// （行里本来就有反引号的不包，宁可露出星号也别把整行吞成代码）。
     static func foldBlocks(_ source: String) -> String {
         var out: [String] = []
-        var inFence = false
-        for raw in source.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = String(raw)
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                inFence.toggle()
-                continue
-            }
-            if inFence {
+        let scan = MarkdownScan.scan(source)
+        for (l, kind) in zip(scan.lines, scan.kinds) where kind != .fenceMarker {
+            let line = l.text
+            if kind == .fenceBody {
                 out.append(line.contains("`") || line.isEmpty ? line : "`\(line)`")
                 continue
             }

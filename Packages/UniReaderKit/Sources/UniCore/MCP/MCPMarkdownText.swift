@@ -96,40 +96,9 @@ public enum MCPMarkdownText {
         public var title: String
     }
 
-    /// ATX 标题（`#`…`######`）；跳过围栏代码块（``` / ~~~）与 frontmatter 里的行。
+    /// ATX 标题（`#`…`######`），行号 1 起。规则同 Inspector 目录（就是 `MarkdownOutline.headings`）。
     public static func outline(_ text: String) -> [Heading] {
-        var out: [Heading] = []
-        var fence: String?
-        let all = lines(text)
-        var i = 0
-        // frontmatter：第一行是 `---`，到下一行 `---` 为止
-        if all.first.map({ $0.trimmingCharacters(in: .whitespaces) == "---" }) == true {
-            i = 1
-            while i < all.count, all[i].trimmingCharacters(in: .whitespaces) != "---" { i += 1 }
-            i += 1
-        }
-        while i < all.count {
-            let raw = String(all[i])
-            let t = raw.trimmingCharacters(in: .whitespaces)
-            defer { i += 1 }
-            if let f = fence {
-                if t.hasPrefix(f) { fence = nil }
-                continue
-            }
-            if t.hasPrefix("```") { fence = "```"; continue }
-            if t.hasPrefix("~~~") { fence = "~~~"; continue }
-            // 缩进 4 格以上是代码，不是标题
-            guard raw.prefix(while: { $0 == " " }).count < 4, t.hasPrefix("#") else { continue }
-            let hashes = t.prefix(while: { $0 == "#" }).count
-            guard hashes <= 6 else { continue }
-            let rest = t.dropFirst(hashes)
-            guard rest.isEmpty || rest.first == " " || rest.first == "\t" else { continue }
-            var title = rest.trimmingCharacters(in: .whitespaces)
-            // 结尾的收尾 `#`（`## 标题 ##`）
-            if let r = title.range(of: #"\s+#+$"#, options: .regularExpression) { title.removeSubrange(r) }
-            out.append(Heading(line: i + 1, level: hashes, title: title))
-        }
-        return out
+        MarkdownOutline.headings(in: text).map { Heading(line: $0.line + 1, level: $0.level, title: $0.title) }
     }
 
     // MARK: - 搜索

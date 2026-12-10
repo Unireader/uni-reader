@@ -202,15 +202,16 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 71.3 | 题号 / 题型名 / 页码 / 结果那行 / 复制文字收成 `Exercise+Display`（WF 二·B.5-B.7、F.2、F.3） | ✅ `9cb0f72`（`ExerciseDisplayTests`：九种对错组合的句子、谁判的、+N、跨页、完形填空、复制不带答案） |
 | 71.4 | 题组的变化通知（WF 二·D.1-D.3、B.9、D.10） | ✅ `706ec6f`（每份一个 `changes`、来源作参数、`perform` 并成一次；题组自己订库变化；清记录在刷新时对账、`forgetAnswers` 删；练习页 / 列表各自订、露着才画；平板同步只订平板开着那组；自测 `padExercise`） |
 | 71.5 | 练习页拆排版、正文先量后摆；`StaticMarkdownView`（WF 二·C.1、D.5-D.7、B.8，一·E6） | ✅ `882fb32`（界面测试 `testOneLayoutPassSettles`） |
-| 71.6 | 平板习题列表一项的线格式抽成 `ExerciseWire.entry`（AS F16）+ 文档 | ✅ 本项提交（`ExerciseWireTests`：flags 各位、shown 1/2/3、correct 0/1/2、填空 / 主观题不发答案与书上作答） |
+| 71.6 | 平板习题列表一项的线格式抽成 `ExerciseWire.entry`（AS F16）+ 文档 | ✅ `8272a3c`（`ExerciseWireTests`：flags 各位、shown 1/2/3、correct 0/1/2、填空 / 主观题不发答案与书上作答） |
 | 72 | T8 MCP（含 P0-24；`open_schedule` 改 `.navigate`，决策 14） | ✅ 72.1–72.6（2026-12-10；T8 目标清单全部做完。审计里不在 T8 目标内的 MS 条目——B6 出页图流程、B12 深链、B15 时间格式、B18 地址、B19 激活、B20 SHA-256、D5 目录筛选、D10 依赖方向、D11 / D12——按原分工归各自的清理项） |
 | 72.1 | `MCPArgs` 补读取器、id 前缀解析一份（MS B3 / B4 / D13，P0-24 的 G5 / G6 / G12） | ✅ `952e506`（`MCPArgs` 加 `double / strings / object / objects / rect / enumValue`，报错带路径；`MCPIDLookup` 一份规则、12 处改用；工具里 `args.raw` 直读从 44 处减到只剩逐条退回的导入 / 改题 / 网页编辑三类解析器；语义模式不再跑关键词候选查询；`maxDeleteIds` 改名 `maxBatchIds`；MCP 工具目录在自测里也装配；模块测试 `MCPArgsTests`、`SearchTests` 加一条，自测 `mcpArgs`） |
 | 72.2 | 「跟随 Agent」统一拦、`open_schedule` 改导航级（决策 14）、工作区解析一份（MS D1 / D2 / B2 / G8 / G11） | ✅ `11de1e0`（`MCPCatalog.call` 对 `.navigate` 统一拦，`open_document` 标 `handlesFollow` 自己判断，`create_web_page` 的 `open` 也照开关；`open_web_page` 加 `activate`；`MCPFacade.workspace(containing:explicit:)` / `candidateWorkspaces` 一条规则，7 处 + 习题 / 画板的候选顺序改用；`WriteTarget` 改名 `AnnotationTarget`；模块测试 `MCPCatalogFollowTests`，自测 `mcpArgs` 加三条） |
 | 72.3 | 业务规则下沉 UniCore、P0-24 余下几条（MS D9 / B16 / D6 / D7 / G7 / G9 / B21） | ✅ `256a7b2`（`ExercisePatch.apply`、`ExerciseImport.assignChapters` 挪进 UniCore；`BoardLayout.pageIndex` 画布与 MCP 出图同一条归页规则，分页画板出图只画和这一页交叠的图片；文章归属用 `PassageOwner` 枚举；`list_annotations` 按真实页数解析页范围；`DocReader.pick` 是 `read_pages` 与搜索索引共用的「OCR 还是 PDF 文字」规则；模块测试 `ExercisePatchTests`，界面测试 `DocReaderPickTests`） |
 | 72.4 | 整数范围只在 schema 写一次、页范围 schema 一份、注册分组按用途改名（MS D3 / B5 / E17） | ✅ `edea991`（`MCPCatalog.call` 把顶层数字参数夹进 schema 的 `minimum` / `maximum`，16 处手写 `min(max(...))` 删掉（schema 早已声明同样的范围）；`MCPSchema.pageSpec(limited:example:whenOmitted:)` 替掉三份手写 `anyOf`；`registerBatch1…8` → `registerReading` / `Viewing` / `Writing` / `Exercises` / `AgentContexts` / `BoardsAndSearch` / `Memories` / `Schedule`；模块测试一条、自测 `mcpArgs` 一条） |
 | 72.5 | 读批注一份快照、搜索种类枚举、全部只读工具的输出结构校验（MS D8 / B10 / B11，P0-11 扩展） | ✅ `c7271a7`（`annotationSnapshot`：列表 / 关联 / 改 / 删都「先结清再以库为准」；`SearchIndex.Kind` / `SourceKind` 枚举，`Hit.groupKey` 合并与去重共用；自测 `mcpReadSchemas` 校验 32 个只读工具、4 个写明跳过原因，`spike/mcp-schema-audit.py` 删掉；习题「哪一组」的 schema（B23）此前已收成 `exerciseScopeSchema`） |
-| 72.6 | 习题说明 MCP 与 Agent 面板共用一份（MS B8） | ✅ 本项提交（`MCPGuidance.exercises`：取 Agent 面板那份（带 `exercise_link`）并补上 MCP 那份独有的 `get_current_view` 一句；`MCPGuidance.server` 插值引用；`MCPGuidanceTests` 加这一项） |
-| 73 | T11 Markdown 文本扫描只有一份规则 | ⬜ |
+| 72.6 | 习题说明 MCP 与 Agent 面板共用一份（MS B8） | ✅ `2353f5a`（`MCPGuidance.exercises`：取 Agent 面板那份（带 `exercise_link`）并补上 MCP 那份独有的 `get_current_view` 一句；`MCPGuidance.server` 插值引用；`MCPGuidanceTests` 加这一项） |
+| 73 | T11 Markdown 文本扫描只有一份规则 | 🔶 进行中 |
+| 73.1 | frontmatter / 围栏代码块一份规则 `MarkdownScan`；大纲合并；标题倍率常量一份（AL B10，AM B.4 / B.5 / F.3） | ✅ 本项提交（链接保护区、Inspector 目录、MCP `read_markdown` 大纲（现在就是 `MarkdownOutline.headings`）、气泡宽度估算与块级折算、日程说明、Agent 回复「复制代码」六处都改用它，`FencedBlockScan` 删掉；按 UTF-16 切行（`\r\n` 在 Swift 里是一个字符）；行为变化：四个反引号的块里的 ``` 不再提前关块、没收尾的 frontmatter 不再吞掉后面的标题；模块测试 `MarkdownScanTests` 7 条） |
 | 74 | T12 OCR 与页面文字只有一份规则 | ⬜ |
 | 75 | T9 设置项的键与默认值只定义一次 | ⬜ |
 | 76 | T14 界面公共件 | ⬜ |
@@ -815,7 +816,7 @@ T10 存储层（第 1 阶段已开头）→ T2 `PersistedList`（P0-3 已开头�
 ### T13 习题：模型与界面
 
 - 问题：`Exercise.swift` 1619 行；`ExerciseScope` 九个平铺 case 是两维乘积，每个属性九路 `switch`；校验 `Result` 阶梯、原题框校验 3 处规则不一；题号 / 题型名 / 页码范围显示写了五六遍；`ExerciseDeck.changed` 全局广播 + 可变 `origin` 开关、一次操作连发几次、按钮动作后手动刷新六处；清记录要调用方记得 `forgetAnswers`；练习页 1102 行、`layout` 162 行；静态正文高度靠「先按旧宽量、回调后再排」收敛（AL C1 / D3 / D4 / B19，WF 二·B.4-B.7 / D.1-D.3 / D.6 / C.1）。
-- 目标：按 AL C1 拆 7 个文件；`ExerciseScope` 改成 `{集合} × {位置}` 两维结构，**`key` 字符串格式不变**（安卓 `ExScope`、`PROTOCOL.md §4.9` 的契约）；校验改 `throws`、`ExerciseRegion.validate` 一处；`Exercise+Display`；每个 deck 自己一个发布者、改动方法显式带来源、一次操作只发一次、标签视图不分来源一律重画；deck 自己订阅习题变化、`shared` 只取不刷、`reload` 时对账去掉已清的作答；练习页按 WF 二·C.1 拆；只读正文视图加 `height(forWidth:)`，并把 `StaticMarkdownView` 改名 `StaticMarkdownView` 挪到 `Sources/Markdown/`（WF 一·E6）。
+- 目标：按 AL C1 拆 7 个文件；`ExerciseScope` 改成 `{集合} × {位置}` 两维结构，**`key` 字符串格式不变**（安卓 `ExScope`、`PROTOCOL.md §4.9` 的契约）；校验改 `throws`、`ExerciseRegion.validate` 一处；`Exercise+Display`；每个 deck 自己一个发布者、改动方法显式带来源、一次操作只发一次、标签视图不分来源一律重画；deck 自己订阅习题变化、`shared` 只取不刷、`reload` 时对账去掉已清的作答；练习页按 WF 二·C.1 拆；只读正文视图加 `height(forWidth:)`，并把 `AgentMarkdownView` 改名 `StaticMarkdownView` 挪到 `Sources/Markdown/`（WF 一·E6）。
 - 验证：`UniCoreTests`：`ExerciseDeck`（WF 二·F.1 列的断言，安卓同款已有）、`ExerciseCopy.text`（F.2）、练习页文字（F.3）、原题框换算与拖动几何（F.4 / F.5）、平板习题线格式（AS F16，跨端契约，建议出向量）；`exercise-test` 迁入版。
 
 ### T14 界面公共件

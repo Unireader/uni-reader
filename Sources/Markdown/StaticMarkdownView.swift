@@ -330,8 +330,10 @@ final class StaticMarkdownView: NSView {
         let source = plainText
         var extra: [NSMenuItem] = []
         if let at {
-            if let block = FencedBlockScan.blocks(in: source).first(where: { NSLocationInRange(at, $0.range) }) {
-                extra.append(ClosureMenuItem(L("Copy Code")) { StaticMarkdown.copyCode(block.text) })
+            // 围栏代码块（规则在 `MarkdownScan`，没收尾的不算）：复制两道栏之间的文字
+            if let block = MarkdownScan.fences(source).first(where: { $0.closed && NSLocationInRange(at, $0.range) }) {
+                let code = (source as NSString).substring(with: block.content).trimmingCharacters(in: .whitespacesAndNewlines)
+                extra.append(ClosureMenuItem(L("Copy Code")) { StaticMarkdown.copyCode(code) })
             } else if let table = Self.table(in: source, at: at) {
                 extra.append(ClosureMenuItem(L("Copy Table")) { StaticMarkdown.copyTable(table) })
             }

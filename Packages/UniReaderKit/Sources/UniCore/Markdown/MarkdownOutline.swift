@@ -4,8 +4,8 @@ import Foundation
 ///
 /// 只读扫描、不改正文（红线 9）。规则：
 ///  · 行首最多 3 个空格，`#` 后必须跟空白（`#tag` 不算标题）；末尾的 `#` 闭合符去掉；
-///  · 围栏代码块（``` / ~~~）里的 `#` 不算；
-///  · 开头的 frontmatter（`---` … `---`）里的不算。
+///  · 围栏代码块与开头的 frontmatter 里的不算（怎么认在 `MarkdownScan`）。
+/// MCP `read_markdown` 的大纲也用它（清理方案 T11：原来另写一份，围栏 / frontmatter 规则不同，和 Inspector 目录对不上）。
 /// 只依赖 Foundation。
 public struct MarkdownHeading: Equatable {
     public let level: Int
@@ -16,33 +16,12 @@ public struct MarkdownHeading: Equatable {
 
 public enum MarkdownOutline {
     public static func headings(in text: String) -> [MarkdownHeading] {
+        let scan = MarkdownScan.scan(text)   // frontmatter / 围栏里的行不算（规则在 `MarkdownScan`）
         var out: [MarkdownHeading] = []
-        var fence: (char: Character, count: Int)?
-        var lineNo = -1
-        var inFrontmatter = false
-        for sub in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            lineNo += 1
-            let line = sub.hasSuffix("\r") ? sub.dropLast() : sub
-            if lineNo == 0, line.trimmingCharacters(in: .whitespaces) == "---" { inFrontmatter = true; continue }
-            if inFrontmatter {
-                let t = line.trimmingCharacters(in: .whitespaces)
-                if t == "---" || t == "..." { inFrontmatter = false }
-                continue
-            }
+        for (l, kind) in zip(scan.lines, scan.kinds) where kind == .text {
+            let line = Substring(l.text)
             let body = line.drop(while: { $0 == " " })
-            let indent = line.count - body.count
-            if let f = fence {
-                if indent <= 3, let c = body.first, c == f.char {
-                    let n = body.prefix(while: { $0 == c }).count
-                    if n >= f.count, body.dropFirst(n).allSatisfy({ $0 == " " }) { fence = nil }
-                }
-                continue
-            }
-            if indent <= 3, let c = body.first, c == "`" || c == "~" {
-                let n = body.prefix(while: { $0 == c }).count
-                if n >= 3 { fence = (c, n); continue }
-            }
-            guard indent <= 3, body.first == "#" else { continue }
+            guard line.count - body.count <= 3, body.first == "#" else { continue }
             let hashes = body.prefix(while: { $0 == "#" }).count
             guard (1...6).contains(hashes) else { continue }
             let rest = body.dropFirst(hashes)
@@ -52,7 +31,7 @@ public enum MarkdownOutline {
             if let r = title.range(of: #"(^|\s)#+$"#, options: .regularExpression) {
                 title = String(title[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
             }
-            out.append(MarkdownHeading(level: hashes, title: title, line: lineNo))
+            out.append(MarkdownHeading(level: hashes, title: title, line: l.index))
         }
         return out
     }

@@ -121,15 +121,10 @@ public enum ScheduleText {
     /// 点了由页面认（`AgentMarkdown.wikiLinkTarget` 解得回来）。代码块、行内代码里的不动。只用于显示，不改库里的原文。
     public static func displayMarkdown(_ detail: String, scheme: String, pageLabel: (String, Int) -> String) -> String {
         var out: [String] = []
-        var inFence = false
-        for line in detail.components(separatedBy: "\n") {
-            let t = line.trimmingCharacters(in: .whitespaces)
-            if t.hasPrefix("```") || t.hasPrefix("~~~") {
-                inFence.toggle()
-                out.append(line)
-                continue
-            }
-            if inFence { out.append(line); continue }
+        let scan = MarkdownScan.scan(detail)   // 围栏 / frontmatter 怎么认在 `MarkdownScan`
+        for (l, kind) in zip(scan.lines, scan.kinds) {
+            let line = l.text
+            guard kind == .text else { out.append(line); continue }
             // 行内代码（反引号之间）不动：按反引号切开，只换偶数段
             let parts = line.components(separatedBy: "`")
             out.append(parts.enumerated().map { i, seg in i % 2 == 0 ? linkify(seg, scheme: scheme, pageLabel: pageLabel) : seg }

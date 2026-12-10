@@ -149,27 +149,9 @@ public enum MarkdownLink {
         let ns = text as NSString
         var out: [NSRange] = []
 
-        // ① frontmatter：**必须从第一行**的 `---` 开始，到下一个单独成行的 `---` / `...` 为止
-        if let fm = frontmatterRange(ns) { out.append(fm) }
-
-        // ② 围栏代码块：行首（最多 3 个空格缩进）连续 ≥3 个 ` 或 ~，到同种、不短于它的收尾栏为止；
-        //    没有收尾栏就一直到文末（同 CommonMark）。
-        var fenceStart: Int?           // 当前开着的代码块的起点
-        var fenceChar: Character = "`"
-        var fenceLen = 0
-        ns.enumerateSubstrings(in: ns.fullRange, options: [.byLines]) { line, _, enclosing, _ in
-            guard let line, let f = Self.fenceInfo(line) else { return }
-            if let start = fenceStart {
-                guard f.char == fenceChar, f.len >= fenceLen, f.info.isEmpty else { return }
-                out.append(NSRange(location: start, length: NSMaxRange(enclosing) - start))
-                fenceStart = nil
-            } else {
-                fenceStart = enclosing.location
-                fenceChar = f.char
-                fenceLen = f.len
-            }
-        }
-        if let start = fenceStart { out.append(NSRange(location: start, length: ns.length - start)) }
+        // ① frontmatter + ② 围栏代码块（没有收尾栏就一直到文末，同 CommonMark）：规则在 `MarkdownScan`，各处共用
+        if let fm = MarkdownScan.frontmatter(text) { out.append(fm) }
+        out += MarkdownScan.fences(text).map(\.range)
 
         // ③ 行内代码：n 个反引号 … n 个反引号（同一段落内）。落在已保护区里的跳过。
         for r in inlineCodeRanges(ns) where !out.contains(where: { NSIntersectionRange($0, r).length > 0 }) {
@@ -177,36 +159,6 @@ public enum MarkdownLink {
         }
 
         return out.sorted { $0.location < $1.location }
-    }
-
-    private static func frontmatterRange(_ ns: NSString) -> NSRange? {
-        guard ns.length >= 3 else { return nil }
-        let first = ns.substring(to: min(4, ns.length))
-        guard first.hasPrefix("---"), first.count == 3 || first[first.index(first.startIndex, offsetBy: 3)].isNewline
-        else { return nil }
-        var end: Int?
-        var lineNo = 0
-        ns.enumerateSubstrings(in: ns.fullRange, options: [.byLines]) { line, _, enclosing, stop in
-            defer { lineNo += 1 }
-            guard lineNo > 0 else { return }
-            let t = (line ?? "").trimmed
-            if t == "---" || t == "..." { end = NSMaxRange(enclosing); stop.pointee = true }
-        }
-        return end.map { NSRange(location: 0, length: $0) }
-    }
-
-    /// 这一行是不是围栏。返回（栏字符, 长度, 语言/信息串）。
-    private static func fenceInfo(_ line: String) -> (char: Character, len: Int, info: String)? {
-        var s = Substring(line)
-        var indent = 0
-        while let c = s.first, c == " ", indent < 3 { s = s.dropFirst(); indent += 1 }
-        guard let c = s.first, c == "`" || c == "~" else { return nil }
-        let len = s.prefix { $0 == c }.count
-        guard len >= 3 else { return nil }
-        let info = s.dropFirst(len).trimmed
-        // ``` 行内代码里的反引号串不会带 info 且不在行首成栏——这里只认行首，够了
-        if c == "`", info.contains("`") { return nil }
-        return (c, len, info)
     }
 
     private static func inlineCodeRanges(_ ns: NSString) -> [NSRange] {
@@ -280,7 +232,7 @@ public enum MarkdownLink {
     /// 不引 YAML 库：笔记的 frontmatter 就这么点东西，为它加个依赖不值。
     static func frontmatterAliases(_ text: String) -> [String] {
         let ns = text as NSString
-        guard let fm = frontmatterRange(ns) else { return [] }
+        guard let fm = MarkdownScan.frontmatter(text) else { return [] }
         var out: [String] = []
         var inList = false
         for raw in ns.substring(with: fm).components(separatedBy: .newlines) {

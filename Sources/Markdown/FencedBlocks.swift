@@ -111,39 +111,3 @@ final class AnimBlockProvider: MDCustomBlockProvider {
                                              controls: withControls, scale: scale())?.image
     }
 }
-
-// MARK: - 找块
-
-/// 正文里的围栏代码块（Agent 回复右键「复制代码」用）。配对规则：一行以 ``` 开头 = 开，之后第一行以 ``` 开头 = 关；没有关闭的不算。
-enum FencedBlockScan {
-    struct Block: Equatable {
-        /// 整个块：开头那行到关闭围栏的三个反引号。
-        let range: NSRange
-        /// 两道围栏之间的文字，去掉首尾空白。
-        let text: String
-    }
-
-    static func blocks(in source: String) -> [Block] {
-        guard source.contains("```") else { return [] }
-        let ns = source as NSString
-        var found: [Block] = []
-        var open: (start: Int, contentStart: Int)?
-        var location = 0
-        while location < ns.length {
-            let line = ns.lineRange(for: NSRange(location: location, length: 0))
-            if ns.substring(with: line).hasPrefix("```") {
-                if let current = open {
-                    let content = NSRange(location: current.contentStart, length: line.location - current.contentStart)
-                    found.append(Block(range: NSRange(location: current.start, length: line.location + 3 - current.start),
-                                       text: ns.substring(with: content).trimmingCharacters(in: .whitespacesAndNewlines)))
-                    open = nil
-                } else {
-                    open = (line.location, NSMaxRange(line))
-                }
-            }
-            if NSMaxRange(line) <= location { break }
-            location = NSMaxRange(line)
-        }
-        return found
-    }
-}
