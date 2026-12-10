@@ -223,14 +223,19 @@ extension SidebarViewController {
         a.addButton(withTitle: L("Cancel"))
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
-            do { try self.workspace.clearExerciseChapters(documentId: documentId) } catch { Alerts.report(error, in: self.view.window); return }
-            // 各窗口里开着这本书某一章的习题标签退回整本书（不然留着一个空章节）
-            for c in self.workspace.readers.all { c.tabs.exerciseChaptersRemoved(documentId: documentId) }
+            do { try self.removeExerciseChapters(documentId) } catch { Alerts.report(error, in: self.view.window) }
         }
         Alerts.present(a, in: view.window, then: finish)
     }
 
-    private func groupExercisesByTOC(_ documentId: String) {
+    /// 确认之后那一步（自测绕过确认框直接调）：移除章节 → 各窗口里开着这本书某一章的习题标签退回整本书（不然留着一个空章节）。
+    func removeExerciseChapters(_ documentId: String) throws {
+        try workspace.clearExerciseChapters(documentId: documentId)
+        for c in workspace.readers.all { c.tabs.exerciseChaptersRemoved(documentId: documentId) }
+    }
+
+    /// 右键「按目录分章节」：有目录就按目录重分；PDF 没有目录弹一句说明。
+    func groupExercisesByTOC(_ documentId: String) {
         let ws = workspace
         ExerciseOriginal.chapters(documentId: documentId, workspace: ws) { [weak self] toc in
             guard toc.isEmpty else {

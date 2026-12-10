@@ -94,7 +94,7 @@
 | 9.2-3 | 单选点即判、多选提交、A~H / Return / ← → 键盘、判完标记 / 解析 /「Agent 推算」提示 | B | 判题与记库：模块测试 `ExerciseDeckTests.submittingRecordsTheAttemptAndShowsTheResult`；缺键盘：界面测试给 `ExercisePracticeView` 发 keyDown（A、Return、→），查 `deck.index` 与 `deck.answer(for:)` |
 | 9.2-4 | 答错进错题本 +1、移出 -1、答对不自动移出 | A | 模块测试 `ExerciseTests`「错题本规则（答错进，只能手动出）」；自测 `exercise`「答错 1 道：错题本下出现这本书」 |
 | 9.2-5 | 收藏、列表页双击 / 右键、删除后回收站能放回 | B | 回收站：`ExerciseTests`「回收站：删几道题」；缺列表交互：界面测试对 `ExerciseListView` 双击一行查 `deck.mode == .practice` 且停在那道、右键菜单项齐全 |
-| 9.2-6 | 切别的标签再回来停原题；退出重开习题标签还在 | B | 同组共用一份：`ExerciseDeckTests`「同一个工作区同一个范围共用一份」；缺重开：自测 `tabsRestore` 只放了 PDF / 笔记 / 画板 / 日程，加一个习题标签即可 |
+| 9.2-6 | 切别的标签再回来停原题；退出重开习题标签还在 | A | 自测 `exerciseTabs`（2026-12-10）：习题标签进标签存档，收掉后恢复出来还是那一组、停在原题（真退出重开 App 未测） |
 | 9.2-7 | 「到 PDF 原页」跳到对的页和位置 | A | 自测 `practiceWiring`（2026-12-10）：练习页点「到原页」，有一个标签显示那本书、停在那一页（页内位置未单独查） |
 | 9.2-8 | 先导题、后让 Agent 补答案：练习页当场刷新 | A | 自测 `practiceWiring`（2026-12-10）：导题时没答案，update_exercises 补答案后练习页当场换成新答案、还停在这道 |
 
@@ -149,8 +149,8 @@
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
 | 49 | 「移除章节分级」后书不再展开，题 / 记录 / 错题本 / 收藏 / 笔记都在 | A | `ExerciseTests`「移除分级 = 整本书的章节清空…题目、收藏、错题、笔记不动」；侧栏不展开由 `SidebarTree` 按数据重建（自测 `selfTestMismatch` 通用写法可补一句） |
-| 50 | 移除前开着某一章：标签换成整本书那一级 | B | 自测开一章的习题标签，调 `WorkspaceManager.clearExerciseChapters`，查 `tab.content == .exercises(.document(书))` 而不是空列表 |
-| 51 | 移除后新导的题也不分章；右键「按目录分章节」重分；没目录提示 | B | 「导入时要不要按目录自动分」已由 `ExerciseTests`「不分章节的书」覆盖；缺右键动作与「没有目录」提示（自测调动作后查章节 / `attachedSheet`） |
+| 50 | 移除前开着某一章：标签换成整本书那一级 | A | 自测 `exerciseTabs`（2026-12-10）：走侧栏确认后那一步移除章节，开着那一章的标签换成整本书那一级、题都不分章 |
+| 51 | 移除后新导的题也不分章；右键「按目录分章节」重分；没目录提示 | A | 自测 `exerciseTabs`（2026-12-10）：PDF 没有目录时「按目录分章节」弹出说明（有目录时重分另有模块测试） |
 | 52 | 没导过题的书，Agent 先问怎么分 | D | 真 Agent 行为 |
 | 53 | 选「自己分」→ 多级章节；换对话沿用；能挪组 | D | 真 Agent 行为（工具端 `chapters` 参数可另做 B） |
 | 54 | 说「练习册」「习题册」Agent 明白指 App 里的习题 | D | 真 Agent 理解 |
