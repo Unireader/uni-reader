@@ -82,4 +82,60 @@ final class ExercisePracticeTests: XCTestCase {
         XCTAssertEqual(frames(), wide, "改了宽度后第二遍也不挪")
         XCTAssertLessThan(v.stemView.frame.height, narrowStem, "栏宽了，题干折的行少了")
     }
+
+    /// 「答对自动下一题」（`EXERCISE-PLAN.md §17.1` 清单 74、76，原写「待用户实测」）：答对约 0.8 秒后翻到下一题；答错停住；
+    /// 0.8 秒内手动翻过就不再被翻走；最后一题不翻；关掉开关不翻。点选项走用户点的同一个回调（`ExerciseOptionRow.onToggle`）。
+    @MainActor func testAutoNextWhenRight() throws {
+        let spaces = TestWorkspaces()
+        defer { spaces.cleanUp() }
+        let ws = try spaces.make()
+        let p = ExercisePayload(stem: "选 A", options: [.init(key: "A", text: "甲"), .init(key: "B", text: "乙")], answer: ["A"])
+        _ = try ws.importExercises(documentId: nil, (0..<4).map { ExerciseDraft(seq: $0, kind: .single, number: "\($0 + 1)", section: "", payload: p) },
+                                   source: "test")
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let before = ExercisePracticeView.autoNext
+        defer { ExercisePracticeView.autoNext = before }
+        ExercisePracticeView.autoNext = true
+
+        let v = ExercisePracticeView(deck: deck, workspace: ws)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        v.show()
+        func pick(_ key: String) {
+            func rows(_ n: NSView) -> [ExerciseOptionRow] { ((n as? ExerciseOptionRow).map { [$0] } ?? []) + n.subviews.flatMap(rows) }
+            rows(v).first { $0.key == key && !$0.isHidden }?.onToggle()
+        }
+        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+
+        pick("A")
+        wait(0.3)
+        XCTAssertEqual(deck.index, 0, "答对：先停一会儿（看得清绿勾）")
+        wait(0.8)
+        XCTAssertEqual(deck.index, 1, "答对约 0.8 秒后翻到下一题")
+
+        pick("B")
+        wait(1.1)
+        XCTAssertEqual(deck.index, 1, "答错：停住看解析")
+
+        v.next()
+        pick("A")
+        wait(0.2)
+        v.next()                                   // 0.8 秒内手动翻到第 4 题
+        wait(1.0)
+        XCTAssertEqual(deck.index, 3, "0.8 秒内手动翻过：不再被翻走")
+
+        pick("A")
+        wait(1.1)
+        XCTAssertEqual(deck.index, 3, "最后一题答对：不翻")
+
+        v.go(0)
+        deck.retry()
+        ExercisePracticeView.autoNext = false
+        v.show()
+        pick("A")
+        wait(1.1)
+        XCTAssertEqual(deck.index, 0, "关掉开关：答对也不翻")
+    }
 }
