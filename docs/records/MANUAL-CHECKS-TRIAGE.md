@@ -238,7 +238,7 @@
 | 195 | 开着草稿纸换题 → 换成那道的纸；翻回来还在；交卷前后都能写 | A | 自测 `exerciseScratch`（2026-12-10）：开着草稿纸换题换成那道的纸（空）、翻回来写的那一笔还在（交卷后照样能写未单独测） |
 | 195a | 纸上浮着题目卡片：拖标题挪位置、点标题收起；重开位置还在；换题跟着换；平板同样 | B | 界面测试 `QuestionCardLayoutTests` 只查了标题落在顶部标题条；缺：拖动后记的比例、收起状态写进 UserDefaults 再建卡片读回、换题后卡片题干变了。平板那一半是 D |
 | 196 | 侧栏画板、⌘P、`list_boards` 都看不到题目草稿纸 | A | 模块测试 `BoardStoreTests` ⑧「题目草稿纸存成画板、group_name = exercise，不进画板列表」（侧栏、⌘P、`list_boards` 都读这份列表） |
-| 197 | 以前小画板手写过的题：第一次开草稿纸时那次手写已在纸上 | B | 模块 / 界面测试：造一条带 `ink` 的老作答，`ExerciseScratchHost.acquire` 后查纸上笔数 = 老笔画数、库里多了 `board_note` 行、作答里的 `ink` 原样留着 |
+| 197 | 以前小画板手写过的题：第一次开草稿纸时那次手写已在纸上 | A | 界面测试 `ExerciseScratchLeaseTests.testEarlierHandwritingSeedsTheScratchPaperOnce`（2026-12-10）：老作答带两笔手写，第一次开草稿纸纸上就有这两笔、存一下有了画板行、作答里的手写还在、再开不重复叠 |
 | 198 | 平板模式2 草稿纸盖上来、双向实时 | D | 平板（Mac 一侧可测：`exOpen` 后下发的 `scratchpads` 帧里那张 id = 题目 id，见 `padMirror` 写法） |
 | 199 | 平板换题先显示「正在打开…」再换纸；离开习题页回原草稿纸 | D | 平板界面 |
 | 200a | 安卓模式1 草稿纸 | D | 安卓 |
