@@ -72,5 +72,53 @@ enum ScheduleCases {
         _ = await x.wait(2) { sb.selfTestScheduleRowCount == "\(done)/\(total)" }
         x.check(sb.selfTestScheduleRowCount == "\(done)/\(total)", "打勾后侧栏那一行当场跟着变（\(sb.selfTestScheduleRowCount ?? "-")，应为 \(done)/\(total)）")
     }
+
+    /// 178：删一件 / 删整份计划，确认框写清删什么、几件；点「删除」进最近删除、能放回。
+    static func scheduleDelete(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let ws = x.ws, today = ScheduleDay.today()
+        let plan = try ws.addSchedulePlan(title: "自测删整份计划", goal: "", agent: "")
+        let items = try ws.addScheduleItems((1...3).map { .init(title: "计划里第 \($0) 件", day: today) }, planId: plan.id, agent: "")
+        let lone = try ws.addScheduleItems([.init(title: "自测单件", day: today)], planId: "", agent: "")
+        let (c, _) = try delegate.showSchedule(focus: ScheduleFocus(day: today, itemId: nil), in: ws, activate: false)
+        defer {
+            try? ws.trashSchedule(planIds: [plan.id], itemIds: (items + lone).map(\.id))
+            if c !== x.c { x.dismiss(c) }
+            x.c.tabs.focusWindow()
+        }
+        var v: ScheduleTabView?
+        _ = await x.wait(3) { v = c.selfTestPage as? ScheduleTabView; return v != nil }
+        guard let v, let win = c.window else { throw SelfTestFailure("日程页没出来") }
+        func sheetText() async -> String? {
+            _ = await x.wait(2) { win.attachedSheet != nil }
+            return (win.attachedSheet.flatMap { s in s.contentView?.subviews.compactMap { $0 as? NSTextField }.map(\.stringValue) })?.joined(separator: "｜")
+        }
+        func answer(_ code: NSApplication.ModalResponse) async {
+            if let s = win.attachedSheet { win.endSheet(s, returnCode: code) }
+            await x.sleep(0.3)
+        }
+
+        v.selfTestConfirmDelete(itemIds: [], planIds: [plan.id])
+        let t1 = await sheetText() ?? ""
+        x.check(t1.contains(String(format: L("Delete the plan “%@” and its %d items?"), plan.title, 3)), "删整份计划：确认框写清计划名和 3 件（\(t1.prefix(60))）")
+        await answer(.alertSecondButtonReturn)
+        x.check(ws.schedulePlan(id: plan.id) != nil, "点取消：什么都没删")
+
+        v.selfTestConfirmDelete(itemIds: [lone[0].id, items[0].id], planIds: [])
+        let t2 = await sheetText() ?? ""
+        x.check(t2.contains(String(format: L("Delete %d items?"), 2)), "删两件：确认框写「删除 2 件」（\(t2.prefix(60))）")
+        await answer(.alertSecondButtonReturn)
+
+        let trash0 = Set(ws.trashEntries.map(\.id))
+        v.selfTestConfirmDelete(itemIds: [lone[0].id], planIds: [])
+        let t3 = await sheetText() ?? ""
+        x.check(t3.contains(String(format: L("Delete “%@”?"), lone[0].title)), "删一件：确认框写这一件的名字")
+        await answer(.alertFirstButtonReturn)
+        x.check(ws.scheduleItem(id: lone[0].id) == nil, "点删除：那一件没了")
+        if let e = ws.trashEntries.first(where: { !trash0.contains($0.id) }) {
+            try ws.restoreFromTrash(e)
+            x.check(ws.scheduleItem(id: lone[0].id) != nil, "从最近删除放回：回来了")
+        } else { x.check(false, "最近删除里没有它") }
+    }
 }
 #endif

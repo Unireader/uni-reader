@@ -470,5 +470,7 @@ extension ScheduleTabView {
     func selfTestDoubleClick(day: String) { monthView.onDoubleClickDay(day) }
     func selfTestDrop(_ ids: [String], on day: String) { monthView.onDropItems(ids, day) }
     func selfTestToggle(_ id: String, done: Bool) { list.onToggle(id, done) }
+    /// 删一件 / 删整份计划（同列表、编辑器、计划菜单里的删除），弹出确认框。
+    func selfTestConfirmDelete(itemIds: [String], planIds: [String]) { confirmDelete(itemIds: itemIds, planIds: planIds) }
 }
 #endif
