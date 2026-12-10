@@ -97,6 +97,7 @@ struct SelfTestCase {
         .init(key: "exerciseGroups", title: "习题分组（同组同题号更新、别组各是各的；能练、原题 / 到原页灰；改名标题跟着换、同名合并；换组 / 移出）", run: ExerciseGroupCases.exerciseGroups),
         .init(key: "customTOC", title: "自建目录（加项 / 改名 / 升降级 / 删除放回，开着的那篇跟着变；切 PDF 自带目录再切回）", run: TOCReviewCases.customTOC),
         .init(key: "quickOpenBrowse", title: "⌘P 空输入：最近打开的在前、习题组在后", run: QuickOpenCases.quickOpenBrowse),
+        .init(key: "practiceWiring", title: "练习页接线（题目链接停在那道；Agent 补答案当场换；Agent 收藏星标亮；到 PDF 原页）", run: ExercisePracticeCases.practiceWiring),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

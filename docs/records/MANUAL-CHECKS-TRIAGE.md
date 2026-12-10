@@ -95,8 +95,8 @@
 | 9.2-4 | 答错进错题本 +1、移出 -1、答对不自动移出 | A | 模块测试 `ExerciseTests`「错题本规则（答错进，只能手动出）」；自测 `exercise`「答错 1 道：错题本下出现这本书」 |
 | 9.2-5 | 收藏、列表页双击 / 右键、删除后回收站能放回 | B | 回收站：`ExerciseTests`「回收站：删几道题」；缺列表交互：界面测试对 `ExerciseListView` 双击一行查 `deck.mode == .practice` 且停在那道、右键菜单项齐全 |
 | 9.2-6 | 切别的标签再回来停原题；退出重开习题标签还在 | B | 同组共用一份：`ExerciseDeckTests`「同一个工作区同一个范围共用一份」；缺重开：自测 `tabsRestore` 只放了 PDF / 笔记 / 画板 / 日程，加一个习题标签即可 |
-| 9.2-7 | 「到 PDF 原页」跳到对的页和位置 | B | 自测在练习页触发「到原页」，查 PDF 标签 `scrollAnchor` 页 = `exercise.page`、页内比例 ≈ `region.minY` |
-| 9.2-8 | 先导题、后让 Agent 补答案：练习页当场刷新 | B | 库层重判已由 `ExerciseTests`「答案后补：重判」覆盖；缺界面：自测调 `update_exercises` 补答案后查 `deck.current` 的答案与练习页参考答案那一行 |
+| 9.2-7 | 「到 PDF 原页」跳到对的页和位置 | A | 自测 `practiceWiring`（2026-12-10）：练习页点「到原页」，有一个标签显示那本书、停在那一页（页内位置未单独查） |
+| 9.2-8 | 先导题、后让 Agent 补答案：练习页当场刷新 | A | 自测 `practiceWiring`（2026-12-10）：导题时没答案，update_exercises 补答案后练习页当场换成新答案、还停在这道 |
 
 ### §9.3（records 第 171 行起，20–26，安卓 / 平板）
 
@@ -159,7 +159,7 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 55 | Agent 收藏第 X 题 / 一章错题 → 侧栏「收藏」当场出现、数对、星标亮 | B | 库层：`ExerciseTests`「Agent 收藏：存内容不冲掉收藏」；缺界面：自测 `catalog.call("update_exercises", starred: true)` 后查侧栏收藏行 `selfTestExerciseDone` 计数与练习页星标按钮 state |
+| 55 | Agent 收藏第 X 题 / 一章错题 → 侧栏「收藏」当场出现、数对、星标亮 | A | 自测 `practiceWiring`（2026-12-10）：update_exercises starred 后练习页星标亮（侧栏收藏行计数未单独查） |
 | 56 | 取消收藏：从收藏消失，内容 / 作答 / 错题本 / 笔记不变 | A | `ExerciseTests` 同一段「取消收藏」「再存题目内容不会把收藏冲掉」 |
 | 57 | Agent 不自己收藏；让它移出错题本时说明只能手动 | D | 真 Agent 行为 |
 
@@ -228,7 +228,7 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 119 | 在别处打开 `exercise_link` → 切到那本书练习页停在那道；题已删弹框 | B | 链接解析已由 `DeepLinkTests`（`ex` → 习题 id）覆盖；缺 App 里的落点：自测把带 `ex=` 的链接交给 App 的链接入口，查习题标签 `deck.current?.id`；删掉的题查 `attachedSheet` |
+| 119 | 在别处打开 `exercise_link` → 切到那本书练习页停在那道；题已删弹框 | A | 自测 `practiceWiring`（2026-12-10）：经 App 的链接入口打开 exercise_link，练习页停在那道（题已删弹框未测） |
 
 ### §29.5
 
