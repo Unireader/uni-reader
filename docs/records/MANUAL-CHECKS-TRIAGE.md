@@ -395,12 +395,12 @@
 | §13 108 | 一篇笔记都没有时「文件 › 新建笔记文件夹…」后出现「笔记」段 | B | 空工作区走同一菜单动作，查 `SidebarTree` 出现 notes 段 |
 | §14 125 | Agent 在引用的 Obsidian 目录下建笔记：侧栏马上有、文件在 vault 对应目录、别的没动 | A | 自测 `mcpMarkdownTools`（2026-12-10）：建的笔记列得出、正文对 |
 | §14 126 | 再建同名：收到「已存在」、改用 `edit_markdown`，不多出「名字-2」 | A | 自测 `mcpMarkdownTools`（2026-12-10）：同名再建报「已存在」并给 ref、不多出第二篇（Agent 改用哪个工具属外部行为） |
-| §15 127 | 刚打字就让 Agent 改名：标签不关、光标与滚动不变、字还在、标题新、Finder 文件名变 | B | 开 `MarkdownDocView` 塞未存文字、记 `selectedRange` 与 clip 原点 → `catalog.call("rename_markdown")` → 查还是同一个视图实例、文字、选区、滚动位置、窗口标题、磁盘文件名 |
+| §15 127 | 刚打字就让 Agent 改名：标签不关、光标与滚动不变、字还在、标题新、Finder 文件名变 | A | 自测 `mcpNoteMoves`（2026-12-10，走真工具）：刚打字就让 Agent 改名，标签不关、编辑区还是那一个、字还在且先存了盘、文件名变（光标 / 滚动未单独测） |
 | §15 128 | 有 `[[旧名字]]` 时改名：回话列出、链接没改 | 作废 | §22（2026-11-17）改为自动联动改链接，按 §22 210~212 测 |
 | §15 129 | 挪到不存在的多级目录：侧栏在新目录下、`[[名字]]` 照样能点 | A | 自测 `mcpMarkdownTools`（2026-12-10）：挪进多级目录、[[名字]] 照样解析 |
-| §15 130 | 只改大小写能改；同一篇开在两扇窗口 + 一个小窗时改名三处都跟、都不关 | B | `renameNote(ref, to: "ABC")`（`WorkspaceManager+NoteEdit.swift:109`）在不分大小写的卷上查成功；开两扇 `ReaderWindowController` + `NoteWindowController` 查三处 ref 都换成新的、视图没重建 |
-| §16 131 | 内建挪进 Obsidian 目录：vault 出现、内建那篇进系统废纸篓、标签跟过去 | B | `moveNote(_:title:folder:toSource:)`（`:180`），查新文件、原路径不在、标签 `noteRef` |
-| §16 132 | 改名 / 挪笔记目录：笔记都在、标签跟过去、手动顺序还在 | B | `moveNoteFolder`（`:240`），查文件、标签、`note_order` 换了前缀（`remapNoteOrder`，`SidebarOrderTests` 里没有这条） |
+| §15 130 | 只改大小写能改；同一篇开在两扇窗口 + 一个小窗时改名三处都跟、都不关 | A | 自测 `mcpNoteMoves`（2026-12-10，走真工具）：只改大小写能改、盘上文件名大小写变；同一篇开在两个标签都跟（小窗未测） |
+| §16 131 | 内建挪进 Obsidian 目录：vault 出现、内建那篇进系统废纸篓、标签跟过去 | A | 自测 `mcpNoteMoves`（2026-12-10，走真工具）：内建笔记挪进引用目录，那边出现、原处不留、标签跟过去 |
+| §16 132 | 改名 / 挪笔记目录：笔记都在、标签跟过去、手动顺序还在 | A | 自测 `mcpNoteMoves`（2026-12-10，走真工具）：move_markdown_folder 后三篇都在、开着的标签跟过去、手动顺序还在 |
 | §16 133 | Agent 删一篇：客户端弹确认、Finder 废纸篓找得到、回话列断链 | A | 自测 `mcpMarkdownTools`（2026-12-10）：删掉后列表里没了、指向它的链接报成断链（客户端弹确认属外部 Agent） |
 | §16 134 | 问哪些笔记链到这篇（带行号）、全库断链 | A | 自测 `mcpMarkdownTools`（2026-12-10）：反向链接带行号、全库断链内容 |
 | §16 135 | 让 Agent 打开笔记：已开就切过去，没开就新开 | A | `open_markdown` → `MCPFacade.openMarkdown` → `delegate.show(.markdown…)`（`MCPFacade+Markdown.swift:124`）；自测 `showContent`（`TabCases.swift:418` 起）查 7 种内容显示一次进标签、再显示一次切回同一个标签不另开窗 |
