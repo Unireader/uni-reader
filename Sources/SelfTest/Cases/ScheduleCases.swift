@@ -62,6 +62,7 @@ enum ScheduleCases {
         let ws = x.ws, today = ScheduleDay.today()
         let added = try ws.addScheduleItems([.init(title: "自测侧栏计数", day: today)], planId: "", agent: "")
         defer { try? ws.trashSchedule(planIds: [], itemIds: added.map(\.id)) }
+        sb.selfTestScroll(toY: -10_000)   // 前面的用例可能把侧栏滚走了：「日程」那一行要在可见区里才有屏幕上的格子
         func todayCounts() -> (Int, Int) { let it = ws.scheduleItems(from: today, to: today); return (it.filter(\.isDone).count, it.count) }
         await x.sleep(0.4)
         var (done, total) = todayCounts()
