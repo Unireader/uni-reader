@@ -71,5 +71,83 @@ enum MCPCases {
         if let c = AppDelegate.shared?.readerWindowControllers.first(where: { $0.tabs.tab.id.uuidString == sid }), c !== x.c { x.dismiss(c) }
         x.check(x.c.tabs.tab.content == .pdf(documentID: x.docId), "日程开在别的标签里，PDF 那个标签没被换掉")
     }
+
+    /// 全部只读工具真调一遍、按声明的 outputSchema 校验（清理方案 T8 / P0-11 扩展；替代要开着 App 和 MCP 服务的
+    /// `spike/mcp-schema-audit.py`）。🔴 严格校验的客户端（Kimi）多一个没声明的键就判整次调用失败。
+    /// 每个只读工具要么调成功并校验过，要么在 `skipped` 里写明为什么调不了；新加的只读工具没进这两处，这里就报出来。
+    static func readSchemas(_ x: SelfTestContext) async throws {
+        let catalog = x.app.mcp.catalog
+        let ctx = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true)
+        let wsPath = x.ws.folder?.path ?? ""
+        func call(_ name: String, _ a: MCPObject = [:]) async throws -> MCPObject {
+            try await catalog.call(name: name, arguments: a.merging(["workspace": wsPath]) { l, _ in l }, context: ctx)
+        }
+        func sc(_ r: MCPObject) -> MCPObject { (r["structuredContent"] as? MCPObject) ?? [:] }
+
+        // 备料：经写入工具建（顺带走一遍写入路径）
+        _ = try await call("create_markdown", ["title": "自测-MCP-读", "text": "# 标题\n正文 [[自测-MCP-读]]\n第三行"])
+        let mem = sc(try await call("save_memory", ["content": "自测-MCP 的一条记忆"]))["id"] as? String ?? ""
+        let ctxId = sc(try await call("save_agent_context", ["title": "自测-MCP", "summary": "交接摘要"]))["id"] as? String ?? ""
+        _ = try await call("add_schedule_items", ["items": [["title": "自测-MCP 日程", "day": ScheduleDay.today()]]])
+        _ = try await call("add_reviews", ["document_id": x.docId, "items": [["page": 1, "tag": "自测", "remark": "回顾"]]])
+        let web = sc(try await call("create_web_page", ["title": "自测-MCP-网页", "files": [["path": "index.html", "content": "<p>自测</p>"]],
+                                                         "open": false]))["id"] as? String ?? ""
+        let input = ExerciseInput(page: 1, type: "single", number: "9", section: nil, stem: "自测 1 + 1 = ?",
+                                  options: [(key: "A", text: "2"), (key: "B", text: "3")], answer: "A", answerSource: "book",
+                                  explanation: nil, region: nil, figure: nil)
+        let draft = try ExerciseImport.validate(input, seq: 900).get()
+        _ = try x.ws.importExercises(documentId: x.docId, [draft], source: "selftest")
+        let exId = x.ws.exercises(in: .document(x.docId)).first { $0.number == "9" }?.id ?? ""
+        let board = try x.ws.createBoard(title: "自测-MCP-读画板")
+        let st = InkStroke(page: 0, color: .defaultInk, width: 2, type: .ballpoint,
+                           points: (0..<20).map { InkPoint(10 + Double($0) * 4, 10 + Double($0) * 3, 0.5) }, padId: board.id)
+        _ = try x.ws.saveBoardStrokes(boardId: board.id, upserts: [(stroke: st, page: nil)], deletes: [])
+        let noteRef = (sc(try await call("list_markdown_notes"))["notes"] as? [MCPObject])?.first { ($0["title"] as? String) == "自测-MCP-读" }?["ref"] as? String ?? ""
+
+        let calls: [(String, MCPObject)] = [
+            ("get_state", [:]), ("list_workspaces", [:]), ("list_documents", [:]), ("get_current_view", [:]),
+            ("get_document", ["document_id": x.docId]), ("read_pages", ["document_id": x.docId, "pages": "1-2"]),
+            ("search_text", ["document_id": x.docId, "query": "the"]), ("list_annotations", ["document_id": x.docId]),
+            ("render_page", ["document_id": x.docId, "page": 1]), ("render_page", ["document_id": x.docId, "page": 1, "include_marks": true]),
+            ("list_markdown_notes", [:]),
+            ("read_markdown", ["note_ref": noteRef, "limit": 20]), ("read_markdown", ["note_ref": noteRef, "search": "正文"]),
+            ("read_markdown", ["note_ref": noteRef, "outline": true]), ("markdown_links", ["note_ref": noteRef]),
+            ("list_exercises", ["document_id": x.docId]), ("list_exercises", ["all_documents": true, "limit": 5]),
+            ("render_exercise", ["exercise_id": exId]),
+            ("list_exercise_attempts", ["limit": 5]), ("list_exercise_attempts", ["ungraded_only": true, "limit": 5]),
+            ("list_boards", [:]), ("render_board", ["board_id": board.id.uuidString]),
+            ("search", ["query": "自测", "wait": 5]), ("links", ["document_id": x.docId]),
+            ("list_memories", [:]), ("list_agent_contexts", [:]), ("read_agent_context", ["id": ctxId]),
+            ("list_conversations", [:]),
+            ("list_schedule", [:]), ("list_reviews", [:]), ("workspace_stats", [:]),
+            ("list_web_pages", [:]), ("read_web_page", ["web_id": web]), ("read_web_page_data", ["web_id": web]),
+            ("get_anim_reference", [:]), ("get_graph_reference", [:]),
+        ]
+        /// 调不了的只读工具与原因（新加的工具要么进上面的清单，要么写进这里）。
+        let skipped: [String: String] = [
+            "render_exercise_answer": "要有带手写的作答，自测造不出来",
+            "read_conversation": "要有 Agent 面板的对话记录",
+            "render_anim": "要一段合法的 anim 源码，渲染另有 anim 向量测试",
+            "render_graph": "要一段合法的 grapher 源码，另有 grapher 测试",
+        ]
+        var checked = Set<String>()
+        for (name, args) in calls {
+            guard let tool = catalog.tools.first(where: { $0.name == name }) else { x.check(false, "\(name) 不在工具表里（改名了？）"); continue }
+            let r = try await call(name, args)
+            if r["isError"] as? Bool == true {
+                x.check(false, "\(name) 调用出错：\(((r["content"] as? [MCPObject])?.first?["text"] as? String ?? "").prefix(120))")
+                continue
+            }
+            guard let schema = tool.listing()["outputSchema"] as? MCPObject else { checked.insert(name); continue }
+            let e = MCPSchemaCheck.errors(sc(r), against: schema)
+            x.check(e.isEmpty && r["structuredContent"] != nil, "\(name)\(args.isEmpty ? "" : " \(args.keys.sorted().joined(separator: ","))") 符合 outputSchema"
+                    + (e.isEmpty ? "" : "：" + e.prefix(4).joined(separator: "；")))
+            checked.insert(name)
+        }
+        let reads = Set(catalog.tools.filter { $0.tier == .read }.map(\.name))
+        let missing = reads.subtracting(checked).subtracting(skipped.keys)
+        x.check(missing.isEmpty, "每个只读工具都校验过或写明了跳过原因" + (missing.isEmpty ? "" : "：缺 \(missing.sorted().joined(separator: ", "))"))
+        _ = mem
+    }
 }
 #endif

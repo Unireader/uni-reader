@@ -37,13 +37,11 @@ extension MCPFacade {
     func updateAnnotations(_ t: AnnotationTarget, updates: [AnnotationUpdate]) throws -> MCPObject {
         guard !updates.isEmpty else { throw MCPInvalidParams("updates must not be empty") }
         let tabs = t.ws.readers.tabs.filter { $0.docID == t.id }
-        tabs.forEach { $0.flushPersist() }
-
-        // 以库为准（刚 flush 过，开着时与标签里的一致）
-        var notes = Dictionary(t.ws.textNotes(documentId: t.id).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var highlights = Dictionary(t.ws.highlights(documentId: t.id).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var bookmarks = Dictionary(t.ws.bookmarks(documentId: t.id).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var images = Dictionary(t.ws.imageNotes(documentId: t.id).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let snap = annotationSnapshot(t)   // 先结清再以库为准（开着时与标签里的一致）
+        var notes = Dictionary(snap.notes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var highlights = Dictionary(snap.highlights.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var bookmarks = Dictionary(snap.bookmarks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var images = Dictionary(snap.images.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let allIDs = Array(notes.keys) + Array(highlights.keys) + Array(bookmarks.keys) + Array(images.keys)
         let types = t.session?.noteTypes ?? t.ws.noteTypes()
 

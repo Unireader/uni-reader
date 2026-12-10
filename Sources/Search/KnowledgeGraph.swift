@@ -47,15 +47,15 @@ enum KnowledgeGraph {
     @MainActor
     static func load(_ ws: WorkspaceManager, wait: TimeInterval) async -> [Link] {
         guard let index = SearchService.index(for: ws) else { return [] }
-        let sources = SearchSources.all(for: ws, kinds: ["md", "ann"])
+        let sources = SearchSources.all(for: ws, kinds: [.md, .ann])
         let ctx = context(ws)
         // 单独那一路：不排在全量建索引后面（`SearchIndex.refreshLinks` 的注释）
-        let complete = await index.refreshLinks(sources, prefixes: ["md:", "ann:"], budget: wait)
+        let complete = await index.refreshLinks(sources, prefixes: [SearchIndex.SourceKind.md.prefix, SearchIndex.SourceKind.ann.prefix], budget: wait)
         let edges = await index.allEdges()
         let links: [Link] = await Task.detached(priority: .userInitiated) {
             edges.compactMap { e -> Link? in
                 let from: LinkTarget
-                if e.fromKind == "markdown" {
+                if e.fromKind == SearchIndex.Kind.markdown.rawValue {
                     guard let r = NoteRef(key: e.fromOwner) else { return nil }
                     from = .note(r)
                 } else {

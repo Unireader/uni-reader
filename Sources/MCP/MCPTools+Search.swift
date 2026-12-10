@@ -5,7 +5,7 @@ import UniCore
 /// 关键词走 `SearchIndex.keyword`；设置里开了语义搜索就再走一路向量，两路按排名合并（`SearchIndex.fuse`）。
 /// 单篇 PDF 里找位置（要高亮框）仍用 `search_text`。
 extension MCPTools {
-    static let searchKinds = ["pdf", "markdown", "annotation", "exercise", "context", "memory", "conversation"]
+    static let searchKinds = SearchIndex.Kind.allCases.map(\.rawValue)
 
     static func searchTool() -> MCPTool {
         MCPTool(
@@ -125,7 +125,7 @@ extension MCPTools {
             }
             if folderOnly {
                 hits = hits.filter { h in
-                    h.kind != "markdown" || (NoteRef(key: h.owner)?.relPath.hasPrefix(noteFolder + "/") ?? false)
+                    h.chunkKind != .markdown || (NoteRef(key: h.owner)?.relPath.hasPrefix(noteFolder + "/") ?? false)
                 }
             }
             hits = Array(hits.prefix(limit))
@@ -146,20 +146,20 @@ extension MCPTools {
                                                        "error": ep.lastError.map { $0 as Any } ?? NSNull()] as MCPObject] as MCPObject]
             var lines: [String] = []
             for (i, d) in dtos.enumerated() {
-                let kind = d["kind"] as? String ?? ""
+                let kind = SearchIndex.Kind(rawValue: d["kind"] as? String ?? "")
                 let title = d["title"] as? String ?? ""
                 let snip = d["snippet"] as? String ?? ""
                 let head: String
                 switch kind {
-                case "pdf": head = "[PDF] “\(title)” p.\(d["page"] ?? "") (document_id \(d["document_id"] ?? ""))"
-                case "markdown":
+                case .pdf?: head = "[PDF] “\(title)” p.\(d["page"] ?? "") (document_id \(d["document_id"] ?? ""))"
+                case .markdown?:
                     let h = (d["heading"] as? String).map { " § \($0)" } ?? ""
                     head = "[Note] “\(title)” line \(d["line"] ?? "")\(h) (note_ref \(d["note_ref"] ?? ""))"
-                case "annotation": head = "[\(d["annotation_kind"] ?? "annotation")] “\(title)” p.\(d["page"] ?? "") (id \((d["annotation_id"] as? String ?? "").prefix(8)))"
-                case "exercise": head = "[Exercise] \(title.isEmpty ? "" : "“\(title)” ")(exercise_id \(d["exercise_id"] ?? ""))"
-                case "memory": head = "[Memory] (memory_id \((d["memory_id"] as? String ?? "").prefix(8)))"
-                case "conversation": head = "[Conversation] “\(title)” turn \(d["turn"] ?? "") (conversation_id \(d["conversation_id"] ?? ""))"
-                default: head = "[Context] “\(title)” (context_id \(d["context_id"] ?? ""))"
+                case .annotation?: head = "[\(d["annotation_kind"] ?? "annotation")] “\(title)” p.\(d["page"] ?? "") (id \((d["annotation_id"] as? String ?? "").prefix(8)))"
+                case .exercise?: head = "[Exercise] \(title.isEmpty ? "" : "“\(title)” ")(exercise_id \(d["exercise_id"] ?? ""))"
+                case .memory?: head = "[Memory] (memory_id \((d["memory_id"] as? String ?? "").prefix(8)))"
+                case .conversation?: head = "[Conversation] “\(title)” turn \(d["turn"] ?? "") (conversation_id \(d["conversation_id"] ?? ""))"
+                case .context?, nil: head = "[Context] “\(title)” (context_id \(d["context_id"] ?? ""))"
                 }
                 lines.append("\(i + 1). \(head)\n   \(snip)")
             }

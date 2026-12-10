@@ -129,8 +129,21 @@ public actor SearchIndex {
         }
     }
 
+    /// 块的种类（清理方案 T8 / MS B11：原来 Swift 里到处手拼字符串）。🔴 `rawValue` 存在索引库里、也是 MCP `search` 的 `kind`，只加不改。
+    public enum Kind: String, CaseIterable, Sendable {
+        case pdf, markdown, annotation, exercise, context, memory, conversation
+    }
+
+    /// 来源的种类：来源键是 `<rawValue>:<id>`（`pdf:<文档 id>`、`md:<笔记>`…，MS B11）。🔴 来源键存在索引库里，`rawValue` 只加不改。
+    public enum SourceKind: String, CaseIterable, Sendable {
+        case pdf, ann, md, ex, ctx, mem, conv
+        public var prefix: String { rawValue + ":" }
+        public func key(_ id: String) -> String { prefix + id }
+        public static func of(_ key: String) -> SourceKind? { allCases.first { key.hasPrefix($0.prefix) } }
+    }
+
     public struct Chunk: Sendable {
-        public var kind: String          // pdf / markdown / annotation / exercise / context
+        public var kind: String          // `Kind.rawValue`（存库是字符串）
         public var owner: String         // 文档 id / note key / 习题 id / 上下文 id
         public var sub: String = ""      // 批注 id；批注种类放在 heading 里
         public var page: Int? = nil      // 0 起
@@ -143,6 +156,10 @@ public actor SearchIndex {
                     title: String, heading: String = "", body: String) {
             self.kind = kind; self.owner = owner; self.sub = sub; self.page = page; self.line = line
             self.title = title; self.heading = heading; self.body = body
+        }
+        public init(_ kind: Kind, owner: String, sub: String = "", page: Int? = nil, line: Int? = nil,
+                    title: String, heading: String = "", body: String) {
+            self.init(kind: kind.rawValue, owner: owner, sub: sub, page: page, line: line, title: title, heading: heading, body: body)
         }
     }
 
@@ -416,14 +433,7 @@ public actor SearchIndex {
     /// （「选一个基准 分成两部分 排序」只对上「排序」，满屏泛泛的排序题把向量找到的快速排序挤到第 4，2026-11-14 实测），
     /// 只在关键词那边的排到只在向量那边的后面，两边都有的仍最靠前。
     public static func fuse(keyword: [Hit], semantic: [Hit], limit: Int, keywordWeight: Double = 1) -> [Hit] {
-        func key(_ h: Hit) -> String {
-            switch h.kind {
-            case "pdf": return "pdf|\(h.owner)|\(h.page ?? -1)"
-            case "annotation": return "ann|\(h.sub)"
-            case "exercise", "context": return "\(h.kind)|\(h.owner)"
-            default: return "\(h.kind)|\(h.owner)|\(h.line ?? -1)"
-            }
-        }
+        func key(_ h: Hit) -> String { h.groupKey }
         var score: [String: Double] = [:], pick: [String: Hit] = [:]
         for (i, h) in keyword.enumerated() { let k = key(h); score[k, default: 0] += keywordWeight / (60 + Double(i + 1)); pick[k] = pick[k] ?? h }
         for (i, h) in semantic.enumerated() { let k = key(h); score[k, default: 0] += 1 / (60 + Double(i + 1)); pick[k] = pick[k] ?? h }
@@ -457,8 +467,8 @@ public actor SearchIndex {
         if linksChanged { announceLinksChanged() }
     }
 
-    private static func cost(_ key: String) -> Int { key.hasPrefix("pdf:") ? 1 : 0 }
-    private static func carriesLinks(_ key: String) -> Bool { key.hasPrefix("md:") || key.hasPrefix("ann:") }
+    private static func cost(_ key: String) -> Int { SourceKind.of(key) == .pdf ? 1 : 0 }
+    private static func carriesLinks(_ key: String) -> Bool { [.md, .ann].contains(SourceKind.of(key)) }
 
     /// 笔记 / 批注的链接变了：告诉「关联」面板重取（`userInfo["workspace"]` = 本索引的工作区身份）。
     private func announceLinksChanged() {
@@ -567,6 +577,18 @@ public actor SearchIndex {
     public struct Hit: Sendable {
         var chunkID: Int64
         public var kind: String
+        /// 种类（认不出的旧行 = nil）。
+        public var chunkKind: Kind? { Kind(rawValue: kind) }
+        /// 「同一处」：PDF 同一页、批注同一条、习题 / 上下文同一份、笔记 / 记忆 / 对话同一行。两路合并（`fuse`）与
+        /// 去重（`dedupe`）共用（MS B10：原来各写一份、拼出的字符串还不一样）。
+        var groupKey: String {
+            switch chunkKind {
+            case .pdf?: return "pdf|\(owner)|\(page ?? -1)"
+            case .annotation?: return "annotation|\(sub)"
+            case .exercise?, .context?: return "\(kind)|\(owner)"
+            default: return "\(kind)|\(owner)|\(line ?? -1)"
+            }
+        }
         public var owner: String
         public var sub: String
         public var page: Int?
@@ -608,15 +630,7 @@ public actor SearchIndex {
     static func dedupe(_ hits: [Hit], limit: Int) -> [Hit] {
         var seen = Set<String>(), out: [Hit] = []
         for h in hits {
-            let key: String
-            switch h.kind {
-            case "pdf": key = "pdf|\(h.owner)|\(h.page ?? -1)"
-            case "annotation": key = "ann|\(h.sub)"
-            case "exercise": key = "ex|\(h.owner)"
-            case "context": key = "ctx|\(h.owner)"
-            default: key = "\(h.kind)|\(h.owner)|\(h.line ?? -1)"
-            }
-            guard seen.insert(key).inserted else { continue }
+            guard seen.insert(h.groupKey).inserted else { continue }
             out.append(h)
             if out.count >= limit { break }
         }

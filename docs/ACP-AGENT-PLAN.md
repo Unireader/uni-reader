@@ -19,7 +19,7 @@
 - 工作目录 = 工作区 `.unrd` 包所在目录（D3）。设置里换 Agent 要点「新对话」才生效（§4.1）。
 - 对话原文不存 Agent 侧以外的地方，唯一例外见下面数据（D4 已被 §12、§21、§22 逐步扩充）。
 - 启动 MCP 时带 `x-unireader-agent` 请求头；「跟随 Agent」关着时 `goto` / `open_document` 不动阅读区（§3.4）。MCP 服务没开不自动开（§3.3）。
-- 🔴 Kimi 严格按 `outputSchema` 校验 `structuredContent`：给 MCP 工具加返回字段，schema 必须同步加；用 `python3 spike/mcp-schema-audit.py` 对照（§4）。
+- 🔴 Kimi 严格按 `outputSchema` 校验 `structuredContent`：给 MCP 工具加返回字段，schema 必须同步加；自测 `mcpReadSchemas` 把全部只读工具真调一遍逐键校验（§4；2026-12-10 起取代要开着 App 的 `spike/mcp-schema-audit.py`）。
 
 **发给 Agent 的内容（契约，§3.2）**：用户的话放第一块、`<unireader-context>` 隐藏块放后面（Kimi 拿第一块起标题）；上下文只带身份，变了才带；正文要 Agent 自己调 MCP 读。其后追加的隐藏块：图片来源（§5 A2）、引用与选中文字（§11、§14、§15）、当前练习题（§16）、工作区记忆（§21，每段会话第一句）、交接摘要（§12）。回放时按标签对剔除（§17），气泡下一行显示「上下文」（§18，`AgentSentContext`）。
 
@@ -172,7 +172,7 @@ MCP 服务没开 → 不带，面板顶部提示「开启并重新连接」（**
 - 🔴 **Kimi 的 MCP 客户端严格按 `outputSchema` 校验 `structuredContent`**（我们的 schema 全是 `additionalProperties: false`），
   返回里多一个 schema 没声明的键，整个调用就判失败（`-32602 … must NOT have additional properties`）。Claude Code 不校验，
   所以 MCP 批 2 起漏的两处一直没暴露：`get_current_view.file_missing`、`list_annotations.ai_threads[].created_at`（2026-09-18 已补进 schema）。
-  **以后给 MCP 工具加返回字段，schema 必须同步加。** 只读工具对着运行中的 App 自动比对：`python3 spike/mcp-schema-audit.py`
+  **以后给 MCP 工具加返回字段，schema 必须同步加。** 只读工具由自测 `mcpReadSchemas` 自动比对（`bash scripts/selftest.sh --only mcpReadSchemas`；原 `spike/mcp-schema-audit.py` 已删）
   （`tools/list` 取 schema → 逐个调用只读工具 → 递归检查多余键 / 缺 required / 类型；写入 / 导航类只列出来提醒人工比对）。
 
 ## 4.0 Qwen Code 支持（2026-10-13，`qwen` 0.25.1，`qwen --acp`）
@@ -318,7 +318,7 @@ session_id（那段对话在原 Agent 里的 id，只对同一家有意义）, c
   `MirrorApplyTests` 55 过 1 不过（TODO 里那条老的）。
 - 服务器 `swift test` 全过、Linux 交叉编译通过、`spike/server-client-test.sh` 47 项全过。安卓 `assembleDebug` + JVM 单测 181 项全过。
 - Mac Debug 编译通过、改动的文件没有新警告。
-- 🔴 没在真 App 里跑过：保存（Agent 真写出来的摘要能不能切对）、带上、管理窗口、MCP 三个工具（`python3 spike/mcp-schema-audit.py` 要对着运行中的 App 跑）都由用户实测。
+- 🔴 没在真 App 里跑过：保存（Agent 真写出来的摘要能不能切对）、带上、管理窗口、MCP 三个工具（返回结构由自测 `mcpReadSchemas` 校验）都由用户实测。
 
 ### 12.6 实测清单（用户）
 

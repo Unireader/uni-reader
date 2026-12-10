@@ -38,11 +38,8 @@ extension MCPFacade {
         let t = try annotationTarget(documentId: documentId, workspacePath: workspacePath)
         let ws = t.ws, d = t.id
         let ctx = KnowledgeGraph.context(ws)
-        // 批注：开着用标签里的（真源），没开读库
-        let notes = t.session?.textNotes ?? ws.textNotes(documentId: d)
-        let images = t.session?.imageNotes ?? ws.imageNotes(documentId: d)
-        let highlights = t.session?.highlights ?? ws.highlights(documentId: d)
-        let bookmarks = t.session?.bookmarks ?? ws.bookmarks(documentId: d)
+        let snap = annotationSnapshot(t)
+        let notes = snap.notes, images = snap.images, highlights = snap.highlights, bookmarks = snap.bookmarks
         func out(_ filter: (Int, UUID) -> Bool) -> [KnowledgeGraph.Link] {
             notes.filter { filter($0.page, $0.id) }.flatMap {
                 KnowledgeGraph.outgoing(text: $0.text, from: .annotation(documentId: d, id: $0.id.uuidString, page: $0.page), line: 1, ctx)

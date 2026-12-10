@@ -40,8 +40,8 @@ final class SearchIndexWindowController: NSWindowController, NSWindowDelegate, N
 
     /// 来源键前缀 → 种类名（顺序即显示顺序）
     private static let kinds: [(prefix: String, title: String)] = [
-        ("pdf:", L("PDF Pages")), ("md:", L("Markdown Notes")), ("ann:", L("Annotations")), ("ex:", L("Exercises")),
-        ("ctx:", L("Agent Contexts")), ("mem:", L("Agent Memories")), ("conv:", L("Agent Conversations")),
+        (SearchIndex.SourceKind.pdf.prefix, L("PDF Pages")), (SearchIndex.SourceKind.md.prefix, L("Markdown Notes")), (SearchIndex.SourceKind.ann.prefix, L("Annotations")), (SearchIndex.SourceKind.ex.prefix, L("Exercises")),
+        (SearchIndex.SourceKind.ctx.prefix, L("Agent Contexts")), (SearchIndex.SourceKind.mem.prefix, L("Agent Memories")), (SearchIndex.SourceKind.conv.prefix, L("Agent Conversations")),
     ]
 
     private init() {

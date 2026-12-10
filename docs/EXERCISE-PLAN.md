@@ -59,7 +59,7 @@
 
 **MCP 与 Agent（`Sources/MCP/MCPTools+Exercises.swift`、`MCPFacade+Exercises.swift`）**
 - 工具：`import_exercises`（≤50 / 次，逐条校验，可带 `chapters` toc|none、`group` 或 `document_id`、`passages`、`tags`、`user_answer` / `user_blanks`）、`list_exercises`、`update_exercises`（含 `note` / `starred` / `tags` / `region` / `next_regions` / `skip_pages` / `group` / `passage`，**note、starred 只在用户要求时写**）、`delete_exercises`、`list_exercise_attempts`、`render_exercise_answer`、`grade_exercise_attempts`（不收选择题）、`render_exercise`、`open_exercises`、`clear_exercise_records`（要显式范围，`dry_run`）；另有 `render_page` 的 `include_marks`（§3.1、§11.4、§27、§31.1）。
-- 🔴 每个返回键都要在 `outputSchema` 里声明；新读工具加进 `spike/mcp-schema-audit.py` 的 `READ_CALLS`（§3.1）。错题本不对 Agent 开放（只能用户手动移出）；Agent 判错照常会进错题本。
+- 🔴 每个返回键都要在 `outputSchema` 里声明；新读工具加进自测 `mcpReadSchemas` 的调用清单（`SelfTest/Cases/MCPCases.swift`，§3.1）。错题本不对 Agent 开放（只能用户手动移出）；Agent 判错照常会进错题本。
 - Agent 说明：`skills/unireader-exercise-import/SKILL.md`、`MCPGuidance.server`（原 `MCPServer.instructions`）、`Agent/AgentChat.swift`；用户说的「习题册 / 练习册 / 练习库」= App 的习题（§14.4）。链接 `unireader://open?ex=<id>`（`URL-SCHEME-PLAN.md §1`）。
 
 **代码落点**：存储 `Store/LibraryStore.swift`、`LibraryModels.swift`、`TrashStore.swift`、`MirrorFingerprint.swift`；纯逻辑 `App/Exercise.swift`（payload、校验、判题、范围、章节、`resumeIndex`、`lastResultWrong`）；执行 `App/WorkspaceManager+Exercise.swift`；草稿纸 `App/ExerciseScratch.swift`；平板 `App/AppModel+Exercise.swift`；界面 `Window/Exercise/*`、`Window/Sidebar/SidebarViewController.swift`；安卓 `local/exercise/*`、`local/ExerciseController.kt`、`shared/exercise/*`（含 `RemoteExHost.kt`）、`local/store/Schema.kt` / `MirrorFp.kt`。测试：`Packages/UniReaderKit/Tests/UniCoreTests/ExerciseTests.swift`、`ExerciseFreeAnswerTests.swift`、`ExerciseNoteTests.swift`、`MirrorFpTests.swift`、安卓 `ExerciseTest` / `ExerciseStoreTest`。
@@ -241,7 +241,7 @@ CREATE INDEX IF NOT EXISTS idx_exercise_attempt_ex ON exercise_attempt(exercise_
 - 习题不进 `DocSession`（阅读区不画它），所以**没有「文档开没开」两条写路径的问题**：一律直接写库，
   写完 `WorkspaceManager.refreshExercises()` 通知侧栏和练习标签。
 - 🔴 每个返回的键都要在 `outputSchema` 里声明（Kimi 的客户端严格校验，多一个键整次调用作废）；
-  新的读工具加进 `spike/mcp-schema-audit.py` 的 `READ_CALLS`。
+  新的读工具加进自测 `mcpReadSchemas` 的调用清单。
 
 ### 3.2 Agent 说明（`skills/unireader-exercise-import/SKILL.md`）
 
@@ -449,7 +449,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 | `grade_exercise_attempts`（新） | write | `[{attempt_id, correct, feedback}]`（≤50），整批先校验、一条不对就都不写；**选择题不收**（程序自己判）；没给评语 = 清掉旧评语 |
 
 - 作答 id 同题目 id：完整或 8 位以上前缀（`LibraryStore.exerciseAttemptPage(prefix:)`）。
-- 新的读工具加进 `spike/mcp-schema-audit.py` 的 `READ_CALLS`（`render_exercise_answer` 要工作区里有手写作答才校验得到）。
+- 新的读工具加进自测 `mcpReadSchemas` 的调用清单（`render_exercise_answer` 要有手写作答，在跳过清单里写明了原因）。
 - `MCPGuidance.server`（原 `MCPServer.instructions`）、Agent 面板上下文串（`AgentChat.exercises`）、`skills/unireader-exercise-import/SKILL.md` 都补了
   填空 / 主观题的导入写法与批改流程。
 

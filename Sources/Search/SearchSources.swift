@@ -38,27 +38,27 @@ enum SearchSources {
         return "path-" + SHA256Hex.of(p).prefix(16)
     }
 
-    /// `kinds` = 只要这几类来源（`pdf` / `ann` / `md` / `ex` / `ctx` / `mem` / `conv`）；nil = 全部。「关联」只要 `md` + `ann`。
-    static func all(for ws: WorkspaceManager, kinds: Set<String>? = nil) -> [SearchIndex.Source] {
+    /// `kinds` = 只要这几类来源；nil = 全部。「关联」只要 `md` + `ann`。
+    static func all(for ws: WorkspaceManager, kinds: Set<SearchIndex.SourceKind>? = nil) -> [SearchIndex.Source] {
         guard let store = ws.store else { return [] }
         var out: [SearchIndex.Source] = []
         let provider = OCRBackend.current.providerID
-        func want(_ k: String) -> Bool { kinds?.contains(k) ?? true }
+        func want(_ k: SearchIndex.SourceKind) -> Bool { kinds?.contains(k) ?? true }
 
         // PDF 每页文字 + 每本书的批注
         for d in ws.documents {
             let id = d.id, title = d.title
-            if want("ann") {
-                out.append(.init(key: "ann:\(id)", title: title, stamp: {
+            if want(.ann) {
+                out.append(.init(key: SearchIndex.SourceKind.ann.key(id), title: title, stamp: {
                     annotationStamp(store: store, documentId: id)
                 }, loadAll: { annotationChunks(store: store, documentId: id, title: title) }))
             }
-            guard want("pdf") else { continue }
+            guard want(.pdf) else { continue }
             // 文件在哪、内容指纹：查两次库 + 看一次文件在不在，**留到索引的线程上第一次用时再查**（2026-12-05 起）。
             // 原来在这里当场查，⌘P / `[[` 补全 / Agent 搜索每次都在主线程逐本书查一遍（书多、书在外置盘上时明显）。
             let pages = d.pageCount
             let file = SearchPDFFileLookup(store: store, folder: ws.folder, documentId: id)
-            out.append(.init(key: "pdf:\(id)", title: title, stamp: {
+            out.append(.init(key: SearchIndex.SourceKind.pdf.key(id), title: title, stamp: {
                 let (hash, path) = file.get()
                 let ocr = (try? store.ocrStamp(contentHash: hash, provider: provider)) ?? ""
                 return "\(hash)|\(provider)|\(ocr)|\(path == nil ? 0 : 1)"
@@ -69,21 +69,21 @@ enum SearchSources {
         }
 
         // Markdown 笔记（内建 Notes/ 与引用目录）
-        for n in ws.allNotes where want("md") {
+        for n in ws.allNotes where want(.md) {
             guard let url = ws.noteURL(n.ref) else { continue }
             let key = n.ref.key, title = n.title
-            out.append(.init(key: "md:\(key)", title: title, stamp: {
+            out.append(.init(key: SearchIndex.SourceKind.md.key(key), title: title, stamp: {
                 let a = try? FileManager.default.attributesOfItem(atPath: url.path)
                 let t = (a?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
                 return "\(t)|\((a?[.size] as? NSNumber)?.int64Value ?? -1)"
             }, loadAll: {
                 guard let text = MarkdownImport.readText(url) else { return .init(chunks: []) }
                 let chunks = SearchText.markdownChunks(text).map {
-                    SearchIndex.Chunk(kind: "markdown", owner: key, line: $0.line, title: title, heading: $0.heading, body: $0.text)
+                    SearchIndex.Chunk(.markdown, owner: key, line: $0.line, title: title, heading: $0.heading, body: $0.text)
                 }
                 // 笔记里的链接（`KNOWLEDGE-LINKS-PLAN.md §4`）：原样记，读的时候再解析
                 let edges = KnowledgeLinks.occurrences(in: text).map {
-                    SearchIndex.Edge(fromKind: "markdown", fromOwner: key, fromLine: $0.line,
+                    SearchIndex.Edge(fromKind: SearchIndex.Kind.markdown.rawValue, fromOwner: key, fromLine: $0.line,
                                      kind: $0.kind == .wiki ? "wiki" : "url", target: $0.target, raw: $0.raw, context: $0.context)
                 }
                 return .init(chunks: chunks, edges: edges)
@@ -92,45 +92,45 @@ enum SearchSources {
 
         // 习题、Agent 上下文、Agent 记忆：整个工作区各一个来源（条数 + 最新修改时间当指纹）
         let docTitles = Dictionary(ws.documents.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
-        if want("ex") { out.append(.init(key: "ex:all", title: "exercises", stamp: {
+        if want(.ex) { out.append(.init(key: SearchIndex.SourceKind.ex.key("all"), title: "exercises", stamp: {
             let rows = (try? store.exercises()) ?? []
             return "\(rows.count)|\(rows.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0)"
         }, load: { exerciseChunks(store: store, docTitles: docTitles) })) }
-        if want("mem") { out.append(.init(key: "mem:all", title: "agent memories", stamp: {
+        if want(.mem) { out.append(.init(key: SearchIndex.SourceKind.mem.key("all"), title: "agent memories", stamp: {
             let rows = (try? store.agentMemories()) ?? []
             return "\(rows.count)|\(rows.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0)"
         }, load: {
             ((try? store.agentMemories()) ?? []).flatMap { m in
                 SearchText.chunks(m.content).map {
-                    SearchIndex.Chunk(kind: "memory", owner: m.id, title: AgentMemoryText.title(m.content),
+                    SearchIndex.Chunk(.memory, owner: m.id, title: AgentMemoryText.title(m.content),
                                       heading: m.agent, body: $0)
                 }
             }
         })) }
         // Agent 对话记录（`ACP-AGENT-PLAN.md §22`）：**每段对话一个来源**——多了一轮只重建这一段
         // （开了语义搜索时也只给这一段算向量），整个工作区一个来源的话每轮都要把全部历史重算一遍
-        if want("conv") {
+        if want(.conv) {
             for c in (try? store.recentAgentConversations(limit: 1_000_000)) ?? [] {
                 let id = c.id, title = AgentMemoryText.conversationTitle(c.firstUserText)
                 let stamp = "\(c.turns)|\(c.lastAt.timeIntervalSince1970)"
-                out.append(.init(key: "conv:\(id)", title: title, stamp: { stamp }, load: {
+                out.append(.init(key: SearchIndex.SourceKind.conv.key(id), title: title, stamp: { stamp }, load: {
                     ((try? store.agentTurns(conversationId: id)) ?? []).enumerated().flatMap { i, t in
                         SearchText.chunks("User: \(t.userText)\n\nAgent: \(t.replyText)").map {
-                            SearchIndex.Chunk(kind: "conversation", owner: id, line: i + 1, title: title,
+                            SearchIndex.Chunk(.conversation, owner: id, line: i + 1, title: title,
                                               heading: t.agent, body: $0)
                         }
                     }
                 }))
             }
         }
-        guard want("ctx") else { return out }
-        out.append(.init(key: "ctx:all", title: "agent contexts", stamp: {
+        guard want(.ctx) else { return out }
+        out.append(.init(key: SearchIndex.SourceKind.ctx.key("all"), title: "agent contexts", stamp: {
             let rows = (try? store.agentContexts()) ?? []
             return "\(rows.count)|\(rows.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0)"
         }, load: {
             ((try? store.agentContexts()) ?? []).flatMap { c in
                 SearchText.chunks(c.title + "\n\n" + c.summary).map {
-                    SearchIndex.Chunk(kind: "context", owner: c.id, title: c.title, heading: c.agent, body: $0)
+                    SearchIndex.Chunk(.context, owner: c.id, title: c.title, heading: c.agent, body: $0)
                 }
             }
         }))
@@ -159,7 +159,7 @@ enum SearchSources {
         for i in all {
             guard let t = texts[i] else { continue }
             for c in SearchText.chunks(t) {
-                out.append(.init(kind: "pdf", owner: id, page: i, title: title, body: c))
+                out.append(.init(.pdf, owner: id, page: i, title: title, body: c))
             }
         }
         return out
@@ -183,12 +183,12 @@ enum SearchSources {
         func add(_ id: UUID, _ kind: String, _ page: Int, _ body: String) {
             let b = body.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !b.isEmpty else { return }
-            out.append(.init(kind: "annotation", owner: documentId, sub: id.uuidString, page: page, title: title, heading: kind, body: b))
+            out.append(.init(.annotation, owner: documentId, sub: id.uuidString, page: page, title: title, heading: kind, body: b))
         }
         /// 批注正文 / 图片说明里的链接（原文引用是 PDF 上的字，不看）
         func links(_ id: UUID, _ page: Int, _ text: String) {
             edges += KnowledgeLinks.occurrences(in: text).map {
-                SearchIndex.Edge(fromKind: "annotation", fromOwner: documentId, fromSub: id.uuidString, fromPage: page,
+                SearchIndex.Edge(fromKind: SearchIndex.Kind.annotation.rawValue, fromOwner: documentId, fromSub: id.uuidString, fromPage: page,
                                  kind: $0.kind == .wiki ? "wiki" : "url", target: $0.target, raw: $0.raw, context: $0.context)
             }
         }
@@ -228,7 +228,7 @@ enum SearchSources {
             if !e.tags.isEmpty { parts.append(e.tags.map { "#\($0)" }.joined(separator: " ")) }
             let docTitle = e.documentId.flatMap { docTitles[$0] } ?? e.group ?? ""   // 不关联 PDF 的题写分组名
             let number = e.number.isEmpty ? "" : "\(e.number) "
-            return .init(kind: "exercise", owner: e.id, sub: e.documentId.map { "doc:\($0)" } ?? "", page: e.page,
+            return .init(.exercise, owner: e.id, sub: e.documentId.map { "doc:\($0)" } ?? "", page: e.page,
                          title: docTitle.isEmpty ? number.trimmingCharacters(in: .whitespaces) : "\(docTitle) · \(number)".trimmingCharacters(in: .whitespaces),
                          heading: (e.chapterInGroup + [e.section]).filter { !$0.isEmpty }.joined(separator: " › "),
                          body: parts.filter { !$0.isEmpty }.joined(separator: "\n"))

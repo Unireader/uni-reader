@@ -733,6 +733,7 @@ final class MCPFacade {
         let (ws, doc) = try document(id, explicit: workspacePath)
         let pages = try pageSpec.map { Set(try PageNo.parse($0, pageCount: max(doc.pageCount, 1), limit: Int.max)) }
         let s = sessionsShowing(id).first?.session
+        let snap = annotationSnapshot(documentId: id, in: ws)
         func inPages(_ p: Int) -> Bool { pages?.contains(p) ?? true }
 
         let types = s?.noteTypes ?? ws.noteTypes()
@@ -742,7 +743,7 @@ final class MCPFacade {
         var lines: [String] = ["“\(doc.title)”"]
 
         if kinds.contains("note") {
-            let notes = (s?.textNotes ?? ws.textNotes(documentId: id)).filter { inPages($0.page) }
+            let notes = snap.notes.filter { inPages($0.page) }
                 .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
             out["notes"] = notes.map { n -> MCPObject in
                 var o: MCPObject = ["id": n.id.uuidString, "page": PageNo.external(n.page), "rect": Self.rectArray(n.anchor),
@@ -758,7 +759,7 @@ final class MCPFacade {
             lines += notes.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] “\($0.quote.flattenedQuote.prefix(60))” → \($0.text.prefix(120))" }
         }
         if kinds.contains("highlight") {
-            let hs = (s?.highlights ?? ws.highlights(documentId: id)).filter { inPages($0.page) }
+            let hs = snap.highlights.filter { inPages($0.page) }
                 .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
             out["highlights"] = hs.map { h -> MCPObject in
                 ["id": h.id.uuidString, "page": PageNo.external(h.page), "rect": Self.rectArray(h.anchor),
@@ -769,7 +770,7 @@ final class MCPFacade {
             lines += hs.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] “\($0.quote.flattenedQuote.prefix(80))”" }
         }
         if kinds.contains("bookmark") {
-            let bs = (s?.bookmarks ?? ws.bookmarks(documentId: id)).filter { inPages($0.page) }.sorted(by: Bookmark.before)
+            let bs = snap.bookmarks.filter { inPages($0.page) }.sorted(by: Bookmark.before)
             out["bookmarks"] = bs.map { b -> MCPObject in
                 ["id": b.id.uuidString, "page": PageNo.external(b.page), "frac": b.frac, "title": b.title,
                  "created_at": MCPJSON.iso(b.createdAt), "link": link(ws, doc: id, note: b.id)]
@@ -778,7 +779,7 @@ final class MCPFacade {
             lines += bs.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] \($0.title)" }
         }
         if kinds.contains("image_note") {
-            let ims = (s?.imageNotes ?? ws.imageNotes(documentId: id)).filter { inPages($0.page) }
+            let ims = snap.images.filter { inPages($0.page) }
                 .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
             out["image_notes"] = ims.map { im -> MCPObject in
                 var o: MCPObject = ["id": im.id.uuidString, "page": PageNo.external(im.page), "rect": Self.rectArray(im.anchor),
@@ -839,6 +840,23 @@ final class MCPFacade {
         /// 扫描页对齐参数（没开为 nil）：找引文得到的行框要落在对齐后的页面上。
         var align: ScanAlignTable? = nil
     }
+
+    /// 一篇文档此刻的全部批注。
+    struct AnnotationSnapshot {
+        var notes: [TextNote]
+        var highlights: [Highlight]
+        var bookmarks: [Bookmark]
+        var images: [ImageNote]
+    }
+
+    /// 读批注一律走这里（清理方案 T8 / MS D8：原来列表 / 关联「开着读标签、没开读库」，删改「先结清再读库」两种）：
+    /// 开着这篇的**每个**标签先 `flushPersist()` 结清（节流中没落库的改动进库），再以库为准读。
+    func annotationSnapshot(documentId id: String, in ws: WorkspaceManager) -> AnnotationSnapshot {
+        ws.readers.tabs.filter { $0.docID == id }.forEach { $0.flushPersist() }
+        return AnnotationSnapshot(notes: ws.textNotes(documentId: id), highlights: ws.highlights(documentId: id),
+                                  bookmarks: ws.bookmarks(documentId: id), images: ws.imageNotes(documentId: id))
+    }
+    func annotationSnapshot(_ t: AnnotationTarget) -> AnnotationSnapshot { annotationSnapshot(documentId: t.id, in: t.ws) }
 
     func annotationTarget(documentId: String?, workspacePath: String?) throws -> AnnotationTarget {
         let id = try documentIdOrActive(documentId)
@@ -929,16 +947,16 @@ final class MCPFacade {
     func deleteAnnotations(_ t: AnnotationTarget, ids raw: [String]) throws -> MCPObject {
         guard let store = t.ws.store else { throw MCPToolError("the workspace is not open") }
         let tabs = t.ws.readers.tabs.filter { $0.docID == t.id }
-        tabs.forEach { $0.flushPersist() }
+        let snap = annotationSnapshot(t)
 
         struct Item { let id: UUID; let kind: String; let page: Int; let label: String; let image: String? }
         var all: [Item] = []
-        all += t.ws.textNotes(documentId: t.id).map {
+        all += snap.notes.map {
             Item(id: $0.id, kind: "note", page: $0.page, label: $0.quote.isEmpty ? $0.text : $0.quote, image: nil)
         }
-        all += t.ws.highlights(documentId: t.id).map { Item(id: $0.id, kind: "highlight", page: $0.page, label: $0.quote, image: nil) }
-        all += t.ws.bookmarks(documentId: t.id).map { Item(id: $0.id, kind: "bookmark", page: $0.page, label: $0.title, image: nil) }
-        all += t.ws.imageNotes(documentId: t.id).map {
+        all += snap.highlights.map { Item(id: $0.id, kind: "highlight", page: $0.page, label: $0.quote, image: nil) }
+        all += snap.bookmarks.map { Item(id: $0.id, kind: "bookmark", page: $0.page, label: $0.title, image: nil) }
+        all += snap.images.map {
             Item(id: $0.id, kind: "image_note", page: $0.page, label: $0.caption, image: $0.image)
         }
 
