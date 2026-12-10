@@ -148,5 +148,47 @@ enum ScheduleCases {
         await x.sleep(0.2)
         x.check(ed.item?.id == id && ed.selfTestTitle == "自测编辑甲改" && ed.item?.durationMin == 45, "切到别的一件再切回来：编辑器里还是改过的")
     }
+
+    /// 180：读 PDF 时 Inspector「今天」页：打勾落库、加一件、「全部挪到今天」、点卡片跳到日程里那一件。
+    static func inspectorToday(_ x: SelfTestContext) async throws {
+        let ws = x.ws, ins = x.c.selfTestInspector, today = ScheduleDay.today()
+        guard let yesterday = ScheduleDay.adding(-1, to: today) else { throw SelfTestFailure("算不出昨天") }
+        let tag = String(UUID().uuidString.prefix(4))
+        let mine = try ws.addScheduleItems([.init(title: "自测今天\(tag)", day: today)], planId: "", agent: "")
+        let late = try ws.addScheduleItems([.init(title: "自测过期\(tag)", day: yesterday)], planId: "", agent: "")
+        var made = (mine + late).map(\.id)
+        let initial = Set((AppDelegate.shared?.readerWindowControllers ?? []).map(ObjectIdentifier.init))
+        defer {
+            try? ws.trashSchedule(planIds: [], itemIds: made)
+            for c in AppDelegate.shared?.readerWindowControllers ?? [] where !initial.contains(ObjectIdentifier(c)) { x.dismiss(c) }
+            if x.c.tabs.tab.docID != x.docId { x.c.tabs.tab.select(x.docId) }
+            Task { @MainActor in await x.resetInspector() }
+        }
+        x.c.setInspector(open: true)
+        ins.show(tab: .today)
+        func card(_ title: String) -> InspectorCard? { ins.selfTestTodayCards.first { $0.title.contains(title) }?.card }
+        _ = await x.wait(3) { card("自测今天\(tag)") != nil && card("自测过期\(tag)") != nil }
+        guard let c1 = card("自测今天\(tag)") else { throw SelfTestFailure("「今天」页上没有今天那一件") }
+
+        ins.selfTestToggleToday(c1)
+        x.check(ws.scheduleItem(id: mine[0].id)?.isDone == true, "「今天」页打勾：库里成了完成")
+        ins.selfTestAddToday("自测新加\(tag)")
+        let added = ws.scheduleItems(from: today, to: today).first { $0.title == "自测新加\(tag)" }
+        if let a = added { made.append(a.id) }
+        x.check(added != nil, "「今天」页加一件：加到今天")
+        _ = await x.wait(3) { card("自测新加\(tag)") != nil }
+        x.check(card("自测新加\(tag)") != nil, "加的那一件当场出现在「今天」页上")
+        ins.selfTestMoveAllToToday()
+        x.check(ws.scheduleItem(id: late[0].id)?.day == today, "「全部挪到今天」：过期那件挪到今天")
+
+        _ = await x.wait(3) { card("自测过期\(tag)") != nil }
+        card("自测过期\(tag)")?.onTap?()
+        var shown: ScheduleTabView?
+        _ = await x.wait(3) {
+            shown = ws.readers.all.compactMap { $0.selfTestPage as? ScheduleTabView }.first { $0.selfTestSelectedItem == late[0].id }
+            return shown != nil
+        }
+        x.check(shown != nil, "点卡片：日程标签开出来、选中那一件")
+    }
 }
 #endif

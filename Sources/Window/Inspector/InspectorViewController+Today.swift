@@ -124,3 +124,33 @@ extension InspectorViewController {
         do { try body() } catch { Alerts.report(error, in: view.window) }
     }
 }
+
+#if DEBUG
+// MARK: - 自测用的访问口：在「今天」页屏幕上那些控件上操作
+extension InspectorViewController {
+    private func selfTestAll<T: NSView>(_ type: T.Type, in v: NSView? = nil) -> [T] {
+        let root = v ?? view
+        return root.subviews.flatMap { ((($0 as? T).map { [$0] }) ?? []) + selfTestAll(type, in: $0) }
+    }
+    /// 「今天」页上的卡片（今天的在前、过期的在后）与它们的标题。
+    var selfTestTodayCards: [(card: InspectorCard, title: String)] {
+        selfTestAll(InspectorCard.self).map { c in
+            (c, selfTestAll(NSTextField.self, in: c).first?.stringValue ?? "")
+        }
+    }
+    /// 点卡片上的勾选框。
+    func selfTestToggleToday(_ card: InspectorCard) {
+        selfTestAll(NSButton.self, in: card).first { $0 is ClosureButton }?.performClick(nil)
+    }
+    /// 「加一件」框里打字回车。
+    func selfTestAddToday(_ text: String) {
+        guard let f = todayAddField else { return }
+        f.stringValue = text
+        addTodayItem(f)
+    }
+    /// 点「全部挪到今天」。
+    func selfTestMoveAllToToday() {
+        selfTestAll(NSButton.self).first { $0.title == L("Move All to Today") }?.performClick(nil)
+    }
+}
+#endif
