@@ -203,7 +203,8 @@ extension MCPTools {
         try d[k] == nil || d[k] is NSNull ? nil : field(d[k], k, at: path).bool(k, default: false)
     }
 
-    static func importExercisesTool() -> MCPTool {
+    /// `import_exercises` 里一道题的 schema。
+    private static func importItemSchema() -> MCPObject {
         let option = MCPSchema.object([
             "key": MCPSchema.string("Option letter as printed: A, B, C … (A–H)"),
             "text": MCPSchema.string("Option text exactly as printed (Markdown + $math$). May be empty only when has_figure is true and the options are pictures."),
@@ -212,7 +213,7 @@ extension MCPTools {
             "answer": MCPSchema.string("Reference answer for this blank (Markdown + $math$). Omit for every blank when the answers are not known yet."),
             "accept": MCPSchema.array(of: MCPSchema.string("form"), "Other forms that also count as right, e.g. [\"0.5\"] for $\\frac{1}{2}$ (optional)"),
         ])
-        let item = MCPSchema.object([
+        return MCPSchema.object([
             "page": MCPSchema.integer("Page the question is printed on, 1-based. Required when importing from a PDF; leave it out with group.", min: 1),
             "number": MCPSchema.string("Question number exactly as printed (\"5\", \"例 3\"). Strongly recommended: re-importing the same number on the same page updates the question instead of adding a copy."),
             "section": MCPSchema.string("Chapter, exercise set or test name the question belongs to, as printed (optional)."),
@@ -233,6 +234,10 @@ extension MCPTools {
             "passage": MCPSchema.string("Reading comprehension / cloze: the id of the passage (in passages) this question belongs to. Its page is where the question itself is printed."),
             "blank": MCPSchema.string("Cloze only: which blank of the passage this question fills, as written in the passage ({{21}} → \"21\"). Defaults to number. A cloze question has options but may have an empty stem."),
         ])
+    }
+
+    static func importExercisesTool() -> MCPTool {
+        let item = importItemSchema()
         return MCPTool(
             name: "import_exercises",
             title: "Import exercises",
@@ -281,24 +286,8 @@ extension MCPTools {
             }
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             let mode = try args.enumValue("chapters", ExerciseChapterMode.self)
-            // 文章（阅读理解 / 完形填空）：先逐篇校验，坏的那篇让指向它的题退回
-            var passages: [String: Result<ExercisePassage, ExerciseImport.Rejected>] = [:]
-            if let raw = args.raw["passages"], !(raw is NSNull) {
-                guard let arr = raw as? [Any] else { throw MCPInvalidParams("passages must be an array of {id, type, title, text}") }
-                for (k, o) in arr.enumerated() {
-                    guard let r = try passageArg(o, at: "passages[\(k)]") else { continue }
-                    let key = ((o as? [String: Any])?["id"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard passages[key] == nil else { throw MCPInvalidParams("passages[\(k)]: passage id \(key) appears twice") }
-                    passages[key] = r
-                }
-            }
-            // 分组：给了 = 不关联 PDF 的题（`EXERCISE-PLAN.md §33`），没有文档、没有页码
-            let group = try args.string("group")?.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let group {
-                guard !group.isEmpty else { throw MCPInvalidParams("group cannot be empty; give the group a name, or leave it out to import into a PDF") }
-                guard group.count <= ExerciseImport.maxGroupName else { throw MCPInvalidParams("group name is too long (at most \(ExerciseImport.maxGroupName) characters)") }
-                guard docId?.isEmpty != false else { throw MCPInvalidParams("pass document_id or group, not both") }
-            }
+            let passages = try importPassages(args)
+            let group = try importGroup(args, documentId: docId)
             var target: MCPFacade.AnnotationTarget?
             if group == nil {
                 target = try await MainActor.run { try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath) }
@@ -306,66 +295,11 @@ extension MCPTools {
             let t = target
             var items: [Result<ExerciseDraft, ExerciseImport.Rejected>] = []
             for (i, raw) in list.enumerated() {
-                let path = "exercises[\(i)]"
-                guard let d = raw as? [String: Any] else { throw MCPInvalidParams("\(path) must be an object") }
-                var page: Int?
-                if let t {
-                    do {
-                        guard let p = try MCPArgs(d).int("page") else {
-                            items.append(.failure("page is required")); continue
-                        }
-                        page = try PageNo.index(p, pageCount: t.pageCount)
-                    } catch let e as MCPToolError {
-                        items.append(.failure(ExerciseImport.Rejected(stringLiteral: e.message))); continue
-                    }
-                }
-                var passage: ExercisePassage?
-                if let pid = try stringField(d, "passage", at: path)?.trimmingCharacters(in: .whitespacesAndNewlines), !pid.isEmpty {
-                    switch passages[pid] {
-                    case nil: items.append(.failure("passage \(pid) is not in passages")); continue
-                    case .failure(let why)?: items.append(.failure(why)); continue
-                    case .success(let p)?: passage = p
-                    }
-                }
-                var input = ExerciseInput(
-                    page: page, type: try stringField(d, "type", at: path),
-                    number: try stringField(d, "number", at: path), section: try stringField(d, "section", at: path),
-                    stem: try stringField(d, "stem", at: path),
-                    options: try optionsArg(d["options"], at: path) ?? [],
-                    answer: try stringField(d, "answer", at: path),
-                    answerSource: try stringField(d, "answer_source", at: path),
-                    explanation: try stringField(d, "explanation", at: path),
-                    region: try regionArg(d["region"], at: path),
-                    figure: try boolField(d, "has_figure", at: path),
-                    chapter: try chapterArg(d["chapter"], at: path),
-                    nextRegions: try nextRegionsArg(d["next_regions"], at: path),
-                    tags: try stringsArg(d["tags"], "tags", at: path),
-                    userAnswer: try stringField(d, "user_answer", at: path),
-                    blanks: try blanksArg(d["blanks"], at: path),
-                    userBlanks: try stringsArg(d["user_blanks"], "user_blanks", at: path))
-                input.passage = passage
-                input.blank = try stringField(d, "blank", at: path)
-                if t == nil {   // 不关联 PDF：没有页面可看，框和「带图」都不收（不然没有页码的框过不了校验）
-                    input.region = nil
-                    input.nextRegions = nil
-                    input.figure = false
-                }
-                // 给了页数顺带查跨页的题越没越过最后一页
-                items.append(ExerciseImport.validate(input, seq: i, pageCount: t?.pageCount))
+                guard let d = raw as? [String: Any] else { throw MCPInvalidParams("exercises[\(i)] must be an object") }
+                items.append(try importDraft(d, index: i, target: t, passages: passages))
             }
-            // 章节没给的按页码从 PDF 自带目录里查（`EXERCISE-PLAN.md §2.3`）；文件不在 / 没目录 → 空。
-            // 不分章节的书（用户移除过分级 / 第一次导入时选了不分）保持不分，除非这次明说 `chapters: "toc"`（§14）。
-            var keptFlat = false
-            if mode != .flat, let t, let path = t.path,
-               items.contains(where: { if case .success(let d) = $0 { d.chapter == nil } else { false } }) {
-                let toc = (try? await DocReader.shared.withDocument(path: path) { ExerciseChapterNode.toc(of: $0) }) ?? []
-                if !toc.isEmpty {
-                    let existing = await MainActor.run {
-                        t.ws.exercises(in: .document(t.id)).map { (page: $0.page, chapter: $0.chapter) }
-                    }
-                    (items, keptFlat) = ExerciseImport.assignChapters(items, toc: toc, existing: existing, mode: mode)
-                }
-            }
+            let keptFlat: Bool
+            (items, keptFlat) = await assignTOCChapters(items, target: t, mode: mode)
             let client = ctx.clientName
             let checked = items
             let sent = passages.values.compactMap { if case .success(let p) = $0 { p } else { nil } }
@@ -383,6 +317,98 @@ extension MCPTools {
             }
             return MCPToolResult(text: lines.joined(separator: "\n"), structured: r)
         }
+    }
+
+    /// 文章（阅读理解 / 完形填空）：先逐篇校验，坏的那篇让指向它的题退回。键 = 文章 id。
+    private static func importPassages(_ args: MCPArgs) throws -> [String: Result<ExercisePassage, ExerciseImport.Rejected>] {
+        var passages: [String: Result<ExercisePassage, ExerciseImport.Rejected>] = [:]
+        if let raw = args.raw["passages"], !(raw is NSNull) {
+            guard let arr = raw as? [Any] else { throw MCPInvalidParams("passages must be an array of {id, type, title, text}") }
+            for (k, o) in arr.enumerated() {
+                guard let r = try passageArg(o, at: "passages[\(k)]") else { continue }
+                let key = ((o as? [String: Any])?["id"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard passages[key] == nil else { throw MCPInvalidParams("passages[\(k)]: passage id \(key) appears twice") }
+                passages[key] = r
+            }
+        }
+        return passages
+    }
+
+    /// 分组：给了 = 不关联 PDF 的题（`EXERCISE-PLAN.md §33`），没有文档、没有页码。
+    private static func importGroup(_ args: MCPArgs, documentId docId: String?) throws -> String? {
+        let group = try args.string("group")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let group {
+            guard !group.isEmpty else { throw MCPInvalidParams("group cannot be empty; give the group a name, or leave it out to import into a PDF") }
+            guard group.count <= ExerciseImport.maxGroupName else { throw MCPInvalidParams("group name is too long (at most \(ExerciseImport.maxGroupName) characters)") }
+            guard docId?.isEmpty != false else { throw MCPInvalidParams("pass document_id or group, not both") }
+        }
+        return group
+    }
+
+    /// 一道题读成草稿并校验；坏的（缺页码、指向不存在的文章……）退回原因，不整批报错。
+    private static func importDraft(_ d: [String: Any], index i: Int, target t: MCPFacade.AnnotationTarget?,
+                                    passages: [String: Result<ExercisePassage, ExerciseImport.Rejected>])
+        throws -> Result<ExerciseDraft, ExerciseImport.Rejected> {
+        let path = "exercises[\(i)]"
+        var page: Int?
+        if let t {
+            do {
+                guard let p = try MCPArgs(d).int("page") else {
+                    return .failure("page is required")
+                }
+                page = try PageNo.index(p, pageCount: t.pageCount)
+            } catch let e as MCPToolError {
+                return .failure(ExerciseImport.Rejected(stringLiteral: e.message))
+            }
+        }
+        var passage: ExercisePassage?
+        if let pid = try stringField(d, "passage", at: path)?.trimmingCharacters(in: .whitespacesAndNewlines), !pid.isEmpty {
+            switch passages[pid] {
+            case nil: return .failure("passage \(pid) is not in passages")
+            case .failure(let why)?: return .failure(why)
+            case .success(let p)?: passage = p
+            }
+        }
+        var input = ExerciseInput(
+            page: page, type: try stringField(d, "type", at: path),
+            number: try stringField(d, "number", at: path), section: try stringField(d, "section", at: path),
+            stem: try stringField(d, "stem", at: path),
+            options: try optionsArg(d["options"], at: path) ?? [],
+            answer: try stringField(d, "answer", at: path),
+            answerSource: try stringField(d, "answer_source", at: path),
+            explanation: try stringField(d, "explanation", at: path),
+            region: try regionArg(d["region"], at: path),
+            figure: try boolField(d, "has_figure", at: path),
+            chapter: try chapterArg(d["chapter"], at: path),
+            nextRegions: try nextRegionsArg(d["next_regions"], at: path),
+            tags: try stringsArg(d["tags"], "tags", at: path),
+            userAnswer: try stringField(d, "user_answer", at: path),
+            blanks: try blanksArg(d["blanks"], at: path),
+            userBlanks: try stringsArg(d["user_blanks"], "user_blanks", at: path))
+        input.passage = passage
+        input.blank = try stringField(d, "blank", at: path)
+        if t == nil {   // 不关联 PDF：没有页面可看，框和「带图」都不收（不然没有页码的框过不了校验）
+            input.region = nil
+            input.nextRegions = nil
+            input.figure = false
+        }
+        // 给了页数顺带查跨页的题越没越过最后一页
+        return ExerciseImport.validate(input, seq: i, pageCount: t?.pageCount)
+    }
+
+    /// 章节没给的按页码从 PDF 自带目录里查（`EXERCISE-PLAN.md §2.3`）；文件不在 / 没目录 → 不动。
+    /// 不分章节的书（用户移除过分级 / 第一次导入时选了不分）保持不分，除非这次明说 `chapters: "toc"`（§14）；这种情况 `keptFlat` = true。
+    private static func assignTOCChapters(_ items: [Result<ExerciseDraft, ExerciseImport.Rejected>],
+                                          target t: MCPFacade.AnnotationTarget?, mode: ExerciseChapterMode?) async
+        -> ([Result<ExerciseDraft, ExerciseImport.Rejected>], Bool) {
+        guard mode != .flat, let t, let path = t.path,
+              items.contains(where: { if case .success(let d) = $0 { d.chapter == nil } else { false } }) else { return (items, false) }
+        let toc = (try? await DocReader.shared.withDocument(path: path) { ExerciseChapterNode.toc(of: $0) }) ?? []
+        guard !toc.isEmpty else { return (items, false) }
+        let existing = await MainActor.run {
+            t.ws.exercises(in: .document(t.id)).map { (page: $0.page, chapter: $0.chapter) }
+        }
+        return ExerciseImport.assignChapters(items, toc: toc, existing: existing, mode: mode)
     }
 
     static func listExercisesTool() -> MCPTool {

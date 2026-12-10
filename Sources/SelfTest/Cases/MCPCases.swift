@@ -6,6 +6,35 @@ import UniStore
 /// MCP 工具经工具表真调一遍（清理方案 T8）：入参读取器与 id 前缀解析在真工具里生效（模块测试只测得到函数本身）。
 @MainActor
 enum MCPCases {
+    /// 清理方案 80.10 把 `import_exercises` 的处理拆成几个函数：逐题校验、文章、分组照旧。
+    static func importExercises(_ x: SelfTestContext) async throws {
+        let catalog = x.app.mcp.catalog
+        let ctx = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true)
+        let wsPath = x.ws.folder?.path ?? ""
+        func call(_ a: MCPObject) async throws -> MCPObject {
+            let r = try await catalog.call(name: "import_exercises", arguments: a.merging(["workspace": wsPath]) { l, _ in l }, context: ctx)
+            return (r["structuredContent"] as? MCPObject) ?? [:]
+        }
+        let stamp = String(UInt32.random(in: 0..<UInt32.max))
+        let good: MCPObject = ["page": 3, "number": "自测\(stamp)-1", "type": "single", "stem": "一加一等于几？",
+                               "options": [["key": "A", "text": "1"], ["key": "B", "text": "2"]], "answer": "B", "answer_source": "book"]
+        let noPage: MCPObject = ["number": "自测\(stamp)-2", "stem": "缺页码", "type": "subjective"]
+        let badPassage: MCPObject = ["page": 3, "number": "自测\(stamp)-3", "stem": "", "passage": "没有这篇",
+                                     "options": [["key": "A", "text": "x"], ["key": "B", "text": "y"]]]
+        let r = try await call(["document_id": x.docId, "exercises": [good, noPage, badPassage], "chapters": "none"])
+        let results = (r["results"] as? [MCPObject]) ?? []
+        let reasons = results.compactMap { $0["reason"] as? String }
+        x.check(r["created"] as? Int == 1 && r["rejected"] as? Int == 2, "导入到 PDF：1 道新建、2 道退回（实际 \(r["created"] ?? "-") / \(r["rejected"] ?? "-")）")
+        x.check(results.first?["page"] as? Int == 3, "存下的那道页码对外 1 起（\(results.first?["page"] ?? "-")）")
+        x.check(reasons.contains("page is required") && reasons.contains { $0.contains("没有这篇") },
+                "退回原因：缺页码、文章不在 passages（\(reasons)）")
+        let g = try await call(["group": "自测导入\(stamp)", "exercises": [noPage]])
+        x.check(g["created"] as? Int == 1 && g["group"] as? String == "自测导入\(stamp)" && g["document_id"] == nil,
+                "导入到分组：不要页码、没有文档（\(g)）")
+        let ids = (results + ((g["results"] as? [MCPObject]) ?? [])).compactMap { $0["id"] as? String }
+        try x.ws.trashExercises(ids: ids)
+    }
+
     static func args(_ x: SelfTestContext) async throws {
         let catalog = x.app.mcp.catalog
         let ctx = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true)

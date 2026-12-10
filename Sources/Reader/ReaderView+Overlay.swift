@@ -36,192 +36,223 @@ extension ReaderView {
 
     // MARK: 摆放
 
+    /// 一遍排版的公共参数与「这一遍要留的」图钉 / 气泡（没进集合的最后拆掉）。
+    private struct OverlayPass {
+        /// 实化范围：这里面的页才新建。
+        let range: ClosedRange<Int>
+        /// 保留范围（同页图的 `keepRange`）：出了实化范围、还在这里面的页，已有的图钉 / 气泡留着（挪到屏幕外），不拆。
+        /// 为什么：从前一出实化范围就拆，放大停下拆掉、缩小停下又整个新建，气泡的 Markdown 正文
+        /// 新建一次要排好几遍版（2026-10-07 采样：反复缩放时掉帧的大头）。这里面没建过的不新建。
+        let keep: ClosedRange<Int>
+        /// 缩放中（每帧都走这里）：已有的图钉 / 气泡只挪位置——图标、悬停文字、气泡正文都不随缩放变，
+        /// 逐帧重设一遍（正文转纯文字、量字宽、换图标）会把动画拖掉帧（2026-10-07 采样实测）。
+        /// 新露出来的页上的气泡等停下再建（`settleRender` 会再排一次），图钉照常建。
+        let zooming: Bool
+        let interactive: Bool
+        let types: [NoteType]
+        var pins = Set<String>()
+        var notes = Set<UUID>()
+        var images = Set<UUID>()
+    }
+
     func layoutOverlay() {
         guard didSetup, !tornDown else { return }
         let range = realized
-        let padOpen = session.openPadID != nil
-        let interactive = cardsInteractive
-        var wantPins = Set<String>()
-        var wantNotes = Set<UUID>()
-        var wantImages = Set<UUID>()
-        let types = session.noteTypes
-        // 缩放中（每帧都走这里）：已有的图钉 / 气泡只挪位置——图标、悬停文字、气泡正文都不随缩放变，
-        // 逐帧重设一遍（正文转纯文字、量字宽、换图标）会把动画拖掉帧（2026-10-07 采样实测）。
-        // 新露出来的页上的气泡等停下再建（`settleRender` 会再排一次），图钉照常建。
-        let zooming = isZooming
-        // 保留范围（同页图的 `keepRange`）：出了实化范围、还在这里面的页，已有的图钉 / 气泡留着（挪到屏幕外），
-        // 不拆。为什么：从前一出实化范围就拆，放大停下拆掉、缩小停下又整个新建，气泡的 Markdown 正文
-        // 新建一次要排好几遍版（2026-10-07 采样：反复缩放时掉帧的大头）。这里面没建过的不新建。
-        let keep = min(range.lowerBound, keepRange.lowerBound)...max(range.upperBound, keepRange.upperBound)
-
+        var pass = OverlayPass(range: range,
+                               keep: min(range.lowerBound, keepRange.lowerBound)...max(range.upperBound, keepRange.upperBound),
+                               zooming: isZooming, interactive: cardsInteractive, types: session.noteTypes)
         // 草稿纸盖着时页面上的图钉 / 气泡都不显示（纸归纸）
-        if !padOpen {
-            for n in session.textNotes where keep.contains(n.page) {
-                let key = "n-\(n.id.uuidString)"
-                let inRange = range.contains(n.page)
-                if zooming || !inRange, let pin = overlay.pins[key] {
-                    let pr = displayPageRect(n.page)
-                    wantPins.insert(key)
-                    let c = PinGeometry.note(n, size: pr.size)
-                    place(pin, center: c, in: pr)
-                    if let b = overlay.noteBubbles[n.id], bubbleVisible(n) {
-                        wantNotes.insert(n.id)
-                        b.move(pageRect: pr, pin: c)
-                    }
-                    continue
-                }
-                guard inRange else { continue }   // 保留范围里没建过的不新建
-                let pr = displayPageRect(n.page)
-                wantPins.insert(key)
-                let typed = n.typeId != nil
-                let t = NoteType.resolve(n.typeId, in: types)
-                let pin = pinView(key)
-                pin.kind = .note(symbol: typed ? t.icon : "note.text", color: typed ? t.nsColor : ReaderMarkColors.noteMarker)
-                place(pin, center: PinGeometry.note(n, size: pr.size), in: pr)
-                pin.setToolTip(source: [n.display == .hover ? "h" : "", n.text, n.quote]) {
-                    n.display == .hover && !n.text.isEmpty ? nil : (n.text.isEmpty ? n.quote : NoteMarkdown.plain(n.text))
-                }
-                let id = n.id
-                pin.onClick = { [weak self] in self?.notePinClicked(id) }
-                pin.onHover = { [weak self] inside in self?.pinHover(id, inside) }
-                pin.menuProvider = { [weak self] in self?.linkMenu(note: id) }
-                // 都能拖：点批注拖的是锚点；选区批注拖的只是图钉（选区与铺色不动，位置记在 `TextNote.pin`）
-                pin.clampDrag = { [weak self] t in self?.clampPinDrag(id, t) ?? t }
-                pin.onDragEnd = { [weak self] t in self?.commitPinDrag(id, translation: t) }
-                if bubbleVisible(n), !zooming {
-                    wantNotes.insert(n.id)
-                    let b = noteBubble(n.id)
-                    let m = bubbleMetrics(pageWidth: pr.width)
-                    b.onEdit = n.display == .hover ? nil : { [weak self] in self?.openNoteEditor(id) }
-                    b.onCopyLink = { [weak self] in self?.copyLinkToPasteboard(note: id) }
-                    b.referenceItem = { [weak self] in self?.referenceInAgentItem(note: id) }
-                    b.onCommit = { [weak self] card, zone in self?.commitCard(id, card: card, zone: zone) }
-                    b.onReset = { [weak self] in self?.commitCard(id, card: nil, zone: nil) }
-                    b.update(text: n.text, documentId: n.id.uuidString, metrics: m, pageRect: pr,
-                             pin: PinGeometry.note(n, size: pr.size), card: n.card,
-                             interactive: interactive && n.display != .hover, hasEdit: n.display != .hover)
-                }
-            }
-            for n in session.imageNotes where keep.contains(n.page) {
-                let key = "i-\(n.id.uuidString)"
-                let inRange = range.contains(n.page)
-                if zooming || !inRange, let pin = overlay.pins[key] {   // 同上：缩放中 / 出了实化范围的只挪位置
-                    let pr = displayPageRect(n.page)
-                    wantPins.insert(key)
-                    let c = PinGeometry.image(n, size: pr.size)
-                    place(pin, center: c, in: pr)
-                    if let b = overlay.imageBubbles[n.id], imageBubbleVisible(n) {
-                        wantImages.insert(n.id)
-                        b.move(pageRect: pr, pin: c)
-                    }
-                    continue
-                }
-                guard inRange else { continue }
-                let pr = displayPageRect(n.page)
-                wantPins.insert(key)
-                let pin = pinView(key)
-                pin.kind = .image
-                place(pin, center: PinGeometry.image(n, size: pr.size), in: pr)
-                pin.setToolTip(source: [n.display == .hover ? "h" : "", n.caption, n.sourceLabel]) {
-                    n.display == .hover ? nil : (n.caption.isEmpty ? n.sourceLabel : NoteMarkdown.plain(n.caption))
-                }
-                let id = n.id
-                pin.onClick = { [weak self] in self?.imagePinClicked(id) }
-                pin.onHover = { [weak self] inside in self?.pinHover(id, inside) }
-                pin.menuProvider = nil
-                pin.clampDrag = { [weak self] t in self?.clampPinDrag(id, t) ?? t }
-                pin.onDragEnd = { [weak self] t in self?.commitPinDrag(id, translation: t) }
-                if imageBubbleVisible(n), !zooming {
-                    wantImages.insert(n.id)
-                    let b = imageBubble(n.id)
-                    let sticky = n.display != .hover
-                    b.onEdit = sticky ? { [weak self] in self?.openImageEditor(id) } : nil
-                    b.onView = sticky ? { [weak self] in self?.openImageViewer(id) } : nil
-                    b.onDelete = sticky ? { [weak self] in self?.deleteImageNote(id) } : nil
-                    b.onCommit = { [weak self] card, zone in self?.commitCard(id, card: card, zone: zone) }
-                    b.onReset = { [weak self] in self?.commitCard(id, card: nil, zone: nil) }
-                    b.update(note: n, info: workspace.imageInfo(sha256: n.image), metrics: bubbleMetrics(pageWidth: pr.width),
-                             pageRect: pr, pin: PinGeometry.image(n, size: pr.size), interactive: interactive)
-                }
-            }
-            for (i, p) in session.scratchPads.enumerated() where range.contains(p.anchorPage) {
-                let pr = displayPageRect(p.anchorPage)
-                let key = "s-\(p.id.uuidString)"
-                wantPins.insert(key)
-                let pin = pinView(key)
-                pin.kind = .scratch
-                place(pin, center: PinGeometry.point(nx: p.anchorX, ny: p.anchorY, size: pr.size), in: pr)
-                let tip = p.displayName(index: i)
-                if pin.toolTip != tip { pin.toolTip = tip }   // 滚动时每帧都走到这里：设 toolTip 会重建提示区，没变就别动
-                let id = p.id, ny = p.anchorY, page = p.anchorPage
-                pin.onClick = { [weak self] in self?.session.openPadID = id }
-                pin.onHover = nil
-                pin.clampDrag = nil
-                pin.onDragEnd = nil
-                pin.menuProvider = { [weak self] in
-                    let m = NSMenu()
-                    m.addItem(ClosureMenuItem(L("Copy Link")) { self?.copyLinkToPasteboard(page: page, frac: ny) })
-                    return m
-                }
-            }
-            for b in session.bookmarks where range.contains(b.page) {
-                let pr = displayPageRect(b.page)
-                let key = "b-\(b.id.uuidString)"
-                wantPins.insert(key)
-                let pin = pinView(key)
-                pin.kind = .bookmark
-                let s = ReaderPinView.ribbonSize
-                let c = CGPoint(x: pr.width - s.width / 2, y: min(max(b.frac * pr.height, s.height), pr.height - s.height))
-                place(pin, center: c, in: pr)
-                if pin.toolTip != b.title { pin.toolTip = b.title }
-                let id = b.id
-                pin.onClick = { [weak self] in self?.showBookmarkPopover(id) }
-                pin.onHover = nil
-                pin.clampDrag = nil
-                pin.onDragEnd = nil
-                pin.menuProvider = { [weak self] in
-                    let m = NSMenu()
-                    m.addItem(ClosureMenuItem(L("Copy Link")) { self?.copyLinkToPasteboard(note: id) })
-                    return m
-                }
-            }
-            // 回顾点：页左缘一枚淡紫小圆钉（`TOC-REVIEW-PLAN.md §3`）；同一处几枚往下错开
-            var reviewSlots: [String: Int] = [:]
-            for m in session.reviewMarks where range.contains(m.page) {
-                let pr = displayPageRect(m.page)
-                let key = "r-\(m.id.uuidString)"
-                wantPins.insert(key)
-                let pin = pinView(key)
-                pin.kind = .review
-                let size = ReaderPinView.scratchSize
-                let slotKey = PinGeometry.reviewSlotKey(page: m.page, frac: m.frac)
-                let slot = reviewSlots[slotKey, default: 0]
-                reviewSlots[slotKey] = slot + 1
-                place(pin, center: PinGeometry.review(frac: m.frac, slot: slot, pin: size, size: pr.size), in: pr)
-                let tip = m.remark.isEmpty ? "\(m.tag) · \(String(format: L("Period %d"), m.period))"
-                    : "\(m.tag) · \(String(format: L("Period %d"), m.period))\n\(m.remark)"
-                if pin.toolTip != tip { pin.toolTip = tip }
-                let id = m.id
-                pin.onClick = { [weak self] in self?.showReviewPopover(id) }
-                pin.onHover = nil
-                pin.clampDrag = nil
-                pin.onDragEnd = nil
-                pin.menuProvider = nil
-            }
+        if session.openPadID == nil {
+            layoutTextNotes(&pass)
+            layoutImageNotes(&pass)
+            layoutScratchPins(&pass)
+            layoutBookmarkPins(&pass)
+            layoutReviewPins(&pass)
         }
-        for (k, v) in overlay.pins where !wantPins.contains(k) {
+        for (k, v) in overlay.pins where !pass.pins.contains(k) {
             v.removeFromSuperview()
             overlay.pins.removeValue(forKey: k)
         }
-        for (k, v) in overlay.noteBubbles where !wantNotes.contains(k) {
+        for (k, v) in overlay.noteBubbles where !pass.notes.contains(k) {
             v.removeFromSuperview()
             overlay.noteBubbles.removeValue(forKey: k)
         }
-        for (k, v) in overlay.imageBubbles where !wantImages.contains(k) {
+        for (k, v) in overlay.imageBubbles where !pass.images.contains(k) {
             v.removeFromSuperview()
             overlay.imageBubbles.removeValue(forKey: k)
         }
         layoutTransientOverlay()
+    }
+
+    /// 文字批注：图钉 + 常显的气泡。
+    private func layoutTextNotes(_ pass: inout OverlayPass) {
+        for n in session.textNotes where pass.keep.contains(n.page) {
+            let key = "n-\(n.id.uuidString)"
+            let inRange = pass.range.contains(n.page)
+            if pass.zooming || !inRange, let pin = overlay.pins[key] {
+                let pr = displayPageRect(n.page)
+                pass.pins.insert(key)
+                let c = PinGeometry.note(n, size: pr.size)
+                place(pin, center: c, in: pr)
+                if let b = overlay.noteBubbles[n.id], bubbleVisible(n) {
+                    pass.notes.insert(n.id)
+                    b.move(pageRect: pr, pin: c)
+                }
+                continue
+            }
+            guard inRange else { continue }   // 保留范围里没建过的不新建
+            let pr = displayPageRect(n.page)
+            pass.pins.insert(key)
+            let typed = n.typeId != nil
+            let t = NoteType.resolve(n.typeId, in: pass.types)
+            let pin = pinView(key)
+            pin.kind = .note(symbol: typed ? t.icon : "note.text", color: typed ? t.nsColor : ReaderMarkColors.noteMarker)
+            place(pin, center: PinGeometry.note(n, size: pr.size), in: pr)
+            pin.setToolTip(source: [n.display == .hover ? "h" : "", n.text, n.quote]) {
+                n.display == .hover && !n.text.isEmpty ? nil : (n.text.isEmpty ? n.quote : NoteMarkdown.plain(n.text))
+            }
+            let id = n.id
+            pin.onClick = { [weak self] in self?.notePinClicked(id) }
+            pin.onHover = { [weak self] inside in self?.pinHover(id, inside) }
+            pin.menuProvider = { [weak self] in self?.linkMenu(note: id) }
+            // 都能拖：点批注拖的是锚点；选区批注拖的只是图钉（选区与铺色不动，位置记在 `TextNote.pin`）
+            pin.clampDrag = { [weak self] t in self?.clampPinDrag(id, t) ?? t }
+            pin.onDragEnd = { [weak self] t in self?.commitPinDrag(id, translation: t) }
+            if bubbleVisible(n), !pass.zooming {
+                pass.notes.insert(n.id)
+                let b = noteBubble(n.id)
+                let m = bubbleMetrics(pageWidth: pr.width)
+                b.onEdit = n.display == .hover ? nil : { [weak self] in self?.openNoteEditor(id) }
+                b.onCopyLink = { [weak self] in self?.copyLinkToPasteboard(note: id) }
+                b.referenceItem = { [weak self] in self?.referenceInAgentItem(note: id) }
+                b.onCommit = { [weak self] card, zone in self?.commitCard(id, card: card, zone: zone) }
+                b.onReset = { [weak self] in self?.commitCard(id, card: nil, zone: nil) }
+                b.update(text: n.text, documentId: n.id.uuidString, metrics: m, pageRect: pr,
+                         pin: PinGeometry.note(n, size: pr.size), card: n.card,
+                         interactive: pass.interactive && n.display != .hover, hasEdit: n.display != .hover)
+            }
+        }
+    }
+
+    /// 图片笔记：图钉 + 常显的气泡。
+    private func layoutImageNotes(_ pass: inout OverlayPass) {
+        for n in session.imageNotes where pass.keep.contains(n.page) {
+            let key = "i-\(n.id.uuidString)"
+            let inRange = pass.range.contains(n.page)
+            if pass.zooming || !inRange, let pin = overlay.pins[key] {   // 同上：缩放中 / 出了实化范围的只挪位置
+                let pr = displayPageRect(n.page)
+                pass.pins.insert(key)
+                let c = PinGeometry.image(n, size: pr.size)
+                place(pin, center: c, in: pr)
+                if let b = overlay.imageBubbles[n.id], imageBubbleVisible(n) {
+                    pass.images.insert(n.id)
+                    b.move(pageRect: pr, pin: c)
+                }
+                continue
+            }
+            guard inRange else { continue }
+            let pr = displayPageRect(n.page)
+            pass.pins.insert(key)
+            let pin = pinView(key)
+            pin.kind = .image
+            place(pin, center: PinGeometry.image(n, size: pr.size), in: pr)
+            pin.setToolTip(source: [n.display == .hover ? "h" : "", n.caption, n.sourceLabel]) {
+                n.display == .hover ? nil : (n.caption.isEmpty ? n.sourceLabel : NoteMarkdown.plain(n.caption))
+            }
+            let id = n.id
+            pin.onClick = { [weak self] in self?.imagePinClicked(id) }
+            pin.onHover = { [weak self] inside in self?.pinHover(id, inside) }
+            pin.menuProvider = nil
+            pin.clampDrag = { [weak self] t in self?.clampPinDrag(id, t) ?? t }
+            pin.onDragEnd = { [weak self] t in self?.commitPinDrag(id, translation: t) }
+            if imageBubbleVisible(n), !pass.zooming {
+                pass.images.insert(n.id)
+                let b = imageBubble(n.id)
+                let sticky = n.display != .hover
+                b.onEdit = sticky ? { [weak self] in self?.openImageEditor(id) } : nil
+                b.onView = sticky ? { [weak self] in self?.openImageViewer(id) } : nil
+                b.onDelete = sticky ? { [weak self] in self?.deleteImageNote(id) } : nil
+                b.onCommit = { [weak self] card, zone in self?.commitCard(id, card: card, zone: zone) }
+                b.onReset = { [weak self] in self?.commitCard(id, card: nil, zone: nil) }
+                b.update(note: n, info: workspace.imageInfo(sha256: n.image), metrics: bubbleMetrics(pageWidth: pr.width),
+                         pageRect: pr, pin: PinGeometry.image(n, size: pr.size), interactive: pass.interactive)
+            }
+        }
+    }
+
+    /// 草稿纸挂在页上的那枚钉。
+    private func layoutScratchPins(_ pass: inout OverlayPass) {
+        for (i, p) in session.scratchPads.enumerated() where pass.range.contains(p.anchorPage) {
+            let pr = displayPageRect(p.anchorPage)
+            let key = "s-\(p.id.uuidString)"
+            pass.pins.insert(key)
+            let pin = pinView(key)
+            pin.kind = .scratch
+            place(pin, center: PinGeometry.point(nx: p.anchorX, ny: p.anchorY, size: pr.size), in: pr)
+            let tip = p.displayName(index: i)
+            if pin.toolTip != tip { pin.toolTip = tip }   // 滚动时每帧都走到这里：设 toolTip 会重建提示区，没变就别动
+            let id = p.id, ny = p.anchorY, page = p.anchorPage
+            pin.onClick = { [weak self] in self?.session.openPadID = id }
+            pin.onHover = nil
+            pin.clampDrag = nil
+            pin.onDragEnd = nil
+            pin.menuProvider = { [weak self] in
+                let m = NSMenu()
+                m.addItem(ClosureMenuItem(L("Copy Link")) { self?.copyLinkToPasteboard(page: page, frac: ny) })
+                return m
+            }
+        }
+    }
+
+    /// 书签：页右缘的丝带。
+    private func layoutBookmarkPins(_ pass: inout OverlayPass) {
+        for b in session.bookmarks where pass.range.contains(b.page) {
+            let pr = displayPageRect(b.page)
+            let key = "b-\(b.id.uuidString)"
+            pass.pins.insert(key)
+            let pin = pinView(key)
+            pin.kind = .bookmark
+            let s = ReaderPinView.ribbonSize
+            let c = CGPoint(x: pr.width - s.width / 2, y: min(max(b.frac * pr.height, s.height), pr.height - s.height))
+            place(pin, center: c, in: pr)
+            if pin.toolTip != b.title { pin.toolTip = b.title }
+            let id = b.id
+            pin.onClick = { [weak self] in self?.showBookmarkPopover(id) }
+            pin.onHover = nil
+            pin.clampDrag = nil
+            pin.onDragEnd = nil
+            pin.menuProvider = { [weak self] in
+                let m = NSMenu()
+                m.addItem(ClosureMenuItem(L("Copy Link")) { self?.copyLinkToPasteboard(note: id) })
+                return m
+            }
+        }
+    }
+
+    /// 回顾点：页左缘一枚淡紫小圆钉（`TOC-REVIEW-PLAN.md §3`）；同一处几枚往下错开。
+    private func layoutReviewPins(_ pass: inout OverlayPass) {
+        var reviewSlots: [String: Int] = [:]
+        for m in session.reviewMarks where pass.range.contains(m.page) {
+            let pr = displayPageRect(m.page)
+            let key = "r-\(m.id.uuidString)"
+            pass.pins.insert(key)
+            let pin = pinView(key)
+            pin.kind = .review
+            let size = ReaderPinView.scratchSize
+            let slotKey = PinGeometry.reviewSlotKey(page: m.page, frac: m.frac)
+            let slot = reviewSlots[slotKey, default: 0]
+            reviewSlots[slotKey] = slot + 1
+            place(pin, center: PinGeometry.review(frac: m.frac, slot: slot, pin: size, size: pr.size), in: pr)
+            let tip = m.remark.isEmpty ? "\(m.tag) · \(String(format: L("Period %d"), m.period))"
+                : "\(m.tag) · \(String(format: L("Period %d"), m.period))\n\(m.remark)"
+            if pin.toolTip != tip { pin.toolTip = tip }
+            let id = m.id
+            pin.onClick = { [weak self] in self?.showReviewPopover(id) }
+            pin.onHover = nil
+            pin.clampDrag = nil
+            pin.onDragEnd = nil
+            pin.menuProvider = nil
+        }
     }
 
     private func pinView(_ key: String) -> ReaderPinView {

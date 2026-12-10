@@ -23,43 +23,7 @@ extension MCPTools {
                 "wait": MCPSchema.integer("Seconds to wait for the index to catch up before searching (default 20, max 120)", min: 0, max: 120),
                 "workspace": MCPSchema.string("Workspace .unrd path. Default: the key window's workspace."),
             ], required: ["query"]),
-            outputSchema: MCPSchema.object([
-                "query": MCPSchema.string("the query"),
-                "terms": MCPSchema.array(of: MCPSchema.string("normalized term"), "keywords as matched"),
-                "mode": MCPSchema.enumeration(["keyword", "semantic", "hybrid"], "how results were found"),
-                "relaxed": MCPSchema.boolean("no result had every word, so results with any of them are shown"),
-                "hits": MCPSchema.array(of: MCPSchema.object([
-                    "kind": MCPSchema.enumeration(searchKinds, "what it is"),
-                    "title": MCPSchema.string("document / note / context title"),
-                    "snippet": MCPSchema.string("text around the match, matched words in [brackets]"),
-                    "score": MCPSchema.number("ranking score (only for ordering)"),
-                    "document_id": MCPSchema.string("pdf / annotation / exercise: the document"),
-                    "page": MCPSchema.integer("pdf / annotation / exercise: page, 1-based"),
-                    "note_ref": MCPSchema.string("markdown: note_ref"),
-                    "line": MCPSchema.integer("markdown: first line of the matching section, 1-based"),
-                    "heading": MCPSchema.string("markdown: heading of that section"),
-                    "annotation_id": MCPSchema.string("annotation: id"),
-                    "annotation_kind": MCPSchema.enumeration(["note", "highlight", "bookmark", "image_note"], "annotation: kind"),
-                    "exercise_id": MCPSchema.string("exercise: id"),
-                    "chapter": MCPSchema.string("exercise: chapter / section"),
-                    "context_id": MCPSchema.string("context: id for read_agent_context"),
-                    "agent": MCPSchema.string("context / memory / conversation: the agent"),
-                    "memory_id": MCPSchema.string("memory: id for save_memory / delete_memory"),
-                    "conversation_id": MCPSchema.string("conversation: id for read_conversation"),
-                    "turn": MCPSchema.integer("conversation: turn number, 1-based (offset for read_conversation)"),
-                    "link": MCPSchema.string("unireader:// link that opens it"),
-                ])),
-                "index": MCPSchema.object([
-                    "complete": MCPSchema.boolean("the index was up to date when searching"),
-                    "pending": MCPSchema.integer("sources still being indexed"),
-                    "chunks": MCPSchema.integer("text pieces in the index"),
-                    "semantic": MCPSchema.object([
-                        "enabled": MCPSchema.boolean("semantic search is on in settings"),
-                        "embedded": MCPSchema.integer("pieces with a vector"),
-                        "error": MCPSchema.nullable(MCPSchema.string("last error of the embeddings model")),
-                    ]),
-                ]),
-            ]),
+            outputSchema: searchOutputSchema(),
             tier: .read
         ) { _, args in
             let query = try args.requiredString("query")
@@ -93,42 +57,16 @@ extension MCPTools {
             let folderOnly = prep.2 == nil && !noteFolder.isEmpty
             let want = folderOnly ? limit * 5 : limit
 
+            let found = await runSearch(query, mode: modeArg, filter: filter, index: index, embedder: embedder, want: want)
+            let kw = found.keyword, mode = found.mode
+            var hits = found.hits, notices = found.notices
             let vectors = await index.vectorCount
-            var mode = modeArg
-            var notices: [String] = []
-            if mode == "auto" { mode = (embedder != nil && vectors > 0) ? "hybrid" : "keyword" }
-            if mode != "keyword", embedder == nil {
-                notices.append(SemanticSearchSettings.unavailableReason.map { "Semantic search is on but \($0), so this was a keyword search." }
-                               ?? "Semantic search is off (UniReader Settings › Agent › Search), so this was a keyword search.")
-                mode = "keyword"
-            }
-            // 语义模式不跑关键词这一路（只在语义一条都没有时退回关键词，见下）
-            var kw = await index.keyword(query, filter: filter, limit: mode == "semantic" ? 0 : want * 3)
-            var hits: [SearchIndex.Hit]
-            if mode == "keyword" {
-                hits = Array(kw.hits.prefix(want))
-            } else {
-                var sem: [SearchIndex.Hit] = []
-                do {
-                    let qv = try await embedder!.embedQuery(query)
-                    sem = await index.semantic(qv, filter: filter, limit: want * 3)
-                } catch {
-                    notices.append("Semantic search failed (\(error.localizedDescription)); keyword results only.")
-                }
-                if vectors == 0 { notices.append("No text has been embedded for semantic search yet; it is being prepared in the background.") }
-                if mode == "semantic", !sem.isEmpty {
-                    hits = Array(sem.prefix(want))
-                } else {
-                    if mode == "semantic" { kw = await index.keyword(query, filter: filter, limit: want * 3) }
-                    hits = SearchIndex.fuse(keyword: kw.hits, semantic: sem, limit: want, keywordWeight: kw.relaxed ? 0.5 : 1)
-                }
-            }
             if folderOnly {
                 hits = hits.filter { h in
                     h.chunkKind != .markdown || (NoteRef(key: h.owner)?.relPath.hasPrefix(noteFolder + "/") ?? false)
                 }
             }
-            hits = Array(hits.prefix(limit))
+            let shown = Array(hits.prefix(limit))
 
             let progress = await index.progress, ep = await index.embedProgress, stats = await index.stats
             let pending = complete ? 0 : max(0, progress.total - progress.done)
@@ -138,7 +76,7 @@ extension MCPTools {
             let terms = kw.terms
             let dtos = try await MainActor.run { () throws -> [MCPObject] in
                 let ws = try MCPFacade.shared.manager(workspacePath: wsPath)
-                return hits.map { MCPFacade.shared.searchHitDTO(ws, $0, terms: terms) }
+                return shown.map { MCPFacade.shared.searchHitDTO(ws, $0, terms: terms) }
             }
             var o: MCPObject = ["query": query, "terms": terms, "mode": mode, "relaxed": kw.relaxed, "hits": dtos,
                                 "index": ["complete": complete, "pending": pending, "chunks": stats.chunks,
@@ -146,21 +84,8 @@ extension MCPTools {
                                                        "error": ep.lastError.map { $0 as Any } ?? NSNull()] as MCPObject] as MCPObject]
             var lines: [String] = []
             for (i, d) in dtos.enumerated() {
-                let kind = SearchIndex.Kind(rawValue: d["kind"] as? String ?? "")
-                let title = d["title"] as? String ?? ""
                 let snip = d["snippet"] as? String ?? ""
-                let head: String
-                switch kind {
-                case .pdf?: head = "[PDF] “\(title)” p.\(d["page"] ?? "") (document_id \(d["document_id"] ?? ""))"
-                case .markdown?:
-                    let h = (d["heading"] as? String).map { " § \($0)" } ?? ""
-                    head = "[Note] “\(title)” line \(d["line"] ?? "")\(h) (note_ref \(d["note_ref"] ?? ""))"
-                case .annotation?: head = "[\(d["annotation_kind"] ?? "annotation")] “\(title)” p.\(d["page"] ?? "") (id \((d["annotation_id"] as? String ?? "").prefix(8)))"
-                case .exercise?: head = "[Exercise] \(title.isEmpty ? "" : "“\(title)” ")(exercise_id \(d["exercise_id"] ?? ""))"
-                case .memory?: head = "[Memory] (memory_id \((d["memory_id"] as? String ?? "").prefix(8)))"
-                case .conversation?: head = "[Conversation] “\(title)” turn \(d["turn"] ?? "") (conversation_id \(d["conversation_id"] ?? ""))"
-                case .context?, nil: head = "[Context] “\(title)” (context_id \(d["context_id"] ?? ""))"
-                }
+                let head = searchHitHead(d)
                 lines.append("\(i + 1). \(head)\n   \(snip)")
             }
             var text = dtos.isEmpty ? "No results for “\(query)”." : "\(dtos.count) result(s) for “\(query)” (\(mode)\(kw.relaxed ? ", any word" : "")):\n" + lines.joined(separator: "\n")
@@ -169,6 +94,101 @@ extension MCPTools {
                 o[MCPToolResult.messageKey] = notices.joined(separator: " ")
             }
             return MCPToolResult(text: text, structured: o)
+        }
+    }
+
+    static func searchOutputSchema() -> MCPObject {
+        MCPSchema.object([
+            "query": MCPSchema.string("the query"),
+            "terms": MCPSchema.array(of: MCPSchema.string("normalized term"), "keywords as matched"),
+            "mode": MCPSchema.enumeration(["keyword", "semantic", "hybrid"], "how results were found"),
+            "relaxed": MCPSchema.boolean("no result had every word, so results with any of them are shown"),
+            "hits": MCPSchema.array(of: MCPSchema.object([
+                "kind": MCPSchema.enumeration(searchKinds, "what it is"),
+                "title": MCPSchema.string("document / note / context title"),
+                "snippet": MCPSchema.string("text around the match, matched words in [brackets]"),
+                "score": MCPSchema.number("ranking score (only for ordering)"),
+                "document_id": MCPSchema.string("pdf / annotation / exercise: the document"),
+                "page": MCPSchema.integer("pdf / annotation / exercise: page, 1-based"),
+                "note_ref": MCPSchema.string("markdown: note_ref"),
+                "line": MCPSchema.integer("markdown: first line of the matching section, 1-based"),
+                "heading": MCPSchema.string("markdown: heading of that section"),
+                "annotation_id": MCPSchema.string("annotation: id"),
+                "annotation_kind": MCPSchema.enumeration(["note", "highlight", "bookmark", "image_note"], "annotation: kind"),
+                "exercise_id": MCPSchema.string("exercise: id"),
+                "chapter": MCPSchema.string("exercise: chapter / section"),
+                "context_id": MCPSchema.string("context: id for read_agent_context"),
+                "agent": MCPSchema.string("context / memory / conversation: the agent"),
+                "memory_id": MCPSchema.string("memory: id for save_memory / delete_memory"),
+                "conversation_id": MCPSchema.string("conversation: id for read_conversation"),
+                "turn": MCPSchema.integer("conversation: turn number, 1-based (offset for read_conversation)"),
+                "link": MCPSchema.string("unireader:// link that opens it"),
+            ])),
+            "index": MCPSchema.object([
+                "complete": MCPSchema.boolean("the index was up to date when searching"),
+                "pending": MCPSchema.integer("sources still being indexed"),
+                "chunks": MCPSchema.integer("text pieces in the index"),
+                "semantic": MCPSchema.object([
+                    "enabled": MCPSchema.boolean("semantic search is on in settings"),
+                    "embedded": MCPSchema.integer("pieces with a vector"),
+                    "error": MCPSchema.nullable(MCPSchema.string("last error of the embeddings model")),
+                ]),
+            ]),
+        ])
+    }
+
+    /// 按模式跑关键词 / 语义两路并合并。语义模式不跑关键词这一路（只在语义一条都没有时退回关键词）；
+    /// 语义搜索没开 / 没就绪就退回关键词，并在 `notices` 里说原因。
+    private static func runSearch(_ query: String, mode modeArg: String, filter: SearchIndex.Filter, index: SearchIndex,
+                                  embedder: EmbeddingProvider?, want: Int) async
+        -> (hits: [SearchIndex.Hit], keyword: SearchIndex.KeywordHits, mode: String, notices: [String]) {
+        let vectors = await index.vectorCount
+        var mode = modeArg
+        var notices: [String] = []
+        if mode == "auto" { mode = (embedder != nil && vectors > 0) ? "hybrid" : "keyword" }
+        if mode != "keyword", embedder == nil {
+            notices.append(SemanticSearchSettings.unavailableReason.map { "Semantic search is on but \($0), so this was a keyword search." }
+                           ?? "Semantic search is off (UniReader Settings › Agent › Search), so this was a keyword search.")
+            mode = "keyword"
+        }
+        // 语义模式不跑关键词这一路（只在语义一条都没有时退回关键词，见下）
+        var kw = await index.keyword(query, filter: filter, limit: mode == "semantic" ? 0 : want * 3)
+        var hits: [SearchIndex.Hit]
+        if mode == "keyword" {
+            hits = Array(kw.hits.prefix(want))
+        } else {
+            var sem: [SearchIndex.Hit] = []
+            do {
+                let qv = try await embedder!.embedQuery(query)
+                sem = await index.semantic(qv, filter: filter, limit: want * 3)
+            } catch {
+                notices.append("Semantic search failed (\(error.localizedDescription)); keyword results only.")
+            }
+            if vectors == 0 { notices.append("No text has been embedded for semantic search yet; it is being prepared in the background.") }
+            if mode == "semantic", !sem.isEmpty {
+                hits = Array(sem.prefix(want))
+            } else {
+                if mode == "semantic" { kw = await index.keyword(query, filter: filter, limit: want * 3) }
+                hits = SearchIndex.fuse(keyword: kw.hits, semantic: sem, limit: want, keywordWeight: kw.relaxed ? 0.5 : 1)
+            }
+        }
+        return (hits, kw, mode, notices)
+    }
+
+    /// 结果文字里一条的标题行（按种类给出接着用的 id）。
+    private static func searchHitHead(_ d: MCPObject) -> String {
+        let kind = SearchIndex.Kind(rawValue: d["kind"] as? String ?? "")
+        let title = d["title"] as? String ?? ""
+        switch kind {
+        case .pdf?: return "[PDF] “\(title)” p.\(d["page"] ?? "") (document_id \(d["document_id"] ?? ""))"
+        case .markdown?:
+            let h = (d["heading"] as? String).map { " § \($0)" } ?? ""
+            return "[Note] “\(title)” line \(d["line"] ?? "")\(h) (note_ref \(d["note_ref"] ?? ""))"
+        case .annotation?: return "[\(d["annotation_kind"] ?? "annotation")] “\(title)” p.\(d["page"] ?? "") (id \((d["annotation_id"] as? String ?? "").prefix(8)))"
+        case .exercise?: return "[Exercise] \(title.isEmpty ? "" : "“\(title)” ")(exercise_id \(d["exercise_id"] ?? ""))"
+        case .memory?: return "[Memory] (memory_id \((d["memory_id"] as? String ?? "").prefix(8)))"
+        case .conversation?: return "[Conversation] “\(title)” turn \(d["turn"] ?? "") (conversation_id \(d["conversation_id"] ?? ""))"
+        case .context?, nil: return "[Context] “\(title)” (context_id \(d["context_id"] ?? ""))"
         }
     }
 }

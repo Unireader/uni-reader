@@ -231,36 +231,79 @@ enum ScanAlignDetector {
         // ① 暗像素（pt 坐标），去掉 6pt 页边（扫描边缘的黑影）。先数再一次分配（逐个 append 在 Debug 包里极慢）
         let margin = Int(6 * k * S)
         guard margin * 2 < pw, margin * 2 < ph else { return .blank(sw: sw, sh: sh) }
-        let x0 = margin, x1 = pw - margin, y0 = margin, y1 = ph - margin
-        var n = 0
-        var y = y0
-        while y < y1 {
-            var p = src + (y * pw + x0)
-            var x = x0
-            while x < x1 { if p.pointee < 140 { n += 1 }; p += 1; x += 1 }
-            y += 1
-        }
+        let box = (x0: margin, x1: pw - margin, y0: margin, y1: ph - margin)
+        let n = countDark(src, pw, box)
         guard n > 200 else { return .blank(sw: sw, sh: sh) }
         let xs = UnsafeMutablePointer<Float>.allocate(capacity: n), ys = UnsafeMutablePointer<Float>.allocate(capacity: n)
         let rx = UnsafeMutablePointer<Float>.allocate(capacity: n), ry = UnsafeMutablePointer<Float>.allocate(capacity: n)
         defer { xs.deallocate(); ys.deallocate(); rx.deallocate(); ry.deallocate() }
+        collectDark(src, pw, box, pxPerPt: S, xs: xs, ys: ys)
+        let cx = Float(sw / 2), cy = Float(sh / 2)
+
+        // ② 歪斜角
+        let rot = skewDegrees(xs: xs, ys: ys, n: n, cx: cx, cy: cy, sw: sw, sh: sh) * .pi / 180
+
+        // ③ 转正：绕页中心，与 `PageAlign.toAligned` 同一组式子（不含平移）
+        let c = Float(cos(rot)), s = Float(sin(rot))
+        var i = 0
+        while i < n {
+            let u = xs[i] - cx, v = ys[i] - cy
+            rx[i] = c * u + s * v + cx
+            ry[i] = -s * u + c * v + cy
+            i += 1
+        }
+
+        // ④ 切行 → ⑤ 每行左右边缘 → ⑥ 边缘 = 至少 25% 的行（且 ≥3 行）共用的最左 / 最右位置
+        let bands = textBands(ry: ry, n: n, sh: sh)
+        let edges = lineEdges(rx: rx, ry: ry, n: n, bands: bands, sw: sw, sh: sh, k: k)
+        let (L, sl) = cluster(edges.lefts, fromLow: true, k: k)
+        let (R, sr) = cluster(edges.rights, fromLow: false, k: k)
+        return Measure(rot: edges.textLines >= 3 ? rot : 0, left: L, right: R, supportL: sl, supportR: sr,
+                       textLines: edges.textLines, sw: sw, sh: sh)
+    }
+
+    /// 切行用的格子：0.5pt 一格，上下各留 20pt。
+    private static let rowBins: Float = 2
+    private static let rowPad: Float = 20
+
+    /// `box` 里灰度 < 140 的像素有几个。
+    @_optimize(speed)
+    private static func countDark(_ src: UnsafePointer<UInt8>, _ pw: Int, _ box: (x0: Int, x1: Int, y0: Int, y1: Int)) -> Int {
+        var n = 0
+        var y = box.y0
+        while y < box.y1 {
+            var p = src + (y * pw + box.x0)
+            var x = box.x0
+            while x < box.x1 { if p.pointee < 140 { n += 1 }; p += 1; x += 1 }
+            y += 1
+        }
+        return n
+    }
+
+    /// 把 `box` 里的暗像素换成 pt 坐标写进 `xs` / `ys`（容量 = `countDark` 的结果）。
+    @_optimize(speed)
+    private static func collectDark(_ src: UnsafePointer<UInt8>, _ pw: Int, _ box: (x0: Int, x1: Int, y0: Int, y1: Int),
+                                    pxPerPt S: Double, xs: UnsafeMutablePointer<Float>, ys: UnsafeMutablePointer<Float>) {
         let inv = Float(1 / S)
         var idx = 0
-        y = y0
-        while y < y1 {
+        var y = box.y0
+        while y < box.y1 {
             let fy = Float(y) * inv
-            var p = src + (y * pw + x0)
-            var x = x0
-            while x < x1 {
+            var p = src + (y * pw + box.x0)
+            var x = box.x0
+            while x < box.x1 {
                 if p.pointee < 140 { xs[idx] = Float(x) * inv; ys[idx] = fy; idx += 1 }
                 p += 1; x += 1
             }
             y += 1
         }
-        let cx = Float(sw / 2), cy = Float(sh / 2)
+    }
 
-        // ② 歪斜角：投影轮廓的锐度。线性分摊到相邻两格——整格计数会在 0° 附近产生取整假峰
-        //（像素行恰好对齐格子，0° 永远最「锐」，spike 实测 21 页因此被判成 0°）。
+    /// 歪斜角（度）：投影轮廓的锐度，先 0.1° 一档粗找、再 0.01° 一档细找。线性分摊到相邻两格——整格计数会在 0° 附近
+    /// 产生取整假峰（像素行恰好对齐格子，0° 永远最「锐」，spike 实测 21 页因此被判成 0°）。
+    @_optimize(speed)
+    private static func skewDegrees(xs: UnsafeMutablePointer<Float>, ys: UnsafeMutablePointer<Float>, n: Int,
+                                    cx: Float, cy: Float, sw: Double, sh: Double) -> Double {
         let binsPerPt: Float = 0.8
         let nb = Int(Float(sw + sh) * binsPerPt) + 16
         let off = Float(nb / 2)
@@ -298,28 +341,18 @@ enum ScanAlignDetector {
             let sc = score(a)
             if sc > bestScore { bestScore = sc; bestDeg = a }
         }
-        let rot = bestDeg * .pi / 180
+        return bestDeg
+    }
 
-        // ③ 转正：绕页中心，与 `PageAlign.toAligned` 同一组式子（不含平移）
-        let c = Float(cos(rot)), s = Float(sin(rot))
-        var i = 0
-        while i < n {
-            let u = xs[i] - cx, v = ys[i] - cy
-            rx[i] = c * u + s * v + cx
-            ry[i] = -s * u + c * v + cy
-            i += 1
-        }
-
-        // ④ 切行：0.5pt 一格，自适应阈值（扫描底噪 / 行间的零星墨点不该把两行连成一行）
-        let rb: Float = 2
-        let pad: Float = 20
+    /// 切行（转正后的纵坐标）：自适应阈值（扫描底噪 / 行间的零星墨点不该把两行连成一行）。返回各行占的格子区间。
+    @_optimize(speed)
+    private static func textBands(ry: UnsafeMutablePointer<Float>, n: Int, sh: Double) -> [(Int, Int)] {
+        let rb = rowBins, pad = rowPad
         let rh = Int((Float(sh) + pad * 2) * rb)
         let rowCount = UnsafeMutablePointer<Int32>.allocate(capacity: rh)
-        let bandOf = UnsafeMutablePointer<Int32>.allocate(capacity: rh)
-        defer { rowCount.deallocate(); bandOf.deallocate() }
+        defer { rowCount.deallocate() }
         rowCount.initialize(repeating: 0, count: rh)
-        bandOf.initialize(repeating: -1, count: rh)
-        i = 0
+        var i = 0
         while i < n {
             let r = Int((ry[i] + pad) * rb)
             if r >= 0 && r < rh { rowCount[r] += 1 }
@@ -331,7 +364,7 @@ enum ScanAlignDetector {
         let p90 = positive.isEmpty ? 3 : positive[min(positive.count - 1, positive.count * 9 / 10)]
         let thr = max(Int32(3), p90 / 8)
         var bands: [(Int, Int)] = []
-        y = 0
+        var y = 0
         while y < rh {
             if rowCount[y] >= thr {
                 let a = y
@@ -344,6 +377,19 @@ enum ScanAlignDetector {
                 y += 1
             }
         }
+        return bands
+    }
+
+    /// 每行左右边缘（连续 8pt 里至少 3pt 有墨，防零星噪点），只收宽度 ≥ 半页的行；`textLines` 数宽度 ≥ 60pt 的行。
+    @_optimize(speed)
+    private static func lineEdges(rx: UnsafeMutablePointer<Float>, ry: UnsafeMutablePointer<Float>, n: Int,
+                                  bands: [(Int, Int)], sw: Double, sh: Double, k: Double)
+        -> (lefts: [Double], rights: [Double], textLines: Int) {
+        let rb = rowBins, pad = rowPad
+        let rh = Int((Float(sh) + pad * 2) * rb)
+        let bandOf = UnsafeMutablePointer<Int32>.allocate(capacity: rh)
+        defer { bandOf.deallocate() }
+        bandOf.initialize(repeating: -1, count: rh)
         for (bi, b) in bands.enumerated() { for r in b.0...b.1 { bandOf[r] = Int32(bi) } }
         // 每行一段按 1pt 分格的列计数，平铺在一块缓冲里（第 bi 行 = cols[bi*cw ..< (bi+1)*cw]）
         let cw = Int(sw) + 2
@@ -352,7 +398,7 @@ enum ScanAlignDetector {
         defer { cols.deallocate() }
         cols.initialize(repeating: 0, count: max(1, nbands * cw))
         var bandHasInk = [Bool](repeating: false, count: nbands)
-        i = 0
+        var i = 0
         while i < n {
             let r = Int((ry[i] + pad) * rb)
             if r >= 0 && r < rh {
@@ -364,8 +410,6 @@ enum ScanAlignDetector {
             }
             i += 1
         }
-
-        // ⑤ 每行左右边缘（连续 8pt 里至少 3pt 有墨，防零星噪点），只收宽度 ≥ 半页的行
         var lefts: [Double] = [], rights: [Double] = []
         var textLines = 0
         let minH = 7 * k, maxH = 20 * k
@@ -394,22 +438,19 @@ enum ScanAlignDetector {
             guard span >= 0.5 * sw else { continue }
             lefts.append(Double(l)); rights.append(Double(r))
         }
+        return (lefts, rights, textLines)
+    }
 
-        // ⑥ 边缘 = 至少 25% 的行（且 ≥3 行）共用的最左 / 最右位置
-        func cluster(_ v: [Double], fromLow: Bool) -> (Double?, Int) {
-            guard !v.isEmpty else { return (nil, 0) }
-            let need = max(3, v.count / 4)
-            let tol = 2.5 * k
-            for cand in (fromLow ? v.sorted() : v.sorted(by: >)) {
-                let sup = v.filter { abs($0 - cand) <= tol }.sorted()
-                if sup.count >= need { return (sup[sup.count / 2], sup.count) }
-            }
-            return (nil, 0)
+    /// 至少 25% 的行（且 ≥3 行）共用的最左（`fromLow`）/ 最右位置：取那一簇的中位数与簇大小。
+    private static func cluster(_ v: [Double], fromLow: Bool, k: Double) -> (Double?, Int) {
+        guard !v.isEmpty else { return (nil, 0) }
+        let need = max(3, v.count / 4)
+        let tol = 2.5 * k
+        for cand in (fromLow ? v.sorted() : v.sorted(by: >)) {
+            let sup = v.filter { abs($0 - cand) <= tol }.sorted()
+            if sup.count >= need { return (sup[sup.count / 2], sup.count) }
         }
-        let (L, sl) = cluster(lefts, fromLow: true)
-        let (R, sr) = cluster(rights, fromLow: false)
-        return Measure(rot: textLines >= 3 ? rot : 0, left: L, right: R, supportL: sl, supportR: sr,
-                       textLines: textLines, sw: sw, sh: sh)
+        return (nil, 0)
     }
 }
 

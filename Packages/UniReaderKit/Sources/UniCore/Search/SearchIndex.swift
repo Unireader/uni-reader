@@ -601,7 +601,10 @@ public actor SearchIndex {
     }
 
     /// 关键词搜索。`all` = 所有词都要出现；没有结果且不止一个词时自动退回「任一词」（`relaxed` = true）。
-    public func keyword(_ query: String, filter: Filter, limit: Int, candidateCap: Int = 4000) -> (hits: [Hit], terms: [String], relaxed: Bool, candidates: Int) {
+    /// 关键词那一路的结果：命中、规整后的词、是否放宽成「任一词」、看过的候选数。
+    public typealias KeywordHits = (hits: [Hit], terms: [String], relaxed: Bool, candidates: Int)
+
+    public func keyword(_ query: String, filter: Filter, limit: Int, candidateCap: Int = 4000) -> KeywordHits {
         let terms = SearchText.terms(query)
         // limit ≤ 0 = 不要关键词结果：候选查询也不跑（原来照查最多 4000 行、`dedupe` 还漏出 1 条，P0-24）
         guard !terms.isEmpty, limit > 0 else { return ([], terms, false, 0) }

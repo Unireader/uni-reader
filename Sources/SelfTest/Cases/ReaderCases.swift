@@ -198,6 +198,36 @@ enum ReaderCases {
 
     /// 高亮的四种改动都进撤销栈（决策 10，清理方案 P0-42）：原来批注进、高亮不进，⌘Z 撤不回刚铺的高亮。
     /// 走阅读区的 ⌘Z 那条路（`performUndo`），每一步同时核对会话里的高亮与库里的行。
+    /// 清理方案 80.10 把 `layoutOverlay` 按种类拆成几个函数：各种图钉照旧建、照旧收。
+    static func overlayPins(_ x: SelfTestContext) async throws {
+        let s = x.s, rv = try x.rv()
+        let note = TextNote(page: 0, anchor: CGRect(x: 0.2, y: 0.2, width: 0.1, height: 0.02), quote: "", text: "自测图钉", rects: [])
+        s.textNotes.append(note)
+        let bm = s.addBookmark(page: 0, frac: 0.3, title: "自测书签")
+        let oldMarks = s.reviewMarks
+        let mark = ReviewMark(page: 0, frac: 0.4, tag: "自测")
+        s.reviewMarks = oldMarks + [mark]
+        let pad = x.app.addScratchPad(in: s, page: 0, nx: 0.5, ny: 0.5)
+        s.openPadID = nil   // 新建的纸会直接打开；先关上，图钉才显示
+        defer {
+            s.textNotes.removeAll { $0.id == note.id }
+            if let bm { s.deleteBookmark(id: bm.id) }
+            s.reviewMarks = oldMarks
+            x.app.removeScratchPad(in: s, id: pad.id)
+            s.openPadID = nil
+        }
+        func keys() -> Set<String> { rv.layoutOverlay(); return Set(rv.overlay.pins.keys) }
+        let want = ["n-" + note.id.uuidString, "b-" + (bm?.id.uuidString ?? "-"), "r-" + mark.id.uuidString, "s-" + pad.id.uuidString]
+        let k1 = keys()
+        x.check(want.allSatisfy(k1.contains), "四种图钉都建了：缺 \(want.filter { !k1.contains($0) })")
+        s.openPadID = pad.id
+        x.check(keys().isEmpty, "草稿纸盖着：页上的图钉全收起")
+        s.openPadID = nil
+        s.textNotes.removeAll { $0.id == note.id }
+        let k2 = keys()
+        x.check(!k2.contains(want[0]) && want.dropFirst().allSatisfy(k2.contains), "删掉批注：只拆它那枚，其余三枚还在")
+    }
+
     static func highlightUndo(_ x: SelfTestContext) async throws {
         let s = x.s, rv = try x.rv()
         func mine(_ id: UUID) -> Highlight? { s.highlights.first { $0.id == id } }
