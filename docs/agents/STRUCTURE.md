@@ -518,7 +518,7 @@
 | `Sources/Agent/AgentChat.swift` | 一段 Agent 对话（一个宿主 × 一个工作目录一份）。 | ACP-AGENT-PLAN.md §12 | — |
 | `Sources/Agent/AgentChatModels.swift` | Agent 对话用到的几样数据：发给 Agent 的「用户此刻在看什么」`AgentReaderContext`、权限请求、交接摘要、排队消息、配置项。 | ACP-AGENT-PLAN.md | — |
 | `Sources/Agent/AgentConfig.swift` | 内置 Agent 面板启动哪个 Agent（`ACP-AGENT-PLAN.md`）。 | ACP-AGENT-PLAN.md | — |
-| `Sources/Agent/AgentConnection.swift` | 一个 ACP Agent 子进程（`ACP-AGENT-PLAN.md`）。 | ACP-AGENT-PLAN.md | — |
+| `Sources/Agent/AgentConnection.swift` | 一个 ACP Agent 子进程（`ACP-AGENT-PLAN.md`）。 | ACP-AGENT-PLAN.md | `UniReaderTests/AgentFakeAgentTests` |
 | `Sources/Agent/AgentImageFile.swift` | 从磁盘读一张图片，转成发给 Agent 的样子（纯 ImageIO，可在任何线程调）。 | ACP-AGENT-PLAN.md | — |
 | `Sources/Agent/AgentMention+Workspace.swift` | 由工作区里的东西造 `AgentMention`：输入框 `@` 的候选与侧栏「在 Agent 中引用」都走这里。 | ACP-AGENT-PLAN.md §8 | — |
 | `Sources/Agent/AgentPanelModel.swift` | Agent 面板的 App 级模型（`ACP-AGENT-PLAN.md`）：总开关、Agent 进程池、对话表。 | ACP-AGENT-PLAN.md | — |

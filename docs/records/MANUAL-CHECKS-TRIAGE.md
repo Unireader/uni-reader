@@ -555,9 +555,9 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| §4.0 / §4.0.1 权限卡片（App 侧） | `default` 模式下工具批准：出卡、点选项回给 Agent | B | 卡片视图 A（`AgentPermissionCardsTests`：各宽度装得下、按钮放不下改竖排、回调带请求 id 与选项 id）；缺协议这层：写一个假 ACP Agent 进程（照 `spike/acp-notify-probe.py` 录下的真 Qwen / Claude 通知回放）发 `session/request_permission`，查 `AgentChat` 出卡、回的 outcome 对 |
-| §4.0 / §4.0.1 MCP 工具调用（App 侧） | 工具调用卡片与输出 | B | 显示 A（`AgentToolOutputTests`、`AgentFlatRowTests` 工具输出流式）；缺：假 Agent 发 `tool_call` / `tool_call_update`，查条目与卡片状态 |
-| §4.0 / §4.0.1 会话回放（App 侧） | `loadSession` 回放历史 | B | 视图 A（`AgentTranscriptTests`「回放中一条都不建」、`AgentUserBubbleTests` 回放分片就地换文字、`AgentMentionTests` 第 114 行回放时认出 Claude 的 `[@名字](file://…)`）；缺：假 Agent 在 `session/load` 时回放录下的通知，查重建出的条目序列 |
+| §4.0 / §4.0.1 权限卡片（App 侧） | `default` 模式下工具批准：出卡、点选项回给 Agent | A | 界面测试 `AgentFakeAgentTests`（2026-12-10，假 ACP Agent 进程走真的 AgentConnection / swift-acp）：一轮里 Agent 发 session/request_permission → AgentChat 出卡（标题、选项）；点「允许」→ Agent 收到 outcome = selected/allow，卡片收起 |
+| §4.0 / §4.0.1 MCP 工具调用（App 侧） | 工具调用卡片与输出 | A | 界面测试 `AgentFakeAgentTests`（2026-12-10，假 ACP Agent 进程走真的 AgentConnection / swift-acp）：tool_call 待执行 → tool_call_update 完成带输出，条目里的工具卡片状态与输出跟着变 |
+| §4.0 / §4.0.1 会话回放（App 侧） | `loadSession` 回放历史 | A | 界面测试 `AgentFakeAgentTests`（2026-12-10，假 ACP Agent 进程走真的 AgentConnection / swift-acp）：session/load 时 Agent 先推整段历史再回应答，重建出 用户 / Agent / 工具 三条，顺序对 |
 | §4.0 / §4.0.1 对真 Agent | 对真的 Qwen Code / Claude Code 跑上面三项 | D | 真实外部 Agent（各家通知字段会变，假 Agent 只能回放录下的那一版） |
 | A3 块级 Markdown | 回复与思考过程按 Markdown 渲染（标题 / 列表 / 代码 / 表格 / 公式） | A | 现在走引擎只读视图 `MarkdownStaticView`：`AgentUserBubbleTests`（整条一个只读视图、排出高度、右键「拷贝」+「复制全文」只一项）；块的排版属引擎自己的测试 |
 | §19 153 | 流式回复边出字边显示、不闪，表格代码块出完整后正常 | A | `AgentTranscriptTests`（同样条目再刷零操作、只换文字不重建）、`AgentFlatRowTests` 思考过程流式照收 |

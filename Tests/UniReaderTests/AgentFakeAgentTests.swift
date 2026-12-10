@@ -1,0 +1,126 @@
+import ACPModel
+import AppKit
+import XCTest
+@testable import UniReader
+
+/// 对着一个假的 ACP Agent 进程走协议这一层（`ACP-AGENT-PLAN.md §4.0 / §4.0.1` 的三条「App 侧」，原写「待用户实测」）：
+/// 假 Agent 是一段 Python（测试运行时写进临时目录、按 ACP 的一行一条 JSON-RPC 应答），跟 App 用同一套 `AgentConnection` / swift-acp。
+/// - **权限卡片**：一轮回答里 Agent 发 `session/request_permission` → `AgentChat` 出卡（标题、选项）；点「允许」→ Agent 收到的
+///   outcome 是 `selected` + 那个选项（它把收到的写回一句话里，测试据此核对）。
+/// - **工具调用卡片**：`tool_call`（待执行）→ `tool_call_update`（完成 + 输出）→ 条目里那张卡的状态与输出跟着变。
+/// - **会话回放**：`session/load` 时 Agent 先把整段历史用 `session/update` 推过来再回应答 → 重建出的条目序列对。
+/// 对真的 Qwen Code / Claude Code 跑（各家字段会变）仍是人工那一条（分拣 D）。
+@MainActor
+final class AgentFakeAgentTests: XCTestCase {
+    static let script = #"""
+#!/usr/bin/python3
+import json, sys
+
+def send(o):
+    sys.stdout.write(json.dumps(o, ensure_ascii=False) + "\n"); sys.stdout.flush()
+
+def update(sid, u):
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+
+def text(t):
+    return {"type": "text", "text": t}
+
+def read():
+    line = sys.stdin.readline()
+    if not line:
+        sys.exit(0)
+    return json.loads(line)
+
+pending = {}
+while True:
+    m = read()
+    if "method" not in m:
+        continue
+    method, mid, p = m["method"], m.get("id"), m.get("params") or {}
+    if mid is None:
+        continue
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {"loadSession": True}, "authMethods": []}})
+    elif method == "session/new":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "fake-1"}})
+    elif method == "session/list":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessions": [{"sessionId": "old-1", "cwd": ".", "title": "以前那段", "updatedAt": "2026-12-01T00:00:00Z"}]}})
+    elif method == "session/prompt":
+        sid = p["sessionId"]
+        said = "".join(b.get("text", "") for b in p.get("prompt", []) if b.get("type") == "text")
+        update(sid, {"sessionUpdate": "agent_message_chunk", "content": text("收到：" + said.split("\n")[0])})
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "读取笔记", "kind": "read", "status": "pending", "rawInput": {"path": "a.md"}})
+        send({"jsonrpc": "2.0", "id": 900, "method": "session/request_permission", "params": {
+            "sessionId": sid, "toolCall": {"toolCallId": "t1", "title": "读取笔记", "rawInput": {"path": "a.md"}},
+            "options": [{"optionId": "allow", "name": "允许一次", "kind": "allow_once"}, {"optionId": "reject", "name": "拒绝", "kind": "reject_once"}]}})
+        while True:
+            r = read()
+            if r.get("id") == 900 and "method" not in r:
+                break
+        outcome = (r.get("result") or {}).get("outcome") or {}
+        update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "t1", "status": "completed",
+                     "content": [{"type": "content", "content": text("笔记内容 42")}]})
+        update(sid, {"sessionUpdate": "agent_message_chunk", "content": text("权限结果：%s/%s" % (outcome.get("outcome"), outcome.get("optionId")))})
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+    elif method == "session/load":
+        sid = p["sessionId"]
+        update(sid, {"sessionUpdate": "user_message_chunk", "content": text("以前的问题")})
+        update(sid, {"sessionUpdate": "agent_message_chunk", "content": text("以前的回答")})
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": "t9", "title": "以前的工具", "status": "completed"})
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+    else:
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+"""#
+
+    private func spin(until cond: () -> Bool, timeout: TimeInterval = 15) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while !cond(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        return cond()
+    }
+
+    func testPermissionToolCallAndReplayAgainstAFakeAgent() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fake-acp-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let exe = dir.appendingPathComponent("fake-agent.py")
+        try Self.script.write(to: exe, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: exe.path)
+        let chat = AgentChat(cwd: dir, launch: AgentConfig.Launch(command: exe.path, arguments: []))
+        defer { chat.teardown() }
+
+        chat.start()
+        XCTAssertTrue(spin { chat.sessionId == "fake-1" && chat.phase == .idle }, "握手、建会话（phase = \(chat.phase)）")
+
+        // 权限卡片 + 工具调用卡片
+        chat.send("请读一下笔记")
+        XCTAssertTrue(spin { !chat.permissions.isEmpty }, "Agent 要批准：出卡")
+        let ask = try XCTUnwrap(chat.permissions.first)
+        XCTAssertTrue(ask.title.contains("读取笔记"), "卡片标题是那个工具（\(ask.title)）")
+        XCTAssertEqual(ask.options.map(\.name), ["允许一次", "拒绝"], "卡片上是 Agent 给的选项")
+        func tool() -> AgentToolCall? {
+            chat.items.lazy.compactMap { if case .tool(let t) = $0.kind, t.callId == "t1" { return t } else { return nil } }.first
+        }
+        XCTAssertEqual(tool()?.status, .pending, "批准之前：工具卡片是待执行")
+        chat.answer(ask, optionId: "allow")
+        XCTAssertTrue(spin { chat.phase == .idle && tool()?.status == .completed }, "点「允许」后这一轮答完")
+        XCTAssertTrue(chat.permissions.isEmpty, "卡片收起")
+        XCTAssertTrue(tool()?.output.contains("笔记内容 42") == true, "工具卡片：完成、带上输出（\(tool()?.output ?? "-")）")
+        let agentTexts = chat.items.compactMap { if case .agent(let s) = $0.kind { return s } else { return nil } }
+        XCTAssertTrue(agentTexts.contains { $0.contains("收到：请读一下笔记") }, "Agent 的话进了条目（\(agentTexts)）")
+        XCTAssertTrue(agentTexts.contains { $0.contains("权限结果：selected/allow") }, "Agent 收到的 outcome 是 selected + allow（\(agentTexts)）")
+
+        // 会话回放
+        let info = try JSONDecoder().decode(SessionInfo.self, from: Data(#"{"sessionId":"old-1","cwd":".","title":"以前那段"}"#.utf8))
+        chat.load(info)
+        XCTAssertTrue(spin { chat.sessionId == "old-1" && chat.phase == .idle }, "回放完成")
+        let replay = chat.items.map { item -> String in
+            switch item.kind {
+            case .user(let s, _, _): return "用户:" + s
+            case .agent(let s): return "Agent:" + s
+            case .tool(let t): return "工具:" + t.title
+            default: return "其它"
+            }
+        }
+        XCTAssertEqual(replay, ["用户:以前的问题", "Agent:以前的回答", "工具:以前的工具"], "回放重建出的条目序列")
+    }
+}
