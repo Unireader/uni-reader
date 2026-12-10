@@ -417,9 +417,9 @@
 | §22 211 | 引用它的那篇正开着、刚打字没停：改名后链接变了、字还在 | A | 自测 `renameRelinks`（2026-12-10，走侧栏同一个入口 `NoteRelink.renameFromUI`）：引用它的那篇正开着、刚打的字没存：只在编辑区里的链接也换了、字还在、写了盘 |
 | §22 212 | 让 Agent 改名：回复说链接已自动改好、没有再逐篇改 | D | 外部 Agent 行为。工具结果 `relinked_notes` / `relinked` 字段可并进 §15 127 那条自测（B） |
 | §24 | 表格单元格里的链接：显示、点击才跳、悬停提示、Agent 面板表格链接能点 | B | 属引擎：表格链接命中区域与链接色像素重合（原 `agent-table-link-test.swift` 已删，App 侧现在没有测试） |
-| §25 167 | 整页笔记 ```swift 代码块着色、灰底、深色跟着换、无语言不着色 | B | 着色器规则 A（`AgentUserBubbleTests` 着色器一节）；缺整页笔记接线：离屏 `MarkdownDocView.setText` 后读代码块范围前景色属性，换 appearance 再读 |
+| §25 167 | 整页笔记 ```swift 代码块着色、灰底、深色跟着换、无语言不着色 | A | 界面测试 `MarkdownCodeBlockTests`（2026-12-10）：按 App 样式排版后取画出的字的颜色：swift 块 ≥ 3 种、无语言 1 种、换深色颜色跟着换（灰底未单独测） |
 | §25 168 | 批注编辑框与笔记气泡同样着色，气泡深色下仍浅色那套 | B | 同上，换 `MarkdownNoteEditor` / 气泡视图读属性 |
-| §25 169 | 长代码块里连续打字不卡 | B | 离屏编辑区 500 行代码块里逐字插 200 次，计每次主线程耗时（验收线 30~60ms） |
+| §25 169 | 长代码块里连续打字不卡 | A | 界面测试 `MarkdownCodeBlockTests`（2026-12-10）：500 行 swift 代码块正中逐字插 200 次，95% 在 30ms 内、最慢在 60ms 内（Debug 包） |
 | §26（文首「安卓模式1 镜像」同此条） | 平板抽屉多一组「服务器镜像，只读」，没编辑键，Mac 改了跟着变 | D | 安卓真机 + 真服务器。逻辑已有 JVM：`NoteSyncTest`、`NoteSourcesSyncTest`、`MdNotesTest`；真库采用服务器值那段没有 JVM 覆盖 |
 
 ## WEB-DOC-PLAN.md
