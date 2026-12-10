@@ -186,6 +186,40 @@ final class ExercisePracticeTests: XCTestCase {
         XCTAssertEqual(deck.index, 0, "← ← 回到第一题")
     }
 
+    /// 题目笔记只在判过的题上显示（`EXERCISE-PLAN.md` 清单 39，原写「待用户实测」）：没作答的看不到；作答判完出现；点「再做一次」又看不到。
+    @MainActor func testNoteShowsOnlyOnJudgedQuestions() throws {
+        let spaces = TestWorkspaces()
+        defer { spaces.cleanUp() }
+        let ws = try spaces.make()
+        let p = ExercisePayload(stem: "选 A", options: [.init(key: "A", text: "甲"), .init(key: "B", text: "乙")], answer: ["A"], answerSource: "book")
+        _ = try ws.importExercises(documentId: nil, (0..<2).map { ExerciseDraft(seq: $0, kind: .single, number: "\($0 + 1)", section: "", payload: p) },
+                                   source: "test")
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let before = ExercisePracticeView.autoNext
+        defer { ExercisePracticeView.autoNext = before }
+        ExercisePracticeView.autoNext = false
+        let v = ExercisePracticeView(deck: deck, workspace: ws)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        v.show()
+        func pick(_ key: String) {
+            func rows(_ n: NSView) -> [ExerciseOptionRow] { ((n as? ExerciseOptionRow).map { [$0] } ?? []) + n.subviews.flatMap(rows) }
+            rows(v).first { $0.key == key && !$0.isHidden }?.onToggle()
+        }
+
+        XCTAssertTrue(v.noteView.isHidden, "没作答：看不到笔记")
+        pick("A")
+        XCTAssertFalse(v.noteView.isHidden, "判完：笔记出现")
+        v.next()
+        XCTAssertTrue(v.noteView.isHidden, "翻到没作答的那道：看不到笔记")
+        v.go(0)
+        XCTAssertFalse(v.noteView.isHidden, "翻回判过的那道：笔记还在")
+        v.retryButton.performClick(nil)
+        XCTAssertTrue(v.noteView.isHidden, "点「再做一次」：看不到笔记")
+    }
+
     @MainActor func testAutoNextWhenRight() throws {
         let spaces = TestWorkspaces()
         defer { spaces.cleanUp() }

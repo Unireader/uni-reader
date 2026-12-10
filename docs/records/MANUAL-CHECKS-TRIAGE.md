@@ -128,7 +128,7 @@
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
 | 38 | 题目笔记所见即所得、停一下就存、翻题 / 切标签还在、Esc 后 ← → 能翻 | A | 界面测试 `ExerciseNoteTests.testExerciseNote`：「停手 0.8 秒存一次」「换题前写的先存下」「离开窗口（切走标签）先存下」「Esc → 存下 + 通知练习页拿回焦点」「组字时 Esc 不拦」 |
-| 39 | 没作答 / 点了再做一次的题看不到笔记；列表「笔记」列只在显示着作答的题上有字 | B | 界面测试：`ExerciseTabView` 翻到未作答题查笔记视图隐藏；`ExerciseListView` 的笔记列按 `deck.answer(for:)` 有无显示 |
+| 39 | 没作答 / 点了再做一次的题看不到笔记；列表「笔记」列只在显示着作答的题上有字 | A | 界面测试 `ExercisePracticeTests.testNoteShowsOnlyOnJudgedQuestions`（2026-12-10）：没作答看不到笔记、判完出现、翻到没作答的又看不到、翻回来还在、点「再做一次」看不到（列表「笔记」列未测） |
 | 40 | Agent 用 `update_exercises` 的 `note` 写笔记，练习页当场显示；重导后笔记还在 | A | `ExerciseTests`「v22 题目笔记」：「已有的题重导：内容更新、笔记不动」「setExerciseNote 写笔记」；练习页当场显示由 `ExerciseNoteTests`「没有没存的输入时库里变了：换上库里的」覆盖。Agent 主动去写是 D |
 | 41 | 「重做上次做错的」：只剩上次错题、都能重答、从第一道开始；答对后再开不在；与「只看没做过」互斥；没错题时灰 | A（规则） | 模块测试 `ExerciseDeckTests.lastWrongRoundPicksOnlyLastWrongAndDropsWhatYouFixed`（2026-12-10）：只挑上次错的、都等着重答、从第一道开始、答对的这一轮留着、再挑就不在；按钮「没错题时变灰」的界面接线仍是 B |
 | 42 | 开着「重做上次做错的」点「全部重做」→ 重新挑一遍 | A | 模块测试 `ExerciseDeckTests.lastWrongRoundPicksOnlyLastWrongAndDropsWhatYouFixed`（`startLastWrongRound` 再挑一遍） |
