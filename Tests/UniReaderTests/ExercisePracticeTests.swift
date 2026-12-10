@@ -85,6 +85,64 @@ final class ExercisePracticeTests: XCTestCase {
 
     /// 「答对自动下一题」（`EXERCISE-PLAN.md §17.1` 清单 74、76，原写「待用户实测」）：答对约 0.8 秒后翻到下一题；答错停住；
     /// 0.8 秒内手动翻过就不再被翻走；最后一题不翻；关掉开关不翻。点选项走用户点的同一个回调（`ExerciseOptionRow.onToggle`）。
+    /// 答对自动翻题的另外三种（`EXERCISE-PLAN.md` 清单 75，原写「待用户实测」）：多选点「提交」答对、填空全对、主观题点「我答对了」
+    /// 都在约 0.8 秒后翻到下一题；最后一题答对不翻。填空 / 主观题的作答经草稿带进作答区（同翻走再回来那条路）。
+    @MainActor func testAutoNextForMultipleFillAndSubjective() throws {
+        let spaces = TestWorkspaces()
+        defer { spaces.cleanUp() }
+        let ws = try spaces.make()
+        let multi = ExercisePayload(stem: "选 AB", options: [.init(key: "A", text: "甲"), .init(key: "B", text: "乙"), .init(key: "C", text: "丙")],
+                                    answer: ["A", "B"], answerSource: "book")
+        let fill = ExercisePayload(stem: "1 + 1 = ＿", options: [], answer: ["2"], answerSource: "book", blanks: 1)
+        let subj = ExercisePayload(stem: "说说看", options: [], answer: ["参考答案"], answerSource: "book")
+        _ = try ws.importExercises(documentId: nil, [
+            ExerciseDraft(seq: 0, kind: .multiple, number: "1", section: "", payload: multi),
+            ExerciseDraft(seq: 1, kind: .fill, number: "2", section: "", payload: fill),
+            ExerciseDraft(seq: 2, kind: .subjective, number: "3", section: "", payload: subj),
+            ExerciseDraft(seq: 3, kind: .fill, number: "4", section: "", payload: fill),
+        ], source: "test")
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let before = ExercisePracticeView.autoNext
+        defer { ExercisePracticeView.autoNext = before }
+        ExercisePracticeView.autoNext = true
+        // 填空 / 主观题的作答先放进草稿：翻到那一题时作答区带上它（同翻走再回来那条路）
+        let responses = [1: ExerciseResponse(blanks: ["2"]), 2: ExerciseResponse(text: "我的回答"), 3: ExerciseResponse(blanks: ["2"])]
+        for (i, r) in responses { deck.drafts[deck.items[i].id] = r }
+        let v = ExercisePracticeView(deck: deck, workspace: ws)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        v.show()
+        func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+        func pick(_ key: String) {
+            func rows(_ n: NSView) -> [ExerciseOptionRow] { ((n as? ExerciseOptionRow).map { [$0] } ?? []) + n.subviews.flatMap(rows) }
+            rows(v).first { $0.key == key && !$0.isHidden }?.onToggle()
+        }
+
+        pick("A"); pick("B")
+        XCTAssertEqual(deck.index, 0, "多选：点选项不判")
+        v.submitButton.performClick(nil)
+        wait(1.1)
+        XCTAssertEqual(deck.index, 1, "多选点「提交」答对：翻到下一题")
+
+        v.submitButton.performClick(nil)
+        wait(1.1)
+        XCTAssertEqual(deck.index, 2, "填空全对：翻到下一题")
+
+        v.submitButton.performClick(nil)
+        wait(0.2)
+        XCTAssertEqual(deck.index, 2, "主观题交了：等自己判，不翻")
+        XCTAssertFalse(v.rightButton.isHidden, "主观题交了：出现「我答对了」")
+        v.rightButton.performClick(nil)
+        wait(1.1)
+        XCTAssertEqual(deck.index, 3, "主观题点「我答对了」：翻到下一题")
+
+        v.submitButton.performClick(nil)
+        wait(1.1)
+        XCTAssertEqual(deck.index, 3, "最后一题答对：不翻")
+    }
+
     @MainActor func testAutoNextWhenRight() throws {
         let spaces = TestWorkspaces()
         defer { spaces.cleanUp() }
