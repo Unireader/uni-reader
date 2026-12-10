@@ -60,5 +60,49 @@ enum ExercisePracticeCases {
         let shown = ws.readers.all.first { $0.tabs.tab.docID == x.docId && $0.tabs.tab.session.currentPageIndex == 29 }
         x.check(shown != nil, "到 PDF 原页：有一个标签显示那本书、停在第 30 页")
     }
+
+    /// 102：列表右键「设置原题区域…」→ 弹出框选表（真页图）；框好保存 → 题目的原题框换成新的。
+    static func listSetRegion(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let ws = x.ws, tag = String(UUID().uuidString.prefix(4)), group = "自测框选\(tag)"
+        let ctx = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true)
+        let r = try await x.app.mcp.catalog.call(name: "import_exercises", arguments: [
+            "workspace": ws.folder?.path ?? "", "document_id": x.docId, "chapters": "none",
+            "exercises": [["page": 12, "number": group, "type": "subjective", "stem": "框选", "region": [0.1, 0.1, 0.5, 0.2]] as MCPObject],
+        ], context: ctx)
+        guard let id = (((r["structuredContent"] as? MCPObject)?["results"] as? [MCPObject])?.first?["id"] as? String) else { throw SelfTestFailure("导题没成") }
+        defer { try? ws.trashExercises(ids: [id]) }
+        guard let e = ws.exercise(id: id) else { throw SelfTestFailure("库里没这道题") }
+        let (c, tab, _) = try delegate.showExercises(.all, at: id, mode: .list, in: ws, activate: false)
+        defer {
+            if let w = c.window, let s = w.attachedSheet { w.endSheet(s, returnCode: .cancel) }
+            if c !== x.c { x.dismiss(c) } else { tab.select(x.docId) }
+            x.c.tabs.focusWindow()
+        }
+        var page: ExerciseTabView?
+        _ = await x.wait(3) { page = c.selfTestPage as? ExerciseTabView; return page != nil }
+        guard let page, let win = c.window else { throw SelfTestFailure("习题列表没出来") }
+        let list = page.selfTestList, deck = page.selfTestPractice.deck
+        guard let row = deck.items.firstIndex(where: { $0.id == e.id }) else { throw SelfTestFailure("列表里没这道题") }
+        let menu = list.selfTestMenu(selecting: [row])
+        guard let it = menu.items.first(where: { $0.title == L("Set Question Area…") }), let a = it.action else {
+            x.check(false, "有页码的题：右键里有「设置原题区域…」"); return
+        }
+        x.check(true, "有页码的题：右键里有「设置原题区域…」")
+        NSApp.sendAction(a, to: it.target, from: it)
+        _ = await x.wait(4) { win.attachedSheet != nil }
+        func canvases(_ v: NSView) -> [ExerciseRegionCanvas] { ((v as? ExerciseRegionCanvas).map { [$0] } ?? []) + v.subviews.flatMap(canvases) }
+        guard let sheet = win.attachedSheet, let canvas = sheet.contentView.flatMap({ canvases($0).first }) else {
+            x.check(false, "点它：弹出框选表"); return
+        }
+        x.check(canvas.image != nil && canvas.region.map { abs($0.minX - 0.1) < 0.01 && abs($0.width - 0.5) < 0.01 } == true,
+                "点它：弹出框选表，页图出来了、带着原来的框")
+        canvas.region = CGRect(x: 0.2, y: 0.3, width: 0.6, height: 0.25)
+        canvas.onChange()
+        win.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+        _ = await x.wait(2) { ws.exercise(id: id)?.payload.region?.first.map { abs($0 - 0.2) < 1e-6 } == true }
+        let saved = ws.exercise(id: id)?.payload.region ?? []
+        x.check(saved.count == 4 && abs(saved[0] - 0.2) < 1e-6 && abs(saved[2] - 0.6) < 1e-6, "框好保存：题目的原题框换成新的（\(saved)）")
+    }
 }
 #endif

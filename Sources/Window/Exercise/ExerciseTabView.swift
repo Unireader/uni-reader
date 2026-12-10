@@ -322,6 +322,7 @@ extension ExerciseTabView {
     var selfTestPractice: ExercisePracticeView { practice }
     /// 自测：草稿纸那一层；开 / 关草稿纸（同点「草稿纸」按钮）。
     var selfTestScratch: ExerciseScratchPane { scratch }
+    var selfTestList: ExerciseListView { list }
     func selfTestSetScratch(_ on: Bool) { setScratchShown(on) }
 }
 #endif
