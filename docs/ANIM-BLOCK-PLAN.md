@@ -15,7 +15,7 @@
 - 🔴 跨端：解析 / 套件 / 执行改了，要重新生成 `spike/anim-vectors.txt`，让安卓 `AnimVectorsTest` 通过（§11）。
 - 整篇笔记编辑区里 anim 块的静态图只占位不画，内容全由透明底的 `AnimBlockView` 画；气泡 / Agent 面板是完整静态图（§7 实测修正）。
 
-**代码（Mac）**：`Sources/Anim/`（`AnimText` 解析、`AnimReference` 写法全文、`AnimState` 执行、`AnimStructures` 链表 / 树 / 图 / 二维表 / 指针 / 竖式、`AnimBTree` B 树、`AnimLayout(+Structures)`、`AnimPainter`、`AnimBlockView`、`AnimKits.swift` ~ `AnimKits7.swift`）；`Sources/Markdown/AnimBlocks.swift`（`AnimFencedRenderer` + `AnimImageCache`）与 `FencedBlocks.swift`（`NoteFencedRenderer` 按语言分派、`FencedBlockScan`、`FencedBlockOverlay`，与 grapher 块共用）；MCP `get_anim_reference` / `render_anim`（`Sources/MCP/MCPTools+Anim.swift`，`render_anim` 用套件时多给 `expanded`）；skill `skills/unireader-anim-block`。
+**代码（Mac）**：`Sources/Anim/`（`AnimText` 解析、`AnimReference` 写法全文、`AnimEngine` 执行、`AnimStructures` 链表 / 树 / 图 / 二维表 / 指针 / 竖式、`AnimBTree` B 树、`AnimLayout(+Structures)`、`AnimPainter`、`AnimBlockView`、`AnimKits.swift` ~ `AnimKits7.swift`）；`Sources/Markdown/AnimBlocks.swift`（`AnimFencedRenderer` + `AnimImageCache`）与 `FencedBlocks.swift`（`NoteFencedRenderer` 按语言分派、`FencedBlockScan`、`FencedBlockOverlay`，与 grapher 块共用）；MCP `get_anim_reference` / `render_anim`（`Sources/MCP/MCPTools+Anim.swift`，`render_anim` 用套件时多给 `expanded`）；skill `skills/unireader-anim-block`。
 
 **元素与套件现状**
 - 元素：`lanes` `seq` `array` `stack` `queue` `var` `text` `row`、`scene` 对比（A1）；`list` `tree` `graph` `pointer` `grid`（A2）；`sheet` 竖式（§10）；`bits` 首部格式图 / `packet` 分组图、树的 `dir=` 与 `layers=` 手动分层（§14）；树动作 `label` / `color` / `splice`（§16）；`btree` 与动作 `split` / `merge` / `borrow` / `insert … into`（§17）。
@@ -210,7 +210,7 @@ step 帧 2 超时：回退，2~5 全部重发
 | 位置 | 内容 |
 |---|---|
 | `UniAnim/AnimText.swift` | 解析：文字 → 场景描述 + 按行的错误；`reference`（写法全文，MCP 直接给） |
-| `UniAnim/AnimState.swift` | 状态与动作：`state(at: step)` 纯函数；动作作用到不存在的目标时报错（带行号） |
+| `UniAnim/AnimEngine.swift` | 状态与动作：`state(at: step)` 纯函数；动作作用到不存在的目标时报错（带行号） |
 | `UniAnim/AnimLayout.swift` | 布局：状态 + 画布宽度 → 每个可见物件的位置大小（文字量宽经注入的测量函数，便于测试） |
 | `Sources/Anim/AnimPainter.swift` | Core Graphics 绘制：`draw(from: 第 k 步布局, to: 第 k+1 步布局, t: 0…1, in: CGContext, dark:)`；物件按身份配对插值，新出现的淡入、消失的淡出 |
 | `Sources/Anim/AnimBlockView.swift` | 实时视图（AppKit）：画布 `NSView` + 步骤说明 + 控制条（系统 `NSButton` / `NSSlider` / `NSPopUpButton`，不自绘）；动画用 `NSView.displayLink` 驱动 |
@@ -261,7 +261,7 @@ step 帧 2 超时：回退，2~5 全部重发
 | 文件 | 内容 |
 |---|---|
 | `UniAnim/AnimText.swift` | 词法 + 解析（按行报错）；`AnimReference.swift` 是写法全文 `reference` 与 4 个示例（MCP 原样给） |
-| `UniAnim/AnimState.swift` | `AnimEngine.run`：逐步执行出每一步的状态；时序图时间用单位记（`travel` 6、`gap` 1.6、两步间 1） |
+| `UniAnim/AnimEngine.swift` | `AnimEngine.run`：逐步执行出每一步的状态；时序图时间用单位记（`travel` 6、`gap` 1.6、两步间 1） |
 | `UniAnim/AnimLayout.swift` | 状态 → 物件（框 / 字 / 线 / 叉，带稳定 id），高度取所有步的最大，各场景时间轴对齐 |
 | `Sources/Anim/AnimPainter.swift` | 按 id 配对插值（新线「长出来」、横向换位走弧线、改字交叉淡入淡出）；`AnimBlockMetrics`（画布 + 错误行 + 控制条 32pt）；`AnimSnapshot`（单步图 / 拼板） |
 | `Sources/Anim/AnimBlockView.swift` | 实时视图：不透明底（盖住下面的静态图）、控制条用系统按钮与滑块、`displayLink` 驱动补间与自动播放（每步停 1.4 秒） |
@@ -337,7 +337,7 @@ step 帧 2 超时：回退，2~5 全部重发
 |---|---|---|
 | `AnimText.kt` | `AnimText.swift` | 类型、词法、解析，逐条照抄 |
 | `AnimKits.kt` | `AnimKits.swift` | 套件，生成的每一行文字、说明中英两份逐字相同 |
-| `AnimEngine.kt` | `AnimState.swift` + `AnimStructures.swift` | 执行；Swift 是值类型，这边可变对象 + 每步存档深拷贝 |
+| `AnimEngine.kt` | `AnimEngine.swift` + `AnimStructures.swift` | 执行；Swift 是值类型，这边可变对象 + 每步存档深拷贝 |
 | `AnimLayout.kt` | `AnimLayout.swift` + `AnimLayout+Structures.swift` | 布局，文字大小经 `AnimMeasure` 注入 |
 | `AnimPainter.kt` | `AnimPainter.swift` | 插值绘制（弧线换位、字先出后进、线长出来、树边连在节点上）；`StaticLayout` 排字并缓存 |
 | `AnimBlockView.kt` | `AnimBlockView.swift` | 画布 + 文字按钮 / `SeekBar` 控制条，`ValueAnimator` 补间 |

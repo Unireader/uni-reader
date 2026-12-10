@@ -36,17 +36,7 @@ extension AnimKits {
         let plus = kind == "bplus"
         let usage = plus ? "usage: kit bplus order=3 insert=[…] [search=[…]] [init=[…]]"
                          : "usage: kit btree order=3 insert=[…] [delete=[…]] [search=[…]] [init=[…]] [replace=pred|succ]"
-        func ints(_ k: String) throws -> [Int] {
-            guard let s = a.string(k) else { return [] }
-            var out: [Int] = []
-            for part in s.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).components(separatedBy: ",") {
-                let t = part.trimmingCharacters(in: .whitespaces)
-                if t.isEmpty { continue }
-                guard let v = Int(t), (-999...999).contains(v) else { throw AnimParseError("\(k)= takes whole numbers in -999…999, like 10,20,30") }
-                out.append(v)
-            }
-            return out
-        }
+        func ints(_ k: String) throws -> [Int] { try a.intList(k, range: -999...999, like: "10,20,30") ?? [] }
         let m = try a.int("order", default: 3, 3...7)
         let initial = try ints("init"), inserts = try ints("insert"), searches = try ints("search")
         let deletes = plus ? [] : try ints("delete")
@@ -185,7 +175,7 @@ extension AnimKits {
 
         private func emit(_ caption: String) {
             guard !quiet else { return }
-            lines += ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + acts.map { "  " + $0 }
+            lines += AnimKits.step(caption, acts)
             acts = []
         }
 

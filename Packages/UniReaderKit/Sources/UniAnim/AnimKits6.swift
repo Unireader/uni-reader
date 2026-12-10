@@ -105,17 +105,7 @@ extension AnimKits {
         case "rbt": usage = "usage: kit rbt insert=[10, 20, 30] [init=[…]]"
         default: usage = "usage: kit bst insert=[50, 30, 70] [delete=[…]] [init=[…]] [replace=succ|pred]"
         }
-        func ints(_ k: String) throws -> [Int] {
-            guard let s = a.string(k) else { return [] }
-            var out: [Int] = []
-            for part in s.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).components(separatedBy: ",") {
-                let t = part.trimmingCharacters(in: .whitespaces)
-                if t.isEmpty { continue }
-                guard let v = Int(t), (-999...999).contains(v) else { throw AnimParseError("\(k)= takes whole numbers in -999…999, like 50,30,40") }
-                out.append(v)
-            }
-            return out
-        }
+        func ints(_ k: String) throws -> [Int] { try a.intList(k, range: -999...999, like: "50,30,40") ?? [] }
         let initial = try ints("init"), inserts = try ints("insert")
         let deletes = kind == "rbt" ? [] : try ints("delete")
         let usePred = kind == "rbt" ? false : try choice(&a, "replace", ["succ", "pred"], default: "succ") == "pred"
@@ -202,7 +192,7 @@ extension AnimKits {
         private func clearPointers() { for p in pointerNames { point(p, nil) } }
 
         private func emit(_ caption: String) {
-            lines += ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + acts.map { "  " + $0 }
+            lines += AnimKits.step(caption, acts)
             acts = []
         }
 

@@ -10,15 +10,8 @@ enum GrapherBlock {
     static let language = "grapher"
 }
 
-/// 静态图缓存：引擎量高度、只读视图画图都会要，3D 图出一张几十毫秒，不能每次都画。
-final class GrapherImageCache: @unchecked Sendable {
-    static let shared = GrapherImageCache()
-
-    struct Picture {
-        let image: CGImage
-        let height: CGFloat
-    }
-
+/// 静态图缓存（骨架在 `SnapshotCache`）：每张几 MB，上限 24 张。
+enum GrapherImageCache {
     private struct Key: Hashable {
         let text: String
         let width: Int
@@ -26,27 +19,16 @@ final class GrapherImageCache: @unchecked Sendable {
         let scale: Int
     }
 
-    private var pictures: [Key: Picture] = [:]
-    private let lock = NSLock()
-    /// 张数上限：每张几 MB，超了整个清掉重新攒（屏上这几块下次排版时会重画）。
-    private static let limit = 24
+    private static let cache = SnapshotCache<Key>(limit: 24)
 
     /// `scale`：要显示它的那扇窗口的倍率（同 `AnimImageCache.picture`，清理方案 P0-38）。
-    func picture(text: String, width: CGFloat, dark: Bool, scale backing: CGFloat) -> Picture? {
-        let scale = max(1, Int(backing.rounded()))
-        let key = Key(text: text, width: Int(width), dark: dark, scale: scale)
-        lock.lock()
-        if let hit = pictures[key] { lock.unlock(); return hit }
-        lock.unlock()
-
-        let rendering = GraphSnapshot.image(text: text, pixelWidth: Int(width) * scale, theme: dark ? .dark : .light,
-                                            pointScale: Double(scale), quality: .full)
-        guard let image = rendering.image else { return nil }
-        let picture = Picture(image: image, height: (width / CGFloat(rendering.aspect)).rounded())
-        lock.lock()
-        if pictures.count >= Self.limit { pictures.removeAll() }
-        pictures[key] = picture
-        lock.unlock()
-        return picture
+    static func picture(text: String, width: CGFloat, dark: Bool, scale backing: CGFloat) -> SnapshotPicture? {
+        let scale = SnapshotCache<Key>.scale(backing)
+        return cache.picture(Key(text: text, width: Int(width), dark: dark, scale: scale)) {
+            let rendering = GraphSnapshot.image(text: text, pixelWidth: Int(width) * scale, theme: dark ? .dark : .light,
+                                                pointScale: Double(scale), quality: .full)
+            guard let image = rendering.image else { return nil }
+            return .init(image: image, height: (width / CGFloat(rendering.aspect)).rounded())
+        }
     }
 }

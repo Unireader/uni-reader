@@ -4,15 +4,8 @@ import UniAnim
 // 笔记里的 ```anim 分步演示块（`ANIM-BLOCK-PLAN.md`）。2026-12-02 起由引擎包的自定义块接（`FencedBlocks.swift` 的
 // `AnimBlockProvider`）：编辑区里盖能播放的 `AnimBlockView`，只读处画这里缓存的第 0 步静态图。
 
-/// 静态图缓存：引擎每次重排都会再要一遍。
-final class AnimImageCache: @unchecked Sendable {
-    static let shared = AnimImageCache()
-
-    struct Picture {
-        let image: CGImage
-        let height: CGFloat
-    }
-
+/// 第 0 步静态图的缓存（骨架在 `SnapshotCache`）。
+enum AnimImageCache {
     private struct Key: Hashable {
         let text: String
         let width: Int
@@ -21,26 +14,16 @@ final class AnimImageCache: @unchecked Sendable {
         let scale: Int
     }
 
-    private var pictures: [Key: Picture] = [:]
-    private let lock = NSLock()
-    private static let limit = 32
+    private static let cache = SnapshotCache<Key>(limit: 32)
 
     /// `scale`：要显示它的那扇窗口的倍率（`backingScaleFactor`）。原来取 `NSScreen.main`，外接屏上倍率不同时糊或白费内存（清理方案 P0-38）。
-    func picture(text: String, width: CGFloat, dark: Bool, controls: Bool, scale backing: CGFloat) -> Picture? {
-        let scale = max(1, Int(backing.rounded()))
-        let key = Key(text: text, width: Int(width), dark: dark, controls: controls, scale: scale)
-        lock.lock()
-        if let hit = pictures[key] { lock.unlock(); return hit }
-        lock.unlock()
-
-        let run = AnimEngine.run(text)
-        guard let image = AnimSnapshot.image(run: run, width: width, step: 0, dark: dark, scale: CGFloat(scale), controls: controls)
-        else { return nil }
-        let picture = Picture(image: image, height: CGFloat(image.height) / CGFloat(scale))
-        lock.lock()
-        if pictures.count >= Self.limit { pictures.removeAll() }
-        pictures[key] = picture
-        lock.unlock()
-        return picture
+    static func picture(text: String, width: CGFloat, dark: Bool, controls: Bool, scale backing: CGFloat) -> SnapshotPicture? {
+        let scale = SnapshotCache<Key>.scale(backing)
+        return cache.picture(Key(text: text, width: Int(width), dark: dark, controls: controls, scale: scale)) {
+            let run = AnimEngine.run(text)
+            guard let image = AnimSnapshot.image(run: run, width: width, step: 0, dark: dark, scale: CGFloat(scale), controls: controls)
+            else { return nil }
+            return .init(image: image, height: CGFloat(image.height) / CGFloat(scale))
+        }
     }
 }

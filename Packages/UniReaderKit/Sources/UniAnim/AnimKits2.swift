@@ -26,15 +26,7 @@ extension AnimKits {
 
     /// `7,0,1` 或 `[7, 0, 1]`：逗号分隔的整数。
     static func intList(_ a: inout Args, _ k: String, usage: String) throws -> [Int] {
-        guard let s = a.string(k) else { throw AnimParseError(usage) }
-        var out: [Int] = []
-        for part in s.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).components(separatedBy: ",") {
-            let t = part.trimmingCharacters(in: .whitespaces)
-            if t.isEmpty { continue }
-            guard let v = Int(t) else { throw AnimParseError("\(k)= takes whole numbers like 7,0,1") }
-            out.append(v)
-        }
-        guard !out.isEmpty else { throw AnimParseError(usage) }
+        guard let out = try a.intList(k, like: "7,0,1"), !out.isEmpty else { throw AnimParseError(usage) }
         return out
     }
 
@@ -53,9 +45,6 @@ extension AnimKits {
         return s
     }
 
-    private static func s(_ caption: String, _ actions: [String]) -> [String] {
-        ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + actions.map { "  " + $0 }
-    }
 
     // MARK: - 页面置换（操作系统）
 
@@ -155,9 +144,9 @@ extension AnimKits {
             }
             if alg == "fifo" || alg == "lru" { acts.append("set \(order) = \(loaded.map(String.init).joined(separator: " "))") }
             if alg == "clock" { acts.append("move \(L.t("指针", "hand")) -> P[\(hand),\(k)]") }
-            lines += s(k == 0 ? rule + L.sep + cap : cap, acts)
+            lines += step(k == 0 ? rule + L.sep + cap : cap, acts)
         }
-        lines += s(L.t("共 \(n) 次访问，缺页 \(faults) 次，缺页率 \(faults)/\(n) = \(num(Double(faults) * 100 / Double(n)))%",
+        lines += step(L.t("共 \(n) 次访问，缺页 \(faults) 次，缺页率 \(faults)/\(n) = \(num(Double(faults) * 100 / Double(n)))%",
                        "\(n) accesses, \(faults) page faults: fault rate \(faults)/\(n) = \(num(Double(faults) * 100 / Double(n)))%"),
                    ["unmark P[0..\(f),\(n - 1)]"] + (alg == "clock" ? ["move \(L.t("指针", "hand")) -> null"] : []))
         let title: String
@@ -241,7 +230,7 @@ extension AnimKits {
         case "cscan": rule = L.t("C-SCAN 循环扫描：只沿\(dirWord)方向服务，到尽头后返回另一头", "C-SCAN: serve moving \(up ? "up" : "down") only, then jump back")
         default: rule = L.t("C-LOOK：只沿\(dirWord)方向服务，到最远的请求后跳回另一头最远的请求", "C-LOOK: serve one way, then jump to the farthest request")
         }
-        lines += s(rule + L.sep + L.t("磁头在 \(start)", "the head is at \(start)"), ["mark \(name)[\(tracks.firstIndex(of: start)!)] muted"])
+        lines += step(rule + L.sep + L.t("磁头在 \(start)", "the head is at \(start)"), ["mark \(name)[\(tracks.firstIndex(of: start)!)] muted"])
         var pos = start, total = 0
         var prevIndex: Int?
         for v in visits {
@@ -258,10 +247,10 @@ extension AnimKits {
                 acts += ["mark \(name)[\(idx)] done", "enqueue \(seqName) \(v.track)"]
                 prevIndex = nil
             }
-            lines += s(v.why + L.sep + L.t("\(pos) → \(v.track)，移动 \(d)，累计 \(total)", "\(pos) → \(v.track): move \(d), total \(total)"), acts)
+            lines += step(v.why + L.sep + L.t("\(pos) → \(v.track)，移动 \(d)，累计 \(total)", "\(pos) → \(v.track): move \(d), total \(total)"), acts)
             pos = v.track
         }
-        lines += s(L.t("总移动 \(total) 个磁道，平均寻道长度 \(total)/\(reqs.count) = \(num(Double(total) / Double(reqs.count)))",
+        lines += step(L.t("总移动 \(total) 个磁道，平均寻道长度 \(total)/\(reqs.count) = \(num(Double(total) / Double(reqs.count)))",
                        "total \(total) tracks; average seek length \(total)/\(reqs.count) = \(num(Double(total) / Double(reqs.count)))"),
                    prevIndex.map { ["unmark \(name)[\($0)]"] } ?? [])
         let title: String
@@ -345,10 +334,10 @@ extension AnimKits {
                 acts += ["set C[\(line),0] = \(tag)", "set C[\(line),1] = \(b)", "mark C[\(line),0..1] active", "set \(missName) = \(misses)"]
                 prevMarked = line
             }
-            lines += s(k == 0 ? rule + L.sep + cap : cap, acts)
+            lines += step(k == 0 ? rule + L.sep + cap : cap, acts)
         }
         let n = blocks.count
-        lines += s(L.t("命中 \(hits) 次、缺失 \(misses) 次，命中率 \(hits)/\(n) = \(num(Double(hits) * 100 / Double(n)))%",
+        lines += step(L.t("命中 \(hits) 次、缺失 \(misses) 次，命中率 \(hits)/\(n) = \(num(Double(hits) * 100 / Double(n)))%",
                        "\(hits) hits, \(misses) misses: hit rate \(hits)/\(n) = \(num(Double(hits) * 100 / Double(n)))%"),
                    prevMarked.map { ["unmark C[\($0),0..1]"] } ?? [])
         let kind: String
@@ -380,7 +369,7 @@ extension AnimKits {
         var cur = n, row = 0
         var rems: [Character] = []
         if n == 0 {
-            lines += s(L.t("0 的任何进制写法都是 0", "0 is 0 in any base"), [])
+            lines += step(L.t("0 的任何进制写法都是 0", "0 is 0 in any base"), [])
         }
         while cur > 0 {
             let q2 = cur / base, r = cur % base
@@ -394,13 +383,13 @@ extension AnimKits {
                 acts.append("write \(S)[\(row + 1),\(col0 + width - 1)] \"0\"")
             }
             acts.append("rule \(S)[\(row),\(col0)..\(col0 + width - 1)]")
-            lines += s(L.t("\(cur) ÷ \(base) = \(q2) 余 \(digits[r])", "\(cur) ÷ \(base) = \(q2) remainder \(digits[r])")
+            lines += step(L.t("\(cur) ÷ \(base) = \(q2) 余 \(digits[r])", "\(cur) ÷ \(base) = \(q2) remainder \(digits[r])")
                        + (q2 == 0 ? L.t("；商为 0，停止", "; the quotient is 0: stop") : ""), acts)
             cur = q2
             row += 1
         }
         let result = n == 0 ? "0" : String(rems.reversed())
-        lines += s(L.t("余数从下往上读：(\(n))₁₀ = (\(result))\(subscriptDigits(base))", "read the remainders bottom to top: (\(n))₁₀ = (\(result))\(subscriptDigits(base))"),
+        lines += step(L.t("余数从下往上读：(\(n))₁₀ = (\(result))\(subscriptDigits(base))", "read the remainders bottom to top: (\(n))₁₀ = (\(result))\(subscriptDigits(base))"),
                    row > 0 ? ["unmark \(S)[\(row - 1),\(col0)..\(col0 + width - 1)]", "mark \(S)[0..\(row - 1),\(remCol)] done"] : [])
         return Kit(title: L.t("进制转换：\(n) 转 \(base) 进制（除基取余）", "Base conversion: \(n) to base \(base)"), lines: lines)
     }
@@ -424,7 +413,7 @@ extension AnimKits {
         var lines = ["grid K rows=[\(rowNames.joined(separator: ", "))] cols=[\((1...n).map(String.init).joined(separator: ", "))] = [[\(c.joined(separator: ", "))]\(String(repeating: ", [" + Array(repeating: "", count: n).joined(separator: ", ") + "]", count: rowNames.count - 1))]",
                      "pointer i -> K[0,0]", "pointer j"]
         var next = Array(repeating: 0, count: n + 1)
-        lines += s(L.t("next[1] = 0（第一位就失配：模式串右移、主串指针后移）；i = 1，j = 0", "next[1] = 0 (a mismatch at the first character moves on); i = 1, j = 0"),
+        lines += step(L.t("next[1] = 0（第一位就失配：模式串右移、主串指针后移）；i = 1，j = 0", "next[1] = 0 (a mismatch at the first character moves on); i = 1, j = 0"),
                    ["set K[1,0] = 0", "mark K[1,0] done"])
         var i = 1, j = 0
         while i < n {
@@ -434,17 +423,17 @@ extension AnimKits {
                 i += 1; j += 1
                 next[i] = j
                 acts += ["move i -> K[0,\(i - 1)]", "move j -> K[0,\(j - 1)]", "set K[1,\(i - 1)] = \(j)", "mark K[1,\(i - 1)] done"]
-                lines += s(why + L.t("：i、j 都后移，next[\(i)] = \(j)", ": move i and j on; next[\(i)] = \(j)"), acts)
+                lines += step(why + L.t("：i、j 都后移，next[\(i)] = \(j)", ": move i and j on; next[\(i)] = \(j)"), acts)
             } else {
                 let old = j
                 j = next[j]
                 acts.append(j == 0 ? "move j -> null" : "move j -> K[0,\(j - 1)]")
-                lines += s(L.t("P[\(i)] = \(c[i - 1]) ≠ P[\(old)] = \(c[old - 1])：j 回退到 next[\(old)] = \(j)", "P[\(i)] = \(c[i - 1]) ≠ P[\(old)] = \(c[old - 1]): j falls back to next[\(old)] = \(j)"), acts)
+                lines += step(L.t("P[\(i)] = \(c[i - 1]) ≠ P[\(old)] = \(c[old - 1])：j 回退到 next[\(old)] = \(j)", "P[\(i)] = \(c[i - 1]) ≠ P[\(old)] = \(c[old - 1]): j falls back to next[\(old)] = \(j)"), acts)
             }
         }
         if withVal {
             var nextval = Array(repeating: 0, count: n + 1)
-            lines += s(L.t("nextval：若 P[j] = P[next[j]]，失配后跳过去也必然失配，就继承 nextval[next[j]]；否则 nextval[j] = next[j]", "nextval: if P[j] = P[next[j]], that jump would fail again, so take nextval[next[j]]; else nextval[j] = next[j]"),
+            lines += step(L.t("nextval：若 P[j] = P[next[j]]，失配后跳过去也必然失配，就继承 nextval[next[j]]；否则 nextval[j] = next[j]", "nextval: if P[j] = P[next[j]], that jump would fail again, so take nextval[next[j]]; else nextval[j] = next[j]"),
                        ["move i -> null", "move j -> null", "set K[2,0] = 0", "mark K[2,0] done"])
             for jj in 2...max(n, 2) where jj <= n {
                 let k = next[jj]
@@ -460,12 +449,12 @@ extension AnimKits {
                                  : L.t("P[\(jj)] = \(c[jj - 1]) ≠ P[\(k)] = \(c[k - 1])：nextval[\(jj)] = next[\(jj)] = \(k)", "P[\(jj)] = \(c[jj - 1]) ≠ P[\(k)] = \(c[k - 1]): nextval[\(jj)] = next[\(jj)] = \(k)")
                 }
                 acts += ["set K[2,\(jj - 1)] = \(nextval[jj])", "mark K[2,\(jj - 1)] done"]
-                lines += s(cap, acts)
+                lines += step(cap, acts)
             }
-            lines += s(L.t("完成：next = \((1...n).map { String(next[$0]) }.joined(separator: " "))；nextval = \((1...n).map { String(nextval[$0]) }.joined(separator: " "))",
+            lines += step(L.t("完成：next = \((1...n).map { String(next[$0]) }.joined(separator: " "))；nextval = \((1...n).map { String(nextval[$0]) }.joined(separator: " "))",
                            "done: next = \((1...n).map { String(next[$0]) }.joined(separator: " ")); nextval = \((1...n).map { String(nextval[$0]) }.joined(separator: " "))"), ["move j -> null"])
         } else {
-            lines += s(L.t("完成：next = \((1...n).map { String(next[$0]) }.joined(separator: " "))", "done: next = \((1...n).map { String(next[$0]) }.joined(separator: " "))"),
+            lines += step(L.t("完成：next = \((1...n).map { String(next[$0]) }.joined(separator: " "))", "done: next = \((1...n).map { String(next[$0]) }.joined(separator: " "))"),
                        ["move i -> null", "move j -> null"])
         }
         return Kit(title: L.t("KMP：模式串 \(p) 的 next\(withVal ? " / nextval" : "") 数组", "KMP: next\(withVal ? " / nextval" : "") of \(p)"), lines: lines)
@@ -523,10 +512,10 @@ extension AnimKits {
                 let collide = tried.dropLast().map { L.t("\($0) 被 \(table[$0]!) 占", "\($0) holds \(table[$0]!)") }.joined(separator: L.listSep)
                 cap += L.t("：冲突（\(collide)），放进第 \(at) 格（比较 \(probes) 次）", ": collision (\(collide)); put it in cell \(at) (\(probes) probes)")
             }
-            lines += s(k == 0 ? rule + L.sep + cap : cap, acts)
+            lines += Self.step(k == 0 ? rule + L.sep + cap : cap, acts)
         }
         let n = keys.count
-        lines += s(L.t("查找成功的平均查找长度 ASL = 比较次数之和 / 关键字个数 = \(total)/\(n) = \(num(Double(total) / Double(n)))",
+        lines += step(L.t("查找成功的平均查找长度 ASL = 比较次数之和 / 关键字个数 = \(total)/\(n) = \(num(Double(total) / Double(n)))",
                        "successful average search length ASL = total probes / keys = \(total)/\(n) = \(num(Double(total) / Double(n)))"),
                    prevMarks.map { "unmark H[0..1,\($0)]" })
         return Kit(title: L.t("散列表：除留余数法 mod \(p)，\(probe == "linear" ? "线性探测" : "平方探测")", "Hash table: mod \(p), \(probe) probing"), lines: lines)
@@ -557,7 +546,7 @@ extension AnimKits {
         let kind = isMax ? L.t("大根堆", "max-heap") : L.t("小根堆", "min-heap")
         var carry: [String] = []      // 上一步标的颜色，到下一步开头再取消（同一步里标了又取消，这一步的画面上就看不到）
         func emit(_ cap: String, _ acts: [String]) {
-            lines += s(cap, carry + acts)
+            lines += step(cap, carry + acts)
             carry = []
         }
         let bigger = isMax ? L.t("较大", "larger") : L.t("较小", "smaller")
@@ -626,20 +615,20 @@ extension AnimKits {
             let head = L.t("low = \(low)，high = \(high)，mid = ⌊(\(low)+\(high))/2⌋ = \(mid)：", "low = \(low), high = \(high), mid = ⌊(\(low)+\(high))/2⌋ = \(mid): ")
             if v[mid] == keyRaw || (numeric && Double(v[mid])! == Double(keyRaw)!) {
                 acts += ["mark A[\(mid)] done"]
-                lines += s(head + L.t("A[\(mid)] = \(v[mid]) 等于 \(keyRaw)，找到（比较 \(count) 次）", "A[\(mid)] = \(v[mid]) equals \(keyRaw): found (\(count) comparisons)"), acts)
+                lines += step(head + L.t("A[\(mid)] = \(v[mid]) 等于 \(keyRaw)，找到（比较 \(count) 次）", "A[\(mid)] = \(v[mid]) equals \(keyRaw): found (\(count) comparisons)"), acts)
                 return Kit(title: L.t("折半查找 \(keyRaw)", "Binary search for \(keyRaw)"), lines: lines)
             }
             if less(v[mid], keyRaw) {
                 acts += ["mark A[\(low)..\(mid)] muted", "move low -> A[\(mid + 1)]"]
-                lines += s(head + L.t("A[\(mid)] = \(v[mid]) < \(keyRaw)，在右半边找：low = mid + 1 = \(mid + 1)", "A[\(mid)] = \(v[mid]) < \(keyRaw): search the right half, low = mid + 1 = \(mid + 1)"), acts)
+                lines += step(head + L.t("A[\(mid)] = \(v[mid]) < \(keyRaw)，在右半边找：low = mid + 1 = \(mid + 1)", "A[\(mid)] = \(v[mid]) < \(keyRaw): search the right half, low = mid + 1 = \(mid + 1)"), acts)
                 low = mid + 1
             } else {
                 acts += ["mark A[\(mid)..\(high)] muted", mid - 1 >= 0 ? "move high -> A[\(mid - 1)]" : "move high -> null"]
-                lines += s(head + L.t("A[\(mid)] = \(v[mid]) > \(keyRaw)，在左半边找：high = mid - 1 = \(mid - 1)", "A[\(mid)] = \(v[mid]) > \(keyRaw): search the left half, high = mid - 1 = \(mid - 1)"), acts)
+                lines += step(head + L.t("A[\(mid)] = \(v[mid]) > \(keyRaw)，在左半边找：high = mid - 1 = \(mid - 1)", "A[\(mid)] = \(v[mid]) > \(keyRaw): search the left half, high = mid - 1 = \(mid - 1)"), acts)
                 high = mid - 1
             }
         }
-        lines += s(L.t("low = \(low) > high = \(high)：查找失败（比较 \(count) 次）", "low = \(low) > high = \(high): not found (\(count) comparisons)"), ["move mid -> null"])
+        lines += step(L.t("low = \(low) > high = \(high)：查找失败（比较 \(count) 次）", "low = \(low) > high = \(high): not found (\(count) comparisons)"), ["move mid -> null"])
         return Kit(title: L.t("折半查找 \(keyRaw)", "Binary search for \(keyRaw)"), lines: lines)
     }
 
@@ -687,9 +676,9 @@ extension AnimKits {
                 cap += L.t("，不小于 ssthresh = \(ss)，拥塞避免：下一轮加 1", " ≥ ssthresh = \(ss): congestion avoidance, +1 next round")
                 cwnd += 1
             }
-            lines += s(cap, acts)
+            lines += step(cap, acts)
         }
-        lines += s(L.t("共 \(rounds) 轮", "\(rounds) rounds"), ["move \(now) -> null"])
+        lines += step(L.t("共 \(rounds) 轮", "\(rounds) rounds"), ["move \(now) -> null"])
         return Kit(title: L.t("TCP 拥塞控制（初始 ssthresh = \(ss0)）", "TCP congestion control (initial ssthresh \(ss0))"), lines: lines)
     }
 }

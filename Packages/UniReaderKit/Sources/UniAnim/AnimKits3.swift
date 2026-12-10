@@ -53,9 +53,6 @@ extension AnimKits {
 
     static func superscriptMinus(_ n: Int) -> String { "⁻" + String(String(n).map { superscript[$0]! }) }
 
-    private static func s3(_ caption: String, _ actions: [String]) -> [String] {
-        ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + actions.map { "  " + $0 }
-    }
 
     /// 商位串：第一位后面加小数点（0、0.1、0.10 …）。
     private static func quotientText(_ bits: [Int]) -> String {
@@ -109,7 +106,7 @@ extension AnimKits {
             let yi = "y" + subscriptDigits(n - i)
             let add = bit == 1 ? xm : 0
             A += add
-            lines += s3(L.t("第 \(i + 1) 次：乘数最低位 \(yi) = \(bit)，部分积加 \(bit == 1 ? "|x|" : "0")，得 \(fx(A, 1, n))",
+            lines += step(L.t("第 \(i + 1) 次：乘数最低位 \(yi) = \(bit)，部分积加 \(bit == 1 ? "|x|" : "0")，得 \(fx(A, 1, n))",
                             "round \(i + 1): the lowest multiplier bit \(yi) = \(bit), so add \(bit == 1 ? "|x|" : "0") to the product: \(fx(A, 1, n))")
                         + (A >> n == 1 ? (sep == "," ? L.t("（逗号前的 1 是进位）", " (the 1 before the comma is a carry)") : L.t("（小数点前的 1 是进位）", " (the 1 before the point is a carry)")) : ""),
                         ["mark \(S)[\(row),\(c2 + n - 1)] active",
@@ -120,7 +117,7 @@ extension AnimKits {
             let low = A & 1
             Q = (Q >> 1) | (low << (n - 1))
             A >>= 1
-            lines += s3(L.t("部分积和乘数一起右移一位：部分积最低位 \(low) 移进乘数最高位，乘数最低位 \(yi) 用过了、移出去",
+            lines += step(L.t("部分积和乘数一起右移一位：部分积最低位 \(low) 移进乘数最高位，乘数最低位 \(yi) 用过了、移出去",
                             "shift product and multiplier right together: the product's lowest bit \(low) moves into the multiplier's top, the used bit \(yi) drops out"),
                         ["unmark \(S)[\(row),\(c2 + n - 1)]",
                          "write \(S)[\(row + 3),\(c1)] \(q(fx(A, 1, n)))", "write \(S)[\(row + 3),\(c2)] \(q(binary(Q, n)))",
@@ -129,7 +126,7 @@ extension AnimKits {
         }
         let P = (A << n) | Q
         let value = sign == 1 ? -P : P
-        lines += s3(L.t("\(n) 次做完：部分积接上乘数寄存器就是 |x|·|y| = \(fx(P, 1, 2 * n))；配上符号位 \(sign)，[x·y]原 = \(sign)\(sep)\(binary(P, 2 * n))，x·y = \(trueValue(value, 2 * n, sep))",
+        lines += step(L.t("\(n) 次做完：部分积接上乘数寄存器就是 |x|·|y| = \(fx(P, 1, 2 * n))；配上符号位 \(sign)，[x·y]原 = \(sign)\(sep)\(binary(P, 2 * n))，x·y = \(trueValue(value, 2 * n, sep))",
                         "after \(n) rounds the product followed by the multiplier register is |x|·|y| = \(fx(P, 1, 2 * n)); with sign \(sign): [x·y] sign-magnitude = \(sign)\(sep)\(binary(P, 2 * n)), x·y = \(trueValue(value, 2 * n, sep))"),
                     ["mark \(S)[\(row),\(c1 + 2)..\(c1 + wA - 1)] done", "mark \(S)[\(row),\(c2)..\(c2 + n - 1)] done",
                      "label \(S)[\(row)] \(q(L.t("← 乘积的数值部分", "← the product's magnitude")))"])
@@ -181,7 +178,7 @@ extension AnimKits {
                 cap += L.t("两位相同，不加", "the bits are equal: add nothing")
             }
             if k == n {
-                lines += s3(cap + L.t("；这是第 \(n + 1) 次，只加不移", "; this is addition \(n + 1): no shift after it"), acts)
+                lines += step(cap + L.t("；这是第 \(n + 1) 次，只加不移", "; this is addition \(n + 1): no shift after it"), acts)
                 break
             }
             let low = A & 1, top = A < 0 ? 1 : 0
@@ -193,15 +190,15 @@ extension AnimKits {
             let shiftCap = L.t("部分积、乘数、附加位一起算术右移一位（最高位补符号 \(top)）：部分积最低位 \(low) 移进乘数最高位，乘数最低位移进附加位",
                                "arithmetic shift right (the top is refilled with the sign \(top)): the product's lowest bit \(low) moves into the multiplier, the multiplier's lowest bit into the extra bit")
             if adds {
-                lines += s3(cap, acts)
-                lines += s3(shiftCap, unmarkAll() + shiftActs)
+                lines += step(cap, acts)
+                lines += step(shiftCap, unmarkAll() + shiftActs)
             } else {
-                lines += s3(cap + L.sep + shiftCap, acts + shiftActs)
+                lines += step(cap + L.sep + shiftCap, acts + shiftActs)
             }
             row += 1
         }
         let P = A * (1 << n) + (Q >> 1)
-        lines += s3(L.t("部分积（去掉一位符号）接上乘数寄存器的前 \(n) 位就是 [x·y]补 = \(fx(P, 1, 2 * n))（乘数最后一位是 y 的符号位，舍去），x·y = \(trueValue(P, 2 * n, sep))",
+        lines += step(L.t("部分积（去掉一位符号）接上乘数寄存器的前 \(n) 位就是 [x·y]补 = \(fx(P, 1, 2 * n))（乘数最后一位是 y 的符号位，舍去），x·y = \(trueValue(P, 2 * n, sep))",
                         "the product (dropping one sign bit) followed by the first \(n) multiplier bits is [x·y]₂c = \(fx(P, 1, 2 * n)) (the last multiplier bit is y's sign, dropped); x·y = \(trueValue(P, 2 * n, sep))"),
                     unmarkAll() + ["write \(S)[\(row),\(c2)] \(q(binary(Q >> 1, n)))",
                                    "mark \(S)[\(row),\(c1 + 1)..\(c1 + wA - 1)] done", "mark \(S)[\(row),\(c2)..\(c2 + n - 1)] done",
@@ -284,11 +281,11 @@ extension AnimKits {
             var cap = L.t("第 \(i + 1) 次：\(did)，余数 \(fixed(R, 2, n))，符号位 \(R < 0 ? 1 : 0)，", "round \(i + 1): \(did): remainder \(fixed(R, 2, n)), sign \(R < 0 ? 1 : 0), ")
                 + (qb == 1 ? L.t("为正，上商 1", "positive: quotient bit 1") : L.t("为负，上商 0", "negative: quotient bit 0"))
             if i == 0 { cap += L.t("（第一位商是 0，说明 |x| < |y|，不溢出）", " (the first bit is 0: |x| < |y|, no overflow)") }
-            lines += s3(cap, acts)
+            lines += step(cap, acts)
             row += 2
             if restore && qb == 0 {
                 R += ym
-                lines += s3(L.t("余数为负，减多了：加回 |y|，恢复成 \(fixed(R, 2, n))", "the remainder is negative, so add |y| back: restored to \(fixed(R, 2, n))"),
+                lines += step(L.t("余数为负，减多了：加回 |y|，恢复成 \(fixed(R, 2, n))", "the remainder is negative, so add |y| back: restored to \(fixed(R, 2, n))"),
                             unmarkAll() + ["write \(S)[\(row + 1),0] \"+\"", "write \(S)[\(row + 1),\(c1)] \(q(fixed(ym, 2, n)))",
                                            "label \(S)[\(row + 1)] \(q(L.t("+|y| 恢复", "+|y| restore")))",
                                            "rule \(S)[\(row + 1),\(c1)..\(c1 + wA - 1)]",
@@ -299,14 +296,14 @@ extension AnimKits {
             R *= 2
             let next = restore ? L.t("下一次再减 |y|", "next: subtract |y| again")
                                : (qb == 1 ? L.t("商 1，下一次减 |y|", "bit 1: next subtract |y|") : L.t("商 0，下一次加 |y|", "bit 0: next add |y|"))
-            lines += s3(L.t("余数左移一位：\(fixed(R, 2, n))；", "shift the remainder left: \(fixed(R, 2, n)); ") + next,
+            lines += step(L.t("余数左移一位：\(fixed(R, 2, n))；", "shift the remainder left: \(fixed(R, 2, n)); ") + next,
                         unmarkAll() + ["write \(S)[\(row + 1),\(c1)] \(q(fixed(R, 2, n)))", "label \(S)[\(row + 1)] \(q(L.t("左移一位", "shift left")))"])
             row += 1
             sub = restore || qb == 1
         }
         if !restore && R < 0 {
             R += ym
-            lines += s3(L.t("最后的余数为负，加 |y| 恢复成正余数 \(fixed(R, 2, n))（商不变）", "the final remainder is negative: add |y| to make it \(fixed(R, 2, n)) (the quotient stays)"),
+            lines += step(L.t("最后的余数为负，加 |y| 恢复成正余数 \(fixed(R, 2, n))（商不变）", "the final remainder is negative: add |y| to make it \(fixed(R, 2, n)) (the quotient stays)"),
                         unmarkAll() + ["write \(S)[\(row + 1),0] \"+\"", "write \(S)[\(row + 1),\(c1)] \(q(fixed(ym, 2, n)))",
                                        "label \(S)[\(row + 1)] \(q(L.t("+|y| 恢复余数", "+|y| fix remainder")))",
                                        "rule \(S)[\(row + 1),\(c1)..\(c1 + wA - 1)]",
@@ -316,7 +313,7 @@ extension AnimKits {
         let qm = qbits.reduce(0) { $0 * 2 + $1 }
         let qv = sign == 1 ? -qm : qm, rv = xs == 1 ? -R : R
         let qFrac = binary(qm, n)
-        lines += s3(L.t("商的第一位 0 换成符号位 \(sign)：[x÷y]原 = \(sign).\(qFrac)，x ÷ y = \(trueValue(qv, n))；余数与被除数同号：\(trueValue(rv, n)) × 2\(superscriptMinus(n))",
+        lines += step(L.t("商的第一位 0 换成符号位 \(sign)：[x÷y]原 = \(sign).\(qFrac)，x ÷ y = \(trueValue(qv, n))；余数与被除数同号：\(trueValue(rv, n)) × 2\(superscriptMinus(n))",
                         "replace the first quotient bit 0 by the sign \(sign): [x÷y] sign-magnitude = \(sign).\(qFrac), x ÷ y = \(trueValue(qv, n)); the remainder takes the dividend's sign: \(trueValue(rv, n)) × 2\(superscriptMinus(n))"),
                     unmarkAll() + ["write \(S)[\(row),\(c2)] \(q(quotientText(qbits)))",
                                    "mark \(S)[\(row),\(c2 + 2)..\(c2 + n + 1)] done", "mark \(S)[\(row),\(c1 + 3)..\(c1 + wA - 1)] done",
@@ -364,16 +361,16 @@ extension AnimKits {
                          "label \(S)[\(row + 2)] \(q(qb == 1 ? L.t("与 y 同号，上商 1", "same sign as y: 1") : L.t("与 y 异号，上商 0", "sign differs from y: 0")))"]
                 marked.append(signCells)
                 cap += L.t("，与 y \(qb == 1 ? "同号，上商 1" : "异号，上商 0")", qb == 1 ? ", same sign as y: quotient bit 1" : ", sign differs from y: quotient bit 0")
-                lines += s3(cap, acts)
+                lines += step(cap, acts)
                 row += 2
                 R *= 2
                 sub = qb == 1
-                lines += s3(L.t("余数左移一位：\(fixed(R, 2, n))；", "shift the remainder left: \(fixed(R, 2, n)); ")
+                lines += step(L.t("余数左移一位：\(fixed(R, 2, n))；", "shift the remainder left: \(fixed(R, 2, n)); ")
                             + (qb == 1 ? L.t("商 1，下一次减 y", "bit 1: next subtract y") : L.t("商 0，下一次加 y", "bit 0: next add y")),
                             unmarkAll() + ["write \(S)[\(row + 1),\(c1)] \(q(fixed(R, 2, n)))", "label \(S)[\(row + 1)] \(q(L.t("左移一位", "shift left")))"])
                 row += 1
             } else {
-                lines += s3(cap + L.t("；已经上了 \(n) 位商，这次的结果就是余数", "; \(n) quotient bits are done, this is the remainder"), acts)
+                lines += step(cap + L.t("；已经上了 \(n) 位商，这次的结果就是余数", "; \(n) quotient bits are done, this is the remainder"), acts)
                 row += 2
             }
         }
@@ -381,7 +378,7 @@ extension AnimKits {
         let u = qbits.reduce(0) { $0 * 2 + $1 }
         let qv = u >= (1 << n) ? u - (1 << (n + 1)) : u
         let qText = quotientText(qbits)
-        lines += s3(L.t("商的末位恒置 1：[x÷y]补 = \(qText)，x ÷ y = \(trueValue(qv, n))；余数 [r]补 = \(fixed(R, 1, n)) × 2\(superscriptMinus(n))，即 \(trueValue(R, n)) × 2\(superscriptMinus(n))",
+        lines += step(L.t("商的末位恒置 1：[x÷y]补 = \(qText)，x ÷ y = \(trueValue(qv, n))；余数 [r]补 = \(fixed(R, 1, n)) × 2\(superscriptMinus(n))，即 \(trueValue(R, n)) × 2\(superscriptMinus(n))",
                         "set the last quotient bit to 1: [x÷y]₂c = \(qText), x ÷ y = \(trueValue(qv, n)); remainder [r]₂c = \(fixed(R, 1, n)) × 2\(superscriptMinus(n)), that is \(trueValue(R, n)) × 2\(superscriptMinus(n))"),
                     ["write \(S)[\(row),\(c2)] \(q(qText))", "mark \(S)[\(row),\(c2)..\(c2 + n + 1)] done", "mark \(S)[\(row),\(c1 + 1)..\(c1 + wA - 1)] done",
                      "label \(S)[\(row)] \(q(L.t("← 余数 × 2\(superscriptMinus(n))、商（末位恒置 1）", "← remainder × 2\(superscriptMinus(n)), quotient (last bit 1)")))"])

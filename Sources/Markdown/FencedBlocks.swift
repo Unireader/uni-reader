@@ -58,7 +58,7 @@ final class GrapherBlockProvider: MDCustomBlockProvider {
     }
 
     func height(source: String, width: CGFloat) -> CGFloat {
-        let picture = { GrapherImageCache.shared.picture(text: source, width: width.rounded(.down), dark: false, scale: self.scale())?.height ?? 60 }
+        let picture = { GrapherImageCache.picture(text: source, width: width.rounded(.down), dark: false, scale: self.scale())?.height ?? 60 }
         return foldable ? FoldableBlocks.height(language: GrapherBlock.language, source: source, content: picture) : picture()
     }
 
@@ -72,7 +72,7 @@ final class GrapherBlockProvider: MDCustomBlockProvider {
 
     func snapshot(source: String, size: CGSize, appearance: NSAppearance) -> CGImage? {
         let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        return GrapherImageCache.shared.picture(text: source, width: size.width.rounded(.down), dark: dark, scale: scale())?.image
+        return GrapherImageCache.picture(text: source, width: size.width.rounded(.down), dark: dark, scale: scale())?.image
     }
 
     private static func trimmedEnd(_ s: String) -> String {
@@ -107,7 +107,7 @@ final class AnimBlockProvider: MDCustomBlockProvider {
 
     func snapshot(source: String, size: CGSize, appearance: NSAppearance) -> CGImage? {
         let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        return AnimImageCache.shared.picture(text: source, width: size.width.rounded(.down), dark: dark,
+        return AnimImageCache.picture(text: source, width: size.width.rounded(.down), dark: dark,
                                              controls: withControls, scale: scale())?.image
     }
 }

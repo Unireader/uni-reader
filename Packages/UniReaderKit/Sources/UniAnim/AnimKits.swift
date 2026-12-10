@@ -63,11 +63,30 @@ public enum AnimKits {
         public mutating func ints(_ k: String) throws -> Set<Int> {
             guard let s = string(k) else { return [] }
             var out = Set<Int>()
-            for part in s.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).components(separatedBy: ",") where !part.trimmingCharacters(in: .whitespaces).isEmpty {
-                guard let v = Int(part.trimmingCharacters(in: .whitespaces)) else { throw AnimParseError("\(k)= takes numbers like 2 or 2,5") }
+            for t in Args.items(s) {
+                guard let v = Int(t) else { throw AnimParseError("\(k)= takes numbers like 2 or 2,5") }
                 out.insert(v)
             }
             return out
+        }
+
+        /// 列表参数的各项：`7,0,1` 或 `[7, 0, 1]`——去掉方括号、按逗号拆、去空白、跳过空项（各套件共用，原来 5 份）。
+        static func items(_ s: String) -> [String] {
+            s.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).components(separatedBy: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+
+        /// 逗号分隔的整数列表；没给这个键 = nil。报错文字进了跨端向量（`spike/anim-vectors.txt`），按原样拼：
+        /// 有范围「k= takes whole numbers in lo…hi, like 例子」，没范围「k= takes whole numbers like 例子」。
+        mutating func intList(_ k: String, range: ClosedRange<Int>? = nil, like example: String) throws -> [Int]? {
+            guard let s = string(k) else { return nil }
+            return try Args.items(s).map { t in
+                guard let v = Int(t), range?.contains(v) ?? true else {
+                    let span = range.map { " in \($0.lowerBound)…\($0.upperBound)," } ?? ""
+                    throw AnimParseError("\(k)= takes whole numbers\(span) like \(example)")
+                }
+                return v
+            }
         }
 
         func checkUnused(_ allowed: [String]) throws {
@@ -174,7 +193,8 @@ public enum AnimKits {
 
     public static func q(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\"", with: "'") + "\"" }
 
-    private static func step(_ caption: String, _ actions: [String]) -> [String] {
+    /// 一步：`step 说明`（`#` 换成全角，免得被当成注释）+ 缩进两格的动作行。各套件共用（原来 7 份逐字相同）。
+    static func step(_ caption: String, _ actions: [String]) -> [String] {
         ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + actions.map { "  " + $0 }
     }
 

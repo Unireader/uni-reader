@@ -20,9 +20,6 @@ extension AnimKits {
         }
     }
 
-    private static func s5(_ caption: String, _ actions: [String]) -> [String] {
-        ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + actions.map { "  " + $0 }
-    }
 
     // MARK: - 公用
 
@@ -140,10 +137,10 @@ extension AnimKits {
         for (c, _, cap) in cls {
             var acts = prev.map { ["unmark \($0)"] } ?? []
             acts += ["mark \(name(c)) active", "mark \(name(c))[0] new"]
-            lines += s5(cap, acts)
+            lines += step(cap, acts)
             prev = name(c)
         }
-        lines += s5(L.t("特殊地址：主机号全 0 是网络地址、全 1 是广播地址，都不能分给主机；127.x.x.x 是环回地址；0.0.0.0 表示本网络上的本主机；255.255.255.255 是本网络广播。私有地址：10.0.0.0/8、172.16.0.0/12、192.168.0.0/16，路由器不转发到因特网",
+        lines += step(L.t("特殊地址：主机号全 0 是网络地址、全 1 是广播地址，都不能分给主机；127.x.x.x 是环回地址；0.0.0.0 表示本网络上的本主机；255.255.255.255 是本网络广播。私有地址：10.0.0.0/8、172.16.0.0/12、192.168.0.0/16，路由器不转发到因特网",
                         "Special addresses: host part all 0 = the network address, all 1 = broadcast, neither goes to a host; 127.x.x.x is loopback; 0.0.0.0 is this host on this network; 255.255.255.255 broadcasts on this network. Private: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, never routed on the Internet"),
                     ["unmark \(name("E"))"] + cls.map { "mark \(name($0.0))[0] active" })
         return Kit(title: L.t("IP 地址的五类（分类编址）", "The five classes of IPv4 addresses"), lines: lines)
@@ -194,7 +191,7 @@ extension AnimKits {
         var lines = ["bits \(H) = \(fields)", "sheet \(S)"]
         if let _ = prefix { lines += ["var \(vN) = ?", "var \(vB) = ?", "var \(vC) = ?", "row \(vN) \(vB)"] }
         let bytes = [24, 16, 8, 0].map { (addr >> $0) & 255 }
-        lines += s5(L.t("把 4 个字节都写成 8 位二进制：", "Write each of the 4 bytes as 8 bits: ") + bytes.map { "\($0) = \(binary($0, 8))" }.joined(separator: L.t("，", ", ")),
+        lines += step(L.t("把 4 个字节都写成 8 位二进制：", "Write each of the 4 bytes as 8 bits: ") + bytes.map { "\($0) = \(binary($0, 8))" }.joined(separator: L.t("，", ", ")),
                     ["write \(S)[0,0] " + q(ipBinary(addr)), "label \(S)[0] " + q(L.t("IP 地址 ", "address ") + ipText(addr))])
         let leadBits = binary(addr >> (32 - lead), lead)
         let range: String
@@ -221,27 +218,27 @@ extension AnimKits {
                        "; but /\(prefix!) is given (CIDR, classless): the prefix decides, not the class")
         }
         guard let n = prefix else {
-            lines += s5(cap + ipSpecial(addr, L), acts)
+            lines += step(cap + ipSpecial(addr, L), acts)
             return Kit(title: L.t("IP 地址 \(ipText(addr)) 的类别", "The class of \(ipText(addr))"), lines: lines)
         }
-        lines += s5(cap, acts)
+        lines += step(cap, acts)
         let h = 32 - n, m = ipMask(n), netAddr = addr & m, bc = netAddr | (0xFFFF_FFFF ^ m)
         acts = ["unmark \(S)[0,0..\(lead - 1)]", "unmark \(H)[0]", "write \(S)[1,0] " + q(ipBinary(m)),
                 "label \(S)[1] " + q(L.t("掩码 ", "mask ") + "\(ipText(m))（/\(n)）")]
         acts += ipColRanges(0, n).map { "mark \(S)[1,\($0)] active" }
         acts += netFields.map { "mark \(H)[\($0)] active" }
-        lines += s5(L.t("/\(n)：前 \(n) 位是 1、后 \(h) 位是 0 → 子网掩码 \(ipText(m))", "/\(n): \(n) ones then \(h) zeros → mask \(ipText(m))"), acts)
+        lines += step(L.t("/\(n)：前 \(n) 位是 1、后 \(h) 位是 0 → 子网掩码 \(ipText(m))", "/\(n): \(n) ones then \(h) zeros → mask \(ipText(m))"), acts)
         acts = ipColRanges(0, n).map { "unmark \(S)[1,\($0)]" }
         acts += ["rule \(S)[1,0..34]", "write \(S)[2,0] " + q(ipBinary(netAddr)), "label \(S)[2] " + q(L.t("网络地址 ", "network ") + ipText(netAddr)),
                  "set \(vN) = \(ipText(netAddr))/\(n)", "mark \(vN) active"]
         acts += ipColRanges(0, n).map { "mark \(S)[2,\($0)] active" }
-        lines += s5(L.t("IP 地址与掩码逐位相与：前 \(n) 位照抄，后 \(h) 位全变成 0 → 网络地址 \(ipText(netAddr))",
+        lines += step(L.t("IP 地址与掩码逐位相与：前 \(n) 位照抄，后 \(h) 位全变成 0 → 网络地址 \(ipText(netAddr))",
                         "AND the address with the mask bit by bit: the first \(n) bits stay, the last \(h) become 0 → network \(ipText(netAddr))"), acts)
         acts = ["unmark \(vN)", "write \(S)[3,0] " + q(ipBinary(bc)), "label \(S)[3] " + q(L.t("广播地址 ", "broadcast ") + ipText(bc)),
                 "set \(vB) = \(ipText(bc))", "mark \(vB) active"]
         acts += ipColRanges(n, 32).map { "mark \(S)[3,\($0)] done" }
         if hostField >= 0 { acts += netFields.map { "unmark \(H)[\($0)]" } + ["mark \(H)[\(hostField)] done"] }
-        lines += s5(L.t("网络前缀不变，主机号 \(h) 位全写成 1 → 广播地址 \(ipText(bc))", "Keep the prefix, set all \(h) host bits to 1 → broadcast \(ipText(bc))"), acts)
+        lines += step(L.t("网络前缀不变，主机号 \(h) 位全写成 1 → 广播地址 \(ipText(bc))", "Keep the prefix, set all \(h) host bits to 1 → broadcast \(ipText(bc))"), acts)
         var hc: String
         var count: String
         switch h {
@@ -261,7 +258,7 @@ extension AnimKits {
         }
         acts = ["unmark \(vB)", "set \(vC) = \(count)", "mark \(vC) done"]
         if hostField >= 0 { acts.append("set \(H)[\(hostField)] = " + q(L.t("\(count) 台", "\(count) hosts"))) }
-        lines += s5(hc + ipSpecial(addr, L), acts)
+        lines += step(hc + ipSpecial(addr, L), acts)
         return Kit(title: L.t("\(ipText(addr))/\(n)：网络地址与广播地址", "\(ipText(addr))/\(n): network and broadcast"), lines: lines)
     }
 
@@ -269,9 +266,7 @@ extension AnimKits {
 
     private static func cidrList(_ s: String, _ k: String, min: Int, max: Int) throws -> [(Int, Int)] {
         var out: [(Int, Int)] = []
-        for part in s.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).components(separatedBy: ",") {
-            let t = part.trimmingCharacters(in: .whitespaces)
-            if t.isEmpty { continue }
+        for t in Args.items(s) {
             let (v, n) = try parseCIDR(t)
             guard let n else { throw AnimParseError("\(k)=: “\(t)” needs a prefix length, like \(t)/24") }
             guard v & ipMask(n) == v else { throw AnimParseError("\(k)=: \(t) is not a network address (host bits must be 0; did you mean \(ipText(v & ipMask(n)))/\(n)?)") }
@@ -292,13 +287,13 @@ extension AnimKits {
         var lines = ["sheet \(S)"]
         var acts: [String] = []
         for (i, (v, n)) in nets.enumerated() { acts += ["write \(S)[\(i),0] " + q(ipBinary(v)), "label \(S)[\(i)] " + q("\(ipText(v))/\(n)")] }
-        lines += s5(L.t("把要聚合的 \(nets.count) 个网络写成二进制，上下对齐", "Write the \(nets.count) networks in binary, one under another"), acts)
+        lines += step(L.t("把要聚合的 \(nets.count) 个网络写成二进制，上下对齐", "Write the \(nets.count) networks in binary, one under another"), acts)
         acts = []
         for i in nets.indices {
             acts += ipColRanges(0, common).map { "mark \(S)[\(i),\($0)] done" }
             if common < minN { acts.append("mark \(S)[\(i),\(ipCol(common))] wrong") }
         }
-        lines += s5(common < minN
+        lines += step(common < minN
                     ? L.t("从左往右逐位比：前 \(common) 位都相同，第 \(common + 1) 位开始不同", "Compare bit by bit from the left: the first \(common) bits agree, bit \(common + 1) differs")
                     : L.t("从左往右逐位比：前 \(common) 位都相同，再往后就超出最短的网络前缀 /\(minN) 了", "Compare bit by bit from the left: the first \(common) bits agree, and the shortest prefix is /\(minN)"),
                     acts)
@@ -321,7 +316,7 @@ extension AnimKits {
         }
         acts = ["rule \(S)[\(r - 1),0..34]", "write \(S)[\(r),0] " + q(ipBinary(agg)), "label \(S)[\(r)] " + q(L.t("聚合 ", "aggregate ") + "\(ipText(agg))/\(common)")]
         acts += ipColRanges(0, common).map { "mark \(S)[\(r),\($0)] active" }
-        lines += s5(cap, acts)
+        lines += step(cap, acts)
         return Kit(title: L.t("路由聚合（构成超网）", "Route aggregation (supernetting)"), lines: lines)
     }
 
@@ -359,7 +354,7 @@ extension AnimKits {
                   "\(want) subnets needed: 2\(sup(k)) = \(1 << k) ≥ \(want), so borrow \(k) host bits for the subnet number")
             : L.t("每个子网要放 \(want) 台主机：2\(sup(h)) − 2 = \((1 << h) - 2) ≥ \(want)，主机号留 \(h) 位，剩下 \(k) 位当子网号 → 2\(sup(k)) = \(1 << k) 个子网",
                   "\(want) hosts per subnet: 2\(sup(h)) − 2 = \((1 << h) - 2) ≥ \(want), so keep \(h) host bits and use the other \(k) for the subnet → 2\(sup(k)) = \(1 << k) subnets")
-        lines += s5(cap0 + L.t("；新前缀 /\(np)，掩码 \(ipText(m))，每个子网可用 2\(sup(h)) − 2 = \((1 << h) - 2) 个地址",
+        lines += step(cap0 + L.t("；新前缀 /\(np)，掩码 \(ipText(m))，每个子网可用 2\(sup(h)) − 2 = \((1 << h) - 2) 个地址",
                                "; new prefix /\(np), mask \(ipText(m)), 2\(sup(h)) − 2 = \((1 << h) - 2) usable addresses each"),
                     ["mark \(H)[1] active", "set \(H)[1] = " + q(L.t("\(k) 位", "\(k) bits")), "set \(H)[2] = " + q(L.t("\(h) 位", "\(h) bits"))])
         for i in 0..<(1 << k) {
@@ -367,13 +362,13 @@ extension AnimKits {
             var acts = ["write \(S)[\(i),0] " + q(ipBinary(sn)), "label \(S)[\(i)] " + q(L.t("子网\(i + 1) ", "subnet \(i + 1) ") + "\(ipText(sn))/\(np)")]
             acts += ipColRanges(p, np).map { "mark \(S)[\(i),\($0)] active" }
             if i > 0 { acts += ipColRanges(p, np).map { "mark \(S)[\(i - 1),\($0)] done" } }
-            lines += s5(L.t("子网\(i + 1)：子网号 \(binary(i, k)) → 网络 \(ipText(sn))/\(np)，可用 \(ipText(sn + 1)) ~ \(ipText(bc - 1))，广播 \(ipText(bc))",
+            lines += step(L.t("子网\(i + 1)：子网号 \(binary(i, k)) → 网络 \(ipText(sn))/\(np)，可用 \(ipText(sn + 1)) ~ \(ipText(bc - 1))，广播 \(ipText(bc))",
                             "Subnet \(i + 1): subnet bits \(binary(i, k)) → \(ipText(sn))/\(np), hosts \(ipText(sn + 1)) – \(ipText(bc - 1)), broadcast \(ipText(bc))"), acts)
         }
         var end = L.t("共 \(1 << k) 个子网，每个 \(1 << h) 个地址；按 CIDR，子网号全 0、全 1 的子网也能用（老教材按 RFC 950 不用这两个，那样只剩 \((1 << k) - 2) 个）",
                       "\(1 << k) subnets of \(1 << h) addresses; under CIDR the all-0 and all-1 subnets are usable too (older textbooks, following RFC 950, drop them, leaving \((1 << k) - 2))")
         if hasN && (1 << k) > want { end += L.t("；只要 \(want) 个，用前 \(want) 个即可", "; only \(want) are needed, use the first \(want)") }
-        lines += s5(end, ipColRanges(p, np).map { "mark \(S)[\((1 << k) - 1),\($0)] done" } + ["unmark \(H)[1]"])
+        lines += step(end, ipColRanges(p, np).map { "mark \(S)[\((1 << k) - 1),\($0)] done" } + ["unmark \(H)[1]"])
         return Kit(title: L.t("划分子网：\(ipText(v))/\(p)", "Subnetting \(ipText(v))/\(p)"), lines: lines)
     }
 
@@ -396,7 +391,7 @@ extension AnimKits {
         guard (1...8).contains(routes.count) else { throw AnimParseError("routes= takes 1…8 entries like 192.168.1.0/24 R1") }
         let S = L.t("匹配", "match")
         var lines = ["sheet \(S)"]
-        lines += s5(L.t("把目的地址 \(ipText(dst)) 写成二进制，下面逐条拿路由表的前缀来比", "Write the destination \(ipText(dst)) in binary and compare each route's prefix with it"),
+        lines += step(L.t("把目的地址 \(ipText(dst)) 写成二进制，下面逐条拿路由表的前缀来比", "Write the destination \(ipText(dst)) in binary and compare each route's prefix with it"),
                     ["write \(S)[0,0] " + q(ipBinary(dst)), "label \(S)[0] " + q(L.t("目的地址 ", "destination ") + ipText(dst)), "rule \(S)[0,0..34]"])
         var matched: [Int] = []
         for (i, r) in routes.enumerated() {
@@ -419,17 +414,17 @@ extension AnimKits {
                 if diff + 1 < r.n { acts += ipColRanges(diff + 1, r.n).map { "mark \(S)[\(row),\($0)] muted" } }
                 cap = L.t("\(ipText(r.v))/\(r.n)：第 \(diff + 1) 位不同 → 不匹配", "\(ipText(r.v))/\(r.n): bit \(diff + 1) differs → no match")
             }
-            lines += s5(cap, acts)
+            lines += step(cap, acts)
         }
         if let best = matched.max(by: { routes[$0].n < routes[$1].n }) {
             let r = routes[best]
             let list = matched.map { "/\(routes[$0].n)" }.joined(separator: L.listSep)
             var acts = ipColRanges(0, r.n).map { "mark \(S)[\(best + 1),\($0)] active" }
             acts.append("mark \(S)[0,0..34] active")
-            lines += s5(L.t("匹配的有 \(list)，取前缀最长的 \(ipText(r.v))/\(r.n)", "Matches: \(list); the longest prefix wins: \(ipText(r.v))/\(r.n)")
+            lines += step(L.t("匹配的有 \(list)，取前缀最长的 \(ipText(r.v))/\(r.n)", "Matches: \(list); the longest prefix wins: \(ipText(r.v))/\(r.n)")
                         + (r.hop.isEmpty ? "" : L.t(" → 下一跳 \(r.hop)", " → next hop \(r.hop)")), acts)
         } else {
-            lines += s5(L.t("一条都不匹配（也没有默认路由）→ 丢弃，向源点发 ICMP 终点不可达", "Nothing matches (and there is no default route) → drop it and send the source an ICMP destination unreachable"),
+            lines += step(L.t("一条都不匹配（也没有默认路由）→ 丢弃，向源点发 ICMP 终点不可达", "Nothing matches (and there is no default route) → drop it and send the source an ICMP destination unreachable"),
                         ["mark \(S)[0,0..34] wrong"])
         }
         return Kit(title: L.t("最长前缀匹配：目的地址 \(ipText(dst))", "Longest prefix match for \(ipText(dst))"), lines: lines)

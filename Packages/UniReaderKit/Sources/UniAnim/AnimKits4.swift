@@ -18,9 +18,6 @@ extension AnimKits {
         }
     }
 
-    private static func s4(_ caption: String, _ actions: [String]) -> [String] {
-        ["step " + caption.replacingOccurrences(of: "#", with: "＃")] + actions.map { "  " + $0 }
-    }
 
     // MARK: - 公用
 
@@ -305,15 +302,15 @@ extension AnimKits {
                 if proto == "tcp" && i == flagStart {
                     let cap = L.t("6 个控制位（各 1 位）：URG 紧急指针有效；ACK 确认号有效（连接建立后都是 1）；PSH 尽快交付；RST 连接出错，释放后重连；SYN 同步，建立连接（握手的前两次）；FIN 释放连接",
                                   "6 control bits (1 bit each): URG urgent pointer valid; ACK acknowledgment valid (1 after the connection is set up); PSH push to the application; RST reset the connection; SYN synchronize, open a connection; FIN finish, close it")
-                    lines += s4(cap, focus(Array(flagStart...flagEnd)))
+                    lines += step(cap, focus(Array(flagStart...flagEnd)))
                     i = flagEnd + 1
                     continue
                 }
                 if fields[i].variable {
-                    lines += s4(L.t(fields[i].dz, fields[i].de), focus(Array(i..<fields.count)))
+                    lines += step(L.t(fields[i].dz, fields[i].de), focus(Array(i..<fields.count)))
                     break
                 }
-                lines += s4(L.t(fields[i].dz, fields[i].de), focus([i]))
+                lines += step(L.t(fields[i].dz, fields[i].de), focus([i]))
                 i += 1
             }
             let summary: String
@@ -334,7 +331,7 @@ extension AnimKits {
             var acts = ranges(prev).map { "unmark \(H)[\($0)]" }
             let fixedCount = fields.filter { !$0.variable }.count
             acts.append("mark \(H)[0..\(fixedCount - 1)] done")
-            lines += s4(summary, acts)
+            lines += step(summary, acts)
             return Kit(title: L.t("\(pname) 首部格式", "\(pname) header format"), lines: lines)
         }
 
@@ -352,38 +349,38 @@ extension AnimKits {
         case "ipv4":
             let ihl = val(1), total = val(3), flags = val(5), off = val(6), ttl = val(7), p = val(8), ck = val(9)
             let pn = protocolName(p)
-            lines += s4(L.t("版本 = \(bin(0)) = \(val(0))：IPv4", "Version = \(bin(0)) = \(val(0)): IPv4"), focus([0]) + [setv(0, String(val(0)))])
-            lines += s4(L.t("首部长度 = \(bin(1)) = \(ihl)，单位 4 字节：首部 \(ihl) × 4 = \(ihl * 4) 字节" + (ihl > 5 ? "，其中可选字段 \(options) 字节" : "，没有可选字段"),
+            lines += step(L.t("版本 = \(bin(0)) = \(val(0))：IPv4", "Version = \(bin(0)) = \(val(0)): IPv4"), focus([0]) + [setv(0, String(val(0)))])
+            lines += step(L.t("首部长度 = \(bin(1)) = \(ihl)，单位 4 字节：首部 \(ihl) × 4 = \(ihl * 4) 字节" + (ihl > 5 ? "，其中可选字段 \(options) 字节" : "，没有可选字段"),
                             "IHL = \(bin(1)) = \(ihl) in 4-byte units: the header is \(ihl) × 4 = \(ihl * 4) bytes" + (ihl > 5 ? ", \(options) of them options" : ", no options")),
                         focus([1]) + [setv(1, String(ihl))])
-            lines += s4(L.t("区分服务 = \(hexN(val(2), 2))", "Differentiated Services = \(hexN(val(2), 2))"), focus([2]) + [setv(2, hexN(val(2), 2))])
-            lines += s4(L.t("总长度 = \(hexN(total, 4)) = \(total) 字节：数据部分 \(total) − \(ihl * 4) = \(total - ihl * 4) 字节",
+            lines += step(L.t("区分服务 = \(hexN(val(2), 2))", "Differentiated Services = \(hexN(val(2), 2))"), focus([2]) + [setv(2, hexN(val(2), 2))])
+            lines += step(L.t("总长度 = \(hexN(total, 4)) = \(total) 字节：数据部分 \(total) − \(ihl * 4) = \(total - ihl * 4) 字节",
                             "Total Length = \(hexN(total, 4)) = \(total) bytes: the data is \(total) − \(ihl * 4) = \(total - ihl * 4) bytes"),
                         focus([3]) + [setv(3, String(total))])
-            lines += s4(L.t("标识 = \(hexN(val(4), 4)) = \(val(4))", "Identification = \(hexN(val(4), 4)) = \(val(4))"), focus([4]) + [setv(4, String(val(4)))])
+            lines += step(L.t("标识 = \(hexN(val(4), 4)) = \(val(4))", "Identification = \(hexN(val(4), 4)) = \(val(4))"), focus([4]) + [setv(4, String(val(4)))])
             let df = (flags >> 1) & 1, mf = flags & 1
-            lines += s4(L.t("标志 = \(bin(5))：DF = \(df)（\(df == 1 ? "不许分片" : "允许分片")），MF = \(mf)（\(mf == 1 ? "后面还有分片" : "后面没有分片了")）",
+            lines += step(L.t("标志 = \(bin(5))：DF = \(df)（\(df == 1 ? "不许分片" : "允许分片")），MF = \(mf)（\(mf == 1 ? "后面还有分片" : "后面没有分片了")）",
                             "Flags = \(bin(5)): DF = \(df) (\(df == 1 ? "do not fragment" : "may fragment")), MF = \(mf) (\(mf == 1 ? "more fragments follow" : "no more fragments"))"),
                         focus([5]) + [setv(5, bin(5))])
-            lines += s4(L.t("片偏移 = \(off)，单位 8 字节：本片数据从原数据报的第 \(off) × 8 = \(off * 8) 字节开始" + (off == 0 && mf == 0 ? "；MF = 0 且片偏移 = 0，说明没有分片" : ""),
+            lines += step(L.t("片偏移 = \(off)，单位 8 字节：本片数据从原数据报的第 \(off) × 8 = \(off * 8) 字节开始" + (off == 0 && mf == 0 ? "；MF = 0 且片偏移 = 0，说明没有分片" : ""),
                             "Fragment Offset = \(off) in 8-byte units: this data starts at byte \(off) × 8 = \(off * 8) of the original" + (off == 0 && mf == 0 ? "; MF = 0 and offset 0: not fragmented" : "")),
                         focus([6]) + [setv(6, String(off))])
-            lines += s4(L.t("生存时间 = \(hexN(ttl, 2)) = \(ttl)：最多还能经过 \(ttl) 个路由器", "TTL = \(hexN(ttl, 2)) = \(ttl): at most \(ttl) more routers"), focus([7]) + [setv(7, String(ttl))])
-            lines += s4(L.t("协议 = \(p)" + (pn.map { "：数据部分交给 \($0)" } ?? ""), "Protocol = \(p)" + (pn.map { ": the data goes to \($0)" } ?? "")),
+            lines += step(L.t("生存时间 = \(hexN(ttl, 2)) = \(ttl)：最多还能经过 \(ttl) 个路由器", "TTL = \(hexN(ttl, 2)) = \(ttl): at most \(ttl) more routers"), focus([7]) + [setv(7, String(ttl))])
+            lines += step(L.t("协议 = \(p)" + (pn.map { "：数据部分交给 \($0)" } ?? ""), "Protocol = \(p)" + (pn.map { ": the data goes to \($0)" } ?? "")),
                         focus([8]) + [setv(8, pn.map { "\(p) \($0)" } ?? String(p))])
-            lines += s4(L.t("首部检验和 = \(hexN(ck, 4))", "Header Checksum = \(hexN(ck, 4))"), focus([9]) + [setv(9, hexN(ck, 4))])
-            lines += s4(L.t("源地址 = \((12..<16).map { hex2(bytes[$0]) }.joined(separator: " ")) = \(dotted(bytes, 12))",
+            lines += step(L.t("首部检验和 = \(hexN(ck, 4))", "Header Checksum = \(hexN(ck, 4))"), focus([9]) + [setv(9, hexN(ck, 4))])
+            lines += step(L.t("源地址 = \((12..<16).map { hex2(bytes[$0]) }.joined(separator: " ")) = \(dotted(bytes, 12))",
                             "Source Address = \((12..<16).map { hex2(bytes[$0]) }.joined(separator: " ")) = \(dotted(bytes, 12))"),
                         focus([10]) + [setv(10, dotted(bytes, 12))])
-            lines += s4(L.t("目的地址 = \((16..<20).map { hex2(bytes[$0]) }.joined(separator: " ")) = \(dotted(bytes, 16))",
+            lines += step(L.t("目的地址 = \((16..<20).map { hex2(bytes[$0]) }.joined(separator: " ")) = \(dotted(bytes, 16))",
                             "Destination Address = \((16..<20).map { hex2(bytes[$0]) }.joined(separator: " ")) = \(dotted(bytes, 16))"),
                         focus([11]) + [setv(11, dotted(bytes, 16))])
             if options > 0 {
-                lines += s4(L.t("可选字段 \(options) 字节", "Options: \(options) bytes"), focus([12]) + [setv(12, (20..<headerBytes).map { hex2(bytes[$0]) }.joined(separator: " "))])
+                lines += step(L.t("可选字段 \(options) 字节", "Options: \(options) bytes"), focus([12]) + [setv(12, (20..<headerBytes).map { hex2(bytes[$0]) }.joined(separator: " "))])
             }
             let sum = onesSum(bytes, headerBytes)
             let ok = sum == 0xFFFF
-            lines += s4(L.t("验算检验和：首部 \(headerBytes / 2) 个 16 位字相加（进位加回最低位）= \(hexN(sum, 4))，取反 = \(hexN(0xFFFF - sum, 4))" + (ok ? "，为 0：首部没有差错" : "，不为 0：首部有差错，丢弃"),
+            lines += step(L.t("验算检验和：首部 \(headerBytes / 2) 个 16 位字相加（进位加回最低位）= \(hexN(sum, 4))，取反 = \(hexN(0xFFFF - sum, 4))" + (ok ? "，为 0：首部没有差错" : "，不为 0：首部有差错，丢弃"),
                             "Check: the \(headerBytes / 2) 16-bit words summed with end-around carry = \(hexN(sum, 4)), complemented = \(hexN(0xFFFF - sum, 4))" + (ok ? ": 0, the header is intact" : ": not 0, the header is corrupted and dropped")),
                         ranges(prev.filter { $0 != 9 }).map { "unmark \(H)[\($0)]" } + ["mark \(H)[9] \(ok ? "done" : "wrong")"])
             prev = []
@@ -392,34 +389,34 @@ extension AnimKits {
         case "ipv6":
             let tc = val(1), fl = val(2), plen = val(3), nh = val(4), hop = val(5)
             let nn = protocolName(nh)
-            lines += s4(L.t("版本 = \(bin(0)) = 6：IPv6", "Version = \(bin(0)) = 6: IPv6"), focus([0]) + [setv(0, "6")])
-            lines += s4(L.t("通信量类 = \(hexN(tc, 2))（跨了第 1、2 两个字节）", "Traffic Class = \(hexN(tc, 2)) (spans bytes 1 and 2)"), focus([1]) + [setv(1, hexN(tc, 2))])
-            lines += s4(L.t("流标号 = \(hexN(fl, 5))" + (fl == 0 ? "：0 表示不属于任何流" : ""), "Flow Label = \(hexN(fl, 5))" + (fl == 0 ? ": 0 means no flow" : "")), focus([2]) + [setv(2, hexN(fl, 5))])
-            lines += s4(L.t("有效载荷长度 = \(hexN(plen, 4)) = \(plen) 字节：整个数据报 40 + \(plen) = \(40 + plen) 字节",
+            lines += step(L.t("版本 = \(bin(0)) = 6：IPv6", "Version = \(bin(0)) = 6: IPv6"), focus([0]) + [setv(0, "6")])
+            lines += step(L.t("通信量类 = \(hexN(tc, 2))（跨了第 1、2 两个字节）", "Traffic Class = \(hexN(tc, 2)) (spans bytes 1 and 2)"), focus([1]) + [setv(1, hexN(tc, 2))])
+            lines += step(L.t("流标号 = \(hexN(fl, 5))" + (fl == 0 ? "：0 表示不属于任何流" : ""), "Flow Label = \(hexN(fl, 5))" + (fl == 0 ? ": 0 means no flow" : "")), focus([2]) + [setv(2, hexN(fl, 5))])
+            lines += step(L.t("有效载荷长度 = \(hexN(plen, 4)) = \(plen) 字节：整个数据报 40 + \(plen) = \(40 + plen) 字节",
                             "Payload Length = \(hexN(plen, 4)) = \(plen) bytes: the whole datagram is 40 + \(plen) = \(40 + plen) bytes"),
                         focus([3]) + [setv(3, String(plen))])
-            lines += s4(L.t("下一个首部 = \(nh)" + (nn.map { "：\($0)" } ?? ""), "Next Header = \(nh)" + (nn.map { ": \($0)" } ?? "")),
+            lines += step(L.t("下一个首部 = \(nh)" + (nn.map { "：\($0)" } ?? ""), "Next Header = \(nh)" + (nn.map { ": \($0)" } ?? "")),
                         focus([4]) + [setv(4, nn.map { "\(nh) \($0)" } ?? String(nh))])
-            lines += s4(L.t("跳数限制 = \(hop)", "Hop Limit = \(hop)"), focus([5]) + [setv(5, String(hop))])
-            lines += s4(L.t("源地址 = \(ipv6Text(bytes, 8))（每组去掉前导 0，最长的一串全 0 组写成 ::）",
+            lines += step(L.t("跳数限制 = \(hop)", "Hop Limit = \(hop)"), focus([5]) + [setv(5, String(hop))])
+            lines += step(L.t("源地址 = \(ipv6Text(bytes, 8))（每组去掉前导 0，最长的一串全 0 组写成 ::）",
                             "Source Address = \(ipv6Text(bytes, 8)) (leading zeros dropped, the longest run of zero groups written ::)"),
                         focus([6]) + [setv(6, ipv6Text(bytes, 8))])
-            lines += s4(L.t("目的地址 = \(ipv6Text(bytes, 24))", "Destination Address = \(ipv6Text(bytes, 24))"), focus([7]) + [setv(7, ipv6Text(bytes, 24))])
+            lines += step(L.t("目的地址 = \(ipv6Text(bytes, 24))", "Destination Address = \(ipv6Text(bytes, 24))"), focus([7]) + [setv(7, ipv6Text(bytes, 24))])
             final = L.t("基本首部 40 字节 + 有效载荷 \(plen) 字节", "Base header 40 bytes + payload \(plen) bytes") + (nn.map { L.t("，下一个是 \($0)", ", next: \($0)") } ?? "")
         case "tcp":
             let sp = val(0), dp = val(1), seq = val(2), ack = val(3), doff = val(4), win = val(12), ck = val(13), urg = val(14)
-            lines += s4(L.t("源端口 = \(hexN(sp, 4)) = \(port(sp))", "Source Port = \(hexN(sp, 4)) = \(port(sp))"), focus([0]) + [setv(0, String(sp))])
-            lines += s4(L.t("目的端口 = \(hexN(dp, 4)) = \(port(dp))", "Destination Port = \(hexN(dp, 4)) = \(port(dp))"), focus([1]) + [setv(1, String(dp))])
-            lines += s4(L.t("序号 = \(hexN(seq, 8)) = \(seq)：本报文段数据的第一个字节编号是 \(seq)",
+            lines += step(L.t("源端口 = \(hexN(sp, 4)) = \(port(sp))", "Source Port = \(hexN(sp, 4)) = \(port(sp))"), focus([0]) + [setv(0, String(sp))])
+            lines += step(L.t("目的端口 = \(hexN(dp, 4)) = \(port(dp))", "Destination Port = \(hexN(dp, 4)) = \(port(dp))"), focus([1]) + [setv(1, String(dp))])
+            lines += step(L.t("序号 = \(hexN(seq, 8)) = \(seq)：本报文段数据的第一个字节编号是 \(seq)",
                             "Sequence Number = \(hexN(seq, 8)) = \(seq): the first data byte here is byte \(seq)"),
                         focus([2]) + [setv(2, String(seq))])
             let ackOn = (bytes[13] >> 4) & 1 == 1
-            lines += s4(L.t("确认号 = \(hexN(ack, 8)) = \(ack)" + (ackOn ? "：期望对方下一个字节是 \(ack)" : "（ACK = 0，确认号无效）"),
+            lines += step(L.t("确认号 = \(hexN(ack, 8)) = \(ack)" + (ackOn ? "：期望对方下一个字节是 \(ack)" : "（ACK = 0，确认号无效）"),
                             "Acknowledgment Number = \(hexN(ack, 8)) = \(ack)" + (ackOn ? ": expecting byte \(ack) next" : " (ACK = 0: not valid)")),
                         focus([3]) + [setv(3, String(ack))])
-            lines += s4(L.t("数据偏移 = \(bin(4)) = \(doff)：首部 \(doff) × 4 = \(doff * 4) 字节", "Data Offset = \(bin(4)) = \(doff): the header is \(doff) × 4 = \(doff * 4) bytes"),
+            lines += step(L.t("数据偏移 = \(bin(4)) = \(doff)：首部 \(doff) × 4 = \(doff * 4) 字节", "Data Offset = \(bin(4)) = \(doff): the header is \(doff) × 4 = \(doff * 4) bytes"),
                         focus([4]) + [setv(4, String(doff))])
-            lines += s4(L.t("保留 = \(bin(5))", "Reserved = \(bin(5))"), focus([5]) + [setv(5, bin(5))])
+            lines += step(L.t("保留 = \(bin(5))", "Reserved = \(bin(5))"), focus([5]) + [setv(5, bin(5))])
             let names = ["URG", "ACK", "PSH", "RST", "SYN", "FIN"]
             let on = (0..<6).filter { val(flagStart + $0) == 1 }.map { names[$0] }
             var meaning: [String] = []
@@ -430,25 +427,25 @@ extension AnimKits {
             if has("RST") { meaning.append(L.t("连接出错，要重置", "resetting the connection")) }
             if has("URG") { meaning.append(L.t("有紧急数据", "urgent data present")) }
             let flagText = (on.isEmpty ? L.t("全为 0", "all 0") : on.map { "\($0) = 1" }.joined(separator: L.listSep)) + (meaning.isEmpty ? "" : L.t("：", ": ") + meaning.joined(separator: L.sep))
-            lines += s4(L.t("控制位 \((flagStart...flagEnd).map { String(val($0)) }.joined())：", "Control bits \((flagStart...flagEnd).map { String(val($0)) }.joined()): ") + flagText,
+            lines += step(L.t("控制位 \((flagStart...flagEnd).map { String(val($0)) }.joined())：", "Control bits \((flagStart...flagEnd).map { String(val($0)) }.joined()): ") + flagText,
                         focus(Array(flagStart...flagEnd)) + (flagStart...flagEnd).map { setv($0, String(val($0))) })
-            lines += s4(L.t("窗口 = \(hexN(win, 4)) = \(win)：对方还可以发 \(win) 字节", "Window = \(hexN(win, 4)) = \(win): the other side may send \(win) more bytes"),
+            lines += step(L.t("窗口 = \(hexN(win, 4)) = \(win)：对方还可以发 \(win) 字节", "Window = \(hexN(win, 4)) = \(win): the other side may send \(win) more bytes"),
                         focus([12]) + [setv(12, String(win))])
-            lines += s4(L.t("检验和 = \(hexN(ck, 4))（验算要加伪首部，这里只有 TCP 首部，不验算）", "Checksum = \(hexN(ck, 4)) (checking needs the pseudo header, not given here)"),
+            lines += step(L.t("检验和 = \(hexN(ck, 4))（验算要加伪首部，这里只有 TCP 首部，不验算）", "Checksum = \(hexN(ck, 4)) (checking needs the pseudo header, not given here)"),
                         focus([13]) + [setv(13, hexN(ck, 4))])
-            lines += s4(L.t("紧急指针 = \(urg)" + (has("URG") ? "：前 \(urg) 字节是紧急数据" : "（URG = 0，不用看）"), "Urgent Pointer = \(urg)" + (has("URG") ? ": the first \(urg) bytes are urgent" : " (URG = 0: ignored)")),
+            lines += step(L.t("紧急指针 = \(urg)" + (has("URG") ? "：前 \(urg) 字节是紧急数据" : "（URG = 0，不用看）"), "Urgent Pointer = \(urg)" + (has("URG") ? ": the first \(urg) bytes are urgent" : " (URG = 0: ignored)")),
                         focus([14]) + [setv(14, String(urg))])
             if options > 0 {
-                lines += s4(L.t("选项 \(options) 字节", "Options: \(options) bytes"), focus([15]) + [setv(15, (20..<headerBytes).map { hex2(bytes[$0]) }.joined(separator: " "))])
+                lines += step(L.t("选项 \(options) 字节", "Options: \(options) bytes"), focus([15]) + [setv(15, (20..<headerBytes).map { hex2(bytes[$0]) }.joined(separator: " "))])
             }
             final = L.t("首部 \(doff * 4) 字节", "Header \(doff * 4) bytes") + (rest > 0 ? L.t("，后面 \(rest) 字节是数据", ", followed by \(rest) data bytes") : "")
         default:   // udp
             let sp = val(0), dp = val(1), len = val(2), ck = val(3)
-            lines += s4(L.t("源端口 = \(hexN(sp, 4)) = \(port(sp))", "Source Port = \(hexN(sp, 4)) = \(port(sp))"), focus([0]) + [setv(0, String(sp))])
-            lines += s4(L.t("目的端口 = \(hexN(dp, 4)) = \(port(dp))", "Destination Port = \(hexN(dp, 4)) = \(port(dp))"), focus([1]) + [setv(1, String(dp))])
-            lines += s4(L.t("长度 = \(hexN(len, 4)) = \(len) 字节：数据 \(len) − 8 = \(len - 8) 字节", "Length = \(hexN(len, 4)) = \(len) bytes: \(len) − 8 = \(len - 8) data bytes"),
+            lines += step(L.t("源端口 = \(hexN(sp, 4)) = \(port(sp))", "Source Port = \(hexN(sp, 4)) = \(port(sp))"), focus([0]) + [setv(0, String(sp))])
+            lines += step(L.t("目的端口 = \(hexN(dp, 4)) = \(port(dp))", "Destination Port = \(hexN(dp, 4)) = \(port(dp))"), focus([1]) + [setv(1, String(dp))])
+            lines += step(L.t("长度 = \(hexN(len, 4)) = \(len) 字节：数据 \(len) − 8 = \(len - 8) 字节", "Length = \(hexN(len, 4)) = \(len) bytes: \(len) − 8 = \(len - 8) data bytes"),
                         focus([2]) + [setv(2, String(len))])
-            lines += s4(L.t("检验和 = \(hexN(ck, 4))" + (ck == 0 ? "：全 0，没有使用检验和" : ""), "Checksum = \(hexN(ck, 4))" + (ck == 0 ? ": all 0, not used" : "")),
+            lines += step(L.t("检验和 = \(hexN(ck, 4))" + (ck == 0 ? "：全 0，没有使用检验和" : ""), "Checksum = \(hexN(ck, 4))" + (ck == 0 ? ": all 0, not used" : "")),
                         focus([3]) + [setv(3, hexN(ck, 4))])
             final = L.t("首部 8 字节 + 数据 \(len - 8) 字节 = \(len) 字节", "Header 8 bytes + data \(len - 8) bytes = \(len) bytes")
         }
@@ -457,7 +454,7 @@ extension AnimKits {
         var acts = ranges(prev).map { "unmark \(H)[\($0)]" }
         acts.append("mark \(H)[0..\(fields.count - 1)] done")
         if proto == "ipv4" && onesSum(bytes, headerBytes) != 0xFFFF { acts.append("mark \(H)[9] wrong") }
-        lines += s4(final, acts)
+        lines += step(final, acts)
         return Kit(title: L.t("解析 \(pname) 首部", "Decoding an \(pname) header"), lines: lines)
     }
 
@@ -478,12 +475,12 @@ extension AnimKits {
         let pad = max(46 - ipLen, 0)
         let frame = 14 + ipLen + pad + 4
         var lines = ["packet \(P) unit=B = " + L.t("应用数据", "data") + ":\(data)"]
-        lines += s4(L.t("应用层：要发的数据（报文）\(data) 字节", "Application layer: \(data) bytes of data (a message)"), ["mark \(P)[0] done"])
-        lines += s4(L.t("运输层：加上 \(tH) 字节的 \(T) 首部（源端口、目的端口……），成为\(seg)，共 \(data + tH) 字节",
+        lines += step(L.t("应用层：要发的数据（报文）\(data) 字节", "Application layer: \(data) bytes of data (a message)"), ["mark \(P)[0] done"])
+        lines += step(L.t("运输层：加上 \(tH) 字节的 \(T) 首部（源端口、目的端口……），成为\(seg)，共 \(data + tH) 字节",
                         "Transport layer: a \(tH)-byte \(T) header (source and destination ports …) makes a \(seg) of \(data + tH) bytes"),
                     ["insert \(P) 0 " + q(T + L.t("首部", " header") + ":\(tH)"), "group \(P)[0..1] " + q("\(seg) \(data + tH) B")])
         let protoField = net == "ipv4" ? L.t("协议字段", "Protocol") : L.t("下一个首部字段", "Next Header")
-        lines += s4(L.t("网络层：加上 \(nH) 字节的 \(N) 首部（源 IP、目的 IP，\(protoField) = \(transport == "tcp" ? 6 : 17)），成为 IP 数据报，共 \(ipLen) 字节",
+        lines += step(L.t("网络层：加上 \(nH) 字节的 \(N) 首部（源 IP、目的 IP，\(protoField) = \(transport == "tcp" ? 6 : 17)），成为 IP 数据报，共 \(ipLen) 字节",
                         "Network layer: a \(nH)-byte \(N) header (source and destination IP, \(protoField) = \(transport == "tcp" ? 6 : 17)) makes an IP datagram of \(ipLen) bytes"),
                     ["insert \(P) 0 " + q(N + L.t("首部", " header") + ":\(nH)"), "group \(P)[0..2] " + q("\(dgram) \(ipLen) B")])
         var link = ["insert \(P) 0 " + q(L.t("以太网首部", "Ethernet header") + ":14")]
@@ -498,24 +495,24 @@ extension AnimKits {
         link += ["insert \(P) \(last) " + q("FCS:4"), "group \(P)[0..\(last)] " + q(L.t("以太网帧", "Ethernet frame") + " \(frame) B")]
         cap += L.t("，共 \(frame) 字节", ", \(frame) bytes in all")
         if ipLen > 1500 { cap += L.t("。注意：IP 数据报 \(ipLen) 字节超过以太网 MTU 1500，实际要先分片（kit frag）", ". Note: the \(ipLen)-byte datagram exceeds Ethernet's 1500-byte MTU and would have to be fragmented first (kit frag)") }
-        lines += s4(cap, link)
-        lines += s4(L.t("物理层：前面再加 8 字节前同步码（7 字节前同步码 + 1 字节帧开始定界符），作为比特流发出去；它不算在帧长里",
+        lines += step(cap, link)
+        lines += step(L.t("物理层：前面再加 8 字节前同步码（7 字节前同步码 + 1 字节帧开始定界符），作为比特流发出去；它不算在帧长里",
                         "Physical layer: an 8-byte preamble (7 bytes + a 1-byte start frame delimiter) goes in front and the bits are sent; it does not count in the frame length"),
                     ["insert \(P) 0 " + q(L.t("前同步码", "preamble") + ":8"), "mark \(P)[0] muted"])
         if mode == "both" {
-            lines += s4(L.t("接收方物理层：去掉前同步码，把帧交给数据链路层", "Receiver, physical layer: strip the preamble and pass the frame up"), ["remove \(P) 0"])
+            lines += step(L.t("接收方物理层：去掉前同步码，把帧交给数据链路层", "Receiver, physical layer: strip the preamble and pass the frame up"), ["remove \(P) 0"])
             var unlink = ["remove \(P) \(last)"]
             if pad > 0 { unlink.append("remove \(P) 4") }
             unlink.append("remove \(P) 0")
-            lines += s4(L.t("数据链路层：用 FCS 检验，没有差错就去掉首部和尾部\(pad > 0 ? "（连同填充，靠 IP 首部里的长度知道哪些是填充）" : "")，按类型字段把数据交给 \(N)",
+            lines += step(L.t("数据链路层：用 FCS 检验，没有差错就去掉首部和尾部\(pad > 0 ? "（连同填充，靠 IP 首部里的长度知道哪些是填充）" : "")，按类型字段把数据交给 \(N)",
                             "Link layer: check the FCS, strip header and trailer\(pad > 0 ? " (and the padding — the IP length field tells where it starts)" : ""), hand the data to \(N) as the type field says"),
                         unlink)
-            lines += s4(L.t("网络层：看目的地址是不是自己，去掉 \(N) 首部，按\(protoField)（\(transport == "tcp" ? 6 : 17)）交给 \(T)",
+            lines += step(L.t("网络层：看目的地址是不是自己，去掉 \(N) 首部，按\(protoField)（\(transport == "tcp" ? 6 : 17)）交给 \(T)",
                             "Network layer: check the destination address, strip the \(N) header, hand the data to \(T) as \(protoField) (\(transport == "tcp" ? 6 : 17)) says"),
                         ["remove \(P) 0"])
-            lines += s4(L.t("运输层：去掉 \(T) 首部，按目的端口交给应用进程", "Transport layer: strip the \(T) header and hand the data to the process on the destination port"),
+            lines += step(L.t("运输层：去掉 \(T) 首部，按目的端口交给应用进程", "Transport layer: strip the \(T) header and hand the data to the process on the destination port"),
                         ["remove \(P) 0"])
-            lines += s4(L.t("应用层收到原来的 \(data) 字节：每层只看、只去掉自己那一层加的首部", "The application gets the original \(data) bytes: each layer reads and strips only its own header"),
+            lines += step(L.t("应用层收到原来的 \(data) 字节：每层只看、只去掉自己那一层加的首部", "The application gets the original \(data) bytes: each layer reads and strips only its own header"),
                         ["mark \(P)[0] done"])
         }
         return Kit(title: L.t("逐层封装" + (mode == "both" ? "与拆封" : "") + "（\(T) / \(N) / 以太网）",
@@ -552,20 +549,20 @@ extension AnimKits {
         let idText = id >= 0 ? L.t("，标识 \(id)", ", identification \(id)") : ""
         let title = L.t("IP 分片：总长度 \(total)，MTU \(mtu)", "IP fragmentation: total length \(total), MTU \(mtu)")
         if total <= mtu {
-            lines += s4(L.t("总长度 \(total) ≤ MTU \(mtu)：不需要分片，原样发出（MF = 0，片偏移 = 0）", "Total length \(total) ≤ MTU \(mtu): no fragmentation needed (MF = 0, offset 0)"),
+            lines += step(L.t("总长度 \(total) ≤ MTU \(mtu)：不需要分片，原样发出（MF = 0，片偏移 = 0）", "Total length \(total) ≤ MTU \(mtu): no fragmentation needed (MF = 0, offset 0)"),
                         ["mark \(D) done"])
             return Kit(title: title, lines: lines)
         }
         if df == 1 {
-            lines += s4(L.t("总长度 \(total) 超过 MTU \(mtu)，需要分片", "Total length \(total) exceeds the MTU \(mtu): it must be fragmented"), ["mark \(D)[1] active"])
-            lines += s4(L.t("但 DF = 1，不许分片：路由器丢弃这个数据报，并向源点发 ICMP 差错报告（终点不可达：需要分片但 DF 置 1）",
+            lines += step(L.t("总长度 \(total) 超过 MTU \(mtu)，需要分片", "Total length \(total) exceeds the MTU \(mtu): it must be fragmented"), ["mark \(D)[1] active"])
+            lines += step(L.t("但 DF = 1，不许分片：路由器丢弃这个数据报，并向源点发 ICMP 差错报告（终点不可达：需要分片但 DF 置 1）",
                             "But DF = 1 forbids it: the router drops the datagram and sends the source an ICMP error (destination unreachable: fragmentation needed and DF set)"),
                         ["mark \(D) wrong"])
             return Kit(title: title, lines: lines)
         }
         let rows = (1...count).map { L.t("片\($0)", "F\($0)") }
         lines.append("grid \(F) rows=[\(rows.joined(separator: ", "))] cols=[\(L.t("总长度, 数据长度, MF, DF, 片偏移", "Total, Data, MF, DF, Offset"))] = \(count)x5")
-        lines += s4(L.t("每片也要带 \(header) 字节首部，一片最多放 \(mtu) − \(header) = \(mtu - header) 字节数据；片偏移以 8 字节为单位，所以每片（最后一片除外）的数据长度要取 8 的倍数：⌊\(mtu - header) / 8⌋ × 8 = \(maxData)",
+        lines += step(L.t("每片也要带 \(header) 字节首部，一片最多放 \(mtu) − \(header) = \(mtu - header) 字节数据；片偏移以 8 字节为单位，所以每片（最后一片除外）的数据长度要取 8 的倍数：⌊\(mtu - header) / 8⌋ × 8 = \(maxData)",
                         "Each fragment carries its own \(header)-byte header, leaving \(mtu) − \(header) = \(mtu - header) bytes for data; offsets count 8-byte units, so every fragment but the last carries a multiple of 8: ⌊\(mtu - header) / 8⌋ × 8 = \(maxData)"),
                     ["mark \(D)[1] active"])
         var start = 0
@@ -586,10 +583,10 @@ extension AnimKits {
                      "mark \(F)[\(k),0..4] active"]
             let cap = L.t("片\(k + 1)：数据第 \(start)~\(start + n - 1) 字节，共 \(n) 字节，总长度 \(n) + \(header) = \(n + header)；片偏移 = \(start) / 8 = \(start / 8)；MF = \(isLast ? "0（最后一片）" : "1（后面还有）")",
                           "F\(k + 1): data bytes \(start)–\(start + n - 1), \(n) bytes, total length \(n) + \(header) = \(n + header); offset = \(start) / 8 = \(start / 8); MF = \(isLast ? "0 (last)" : "1 (more follow)")")
-            lines += s4(cap, acts)
+            lines += step(cap, acts)
             start += n
         }
-        lines += s4(L.t("共 \(count) 片：各片的标识都与原数据报相同\(idText)，DF = 0；只有最后一片 MF = 0。终点按标识把片收齐、按片偏移排好，重组成原来的 \(total) 字节",
+        lines += step(L.t("共 \(count) 片：各片的标识都与原数据报相同\(idText)，DF = 0；只有最后一片 MF = 0。终点按标识把片收齐、按片偏移排好，重组成原来的 \(total) 字节",
                         "\(count) fragments: all keep the original identification\(idText), DF = 0; only the last has MF = 0. The destination collects them by identification, orders them by offset and rebuilds the \(total) bytes"),
                     ["unmark \(F)[\(count - 1),0..4]", "mark \(F)[0..\(count - 1),4] done"])
         return Kit(title: title, lines: lines)
