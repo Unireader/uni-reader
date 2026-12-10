@@ -110,5 +110,34 @@ enum QuickOpenCases {
         await search("独特题")
         x.check(items().contains { if case .exercise = $0.target { return true }; return false }, "新导入的题：再弹出能搜到")
     }
+
+    /// 第 59 条：空输入时最近打开的在前（按打开时间，最近的最前）、习题组在后。
+    static func quickOpenBrowse(_ x: SelfTestContext) async throws {
+        let q = QuickOpenController.shared, ws = x.ws
+        defer { q.close(); x.c.tabs.focusWindow() }
+        let tag = String(UUID().uuidString.prefix(4))
+        let note = try ws.createNote(title: "自测最近笔记\(tag)")
+        let board = try ws.createBoard(title: "自测最近画板\(tag)")
+        defer { if let u = ws.noteURL(note) { try? FileManager.default.trashItem(at: u, resultingItemURL: nil) }; ws.refreshNotes() }
+        let r = try await x.app.mcp.catalog.call(name: "import_exercises", arguments: [
+            "workspace": ws.folder?.path ?? "", "group": "自测最近分组\(tag)", "exercises": [["number": "1", "type": "subjective", "stem": "题"]],
+        ], context: MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true))
+        let made = ((r["structuredContent"] as? MCPObject)?["results"] as? [MCPObject])?.compactMap { $0["id"] as? String } ?? []
+        defer { try? ws.trashExercises(ids: made) }
+        ws.noteWasOpened(note)
+        await x.sleep(0.05)
+        ws.boardWasOpened(id: board.id)       // 最后打开的是画板
+
+        q.show(for: x.c)
+        q.field.stringValue = ""
+        q.refilter()
+        _ = await x.wait(3) { q.rows.contains { if case .item(let it) = $0 { return it.title == board.title }; return false } }
+        let items = q.rows.compactMap { row -> QuickOpenItem? in if case .item(let it) = row { return it }; return nil }
+        x.check(items.first?.title == board.title && items.dropFirst().first?.title == note.title,
+                "空输入：最近打开的在最前（\(items.prefix(3).map(\.title))）")
+        let lastFile = items.lastIndex { [.pdf, .markdown, .board].contains($0.kind) } ?? -1
+        let firstGroup = items.firstIndex { $0.kind == .exerciseGroup } ?? Int.max
+        x.check(firstGroup != Int.max && firstGroup > lastFile, "习题组排在文件后面（文件到第 \(lastFile + 1) 条，习题组从第 \(firstGroup + 1) 条起）")
+    }
 }
 #endif
