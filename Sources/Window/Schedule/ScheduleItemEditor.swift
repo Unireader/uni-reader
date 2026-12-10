@@ -485,3 +485,24 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         y += ds.height + 14
     }
 }
+
+#if DEBUG
+// MARK: - 自测用的访问口：照用户在各个控件上改的样子改，再走控件自己的动作
+extension ScheduleItemEditor {
+    func selfTestSetTitle(_ t: String) { titleField.stringValue = t; commit() }
+    func selfTestSetTime(minute: Int) { timeCheck.state = .on; timePicker.dateValue = Self.timeDate(minute); controlChanged() }
+    func selfTestSetDuration(_ m: Int) {
+        if let i = durationPopup.itemArray.firstIndex(where: { $0.tag == m }) { durationPopup.selectItem(at: i) }
+        controlChanged()
+    }
+    func selfTestSetResult(_ t: String) { resultField.stringValue = t; commit() }
+    /// 点「编辑说明」、打字、按 Esc 收起。
+    func selfTestEditDetail(_ text: String) {
+        if !editingDetail { toggleDetailEditing() }
+        detailView.string = text
+        _ = textView(detailView, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+    }
+    var selfTestEditingDetail: Bool { editingDetail }
+    var selfTestTitle: String { titleField.stringValue }
+}
+#endif

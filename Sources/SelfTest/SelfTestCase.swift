@@ -107,6 +107,7 @@ struct SelfTestCase {
         .init(key: "scheduleSidebar", title: "日程：今天的一件打勾后侧栏「日程」行尾当场变", run: ScheduleCases.scheduleSidebar),
         .init(key: "reviews", title: "回顾点（页边有、看完期号后推、Inspector 三种筛选、点别的书的条目开到那一页）", run: ReviewCases.reviews),
         .init(key: "scheduleDelete", title: "日程删除：确认框写清删什么、几件；取消不删；删了能从最近删除放回", run: ScheduleCases.scheduleDelete),
+        .init(key: "scheduleEditor", title: "日程详情编辑器（改标题 / 时间 / 时长 / 结果 / 说明落库；切走回来还在；说明 Esc 收起）", run: ScheduleCases.scheduleEditor),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

@@ -120,5 +120,33 @@ enum ScheduleCases {
             x.check(ws.scheduleItem(id: lone[0].id) != nil, "从最近删除放回：回来了")
         } else { x.check(false, "最近删除里没有它") }
     }
+
+    /// 177：详情编辑器里改标题 / 时间 / 时长 / 结果 / 说明 → 落库；切到别的一件再切回来，编辑器里还是改过的；说明编辑中按 Esc 收起、字存下。
+    static func scheduleEditor(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let ws = x.ws, today = ScheduleDay.today()
+        let items = try ws.addScheduleItems([.init(title: "自测编辑甲", day: today), .init(title: "自测编辑乙", day: today)], planId: "", agent: "")
+        defer { try? ws.trashSchedule(planIds: [], itemIds: items.map(\.id)) }
+        let (c, _) = try delegate.showSchedule(focus: ScheduleFocus(day: today, itemId: items[0].id), in: ws, activate: false)
+        defer { if c !== x.c { x.dismiss(c) }; x.c.tabs.focusWindow() }
+        var v: ScheduleTabView?
+        _ = await x.wait(3) { v = c.selfTestPage as? ScheduleTabView; return v?.selfTestEditor.item?.id == items[0].id }
+        guard let v else { throw SelfTestFailure("日程页没出来") }
+        let ed = v.selfTestEditor, id = items[0].id
+        ed.selfTestSetTitle("自测编辑甲改")
+        ed.selfTestSetTime(minute: 9 * 60 + 30)
+        ed.selfTestSetDuration(45)
+        ed.selfTestSetResult("做完了一半")
+        ed.selfTestEditDetail("看 [[书]] 第 3 页")
+        let m = ws.scheduleItem(id: id)
+        x.check(m?.title == "自测编辑甲改" && m?.startMin == 570 && m?.durationMin == 45 && m?.result == "做完了一半" && m?.detail == "看 [[书]] 第 3 页",
+                "改标题 / 时间 / 时长 / 结果 / 说明：都落了库（\(m?.title ?? "-") \(m?.startMin ?? -1) \(m?.durationMin ?? -1)）")
+        x.check(!ed.selfTestEditingDetail, "说明编辑中按 Esc：收起")
+        v.selfTestSelect(day: today, item: items[1].id)
+        await x.sleep(0.2)
+        v.selfTestSelect(day: today, item: id)
+        await x.sleep(0.2)
+        x.check(ed.item?.id == id && ed.selfTestTitle == "自测编辑甲改" && ed.item?.durationMin == 45, "切到别的一件再切回来：编辑器里还是改过的")
+    }
 }
 #endif
