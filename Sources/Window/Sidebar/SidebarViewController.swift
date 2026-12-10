@@ -531,8 +531,13 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         // 鼠标按下时选中变了：等松手（单击 → `rowClicked`）再打开——拖起来排序的那一下不该顺手把它打开。
         // 松手那一下也不在这里开：能拖的列表是松手时才确认选中，这里和 `rowClicked` 会各开一遍
         // （2026-11-28 采样 + 打点：每次单击都打开两次，第二次在别的标签开过之后又切过去一回）。键盘上下移动照旧当场打开。
-        if let t = NSApp.currentEvent?.type, t == .leftMouseDown || t == .leftMouseUp { return }
+        guard Self.selectionChangeOpens(during: NSApp.currentEvent?.type) else { return }
         openSelected()
+    }
+
+    /// 选中变了要不要当场打开：鼠标按下 / 松开那一下不开（单击等松手走 `rowClicked`，拖起来排序的那一下不开），别的（键盘上下）当场开。
+    static func selectionChangeOpens(during event: NSEvent.EventType?) -> Bool {
+        event != .leftMouseDown && event != .leftMouseUp
     }
 
     /// 选中的恰好一行、又不是当前标签开着的 → 打开它（同侧栏单击）。

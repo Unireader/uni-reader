@@ -796,7 +796,7 @@
 | `Sources/SelfTest/Cases/ScheduleCases.swift` | 日程页接线：停在今天、换月、添加框回车光标留着、双击格子、打勾落库、拖到别的格子。 | SCHEDULE-PLAN.md §10 | 自测 `scheduleTab`、`scheduleSidebar`、`scheduleDelete`、`scheduleEditor`、`inspectorToday` |
 | `Sources/SelfTest/Cases/SearchFallbackCases.swift` | 语义搜索用不了时退回关键词：本机模型不在 / 接口连不上，照样搜得到、说明原因。 | SEARCH-PLAN.md §8 | 自测 `searchFallback` |
 | `Sources/SelfTest/Cases/StoreCases.swift` | 落库用例：写库失败补写、离线副本推送 / 合并、打开时整理笔迹、备份与还原。 | SELFTEST.md | — |
-| `Sources/SelfTest/Cases/SidebarClickCases.swift` | 侧栏 ⌘ 单击只选这一行、另开独立标签（合成鼠标事件投进事件队列）。 | NATIVE-TABS-PLAN.md §10 | 自测 `commandClick` |
+| `Sources/SelfTest/Cases/SidebarClickCases.swift` | 侧栏 ⌘ 单击只选这一行、另开独立标签（合成鼠标事件投进事件队列）。 | NATIVE-TABS-PLAN.md §10 | 自测 `commandClick`、`keyboardOpen` |
 | `Sources/SelfTest/Cases/SidebarDragCases.swift` | 侧栏拖拽排序：书库分组换位置 / 多选 / 跨组放不下、笔记目录只在笔记间换、画板、习题顶层（假拖放信息喂侧栏自己的 validateDrop / acceptDrop）。 | SIDEBAR-DRAG-PLAN.md | 自测 `sidebarDrag` |
 | `Sources/SelfTest/Cases/SidebarExerciseCases.swift` | 侧栏习题行：行尾已做 / 共与悬停、错题本只有题数；滚下去后导题停在原处。 | EXERCISE-PLAN.md §16 | 自测 `exerciseRows` |
 | `Sources/SelfTest/Cases/TabCases.swift` | 别的标签上的用例：画板、Markdown 笔记、MCP「现在开着什么」、标签换内容。 | SELFTEST.md | — |

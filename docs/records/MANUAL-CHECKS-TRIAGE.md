@@ -46,7 +46,7 @@
 | 70 | 笔记目录里拖笔记只在笔记间换、子目录不动；新建笔记出现在这一层最前 | A | 自测 `sidebarDrag`（2026-12-10，假拖放信息喂侧栏自己的 validateDrop / acceptDrop）：笔记目录里拖笔记只在笔记间换、子目录还在最前；这一层存过顺序后新建的笔记排最前、别的不动 |
 | 71 | 画板拖拽排序；新建画板在最前；重开 App 顺序还在 | A | 自测 `sidebarDrag`（2026-12-10，假拖放信息喂侧栏自己的 validateDrop / acceptDrop）：新建画板在最前、拖到最前、顺序写进库（board_order），重读画板后不变 |
 | 72 | 习题顶层随意换位置、放下后每行都在没空白行；错题本 / 收藏底下的书能拖；章节拖不起来；平板抽屉顺序一致 | A | 自测 `sidebarDrag`（2026-12-10，假拖放信息喂侧栏自己的 validateDrop / acceptDrop）：习题顶层最后一行拖到最前、行数不变、侧栏与重建树一致（没空白行）、发给平板的顺序同侧栏；章节行拖不起来（错题本 / 收藏底下的书未单测；平板上真显示是 D） |
-| 73 | 单击照常打开；按住拖动的那一行不打开；键盘上下照常打开 | B | 自测给侧栏 outline 合成 mouseDown / mouseUp（单击）、mouseDown + mouseDragged（拖），查标签内容变 / 不变；键盘发 ↓ 查打开。入口 `SidebarViewController.rowClicked()` `outlineViewSelectionDidChange` |
+| 73 | 单击照常打开；按住拖动的那一行不打开；键盘上下照常打开 | A | 自测 `keyboardOpen`（2026-12-10）：程序里选中当场打开、键盘 ↓ 选到下一篇并当场打开（共用标签换成它）；「鼠标按下 / 松开时选中变了不当场打开」的判断提成 `selectionChangeOpens(during:)` 单测。合成的普通单击 / 拖动在非前台窗口会被系统吞掉（测试窗口按约定不拿前台），真鼠标那一下未测；⌘ 单击另有 `commandClick` |
 
 ## NATIVE-TABS-PLAN.md §9.6、§10.5.1
 

@@ -51,5 +51,42 @@ enum SidebarClickCases {
                 "⌘ 单击：另开了一个标签显示第二篇")
         x.check(shared != nil && shared?.tabs.tab.noteRef == notes[0], "共用的那个标签还是第一篇")
     }
+
+    /// 73：键盘上下照常打开；鼠标按下 / 松开时选中变了不当场打开（单击等松手走 `rowClicked`，按住拖动的那一行不开）。
+    /// 合成的普通单击 / 拖动在不是前台的窗口上会被系统吞掉（测试窗口按约定不拿到前台），那一半只测判断本身。
+    static func keyboardOpen(_ x: SelfTestContext) async throws {
+        guard let sb = x.c.selfTestSidebar, let win = x.c.window else { throw SelfTestFailure("侧栏 / 窗口不在") }
+        let ws = x.ws, tag = String(UUID().uuidString.prefix(4))
+        let notes = try (0..<2).map { try ws.createNote(title: "自测键盘\(tag)-\($0)") }
+        let delegate = AppDelegate.shared
+        let initial = Set((delegate?.readerWindowControllers ?? []).map(ObjectIdentifier.init))
+        func showing(_ id: String?) -> Bool { (delegate?.readerWindowControllers ?? []).contains { $0.tabs.tab.rowID == id } }
+        defer {
+            for c in delegate?.readerWindowControllers ?? [] where !initial.contains(ObjectIdentifier(c)) { x.dismiss(c) }
+            x.c.tabs.focusWindow()
+            for r in notes { if let u = ws.noteURL(r) { try? FileManager.default.trashItem(at: u, resultingItemURL: nil) } }
+            ws.refreshNotes()
+            if x.c.tabs.tab.docID != x.docId { x.c.tabs.tab.select(x.docId) }
+        }
+        await x.sleep(0.5)
+        let outline = sb.outline
+        func row(_ ref: NoteRef) -> Int { (0..<outline.numberOfRows).first { (outline.item(atRow: $0) as? SidebarNode)?.note?.ref == ref } ?? -1 }
+        let rows = notes.map(row).sorted()
+        guard rows.count == 2, rows[0] >= 0, rows[1] == rows[0] + 1 else { throw SelfTestFailure("两篇笔记没挨着排在侧栏里：\(rows)") }
+        let first = (outline.item(atRow: rows[0]) as? SidebarNode)?.rowID, second = (outline.item(atRow: rows[1]) as? SidebarNode)?.rowID
+        outline.selectRowIndexes(IndexSet(integer: rows[0]), byExtendingSelection: false)
+        _ = await x.wait(2) { showing(first) }
+        x.check(showing(first), "选中第一篇（不是鼠标那一下）：当场打开")
+        let down = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
+        if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function], timestamp: 0, windowNumber: win.windowNumber,
+                                    context: nil, characters: down, charactersIgnoringModifiers: down, isARepeat: false, keyCode: 125) {
+            outline.keyDown(with: e)
+        }
+        _ = await x.wait(2) { showing(second) }
+        x.check(outline.selectedRow == rows[1] && showing(second), "键盘 ↓：选到下一篇并当场打开（共用的标签换成它）")
+        x.check(!SidebarViewController.selectionChangeOpens(during: .leftMouseDown) && !SidebarViewController.selectionChangeOpens(during: .leftMouseUp),
+                "鼠标按下 / 松开时选中变了：不当场打开（单击等松手、拖动不开）")
+        x.check(SidebarViewController.selectionChangeOpens(during: .keyDown) && SidebarViewController.selectionChangeOpens(during: nil), "键盘 / 程序里选中：当场打开")
+    }
 }
 #endif

@@ -112,6 +112,7 @@ struct SelfTestCase {
         .init(key: "exerciseScratch", title: "练习页草稿纸（盖满练习区能写、换题换纸翻回还在、render_exercise_answer 出草稿纸、关闭收起）", run: ExerciseScratchCases.exerciseScratch),
         .init(key: "listSetRegion", title: "习题列表右键「设置原题区域…」（弹出框选表带原框、保存换成新框）", run: ExercisePracticeCases.listSetRegion),
         .init(key: "sidebarDrag", title: "侧栏拖拽排序（书库分组 / 多选 / 跨组放不下、笔记目录、画板、习题顶层）", run: SidebarDragCases.sidebarDrag),
+        .init(key: "keyboardOpen", title: "侧栏键盘上下当场打开；鼠标按下 / 松开时选中变了不当场打开", run: SidebarClickCases.keyboardOpen),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),
