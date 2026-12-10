@@ -88,6 +88,7 @@ struct SelfTestCase {
         .init(key: "mcpRenders", title: "出图工具真调（render_board 出图方向对；render_anim 参考例子出得了图）", run: MCPRenderCases.renders),
         .init(key: "searchFallback", title: "语义搜索用不了时退回关键词（本机模型不在 / 接口连不上：照样搜得到、说明原因）", run: SearchFallbackCases.searchFallback),
         .init(key: "padEdits", title: "平板删改名草稿纸、加改删书签的 Mac 侧（落库 + 全量回推）", run: PadEditCases.padEdits),
+        .init(key: "noteLocations", title: "引用目录的多条路径（不在本机时段名注明、加本机位置后能开、「位置」子菜单、至少留一条）", run: NoteLocationCases.noteLocations),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

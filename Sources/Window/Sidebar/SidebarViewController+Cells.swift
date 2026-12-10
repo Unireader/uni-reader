@@ -92,14 +92,19 @@ extension SidebarViewController {
         return cell
     }
 
+    /// 笔记段头的名字：内建源就叫「笔记」；引用源带 ↗，服务器镜像 / 这台电脑上一条路径都不在时在后面注明。
+    func noteSectionTitle(_ source: NoteRoot) -> String {
+        guard source.kind == .reference else { return source.name }
+        if source.mirrorURL(workspace: workspace.folder) != nil { return String(format: L("%@ ↗ (server mirror, read-only)"), source.name) }
+        return source.localPath() == nil ? String(format: L("%@ ↗ (not on this Mac)"), source.name) : "\(source.name) \u{2197}"
+    }
+
     /// 笔记段头：内建源就叫「笔记」，引用源多一枚链接图标 + 各条路径当提示；
     /// 这台电脑上一条路径都不在 → 段名后面注明，右键「添加这台电脑上的位置…」
     private func noteSectionCell(_ source: NoteRoot, _ folder: NoteFolder) -> NSView {
         let here = source.kind == .reference ? source.localPath() : nil
         let mirror = source.mirrorURL(workspace: workspace.folder) != nil
-        let title = source.kind != .reference ? source.name
-            : mirror ? String(format: L("%@ ↗ (server mirror, read-only)"), source.name)
-            : here == nil ? String(format: L("%@ ↗ (not on this Mac)"), source.name) : "\(source.name) \u{2197}"
+        let title = noteSectionTitle(source)
         let tip = source.kind == .reference
             ? String(format: L("Referenced folder · %d notes"), folder.noteCount) + "\n"
                 + source.paths.map { ($0 == here ? "✓ " : "    ") + ($0 as NSString).abbreviatingWithTildeInPath }

@@ -164,3 +164,54 @@ enum NoteFolderCases {
     }
 }
 #endif
+
+#if DEBUG
+/// 引用目录的多条路径（`MARKDOWN-NOTES-PLAN.md §10` ①~③，原写「待用户实测」）：引用目录只记着别台电脑上的路径时段名注明「不在这台电脑上」、
+/// 右键有「添加这台电脑上的位置…」；加上本机路径后段名不再注明、笔记能打开、「位置」子菜单列出两条；加重了 / 被别的源用了 / 在工作区里各回各的结果；
+/// 移除路径至少留一条。
+@MainActor
+enum NoteLocationCases {
+    static func noteLocations(_ x: SelfTestContext) async throws {
+        guard let sb = x.c.selfTestSidebar, let wsDir = x.ws.folder else { throw SelfTestFailure("侧栏 / 工作区目录不在") }
+        let ws = x.ws, fm = FileManager.default, tag = String(UUID().uuidString.prefix(4))
+        let base = x.out.appendingPathComponent("data/多路径-\(tag)", isDirectory: true)
+        let there = base.appendingPathComponent("别的电脑上", isDirectory: true), here = base.appendingPathComponent("这台电脑上", isDirectory: true)
+        let other = base.appendingPathComponent("别的引用", isDirectory: true)
+        for d in [there, here, other] { try fm.createDirectory(at: d, withIntermediateDirectories: true) }
+        try "这台电脑上的正文".write(to: here.appendingPathComponent("甲.md"), atomically: true, encoding: .utf8)
+        guard let src = ws.addReferencedNotesFolder(there), let otherSrc = ws.addReferencedNotesFolder(other) else { throw SelfTestFailure("引用不了目录") }
+        defer { ws.removeReferencedNotesFolder(id: src.id); ws.removeReferencedNotesFolder(id: otherSrc.id) }
+        try fm.removeItem(at: there)                                   // 只记着别台电脑上的路径
+        ws.refreshNotes()
+        func source() -> NoteRoot? { ws.noteSource(id: src.id) }
+        x.check(source().map(sb.noteSectionTitle) == String(format: L("%@ ↗ (not on this Mac)"), src.name),
+                "只有别台电脑的路径：段名注明不在这台电脑上（\(source().map(sb.noteSectionTitle) ?? "-")）")
+        await x.sleep(0.3)
+        let menu0 = sb.selfTestMenuTitles { $0 == "§notes:" + src.id } ?? []
+        x.check(menu0.contains(L("Add Location on This Mac…")), "段头右键有「添加这台电脑上的位置…」")
+
+        // ①：加本机路径 → 排最前、用它；②：段名不再注明、笔记能打开
+        let r = ws.addReferencedNotesLocation(id: src.id, url: here)
+        x.check({ if case .added = r { return true }; return false }() && source()?.paths.first == here.standardizedFileURL.path
+                && source()?.localPath() == here.standardizedFileURL.path, "加这台电脑上的位置：排在最前、本机用它")
+        x.check(source().map(sb.noteSectionTitle) == "\(src.name) \u{2197}", "段名不再注明（\(source().map(sb.noteSectionTitle) ?? "-")）")
+        x.check(ws.noteBody(NoteRef(sourceID: src.id, relPath: "甲.md")) == "这台电脑上的正文", "笔记能打开")
+        func kind(_ r: WorkspaceManager.AddLocationResult) -> String {
+            switch r { case .added: return "added"; case .alreadyThere: return "already"; case .insideWorkspace: return "inside"; case .usedByOther: return "other" }
+        }
+        x.check(kind(ws.addReferencedNotesLocation(id: src.id, url: here)) == "already", "同一条再加：已经有了")
+        x.check(kind(ws.addReferencedNotesLocation(id: src.id, url: other)) == "other", "别的引用目录在用的路径：不让加")
+        x.check(kind(ws.addReferencedNotesLocation(id: src.id, url: wsDir.appendingPathComponent("Notes"))) == "inside", "工作区里的路径：不让加")
+
+        // ③：「位置」子菜单列两条；移除到只剩一条后不再让删
+        await x.sleep(0.3)
+        let menu1 = sb.selfTestMenuTitles { $0 == "§notes:" + src.id } ?? []
+        let locs = menu1.filter { $0.hasPrefix(L("Locations") + " › ") && $0.components(separatedBy: " › ").count == 2 }
+        x.check(locs.count == 2, "「位置」子菜单列出两条路径（\(locs)）")
+        ws.removeReferencedNotesLocation(id: src.id, path: there.standardizedFileURL.path)
+        x.check(source()?.paths == [here.standardizedFileURL.path], "移除别台电脑那条：只剩本机这条")
+        ws.removeReferencedNotesLocation(id: src.id, path: here.standardizedFileURL.path)
+        x.check(source()?.paths.count == 1, "只剩一条时不让移除")
+    }
+}
+#endif
