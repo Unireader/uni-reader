@@ -58,7 +58,31 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
         stack.addArrangedSubview(headline(L("Offline Mirror")))
         stack.addArrangedSubview(callout(L("All books and notes come along. Only the PDFs you tick are copied — the rest stay readable as entries you can open once the drive is back.")))
 
-        // 勾选是「带不带 PDF」这个属性，不是「选中了谁」：每行一个勾选框，不用表格的选中态
+        addDocumentList()
+        addStatusRows()
+        cancelButton = SheetKit.cancelButton(self, #selector(close))
+        createButton = NSButton(title: L("Create Mirror"), target: self, action: #selector(run))
+        createButton.keyEquivalent = "\r"
+        stack.addArrangedSubview(SheetKit.hrow([SheetKit.spacer(), cancelButton, createButton], width: inner))
+
+        table.reloadData()
+        refresh()
+        recomputeEstimate()
+        // 要逐个打开 Mirrors/ 下每份副本的库看血缘——本机盘，快，但没理由占着主线程
+        let wid = workspace.workspaceId, root = WorkspaceManager.mirrorsRoot
+        existingTask = Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) {
+                wid.flatMap { MirrorSync.existingMirror(of: $0, in: root) }
+            }.value
+            guard let self, !Task.isCancelled else { return }
+            self.existing = found
+            self.refresh()
+        }
+        view.setFrameSize(preferredContentSize)
+    }
+
+    /// 每本书一行勾选框（勾的是「带不带 PDF」，不是「选中了谁」，不用表格的选中态）、估算与解析不到的提示。
+    private func addDocumentList() {
         let col = NSTableColumn(identifier: .init("doc"))
         table.addTableColumn(col)
         table.headerView = nil
@@ -79,6 +103,10 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
         unresolvedLabel.textColor = .systemOrange
         stack.addArrangedSubview(unresolvedLabel)
 
+    }
+
+    /// 已有副本的提示、目的地、进度、出错原因、建好了的提示。
+    private func addStatusRows() {
         existingBox.orientation = .vertical
         existingBox.alignment = .leading
         existingBox.spacing = 6
@@ -119,25 +147,6 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
         doneBox.addArrangedSubview(revealDone)
         stack.addArrangedSubview(doneBox)
 
-        cancelButton = SheetKit.cancelButton(self, #selector(close))
-        createButton = NSButton(title: L("Create Mirror"), target: self, action: #selector(run))
-        createButton.keyEquivalent = "\r"
-        stack.addArrangedSubview(SheetKit.hrow([SheetKit.spacer(), cancelButton, createButton], width: inner))
-
-        table.reloadData()
-        refresh()
-        recomputeEstimate()
-        // 要逐个打开 Mirrors/ 下每份副本的库看血缘——本机盘，快，但没理由占着主线程
-        let wid = workspace.workspaceId, root = WorkspaceManager.mirrorsRoot
-        existingTask = Task { [weak self] in
-            let found = await Task.detached(priority: .userInitiated) {
-                wid.flatMap { MirrorSync.existingMirror(of: $0, in: root) }
-            }.value
-            guard let self, !Task.isCancelled else { return }
-            self.existing = found
-            self.refresh()
-        }
-        view.setFrameSize(preferredContentSize)
     }
 
     override func viewDidDisappear() {

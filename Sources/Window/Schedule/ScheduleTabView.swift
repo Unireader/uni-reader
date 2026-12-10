@@ -54,6 +54,19 @@ final class ScheduleTabView: NSView {
         month = ScheduleDay.month(of: d)
         selectedItem = itemId
         super.init(frame: .zero)
+        setUpHeader()
+        setUpDayColumn()
+        wireCallbacks()
+        let nc = NotificationCenter.default
+        events = workspace.events.sink { [weak self] e in if e == .scheduleChanged { self?.queueReload() } }
+        // 过了零点：「今天」换一天
+        observers.append(nc.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.queueReload() }
+        })
+        reload()
+    }
+    /// 顶栏：上 / 下月、今天、月份、计划菜单、让 Agent 排计划。
+    private func setUpHeader() {
         header.material = .headerView
         header.blendingMode = .withinWindow
 
@@ -83,6 +96,10 @@ final class ScheduleTabView: NSView {
         agentButton.target = self
         agentButton.action = #selector(askAgentClicked)
 
+    }
+
+    /// 右栏：这一天的标题、加一件的输入框、详情编辑器与提示；各视图放进来。
+    private func setUpDayColumn() {
         for b in [headerLine, splitLine, editorLine] { b.boxType = .separator }
         dayTitle.font = .systemFont(ofSize: NSFont.systemFontSize + 2, weight: .semibold)
         dayTitle.textColor = .labelColor
@@ -104,6 +121,10 @@ final class ScheduleTabView: NSView {
             addSubview(v)
         }
 
+    }
+
+    /// 月历、当天列表、详情编辑器的回调：选中、勾完成、拖到别的日子、删除、改详情。
+    private func wireCallbacks() {
         monthView.onSelectDay = { [weak self] d in self?.select(day: d, item: nil) }
         monthView.onSelectItem = { [weak self] id, d in self?.select(day: d, item: id) }
         monthView.onDoubleClickDay = { [weak self] d in
@@ -132,14 +153,8 @@ final class ScheduleTabView: NSView {
         editor.onOpenLink = { [weak self] l in self?.onOpenLink(l) }
         editor.onHeightChange = { [weak self] in self?.needsLayout = true }
 
-        let nc = NotificationCenter.default
-        events = workspace.events.sink { [weak self] e in if e == .scheduleChanged { self?.queueReload() } }
-        // 过了零点：「今天」换一天
-        observers.append(nc.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.queueReload() }
-        })
-        reload()
     }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
     deinit { for o in observers { NotificationCenter.default.removeObserver(o) } }

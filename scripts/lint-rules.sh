@@ -135,6 +135,10 @@ else printf '✔ probe-keys\n'; passed=$((passed + 1)); fi
 if public_bad=$(python3 scripts/check-public.py); then printf '✔ public-unused\n'; passed=$((passed + 1))
 else printf '✘ public-unused：Packages/UniReaderKit 里这些 public 外面没用到，去掉（编译器要求的在行末写 // public：原因）\n%s\n' "$public_bad"; failed=$((failed + 1)); fi
 
+# 函数不超过 80 行（清理方案 T18）：豁免哪几类、为什么，写在脚本开头
+if long_bad=$(python3 scripts/check-long-funcs.py); then printf '✔ long-funcs\n'; passed=$((passed + 1))
+else printf '✘ long-funcs：这些函数超过 80 行，按主题拆开（豁免的几类见 scripts/check-long-funcs.py 开头）\n%s\n' "$long_bad"; failed=$((failed + 1)); fi
+
 # 本地化文字：同一个键在一份 Localizable.strings 里只许出现一次（第 94 项）——重了的话后一条盖前一条，
 # 2026-12-07 查出诊断页的 Pages / Ink 把检查器的「页数」盖成了「页图」，读代码看不出来
 strings_bad=""

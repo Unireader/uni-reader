@@ -136,6 +136,15 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         panel = Panel(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: Self.searchHeight),
                       styleMask: [.borderless], backing: .buffered, defer: true)
         super.init()
+        setUpPanelShell()
+        setUpInputRow()
+        setUpModeButtons()
+        setUpResults()
+        syncModeUI()
+    }
+
+    /// 面板外壳：无边框透明窗口 + 系统玻璃 + 同圆角裁剪；⌘P / 范围快捷键。
+    private func setUpPanelShell() {
         panel.isReleasedWhenClosed = false
         panel.hasShadow = true
         panel.backgroundColor = .clear
@@ -159,6 +168,10 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         clip.addSubview(glass)
         panel.contentView = clip
 
+    }
+
+    /// 输入行：放大镜图标 + 输入框。
+    private func setUpInputRow() {
         icon.contentTintColor = .labelColor
         content.addSubview(icon)
 
@@ -174,7 +187,10 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         field.toolTip = L("Tip: kind:pdf, kind:note or kind:board shows one format only; name:… matches names only")
         content.addSubview(field)
 
-        // 范围按钮：系统玻璃圆钮（红线③），选中的那枚用强调色（tintProminence = .primary）
+    }
+
+    /// 范围按钮：系统玻璃圆钮（红线③），选中的那枚用强调色（tintProminence = .primary）。
+    private func setUpModeButtons() {
         for m in Mode.allCases {
             let b = NSButton(image: Self.symbol(Self.modeSymbol(m), size: 14) ?? NSImage(), target: self, action: #selector(modeClicked(_:)))
             b.bezelStyle = .glass
@@ -187,6 +203,10 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
             modeButtons.append(b)
         }
 
+    }
+
+    /// 分隔线、结果表、没有结果时的那行字。
+    private func setUpResults() {
         separator.boxType = .separator
         content.addSubview(separator)
 
@@ -212,7 +232,6 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         emptyLabel.alignment = .center
         emptyLabel.lineBreakMode = .byTruncatingTail
         content.addSubview(emptyLabel)
-        syncModeUI()
     }
 
     // MARK: 开 / 关

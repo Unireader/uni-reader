@@ -286,6 +286,20 @@ final class ServerPanelController: StackPanelController {
         stateLabel.textColor = .labelColor
         stack.addArrangedSubview(row([dot, stateLabel, spacer()]))
 
+        addPairingSection()
+        addConnectionSection()
+        stack.addArrangedSubview(running)
+
+        server.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.queueRefresh() }.store(in: &bag)
+        // 换网 / 插拔网线 / 开关 VPN：地址列表变了，二维码跟着换（willSet 发出，下一拍再读新值）
+        NetWatch.shared.$addresses
+            .sink { [weak self] _ in self?.queueRefresh() }.store(in: &bag)
+        refresh()
+    }
+
+    /// 二维码、地址选择、配对网址与复制、重置配对码。
+    private func addPairingSection() {
         running.orientation = .vertical
         running.alignment = .centerX
         running.spacing = 10
@@ -324,6 +338,10 @@ final class ServerPanelController: StackPanelController {
         reset.contentTintColor = .controlAccentColor
         reset.toolTip = L("Old code stops working immediately; paired tablets must scan again.")
         running.addArrangedSubview(row([reset, spacer()]))
+    }
+
+    /// 连上的设备与延迟、收到的消息数、最后一条消息。
+    private func addConnectionSection() {
         running.addArrangedSubview(separator())
         let foot = NSFont.preferredFont(forTextStyle: .footnote)
         connected.font = foot
@@ -343,14 +361,6 @@ final class ServerPanelController: StackPanelController {
         lastBody.lineBreakMode = .byTruncatingTail
         lastBody.preferredMaxLayoutWidth = width - inset * 2
         running.addArrangedSubview(row([lastBody, spacer()]))
-        stack.addArrangedSubview(running)
-
-        server.objectWillChange.receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.queueRefresh() }.store(in: &bag)
-        // 换网 / 插拔网线 / 开关 VPN：地址列表变了，二维码跟着换（willSet 发出，下一拍再读新值）
-        NetWatch.shared.$addresses
-            .sink { [weak self] _ in self?.queueRefresh() }.store(in: &bag)
-        refresh()
     }
 
     private func queueRefresh() { refresher.request() }

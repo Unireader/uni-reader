@@ -57,8 +57,26 @@ final class WorkspacesWelcomeView: NSView, NSTableViewDataSource, NSTableViewDel
 
     init(appName: String, version: String, icon: NSImage) {
         super.init(frame: NSRect(origin: .zero, size: Self.size))
+        let left = makeLeftColumn(appName: appName, version: version, icon: icon)
+        addSubview(left)
+        NSLayoutConstraint.activate([
+            left.centerXAnchor.constraint(equalTo: leadingAnchor, constant: Self.leftWidth / 2),
+            left.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 6),
+            left.widthAnchor.constraint(lessThanOrEqualToConstant: Self.leftWidth - 32),
+        ])
+        let material = makeWorkspaceList()
+        addSubview(material)
+        NSLayoutConstraint.activate([
+            material.topAnchor.constraint(equalTo: topAnchor),
+            material.bottomAnchor.constraint(equalTo: bottomAnchor),
+            material.trailingAnchor.constraint(equalTo: trailingAnchor),
+            material.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.leftWidth),
+        ])
+        setStatus("", busy: false)
+    }
 
-        // —— 左边：图标、名字、版本、三个按钮、状态 ——
+    /// 左边：图标、名字、版本、三个按钮、状态。
+    private func makeLeftColumn(appName: String, version: String, icon: NSImage) -> NSStackView {
         let iconView = NSImageView(image: icon)
         iconView.imageScaling = .scaleProportionallyUpOrDown
         iconView.translatesAutoresizingMaskIntoConstraints = false
@@ -99,15 +117,18 @@ final class WorkspacesWelcomeView: NSView, NSTableViewDataSource, NSTableViewDel
         left.setCustomSpacing(28, after: ver)
         left.setCustomSpacing(18, after: buttons)
         left.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(left)
 
-        // —— 右边：侧栏材质上的分段列表 ——
+        buttons.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        return left
+    }
+
+    /// 右边：侧栏材质上的分段列表（工作区按来源分段）。
+    private func makeWorkspaceList() -> NSVisualEffectView {
         let material = NSVisualEffectView()
         material.material = .sidebar
         material.blendingMode = .behindWindow
         material.state = .followsWindowActiveState
         material.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(material)
 
         let col = NSTableColumn(identifier: .init("ws"))
         table.addTableColumn(col)
@@ -134,20 +155,12 @@ final class WorkspacesWelcomeView: NSView, NSTableViewDataSource, NSTableViewDel
         material.addSubview(scroll)
 
         NSLayoutConstraint.activate([
-            left.centerXAnchor.constraint(equalTo: leadingAnchor, constant: Self.leftWidth / 2),
-            left.centerYAnchor.constraint(equalTo: centerYAnchor, constant: 6),
-            left.widthAnchor.constraint(lessThanOrEqualToConstant: Self.leftWidth - 32),
-            buttons.widthAnchor.constraint(equalToConstant: 220),
-            material.topAnchor.constraint(equalTo: topAnchor),
-            material.bottomAnchor.constraint(equalTo: bottomAnchor),
-            material.trailingAnchor.constraint(equalTo: trailingAnchor),
-            material.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.leftWidth),
             scroll.topAnchor.constraint(equalTo: material.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: material.bottomAnchor),
             scroll.leadingAnchor.constraint(equalTo: material.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: material.trailingAnchor),
         ])
-        setStatus("", busy: false)
+        return material
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }

@@ -7,7 +7,7 @@
 
 **现在是什么样**（代码：`android/app/src/main/java/com/xvan/unireader/shared/TouchGuard.kt`，模式1 / 模式2 与草稿纸、画板共用；§7 已写明落地内容）
 - 思路：手掌主要交给触摸屏芯片和小米系统，App 只补「先放手掌」那一下，**先跟手、判错再退回**，不再按时间一刀切（§4）。
-- 落指时（`PenProximity.fingerVerdict`）按顺序判：`getSize ≥ SIZE_PALM(0.05)` → 接触面过大；认下的手指数达 `CLUSTER_N(3)` → 多处同时着屏；非主动双指（两指落下间隔 `< PAIR_MS 150ms`）且在书写手区 → 书写手位置。被判中的前两种会给左右手投一票。
+- 落指时（`PenProximity.fingerVerdict`）按顺序判（前两条只在本机用过笔之后才判，`PalmSettings.penSeen`：`getSize` 刻度各设备不同，0.05 只对 Pad 6 成立，2026-12-10 iQOO 15 正常手指 0.26 全被挡）：`getSize ≥ SIZE_PALM(0.05)` → 接触面过大；认下的手指数达 `CLUSTER_N(3)` → 多处同时着屏；非主动双指（两指落下间隔 `< PAIR_MS 150ms`）且在书写手区 → 书写手位置。被判中的前两种会给左右手投一票。
 - 手势进行中：`gestureVerdict`（认下的手指 size 涨过阈值）、`hoverRejects`（笔进悬停范围且手指在书写手区）、系统 `FLAG_CANCELED`（`systemPalm`，光是 `ACTION_CANCEL` 不算）→ 结束手势、不甩惯性、画面退回落指前（`REVERT_MS = 1000ms` 内）。
 - 书写手区：只在笔**悬停中或离开 `ZONE_MS = 300ms` 内**生效，区域往书写手一侧最远 `ZONE_FAR_X = 220dp`、往下最远 `ZONE_FAR_Y = 320dp`（§7）。
 - 开关（`PalmSettings`，存 prefs `palm`）：① 误触不甩惯性（默认开）、② 写字时暂停单指滚动（**默认关**，新键 `writePause2`，老键不再沿用）、③ 按手的位置屏蔽（默认开）、「左手书写」默认自动（投票 `voteHand`，手动切过就按手动，`VOTE_MARGIN`）。入口在 ⋯ 与顶栏「小手」状态键（`FingerGate`：被挡下时变灰并说明原因）。

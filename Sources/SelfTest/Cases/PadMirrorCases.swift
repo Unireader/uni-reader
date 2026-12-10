@@ -198,6 +198,8 @@ enum PadMirrorCases {
         func count(_ type: String) -> Int { frames.filter { $0["type"] as? String == type }.count }
         /// 做一步，等落定，数这一步发了几份 `exDeck`、几条 `exIndex`。
         func step(_ what: String, deck want: Int, index wantIndex: Int? = nil, _ action: () throws -> Void) async rethrows {
+            // 先让之前写库排着的「题组 0.3 秒里刷一次」落完，免得算到这一步头上（前面跑过别的写习题的用例时偶尔撞上）
+            await x.sleep(0.35)
             let d0 = count("exDeck"), i0 = count("exIndex")
             try action()
             await x.sleep(0.5)   // 推送排在下一拍；库变了题组 0.3 秒里刷一次

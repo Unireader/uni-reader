@@ -118,6 +118,20 @@ final class ExercisePracticeView: NSView {
         scroll.documentView = doc
         addSubview(scroll)
 
+        setUpControls()
+        setUpSubviews()
+        setUpPassage()
+        stemView.selectionMenu = { [weak self] r, at in self?.markMenu(field: ExerciseMark.stem, view: self?.stemView, r, at) ?? [] }
+        passageView.selectionMenu = { [weak self] r, at in self?.markMenu(field: ExerciseMark.passage, view: self?.passageView, r, at) ?? [] }
+        // 这一组变了（谁改的都一样：本机、平板、Agent、库里刷新）→ 露着就重画；藏着的（列表模式）切回来时再画
+        deck.changes.sink { [weak self] _ in
+            guard let self, !self.isHidden else { return }
+            self.show()
+        }.store(in: &deckWatch)
+        show()
+    }
+    /// 题头按钮、结果与说明几行的字体、提交 / 再做 / 翻页 / 自己判等按钮。
+    private func setUpControls() {
         metaLabel.font = .preferredFont(forTextStyle: .subheadline)
         metaLabel.textColor = .labelColor
         metaLabel.lineBreakMode = .byTruncatingTail
@@ -163,6 +177,10 @@ final class ExercisePracticeView: NSView {
         setup(askAgentButton, symbol: "sparkles", title: L("Ask the Agent to Grade"), action: #selector(askAgent))
         feedbackTitle.font = .preferredFont(forTextStyle: .headline)
         feedbackTitle.textColor = .labelColor
+    }
+
+    /// 输入区与笔记的回调，把各视图放进滚动区 / 底栏。
+    private func setUpSubviews() {
         freeView.onHeightChange = { [weak self] in self?.needsLayout = true }
         freeView.onEdit = { [weak self] in self?.freeEdited() }
         freeView.onSubmit = { [weak self] in self?.submit() }
@@ -177,6 +195,10 @@ final class ExercisePracticeView: NSView {
         navLine.boxType = .separator
         for v in [navLine, prevButton, nextButton, autoNextBox] as [NSView] { addSubview(v) }
         for v in [stemView, explanationView, feedbackView] { v.onHeightChange = { [weak self] in self?.needsLayout = true } }
+    }
+
+    /// 阅读理解 / 完形填空的文章栏（默认藏着）。
+    private func setUpPassage() {
         passageScroll.hasVerticalScroller = true
         passageScroll.autohidesScrollers = true
         passageScroll.drawsBackground = false
@@ -193,15 +215,8 @@ final class ExercisePracticeView: NSView {
         for v in [passageTitle, passageView] as [NSView] { passageDoc.addSubview(v) }
         passageLine.boxType = .separator
         for v in [passageScroll, passageLine] as [NSView] { v.isHidden = true; addSubview(v) }
-        stemView.selectionMenu = { [weak self] r, at in self?.markMenu(field: ExerciseMark.stem, view: self?.stemView, r, at) ?? [] }
-        passageView.selectionMenu = { [weak self] r, at in self?.markMenu(field: ExerciseMark.passage, view: self?.passageView, r, at) ?? [] }
-        // 这一组变了（谁改的都一样：本机、平板、Agent、库里刷新）→ 露着就重画；藏着的（列表模式）切回来时再画
-        deck.changes.sink { [weak self] _ in
-            guard let self, !self.isHidden else { return }
-            self.show()
-        }.store(in: &deckWatch)
-        show()
     }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
     private func setup(_ b: NSButton, symbol: String?, title: String, action: Selector) {

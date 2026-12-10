@@ -61,6 +61,30 @@ final class ExerciseTabView: NSView {
         practice = ExercisePracticeView(deck: deck, workspace: workspace)
         list = ExerciseListView(deck: deck, workspace: workspace)
         super.init(frame: .zero)
+        setUpHeaderControls()
+        scratch.isHidden = true
+        scratch.onSessionChange = { [weak self] in self?.onScratchChange() }
+        scratch.onClose = { [weak self] in self?.setScratchShown(false) }
+        for v in [practice, list, scratch, header, scratchButton, progressLabel, redoAllButton, lastWrongButton, unansweredButton, tagPopup, modeControl,
+                  separator] as [NSView] {
+            addSubview(v)
+        }
+
+        wireChildren()
+        applyMode()
+
+        // 这一组变了（本机、平板、Agent、库里刷新都一样，`ExerciseDeck.changes`）：练习页 / 列表各自订着重画，
+        // 这里只管顶栏，和 Agent / 平板把练习 / 列表也换了的情况。Agent 带过来的不抢键盘焦点（用户多半正在 Agent 输入框里打字）。
+        deck.changes
+            .sink { [weak self] ev in
+                guard let self else { return }
+                if self.modeControl.selectedSegment != self.deck.mode.rawValue { self.applyMode(focus: ev.origin != .agent) }
+                else { self.syncHeader() }
+            }
+            .store(in: &bag)
+    }
+    /// 顶栏：进度、练习 / 列表、只看没做的、全部重做、只做上次错的、标签筛选、草稿纸开关。
+    private func setUpHeaderControls() {
         header.material = .headerView
         header.blendingMode = .withinWindow
         progressLabel.font = .preferredFont(forTextStyle: .body)
@@ -104,14 +128,10 @@ final class ExerciseTabView: NSView {
         scratchButton.target = self
         scratchButton.action = #selector(scratchToggled)
         scratchButton.state = .off
-        scratch.isHidden = true
-        scratch.onSessionChange = { [weak self] in self?.onScratchChange() }
-        scratch.onClose = { [weak self] in self?.setScratchShown(false) }
-        for v in [practice, list, scratch, header, scratchButton, progressLabel, redoAllButton, lastWrongButton, unansweredButton, tagPopup, modeControl,
-                  separator] as [NSView] {
-            addSubview(v)
-        }
+    }
 
+    /// 练习页与列表的回调：打开原页、顶栏刷新、从列表进练习、重做。
+    private func wireChildren() {
         practice.onOpenSource = { [weak self] e in self?.onOpenSource(e) }
         practice.onChange = { [weak self] in self?.syncHeader() }
         practice.agentWindow = { [weak self] in self?.agentWindow() }
@@ -123,18 +143,8 @@ final class ExerciseTabView: NSView {
             self.setMode(.practice)
         }
         list.onRedo = { [weak self] ids, row in self?.redo(ids, from: row) }
-        applyMode()
-
-        // 这一组变了（本机、平板、Agent、库里刷新都一样，`ExerciseDeck.changes`）：练习页 / 列表各自订着重画，
-        // 这里只管顶栏，和 Agent / 平板把练习 / 列表也换了的情况。Agent 带过来的不抢键盘焦点（用户多半正在 Agent 输入框里打字）。
-        deck.changes
-            .sink { [weak self] ev in
-                guard let self else { return }
-                if self.modeControl.selectedSegment != self.deck.mode.rawValue { self.applyMode(focus: ev.origin != .agent) }
-                else { self.syncHeader() }
-            }
-            .store(in: &bag)
     }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
     override var isFlipped: Bool { true }
