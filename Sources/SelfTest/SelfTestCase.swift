@@ -91,6 +91,8 @@ struct SelfTestCase {
         .init(key: "noteLocations", title: "引用目录的多条路径（不在本机时段名注明、加本机位置后能开、「位置」子菜单、至少留一条）", run: NoteLocationCases.noteLocations),
         .init(key: "linkComplete", title: "笔记里打 [[ 的候选列表（贴着光标下方、回车写成 [[名字]]、Esc 后不再弹、切标签 / 关窗列表没了）", run: LinkCompleteCases.linkComplete),
         .init(key: "webDocShow", title: "网页课件的显示与接线（图片 / 样式表、内嵌 Range、浏览器服务、回到首页与后退）", run: WebDocCases.webDocShow),
+        .init(key: "closeFrontTab", title: "关掉最前面的标签：接替的相邻标签照被关的那个摆", run: TabChromeCases.closeFrontTab),
+        .init(key: "snipMenu", title: "⌥S 开关框选截图工具、菜单上打勾", run: TabChromeCases.snipMenu),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

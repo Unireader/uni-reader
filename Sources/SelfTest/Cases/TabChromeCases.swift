@@ -58,5 +58,59 @@ enum TabChromeCases {
         for c in withSheet { if let w = c.window, let s = w.attachedSheet { w.endSheet(s) } }
         await x.sleep(0.3)
     }
+
+    /// 第 2 条：关掉最前面的标签，接着显示的相邻标签照被关的那个摆（侧栏收合、Inspector 开合 / 页签 / 宽度）。
+    static func closeFrontTab(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared, let win = x.c.window else { throw SelfTestFailure("没有 AppDelegate / 窗口") }
+        guard let c2 = delegate.spawnTab(after: x.c.tabs, select: true) else { throw SelfTestFailure("开不了标签") }
+        var closed = false
+        let sidebar0 = x.c.sidebarItem.isCollapsed
+        defer {
+            if !closed { x.dismiss(c2) }
+            x.c.sidebarItem.isCollapsed = sidebar0
+            x.c.tabs.focusWindow()
+        }
+        _ = await x.wait(3) { c2.chromeSnapshot() != nil }
+        await x.resetInspector()
+        c2.setInspector(open: true)
+        c2.selfTestInspector.show(tab: .notes)
+        c2.sidebarItem.isCollapsed = !sidebar0
+        await x.sleep(0.5)
+        guard let before = c2.chromeSnapshot() else { throw SelfTestFailure("要关的标签界面没建") }
+        c2.window?.performClose(nil)
+        closed = true
+        _ = await x.wait(3) { win.tabGroup?.selectedWindow === win }
+        await x.sleep(0.4)
+        let after = x.c.chromeSnapshot()
+        x.check(win.tabGroup?.selectedWindow === win, "关掉最前面的标签：接着显示相邻那个")
+        x.check(after?.sidebarCollapsed == before.sidebarCollapsed && after?.inspectorCollapsed == before.inspectorCollapsed
+                && after?.inspectorTab == before.inspectorTab && abs((after?.inspectorWidth ?? 0) - before.inspectorWidth) < 1.5,
+                "接替的标签照被关的那个摆：侧栏收合、Inspector 开着停在笔记页、宽度一样")
+        await x.resetInspector()
+    }
+
+    /// 第 7 条：⌥S（菜单「框选截图给 AI」）开关框选截图工具，菜单项跟着打勾。走主菜单里那一项本身。
+    static func snipMenu(_ x: SelfTestContext) async throws {
+        func find(_ m: NSMenu?) -> NSMenuItem? {
+            for it in m?.items ?? [] {
+                if it.action == #selector(MenuActions.toggleSnipTool(_:)) { return it }
+                if let f = find(it.submenu) { return f }
+            }
+            return nil
+        }
+        guard let item = find(NSApp.mainMenu), let menu = item.menu, let target = item.target as? NSMenuItemValidation else {
+            throw SelfTestFailure("主菜单里没有「框选截图」")
+        }
+        let tool0 = x.app.pointerTool
+        defer { x.app.pointerTool = tool0 }
+        x.app.pointerTool = .textSelect
+        x.check(item.keyEquivalent == "s" && item.keyEquivalentModifierMask == [.option], "快捷键是 ⌥S（\(item.keyEquivalentModifierMask.rawValue) \(item.keyEquivalent)）")
+        menu.performActionForItem(at: menu.index(of: item))
+        _ = target.validateMenuItem(item)
+        x.check(x.app.pointerTool == .snip && item.state == .on, "按一下：换成框选截图工具、菜单上打勾")
+        menu.performActionForItem(at: menu.index(of: item))
+        _ = target.validateMenuItem(item)
+        x.check(x.app.pointerTool == .textSelect && item.state == .off, "再按一下：回到选文字、勾去掉")
+    }
 }
 #endif
