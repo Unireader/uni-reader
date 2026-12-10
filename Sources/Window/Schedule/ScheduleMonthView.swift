@@ -257,3 +257,10 @@ final class ScheduleMonthView: NSView, NSDraggingSource {
         return d == nil ? [] : .move
     }
 }
+
+#if DEBUG
+extension ScheduleMonthView {
+    /// 自测：月历上某一天格子里画的那几件（画的时候按 `isDone` 加删除线）。
+    func selfTestItems(day: String) -> [LibScheduleItem] { itemsByDay[day] ?? [] }
+}
+#endif

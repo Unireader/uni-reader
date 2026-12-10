@@ -265,3 +265,17 @@ private final class ScheduleItemCell: NSTableCellView {
 
     @objc private func toggled() { onToggle(check.state == .on) }
 }
+
+#if DEBUG
+extension ScheduleDayList {
+    /// 自测：列表里那一件的标题（带删除线等属性）；不在列表里 → nil。
+    func selfTestTitle(of id: String) -> NSAttributedString? {
+        guard let i = rows.firstIndex(where: { if case .item(let m, _) = $0 { return m.id == id }; return false }) else { return nil }
+        return (table.view(atColumn: 0, row: i, makeIfNecessary: true) as? ScheduleItemCell)?.selfTestTitle
+    }
+}
+
+extension ScheduleItemCell {
+    var selfTestTitle: NSAttributedString { title.attributedStringValue }
+}
+#endif

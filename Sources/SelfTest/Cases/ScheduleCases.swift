@@ -190,5 +190,32 @@ enum ScheduleCases {
         }
         x.check(shown != nil, "点卡片：日程标签开出来、选中那一件")
     }
+
+    /// 175 剩下那一半：列表里打勾 → 那一行标题当场带删除线、月历格子里那一件跟着成了完成（画删除线）；取消打勾都回来。
+    static func scheduleStrike(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let ws = x.ws, today = ScheduleDay.today()
+        let items = try ws.addScheduleItems([.init(title: "自测划掉", day: today)], planId: "", agent: "")
+        defer { try? ws.trashSchedule(planIds: [], itemIds: items.map(\.id)) }
+        let (c, _) = try delegate.showSchedule(focus: ScheduleFocus(day: today, itemId: nil), in: ws, activate: false)
+        defer { if c !== x.c { x.dismiss(c) }; x.c.tabs.focusWindow() }
+        var v: ScheduleTabView?
+        _ = await x.wait(3) { v = c.selfTestPage as? ScheduleTabView; return v?.selfTestList.selfTestTitle(of: items[0].id) != nil }
+        guard let v else { throw SelfTestFailure("日程页没出来") }
+        let id = items[0].id
+        func struck() -> Bool {
+            guard let t = v.selfTestList.selfTestTitle(of: id), t.length > 0 else { return false }
+            return (t.attribute(.strikethroughStyle, at: 0, effectiveRange: nil) as? Int ?? 0) != 0
+        }
+        func monthDone() -> Bool? { v.selfTestMonthView.selfTestItems(day: today).first { $0.id == id }?.isDone }
+        x.check(!struck() && monthDone() == false, "没做：列表标题没划掉、月历里也没完成")
+        v.selfTestToggle(id, done: true)
+        _ = await x.wait(2) { struck() && monthDone() == true }
+        x.check(struck(), "打勾：列表那一行标题当场划掉")
+        x.check(monthDone() == true, "打勾：月历格子里那一件跟着成了完成（画删除线）")
+        v.selfTestToggle(id, done: false)
+        _ = await x.wait(2) { !struck() && monthDone() == false }
+        x.check(!struck() && monthDone() == false, "取消打勾：列表与月历都回来")
+    }
 }
 #endif

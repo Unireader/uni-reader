@@ -470,6 +470,8 @@ extension ScheduleTabView {
     func selfTestDoubleClick(day: String) { monthView.onDoubleClickDay(day) }
     func selfTestDrop(_ ids: [String], on day: String) { monthView.onDropItems(ids, day) }
     func selfTestToggle(_ id: String, done: Bool) { list.onToggle(id, done) }
+    var selfTestList: ScheduleDayList { list }
+    var selfTestMonthView: ScheduleMonthView { monthView }
     var selfTestEditor: ScheduleItemEditor { editor }
     /// 选中某一件（同点列表里那一行）。
     func selfTestSelect(day: String, item: String?) { select(day: day, item: item) }
