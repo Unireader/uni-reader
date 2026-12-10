@@ -447,7 +447,7 @@
 | §7 A1-2 | 播放 / 上一步 / 下一步 / 拖进度 / 点画布 / ← → 空格 | A | 界面测试 `AnimBlockViewTests`（2026-12-10）：上一步 / 下一步（两端不越界）、拖进度、点画布与 ⌥ 点、← →、空格开播；自动播放用假时钟驱动，查起步、每步停 1.4 秒、暂停、播到最后一步自己停 |
 | §7 A1-3 | 光标进出块 | A | 界面测试 `FoldableBlockViewTests.testAnimBlockSitsWhereTheEngineLaysItOut`（2026-12-10，真编辑区）：光标进到块的源码范围里再出来，照引擎现行规矩不露源码、还是那个视图、位置不动 |
 | §7 A1-4 | 深浅色切换 | C | 观感 |
-| §7 A1-5 | grapher 块回归（`GRAPHER-BLOCK-PLAN.md §5`） | B | 不在本表范围，按 GRAPHER 方案分拣；折叠部分已有 `FoldableBlockViewTests` |
+| §7 A1-5 | grapher 块回归（`GRAPHER-BLOCK-PLAN.md §5`） | A | 界面测试 `FoldableBlockViewTests.testAnimBlockSitsWhereTheEngineLaysItOut`（2026-12-10）：同一篇里 grapher + anim 两块各有视图、各在引擎给的位置上；折叠由 `testEditorFoldMovesContentBelowAndRemembers`、grapher 点击 / 拖动 / 存视角由 Grapher NG 的 `GrapherBlockViewTests` 覆盖 |
 | §7 A1-6 | MCP `render_anim` | A | 自测 `mcpRenders`（2026-12-10）：render_anim 用参考第一个例子真调，回图且步数 > 0 |
 | §13 Mac | Booth / 恢复余数表格的播放观感（高约 680 / 840 点） | C | 观感；推演结果 A（`AnimTests` 穷举乘除 258 项）、布局等高不越界 A |
 | §13 安卓 | 安卓模式1 真机显示 | D | 安卓真机（向量一致 A：`AnimVectorsTest`） |

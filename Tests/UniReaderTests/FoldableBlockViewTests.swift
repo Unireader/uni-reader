@@ -183,6 +183,16 @@ final class FoldableBlockViewTests: XCTestCase {
         editor.select(NSRange(location: 0, length: 0))
         spin { aligned() }
         XCTAssertTrue(view() === before && aligned(), "光标出来：还是那个视图、位置对，没有重建")
+
+        // A1-5：同一篇里再放一块 grapher（加了 anim 之后的回归）——两块各有视图、各在引擎给的位置上
+        editor.setText("```grapher\nplane\npolar C: 1 - cos(theta); color=red\n```\n\n" + note)
+        func all() -> [FoldableBlockView] { editor.subviews.compactMap { $0 as? FoldableBlockView }.sorted { $0.frame.minY < $1.frame.minY } }
+        func allAligned() -> Bool {
+            let fs = engine.customFrames().sorted { $0.rect.minY < $1.rect.minY }, vs = all()
+            return fs.count == 2 && vs.count == 2 && zip(fs, vs).allSatisfy { abs($0.rect.minY - $1.frame.minY) < 0.5 && abs($0.rect.height - $1.frame.height) < 0.5 }
+        }
+        spin { allAligned() && (all().first?.frame.height ?? 0) > FoldableBlockView.headerHeight + 50 }
+        XCTAssertTrue(allAligned(), "grapher + anim 两块：各有视图、各在引擎给的位置上（\(all().map(\.frame))）")
     }
 
     func testTitles() {
