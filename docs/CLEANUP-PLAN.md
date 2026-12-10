@@ -226,7 +226,8 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 78 | T15 页图出图（红线⑧） | ⏸ |
 | 79 | T16 Anim：只做不改输出的部分（决策 16） | ✅ `c240e8a`（AM A 的死代码此前已删；7 份 `step` 收成 `AnimKits.step`（B.1）；列表解析收成 `Args.items` + `Args.intList(_:range:like:)`，`Set` 版 `ints` 与 `cidrList` 也走 `items`，报错文字照原样拼（B.2，新测试 `AnimArgsTests` 钉住四种报错）；`AnimImageCache` / `GrapherImageCache` 骨架收成 `SnapshotCache<Key>` + `SnapshotPicture`（B.3，界面测试 `SnapshotCacheTests`）；`AnimState.swift` 改名 `AnimEngine.swift`（B-2）。向量 `UNIREADER_WRITE_VECTORS=1` 重生成后 `spike/anim-vectors.txt` 逐字节不变；安卓这轮不动（套件注册表、超长函数拆分、报错补全仍等安卓那轮）） |
 | 80 | T18 拆仍然超长的文件与函数 | 🔶 进行中 |
-| 80.1 | `SidebarViewController` 按主题拆（WC C1） | ✅ 本项提交（2112 行 → 主体 600 + `+Cells` 行视图 / `+Drag` 拖拽 / `+Menus` 右键菜单与弹窗 / `+QuickLook` / `+SelfTest` + `SidebarNode.swift` + `SidebarViews.swift`（大纲视图、书那一行）；跨文件要用的成员由 `private` 改 internal，行为不变；界面测试、自测 `sidebarSegments` / `mirrorMerge` 过） |
+| 80.1 | `SidebarViewController` 按主题拆（WC C1） | ✅ `d27d855`（2112 行 → 主体 600 + `+Cells` 行视图 / `+Drag` 拖拽 / `+Menus` 右键菜单与弹窗 / `+QuickLook` / `+SelfTest` + `SidebarNode.swift` + `SidebarViews.swift`（大纲视图、书那一行）；跨文件要用的成员由 `private` 改 internal，行为不变；界面测试、自测 `sidebarSegments` / `mirrorMerge` 过） |
+| 80.2 | 侧栏三个超长函数（行视图 150 / 书的菜单 92 / `menuNeedsUpdate` 85 行） | ✅ 本项提交（段头 5 份收成 `sectionCell`，书行 / 笔记段头 / 提示行各一个函数；`menuNeedsUpdate` 改调 `buildMenu(_:for:)`，图片 / 习题 / 笔记目录各一个构建函数，去掉只当作用域用的 `do { }`；书的菜单拆成服务器那组、排序与分组、文件位置三个；自测 `sidebarSegments` 加三条按顺序核对分组段头 / 书 / 笔记目录的菜单项） |
 
 **庚、第 4 阶段·文档**（§5；每个主题做完当场改对应文档，这里只做收尾和检查脚本）
 

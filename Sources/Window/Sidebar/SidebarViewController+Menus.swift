@@ -11,6 +11,11 @@ extension SidebarViewController {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         guard let n = outline.item(atRow: outline.clickedRow) as? SidebarNode else { return }
+        buildMenu(menu, for: n)
+    }
+
+    /// 右键点在节点 `n` 上时的菜单（自测按节点直接调它）。
+    func buildMenu(_ menu: NSMenu, for n: SidebarNode) {
         switch n.kind {
         case .section(let group?, _) where !group.isEmpty:
             menu.addItem(ClosureMenuItem(L("Rename Group…")) { [weak self] in self?.promptGroup(rename: group) })
@@ -20,19 +25,7 @@ extension SidebarViewController {
         case .md(let note):
             buildNoteMenu(menu, note: note)
         case .image(let ref):
-            menu.addItem(ClosureMenuItem(L("Open in New Tab")) { [weak self] in self?.tabs.openImageShared(ref, independent: true) })
-            menu.addItem(ClosureMenuItem(L("Quick Look")) { [weak self] in
-                guard let self else { return }
-                let row = self.outline.row(forItem: n)
-                if row >= 0, !self.outline.selectedRowIndexes.contains(row) {
-                    self.outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
-                }
-                self.showQuickLook()
-            })
-            menu.addItem(ClosureMenuItem(L("Show in Finder")) { [weak self] in
-                guard let url = self?.imageURL(ref) else { return }
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-            })
+            buildImageMenu(menu, ref: ref, node: n)
         case .noteSection(let source, _):
             buildNoteSectionMenu(menu, source: source)
         case .boardSection:
@@ -44,54 +37,79 @@ extension SidebarViewController {
         case .web(let w):
             buildWebMenu(menu, web: w)
         case .exercise(let scope, _, _, _):
-            do {
-                // 习题默认都在公用标签里换（`TabsModel.openExercises`）；想并排留着就单独开
-                menu.addItem(item(L("Open in New Tab"), "plus.square.on.square") { [weak self] in
-                    self?.tabs.openExercises(scope, newTab: true)
-                })
-                // 「全部」底下的一本书：移除 / 恢复章节分级（§14）。错题本、收藏底下的那几行只是筛出来的视图，不放
-                if scope.list == .all, case .document(let docId) = scope.place {
-                    buildExerciseBookMenu(menu, documentId: docId, hasChapters: !n.children.isEmpty)
-                }
-                // 不关联 PDF 的题的一个分组（§33）：改名。错题本、收藏底下的那几行只是筛出来的视图，不放
-                if scope.list == .all, case .chapter(ExerciseScope.looseId, let path) = scope.place, path.count == 1 {
-                    menu.addItem(.separator())
-                    menu.addItem(item(L("Rename Group…"), "pencil") { [weak self] in self?.promptExerciseGroup(rename: path[0]) })
-                }
-            }
-            // 清除这一组的做题记录（§31）：哪一级都有（全部 / 错题本 / 收藏 / 书 / 章），这一组一道都没做过就不放
-            let ids = workspace.exercises(in: scope).map(\.id)
-            if let t = ExerciseRecordClear.menuTitle(ids: ids, workspace: workspace) {
-                if menu.numberOfItems > 0 { menu.addItem(.separator()) }
-                menu.addItem(item(t, "arrow.counterclockwise") { [weak self] in
-                    guard let self else { return }
-                    ExerciseRecordClear.confirm(ids: ids, workspace: self.workspace, on: self.view.window)
-                })
-            }
+            buildExerciseMenu(menu, scope: scope, hasChildren: !n.children.isEmpty)
         case .noteFolder(let source, let folder):
-            let readOnly = workspace.isMirrorSource(source.id)      // 服务器镜像：不能往里加
-            menu.autoenablesItems = false
-            let new = ClosureMenuItem(L("New Note Here")) { [weak self] in
-                guard let self else { return }
-                self.expand(source, folder.path)
-                do { self.tabs.openMarkdown(try self.workspace.createNote(title: L("Untitled Note"), in: source.id, folder: folder.path)) }
-                catch { Alerts.report(error, in: self.view.window) }
-            }
-            new.isEnabled = !readOnly
-            menu.addItem(new)
-            let newFolder = ClosureMenuItem(L("New Folder…")) { [weak self] in
-                self?.promptNewNoteFolder(source: source, parent: folder.path)
-            }
-            newFolder.isEnabled = !readOnly
-            menu.addItem(newFolder)
-            menu.addItem(ClosureMenuItem(L("Show in Finder")) { [weak self] in
-                guard let root = self?.workspace.noteRootURL(source) else { return }
-                NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent(folder.path)])
-            })
+            buildNoteFolderMenu(menu, source: source, folder: folder)
         default:
             break
         }
         addReferenceItems(menu, clicked: n)
+    }
+
+    /// 笔记目录里的图片：开成新标签、快速查看、在 Finder 里显示。
+    private func buildImageMenu(_ menu: NSMenu, ref: NoteRef, node n: SidebarNode) {
+        menu.addItem(ClosureMenuItem(L("Open in New Tab")) { [weak self] in self?.tabs.openImageShared(ref, independent: true) })
+        menu.addItem(ClosureMenuItem(L("Quick Look")) { [weak self] in
+            guard let self else { return }
+            let row = self.outline.row(forItem: n)
+            if row >= 0, !self.outline.selectedRowIndexes.contains(row) {
+                self.outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            }
+            self.showQuickLook()
+        })
+        menu.addItem(ClosureMenuItem(L("Show in Finder")) { [weak self] in
+            guard let url = self?.imageURL(ref) else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        })
+    }
+
+    /// 一组题（全部 / 错题本 / 收藏 / 书 / 章 / 不关联 PDF 的分组）。
+    private func buildExerciseMenu(_ menu: NSMenu, scope: ExerciseScope, hasChildren: Bool) {
+        // 习题默认都在公用标签里换（`TabsModel.openExercises`）；想并排留着就单独开
+        menu.addItem(item(L("Open in New Tab"), "plus.square.on.square") { [weak self] in
+            self?.tabs.openExercises(scope, newTab: true)
+        })
+        // 「全部」底下的一本书：移除 / 恢复章节分级（§14）。错题本、收藏底下的那几行只是筛出来的视图，不放
+        if scope.list == .all, case .document(let docId) = scope.place {
+            buildExerciseBookMenu(menu, documentId: docId, hasChapters: hasChildren)
+        }
+        // 不关联 PDF 的题的一个分组（§33）：改名。错题本、收藏底下的那几行只是筛出来的视图，不放
+        if scope.list == .all, case .chapter(ExerciseScope.looseId, let path) = scope.place, path.count == 1 {
+            menu.addItem(.separator())
+            menu.addItem(item(L("Rename Group…"), "pencil") { [weak self] in self?.promptExerciseGroup(rename: path[0]) })
+        }
+        // 清除这一组的做题记录（§31）：哪一级都有（全部 / 错题本 / 收藏 / 书 / 章），这一组一道都没做过就不放
+        let ids = workspace.exercises(in: scope).map(\.id)
+        if let t = ExerciseRecordClear.menuTitle(ids: ids, workspace: workspace) {
+            if menu.numberOfItems > 0 { menu.addItem(.separator()) }
+            menu.addItem(item(t, "arrow.counterclockwise") { [weak self] in
+                guard let self else { return }
+                ExerciseRecordClear.confirm(ids: ids, workspace: self.workspace, on: self.view.window)
+            })
+        }
+    }
+
+    /// 笔记的子目录：在这里新建笔记 / 文件夹（服务器镜像只读）、在 Finder 里显示。
+    private func buildNoteFolderMenu(_ menu: NSMenu, source: NoteRoot, folder: NoteFolder) {
+        let readOnly = workspace.isMirrorSource(source.id)      // 服务器镜像：不能往里加
+        menu.autoenablesItems = false
+        let new = ClosureMenuItem(L("New Note Here")) { [weak self] in
+            guard let self else { return }
+            self.expand(source, folder.path)
+            do { self.tabs.openMarkdown(try self.workspace.createNote(title: L("Untitled Note"), in: source.id, folder: folder.path)) }
+            catch { Alerts.report(error, in: self.view.window) }
+        }
+        new.isEnabled = !readOnly
+        menu.addItem(new)
+        let newFolder = ClosureMenuItem(L("New Folder…")) { [weak self] in
+            self?.promptNewNoteFolder(source: source, parent: folder.path)
+        }
+        newFolder.isEnabled = !readOnly
+        menu.addItem(newFolder)
+        menu.addItem(ClosureMenuItem(L("Show in Finder")) { [weak self] in
+            guard let root = self?.workspace.noteRootURL(source) else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent(folder.path)])
+        })
     }
 
     // MARK: 复制名称 / 在 Agent 中引用（`ACP-AGENT-PLAN.md §11`）
@@ -523,28 +541,7 @@ extension SidebarViewController {
         m.autoenablesItems = false
         m.addItem(ClosureMenuItem(L("Open in New Tab")) { [weak self] in self?.tabs.openDocShared(doc.id, independent: true) })
         m.addItem(.separator())
-        // 服务器工作区（§13.8 / §13.15）：下载（多选时只算其中没下载的，都在下了就灰掉）/ 保持离线（勾选项，本设备的偏好）/
-        // 移除本机文件（服务器确认有了才删）。本地工作区没有这几项。
-        if workspace.isServerWorkspace {
-            let sync = ServerSyncCoordinator.shared
-            let ids = workspace.documents.map(\.id).filter { targets.contains($0) }
-            let idle = ids.filter { sync.downloadProgress(workspace, documentId: $0) == nil }
-            let pending = idle.filter { !workspace.hasLocalFileCached($0) }
-            let dl = item(L("Download from Server"), "icloud.and.arrow.down") { [weak self] in self?.download(pending) }
-            dl.isEnabled = !pending.isEmpty
-            m.addItem(dl)
-            let keptCount = ids.filter { sync.isKeptOffline(workspace, documentId: $0) }.count
-            let keep = item(L("Keep Offline"), "arrow.down.circle") { [weak self] in
-                self?.setKeepOffline(ids, on: keptCount < ids.count)
-            }
-            keep.state = keptCount == 0 ? .off : keptCount == ids.count ? .on : .mixed
-            m.addItem(keep)
-            let removable = idle.filter { workspace.hasLocalFileCached($0) }
-            let rm = item(L("Remove Local File…"), "xmark.circle") { [weak self] in self?.confirmRemoveLocal(removable) }
-            rm.isEnabled = !removable.isEmpty
-            m.addItem(rm)
-            m.addItem(.separator())
-        }
+        if workspace.isServerWorkspace { addServerFileItems(m, targets: targets) }
         if targets.count == 1 {
             m.addItem(item(L("Open in New Window"), "macwindow.badge.plus") { [weak self] in self?.onOpenInNewWindow(doc.id) })
             // 改的是库里的书名（侧栏 / 标签 / 窗口标题显示的那个），磁盘上的文件名不动（2026-11-02 用户要求）
@@ -556,6 +553,39 @@ extension SidebarViewController {
                 }
             })
         }
+        addOrderAndGroupItems(m, targets: targets)
+        if targets.count == 1 { addFileItems(m, doc: doc) }
+        m.addItem(.separator())
+        m.addItem(item(L("Delete"), "trash") { [weak self] in
+            self?.confirmDelete(Array(targets))
+        })
+    }
+
+    /// 服务器工作区（§13.8 / §13.15）：下载（多选时只算其中没下载的，都在下了就灰掉）/ 保持离线（勾选项，本设备的偏好）/
+    /// 移除本机文件（服务器确认有了才删）。本地工作区没有这几项。
+    private func addServerFileItems(_ m: NSMenu, targets: Set<String>) {
+        let sync = ServerSyncCoordinator.shared
+        let ids = workspace.documents.map(\.id).filter { targets.contains($0) }
+        let idle = ids.filter { sync.downloadProgress(workspace, documentId: $0) == nil }
+        let pending = idle.filter { !workspace.hasLocalFileCached($0) }
+        let dl = item(L("Download from Server"), "icloud.and.arrow.down") { [weak self] in self?.download(pending) }
+        dl.isEnabled = !pending.isEmpty
+        m.addItem(dl)
+        let keptCount = ids.filter { sync.isKeptOffline(workspace, documentId: $0) }.count
+        let keep = item(L("Keep Offline"), "arrow.down.circle") { [weak self] in
+            self?.setKeepOffline(ids, on: keptCount < ids.count)
+        }
+        keep.state = keptCount == 0 ? .off : keptCount == ids.count ? .on : .mixed
+        m.addItem(keep)
+        let removable = idle.filter { workspace.hasLocalFileCached($0) }
+        let rm = item(L("Remove Local File…"), "xmark.circle") { [weak self] in self?.confirmRemoveLocal(removable) }
+        rm.isEnabled = !removable.isEmpty
+        m.addItem(rm)
+        m.addItem(.separator())
+    }
+
+    /// 上移 / 下移（同一分组段内）与「移到分组」。
+    private func addOrderAndGroupItems(_ m: NSMenu, targets: Set<String>) {
         // 边界上 / 跨分组混选时灰掉而不是隐藏（忽隐忽现比灰着更难用）
         let up = item(L("Move Up"), "arrow.up") { [weak self] in self?.moveSelection(targets, up: true) }
         up.isEnabled = canMove(targets, up: true)
@@ -576,39 +606,37 @@ extension SidebarViewController {
         let groupParent = item(L("Move to Group"), "folder") {}
         groupParent.submenu = groupMenu
         m.addItem(groupParent)
-        if targets.count == 1 {
-            if workspace.currentFilePath(documentId: doc.id) != nil {
-                m.addItem(item(L("Show in Finder"), "folder") { [weak self] in self?.workspace.revealInFinder(documentId: doc.id) })
-            }
-            m.addItem(item(L("Show Workspace in Finder"), "folder.badge.gearshape") { [weak self] in
-                self?.workspace.revealWorkspaceInFinder()
-            })
-            m.addItem(.separator())
-            if workspace.isInWorkspace(doc.id) {
-                m.addItem(item(L("Remove from Workspace"), "folder.badge.minus") { [weak self] in
-                    self?.workspace.removeFromWorkspace(documentId: doc.id)
-                })
-            } else {
-                m.addItem(item(L("Copy into Workspace"), "folder.badge.plus") { [weak self] in
-                    guard let self else { return }
-                    do { try self.workspace.copyToWorkspace(documentId: doc.id) } catch { Alerts.report(error, in: self.view.window) }
-                })
-            }
-            let others = workspace.documents.filter { $0.id != doc.id }
-            if !others.isEmpty {
-                let sub = NSMenu()
-                for target in others {
-                    sub.addItem(ClosureMenuItem(target.title) { [weak self] in self?.confirmMerge(source: doc, target: target) })
-                }
-                let link = item(L("Link as Same Document"), "link") {}
-                link.submenu = sub
-                m.addItem(link)
-            }
+    }
+
+    /// 单选一本：在 Finder 里显示、移出 / 拷进工作区、关联成同一本。
+    private func addFileItems(_ m: NSMenu, doc: LibDocument) {
+        if workspace.currentFilePath(documentId: doc.id) != nil {
+            m.addItem(item(L("Show in Finder"), "folder") { [weak self] in self?.workspace.revealInFinder(documentId: doc.id) })
         }
-        m.addItem(.separator())
-        m.addItem(item(L("Delete"), "trash") { [weak self] in
-            self?.confirmDelete(Array(targets))
+        m.addItem(item(L("Show Workspace in Finder"), "folder.badge.gearshape") { [weak self] in
+            self?.workspace.revealWorkspaceInFinder()
         })
+        m.addItem(.separator())
+        if workspace.isInWorkspace(doc.id) {
+            m.addItem(item(L("Remove from Workspace"), "folder.badge.minus") { [weak self] in
+                self?.workspace.removeFromWorkspace(documentId: doc.id)
+            })
+        } else {
+            m.addItem(item(L("Copy into Workspace"), "folder.badge.plus") { [weak self] in
+                guard let self else { return }
+                do { try self.workspace.copyToWorkspace(documentId: doc.id) } catch { Alerts.report(error, in: self.view.window) }
+            })
+        }
+        let others = workspace.documents.filter { $0.id != doc.id }
+        if !others.isEmpty {
+            let sub = NSMenu()
+            for target in others {
+                sub.addItem(ClosureMenuItem(target.title) { [weak self] in self?.confirmMerge(source: doc, target: target) })
+            }
+            let link = item(L("Link as Same Document"), "link") {}
+            link.submenu = sub
+            m.addItem(link)
+        }
     }
 
     /// 从服务器下载（几本一起下）；进度显示在各自那一行上，没下成的最后一起说。

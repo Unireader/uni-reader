@@ -18,39 +18,9 @@ extension SidebarViewController {
             cell.toolTip = L("Calendar and to-dos. The number is what’s done of today’s items.")
             return cell
         case .section(_, let title):
-            let cell = NSTableCellView()
-            let t = NSTextField(labelWithString: title)
-            t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
-            t.translatesAutoresizingMaskIntoConstraints = false
-            cell.addSubview(t)
-            cell.textField = t
-            NSLayoutConstraint.activate([
-                t.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-                t.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
-                t.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-            return cell
+            return sectionCell(title)
         case .doc(let doc):
-            // 镜像里没带 PDF 的书：灰一档 + 换个图标，不隐藏（隐藏了用户会以为笔记也没了）。
-            // 服务器工作区里没文件 = 还没下载（大 PDF 等用到再下），换成下载图标，右键能下
-            // 服务器工作区：已下载的提示「已下载到这台 Mac」；勾了「保持离线」的行尾多一个标记（本设备的偏好，§13.15）
-            let local = workspace.hasLocalFileCached(doc.id)
-            let server = workspace.isServerWorkspace
-            let kept = server && ServerSyncCoordinator.shared.isKeptOffline(workspace, documentId: doc.id)
-            let tip: String?
-            if local {
-                tip = !server ? nil : kept ? L("Downloaded to this Mac. Kept offline.") : L("Downloaded to this Mac.")
-            } else {
-                tip = !server ? L("Not available offline — reconnect the source drive to read it.")
-                    : kept ? L("On the server, not downloaded yet. Kept offline: it downloads automatically.")
-                    : L("On the server, not downloaded yet. Right-click to download it.")
-            }
-            let cell = DocRowCell(docID: doc.id,
-                                  symbol: local ? "doc.richtext" : server ? "icloud.and.arrow.down" : "doc.badge.ellipsis",
-                                  title: doc.title, dim: !local, kept: kept, tip: tip)
-            cell.setDownload(ServerSyncCoordinator.shared.downloadProgress(workspace, documentId: doc.id))
-            return cell
+            return docCell(doc)
         case .md(let note):
             // 文件被手动删了 / 引用的盘没挂上 → 灰一档 + 换图标（同 PDF 那条规矩）
             let here = workspace.noteURL(note.ref).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
@@ -66,96 +36,95 @@ extension SidebarViewController {
         case .exercise(let scope, let title, let count, let done):
             return countCell(symbol: scope.symbolName, title: title, count: count, done: done)
         case .exerciseSection:
-            let cell = NSTableCellView()
-            let t = NSTextField(labelWithString: L("Exercises"))
-            t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
-            t.translatesAutoresizingMaskIntoConstraints = false
-            cell.addSubview(t)
-            cell.textField = t
-            NSLayoutConstraint.activate([
-                t.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-                t.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
-                t.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-            return cell
+            return sectionCell(L("Exercises"))
         case .web(let w):
             return iconCell(symbol: "globe", title: w.title.isEmpty ? L("Web Page") : w.title, subtitle: nil, dim: false,
                             tip: ByteCountFormatter.string(fromByteCount: w.bytes, countStyle: .file))
         case .webSection:
-            let cell = NSTableCellView()
-            let t = NSTextField(labelWithString: L("Web Pages"))
-            t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
-            t.toolTip = L("Right-click to import a web page folder")
-            t.translatesAutoresizingMaskIntoConstraints = false
-            cell.addSubview(t)
-            cell.textField = t
-            NSLayoutConstraint.activate([
-                t.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-                t.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
-                t.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-            return cell
+            return sectionCell(L("Web Pages"), tip: L("Right-click to import a web page folder"))
         case .boardSection:
-            let cell = NSTableCellView()
-            let t = NSTextField(labelWithString: L("Boards"))
-            t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
-            t.toolTip = L("Right-click to create a board")
-            t.translatesAutoresizingMaskIntoConstraints = false
-            cell.addSubview(t)
-            cell.textField = t
-            NSLayoutConstraint.activate([
-                t.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-                t.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
-                t.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-            return cell
+            return sectionCell(L("Boards"), tip: L("Right-click to create a board"))
         case .noteSection(let source, let folder):
-            // 段头：内建源就叫「笔记」，引用源多一枚链接图标 + 各条路径当提示；
-            // 这台电脑上一条路径都不在 → 段名后面注明，右键「添加这台电脑上的位置…」
-            let cell = NSTableCellView()
-            let here = source.kind == .reference ? source.localPath() : nil
-            let mirror = source.mirrorURL(workspace: workspace.folder) != nil
-            let title = source.kind != .reference ? source.name
-                : mirror ? String(format: L("%@ ↗ (server mirror, read-only)"), source.name)
-                : here == nil ? String(format: L("%@ ↗ (not on this Mac)"), source.name) : "\(source.name) \u{2197}"
-            let t = NSTextField(labelWithString: title)
-            t.font = .preferredFont(forTextStyle: .subheadline)
-            t.textColor = .labelColor   // 侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）
-            t.lineBreakMode = .byTruncatingTail
-            t.toolTip = source.kind == .reference
-                ? String(format: L("Referenced folder · %d notes"), folder.noteCount) + "\n"
-                    + source.paths.map { ($0 == here ? "✓ " : "    ") + ($0 as NSString).abbreviatingWithTildeInPath }
-                        .joined(separator: "\n")
-                    + (mirror ? "\n" + L("None of these folders is on this Mac. This is a read-only copy kept on the server; add the folder's location here to edit it.")
-                       : here == nil ? "\n" + L("None of these folders is on this Mac. Right-click to add its location here.") : "")
-                : String(format: L("%d notes in this workspace"), folder.noteCount)
-            t.translatesAutoresizingMaskIntoConstraints = false
-            cell.addSubview(t)
-            cell.textField = t
-            NSLayoutConstraint.activate([
-                t.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
-                t.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
-                t.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
-            ])
-            return cell
+            return noteSectionCell(source, folder)
         case .notice(let notice):
-            switch notice {
-            case .sourceBack(_, let count):
-                let sub: String
-                switch count {
-                case .none: sub = L("Checking what needs syncing…")
-                case .some(0): sub = L("Both sides match · switch back")
-                case .some(let k): sub = String(format: L("%d items to sync · tap to review"), k)
-                }
-                return iconCell(symbol: "eject", title: L("Source drive is connected"), subtitle: sub, dim: count == nil, tip: nil)
-            case .unsynced(_, let count):
-                return iconCell(symbol: "externaldrive.badge.timemachine",
-                                title: String(format: L("%d items written offline"), count),
-                                subtitle: L("Review and sync them back"), dim: false, tip: nil)
+            return noticeCell(notice)
+        }
+    }
+
+    /// 段头：一行字。侧栏是材质底：分段标题靠字号区分，别用次要色（红线 ④，决策 8）。
+    private func sectionCell(_ title: String, tip: String? = nil) -> NSTableCellView {
+        let cell = NSTableCellView()
+        let t = NSTextField(labelWithString: title)
+        t.font = .preferredFont(forTextStyle: .subheadline)
+        t.textColor = .labelColor
+        t.lineBreakMode = .byTruncatingTail
+        t.toolTip = tip
+        t.translatesAutoresizingMaskIntoConstraints = false
+        cell.addSubview(t)
+        cell.textField = t
+        NSLayoutConstraint.activate([
+            t.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+            t.trailingAnchor.constraint(lessThanOrEqualTo: cell.trailingAnchor),
+            t.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+        ])
+        return cell
+    }
+
+    private func docCell(_ doc: LibDocument) -> NSView {
+        // 镜像里没带 PDF 的书：灰一档 + 换个图标，不隐藏（隐藏了用户会以为笔记也没了）。
+        // 服务器工作区里没文件 = 还没下载（大 PDF 等用到再下），换成下载图标，右键能下
+        // 服务器工作区：已下载的提示「已下载到这台 Mac」；勾了「保持离线」的行尾多一个标记（本设备的偏好，§13.15）
+        let local = workspace.hasLocalFileCached(doc.id)
+        let server = workspace.isServerWorkspace
+        let kept = server && ServerSyncCoordinator.shared.isKeptOffline(workspace, documentId: doc.id)
+        let tip: String?
+        if local {
+            tip = !server ? nil : kept ? L("Downloaded to this Mac. Kept offline.") : L("Downloaded to this Mac.")
+        } else {
+            tip = !server ? L("Not available offline — reconnect the source drive to read it.")
+                : kept ? L("On the server, not downloaded yet. Kept offline: it downloads automatically.")
+                : L("On the server, not downloaded yet. Right-click to download it.")
+        }
+        let cell = DocRowCell(docID: doc.id,
+                              symbol: local ? "doc.richtext" : server ? "icloud.and.arrow.down" : "doc.badge.ellipsis",
+                              title: doc.title, dim: !local, kept: kept, tip: tip)
+        cell.setDownload(ServerSyncCoordinator.shared.downloadProgress(workspace, documentId: doc.id))
+        return cell
+    }
+
+    /// 笔记段头：内建源就叫「笔记」，引用源多一枚链接图标 + 各条路径当提示；
+    /// 这台电脑上一条路径都不在 → 段名后面注明，右键「添加这台电脑上的位置…」
+    private func noteSectionCell(_ source: NoteRoot, _ folder: NoteFolder) -> NSView {
+        let here = source.kind == .reference ? source.localPath() : nil
+        let mirror = source.mirrorURL(workspace: workspace.folder) != nil
+        let title = source.kind != .reference ? source.name
+            : mirror ? String(format: L("%@ ↗ (server mirror, read-only)"), source.name)
+            : here == nil ? String(format: L("%@ ↗ (not on this Mac)"), source.name) : "\(source.name) \u{2197}"
+        let tip = source.kind == .reference
+            ? String(format: L("Referenced folder · %d notes"), folder.noteCount) + "\n"
+                + source.paths.map { ($0 == here ? "✓ " : "    ") + ($0 as NSString).abbreviatingWithTildeInPath }
+                    .joined(separator: "\n")
+                + (mirror ? "\n" + L("None of these folders is on this Mac. This is a read-only copy kept on the server; add the folder's location here to edit it.")
+                   : here == nil ? "\n" + L("None of these folders is on this Mac. Right-click to add its location here.") : "")
+            : String(format: L("%d notes in this workspace"), folder.noteCount)
+        return sectionCell(title, tip: tip)
+    }
+
+    /// 侧栏底下的提示行（源盘接回来了 / 离线写了几条）。
+    private func noticeCell(_ notice: MirrorNotice) -> NSView {
+        switch notice {
+        case .sourceBack(_, let count):
+            let sub: String
+            switch count {
+            case .none: sub = L("Checking what needs syncing…")
+            case .some(0): sub = L("Both sides match · switch back")
+            case .some(let k): sub = String(format: L("%d items to sync · tap to review"), k)
             }
+            return iconCell(symbol: "eject", title: L("Source drive is connected"), subtitle: sub, dim: count == nil, tip: nil)
+        case .unsynced(_, let count):
+            return iconCell(symbol: "externaldrive.badge.timemachine",
+                            title: String(format: L("%d items written offline"), count),
+                            subtitle: L("Review and sync them back"), dim: false, tip: nil)
         }
     }
 

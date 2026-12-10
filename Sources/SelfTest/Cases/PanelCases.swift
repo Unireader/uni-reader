@@ -227,6 +227,20 @@ enum PanelCases {
         await step("两本书放进新分组", only: .sidebarLibrary) { ws.setGroup(ids: [x.docId, other], group: "自测甲") }
         x.check(sb.selfTestSelected == selected0 && sb.selfTestExpanded("§group:自测甲") == true,
                 "换了分组：选中的还是 \(selected0)（现在 \(sb.selfTestSelected)，标签 \(tabRow ?? "-")），新分组展开着")
+        // 右键菜单（清理方案 80.2 拆了建菜单的函数）：分组段头、书（单选、本地工作区）各该有的项，按顺序
+        func inOrder(_ want: [String], _ got: [String]?) -> Bool {
+            guard var rest = got?[...] else { return false }
+            for w in want { guard let i = rest.firstIndex(of: w) else { return false }; rest = rest[(i + 1)...] }
+            return true
+        }
+        let groupMenu = sb.selfTestMenuTitles { $0 == "§group:自测甲" }
+        x.check(inOrder([L("Rename Group…"), L("Delete Group")], groupMenu), "分组段头的菜单：\(groupMenu ?? [])")
+        let docMenu = sb.selfTestMenuTitles { $0 == other }
+        x.check(inOrder([L("Open in New Tab"), L("Open in New Window"), L("Rename…"), L("Move Up"), L("Move Down"),
+                         L("Move to Group"), L("Move to Group") + " › " + L("No Group"), L("Move to Group") + " › 自测甲",
+                         L("Move to Group") + " › " + L("New Group…"), L("Show Workspace in Finder"),
+                         L("Link as Same Document"), L("Delete")], docMenu)
+                && !(docMenu ?? []).contains(L("Download from Server")), "书的菜单（本地工作区没有下载那组）：\(docMenu ?? [])")
         await step("分组改名", only: .sidebarLibrary) { ws.renameGroup(from: "自测甲", to: "自测乙") }
         try await step("整份书库倒过来排", only: .sidebarLibrary) { try ws.reorderDocuments(order0.reversed()) }
         await step("解散分组", only: .sidebarLibrary) { ws.renameGroup(from: "自测乙", to: "") }
@@ -235,6 +249,8 @@ enum PanelCases {
         // 笔记：新目录 + 里面一篇
         var folder = ""
         try await step("建笔记目录", only: .sidebarNotes) { folder = try ws.createNoteFolder(named: "自测目录") }
+        let folderMenu = sb.selfTestMenuTitles { $0.hasPrefix("§folder:") && $0.hasSuffix(":" + folder) }
+        x.check(inOrder([L("New Note Here"), L("New Folder…"), L("Show in Finder")], folderMenu), "笔记目录的菜单：\(folderMenu ?? [])")
         var note: NoteRef?
         try await step("目录里建一篇笔记", only: .sidebarNotes) { note = try ws.createNote(title: "自测笔记", folder: folder) }
         // 画板：建 / 改名（只重画那一行）/ 删

@@ -40,6 +40,23 @@ extension SidebarViewController {
         return nil
     }
 
+    /// 右键点在身份满足 `match` 的（第一个）节点上时菜单里的各项标题（子菜单写成「父 › 子」；分隔线不算）。没这个节点 → nil。
+    func selfTestMenuTitles(_ match: (String) -> Bool) -> [String]? {
+        func find(_ ns: [SidebarNode]) -> SidebarNode? {
+            for n in ns { if match(n.id) { return n }; if let f = find(n.children) { return f } }
+            return nil
+        }
+        guard let n = find(roots) else { return nil }
+        let menu = NSMenu()
+        buildMenu(menu, for: n)
+        func titles(_ m: NSMenu, _ prefix: String) -> [String] {
+            m.items.filter { !$0.isSeparatorItem }.flatMap { it in
+                [prefix + it.title] + (it.submenu.map { titles($0, prefix + it.title + " › ") } ?? [])
+            }
+        }
+        return titles(menu, "")
+    }
+
     /// 此刻选中的行（选中键）。
     var selfTestSelected: Set<String> { selectedRowIDs() }
 
