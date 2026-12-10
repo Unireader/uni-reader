@@ -29,6 +29,8 @@ GLASS 浮层外壳、CURSOR 光标区域、STORE 工作区库、TEST 测试里�
   当时读 `NSApp.currentEvent` 换算，已去掉）。注意它是插入位置，点在一段的最后一个字上时等于这段的结尾（`NSMaxRange`）。
 - `P-MD-06` **习题高亮的位置按源码数**（`StaticMarkdownView.plainText` = 去掉结尾空白的源码）：旧引擎是按「显示出来的文字」数的，
   同样的字出现在公式 / 链接地址里时，旧数据里的「第几处」可能对不上一格。
+- `P-MD-07` 🔴 **只读要在建出编辑区之后设**：`MarkdownEditorView.init(engine:)` 会调 `engine.setEditable(true)`，先设的 `setEditable(false)` 被盖掉
+  （2026-12-10 自测 `mirrorReadOnly` 查出：服务器镜像笔记照样能打字，存盘时才报只读）。`MarkdownDocView` 已改成建完再设。
 
 ## App / 窗口生命周期
 

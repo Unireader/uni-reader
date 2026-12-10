@@ -104,9 +104,11 @@ final class MarkdownDocView: NSView {
                        maxWidth: showsHeader ? Self.readingWidth : 0)
         // 底色 = 阅读背景的纸色或系统文本底色（设置 › 阅读 › Markdown，`MarkdownLook.noteBackground`）
         MarkdownLook.applySystem(engine, appearance: appearance, fontSize: size, background: MarkdownLook.noteBackground)
-        // 服务器镜像里的笔记只读（`MARKDOWN-NOTES-PLAN.md §11`）：能选能复制、能点链接，不能改
-        if workspace.isMirrorSource(ref.sourceID) { engine.setEditable(false) }
         editor = MarkdownEditorView(engine: engine)
+        // 服务器镜像里的笔记只读（`MARKDOWN-NOTES-PLAN.md §11`）：能选能复制、能点链接，不能改。
+        // 🔴 要在建出编辑区**之后**设：`MarkdownEditorView.init` 会把引擎设回可编辑（原来写在前面，被它盖掉，
+        // 镜像笔记照样能打字、存盘时才报只读；2026-12-10 自测 `mirrorReadOnly` 查出）
+        if workspace.isMirrorSource(ref.sourceID) { engine.setEditable(false) }
         MarkdownLook.track(editor)   // 中英文自动间距跟设置走
         MarkdownLook.trackReading(editor)   // 阅读背景（纸色 / 方格 / 点阵）跟设置走，整页笔记和笔记小窗都在这里
         editor.placeholder = L("Write in Markdown. Type [[ to link a note, a book page or an annotation.")
@@ -501,6 +503,8 @@ final class MarkdownDocView: NSView {
 
     /// 这扇窗口里开着的编辑区（自测用）。
     static func selfTestEditors(in window: NSWindow) -> [MarkdownDocView] { all.allObjects.filter { $0.window === window } }
+    /// 编辑区此刻能不能改字（自测用：服务器镜像里的笔记只读）。
+    var selfTestEditable: Bool { editor.engine.isEditable }
 
     /// 关窗前（`windowShouldClose`）：有没存上的笔记就以 sheet 问一句——重试 / 取消 / 不存储并关闭。
     /// 返回 true = 没什么要问的，直接关；false = 已经在问了，用户选了关（或重试都存上了）再调 `close`。

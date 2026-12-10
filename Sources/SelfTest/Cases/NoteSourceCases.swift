@@ -83,3 +83,49 @@ enum NoteRenameCases {
     }
 }
 #endif
+
+#if DEBUG
+/// 服务器镜像只读（`MARKDOWN-NOTES-PLAN.md §11` 界面，原写「待用户实测」）：引用目录在这台电脑上不在、工作区里有服务器拉下来的
+/// `NotesMirror/<源 id>/`：笔记能打开看，编辑区不能改字；改正文 / 新建 / 改名 / 删都被拒；Agent `edit_markdown` 报错。
+@MainActor
+enum NoteMirrorCases {
+    static func mirrorReadOnly(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared, let wsDir = x.ws.folder else { throw SelfTestFailure("没有 AppDelegate / 工作区目录") }
+        let ws = x.ws, fm = FileManager.default, tag = String(UUID().uuidString.prefix(4))
+        let gone = x.out.appendingPathComponent("data/别的电脑上的目录-\(tag)", isDirectory: true)
+        try fm.createDirectory(at: gone, withIntermediateDirectories: true)
+        guard let src = ws.addReferencedNotesFolder(gone) else { throw SelfTestFailure("引用不了目录") }
+        try fm.removeItem(at: gone)                                         // 这台电脑上没有这个目录
+        let mirror = wsDir.appendingPathComponent("NotesMirror/\(src.id)", isDirectory: true)
+        try fm.createDirectory(at: mirror, withIntermediateDirectories: true)
+        try "服务器上的正文".write(to: mirror.appendingPathComponent("镜像笔记.md"), atomically: true, encoding: .utf8)
+        defer { ws.removeReferencedNotesFolder(id: src.id); try? fm.removeItem(at: mirror) }
+        ws.refreshNotes()
+        let ref = NoteRef(sourceID: src.id, relPath: "镜像笔记.md")
+        x.check(ws.isMirrorSource(src.id) && ws.noteBody(ref) == "服务器上的正文", "认出是服务器镜像，笔记读得出")
+
+        func rejected(_ what: String, _ f: () throws -> Void) {
+            do { try f(); x.check(false, "\(what)：应该被拒，却做成了") } catch WorkspaceError.readOnlyMirror {
+                x.check(true, "\(what)：被拒（只读副本）")
+            } catch { x.check(false, "\(what)：报的不是只读（\(error)）") }
+        }
+        rejected("改正文") { try ws.saveNoteBody(ref, text: "改了") }
+        rejected("新建笔记") { _ = try ws.createNote(title: "新的", in: src.id) }
+        rejected("改名") { _ = try ws.renameNote(ref, to: "改名") }
+        rejected("删除") { try ws.deleteNote(ref) }
+        x.check(ws.noteBody(ref) == "服务器上的正文", "镜像里的文件一个字没变")
+
+        let r = try await x.app.mcp.catalog.call(name: "edit_markdown", arguments: [
+            "workspace": wsDir.path, "note_ref": ref.key, "old_text": "服务器", "new_text": "本机",
+        ], context: MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true))
+        x.check(r["isError"] as? Bool == true && ws.noteBody(ref) == "服务器上的正文", "Agent edit_markdown：报错、文件没变")
+
+        guard let c = delegate.spawnTab(after: x.c.tabs, select: true) else { throw SelfTestFailure("开不了标签") }
+        defer { x.dismiss(c); x.c.tabs.focusWindow() }
+        c.tabs.tab.openMarkdown(ref)
+        var eds: [MarkdownDocView] = []
+        _ = await x.wait(3) { eds = c.window.map(MarkdownDocView.selfTestEditors) ?? []; return !eds.isEmpty }
+        x.check(eds.first?.currentText == "服务器上的正文" && eds.first?.selfTestEditable == false, "打开能看、编辑区不能改字（可编辑：\(eds.first?.selfTestEditable.description ?? "-")）")
+    }
+}
+#endif

@@ -385,7 +385,7 @@
 | §10 ② | 另一台电脑同步后段名不再标「不在这台电脑上」、笔记能打开 | B | 合并已有 A：`MirrorDiffTests` 的 `mergeNoteSources` 8 项、服务器 `testNoteSourcesMergePathsAcrossDevices`。缺的是显示：`paths` 里有一条本机存在时，自测读侧栏引用源段标题不带后缀、`noteRootURL` 非空、能开出笔记 |
 | §10 ③ | 「位置」子菜单打勾、在访达中显示、移除（至少留一条） | B | 自测用 `sb.selfTestMenuTitles` 取引用源段头菜单，查「位置」子菜单每条路径与勾；调 `removeReferencedNotesLocation(id:path:)`（`:78`）删到只剩一条时查不让删（访达那项不测） |
 | §11 数据流 | 本机有目录→发布、没有→订阅、改删跟随、空目录不删光镜像 | A | e2e ⑩b（`main.swift:445` 起：整个传上 `NotesMirror/SRC1/`、隐藏目录不传、有目录的设备不再拉、订阅方逐字一致、删改跟随）；`MarkdownLinkTests` `rootURL` 回落 6 项 |
-| §11 界面（文首「服务器镜像 待用户实测」同此条） | B 电脑侧栏标「服务器镜像，只读」，笔记能看、不能改 | B | 临时工作区放 `NotesMirror/<id>/x.md`，`note_sources` 里该源路径都不存在；查侧栏段名带「服务器镜像，只读」、`MarkdownDocView` 编辑器 `isEditable == false`、`saveNoteBody` / `createNote` / `renameNote` / `deleteNote` 都抛错（`WorkspaceManager+NoteEdit.swift`），MCP `edit_markdown` 回「只读副本」 |
+| §11 界面（文首「服务器镜像 待用户实测」同此条） | B 电脑侧栏标「服务器镜像，只读」，笔记能看、不能改 | A | 自测 `mirrorReadOnly`（2026-12-10）：认出镜像、能读能打开；编辑区不能改字（查出并修了：原来只读设在建编辑区之前被盖掉）；改 / 建 / 改名 / 删被拒、Agent edit_markdown 报错；侧栏段名文字未单独测 |
 | §12 ① | 打 `[[极` 后候选列表在光标下方、贴着那一处 | B | 界面测试：真 `MarkdownDocView` + `NoteLinkCompleter`（`Sources/Window/Markdown/NoteLinkCompleter.swift`），用合成键盘事件打字（引擎只在键盘事件里报正在打的链接）；查 `AgentMentionPopup` 子窗口顶边 ≈ 光标矩形底边（屏幕坐标，记得加回滚动偏移） |
 | §12 ② | 回车后正文是 `[[极限的定义]]`、光标在后面 | B | 同上，发回车，查编辑器文本与 `selectedRange` |
 | §12 ③ | Esc 后接着打不再弹，换一处再打 `[[` 又弹 | B | 同上，查 popup 可见性 |
