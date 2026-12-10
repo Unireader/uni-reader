@@ -40,20 +40,22 @@ bash scripts/selftest.sh --seed 12345     # 随机的那部分用这个种子（
 |---|---|
 | `SelfTest.swift` | 启动参数（`Options`）、跑用例的循环（每项跑完核对现场）、看门狗 |
 | `SelfTestCase.swift` | 用例表 `SelfTestCase.all`（键、标题、本体）；会关掉工作区的（`closesWorkspace`）自动排到最后 |
-| `SelfTestContext.swift` | 用例共用的现场（那篇 200 页 PDF 的窗口、标签、工作区）与共用动作：`drawStrokes`、`goto`、`pan`、`zoom(to:)`、`waitInkPersisted`、`inkSnapshot` / `removeInk(addedSince:)`、`counting`、`resetInspector`、`dismiss`、`treatAsFrontWindow`；现场快照 `Scene` |
+| `SelfTestContext.swift` | 用例共用的现场（那篇 200 页 PDF 的窗口、标签、工作区）与共用动作：`drawStrokes`、`goto`、`pan`、`zoom(_:to:)`、`waitInkPersisted`、`inkSnapshot` / `removeInk(addedSince:)`、`counting`、`resetInspector`、`dismiss`、`treatAsFrontWindow`；现场快照 `Scene` |
 | `SelfTestReport.swift` | 报告：`check`（判定）、`metric`（只报不判的数）、`progress.log` / `report.txt` / `done` |
 | `Fixtures.swift` | 测试数据：200 页文字 PDF、「一页写满」的 150 笔、按种子算出的连写写法（`handoffPlan`）与它的指纹 |
 | `SeededRandom.swift` | 带种子的随机数 `SplitMix64` |
 | `Probes/` | `RunLoopTurnObserver`（主 runloop 观察者，释放时自己摘掉）、`MainBusyMeter`（主线程每拍忙多久）、`HandoffWatch` + `HandoffTally`（收笔交接逐拍判定） |
-| `Cases/` | 用例本体，按主题分：`InkCases`（笔迹）、`ReaderCases`（阅读区）、`PanelCases`（Inspector / 侧栏 / 窗口）、`StoreCases`（落库 / 离线副本 / 备份）、`TabCases`（画板 / 笔记 / MCP / 标签换内容） |
+| `Cases/` | 用例本体，按主题分：`InkCases`（笔迹）、`ReaderCases`（阅读区）、`PanelCases`（Inspector / 侧栏 / 窗口 / 搜索 / 导入）、`StoreCases`（落库 / 离线副本 / 备份）、`TabCases`（画板 / 笔记 / MCP「现在开着什么」/ 标签换内容）、`EditMenuCases`（编辑菜单与单键走响应者链）、`PadMirrorCases`（发给平板的笔迹全量 / 追加拼出来与 Mac 一致）、`BoardSyncCases`（分页画板与平板同步）、`MCPCases`（MCP 工具经工具表真调，含 `mcpReadSchemas`）、`MCPContentCases`（MCP 工具结果的内容）、`MCPMarkdownCases`（Agent 改 Markdown 笔记的一组工具）、`QuickOpenCases`（⌘P 快速打开）、`TabChromeCases`（系统窗口标签之间的界面状态）、`RequirementCases`（`REQUIREMENTS.md §9` 里原先没有验证的几条） |
 | `TestHost.swift` | 界面测试的宿主模式（见下文「界面测试」） |
 
 - `Sources/Support/Probe.swift`：热路径上的计数器（`Probe.hit(.paneRefresh)`、计时 `Probe.time` / `Probe.elapsed`）与细节记录（`Probe.note`）。
   正式包里也有，但只有自测 / 界面测试里才打开，平时第一行就返回。键是枚举 `ProbeKey`（含义写在枚举里），埋点和检查共用：
   改名编译器管；🔴 删了埋点而键还在，「应为 0」的检查就永远通过——`scripts/lint-rules.sh` 的 `probe-keys` 查每个键都有埋点、都有测试读。
-- 访问口（各文件末尾的 `#if DEBUG` 扩展，名字都以 `selfTest` 开头）：`ReaderWindowController`（阅读区、Inspector、侧栏、画板视图）、
-  `InspectorViewController.selfTestProgressText`、`SidebarViewController.selfTestExerciseDone`、`PageInkLayer.selfTestMatchesFullRender`（`ReaderLayers.swift`）、
-  `MarkdownDocView.selfTestEditors`、`ScratchPadNSView.selfTestPan`、`ReaderPaneController.selfTestScratchPad`。
+- 访问口（`#if DEBUG` 扩展，名字都以 `selfTest` 开头；2026-12-10 对照代码列全）：
+  - `ReaderWindowController`（文件末尾）：`selfTestReaderView`、`selfTestPage`（窗格里的整页内容：笔记 / 习题 / 日程 / 网页 / 图片）、`selfTestInspector`、`selfTestInspectorCollapsed`、`selfTestSidebar`、`selfTestScratchPad`；
+  - `SidebarViewController`（单独一个文件 `Window/Sidebar/SidebarViewController+SelfTest.swift`）：`selfTestMismatch`（行与数据对不上时说明哪里）、`selfTestMenuTitles`、`selfTestSelected`、`selfTestExpanded`、`selfTestExerciseDone`；
+  - `InspectorViewController.selfTestProgressText`、`PageInkLayer.selfTestMatchesFullRender`（`Reader/ReaderLayers.swift`）、`ReaderPaneController.selfTestScratchPad`、`ScratchPadNSView.selfTestPan`、`MarkdownDocView.selfTestEditors`、`WebDocView.selfTestURLPath`。
+  - 另有一处不是访问口、但也认自测：`AppFront.quiet`（自测副本与界面测试宿主不抢前台、窗口压在用户窗口后面）。
   「算不算前台窗口」不另开口子：阅读区只认窗口外壳的 `WindowChrome.isKeyWindow`，自测要量前台窗口的行为时改的就是它（`treatAsFrontWindow`）。
 - 窗口摆在哪：`SelfTestContext.homeFrame(in:)` 按屏幕可用区四周留 40pt 算（屏小就缩）。🔴 别写死坐标：摆到可用区外（比如 Dock 底下），
   AppKit 会把窗口推回来，推的那一刻 Dock 大小不同结果就差几点，现场核对时有时无地报「窗口位置变了」（清理方案第 93 项）。
@@ -110,6 +112,16 @@ bash scripts/selftest.sh --seed 12345     # 随机的那部分用这个种子（
 | `leaveContent` | 给这本书塞 OCR 缓存让它启用 OCR，再换到文件找不到的书 / 改开笔记：内容哈希清空、OCR 关着、不留上一篇的识别文字（清理方案 P0-14） |
 | `highlightUndo` | 铺高亮 / 改色 / 改画法 / 删，各走一遍 ⌘Z（重做一次）：会话里的高亮与库里的行都跟着变（清理方案 P0-42） |
 | `sharedTabKeepsUnsaved` | 「同一目录共用一个标签」里的笔记因目录只读存不上时，点同目录的另一篇另开标签：编辑区不拆、正文不丢，目录能写了就存得上（清理方案 P0-45） |
+| `mcpImport` | MCP 导入习题：逐题校验，缺页码、指向不存在的文章的退回，其余照存；分组导入没有页码 |
+| `mcpUpdateAnnotations` | MCP 改标注：批注正文 / 高亮画法 / 书签名一次改完进会话；有一条不合规就整批不改 |
+| `overlayPins` | 页上的图钉：文字批注 / 书签 / 回顾点 / 草稿纸各一枚；盖上草稿纸全收起；删一条只拆它那枚 |
+| `mcpMarkdownTools` | Agent 改 Markdown 笔记：建 / 同名再建 / 挪进多级目录 / 改名联动改链接 / 插页面图 / 删除后断链 / 反向链接带行号（`MARKDOWN-NOTES-PLAN.md` 原「待用户实测」的几条） |
+| `mcpContent` | MCP 工具结果的内容：命中页 / 出图 / 选区 / 跳转与返回 / 列表与会话一致 / 文档开着关着各走对路 / 自建目录读回 / 新建工作区拒绝已存在的路径 |
+| `quickOpen` | ⌘P 快速打开：窗口上方居中弹出、再按 / Esc 收起；打开到弹出它的那个标签；两千道题的工作区弹出时主线程占得少、第二次用缓存、新导入的题搜得到 |
+| `boardSync` | 分页画板与平板同步：没显示过的画板按库里视口广播；后台时平板滚动停手写库；平板回传视口只写三列 |
+| `tabChrome` | 标签之间的界面状态：切标签时侧栏 / Inspector 跟着上一个标签摆、平板跟到新标签；同一工作区开三个标签，「管理备份」只弹一张表（`NATIVE-TABS-PLAN.md §10.5.1` 第 1、6、8 条） |
+| `pdfUntouched` | 不改 PDF 原文：写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变（`REQUIREMENTS.md §9`） |
+| `readingProgress` | 阅读进度：停在第 3 页，换走再换回来回到第 3 页；库里记的页对（`REQUIREMENTS.md §9`） |
 | `backupRestore` | 记标记 → 立即备份 → 改标记 → 还原：工作区已关、重开磁盘上的库标记回到备份时、还原点在且是还原前的库、不留临时文件（会关掉工作区，自动排在最后；备份面板还原后会退出 App，这里不退出） |
 
 - **每项跑完都核对现场**（清理方案第 54 项）：和开跑前比——窗口有几扇、PDF 那个标签显示的还是不是那篇、倍率、Inspector、查找词、窗口位置大小、

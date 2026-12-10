@@ -8,7 +8,7 @@ import PDFKit
 ///
 /// ⚠️ 假设 `characterBounds`/`PDFSelection.bounds(for:)`/`selectionFromPoint:toPoint:` 均按**未旋转**
 /// 局部坐标进出——rotation=0（绝大多数文档）按恒等变换必然正确；90/180/270 分支四角/点映射手推验证，
-/// 待真实旋转 PDF 实测（见 TODO.md「已知待办」）。
+/// 出图有离屏测试（`RotatedPageRenderTests`）；选区与命中框在真实旋转 PDF 上还没核对过（`TODO.md`「📋 Backlog」T1/T2 遗留）。
 enum PageGeometry {
     /// 原生页矩形（`box` 局部，左下原点，未旋转）→ 显示归一化矩形（0~1，左上原点）。
     static func normalizedRect(_ r: CGRect, box b: CGRect, rotation: Int) -> CGRect {

@@ -88,7 +88,7 @@ final class AgentPermissionCardsView: NSStackView {
         content.addSubview(stack)
         box.contentView = content
         content.translatesAutoresizingMaskIntoConstraints = false   // 装进 box 之后再关，box 会重设它
-        // 🔴 先进 stack 再激活约束（两端要有共同祖先，见 AGENTS.md「约束激活顺序」那条）
+        // 🔴 先进 stack 再激活约束（两端要有共同祖先，见 `PITFALLS.md` P-AGENT-03）
         addArrangedSubview(box)
         var cs: [NSLayoutConstraint] = [
             content.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 5),

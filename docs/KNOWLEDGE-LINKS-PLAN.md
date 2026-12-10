@@ -5,7 +5,7 @@
 > 同日拍板四条：**关系只从文字里认**（不加关系表）、先做「关联」面板（关系图以后再说）、**一个工作区 = 一个学科**、笔记里加 `[[书名#page=12]]` 写法。
 > 之前讨论过 SurrealDB 当可选后端，否决（工作区库是三端契约、Swift 端无法嵌入、强项我们已有），见当日对话。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 **是什么**：笔记、书、书页、批注互相引用，**关系只从正文里的链接认、不另存关系表**（不改数据库结构，平板 / 服务器 / 离线镜像不受影响）；一个工作区 = 一门学科（§1）。
 
@@ -13,14 +13,14 @@
 
 **硬规则**
 - 🔴 App 从不往正文里自动加链接（红线 9）；加关系 = 用户写、或用户让 Agent 用 `edit_markdown` 写（§1）。
-- 解析次序：带 `#page=` 的先当书找、找不到再当笔记；不带的**先当笔记**（同名笔记优先，老链接不变）、再当书、再查 frontmatter 别名（§2；`NoteIndex.target(for:)`，类型 `LinkTarget` 在 `Sources/App/KnowledgeLinks.swift`）。
+- 解析次序：带 `#page=` 的先当书找、找不到再当笔记；不带的**先当笔记**（同名笔记优先，老链接不变）、再当书、再查 frontmatter 别名（§2；`NoteIndex.target(for:)`，类型 `LinkTarget` 在 `Packages/UniReaderKit/Sources/UniCore/Markdown/KnowledgeLinks.swift`）。
 - `[[书名#page=3|第三页]]` 按竖线前面认（引擎递的就是它）；别名表只登记笔记 frontmatter 的 `aliases:`、只指向笔记（2026-12-06，清理方案第 59 项）。
-- 书页链接在笔记编辑区只显示 `p.152`、悬停「书名 · 第 N 页」，只改显示不改正文；断链仍显示原文（末节；引擎 fork 的 `WikiLinkResolution.displayText` / `toolTip`，`WorkspaceWikiIndex.resolve` 给）。
-- 🔴 `isWikiLinkActive` 要给能写的绑定（`NoteLinkCompleter.wikiActive`），否则方向键 / 回车 / Esc 到不了候选列表（§3）。
+- 书页链接在笔记编辑区（整页笔记、批注 / 图片说明编辑框）和批注气泡里只显示 `p.152`、悬停「书名 · 第 N 页」，只改显示不改正文；断链仍显示原文（末节；2026-12-02 换引擎后由 `WorkspaceWikiIndex.wikiInfo(for:)` 返回 `MDWikiInfo(display:tooltip:)`，引擎排版时来问）。Agent 回复 / 习题 / 日程的只读视图（`StaticMarkdownView`）不接这一层，照原文显示。
+- 「光标在不在一条 `[[…]]` 里」2026-12-02 起由 `NoteLinkCompleter` 自己按光标前的源码认（`typing()`），列表开着时 ↑↓ / 回车 / Esc 由编辑区的 `keyInterceptor` 先交给它（§3；原来的 `isWikiLinkActive` 绑定随旧引擎没了）。
 
 **输入 `[[` 的选择框**（`Sources/Window/Markdown/NoteLinkCompleter.swift`）：整页笔记、笔记小窗、批注编辑框、图片笔记说明框都接了；候选三层：名字对得上的（笔记 / 书 / 正在看的那一页排最前）、按正文搜出的（≥2 字，停手 0.15 秒，走 `SEARCH-PLAN.md` 索引：书页 / 批注 / 笔记段落）、书名带 `[ ] |` 的改写成 `[书名](unireader://…)`（§3）。
 
-**存与读**：链接原样记在搜索索引库的 `edge` 表（`Sources/Search/SearchIndex.swift`，表结构版本现为 4），读时才按此刻笔记清单与书单解析；`KnowledgeGraph.load`（`Sources/Search/KnowledgeGraph.swift`）只对笔记 / 批注对账（`refreshLinks`），与全量建索引各跑各的；笔记 / 批注一写进索引就发 `.searchIndexLinksChanged`（§4）。
+**存与读**：链接原样记在搜索索引库的 `edge` 表（`Packages/UniReaderKit/Sources/UniCore/Search/SearchIndex.swift`，表结构版本现为 4），读时才按此刻笔记清单与书单解析；`KnowledgeGraph.load`（`Sources/Search/KnowledgeGraph.swift`）只对笔记 / 批注对账（`refreshLinks`），与全量建索引各跑各的；笔记 / 批注一写进索引就发 `.searchIndexLinksChanged`（§4）。
 
 **界面**：Inspector「关联」页（PDF 标签四组、Markdown 标签两组），点链接走统一入口 `WorkspaceManager.linkTarget` + `DeepLinkRouter.open`（§5、§6）。
 
@@ -28,7 +28,7 @@
 
 **各端**：Mac 全部；安卓 / 网页未提及，不做（`edge` 表是派生数据）。
 
-**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/KnowledgeLinksTests.swift`、`SearchTests.swift`、`note-link-complete-test.swift`。§8 实测清单 146~151 状态保留原样（「没对着运行中的 App 跑过」）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/KnowledgeLinksTests.swift`、`SearchTests.swift`。原来锁方向键的 `spike/note-link-complete-test.swift` 测的是旧引擎的绑定，换引擎后已删，候选列表的按键交接现在没有自动测试。§8 实测清单 146~151 状态保留原样（「没对着运行中的 App 跑过」）。
 
 **没做**：整体关系图、习题 / 画板进关联、`[[笔记#标题]]` 的反向链接按整篇算（§9）。
 
@@ -71,10 +71,11 @@
 
 - 第一次按正文搜时让索引在后台对一遍（不等），刚改的笔记 / 新加的批注也搜得到。
 - 弹框沿用 Agent 输入框 `@` 那块（系统菜单材质、不抢焦点）；行图标新增 `AgentMention.symbol`（书 `book.closed`、书页、批注、笔记段落各一个系统符号）。
-- 🔴 小编辑器（`MarkdownNoteEditor`）要经 `LinkedEditor` 用 `@ObservedObject` 盯着候选对象：选中后替换请求放在 `pending` 里，不重算视图引擎就收不到。
+- 🔴 小编辑器（`MarkdownNoteEditor`）要经 `LinkedEditor` 用 `@ObservedObject` 盯着候选对象：选中后替换请求放在 `pending` 里，不重算视图引擎就收不到。（现状：2026-12-02 换引擎后没有 SwiftUI 包装了，选中后直接 `editor.replace` 换掉那一段，一步撤销。）
 - 🔴 **↑↓ / 回车 / Esc**（2026-11-12 用户实测报「不能用方向键选择」）：引擎只在「光标在一条 `[[…]]` 里」为真时才把这几个键交给候选列表，
   而这个状态要由我们给一个**能写的** `isWikiLinkActive` 绑定（`NoteLinkCompleter.wikiActive`）；两个编辑器原先都没给（引擎默认常量 false），
   方向键一直归编辑器。11-10 的候选列表起就是这样。`spike/note-link-complete-test.swift` §4 复现并锁住。
+  现状：换引擎后没有这个绑定了，按键改由编辑区的 `keyInterceptor` 交给 `NoteLinkCompleter`；那个 spike 已删。
 
 ## 4. 存与读（`SearchIndex` 的 `edge` 表 + `KnowledgeGraph`）
 
@@ -117,7 +118,7 @@
 
 - `Packages/UniReaderKit/Tests/UniCoreTests/KnowledgeLinksTests.swift` 34 项（锚点解析、书 / 笔记 / 别名的次序、链接扫描与行号、解析、写进正文的那段）；
   `Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` 42 项（edge 写入、部分对账不误删、笔记没了链接一起删、**全量正慢时链接那一路照样马上更新**）；
-  `spike/note-link-complete-test.swift` 11 项（**方向键 / 回车 / Esc 交给候选列表**）；`MarkdownLinkTests` 137、`SidebarOrderTests` 19 项照过
+  `spike/note-link-complete-test.swift` 11 项（**方向键 / 回车 / Esc 交给候选列表**；现状：随旧引擎删了）；`MarkdownLinkTests` 137、`SidebarOrderTests` 19 项照过
   （这两个的编译命令加了 `KnowledgeLinks.swift` `DeepLink.swift`）。Mac Debug 编译通过。🔴 没对着运行中的 App 跑过。
 - 实测清单（用户）：
   146. 一边开着书看到第 12 页，一边在笔记里输入 `[[` → 第一行就是「书名 · 第 12 页（正在看的这一页）」；回车后正文是 `[[书名#page=12]]`、显示成可点的链接，点了打开那一页。
@@ -141,3 +142,4 @@
 引擎把名字按隐藏标记的办法缩到看不见、整段宽度挂在第一个字上（中文书名可能在任意两个字之间折行），由排版片段在原位置画 `p.152`
 （`MarkdownTextLayoutFragment.drawWikiLinkDisplays`，同有序列表编号的画法）。测试 `WikiLinkDisplayTextTests`（含样张，`WIKI_SAMPLE=路径`）。
 范围只是 Markdown 笔记编辑区；Agent 回复 / 习题 / 日程走只读按段接口（`MarkdownDisplayRenderer`），本次没动。
+现状（2026-12-02 换 markdown-engine-native 后）：上面的 fork 接口、`MarkdownTextLayoutFragment`、`MarkdownDisplayRenderer` 都没了；显示什么由 `WorkspaceWikiIndex.wikiInfo(for:)` 返回 `MDWikiInfo(display:tooltip:)`，整页笔记、批注 / 图片说明编辑框、批注气泡都接了；Agent 回复 / 习题 / 日程用的只读视图 `StaticMarkdownView` 没接，照原文显示。

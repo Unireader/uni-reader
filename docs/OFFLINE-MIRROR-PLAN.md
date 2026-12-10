@@ -7,24 +7,24 @@
 
 ---
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
-**状态**：M1~M6 全部落地（Mac + 安卓模式1），文首「方案，未实现」早已过时（§12）。观感 / 手感 / 真机项仍攒在 §12.1 待用户实测，不自证。
+**状态**：M1~M6 全部落地（Mac + 安卓模式1），文首「方案，未实现」早已过时（§12）。观感 / 手感 / 真机项仍攒在 §12.1 待用户实测，不自证。清单已登记在 `MANUAL-CHECKS.md` M-035。
 
 **是什么**：外置盘上的工作区整份复制到本机，盘不在时照常读写；盘接回来用三方合并并回去（base = 指纹表，§3）。用户只面对「一个工作区」，用哪份由 App 决定（§9 macOS 总纲）。
 
 **数据与契约**
-- `sync_base(tbl,row_id,fp)` 只在镜像库里（§3.2）；指纹算法跨端字节一致：Swift `Sources/Store/MirrorFingerprint.swift`（`enum MirrorFp`，`specs` 列顺序写死，不读 `PRAGMA table_info`）↔ 安卓 `local/store/MirrorFp.kt`，向量 `spike/mirror-fp-vectors.txt`（§3.3）。
+- `sync_base(tbl,row_id,fp)` 只在镜像库里（§3.2）；指纹算法跨端字节一致：Swift `Packages/UniReaderKit/Sources/UniStore/MirrorFingerprint.swift`（`enum MirrorFp`，`specs` 列顺序写死，不读 `PRAGMA table_info`）↔ 安卓 `local/store/MirrorFp.kt`，向量 `spike/mirror-fp-vectors.txt`（§3.3）。
 - **同步哪些表以 `MirrorFp.specs` 为准**：现有 document / variant / note / ink_layer / scratch_pad / md_doc / board_note / board_page / board_item / exercise / exercise_attempt / agent_context / agent_memory / agent_turn / schedule_plan / schedule_item / web_doc / web_kv / meta。§4 的表只列了最初那几张，后加的表一律只改 `MirrorFp.specs` 一处（§4）。`ocr_page`、`page_align`、`image` 走单独通道（§4.1、§4.2）；`location` 绝不同步（§4）。
 - v18 起 `points` / `points_at` 两列不进指纹（§3.3）。
 - 血缘 meta：`workspace_id`（缺失就地补写）、源库 `offline_checkouts`、镜像库 `mirror_of` / `mirror_id` / `mirror_created_at` / `mirror_source_hint` / `mirror_last_synced_at`（§5）。`meta.open_documents` 与血缘键不同步（§4）。
 - 冲突：有 `updated_at` 的表按它取新；`document` 按 `last_opened_at`，只差阅读进度不算冲突；其余保留源盘；一删一改保留改；合并绝不静默删笔迹（§6）。
 
 **代码落点**
-- Store 层：`Sources/Store/MirrorBuilder.swift`（`VACUUM INTO` 建镜像）、`MirrorDiff.swift`（判定，`Plan.isCleanPushToMirror`）、`MirrorApply.swift`（`fillOCR` / `fillAlign` / `livingExercises`；先源盘后镜像、先删后插、绝不半份应用）、`MirrorStore.swift`。人话报告 `MirrorReport` 2026-12-06 起在 `UniCore/Support/`、文字走 `L()`（清理方案 P0-23）：Store 层的 `MirrorDiff.Conflict` 只给结构化结果（哪类 / 保留了哪边 / `keptStamp`），不再带中文说明。
-- Mac：`Sources/App/WorkspaceManager+Mirror.swift`（`mirrorDryRunFromSource` / `autoPushToMirror`）、`WorkspaceRegistry`（`resolve` / `evacuate`，一个工作区身份一条最近记录）、`Sources/Support/VolumeScope.swift`（弹盘范围按路径分量比）。镜像固定放 `~/Library/Application Support/UniReader/Mirrors/`，不让用户选；入口是工作区菜单持续开关「保留离线副本」（§9）。
+- Store 层（`Packages/UniReaderKit/Sources/UniStore/`）：`MirrorBuilder.swift`（`VACUUM INTO` 建镜像）、`MirrorDiff.swift`（判定，`Plan.isCleanPushToMirror`）、`MirrorApply.swift`（`fillOCR` / `fillAlign` / `livingExercises`；先源盘后镜像、先删后插、绝不半份应用）、`MirrorStore.swift`、`MirrorSync.swift`（一次同步各开自己的连接，§8.2）。人话报告 `MirrorReport` 2026-12-06 起在 `UniCore/Support/`、文字走 `L()`（清理方案 P0-23）：Store 层的 `MirrorDiff.Conflict` 只给结构化结果（哪类 / 保留了哪边 / `keptStamp`），不再带中文说明。
+- Mac：`Sources/App/WorkspaceManager+Mirror.swift`（`mirrorDryRunFromSource` / `autoPushToMirror`）、`Sources/App/MirrorMonitor.swift`（提示条与自动推送，一个工作区一个）、`WorkspaceRegistry`（`resolve` / `evacuate`，一个工作区身份一条最近记录）、`Packages/UniReaderKit/Sources/UniCore/Support/VolumeScope.swift`（弹盘范围按路径分量比）、面板 `Sources/Window/Sheets/MirrorSheetControllers.swift`。镜像固定放 `~/Library/Application Support/UniReader/Mirrors/`，**位置不让用户选**；建完**不进最近列表**，副本挂在源工作区那条最近记录上，源盘不在时由打开链路（`WorkspaceRegistry.resolve`）自动选用（§9 总纲；§8.1、§8.2、§13 里「选目标位置」「建完自动进最近工作区」是更早的写法，以这里为准）。入口是工作区菜单持续开关「保留离线副本」（§9）。
 - 安卓：`local/mirror/`（`MirrorBuilder` / `MirrorDiff` / `MirrorApply` / `MirrorReport` / `MirrorStore` / `MirrorUi`），位置 `/storage/emulated/0/Documents/UniReader/`，全部走 `StoreQueue` 独占线程（§9）。
-- 测试：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift`、`MirrorBuildTests`、`MirrorDiffTests`、`MirrorApplyTests`、`MirrorMultiTests`、`MirrorAutopushTests`、`MirrorAlignTests`、`volume-scope-test`、`ImageMirrorTests`；安卓 `MirrorFpTest` / `MirrorDiffTest` / `MirrorApplyTest` / `MirrorMultiTest`。
+- 测试：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift`、`MirrorBuildTests`、`MirrorDiffTests`、`MirrorApplyTests`、`MirrorMultiTests`、`MirrorAutopushTests`、`MirrorAlignTests`、`ImageMirrorTests`、`VolumeScopeTests`（`UniCoreTests`）；安卓 `MirrorFpTest` / `MirrorDiffTest` / `MirrorApplyTest` / `MirrorMultiTest`。
 
 **硬规则与坑**
 - 源 → 副本自动静默，副本 → 源必须人工确认（§9）；整份 plan 干净才静默推，不许「挑一半应用」（会抹掉基线证据，§9）。
@@ -40,7 +40,7 @@
 
 - 文首状态「方案，未实现」与 §12 已落地不符（已在状态行后加更正）。
 - §3.2 的 `sync_base` 注释里 tbl 只列了五张表，实际是 `MirrorFp.specs` 的全部表；已在摘要里写明。
-- §3.3 / §4 里说的 `MirrorFp.specs` 在 `Sources/Store/MirrorFingerprint.swift`（没有 `MirrorFp.swift` 这个文件名）。
+- §3.3 / §4 里说的 `MirrorFp.specs` 在 `MirrorFingerprint.swift`（没有 `MirrorFp.swift` 这个文件名；2026-12 起在 `Packages/UniReaderKit/Sources/UniStore/`）。
 - 安卓 `MirrorFp.kt` 的 `specs` 与 Mac 同一批表（含 md_doc / board_* / exercise* / agent_* / schedule_* / web_*，注释写明「与 Mac 同序」），表级一致；列级逐项比对由 `MirrorFpTest` 与向量文件负责，本次没有重跑。
 
 ---
@@ -333,6 +333,7 @@ meta.mirror_last_synced_at
 ### 8.1 建镜像（源盘在场）
 
 1. 选内容（哪些书带 PDF）+ 选目标位置；**先 `StatFs`/`volumeAvailableCapacity` 算够不够**。
+   （现状：Mac 上位置不让选，见 §8.2「镜像位置」；建镜像面板只把算好的落点摆出来，`MakeMirrorController`。）
 2. 源库 `PRAGMA wal_checkpoint(TRUNCATE)`。
 3. **`VACUUM INTO '<镜像>/UniReader/library.sqlite'`** —— 一句 SQL 拿到一致快照，顺带压缩，
    不需要停写、不需要 `sqlite3_backup_*`、不怕 `-wal` 落下（Mac 的 libsqlite3 与安卓 API 30+ 都自带 SQLite 3.27+）。
@@ -474,7 +475,8 @@ A 同步完源盘变了，B 再同步时会把 A 的改动当作 "theirs 侧新�
   而且随时可能被清成 dataless 占位文件，**SQLite 和 PDF 当场打不开**——偏偏这份镜像正是
   「硬盘不在手上时唯一能读的那份」。应用支持目录不参与任何同步，也与 `defaultFolder()` 同一处根。
   代价是它藏在 `~/Library` 下，补偿两条：建完**自动进「最近工作区」**（侧栏一键切过去，
-  用户不必知道路径）、面板给「在 Finder 中显示」。名字与源同名（靠角标区分，不靠改名），重名加序号。
+  用户不必知道路径）、面板给「在 Finder 中显示」。
+  现状（以代码为准，2026-09-01 交互总纲之后就是这样，见 §9）：副本**不进**最近列表，挂在源工作区那条最近记录上，源盘不在时打开链路自动选它；「在 Finder 中显示」仍有。名字与源同名（靠角标区分，不靠改名），重名加序号。
 - **本机已有同一工作区的镜像就不给再建**（判据是 `workspace_id`，不是名字）：
   再建一份等于把笔迹分散到两份镜像里，两份还各带各的基线，谁也说不清哪份是全的。
   界面直接拦住并给「在 Finder 中显示」，让用户先同步回去再删。
@@ -548,6 +550,6 @@ A 同步完源盘变了，B 再同步时会把 A 的改动当作 "theirs 侧新�
 |---|---|
 | 阅读进度是否跨镜像同步 | ✅ **同步，LWW**（`updated_at` 无 → 用 §6 的无时间戳规则）；`last_opened_at` 取 max 且不进指纹 |
 | 安卓镜像位置 | ✅ `/storage/emulated/0/Documents/UniReader/`（用户可见、卸载不丢、现有 `StorageScan` 直接扫得到） |
-| Mac 镜像位置（2026-09-01） | ✅ **不让用户选**，固定 `~/Library/Application Support/UniReader/Mirrors/`（躲开 iCloud 同步/驱逐）；建完自动进最近工作区 + 「在 Finder 中显示」兜底 |
+| Mac 镜像位置（2026-09-01） | ✅ **不让用户选**，固定 `~/Library/Application Support/UniReader/Mirrors/`（躲开 iCloud 同步/驱逐）；建完自动进最近工作区 + 「在 Finder 中显示」兜底（现状：副本不进最近列表，挂在源工作区那条记录上由打开链路自动选用，见 §9 总纲） |
 | 档位 | ✅ **一次做到 L2（双向）** |
 | 镜像上加的书 | ✅ **必须拷进工作区**（`in_workspace=1`），不允许外部引用 —— 见 §7 |

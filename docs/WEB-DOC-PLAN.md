@@ -7,17 +7,19 @@
 > 用户同日选定：① 拷进工作区、按内容寻址；② Mac 内嵌标签页 + 可在浏览器打开；③ 移动端 = 安卓 App 内 WebView；
 > ④ 分批：第一批 Mac + 数据同步、第二批安卓模式1 都已写，**待实测**（§8.1、§9）。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 **是什么**：工作区里的第六类标签内容「网页」：导入一个静态 HTML 课件文件夹（html + 图片 / css / js / 字体 / 视频），侧栏「网页」一段里一行，内嵌 `WKWebView` 打开，也可在浏览器打开；内容只读（课件改了就「从文件夹重新导入」）；页面里有 `window.unireader` 能存进度并随工作区同步（§1）。
 
 **数据**（加在 v28 上、没有升版本号，现库 schema v29）
-- `web_doc`（`id`、`title`、`entry`、`manifest`、`bytes`、`group_name`、时间）、`web_kv`（`id` = `web_id` + 0x1F + `key`、`web_id`、`key`、`value`、`updated_at`）（§2；`Sources/Store/LibraryStore.swift`，安卓 `Schema.kt` 逐字相同）。
+- `web_doc`（`id`、`title`、`entry`、`manifest`、`bytes`、`group_name`、时间）、`web_kv`（`id` = `web_id` + 0x1F + `key`、`web_id`、`key`、`value`、`updated_at`）（§2；建表在 `Packages/UniReaderKit/Sources/UniStore/LibrarySchema.swift`、读写在 `LibraryStore+WebDocs.swift`，文件层 `WebAssets.swift`；安卓 `Schema.kt` 逐字相同）。
 - 文件本体 `<工作区>/Web/<sha256>`（一个文件一份、无扩展名），清单 `[{"h","n","p"}]` 按路径排序、键序固定；路径规则 `WebAssets.isSafeRelative`；导入上限 2 万个文件 / 4 GB；`web_kv` 每份至多 2000 键、单值 1 MB、合计 8 MB（§2）。
 
 **Mac**
 - 标签：`DocTabModel.webDocID` 与 `docID` / `noteRef` / `boardID` / `exerciseScope` / 日程互斥，键 `web:<id>`；`Sources/Window/Web/WebDocView.swift`，文件走自定义协议 `unireader-web://<id>/<路径>`（`WebDocSchemeHandler`，不开端口，各份网页不同源）（§3.1）。
 - 本机记住上次看到哪一页、滚到哪（`UserDefaults` `web.lastPath.<id>` / `web.scroll.<id>`，不同步）；重新载入不能交给 WebKit，由脚本滚回去（§3.1）。
+- 切走标签时网页视图不拆，藏起来留着（`ReaderPaneController.parkWebView`，`WebDocView.isParked`；藏着时页面变动通知先攒着，显示出来再推），切回来原样显示、不重新载入；标签关了或换成别的内容才拆。
+- 文件还没同步下来：网页区域里一行提示「有 N 个文件还不在这台设备上」，下完自动载入（`WebDocView.updateNotice`）。
 - 「在浏览器中打开」：`Sources/App/WebDocLocalServer.swift`（`NWListener` 只听 127.0.0.1、口令随机、html 里注入 `window.unireader`）（§3.2）。
 - 2026-11-28 起顶上那一条去掉：窗口标题 = 页面 `<title>`，后退 / 前进用 App 的「返回」与 ⌘[ ⌘]，首页 / 刷新 / 浏览器打开放进悬浮胶囊 `WebToolCapsule`（末节）。
 - 入口：文件菜单「导入网页文件夹…」、侧栏「网页」段头右键；右键：在新标签页中打开 / 在浏览器中打开 / 重命名 / 首页 / 从文件夹重新导入 / 删除（§7）。
@@ -32,7 +34,7 @@
 
 **各端**：Mac 全部；安卓模式1 第二批已写（`local/web/`：`WebAssets` / `WebKV` / `WebQuery` / `WebPageController`，地址 `https://<id>.unireader-web.invalid/<路径>`，JS 接口带随机口令），滚动记忆、回首页同 Mac；安卓 Agent 同 Mac 八个工具；模式2 不显示网页；服务器自带网页阅读器要不要看网页：未定（§9）。
 
-**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/WebDocTests.swift`、`WebScrollTests.swift`、`server-client-test.sh`（网页那 5 项）。视图层无自动测试；§8.1 的 9 项实测清单与安卓第二批状态保留原样（待实测）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/WebDocTests.swift`、界面测试 `Tests/UniReaderTests/WebScrollTests.swift`（`scripts/uitest.sh`）、`server-client-test.sh`（网页那 5 项）。标签页 / 侧栏 / 浏览器服务无自动测试；§8.1 的 9 项实测清单与安卓第二批状态保留原样（待实测）。清单已登记在 `MANUAL-CHECKS.md` M-030。
 
 
 ## 1. 是什么
@@ -68,7 +70,7 @@ CREATE TABLE web_kv  (id, web_id, key, value, updated_at);   -- id = web_id + 0x
   选中键 `web:<id>`（`LibWebDoc.rowPrefix`），标签组持久化 / 冷启动恢复 / 返回前进都认它。
 - 文件经自定义协议 `unireader-web://<网页 id 小写>/<路径>` 读（`WebDocSchemeHandler`，**不开端口**）；每份网页的 id 当主机名 →
   各份网页是不同的源，`localStorage` 互不串。支持 `Range`（视频）；读文件在后台队列。
-- 顶上一条：后退 / 前进、回到首页、重新载入、标题、「在浏览器中打开」。「回到首页」（2026-11-20 补，用户报手机和 Mac 都回不到首页）：
+- 顶上一条：后退 / 前进、回到首页、重新载入、标题、「在浏览器中打开」（现状：这一条 2026-11-28 已整个去掉，标题进窗口标题，后退 / 前进用 App 的「返回」，首页 / 重新载入 / 浏览器打开在悬浮胶囊 `WebToolCapsule` 里，见末节「网页标签沉浸」）。「回到首页」（2026-11-20 补，用户报手机和 Mac 都回不到首页）：
   课件的子页面不一定有回首页的链接，重新打开又停在上次那一页、后退历史是空的，就没有路回去；点它载入 `entry`（进后退历史），已在首页时灰着
   （目录地址 `/`、`chapter/` 按它的 index 认，页内 `#锚点` 不算离开）。安卓同（`WebPageController.goHome`，图标 `ic_home`）。主框架点到外面网站 → 交给默认浏览器；`alert` / `confirm` / `prompt` /
   文件选择框都接了（不接会被 WebKit 悄悄吞掉）；`isInspectable = true`（课件作者可以用 Safari「开发」菜单调试）。
@@ -80,11 +82,11 @@ CREATE TABLE web_kv  (id, web_id, key, value, updated_at);   -- id = web_id + 0x
   `navigationType == .reload`：顶上的按钮、右键菜单、页面自己调都算）置上 `restorePending`，页面加载好后来问时交出记下的位置一次
   （到这时才读记忆：刚滚完就刷新，旧页面卸下时 `pagehide` 补报的那一下排在新页面的询问之前），`p` 对得上才滚回去；
   图片、公式晚到会撑高内容，所以反复滚到位，到位且页面加载完稳定 0.5 秒、或 6 秒、或用户自己动了（滚轮 / 触摸 / 点按 / 按键）就停，
-  滚回去之前不记。页内点链接去别的页照常从顶上开始；后退 / 前进由 WebKit 自己恢复。Mac 切走标签会把网页视图拆掉，切回来也走这条。
+  滚回去之前不记。页内点链接去别的页照常从顶上开始；后退 / 前进由 WebKit 自己恢复。Mac 切走标签会把网页视图拆掉，切回来也走这条（现状：切走时藏起来留着、切回来不重新载入，见现状摘要；只有标签关掉再开才走这条）。
   「在浏览器中打开」不管。
   - 重新载入不能交给 WebKit（2026-11-20 用户报「不断点击刷新页面就会往上跑」，离屏实测加不加脚本都一样）：它在内容还没撑高时恢复，
     位置被截到当时的最大值（内容晚到的页 3000 → 300），滚动容器里的位置干脆回到 0；截短后的位置还会被脚本当成新位置记下。
-- 文件还没同步下来：顶上一条提示「有 N 个文件还不在这台设备上」，下完自动重新载入。
+- 文件还没同步下来：顶上一条提示「有 N 个文件还不在这台设备上」，下完自动重新载入。（现状：顶上那一条没了，提示是网页区域里的一行文字，`WebDocView.updateNotice`。）
 
 ### 3.2 在浏览器中打开（`Sources/App/WebDocLocalServer.swift`）
 
@@ -181,7 +183,7 @@ MCP：`get_state` / `get_current_view` 的标签报 `content_type: "web"` + `web
 - `Packages/UniReaderKit/Tests/UniCoreTests/WebDocTests.swift`（67 项）：路径规则、清单编解码、按路径找文件、Range、导入、库读写、回收站回环、清理、脚本注入。
 - `Tests/UniReaderTests/WebScrollTests.swift`（23 项）：记住滚动位置那段脚本，真 WKWebView 离屏跑（记位置、内容晚到撑高也能滚到位、
   别的页不滚、用户动了不再拽回、铺满的滚动容器、连着刷新三次不往上跑且记忆不被截短、刚滚完马上刷新、清洗）。离屏页面算隐藏页面，WebKit 约 1 秒后给定时器降频，测试里等得久些。
-- `spike/server-client-test.sh`：网页文件经服务器同步 + 存的数据双向同步。`server/` `swift test` 59 项、Linux 交叉编译通过。
+- `spike/server-client-test.sh`：网页文件经服务器同步 + 存的数据双向同步。`server/` `swift test` 全过（当时的项数不再写，以 `cd server && swift test` 的输出为准）、Linux 交叉编译通过。
 - 视图层（标签页 / 侧栏 / 浏览器服务）**没有自动测试**，等用户实测。
 
 ### 8.1 实测清单（第一批）
@@ -199,6 +201,8 @@ MCP：`get_state` / `get_current_view` 的标签报 `content_type: "web"` + `web
    带图片的长页滚到中间后连着点「重新载入」，位置不变。
 
 ## 9. 第二批：安卓模式1（2026-11-19 已写，待实测）
+
+> 清单已登记在 `MANUAL-CHECKS.md` M-030。
 
 - 表：`Schema.kt` 两张表逐字同 Mac；`MirrorFp.kt` 两张表规格（向量 #41 / #42，`spike/mirror-fp-vectors.txt` 末尾追加）、`needsMigrate` 认 `web_` 前缀。
 - 文件层 `local/web/WebAssets.kt`（逐条照 Mac：清单编码、路径规则、入口、Range、导入、清理）；`LibraryStore` 网页一节（SQL 照抄）。

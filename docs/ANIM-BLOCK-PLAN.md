@@ -4,7 +4,7 @@
 > 拍板：**自绘画布 + DSL**（不用 WebKit 显示 Agent 生成的 HTML）。
 > 2026-11-13 用户确认方案与 §0 三条默认，A1 已写（实现记录见 §7）。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 **是什么**：Markdown 笔记里语言为 `anim` 的围栏块，用「语义级」DSL 描述元素与按步动作，App 画成可逐步播放的演示（上一步 / 播放 / 下一步 / 进度 / 速度）。文字是唯一真源，Obsidian 里只是普通代码块。不用 WebKit、不执行脚本、不写色值（颜色只有语义状态 `normal active done wrong muted new`）（§0~§2、§6）。
 
@@ -13,9 +13,9 @@
 - 播放到第几步**不写回**块里（§6）。
 - 套件（`kit …`）在**解析前展开**成普通 anim 文字（`AnimKits.expand`），之后的执行 / 布局 / 绘制不变；展开的行记在 kit 那一行上（§9）。
 - 🔴 跨端：解析 / 套件 / 执行改了，要重新生成 `spike/anim-vectors.txt`，让安卓 `AnimVectorsTest` 通过（§11）。
-- 整篇笔记编辑区里 anim 块的静态图只占位不画，内容全由透明底的 `AnimBlockView` 画；气泡 / Agent 面板是完整静态图（§7 实测修正）。
+- 2026-12-02 换引擎（markdown-engine-native）后，anim 块是引擎包的**自定义块**（`MDCustomBlocks`）：引擎按 `AnimBlockProvider` 报的高度给块留出地方——编辑区（`MarkdownEditorView`）里**不画静态图**，直接放能播放的 `AnimBlockView`（带控制条，外面套一条能收起 / 展开的标题栏 `FoldableBlockView`）；只读处（`MarkdownStaticView`：批注气泡、Agent 回复、习题）画第 0 步静态图（不带控制条，缓存在 `AnimImageCache`）。§7「实测修正」里的「静态图只占位不画」是旧引擎时的绕法，现在不需要了。
 
-**代码（Mac）**：`Sources/Anim/`（`AnimText` 解析、`AnimReference` 写法全文、`AnimEngine` 执行、`AnimStructures` 链表 / 树 / 图 / 二维表 / 指针 / 竖式、`AnimBTree` B 树、`AnimLayout(+Structures)`、`AnimPainter`、`AnimBlockView`、`AnimKits.swift` ~ `AnimKits7.swift`）；`Sources/Markdown/AnimBlocks.swift`（`AnimFencedRenderer` + `AnimImageCache`）与 `FencedBlocks.swift`（`NoteFencedRenderer` 按语言分派、`FencedBlockScan`、`FencedBlockOverlay`，与 grapher 块共用）；MCP `get_anim_reference` / `render_anim`（`Sources/MCP/MCPTools+Anim.swift`，`render_anim` 用套件时多给 `expanded`）；skill `skills/unireader-anim-block`。
+**代码（Mac）**：模块 `Packages/UniReaderKit/Sources/UniAnim/`（`AnimText` 解析、`AnimReference` 写法全文、`AnimEngine` 执行、`AnimStructures` 链表 / 树 / 图 / 二维表 / 指针 / 竖式、`AnimBTree` B 树、`AnimLayout(+Structures)`、`AnimKits.swift` ~ `AnimKits7.swift`）；App 里 `Sources/Anim/`（`AnimPainter` 绘制与 `AnimSnapshot` 出图、`AnimBlockView` 实时视图）；`Sources/Markdown/FencedBlocks.swift`（`NoteCustomBlocks` 给引擎装两种块、`AnimBlockProvider` / `GrapherBlockProvider`、`FoldableBlocks` 标题栏，与 grapher 块共用）与 `AnimBlocks.swift`（`AnimImageCache` 第 0 步静态图缓存）；MCP `get_anim_reference` / `render_anim`（`Sources/MCP/MCPTools+Anim.swift`，`render_anim` 用套件时多给 `expanded`）；skill `skills/unireader-anim-block`。
 
 **元素与套件现状**
 - 元素：`lanes` `seq` `array` `stack` `queue` `var` `text` `row`、`scene` 对比（A1）；`list` `tree` `graph` `pointer` `grid`（A2）；`sheet` 竖式（§10）；`bits` 首部格式图 / `packet` 分组图、树的 `dir=` 与 `layers=` 手动分层（§14）；树动作 `label` / `color` / `splice`（§16）；`btree` 与动作 `split` / `merge` / `borrow` / `insert … into`（§17）。
@@ -29,10 +29,11 @@
 
 **测试**：模块测试 `UniAnimTests/AnimTests`（原 `spike/anim-test.swift`，505 项）、`AnimVectorsTests` 与仓库里的 `spike/anim-vectors.txt` 比对（原生成器 `anim-vectors.swift`；改了解析 / 套件 / 执行设 `UNIREADER_WRITE_VECTORS=1` 重写）、界面测试 `SampleSheetsTests.testAnimExamples`（出图目检，示例不许有错；`scripts/uitest.sh --samples <目录>`）、`anim-compare.anim`（用户认可的三场景样例）。
 
-**未实测（状态保留原样）**：§7 A1、§13、§14、§16.4、§17.8 都写着「待用户实测」；§0 三条默认（只放笔记里 / 安卓先只显示文字 / 不做 HTML 通道）原写「待用户确认」，其中安卓一条已被 §11 超过。
+**未实测（状态保留原样）**：§7 A1、§13、§14、§16.4、§17.8 都写着「待用户实测」（清单已登记在 `MANUAL-CHECKS.md` M-031）；§0 三条默认（只放笔记里 / 安卓先只显示文字 / 不做 HTML 通道）原写「待用户确认」，其中安卓一条已被 §11 超过。
 
 ### 核对发现（待用户确认）
 - §4.1 表和 §4.2 里写的 `AnimBlockOverlay`、`GrapherBlockScan` 已不存在，实际是 `FencedBlockOverlay` / `FencedBlockScan`（§7 的表本来就写了新名字）；已在 §4.1 加更正。
+- 2026-12-10 再核对：`FencedBlockOverlay` / `FencedBlockScan` / `NoteFencedRenderer` / `AnimFencedRenderer` 也都随 2026-12-02 换引擎去掉了，现在是 `NoteCustomBlocks` + `AnimBlockProvider`（`FencedBlocks.swift`），§4.1、§4.2、§7 已逐处加「现状」。
 
 
 ## 0. 已按默认处理、待用户确认的三件事
@@ -214,7 +215,7 @@ step 帧 2 超时：回退，2~5 全部重发
 | `UniAnim/AnimLayout.swift` | 布局：状态 + 画布宽度 → 每个可见物件的位置大小（文字量宽经注入的测量函数，便于测试） |
 | `Sources/Anim/AnimPainter.swift` | Core Graphics 绘制：`draw(from: 第 k 步布局, to: 第 k+1 步布局, t: 0…1, in: CGContext, dark:)`；物件按身份配对插值，新出现的淡入、消失的淡出 |
 | `Sources/Anim/AnimBlockView.swift` | 实时视图（AppKit）：画布 `NSView` + 步骤说明 + 控制条（系统 `NSButton` / `NSSlider` / `NSPopUpButton`，不自绘）；动画用 `NSView.displayLink` 驱动 |
-| `Sources/Markdown/AnimBlocks.swift` | `AnimFencedRenderer`（静态图 + 缓存）；编辑区里盖实时视图的是公共的 `FencedBlockOverlay`（`FencedBlocks.swift`，见 §4.2、§7）（2026-12-01 核对更正） |
+| `Sources/Markdown/AnimBlocks.swift` | `AnimFencedRenderer`（静态图 + 缓存）；编辑区里盖实时视图的是公共的 `FencedBlockOverlay`（`FencedBlocks.swift`，见 §4.2、§7）（2026-12-01 核对更正）。现状：只剩 `AnimImageCache`；接引擎的是 `FencedBlocks.swift` 的 `AnimBlockProvider`（引擎包的自定义块），`FencedBlockOverlay` 已没有 |
 | `Sources/MCP/MCPTools+Anim.swift` | `get_anim_reference`、`render_anim` |
 
 解析 / 状态 / 布局只依赖 Foundation / CoreGraphics / CoreText，2026-12-06 起在 `UniAnim` 模块（清理方案第 50 项），测试 `swift test --package-path Packages/UniReaderKit --filter AnimTests`。
@@ -227,11 +228,12 @@ step 帧 2 超时：回退，2~5 全部重发
 - 覆盖层：`GrapherBlockOverlay` 的「找文字视图 / 跟随滚动与改动 / 视口内才建视图 / 光标进块就拆」抽成通用的
   `FencedBlockOverlay<View>`，grapher 与 anim 各给一个建视图的闭包；`MarkdownDocView` 挂一个就够。
   **这一步会动 grapher 现有代码，改完要按 `GRAPHER-BLOCK-PLAN.md §5` 的项目再验一遍。**
+- 现状（2026-12-02 换 markdown-engine-native 后）：上面三条都不需要了。引擎包有自定义块接口（`MDCustomBlocks`），`NoteCustomBlocks.make` 给每个引擎注册 `GrapherBlockProvider` 与 `AnimBlockProvider` 两个，按语言分派由引擎做；块的位置、跟随滚动、光标进块显示源码也都由引擎管，不再有覆盖层和找块的扫描。
 - Agent 面板（`StaticMarkdownView`）：anim 块显示第 0 步的静态图，和 grapher 一样只读。
 
 ### 4.3 画面纪律
 
-- 只用系统动态色（`systemBlue` 等）与系统字体；深浅色跟随笔记主题（判定沿用 `GrapherFencedRenderer.isDark`）。
+- 只用系统动态色（`systemBlue` 等）与系统字体；深浅色跟随笔记主题（判定沿用 `GrapherFencedRenderer.isDark`；现状：由引擎出静态图时传进来的 `NSAppearance` 判，`AnimBlockProvider.snapshot`）。
 - 补间时长默认 0.45 秒，缓入缓出；拖进度条时不做补间，直接跳到那一步的画面。
 - 一块的宽度夹在 280～720 点之间（时序图需要比 grapher 更宽）；高度由内容算出，播放中**高度不变**（取所有步里最高的那一帧），免得正文跟着跳。
 
@@ -271,18 +273,21 @@ step 帧 2 超时：回退，2~5 全部重发
 | `Sources/Markdown/StaticMarkdownView.swift` | Agent 面板里 anim 块显示第 0 步静态图 |
 | `skills/unireader-anim-block/SKILL.md` | Agent 操作说明 |
 
+> 现状（2026-12-02 换引擎后）：表里 `FencedBlocks.swift` 那一行的三样（`NoteFencedRenderer` / `FencedBlockScan` / `FencedBlockOverlay`）和 `AnimBlocks.swift` 的 `AnimFencedRenderer` 都已去掉，改成 `NoteCustomBlocks` + `AnimBlockProvider`（引擎包的自定义块）；`AnimBlocks.swift` 只剩 `AnimImageCache`。`StaticMarkdownView` 不再自己处理 anim 块，静态图由引擎来问 `AnimBlockProvider.snapshot`。解析 / 执行 / 布局 2026-12-06 起在 `UniAnim` 模块。
+
 与草案的差别：去掉 `size`（高度按内容算）；加了 `note LANE "…"`；`timer … start` 记在这条竖线上一件事的时刻（写在哪条 `send` 后面就从哪条开始）。
 
 已验证：`spike/anim-test.swift` 57 项（解析、执行、时序、布局不越界 / 各步等高 / id 不重复、示例无错）；`spike/anim-look.swift` 出图目检
 （深浅色、拼板、补间中途帧）；Debug 包编译通过。
 
-**待用户实测**（Debug 包 + 真实窗口）：笔记里放块后静态图 → 实时视图盖上不错位；播放 / 上一步 / 下一步 / 拖进度 / 点画布 / ← → 空格；
+**待用户实测**（清单已登记在 `MANUAL-CHECKS.md` M-031；Debug 包 + 真实窗口）：笔记里放块后静态图 → 实时视图盖上不错位；播放 / 上一步 / 下一步 / 拖进度 / 点画布 / ← → 空格；
 光标进出块；深浅色切换；grapher 块回归（`GRAPHER-BLOCK-PLAN.md §5` 各项，覆盖层是改过的）；MCP `render_anim`。
 
 **2026-11-13 实测修正**：编辑区文字视图是透明底（引擎 `textView.backgroundColor = .clear`），实时视图取不到能盖住静态图的颜色，
 播到第 2 步时第 0 步的窗口框、「▶ 0 / 3」从下面透出来（两个窗口框叠着）。改为：整篇笔记编辑区里（`fittingLatex(to:liveBlocks: true)`，
 只有 `MarkdownDocEditor` 传）anim 块的静态图**只占位不画**，内容全由透明底的 `AnimBlockView` 画；气泡 / Agent 面板照旧是完整静态图。
 覆盖层找文字视图时只读的也认（否则只读笔记里只剩空白占位）。
+现状：这套绕法随旧引擎去掉了。新引擎的编辑区里本来就不画静态图，块的地方直接放 `AnimBlockView`；只读处画完整的第 0 步静态图（见文首现状摘要）。
 
 **2026-11-13 实测修正（二）**：格子的值、步骤说明变化时，旧字前半程淡出、新字后半程淡入，不再同时交叉淡化（同时出现会在一格里叠成「01」）；
 说明文字的物件 id 不再带步号，才能走这条规则。用户认可的三场景对比样例存为 `spike/anim-compare.anim`。

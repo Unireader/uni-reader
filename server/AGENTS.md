@@ -18,7 +18,8 @@ $BIN serve --host 0.0.0.0 --name 书房         # 让局域网里的设备连 + 
   而 `.build/debug` 这个符号链接会被最近一次交叉编译改指到 Linux 的目录。
 
 - 改了接口或同步规则，再跑一次 App 侧客户端的端到端：仓库根目录 `bash spike/server-client-test.sh`
-  （自己起临时服务器、端口 18790，跑完关掉；编的是 App 的 `ServerClient` / `ServerSyncIO`）。
+  （自己起临时服务器、端口 18790，跑完关掉；客户端是 `../Packages/UniReaderKit/Tools/ServerClientE2E`，编的是 App 也在用的真模块 `UniStore` / `UniSync` / `UniSyncClient`）。
+- 推送到 GitHub 后 `../.github/workflows/ci.yml` 会在 Linux 上跑这里的单元测试（同时覆盖它依赖的 `UniStore` / `UniSync`）。
 - 产物在 `server/.build/`（根 `.gitignore` 的 `.build/` 已覆盖）。
 - 🔴 第三方包**由用户执行拉取**（`swift package resolve`），我不代跑。2026-10-29 用户已拉取：hummingbird 2.28.0、
   swift-http-types 1.8.0、swift-crypto 3.15.1、swift-toolchain-sqlite 1.0.13（及其依赖，版本钉在 `Package.resolved`；
@@ -49,7 +50,7 @@ REMOTE=nas REMOTE_ADDR=192.168.1.160 REMOTE_DIR=/storage/data/98_Misc/unireader-
   `xcrun nm -A <SDK>/…/aarch64/usr/lib/libc.a | grep mimalloc.o`，有就别升。
 - Swift 6.2 读不了 Xcode 27 的 macOS SDK（各包的 `Package.swift` 按 Mac 编）：`build-linux.sh` 自动用 CommandLineTools 里的
   `MacOSX26*.sdk`（`SDKROOT`）；哪天命令行工具里没有 26 的 SDK 了，这一步会报错。
-- 静态 SDK **不带 XCTest / Swift Testing**：`--tests` 编不了测试。Linux 上的验证 = 上面那条远端端到端（28 项）。
+- 静态 SDK **不带 XCTest / Swift Testing**：`--tests` 编不了测试。Linux 上的验证 = 上面那条远端端到端（项数以脚本输出为准）；GitHub Actions 的 Linux 容器里倒是能真跑单元测试（`ci.yml`、发布时的 `server-release.yml`）。
 - 局域网发现：Linux 上起 `avahi-publish-service` 子进程（要 `avahi-utils`）。服务器正常退出时一起停；被 `kill -9` 它会留下来，
   长期跑用 systemd（模板 `deploy/unireader-server.service`，装到 `/etc` 要用户点头）。组播不跨网段。
 - 用户的 NAS：`ssh nas`（root），程序 `/storage/app_bin/unireader-server/`，**正式数据 `/storage/data/22_Exam/Unireader`**，
@@ -126,6 +127,8 @@ HTTP 层只用 `UniServerCore` 的 public 接口（字节进、字节出：`push
 
 1. 🔴 **`UniStore` / `UniSync`（`../Packages/UniReaderKit`）App 也在用**。改它们 = 改 App：改完三处都要验——
    `swift test --package-path ../Packages/UniReaderKit`、这里 `swift test`、App 那边 `xcodegen generate` + Debug 编译（`AGENTS.md`「构建与验证」）。
+   服务器只用它们的 `public` 接口；模块里只给外面真要用的加 `public`（`../scripts/check-public.py` 按名字查，lint 里跑），测试用 `@testable import`。
+   模块的分工与这些规矩写在 `../Packages/UniReaderKit/Package.swift` 开头和根目录 `AGENTS.md`「纯逻辑模块」那条，这里不重复。
 2. 🔴 **冲突规则只有一份**：服务器推送、客户端拉取都交给 `MirrorDiff.compute`（`source` 一律指服务器），写入走 `MirrorApply.write`。
    别在服务器里另写一套判定。
 3. 块向量库（`vectors/`）是派生数据：不进备份、快照、回收站，删工作区时直接删。

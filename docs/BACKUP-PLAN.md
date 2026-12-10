@@ -7,16 +7,16 @@
 
 ---
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 **是什么**：两套兜底，都放在工作区内部。回收站管误删（删之前先写快照，成功才删，红线⑪）；定时备份管库损坏 / 回到几天前（§1）。
 
 **回收站**
 - 形态：`<工作区>/UniReader/Trash/<时间_标题>/{snapshot.sqlite, manifest.json}`，不动 schema，不用库内软删除（§2.1）。
-- 代码：`Sources/Store/TrashStore.swift`（只碰 SQLite）、`Sources/App/TrashModel.swift`（`TrashEntry` / manifest）、`WorkspaceManager+Trash.swift`（归档 / 恢复 / 彻底删除 / 到期清理）、`Sources/Window/Sheets/TrashSheet.swift`（「文件 › 回收站…」）；测试 `Packages/UniReaderKit/Tests/UniCoreTests/TrashTests.swift`（§4）。
-- **条目种类已不止 §2.2 写的三种**：`TrashModel.Kind` 现有 document / inkLayer / board（画板，v16）/ annotations / exercises（v20）/ agentContexts（v23）/ agentMemories（v25）/ schedule（v26）。各自存哪些行见对应功能的方案文档，本文 §2.2 只写了前三种的细节。
+- 代码：`Packages/UniReaderKit/Sources/UniStore/TrashStore.swift`（只碰 SQLite）、`Packages/UniReaderKit/Sources/UniCore/Notes/TrashModel.swift`（`Trash.Entry` / manifest）、`WorkspaceManager+Trash.swift`（归档 / 恢复 / 彻底删除 / 到期清理）、`Sources/Window/Sheets/TrashSheet.swift`（「文件 › 回收站…」）；测试 `Packages/UniReaderKit/Tests/UniCoreTests/TrashTests.swift`（§4）。
+- **条目种类已不止 §2.2 写的三种**：`Trash.Kind` 现有 document / inkLayer / board（画板，v16）/ annotations / exercises（v20）/ agentContexts（v23）/ agentMemories（v25）/ schedule（v26）/ webDoc（网页连同它存的数据，`WEB-DOC-PLAN.md §6`）。各自存哪些行见对应功能的方案文档，本文 §2.2 只写了前三种的细节。
 - 恢复分两种：文档已不在库里 → 整份放回、id 原样；同一份 PDF 已被重新导入（`variant.content_hash` 撞唯一约束）→ 并入现有那篇，只恢复 note / ink_layer / scratch_pad（§2.5）。
-- 保留期默认 30 天，可选 30 / 90 / 永不（`days30 / days90 / forever`）；图片清理要给被回收站引用的图让路（§2.6）。界面上手动删单条批注仍不进回收站；Markdown 笔记也不进（§5）。
+- 保留期默认 30 天，可选 30 / 90 / 永不（`days30 / days90 / forever`；设置 ›「通用」与回收站面板左下角各有一个下拉，改的是同一个键）；图片清理要给被回收站引用的图让路（§2.6）。界面上手动删单条批注仍不进回收站；Markdown 笔记也不进（§5）。
 
 **定时备份**
 - 只备份 `library.sqlite`（`checkpointTruncate` + `VACUUM INTO`），放 `<工作区>/UniReader/Backups/library-<时间>.sqlite`，先写临时名再 `rename`（§3.1）。
@@ -24,7 +24,7 @@
 - 触发：打开工作区后延迟几秒、每 N 小时（默认 6，可选 1 / 6 / 12 / 24，键 `backupIntervalHours`）、退出前、手动「立即备份」；开关键 `backupEnabled`（默认开）（§3.2）。
 - 还原：先把当前库另存 `…-before-restore.sqlite`（不参与稀释），关连接、替换、**退出 App**，重开工作区（§3.4）。
 
-**与服务器的关系**：`BackupRetention.swift` 被符号链接进 `server/Sources/UniServerCore/`，服务器用同一套保留策略每小时备份有改动的工作区（目录同名 `Backups`）；服务器删除整个工作区、删笔记文件也是先进 `trash/` 再删（`SERVER-MODE-PLAN.md §3.5`、`server/AGENTS.md`）。改 `BackupRetention` 两边都要验。
+**与服务器的关系**：`BackupRetention.swift` 在 `UniStore` 模块里，服务器依赖同一个模块（2026-12-05 起；原来是符号链接进 `server/Sources/UniServerCore/`），用同一套保留策略每小时备份有改动的工作区（目录同名 `Backups`）；服务器删除整个工作区、删笔记文件也是先进 `trash/` 再删（`SERVER-MODE-PLAN.md §3.5`、`server/AGENTS.md`）。改 `BackupRetention` 要模块测试、服务器测试、App 编译三处都验。
 
 **安卓**：不认识 `Trash/`，也不需要（§2.1）。
 
@@ -32,7 +32,7 @@
 
 - §4 末尾「schema 不变，仍是 v15」已过时：回收站 / 备份至今不改表这一点没变，但当前 schema 是 29（`LibraryStore.schemaVersion`），已在该句后加更正。
 - ~~服务器工作区的本机定时备份是否默认关~~：2026-12-01 用户定默认开、与本地工作区同一套设置（`SERVER-MODE-PLAN.md §3.5` 已改）。
-- 设置页「备份」小节的具体位置（§3.5 写在「通用」）本次没有逐项核对。
+- ~~设置页「备份」小节的具体位置~~：2026-12-10 核对，确在设置 ›「通用」（自动备份开关、频率、回收站保留期），另外备份面板里也有自动备份开关和频率下拉（§3.5 已补）。
 
 ---
 
@@ -174,6 +174,8 @@ UI 上说清楚：「《高等数学》已重新导入过，将把 2616 笔笔�
 
 「文件 › 回收站…」开一扇面板（`Sources/Window/Sheets/TrashSheet.swift`）：表格列出条目
 （标题 / 类型 / 删除时间 / 内容摘要 / 占用），按钮 **恢复** / **彻底删除** / **清空** / **在 Finder 中显示**。
+现状（`TrashSheet.swift`）：表格四列 项目 / 类型 / 删除时间 / 占用；「内容摘要」不占列，选中一条时显示在表格下面（里面有什么、恢复时会不会并入现有那篇）；
+按钮 放回 / 彻底删除 / 全部删除，**没有**「在 Finder 中显示」；左下角多一个保留期下拉（与设置 ›「通用」里那个是同一个键）。
 彻底删除与清空各自要一次确认——回收站是最后一道防线，它自己的删除不能再有回收站。
 
 ---
@@ -240,6 +242,7 @@ App 不会擅自删——图片的 30 天清理只清「没有任何笔记引用
 「文件 › 工作区备份…」开面板（`Sources/Window/Sheets/BackupsSheet.swift`）：列出备份
 （时间 / 大小 / 是不是还原点），按钮 **立即备份** / **还原…** / **在 Finder 中显示** / **删除**。
 设置 ›「通用」加一个「备份」小节：开关 + 频率 + 上次备份时间 + 「管理…」。
+现状：面板本身顶上也有「自动备份」开关和频率下拉（`BackupsSheet.swift`），和设置 ›「通用」那一节改的是同一批键（`BackupService.enabledKey` / `intervalKey`）。
 
 ---
 
@@ -247,14 +250,14 @@ App 不会擅自删——图片的 30 天清理只清「没有任何笔记引用
 
 | 文件 | 干什么 |
 |---|---|
-| `Sources/Store/TrashStore.swift` | 只碰 SQLite：把某文档 / 某图层的行 `ATTACH` 出去写进快照库；从快照库通用地写回。同 `MirrorStore` 的定位——`LibraryStore` 的 DAO 约定在这里开一条窄口子 |
+| `Sources/Store/TrashStore.swift`（现状：`Packages/UniReaderKit/Sources/UniStore/TrashStore.swift`） | 只碰 SQLite：把某文档 / 某图层的行 `ATTACH` 出去写进快照库；从快照库通用地写回。同 `MirrorStore` 的定位——`LibraryStore` 的 DAO 约定在这里开一条窄口子 |
 | `Sources/App/TrashModel.swift` | 纯 Foundation：`TrashEntry` / manifest 编解码 / 目录扫描 / 到期判定。可离屏测 |
 | `Sources/App/WorkspaceManager+Trash.swift` | 执行层：删除前归档、恢复（含 §2.5 的 A/B 两种情形）、彻底删除、清空、到期清理 |
-| `Sources/App/BackupRetention.swift` | 纯函数：保留策略 `BackupRetention` + 文件命名 `BackupFile`（命名与解析对不上 = 备份照写、列表永远空着，是典型的静默失效，所以放进能离屏测的纯文件里） |
+| `Sources/App/BackupRetention.swift`（现状：`Packages/UniReaderKit/Sources/UniStore/BackupRetention.swift`） | 纯函数：保留策略 `BackupRetention` + 文件命名 `BackupFile`（命名与解析对不上 = 备份照写、列表永远空着，是典型的静默失效，所以放进能离屏测的纯文件里） |
 | `Sources/App/BackupService.swift` | 调度：timer、节流、按工作区跑、还原 |
 | `Sources/Window/Sheets/TrashSheet.swift` | 回收站面板 |
 | `Sources/Window/Sheets/BackupsSheet.swift` | 备份面板 |
-| `Packages/UniReaderKit/Tests/UniCoreTests/TrashTests.swift` | 归档 → 删除 → 恢复的库回环（含「PDF 重新导入过」那条分支），62 项 |
+| `Packages/UniReaderKit/Tests/UniCoreTests/TrashTests.swift` | 归档 → 删除 → 恢复的库回环（含「PDF 重新导入过」那条分支；项数以测试输出为准） |
 | `BackupRetentionTests`（模块测试） | 保留策略 + 文件命名；夏令时开始 / 结束那周的「每天一份」 |
 
 改动：`LibraryStore`（加窄入口）、`WorkspaceManager`（`delete` 改走回收站、`purgeImages` 让路、

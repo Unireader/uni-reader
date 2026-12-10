@@ -24,7 +24,7 @@
 > **同日：习题可以不关联 PDF**（schema v28、不改表，§33）：Agent 导入时给分组名、不给文档；已有的题能解除关联；
 > 删 PDF 不删题。不关联 PDF 的题放在**分组**里（分组就是个名字，侧栏里和书并列）。Mac + 安卓。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 > **2026-12-10 代码结构（清理方案 T13，行为不变）**：模型在 `UniCore/Exercise/` 按职责分文件（`ExerciseModel` / `ExerciseResponse` / `ExerciseImport` /
 > `ExerciseSummary` / `ExerciseChapter` / `ExerciseGroupNode` / `ExerciseScope` / `Exercise+Display` / `ExerciseWire`）；范围 `ExerciseScope` 是
@@ -34,7 +34,7 @@
 习题 = 工作区里一条结构化记录（题干 + 选项 + 答案 + 解析 + 出处）。**识别不在 App 里**：Agent 看 PDF 页面后经 MCP 写入，App 负责练习、判题、错题本、收藏、回原题（§1）。
 
 **数据（跨端契约；当前库版本 v29，习题相关的版本是 v20 / v21 / v22 / v24 / v27 / v28）**
-- `exercise` 表（`Store/LibraryStore.swift`，列序 = `MirrorFp.specs` 列序 = 安卓 `Schema.kt`）：`id, document_id（可空）, page（0 起，可空）, seq, kind, number, section, payload(BLOB JSON), starred, wrong, source, created_at, updated_at, chapter(JSON 路径数组), note(v22), tags(v24), marks(v27)`（§2、§12.1、§19、§32.1）。
+- `exercise` 表（建表在 `Packages/UniReaderKit/Sources/UniStore/LibrarySchema.swift`，列序 = `MirrorFp.specs` 列序 = 安卓 `Schema.kt`）：`id, document_id（可空）, page（0 起，可空）, seq, kind, number, section, payload(BLOB JSON), starred, wrong, source, created_at, updated_at, chapter(JSON 路径数组), note(v22), tags(v24), marks(v27)`（§2、§12.1、§19、§32.1）。
 - `exercise_attempt` 表：`id, exercise_id, answer, correct(NULL=还没判), elapsed_ms, created_at, source(''=App 里练 / 'mark'=书上的作答，每题至多一条), ink(v21, BLOB), judged_by(''/self/agent), feedback`（§2.4、§11.1）。
 - `kind`：0 单选 · 1 多选 · 3 填空 · 4 主观题 · 2 留给判断题（没做）；不认识的值各端整行跳过（§2、§11.1）。阅读理解 / 完形填空**不是新题型**，是单选题 + payload 里的 `passage`（§32.1）。
 - `payload` 键（snake_case，新键都可选）：`stem, options[{key,text}], answer[], answer_source(book|agent), explanation, region, next_regions(≤3 页), skip_pages, figure`；填空 `blanks, accept`；阅读 / 完形 `passage{id,type(reading|cloze),title,text}`、`blank`（§2、§11.1、§26、§30、§32.1）。
@@ -55,14 +55,14 @@
 - Mac：全部功能（上面）。
 - 安卓模式1：能练 / 列表 / 笔记 / 删题 / 清除做题记录 / 填空与主观题打字 / 重做上次做错的 / 高亮 / 草稿纸 / 看跨页原题；**不能**：导入、自己框原题区域（`TODO.md` F4）、手写作答、标签编辑、解除关联 / 移到分组 / 分组改名（§10、§20~§23、§29.3、§32.4、§33.6）。
 - 安卓模式2：数据只有 Mac 一份，平板与 Mac 共用同一个 `ExerciseDeck`；线格式 `exGroups 0x5E / exOpen 0x5F / exDeck 0x60 / exIndex 0x61 / exAct 0x62`（`PROTOCOL.md §4.9`）+ HTTP `/exercise.png`；填空 / 主观题只显示题干；文章被拼进题干；没有高亮（§10.4、§11.6、§32.3）。草稿纸沿用画板那条链路、线格式不变（§29.3）。
-- 服务器 / 网页：不读写习题，只同步两张表（已编译同一份 `LibraryStore.swift`，改它要两边验）；网页采集页已删（§5、§16.1）。
+- 服务器 / 网页：不读写习题，只同步两张表（服务器依赖同一个 `UniStore` 模块，改它要模块测试、服务器测试、App 编译三处都验）；网页采集页已删（§5、§16.1）。
 
 **MCP 与 Agent（`Sources/MCP/MCPTools+Exercises.swift`、`MCPFacade+Exercises.swift`）**
 - 工具：`import_exercises`（≤50 / 次，逐条校验，可带 `chapters` toc|none、`group` 或 `document_id`、`passages`、`tags`、`user_answer` / `user_blanks`）、`list_exercises`、`update_exercises`（含 `note` / `starred` / `tags` / `region` / `next_regions` / `skip_pages` / `group` / `passage`，**note、starred 只在用户要求时写**）、`delete_exercises`、`list_exercise_attempts`、`render_exercise_answer`、`grade_exercise_attempts`（不收选择题）、`render_exercise`、`open_exercises`、`clear_exercise_records`（要显式范围，`dry_run`）；另有 `render_page` 的 `include_marks`（§3.1、§11.4、§27、§31.1）。
 - 🔴 每个返回键都要在 `outputSchema` 里声明；新读工具加进自测 `mcpReadSchemas` 的调用清单（`SelfTest/Cases/MCPCases.swift`，§3.1）。错题本不对 Agent 开放（只能用户手动移出）；Agent 判错照常会进错题本。
 - Agent 说明：`skills/unireader-exercise-import/SKILL.md`、`MCPGuidance.server`（原 `MCPServer.instructions`）、`Agent/AgentChat.swift`；用户说的「习题册 / 练习册 / 练习库」= App 的习题（§14.4）。链接 `unireader://open?ex=<id>`（`URL-SCHEME-PLAN.md §1`）。
 
-**代码落点**：存储 `Store/LibraryStore.swift`、`LibraryModels.swift`、`TrashStore.swift`、`MirrorFingerprint.swift`；纯逻辑 `App/Exercise.swift`（payload、校验、判题、范围、章节、`resumeIndex`、`lastResultWrong`）；执行 `App/WorkspaceManager+Exercise.swift`；草稿纸 `App/ExerciseScratch.swift`；平板 `App/AppModel+Exercise.swift`；界面 `Window/Exercise/*`、`Window/Sidebar/SidebarViewController.swift`；安卓 `local/exercise/*`、`local/ExerciseController.kt`、`shared/exercise/*`（含 `RemoteExHost.kt`）、`local/store/Schema.kt` / `MirrorFp.kt`。测试：`Packages/UniReaderKit/Tests/UniCoreTests/ExerciseTests.swift`、`ExerciseFreeAnswerTests.swift`、`ExerciseNoteTests.swift`、`MirrorFpTests.swift`、安卓 `ExerciseTest` / `ExerciseStoreTest`。
+**代码落点**：存储 `Packages/UniReaderKit/Sources/UniStore/`（`LibrarySchema.swift`、`LibraryStore` 习题一节、`LibraryModels.swift`、`TrashStore.swift`、`MirrorFingerprint.swift`）；纯逻辑 `Packages/UniReaderKit/Sources/UniCore/Exercise/`（payload、校验、判题、范围、章节、`resumeIndex`、`lastResultWrong`、题组 `ExerciseDeck`，分文件见上面「代码结构」）；执行 `App/WorkspaceManager+Exercise.swift`；草稿纸 `App/ExerciseScratch.swift`；平板 `App/AppModel+Exercise.swift`；界面 `Window/Exercise/*`、`Window/Sidebar/SidebarViewController.swift`；安卓 `local/exercise/*`、`local/ExerciseController.kt`、`shared/exercise/*`（含 `RemoteExHost.kt`）、`local/store/Schema.kt` / `MirrorFp.kt`。测试：模块测试 `Packages/UniReaderKit/Tests/UniCoreTests/Exercise*Tests.swift`（`ExerciseTests` / `ExerciseDeckTests` / `ExerciseScopeTests` / `ExerciseWireTests` 等）、`Packages/UniReaderKit/Tests/UniStoreTests/MirrorFpTests.swift`；界面测试 `Tests/UniReaderTests/Exercise*Tests.swift`（`ExerciseFreeAnswerTests` / `ExerciseNoteTests` / `ExercisePracticeTests` 等，`scripts/uitest.sh`）；安卓 `ExerciseTest` / `ExerciseStoreTest`。
 
 **硬规则与坑**
 - 不用 `PDFView`、界面全 AppKit，题干 / 选项 / 解析用 Markdown 引擎只读渲染（红线 ②）；`agent` 来源的答案练习时要明说「未经核对」（§2）。
@@ -70,11 +70,11 @@
 - 🔴 `exercise` / `exercise_attempt` 列序三端（Mac `LibraryStore` / 安卓 `Schema.kt` / `MirrorFp.specs`）必须一致；列规格变了镜像向量要重生成（§11.5、§12.4、§32.1）。
 - 🔴 `ExerciseFilter` 的 2 / 3 不能再用；平板发来的老值丢掉（§9.5）。
 - 🔴 `ExerciseScope` 的范围键对平板是不透明串，新前缀（`starred:` 等）要同步 `PROTOCOL.md §4.9`（§9.5）。
-- 🔴 `Sources/Store/` 被服务器符号链接，改它要两边验并交叉编译（§16.1）。
+- 🔴 存储层（原 `Sources/Store/`，现在是 `Packages/UniReaderKit` 的 `UniStore`）服务器也依赖，改它要模块测试、服务器测试、App 编译三处都验，并交叉编译一次 Linux 版（§16.1）。
 
 **已作废 / 已取代**：§28 平板演算草稿（甲 / 乙两方案）· 原手写小画板（§29 拿掉）· 顶栏「全部 / 错题 / 收藏」下拉（§9.5）· 原题四周各放 1.5% 边（§30）· 习题专属的「公用标签 / 单独开」（见 §4.1 文首更正）。
 
-**状态**：各轮的「实测清单」都在各节里，除某节明写「已实测」外，视图层与手感一律以各节原文为准（多数写的是「待用户实测」），本摘要不改状态。
+**状态**：各轮的「实测清单」都在各节里，除某节明写「已实测」外，视图层与手感一律以各节原文为准（多数写的是「待用户实测」），本摘要不改状态。清单已登记在 `MANUAL-CHECKS.md` M-025（逐条分拣见 `records/MANUAL-CHECKS-TRIAGE.md`，其中已过时的：第 33、97、98、99 条——小画板手写已改成每题一张草稿纸 §29；第 37 条——安卓模式1 后来已能作答填空 / 主观题）。
 
 **实现记录**：§9、§10、§13~§18、§20~§31、§34 的全文已挪到 [records/EXERCISE-PLAN.md](records/EXERCISE-PLAN.md)（编号不变）；§11、§12、§19、§32、§33 含数据契约，留在本文件。
 
@@ -502,11 +502,13 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
       显示参考答案，点「答对了 / 答错了」；判错进错题本。
   32. 主观题：多行输入框写公式，⌘Return 提交；交卷后看到渲染好的「你的作答」+ 参考答案；点「答对了 / 答错了」；「改判」。
   33. 手写：打开「手写」，鼠标 / 触控板 / 数位板写字、橡皮、撤销、清空、加高；下一题手写照开；交卷后画板只读显示。
+      （已过时：§29 起小画板整个拿掉、改成每题一张草稿纸，练习页没有「手写」开关了，界面测试 `ExerciseFreeAnswerTests` 断言没有这个开关；本条不再验。）
   34. 写了一半翻到别的题再翻回来（或切标签再回来），输入和手写都还在。
   35. 「让 Agent 批改」：Agent 页亮出来，输入框里有那句话、手写附成图；点发送 → Agent 读作答、写回对错和评语 →
       练习页当场显示「Agent 判为…」和评语；不同意可以改判。
   36. 让 Agent「批改今天做的主观题」（不点按钮，直接在面板里说）→ 它用 `list_exercise_attempts ungraded_only` 找到并批改。
   37. 平板（模式1 / 模式2）：新题型只显示题干 + 「填空题和主观题暂时请在 Mac 上作答。」，选择题照常。
+      （已过时：安卓模式1 后来已能作答填空题 §20、主观题 §23；模式2 仍只显示题干、不发答案（`ExerciseWire.entry`）。本条按原文不再验。）
 
 ## 12. 第四轮：题目笔记 + 重做上次做错的（2026-10-27，schema v22）
 
@@ -533,7 +535,8 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
   三个按钮（添加 / 编辑 / 完成）和「渲染 ↔ 纯文字输入框」两种样子都去掉。编辑区随内容长高（72~360 点），再多框内滚。
   **停手 0.8 秒存一次**（没变不写，只多了空白不算变）；换题、「再做一次」、切走标签 / 关窗、退出 App 时都先存下；
   Esc = 存下并把键盘焦点还给练习页。同一道题库里的笔记变了（Agent 改了）：本地没有没存的输入就换上库里的，有就以本地为准。
-  没有「取消」——字已经存了，改回去用 ⌘Z。离屏测试 `Tests/UniReaderTests/ExerciseNoteTests.swift`（24 项）。
+  没有「取消」——字已经存了，改回去用 ⌘Z。离屏测试 `Tests/UniReaderTests/ExerciseNoteTests.swift`（项数以测试输出为准）。
+  现状：**删空了例外**（用户 2026-12-07：「存空的时候需要手动点保存，这样也保险一些」）——删空不自动存，标题右边出「保存空笔记」按钮，点了才存（`ExerciseNoteView.saveEmptyButton`）。
 - **列表**：多一列「笔记」（一行），同练习页的规则——显示着作答的题才露出笔记，「重做上次做错的」里还没重做的题这一列是空的。
 - **MCP**：`list_exercises` 每道题多 `note`（没写就不带这个键）；`update_exercises` 可以给 `note`（整段替换，空串 = 删掉），
   说明里写明**只在用户要求时写**（`MCPGuidance.server`（原 `MCPServer.instructions`）、Agent 面板上下文串、`skills/unireader-exercise-import/SKILL.md` 同）。
@@ -667,6 +670,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 
 > 本节全文已挪到 [records/EXERCISE-PLAN.md §24](records/EXERCISE-PLAN.md)；现状见文首「现状摘要」。
 > 小节：§24.1 实测清单（用户）
+> 现状：本节的选择题手写演算已随小画板一起拿掉（§29 改成每题一张草稿纸），§24.1 实测清单第 97、98、99 条已过时、不再验（条目号保留）。
 
 ## 25. 原题区域：自己框（2026-11-12，Mac）
 

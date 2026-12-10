@@ -28,7 +28,7 @@
 
 **数据**
 - 正文**不进库**，就是文件：内建源 = 工作区包里的 `Notes/`，引用源 = 用户指的外部目录（§4）。文件是真源，`refreshNotes()` 与目录对账。
-- 表 `md_doc`（schema v15 引入，现库 schema v29，`Sources/Store/LibraryStore.swift`）：只是内建源的**扫描缓存 + 「上次打开」**；身份是 `NoteRef`（源 id + 源内相对路径，`key` = `源:相对路径`）（§2、§5）。`md_doc` 在离线镜像指纹里（`lww: updated_at`，`MirrorFingerprint.specs`）。
+- 表 `md_doc`（schema v15 引入，现库 schema v29，建表在 `Packages/UniReaderKit/Sources/UniStore/LibrarySchema.swift`）：只是内建源的**扫描缓存 + 「上次打开」**；身份是 `NoteRef`（源 id + 源内相对路径，`key` = `源:相对路径`）（§2、§5）。`md_doc` 在离线镜像指纹里（`lww: updated_at`，`MirrorFingerprint.specs`）。
 - 引用源列表存 `meta.note_sources`（JSON，每个源有 `id`、名字、`paths` 多条路径，`localPath` = 第一条本机存在的），在 `MirrorFp.syncedMetaKeys` 里随工作区同步；两端都改不报冲突，`MirrorDiff.mergeNoteSources` 按 id 合并路径并集（§10）。
 - 侧栏手动顺序 `note_order` 按相对路径记，改名 / 挪目录后 `remapNoteOrder` 换路径（§15、§16）。
 
@@ -52,14 +52,14 @@
 **MCP（`Sources/MCP/MCPFacade+Markdown.swift`，工具定义在 `Sources/MCP/`）**：`list_markdown_notes` / `read_markdown` / `edit_markdown` / `update_markdown`（revision 乐观锁）/ `create_markdown`（同名报错不改名）/ `rename_markdown` / `move_markdown_folder` / `delete_markdown` / `markdown_links` / `open_markdown` / `add_markdown_image`（图放源根 `attachments/`）（§14~§16、§22）。编辑区里粘贴 / 拖进来的图片（2026-12-02，引擎 v0.8.1）也存同一处、同样写 `![[文件名]]`（`WorkspaceManager.saveNoteAttachment`）。单独一行的 `![[笔记]]` / `![[笔记#标题]]`（2026-12-02，引擎 v0.10.1）在笔记里框出来显示那篇（`MarkdownDocView.embeddedMarkdown`），Agent 回复 / 批注里仍是链接。纯规则在 `MarkdownImport.newNotePath / movedNotePath / movedFolderPath`。
 
 **各端**
-- Mac：以上全部；执行层 `Sources/App/WorkspaceManager+Markdown.swift`，纯逻辑 `Sources/App/NoteTree.swift` / `MarkdownLink.swift` / `MarkdownImport.swift`。
+- Mac：以上全部；执行层 `Sources/App/WorkspaceManager+Markdown.swift`（另有 `+NoteEdit` / `+NoteImport`），纯逻辑 `Packages/UniReaderKit/Sources/UniCore/Markdown/`（`NoteTree.swift` / `MarkdownLink.swift` / `MarkdownImport.swift` 等）。
 - 服务器镜像（引用目录，只读）：本机有目录的设备发布、没有的订阅，放 `NotesMirror/<源 id>/`（不在 `Notes/` 里）；订阅方编辑器 `isEditable: false`，管理器层拒绝写（`ServerNoteSync.publishMirror / subscribeMirror`，§11）。**待用户实测**。
   安卓模式1 2026-12-01 跟上（订阅为主、规则同 Mac，抽屉里只读一组，§26，**待用户实测**）；网页阅读器仍没有。
 - 安卓模式2：只读，协议 `mdNote`（0x63，`PROTOCOL.md §4.10`），`pad/PadMdReader`，显示逻辑 `shared/MdDisplay` / `MdRender`（§21）；模式1 有自己的笔记页（`local/MdNotes.kt`、`MdNoteController.kt`），服务器工作区里能看引用目录的只读镜像（§26）；安卓 2026-12-01 起也同步 `note_sources`（合并规则同 §10，老缓存第一次同步以服务器为准，§26）。安卓改名只报断链，未联动（§22）。网页阅读器未做。
 
-**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift`、`MirrorDiffTests.swift`、`note-link-complete-test.swift`、`agent-table-link-test.swift`、`server-client-test.sh`；视图层没有覆盖，靠用户实测清单。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift`、`Packages/UniReaderKit/Tests/UniStoreTests/MirrorDiffTests.swift`、`server-client-test.sh`、自测 `mcpMarkdownTools`（Agent 改笔记那组工具）；原来列的 `spike/note-link-complete-test.swift`、`spike/agent-table-link-test.swift` 测的是旧引擎，已删，`[[` 候选列表与表格里的链接现在没有自动测试；视图层靠用户实测清单。
 
-**未实测 / 状态保留原样**：§4.3 转为导入、§10 界面、§11 镜像、§12 候选列表手感、§13~§16、§18~§20、§22、§24、§25 的实测清单多数仍写「待用户实测」；§23 用户已实测。
+**未实测 / 状态保留原样**：§4.3 转为导入、§10 界面、§11 镜像、§12 候选列表手感、§13~§16、§18~§20、§22、§24、§25 的实测清单多数仍写「待用户实测」；§23 用户已实测。清单已登记在 `MANUAL-CHECKS.md` M-029（§18~§20、§24 是旧引擎时写的，2026-12-02 换引擎后要按新引擎重核）。
 
 **已作废**：第一批「存 id、改名不断链」（§3）；`[[` 自动补全欠账（§12 已做）；「引用源不同步」（§6，改为同步）；改名只报断链（§15 → §22 联动改）；网页采集页（根 AGENTS.md）。
 
@@ -421,6 +421,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 ## 15. Agent 改名 / 挪目录：MCP `rename_markdown`（2026-11-12）
 
 > 本节全文已挪到 [records/MARKDOWN-NOTES-PLAN.md §15](records/MARKDOWN-NOTES-PLAN.md)；现状见文首「现状摘要」。
+> 现状：那一节实测清单第 128 条（改名后 Agent 只列出断链、链接不改）已被 §22「改名 / 挪目录时联动改链接」推翻——现在改名会把指向它的 `[[旧名]]` 一起改掉并在结果里列出（`relinked`），本条不再按原文验（条目号保留）。
 
 ## 16. Agent 删笔记 / 挪目录 / 查链接 / 打开 / 插 PDF 截图（2026-11-12 第二轮）
 

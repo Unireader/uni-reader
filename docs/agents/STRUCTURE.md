@@ -785,6 +785,7 @@
 | `Sources/SelfTest/Cases/RequirementCases.swift` | `REQUIREMENTS.md §9` 里原先没有任何验证、成本低的几条。 | REQUIREMENTS.md §9 | — |
 | `Sources/SelfTest/Cases/StoreCases.swift` | 落库用例：写库失败补写、离线副本推送 / 合并、打开时整理笔迹、备份与还原。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/TabCases.swift` | 别的标签上的用例：画板、Markdown 笔记、MCP「现在开着什么」、标签换内容。 | SELFTEST.md | — |
+| `Sources/SelfTest/Cases/TabChromeCases.swift` | 标签之间的界面状态：切标签侧栏 / Inspector 跟着上一个摆、平板跟过去；三个标签「管理备份」只弹一张表。 | NATIVE-TABS-PLAN.md §10.5.1 | 自测 `tabChrome` |
 
 ### `Sources/SelfTest/Probes/`
 

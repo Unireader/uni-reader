@@ -20,7 +20,8 @@
 
 - `TODO.md` — 交接状态速览 + 待办 + 已知欠账，**第一优先**（只留进行中 / 待办）。
 - `HISTORY.md` → `history/<年-月>.md` — 已完成事项归档（TODO 条目做完即迁入）。
-- `REQUIREMENTS.md` — 需求总表；§8 是工作区持久化方案。
+- `REQUIREMENTS.md` — 需求总表；§8 是工作区持久化方案，§9 是需求清单与验证（`R-` 编号）。
+- `MANUAL-CHECKS.md` — 手工检查清单（`M-` 编号）：只放观感 / 真机 / 外部服务的检查；各方案文档实测清单的分拣明细在 `records/MANUAL-CHECKS-TRIAGE.md`。
 - `SELFTEST.md` — 自测模式（`scripts/selftest.sh`，Debug 包自己跑用例出报告、不动鼠标不碰用户数据）：怎么跑、怎么隔离、加用例。
 - `CLEANUP-NOTES.md` — 代码清理清单（2026-12-05 起边做性能优化边记：重复代码、补丁式写法、过长的文件、测试缺口），性能这轮做完后统一清理。
 - `CLEANUP-PLAN.md` — 清理方案（2026-12-05 起，`cleanup/round1`）：先修正确性 → 独立测试模块 → 删死代码 → 按主题重构 → 文档收尾；待拍板的决定在 §6。

@@ -11,7 +11,7 @@
 
 **是什么**：服务器 `server/` 自带的网页阅读器（S6）：浏览器配对后看服务器上的工作区与书，读 PDF、显示笔迹 / 高亮 / 文字笔记，能手写、写文字笔记；只在线（§0、§1）。主要设备 = 电脑浏览器 + 安卓平板浏览器，iPad 不专门适配（§0）。
 
-**状态（原样保留）**：W1 已部署 NAS、用户实测能看到 PDF，其余几项待测（§10.2）；W2 代码已写、待用户实测（§10.3）；W3 代码已写、待用户实测（§10.4）；界面改版与读取延迟待用户实测 / 看日志（§10.5）；服务器出图待用户实测（§11、§11.2）。
+**状态（原样保留）**：W1 已部署 NAS、用户实测能看到 PDF，其余几项待测（§10.2）；W2 代码已写、待用户实测（§10.3）；W3 代码已写、待用户实测（§10.4）；界面改版与读取延迟待用户实测 / 看日志（§10.5）；服务器出图待用户实测（§11、§11.2）。W1~W3 的清单已登记在 `MANUAL-CHECKS.md` M-042。
 
 **代码落点**
 - 前端 `server/web/`：Svelte 5 + Vite + TypeScript + pdfjs-dist 5.4.624（另 markdown-it 14.1.0、katex 0.16.22 排笔记正文）。`src/` 有 `App` / `Reader` / `DocumentList` / `Sidebar` / `Outline` / `Pair`，`src/lib/` 有 `api` / `pdf`（分段 32KB）/ `source`（`PdfSource` 与 `ImageSource` 两种页面来源）/ `viewer` / `align`（扫描页对齐）/ `ink` `inkmath` `pens` `input`（手写）/ `marks` `markstore` `decor`（标记）/ `edits`（提交队列）/ `markdown`；node 测试 `test/*.test.mjs`（`npm test`）。

@@ -3,28 +3,29 @@
 > 2026-10-14。用户：「能不能把绘图能力集成到 UniReader 里……阅读数学公式时让 AI 创建一个函数图形，我会理解得更多。」
 > 拍板：**围栏代码块 + 点击进入操作 + 保存视角**（方案 B），之后再做 PDF 页面上的图形批注（方案 C，复用同一份文字与渲染）。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 **是什么**：Markdown 笔记里语言为 `grapher` 的围栏块，一行一个图层（`space`、`param`、`view:`、`surface`、`point`、`tangent-plane`…）；光标不在块里时画成图，点一下进入操作（转 / 缩放 / 参数滑块 / 播放），「保存视角」只回写 `view:` 与 `param` 行的数，「编辑文字」露出源码。文字是唯一真源，安卓端只显示文字（§1）。
 
 **代码落点**
-- 本仓库：`Sources/Markdown/GrapherBlocks.swift`（`GrapherFencedRenderer` 静态图 + `GrapherImageCache`，24 张封顶）；找块与实时视图覆盖层已并入公共的 `Sources/Markdown/FencedBlocks.swift`（`FencedBlockScan` / `FencedBlockOverlay` / `NoteFencedRenderer`，与 anim 块共用）；Agent 面板里同样显示静态图（`StaticMarkdownView`）；`TableEditMenu` 是并引擎时补的表格右键菜单；skill `skills/unireader-grapher-block`（§2、§3）。
+- 本仓库：2026-12-02 换引擎（markdown-engine-native）后，grapher 块是引擎包的**自定义块**（`MDCustomBlocks`）：`Sources/Markdown/FencedBlocks.swift` 的 `GrapherBlockProvider`（`NoteCustomBlocks.make` 注册，与 anim 块共用这一套）——编辑区（`MarkdownEditorView`）里在块的地方放 `GrapherBlockView`（外面套能收起 / 展开的标题栏 `FoldableBlockView`，§8），只读处（`MarkdownStaticView`：批注气泡、Agent 回复、习题）画静态图；`Sources/Markdown/GrapherBlocks.swift` 只剩 `GrapherBlock` 与静态图缓存 `GrapherImageCache`（24 张封顶）。原来的 `GrapherFencedRenderer`、`FencedBlockScan` / `FencedBlockOverlay` / `NoteFencedRenderer`、表格右键菜单 `TableEditMenu` 都随旧引擎去掉了。skill `skills/unireader-grapher-block`（§2、§3）。
 - MCP（2026-12-07）：`get_graph_reference` / `render_graph`（`Sources/MCP/MCPTools+Graph.swift`），Agent 不用再另接 grapher-ng 的 MCP（§7）。
-- 依赖：同级目录 `../grapher-ng`（`GrapherKit` / `GrapherRender` / `GrapherEmbed` 三个 framework，`project.yml` 用工程引用）与引擎 fork（`FencedBlockRenderer`、`renderedBlockFrames`；现钉 `0.15.0-xvan.12`）（§2、§4）。
+- 依赖：同级目录 `../grapher-ng`（`GrapherKit` / `GrapherRender` / `GrapherEmbed` 三个 framework，`project.yml` 用工程引用）（§2、§4）；Markdown 引擎是自家的 markdown-engine-native（版本钉在 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`），原来那个引擎 fork 与它的 `FencedBlockRenderer` / `renderedBlockFrames` 已不用。
 
 **硬规则 / 坑**
-- 块的定位每次按当前正文重扫，不存字符偏移；配对规则同引擎（以 ``` 开头的行开、之后第一个以 ``` 开头的行关）（§3）。
-- 回写走文字视图标准流程（`shouldChangeText` → `replaceCharacters` → `didChangeText`），可撤销（§3）。
-- 实时视图只给视口里的块建（Metal 视图太重）；宽度夹在 200~640pt，高 = 宽 / `aspect:`（默认 3:2）（§3）。
+- 块在哪、什么时候建视图、光标进块露出源码，都由引擎管（源码一改引擎就换一个新块、新视图）；本仓库只报高度、给视图、给静态图（§3 的扫描与覆盖层是旧引擎时的做法）。
+- 「保存视角」回写经引擎的 `context.replaceSource`，一步撤销（§3 写的文字视图标准流程是旧引擎时的做法）。
+- 高 = 宽 / `aspect:`（默认 3:2），由静态图的尺寸算（§3）。
 - 只有整篇笔记编辑区有交互，批注框 / 气泡是静态图；安卓不支持（§3）。
 - 发布前：`../grapher-ng` 必须与本仓库同级；许可证 GPL-3.0-or-later 与 AGPL-3.0 合并后按 AGPL 发布，发布日志写一句；Release 包多三个 framework（§4）。
 
 **没做**：PDF 页面上的图形批注（方案 C）、气泡 / 批注框里可点、导出 PDF / HTML 时块的处理（§6）。
 
-**已验证**（2026-10-14，Debug 包）：§5 各项。覆盖层后来抽成公共的（ANIM-BLOCK-PLAN §4.2），§5 各项要求回归，状态见那份文档 §7。
+**已验证**（2026-10-14，Debug 包）：§5 各项。覆盖层后来抽成公共的（ANIM-BLOCK-PLAN §4.2），2026-12-02 又整个换成引擎的自定义块；按新接法把 §5 各项重新走一遍的结果本文档没有记录。
 
 ### 核对发现（待用户确认）
 - §2 表与 §3 里的 `GrapherBlockScan` / `GrapherBlockOverlay` 已改成公共的 `FencedBlockScan` / `FencedBlockOverlay`（见 ANIM-BLOCK-PLAN §4.2），已在 §2 加更正。
+- 2026-12-10 再核对：那两样连同 `GrapherFencedRenderer` 都已随换引擎去掉，现在是 `GrapherBlockProvider`（`FencedBlocks.swift`），§2、§3 已加「现状」。
 - 「§4 发布前必须做」第 2、4 条（同级仓库、三个 framework 打进包）在本次没有去跑打包脚本确认。
 
 
@@ -56,7 +57,7 @@ tangent-plane: of=S; at=s, 0.5; color=orange
 |---|---|
 | `grapher-ng` | `GrapherKit`：`GrapherText`（文字 ↔ 文档、按行报错、`patch` 回写）；`GrapherRender`：`GraphSnapshot.image(text:…)`；新 framework `GrapherEmbed`：`GrapherBlockView`（见 `../grapher-ng/docs/embedding.md`）；MCP `get_text_reference` / `render_text` |
 | `swift-markdown-engine`（fork） | `FencedBlockRenderer`（某种语言的围栏块画成图，光标进去露出源码）、`NSTextView.renderedBlockFrames`（查图画在哪，好盖实时视图）；2026-10-20 并进 `xvan` 分支，tag `0.14.0-xvan.7` |
-| `uni-reader`（本仓库） | `Sources/Markdown/GrapherBlocks.swift`：`GrapherFencedRenderer`（静态图 + 缓存）；找块与在编辑区每张图上盖 `GrapherBlockView` 的覆盖层现在是公共的 `FencedBlockScan` / `FencedBlockOverlay`（`Sources/Markdown/FencedBlocks.swift`，与 anim 块共用，原名 `GrapherBlockScan` / `GrapherBlockOverlay`）（2026-12-01 核对更正）；`MarkdownDocView` 挂上它；`fittingLatex` 顺带让批注框、气泡也显示静态图；MCP 说明加一句；技能 `skills/unireader-grapher-block` |
+| `uni-reader`（本仓库） | `Sources/Markdown/GrapherBlocks.swift`：`GrapherFencedRenderer`（静态图 + 缓存）；找块与在编辑区每张图上盖 `GrapherBlockView` 的覆盖层现在是公共的 `FencedBlockScan` / `FencedBlockOverlay`（`Sources/Markdown/FencedBlocks.swift`，与 anim 块共用，原名 `GrapherBlockScan` / `GrapherBlockOverlay`）（2026-12-01 核对更正）；`MarkdownDocView` 挂上它；`fittingLatex` 顺带让批注框、气泡也显示静态图；MCP 说明加一句；技能 `skills/unireader-grapher-block`。现状：换 markdown-engine-native 后是 `FencedBlocks.swift` 的 `GrapherBlockProvider`（引擎包的自定义块），`GrapherBlocks.swift` 只剩 `GrapherImageCache`；引擎 fork 那一行也不再适用 |
 
 ## 3. 实现要点
 
@@ -70,6 +71,9 @@ tangent-plane: of=S; at=s, 0.5; color=orange
 - **块的定位**不用字符偏移存（打字会挪）：每次按当前正文重新扫（`GrapherBlockScan`，配对规则同引擎——开：以 ``` 开头的行；关：之后第一个以 ``` 开头的行）。
 - **宽度**：文本容器宽夹在 200～640pt，高 = 宽 / `aspect:`（默认 3:2）。宽度变 → 渲染器指纹变 → 引擎重排。
 - **只在整篇笔记编辑区有交互**；批注框 / 气泡是静态图。安卓端不支持（文字原样显示）。
+
+> 现状（2026-12-02 换 markdown-engine-native 后）：上面的覆盖层、`renderedBlockFrames` 查位置、按正文重扫找块、走文字视图标准流程回写都随旧引擎去掉了。
+> 现在引擎按 `GrapherBlockProvider.height` 给块留地方，编辑区里放 `makeView` 给的视图（`GrapherBlockView`，套可折叠标题栏），只读处画 `snapshot`；「保存视角」经 `context.replaceSource` 写回（一步撤销）。「只在编辑区有交互、只读处是静态图」这一条不变。
 
 ## 4. 🔴 发布前必须做的事
 

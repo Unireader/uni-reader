@@ -6,41 +6,41 @@
 > 「上传到服务器」。每台设备在本机缓存一整份（大 PDF 用到才下载），平时读写都在本机缓存上，和服务器之间只传改动；
 > 断网照常用。**没有关联服务器的工作区与现在完全一样。**
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
-**是什么**：独立 Swift 服务器 `server/`（版本 0.9.0，`ServerInfo.version`；数据版本 = `LibraryStore.schemaVersion` = 29，同一份代码）+ 各端客户端。工作区正本在服务器上，每台设备缓存一整份，只传改动（§0、§1）。
+**是什么**：独立 Swift 服务器 `server/`（版本 0.9.0，`ServerInfo.version`；数据版本 = `LibraryStore.schemaVersion` = 29，与 App 依赖同一个 `UniStore` 模块）+ 各端客户端。工作区正本在服务器上，每台设备缓存一整份，只传改动（§0、§1）。
 
 **数据与协议**
 - 服务器目录：每个工作区一个标准 `.unrd`；`server.sqlite` 存配对码与设备令牌（只存哈希）；另有 `backups/`、`trash/`、`uploads/`、`snapshots/`、`vectors/`、`cache/render/`（§3.1，现状以 `server/AGENTS.md` 的「结构」为准）。
 - 私有表只在服务器库里：`srv_rev`、`srv_note`、`meta.srv_head_rev`、`meta.srv_note_head`；客户端私有：`sync_base`、`meta.srv_url` / `srv_id` / `srv_pulled_rev`（`SyncClient` 的 `metaServerURL` 等，§3.2）。
-- 同步线格式 `Sources/Sync/SyncWire.swift` ↔ 安卓 `local/server/SyncWire.kt`，契约在 `PROTOCOL.md §9`，向量 `spike/sync-wire-vectors.txt`；改 `SyncWire` 必须两端一起改（§3.3）。
+- 同步线格式 `Packages/UniReaderKit/Sources/UniSync/SyncWire.swift` ↔ 安卓 `local/server/SyncWire.kt`，契约在 `PROTOCOL.md §9`，向量 `spike/sync-wire-vectors.txt`；改 `SyncWire` 必须两端一起改（§3.3）。
 - 接口全在 `/v1` 下，完整路由表以 `server/Sources/UniServerHTTP/ServerApp.swift` 文件头为准（§3.3 的表是最初设计，已不全）。**变更通知用长轮询 `GET wait`，不是 WebSocket**（§4.3、§13.12）。
 - 认证：除 `POST pair` 与网页静态文件外全部要设备令牌；配对码一分钟错 5 次拒绝（§3.4）。局域网发现 `_unireader-srv._tcp`（§3.7，`Discovery.swift`）。
 
 **同步行为**
 - 一轮 = 找本地改动 → 推（服务器按基线指纹判冲突，保留服务器那份时随响应带回）→ 拉（攒齐所有页再应用）→ 基线按行更新 → 补文件（§4.2）。冲突规则只有一份 `MirrorDiff.compute`（§4.2、`server/AGENTS.md` 规则 2）。
 - 时机：开着时挂长轮询 `wait`，有动静就拉；本机改动停手 2 秒后推（至少隔 5 秒，每分钟兜底）；**2026-11-28 起打开工作区不再等同步**，先开窗、后台同步（`readyToOpen`，§13.14）。退出前同步是设置项 `serverSyncBeforeQuit`，默认关（§13.13）。
-- 删除超阈值（> 50 行，或某表 20% 且 ≥ 10 行）整批暂停、用户确认才推：`Sources/Sync/SyncDeleteGuard.swift`，安卓 `SyncDeleteGuard.kt`，只拦推送（§4.6、§13.13）。
-- Markdown 笔记正文按文件同步，基线在 `UniReader/note-sync.json`；两边都改 → 服务器那份留原路径，本机那份另存 `(冲突 设备名 日期).md`，一字不改（红线⑨，§4.4、§13.11，线格式 `PROTOCOL.md §9.5`）。Mac 的 `ServerNoteSync.swift`，安卓 `NoteSync.kt`。
+- 删除超阈值（> 50 行，或某表 20% 且 ≥ 10 行）整批暂停、用户确认才推：`Packages/UniReaderKit/Sources/UniSync/SyncDeleteGuard.swift`，安卓 `SyncDeleteGuard.kt`，只拦推送（§4.6、§13.13）。
+- Markdown 笔记正文按文件同步，基线在 `UniReader/note-sync.json`；两边都改 → 服务器那份留原路径，本机那份另存 `(冲突 设备名 日期).md`，一字不改（红线⑨，§4.4、§13.11，线格式 `PROTOCOL.md §9.5`）。Mac 的 `ServerNoteSync.swift`（在 `UniSyncClient`，判定在 `UniSync/SyncNotes.swift`），安卓 `NoteSync.kt`。
 - 块向量（语义搜索）经服务器同步见 `SEMANTIC-SYNC-PLAN.md`；网页文件 `Web/<sha256>` 见 `WEB-DOC-PLAN.md §4`。
-- 红线：删除先归档再删（⑪）；服务器所有工作区 id 必须是 UUID；路径一律经 `resolveInside`；NAS（mergerfs）上不许 `FileManager.copyItem`（§13.11 踩坑）；改了 `Sources/Store/` / `Sources/Sync/` 要两边都验并重新交叉编译 Linux 版（§9）。
+- 红线：删除先归档再删（⑪）；服务器所有工作区 id 必须是 UUID；路径一律经 `resolveInside`；NAS（mergerfs）上不许 `FileManager.copyItem`（§13.11 踩坑）；改了 `UniStore` / `UniSync`（`Packages/UniReaderKit`，原 `Sources/Store/` / `Sources/Sync/`）要模块测试、服务器测试、App 编译三处都验，并重新交叉编译 Linux 版（§9）。
 - 发布顺序：动 schema 的版本先升服务器、再发 App（§3.6）。App 连服务器一律不走系统代理（`ServerClient.session`，§13.6）。
 
 **各端做到哪**
 - 服务器：S0 / S1 完成；Linux 静态版（钉 Swift 6.2.3）在用户 NAS 上开机自启；GitHub Actions 打包发布（tag `server-v<版本>`，不标 Latest）（§10、§13.6，`server/AGENTS.md`「发布」）。服务器也能出页图（MuPDF 命令行，给网页用，`PageImages.swift`）。
-- Mac（S2 / S4）：设置 ›「服务器」、启动页「工作区」（`Sources/Window/WorkspacesWindowController.swift`）、从服务器打开 / 上传 / 变回本地工作区 / **下载为本地工作区** / 右键下载 / 书库每本书的「保持离线」「移除本机文件」/ 重命名 / 从服务器删除、同步冲突菜单、开着的文档与画板 / 练习页接收改动（`DocTabModel.applyRemote`）。代码：`Sources/ServerSync/`（`ServerClient` / `ServerAccounts` / `ServerSyncIO` / `ServerSyncCoordinator` / `ServerNoteSync` / `ServerVectorSync` / `ServerExport` / `ServerOfflinePrefs`）。界面类状态沿用各节「待用户实测」原样（§13.3、§13.8、§13.9、§13.11–13.13、§13.15）。
+- Mac（S2 / S4）：设置 ›「服务器」、启动页「工作区」（`Sources/Window/WorkspacesWindowController.swift`）、从服务器打开 / 上传 / 变回本地工作区 / **下载为本地工作区** / 右键下载 / 书库每本书的「保持离线」「移除本机文件」/ 重命名 / 从服务器删除、同步冲突菜单、开着的文档与画板 / 练习页接收改动（`DocTabModel.applyRemote`）。代码：App 的 `Sources/ServerSync/`（`ServerAccounts` / `ServerDiscovery` / `ServerOfflinePrefs` / `ServerSyncCoordinator`（+`Admin` / `ClosedRound` / `Launcher` / `LiveSession` / `PDFs`）/ `WorkspaceManager+ServerLive`）+ 包里的 `Packages/UniReaderKit/Sources/UniSyncClient/`（`ServerClient` / `ServerSyncIO` / `ServerNoteSync` / `ServerVectorSync` / `ServerExport` / `PushSchedule`）。界面类状态沿用各节「待用户实测」原样（§13.3、§13.8、§13.9、§13.11–13.13、§13.15）。
 - 安卓模式1（S3 / S4）：`android/…/local/server/`（`ServerSync` / `ServerSyncIO` / `NoteSync` / `SyncClient` 等）；笔记文件同步已做；引用目录镜像（`NotesMirror/`，订阅为主、只读）与引用源列表 `note_sources` 同步 2026-12-01 补上（`MARKDOWN-NOTES-PLAN.md §26`）；同步冲突报告 2026-12-01 补上（`local/server/SyncConflicts.kt`，抽屉同步那一行 + 工作区「更多」，记录落盘 `UniReader/sync-conflicts.json`）（§13.7、§13.13）。
 - 网页：`server/web/`，见 `WEB-READER-PLAN.md`。
-- 未做：硬盘副本（S5，§11 已改为不做特殊处理）。「下载为本地工作区」「保持离线 / 移除本机文件」2026-12-01 已在 Mac 上做（§13.15，待用户实测）；安卓还没有。
+- 未做：硬盘副本（S5，§11 已改为不做特殊处理）。「下载为本地工作区」「保持离线 / 移除本机文件」2026-12-01 已在 Mac 上做（§13.15，待用户实测；清单已登记在 `MANUAL-CHECKS.md` M-036）；安卓还没有。
 
-**已作废 / 已改**：§3.3 的 `WS /events` 改成长轮询；§5 第 4 步「硬盘副本自动同步」不做（§11）；§9「抽共享包」改成符号链接；§12 第 3 条「不碰安卓」早已过去。
+**已作废 / 已改**：§3.3 的 `WS /events` 改成长轮询；§5 第 4 步「硬盘副本自动同步」不做（§11）；§9「抽共享包」当时改成符号链接，2026-12-05 起又改回本地包 `Packages/UniReaderKit`（服务器依赖其中的 `UniStore` / `UniSync`）；§12 第 3 条「不碰安卓」早已过去。
 
 ### 核对发现（待用户确认）
 
 - ~~「下载为本地工作区」「保持离线」按书勾选：§2 写了、`docs/TODO.md` 也记着未做，`Sources/` 里没有对应实现~~：2026-12-01 用户定「可以做」，Mac 已做（§13.15）；安卓仍没有。
 - §3.3 接口表与真实路由差别很大（路径带 `/v1/workspaces/:ws/…`、`/ws/{id}/blob/{hash}` 实际拆成 `pdf` / `image` / `web`，`WS /events` 没有）；已在表前加注，没重写表。
 - §11「服务器出页图」写的是不做，现在服务器确有出图（`PageImages.swift`、`GET …/pdf/:hash/page/:n`），已在该条后加更正。
-- §13.13 记录里「服务器 `swift test` 57 项」，`server/AGENTS.md` 现写 59 项；以后者为准。
+- §13.13 记录里「服务器 `swift test` 57 项」是当时的数；测试一直在加，项数以 `cd server && swift test` 的输出为准，文档里不再写死。
 - ~~§3.5「本机定时备份对服务器工作区默认关」与代码不符~~：2026-12-01 用户定按代码现状（默认开、不区分），§3.5 已改。
 - 文首状态行没提 S4 与服务器版本，摘要已补；原句未改。
 
@@ -334,6 +334,7 @@ push / pull 的行数据用二进制：列编码沿用指纹那套（镜像 §3.
 
 ## 9. Swift 复用与 Linux
 
+- 现状（2026-12-05 起，清理方案第 1 阶段）：共享代码又改回本地 Swift 包 `Packages/UniReaderKit`，服务器 `server/Package.swift` 依赖其中的 `UniStore` / `UniSync` 两个模块，符号链接都已去掉；Linux 上的 SQLite / swift-crypto 由那个包只在 Linux 上接入。规矩见 `Packages/UniReaderKit/Package.swift` 开头与根目录 `AGENTS.md`「纯逻辑模块」。下面是 2026-10-29 当时的做法。
 - ~~共享代码抽成本地 Swift 包 `Packages/UniStore/`~~（**2026-10-29 动手时改了做法**）：**不挪文件**，服务器的 target 里放
   **符号链接**指回 App 的源文件——`server/Sources/UniServerCore/Store -> ../../../Sources/Store`、`Sync -> ../../../Sources/Sync`、
   `BackupRetention.swift -> ../../../Sources/App/BackupRetention.swift`，与服务器代码编成同一个模块。理由：
@@ -502,6 +503,8 @@ push / pull 的行数据用二进制：列编码沿用指纹那套（镜像 §3.
 `ServerOfflinePrefs`（UserDefaults）与界面没有无头测试。没改 `Sources/Store/` / `Sources/Sync/`，服务器与 Linux 版不受影响。
 
 **待用户实测**
+
+（清单已登记在 `MANUAL-CHECKS.md` M-036。）
 
 1. 服务器工作区 → 工具栏工作区菜单「下载为本地工作区…」→ 选位置 → 看进度走完；有本机没下载的大书时看它被下载进新工作区；完成后点「打开」，新窗口里书、笔记、图片、Markdown 笔记都在，工作区菜单里是本地工作区的那几项（「上传到服务器…」等）。
 2. 原来那个服务器工作区照常同步（改一处，别的设备拿得到）；新那份改了不会上服务器。

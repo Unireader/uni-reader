@@ -10,7 +10,7 @@
 **是什么**：画板笔记 = 工作区里一篇独立的白板文档（不挂 PDF），与 PDF / Markdown 笔记平级，占标签页，侧栏有自己一段「画板笔记」（§0、§3.1）。命名一律 `board`，避开 PDF 页边「画板模式」（`0x4B canvas`）（§0）。
 
 **数据**（现库 schema v29，画板相关分别在 v16 / v17 / v19 引入）
-- `board_note`（id、title、bg、pattern、group_name、时间；v19 起加 `viewport_x/y/zoom`，`zoom <= 0` = 没存过）、`board_item`（kind 1 笔迹 / 2 图片，`x y w h` 画布包围盒，payload JSON）、`board_page`（v17，分页画板的页：`sort_key` 小数排序键、`width/height`、`template`）（§2.1、§9.1、§10）。DDL 在 `Sources/Store/LibraryStore.swift`，安卓 `Schema.kt` 逐字相同。
+- `board_note`（id、title、bg、pattern、group_name、时间；v19 起加 `viewport_x/y/zoom`，`zoom <= 0` = 没存过）、`board_item`（kind 1 笔迹 / 2 图片，`x y w h` 画布包围盒，payload JSON）、`board_page`（v17，分页画板的页：`sort_key` 小数排序键、`width/height`、`template`）（§2.1、§9.1、§10）。DDL 在 `Packages/UniReaderKit/Sources/UniStore/LibrarySchema.swift`（原 `Sources/Store/LibraryStore.swift`），安卓 `Schema.kt` 逐字相同。
 - 笔迹 payload 与草稿纸 kind=4 同一份 JSON（不写 `padId`）；图片 payload `{image, caption, source}`，本体沿用 `Images/<sha>` + `image` 表。🔴 图片引用计数必须把 `board_item` kind=2 一起数，否则 30 天后被清掉（§2.3、§6）。
 - 无页 = 无限画布；有页 = 分页模式，模式建画板时定、之后不转换。分页画板的条目存**页内坐标**（payload 多 `"page"`），插页 / 删页 / 改尺寸不用改别的条目（§9.1）。
 - 视口三列刻意不进离线镜像指纹（单纯翻看不算改过）（§10）。
@@ -34,7 +34,7 @@
 
 **已作废**：网页采集页的画板界面（`web/` 已于 2026-10-30 删除，§4、§7、§9.6 里的网页部分只作历史）；「MCP 用户没选」（§3.4，已有 §13）。
 
-**待用户实测（原状态保留）**：§9 / §10.1 / §12 的分页、复位、同步滚动手感；§11 分块位图的滚动手感；§13 MCP 没对着运行中的 App 跑过。
+**待用户实测（原状态保留）**：§9 / §10.1 / §12 的分页、复位、同步滚动手感；§11 分块位图的滚动手感；§13 MCP 没对着运行中的 App 跑过。清单已登记在 `MANUAL-CHECKS.md` M-032。
 
 ### 核对发现（待用户确认）
 - §8.1 文件表里没有后来新增的 `Reader/Scratch/ScratchInkTiles.swift`、`BoardPagesPanel.swift`、`Window/Sheets/NewBoardSheet.swift`、`MCPTools+Board.swift`，以上摘要已补；表本身是 2026-09-26 的历史记录，未改。

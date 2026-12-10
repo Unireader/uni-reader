@@ -3,25 +3,25 @@
 > 2026-11-12 用户：「把搜索这块整体都强化下。适当的话还可以做一下 vector 支持。」
 > 本轮只做 Agent 用的 MCP 工具与设置页一节；App 里没有加搜索界面（⌘F 仍是单篇、⌘P 仍只搜标题）。（2026-12-01 核对：⌘P 后来加了单道题与目录项的搜索，见 `QUICK-OPEN-PLAN.md §6`；仍不搜 PDF 正文。）
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 **是什么**：Agent 用的全工作区搜索（MCP `search`）+ 可选的语义搜索。索引是**派生数据**，单独放 `~/Library/Application Support/UniReader/SearchIndex/<workspace_id>.sqlite`，🔴 不进 `library.sqlite`、不同步（唯一例外：本机算的块向量按正文哈希另传服务器给安卓，见 `SEMANTIC-SYNC-PLAN.md`）（§3）。
 
-**索引内容**（`Sources/Search/SearchSources.swift`，每个来源一个键 + 指纹，指纹变了才重建）：`pdf:<文档 id>`（OCR 优先、少于 8 字的页用 PDF 自带文字）、`ann:<文档 id>`、`md:<note key>`、`ex:all`、`ctx:all`、`mem:all`（Agent 记忆）、`conv:<id>`（每段对话一个来源）；块 ≤ 约 500 字；画板不进索引（§2）。
+**索引内容**（`Sources/Search/SearchSources.swift`，每个来源一个键 + 指纹，指纹变了才重建）：`pdf:<文档 id>`（OCR 优先、少于 8 字的页用 PDF 自带文字；与 `read_pages` 的 auto 同一条规则 `DocReader.pick`，2026-12 统一）、`ann:<文档 id>`、`md:<note key>`、`ex:all`、`ctx:all`、`mem:all`（Agent 记忆）、`conv:<id>`（每段对话一个来源）；块 ≤ 约 500 字；画板不进索引（§2）。
 
-**表与版本**：`source`、`chunk`、`chunk_fts`（FTS5 trigram）、`vec`、`meta`，另有知识关联用的 `edge` 表；`SearchIndex.schemaVersion` 现为 `"4"`（改了切块 / 归一化规则就加一，旧库整个丢掉重建）；`chunk.id` 必须 AUTOINCREMENT（向量按 id 挂）（§3；`KNOWLEDGE-LINKS-PLAN.md §4`）。
+**表与版本**：`source`、`chunk`、`chunk_fts`（FTS5 trigram）、`vec`、`meta`，另有知识关联用的 `edge` 表；索引库、切块与向量量化在 `Packages/UniReaderKit/Sources/UniCore/Search/`（`SearchIndex` / `SearchText` / `Embedding`），来源与后台对账在 App 的 `Sources/Search/`（`SearchSources` / `SearchService`）；`SearchIndex.schemaVersion` 现为 `"4"`（改了切块 / 归一化规则就加一，旧库整个丢掉重建）；`chunk.id` 必须 AUTOINCREMENT（向量按 id 挂）（§3；`KNOWLEDGE-LINKS-PLAN.md §4`）。
 
 **关键词**：归一化（兼容分解、小写、去全部空白）与查询同一套；≥3 字走 FTS5，1~2 字退回 `LIKE`；所有词都要出现，没有就退回「任一词」（`relaxed`）；打分 tf-idf + 标题加权；摘要前后各 60 字、命中词用 `[ ]` 括起来（§4）。每次 `search` 先 `refresh`，最多等 `wait` 秒（默认 20），没建完先用已有结果（`index.complete=false`）（§4.1）。
 
-**语义**（`Embedding.swift` / `LocalEmbedding.swift` / `SemanticSearchSettings.swift`）：默认关；开了一律「关键词 + 语义」倒数排名融合（k=60，关键词 `relaxed` 时降权 0.5）；本机模型 = 下载的 Qwen3-Embedding-0.6B bf16（钉提交 `97b0c614`，放 `~/Library/Application Support/UniReader/Models/`，MLX，🔴 加载前必须设 `Memory.cacheLimit = 512 MB`）；另可选 OpenAI 兼容接口（密钥在钥匙串 `searchEmbeddingKey`，PDF 与笔记文字会发给该服务）。向量 Int8 量化存 `vec`；来源整批重建时正文没变的块留着原向量；系统 `NLContextualEmbedding` 已去掉（§5）。
+**语义**（`UniCore/Search/Embedding.swift`、App 的 `Sources/Search/LocalEmbedding.swift` / `SemanticSearchSettings.swift`）：默认关；开了一律「关键词 + 语义」倒数排名融合（k=60，关键词 `relaxed` 时降权 0.5）；本机模型 = 下载的 Qwen3-Embedding-0.6B bf16（钉提交 `97b0c614`，放 `~/Library/Application Support/UniReader/Models/`，MLX，🔴 加载前必须设 `Memory.cacheLimit = 512 MB`）；另可选 OpenAI 兼容接口（密钥在钥匙串 `searchEmbeddingKey`，PDF 与笔记文字会发给该服务）。向量 Int8 量化存 `vec`；来源整批重建时正文没变的块留着原向量；系统 `NLContextualEmbedding` 已去掉（§5）。
 
-**MCP `search`**（`Sources/MCP/MCPTools+Search.swift`）：`query` / `kinds` / `document_ids` / `note_source` / `note_folder` / `mode`（auto / keyword / semantic / hybrid）/ `limit` / `wait` / `workspace`；结果带 `link` 与各自身份字段（§6）。`search_text` 不变（单篇、给框）。
+**MCP `search`**（`Sources/MCP/MCPTools+Search.swift`）：`query` / `kinds`（七种：pdf / markdown / annotation / exercise / context / memory / conversation，取自 `SearchIndex.Kind`）/ `document_ids` / `note_source` / `note_folder` / `mode`（auto / keyword / semantic / hybrid）/ `limit` / `wait` / `workspace`；结果带 `link` 与各自身份字段（§6）。`search_text` 不变（单篇、给框）。
 
 **设置**（设置 › Agent › 搜索）：语义开关、模型、搜索索引一行、「查看索引内容…」窗口（`Sources/Window/SearchIndexWindow.swift`）、闲置卸载等（§7）。
 
 **各端**：Mac 全部。安卓模式1 现在有 `local/search/`（`WorkspaceSearch` / `SearchText` / `Semantic*` / `QueryEmbedder` / `EmbedNative` / `EmbedModel`）与 Agent 的 `search` 工具；安卓语义搜索只算查询向量（llama.cpp + Q8_0 GGUF，只认 `vec.model = local|Qwen3-Embedding-0.6B@97b0c614`），块向量由 Mac 算好经服务器同步（§5.5；`SEMANTIC-SYNC-PLAN.md`，线格式 `PROTOCOL.md §9.7`，🔴 改 `SearchText` 切块要两端一起改）。服务器 / 网页不做。
 
-**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift`、`semantic-eval.swift`、`spike/embed-bench/`、界面测试 `TextSearchTests`（原 spike）。§8 实测清单 141~145 状态保留原样（没对着运行中的 App 跑过）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift`、`spike/semantic-eval.swift`、`spike/embed-bench/`、界面测试 `TextSearchTests`（原 spike）。§8 实测清单 141~145 状态保留原样（没对着运行中的 App 跑过）。清单已登记在 `MANUAL-CHECKS.md` M-037。
 
 **没做**：App 里的全局搜索界面（⌘P 已搜标题、目录项与单道题，见 `QUICK-OPEN-PLAN.md §6`，但不搜 PDF 正文）、`search_text` 的 OCR 路仍按行比对（§9）。
 
@@ -56,7 +56,7 @@
 
 `~/Library/Application Support/UniReader/SearchIndex/<workspace_id>.sqlite`（老库没有 `workspace_id` 就按路径算一个）。
 
-- 🔴 不进 `library.sqlite`：那个库每次备份 / 建离线镜像都整库 `VACUUM INTO`，同步按表白名单走；`Sources/Store/` 还经符号链接编进服务器。
+- 🔴 不进 `library.sqlite`：那个库每次备份 / 建离线镜像都整库 `VACUUM INTO`，同步按表白名单走；存储层（现在的 `UniStore` 模块）服务器也依赖。
   索引是**派生数据**，随时能重建——不该跟着备份、同步，也不该成为三端的表结构契约。删掉这个文件只是下次搜索重建。
   例外（2026-11-16）：服务器工作区里本机模型算的**块向量**按正文哈希另传服务器给安卓用（`SEMANTIC-SYNC-PLAN.md`），索引库本身仍不同步。
 - 表：`source(key, stamp, title)`、`chunk(id AUTOINCREMENT, source, kind, owner, sub, page, line, title, heading, body, norm, title_norm)`、
@@ -115,6 +115,7 @@
 - 何时算：关键词索引建完后在后台接着算还没有向量的块（由短到长取，同一批长度相近）；换了模型 → 别的模型算的向量先全部删掉（`vec.model <> 当前`）；
   出错（没网、密钥不对、模型没下载）就停下、记下原因，下次搜索再接着算。设置里关掉语义搜索 → 正在算的停下。
 - 设置单独一个文件 `SemanticSearchSettings.swift`：`Embedding.swift` 不碰 MLX，`Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` 能直接编。
+  （现状：`Embedding.swift` 在 `UniCore` 模块里、模块测试直接用；`SemanticSearchSettings.swift` 依赖 MLX 模型与钥匙串，留在 App 的 `Sources/Search/`，测试编不到它。）
 
 ### 5.3 真实书库复测 + 本机 MLX 嵌入模型（2026-11-14）
 
@@ -204,10 +205,11 @@ EmbedBench 新增 `--export-queries` / `--compare`；llama.cpp build 12359 `b1b7
 
 ## 6. MCP 工具 `search`（`Sources/MCP/MCPTools+Search.swift`，`.read`）
 
-- 入参：`query`（必填）、`kinds`（pdf / markdown / annotation / exercise / context）、`document_ids`、`note_source`、`note_folder`、
+- 入参：`query`（必填）、`kinds`（pdf / markdown / annotation / exercise / context；现状：另有 2026-11-13 加的 memory / conversation，共七种，取自 `SearchIndex.Kind`）、`document_ids`、`note_source`、`note_folder`、
   `mode`（auto / keyword / semantic / hybrid；auto = 语义开着且有向量就 hybrid，否则 keyword）、`limit`（默认 20，最多 100）、`wait`（秒，默认 20）、`workspace`。
 - 每条结果：`kind`、`title`、`snippet`、`score`、`link`，以及各自的身份字段：PDF `document_id` + `page`；笔记 `note_ref` + `line` + `heading`；
-  批注 `annotation_id` + `annotation_kind` + `document_id` + `page`；习题 `exercise_id`（+ 所属文档 / 页 / 章节）；上下文 `context_id` + `agent`。
+  批注 `annotation_id` + `annotation_kind` + `document_id` + `page`；习题 `exercise_id`（+ 所属文档 / 页 / 章节）；上下文 `context_id` + `agent`；
+  （现状：另有）记忆 `memory_id`；对话 `conversation_id` + `turn`（第几轮，接 `read_conversation` 的 `offset`）。
 - 还给 `terms`、`mode`、`relaxed`、`index{complete, pending, chunks, semantic{enabled, embedded, error}}`。
 - 后续动作写在工具说明里：PDF 页 → `read_pages` / `search_text`（要高亮框）；笔记 → `read_markdown offset=line`；批注 → `list_annotations`；习题 → `list_exercises`。
 - `search_text` 不变（单篇、给框）。MCP `instructions` 与 Agent 面板上下文都加了「找东西先用 search」。
@@ -223,7 +225,7 @@ EmbedBench 新增 `--export-queries` / `--compare`；llama.cpp build 12359 `b1b7
 
 - `Packages/UniReaderKit/Tests/UniCoreTests/SearchTests.swift` 47 项（归一化 / 切段 / 摘要 / 打分；索引建、查、增量、删来源；短词 LIKE、多词、退回任一词、按种类 / 文档 / 来源筛；
   假模型的向量、语义检索、合并排序（含关键词退回时降权）、重建来源留向量、几个刷新同时来、量化点积）。命令在文件头。
-- Mac Debug 编译通过。🔴 没对着运行中的 App 跑过（真实书库的建索引时间、OCR 解码开销、索引大小待用户实测）。
+- Mac Debug 编译通过。🔴 没对着运行中的 App 跑过（真实书库的建索引时间、OCR 解码开销、索引大小待用户实测）。清单已登记在 `MANUAL-CHECKS.md` M-037。
 - 实测清单（用户）：
   141. 让 Agent「在整个工作区里找讲『矛盾的普遍性』的地方」→ 一次调用就列出书里的页、笔记、批注、习题；点链接能跳过去；扫描书里跨行的句子也能找到。
   142. 第一次搜一个大书库 → 回话里说索引还没建完；过一会儿再搜 → 结果完整；设置 › Agent › 搜索那一行的块数在涨。

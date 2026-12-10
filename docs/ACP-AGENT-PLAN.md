@@ -4,21 +4,21 @@
 > 把本机的 Agent（首批只接 Kimi）当子进程拉起来，App 只做 Agent 界面；Agent 读写阅读器的能力
 > 全部走已有的 MCP 服务（`MCP-PLAN.md`），不另开接口。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 **是什么**：App 做 ACP（Agent Client Protocol）客户端，把本机的 Agent 当子进程拉起来，只负责对话界面；Agent 读写阅读器的能力全走 MCP 服务（`MCP-PLAN.md`），不另开接口（文首、§3.3）。网页版「咨询 AI」（`archive/AI-PLAN.md`）2026-12-06 已整块删掉，日常用的就是这个面板。
 
 **形态与入口**
 - **只住在 Inspector 的「Agent」页**（2026-09-19 起，`APPKIT-REWRITE-PLAN.md §9.2`）。独立窗口 `AgentWindowController`、内置并排面板 `AgentInlineLayer`、气泡、窗口吸附都已删；§3 的结构图与 §5 的 A4 等写它们的地方是历史（§0）。入口：「AI」菜单 › Agent Panel，快捷键默认 ⌘⇧K（`ShortcutAction.agentPanel`）；总开关 `agentEnabled`。
-- 界面代码在 `Sources/Window/AI/`：`AgentChatsView`（多段对话外壳，顶上 `NSSegmentedControl` 标签条）、`AgentChatNSView`（一段对话：记录 + 输入区 + 上下文占用）、`AgentRowView` / `AgentUserMessageView` / `StaticMarkdownView` / `AgentMarkdownBlocksView`（按段显示正文，§19）、`AgentToolOutputView`（工具调用展开，§20）、`AgentPlanView`、`AgentQueueView`（消息排队，§10）、`AgentMentionPopup`（`@` 选文件，§8）、`AgentImageViewer`；两个管理窗 `Window/Sheets/AgentContextsSheet.swift`、`AgentMemoriesSheet.swift`（§12、§21）。
+- 界面代码在 `Sources/Window/AI/`：`AgentChatsView`（多段对话外壳，顶上 `NSSegmentedControl` 标签条）、`AgentChatNSView`（一段对话：记录 + 输入区 + 上下文占用）、`AgentRowView` / `AgentUserMessageView` / `StaticMarkdownView`（`Sources/Markdown/`，包着引擎包的只读视图 `MarkdownStaticView`，一条回复一个）、`AgentToolOutputView`（工具调用展开，§20；里面的可选中文字是 `AgentMarkdownBlocksView.swift` 里仅剩的 `AgentSelectableTextView`——§19 的按段显示 2026-12-02 已随旧引擎去掉，文件名还没改）、`AgentPlanView`、`AgentQueueView`（消息排队，§10）、`AgentMentionPopup`（`@` 选文件，§8）、`AgentImageViewer`；两个管理窗 `Window/Sheets/AgentContextsSheet.swift`、`AgentMemoriesSheet.swift`（§12、§21）。
 - 逻辑在 `Sources/Agent/`：`AgentConfig`（启动命令 + 预设 Kimi `kimi acp` / Qwen Code `qwen --acp` / Claude Code `claude-agent-acp`，设置项 `agentCommand` 等）、`AgentConnection`（一个「工作目录 + 启动配置」一个进程，按 sessionId 分发通知）、`AgentChat`（一段对话）、`AgentTranscript`（把 `session/update` 碎片拼成条目，回放时剔隐藏块）、`AgentPanelModel`（App 级：进程池、对话表、`maxParallel = 6`、预加载 `agentPreloadAtLaunch`）、`AgentSentContext`、`AgentContextText` / `AgentMemoryText`（隐藏块文本）、`AgentMention`、`AgentCommand`（`/` 命令与压缩）、`AgentUsage`、`AgentPaste`、`AgentToolText`。
 
 **协议与进程**
 - SDK = 自家 fork `Unireader/swift-acp`，`project.yml` 钉 `exactVersion: 0.1.0-unireader.1`，只取 `ACP` + `ACPModel`（§2）。不声明 `fs` / `terminal` 客户端能力；不做 `ACPRegistry`、不做 MCP-over-ACP（§6）。
-- 已接的 Agent：Kimi（A1 起，§4）、Qwen Code、Claude Code 适配器（§4.0、§4.0.1；D2「不引入 Node」改为 App 不带 Node、用户自装适配器可选接）。Qwen / Claude 的权限卡片、MCP 调用、会话回放原文写「待用户实测」，状态不改。
+- 已接的 Agent：Kimi（A1 起，§4）、Qwen Code、Claude Code 适配器（§4.0、§4.0.1；D2「不引入 Node」改为 App 不带 Node、用户自装适配器可选接）。Qwen / Claude 的权限卡片、MCP 调用、会话回放原文写「待用户实测」，状态不改。清单已登记在 `MANUAL-CHECKS.md` M-039。
 - 工作目录 = 工作区 `.unrd` 包所在目录（D3）。设置里换 Agent 要点「新对话」才生效（§4.1）。
 - 对话原文不存 Agent 侧以外的地方，唯一例外见下面数据（D4 已被 §12、§21、§22 逐步扩充）。
-- 启动 MCP 时带 `x-unireader-agent` 请求头；「跟随 Agent」关着时 `goto` / `open_document` 不动阅读区（§3.4）。MCP 服务没开不自动开（§3.3）。
+- 启动 MCP 时带 `x-unireader-agent` 请求头；「跟随 Agent」关着时，内置 Agent 调的**导航级**工具一律不动界面、回一句 `AgentFollow.declined`（§3.4）：`goto`、`open_document`、`open_markdown`、`open_board`、`open_exercises`、`open_schedule`、`open_web_page`、`open_workspace`（统一拦在 `MCPCatalog` 的分发处，`tier == .navigate`）；`open_document` 带 `path` 的导入照做、只是不显示，`create_markdown` / `create_web_page` 的 `open` 只建不开。MCP 服务没开不自动开（§3.3）。
 - 🔴 Kimi 严格按 `outputSchema` 校验 `structuredContent`：给 MCP 工具加返回字段，schema 必须同步加；自测 `mcpReadSchemas` 把全部只读工具真调一遍逐键校验（§4；2026-12-10 起取代要开着 App 的 `spike/mcp-schema-audit.py`）。
 
 **发给 Agent 的内容（契约，§3.2）**：用户的话放第一块、`<unireader-context>` 隐藏块放后面（Kimi 拿第一块起标题）；上下文只带身份，变了才带；正文要 Agent 自己调 MCP 读。其后追加的隐藏块：图片来源（§5 A2）、引用与选中文字（§11、§14、§15）、当前练习题（§16）、工作区记忆（§21，每段会话第一句）、交接摘要（§12）。回放时按标签对剔除（§17），气泡下一行显示「上下文」（§18，`AgentSentContext`）。
@@ -27,7 +27,7 @@
 - `agent_context`（schema v23）：换 Agent 接着聊的交接摘要；MCP `list_agent_contexts` / `read_agent_context` / `save_agent_context`（§12）。
 - `agent_memory`（v25）：工作区记忆，新对话自动带上；MCP `list_memories` / `save_memory` / `delete_memory`（§21）。
 - `agent_turn`（v25）：对话记录，一轮一行、只追加、进搜索（来源 `conv:<id>`）；MCP `list_conversations` / `read_conversation`（§22）。
-- 当前库 schema 版本 29（`LibraryStore.schemaVersion`）。三张表的同步指纹见 `MirrorFp.specs`。
+- 当前库 schema 版本 29（`LibraryStore.schemaVersion` = `LibrarySchema.version`，在 `Packages/UniReaderKit` 的 `UniStore` 里）。三张表的同步指纹见 `MirrorFp.specs`。
 
 **功能清单（各自哪一节）**：Markdown 正文渲染（§7、§19）、`@` 选文件（§8）、上下文占用 / 压缩 / 粘贴图片（§9）、消息排队（§10）、侧栏「在 Agent 中引用」（§11）、多 Agent 并行（§13，最多 6 段，后台对话没有视图）、`/` 命令候选（§14）、引用习题与 Agent 看得到 / 打得开练习题（§15、§16）、工具调用展开（§20）、输入框点哪都能输入（§23）、标签右键重命名 / 关闭（§24，名字只在内存里）、阅读区文字笔记右键「在 Agent 中引用」（§25）。
 
@@ -158,6 +158,7 @@ MCP 服务没开 → 不带，面板顶部提示「开启并重新连接」（**
 
 请求头 `x-unireader-agent` → `MCPCallContext.fromInAppAgent`。开关关着时 `goto` / `open_document` 不动阅读区，
 回 Agent 一句「用户关了跟随，没有跳转」（`AgentFollow.declined`）；`open_document` 带 `path` 的导入照做（那是写入不是导航）。
+现状：范围已扩到全部导航级工具（另有 `open_markdown` / `open_board` / `open_exercises` / `open_schedule` / `open_web_page` / `open_workspace`），由 `MCPCatalog` 分发时按 `tier == .navigate` 统一拦；自己处理的（`handlesFollow`）只有 `open_document`；`create_markdown` / `create_web_page` 带 `open` 时只建不开。
 这个头只用来**收紧**，不授予任何权限，伪造了也占不到便宜。外部 Agent（终端里的 Claude Code 等）不带这个头，行为不变。
 
 ## 4. Kimi 实测事实（2026-09-18，`kimi` 2.0.0，spike 在会话临时目录，未入库）
@@ -183,7 +184,7 @@ MCP 服务没开 → 不带，面板顶部提示「开启并重新连接」（**
   `auto-edit`、`yolo` 在 `AgentMenus.modeInfo` 里新增。
 - 认证：`authMethods` 只给 `openai`（环境变量 `OPENAI_API_KEY`，终端式）；用户先在终端跑一次 `qwen` 配好。
 - 设置页 › Agent 加了「Agent」预设选择（Kimi → `kimi acp` / Qwen Code → `qwen --acp` / 自定义），选预设 = 同时写命令与参数。
-- 未实测：权限卡片（`default` 模式下的工具批准）、MCP 工具调用、会话回放——待用户实测。
+- 未实测：权限卡片（`default` 模式下的工具批准）、MCP 工具调用、会话回放——待用户实测。清单已登记在 `MANUAL-CHECKS.md` M-039。
 
 ## 4.0.1 Claude Code 支持（2026-10-13，`claude-agent-acp`，npm 包 `@agentclientprotocol/claude-agent-acp`）
 
@@ -192,7 +193,7 @@ MCP 服务没开 → 不带，面板顶部提示「开启并重新连接」（**
 `session/new` 给 `modes` + `configOptions`；`session/list` 带标题；发话 / 流式 / `usage_update` 都正常。
 - 模式六档：`auto`（默认）/ `default` / `acceptEdits` / `plan` / `dontAsk` / `bypassPermissions`；`acceptEdits`、`bypassPermissions` 复用 Qwen 那两条文案，`dontAsk` 新增。
 - 设置页预设多一项「Claude Code」= 命令 `claude-agent-acp`、参数留空（按登录 shell 的 PATH 找，nvm 装的也找得到）。
-- 未实测：权限卡片、MCP 工具调用、会话回放——待用户实测。
+- 未实测：权限卡片、MCP 工具调用、会话回放——待用户实测。清单已登记在 `MANUAL-CHECKS.md` M-039。
 
 ## 4.1 踩过的坑
 
@@ -213,7 +214,7 @@ MCP 服务没开 → 不带，面板顶部提示「开启并重新连接」（**
 |---|---|---|
 | A1 | 进程管理 + ACP 客户端 + 文字对话 + 工具卡片 + 权限卡片 + 自动交 MCP + 两种形态 + 历史列表 / 回放 + 模式 / 配置 + 跟随开关 + 设置页 | ✅ 2026-09-18 |
 | A2 | 附带页面截图（复用 `PageSnip`，Kimi 支持图片）、选中文字作为引用发给 Agent | 截图部分 2026-09-19 已写（待编译 + 用户实测）：⌥ 拖松手在指针处弹系统菜单选「Agent / 网页 AI」（本窗口没开工作区时不问，直接给网页 AI）；发给 Agent = 图片挂在输入框上方（可移除），和下一句话一起发，块顺序「用户文字 → 图片 → 隐藏块（图片来源：文档 / 页 / 归一化区域）→ 上下文块」；握手声明不收图时不发并提示；回放时图片挂回用户消息。选中文字待做 |
-| A3 | 块级 Markdown（标题 / 列表 / 代码块 / 表格 / 公式）：回复与思考过程都改用笔记那套 Markdown 引擎只读渲染（`StaticMarkdownView`，见 §7） | ✅ 2026-09-20（待用户实测） |
+| A3 | 块级 Markdown（标题 / 列表 / 代码块 / 表格 / 公式）：回复与思考过程都改用笔记那套 Markdown 引擎只读渲染（`StaticMarkdownView`，见 §7） | ✅ 2026-09-20（待用户实测；清单已登记在 `MANUAL-CHECKS.md` M-039） |
 | A4 | 独立窗口吸附到阅读窗口旁、同高、跟着移动：`AIPanelDock` 泛化成两份实例（`shared` 咨询 / `agent`），两扇都吸附时 Agent 排在咨询右边；选项菜单里「吸附到阅读窗口」，默认开 | ✅ 2026-09-18 |
 | — | 两块内置面板改为与阅读区**并排**（阅读区 \| Agent \| 咨询），展开时把 PDF 往左推，不再盖在上面；气泡仍浮在阅读区右下角（`InlinePanelPart`）；展开不做动画（逐帧重排阅读区会卡） | ✅ 2026-09-18 |
 | — | 其他 Agent（Claude 等）：只要改设置里的命令即可接；Claude 要 Node 适配器，用户暂不考虑 | 暂缓 |
@@ -375,6 +376,8 @@ session_id（那段对话在原 Agent 里的 id，只对同一家有意义）, c
 ## 19. 正文按段显示（2026-11-12）
 
 > 本节全文已挪到 [records/ACP-AGENT-PLAN.md §19](records/ACP-AGENT-PLAN.md)；现状见文首「现状摘要」。
+> 现状：按段显示 2026-12-02 已随旧引擎去掉，Agent 正文现在一条回复一个 `StaticMarkdownView`（引擎包的只读视图 `MarkdownStaticView`）。
+> 那一节的实测清单第 153~156 条针对的是已换掉的按段显示（分段视图、各段自己的右键菜单、宽表格 / 长代码行单独横滚），不再按原文验；对现在的只读视图要验什么另看 `MANUAL-CHECKS.md` M-039。
 
 
 ## 20. 工具调用展开后的显示（2026-11-13）

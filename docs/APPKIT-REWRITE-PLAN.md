@@ -7,19 +7,20 @@
 > **状态（2026-09-19）：第 1–8 步代码已全部写完并逐步提交，`Sources/Views/` 已删除，Debug 包可编译；等用户按 §7 清单实测。**
 > 实现记录见 §9。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
-- **已合并进 main**：`appkit-rewrite` 分支早已合并，`Sources/Views/` 目录已空（只剩空目录），界面全部是 AppKit。文首「`main` 上红线仍然有效，直到本分支合并」「等用户按 §7 清单实测」是当时的状态，不再适用；现行红线以根目录 `AGENTS.md` 为准。
-- **SwiftUI 只剩两处**（§5 风险 3、§9.2）：① Markdown 引擎的 SwiftUI 包装（`Sources/Markdown/MarkdownNoteEditor.swift`，经 `NSHostingView` 托管）；② 设置窗每页表单（`Sources/Settings/`，用户 2026-09-19 实测后要求改回 SwiftUI，分页壳仍是 AppKit 的 `SettingsTabController`，2026-12-10 起和窗口一起在 `Settings/SettingsWindowController.swift`）。
-- **阅读区**（§3、§9.1）：`Sources/Reader/`。`ReaderScrollView`（`NSScrollView`，用系统自带放大倍率做缩放）→ `ReaderView`（主类，扩展 `Render / Zoom / Follow / Canvas / Marks / Overlay / Input / TextSelect / Lasso / Actions / Menus / Snip`）；页的图层树 `ReaderLayers` + `PageMarksLayer`，全部无隐式动画；笔迹绘制 `InkRenderCG`；平板跟随 `ScrollFollower`（`NSView.displayLink` 驱动，只跟随不预测）。
+- **已合并进 main**：`appkit-rewrite` 分支早已合并，`Sources/Views/` 目录已删掉，界面全部是 AppKit。文首「`main` 上红线仍然有效，直到本分支合并」「等用户按 §7 清单实测」是当时的状态，不再适用；现行红线以根目录 `AGENTS.md` 为准。
+- **SwiftUI 只剩一处**（§9.2）：设置窗每页表单（`Sources/Settings/`，用户 2026-09-19 实测后要求改回 SwiftUI，分页壳仍是 AppKit 的 `SettingsTabController`，2026-12-10 起和窗口一起在 `Settings/SettingsWindowController.swift`；共七页：通用 / 平板 / 阅读 / 服务器 / 快捷键 / Agent / 诊断）。
+  原来的另一处——Markdown 引擎的 SwiftUI 包装（§5 风险 3）——2026-12-02 换成 markdown-engine-native 后没有了：引擎包的编辑区 / 只读视图都是纯 AppKit，`Sources/Markdown/MarkdownNoteEditor.swift` 现在只剩编辑框的几样公共小东西。
+- **阅读区**（§3、§9.1）：`Sources/Reader/`。`ReaderScrollView`（`NSScrollView`，用系统自带放大倍率做缩放）→ `ReaderView`（主类，扩展 `Render / Zoom / Follow / Canvas / Marks / Overlay / Input / TextSelect / Lasso / Actions / Menus / Snip`）；页的图层树 `ReaderLayers` + `PageMarksLayer`，全部无隐式动画；笔迹绘制 `InkRenderCG`；平板跟随 `ScrollFollower`（纯算法，2026-12 挪进 `Packages/UniReaderKit` 的 `UniCore/Reader/`；阅读区用 `NSView.displayLink` 逐帧调它的 `step`，只跟随不预测）。
   出图仍是 `App/PageRenderEngine`（后台串行）+ `PageLayout`。🔴 严禁 `PDFView`，PDFKit 只用 `PDFDocument` / `PDFPage`。五条硬指标见 `PDF-VIEWER-REBUILD-PLAN.md`。
 - **子目录**（§9.1）：`Reader/Pane/`（`ReaderPaneController`：阅读区 + 查找条 + 角标 + 浮层 + 草稿纸的装配与摆位）、`Reader/Ref/`（参考窗页流 `RefPageStreamView`）、`Reader/Rack/`（笔架 `PenRackNSView`、图层面板 `LayerManagerNSView`）、`Reader/Scratch/`（草稿纸 `ScratchPadNSView` + `ScratchCanvasNSLayers`）。
 - **窗口壳**（§9.2）：`Window/ReaderWindowController`（三段分栏 + `NSToolbar`）、`Sidebar/`、`Inspector/`、`Floating/`、`Panels/`、`Sheets/`、`AI/`（Agent 对话视图）。标签这一层后来改成系统窗口标签，见 `NATIVE-TABS-PLAN.md`。
 - **Inspector = 真分栏**（§9.2，用户 2026-09-20 拍板）：`contentItem.automaticallyAdjustsSafeAreaInsets` 保持 `false`（代码 `ReaderWindowController.swift` 里仍是 `false`）；工具栏必须带 `.inspectorTrackingSeparator`；跟着 Inspector 加宽窗口那套不做（留着的代码与 `panelInset` 2026-12-06 清理方案第 60 项删了）；`contentInsets.right` 恒为 0。分段控件用 `NSSegmentedControl.role = .tabs`，系统画选中块，别自绘。
 - **阅读区顶部**（§9.2）：外框铺到工具栏底下，让位全在 `ReaderView`：`contentInsets.top = 工具栏高度 + topGap`（8pt），`scrollerInsets.top = -topGap`（`scrollerInsets` 是在 `contentInsets` 之上再内缩一次）。
-- **Agent 面板并进 Inspector**（§9.2）：Inspector 顶部分段第五页「Agent」；内置浮面板 `InlineAIPanelsView`、`AgentWindowController` 已删（代码里找不到）；网页 AI 停用（`AIPanelModel.available = false`，入口全藏、代码留着）。
+- **Agent 面板并进 Inspector**（§9.2）：Inspector 顶部分段的最后一页「Agent」（`InspectorTab`：信息 / 缩略图 / 目录 / 笔记 / 关联 / 今天 / Agent，共七段）；内置浮面板 `InlineAIPanelsView`、`AgentWindowController` 已删（代码里找不到）；网页 AI 咨询面板 2026-12-06 整块删掉（清理方案决策 1，原先停用时留着的代码一并删）。
 - **Inspector 视觉规矩**（§9.2）：文字一律 `labelColor`、层级用字号；卡片底用系统材质 `NSVisualEffectView(.contentBackground)`；卡片右侧小按钮别用 `NSStackView` 装（`InspectorCard` 用约束逐枚钉死）。
-- **不变的东西**（§2、§8）：模型层（`AppModel` / `DocSession` / `WorkspaceManager` 等仍是 `ObservableObject` + `@Published`）、`Sources/Store/`、协议、`Sources/MCP/`、`Sources/Agent/` 逻辑。
+- **不变的东西**（§2、§8）：模型层（`AppModel` / `DocSession` / `WorkspaceManager` 等仍是 `ObservableObject` + `@Published`；变化通知的现行规矩见根目录 `AGENTS.md`「变化通知」）、存储层（当时的 `Sources/Store/`，2026-12 起挪进 `Packages/UniReaderKit` 的 `UniStore`）、协议、`Sources/MCP/`、`Sources/Agent/` 逻辑。
 - **已作废 / 过时**：§7.1 实测清单是当时的验收单，用户后续已陆续实测并按问题修改，逐条结果不在本文；§9.3「已知遗留」里那几份 spike 已于 2026-12-01 处理完（失效的出样张脚本删除，`ink-cross` 与 `follower-step-test` 修好，见 §9.3）。
 
 ### 核对发现（待用户确认）
@@ -188,7 +189,7 @@ ReaderScrollView : NSScrollView            ← 外框永远铺满内容区（今
 25. 工具栏弹出面板：目录、OCR、平板服务（二维码、复制地址、断开设备）
 
 **设置与其他**
-26. 设置六页：通用（夜间自动、更新、AI 开关、图片清理）、平板、阅读（字号 / 宽度 / 缓存 / 内存台账 / OCR key）、快捷键（录制 / 冲突提示 / 恢复默认）、Agent（MCP 服务、端口回车生效、口令、配置片段、客户端 / 最近调用）、诊断（打开耗时展开）
+26. （现状：设置现在七页，多了「服务器」；网页 AI 开关已随网页 AI 删掉。）设置六页：通用（夜间自动、更新、AI 开关、图片清理）、平板、阅读（字号 / 宽度 / 缓存 / 内存台账 / OCR key）、快捷键（录制 / 冲突提示 / 恢复默认）、Agent（MCP 服务、端口回车生效、口令、配置片段、客户端 / 最近调用）、诊断（打开耗时展开）
 27. MCP 工具与 `unireader://` 链接跳转（开文档、跳页、展开笔记）
 
 ## 8. 明确不做
@@ -208,8 +209,8 @@ ReaderScrollView : NSScrollView            ← 外框永远铺满内容区（今
 | `Sources/Reader/Rack/` | 笔架 `PenRackNSView`（笔 / 橡皮编辑面板）、图层面板 `LayerManagerNSView` |
 | `Sources/Reader/Scratch/` | 草稿纸 `ScratchPadNSView`（画布 / 工具条 / 框选）+ `ScratchCanvasNSLayers`（底纹 / 页面底图 / 笔迹 / minimap / 纸样） |
 | `Sources/Window/` | 窗口壳：阅读窗、侧栏、Inspector、AI 面板（`AI/`）、浮层卡片（`Floating/`：参考窗覆盖层、跳转历史）、工具栏弹出面板与选文档弹窗（`Panels/`）、各种 sheet（`Sheets/`） |
-| `Sources/Settings/` | 设置窗六页的 SwiftUI 表单（用户 2026-09-19 实测后要求改回 SwiftUI，见 §9.2） |
-| `Sources/Markdown/` | `MarkdownNoteEditor.swift`：Markdown 引擎的 SwiftUI 包装 + 公式渲染器（见 §5 风险 3 的方案 a） |
+| `Sources/Settings/` | 设置窗六页的 SwiftUI 表单（用户 2026-09-19 实测后要求改回 SwiftUI，见 §9.2）。现状：七页（后来加了「服务器」） |
+| `Sources/Markdown/` | `MarkdownNoteEditor.swift`：Markdown 引擎的 SwiftUI 包装 + 公式渲染器（见 §5 风险 3 的方案 a）。现状：2026-12-02 换引擎后 SwiftUI 包装与公式渲染器都去掉了，这个文件只剩编辑框的公共小东西 |
 
 ### 9.2 与方案的出入
 
@@ -219,7 +220,7 @@ ReaderScrollView : NSScrollView            ← 外框永远铺满内容区（今
 - **笔架**拖动：从按钮上按下、挪过 6pt 就算拖（原版同款手感，由每个格子自己转交给笔架）。
 - **参考窗页流**缩放改用滚动视图自带的放大倍率（与阅读区同一套），原版手写的锚点账本不再需要。
 - 草稿纸视口动画（回中 / 适应内容）用显示刷新逐帧插值，0.18s 缓出，与原版同时长。
-- **AI 面板并进 Inspector**（用户 2026-09-19 测试后定）：Agent 对话成了 Inspector 顶部分段的第五页「Agent」
+- **AI 面板并进 Inspector**（用户 2026-09-19 测试后定。现状：分段后来加到七页，「Agent」是最后一页；网页 AI 2026-12-06 整块删掉）：Agent 对话成了 Inspector 顶部分段的第五页「Agent」
   （每扇阅读窗口一段对话；工具栏 Agent 开关 / 菜单 / 框选截图投给 Agent 都是「打开 Inspector 并切到这一页」）；
   浮在阅读区右侧的内置面板（`InlineAIPanelsView`）与 Agent 独立窗口（`AgentWindowController`）删掉；
   网页 AI 停用（`AIPanelModel.available = false`，入口全藏、代码留着）。Inspector 最大宽度 400 → 560。

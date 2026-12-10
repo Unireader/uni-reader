@@ -2,28 +2,28 @@
 
 > 2026-11-13 立项并落地第一轮（Mac + 服务器同步；安卓只跟上数据）。schema **v26**。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 **是什么**：每个工作区一份「日历 + 待办」，存工作区库、随同步，Agent 可直接写计划，用户打勾、写一句做得怎样，Agent 据此调整（§1）。
 
-**数据**（schema v26，现库 v29；`Sources/Store/LibraryStore.swift` 搜 `v26：日程`，安卓 `Schema.kt` 逐字相同）
+**数据**（schema v26，现库 v29；建表在 `Packages/UniReaderKit/Sources/UniStore/LibrarySchema.swift`，安卓 `Schema.kt` 逐字相同）
 - `schedule_plan`（`id` `title` `goal` `agent` 时间）；`schedule_item`（`id` `plan_id`（空 = 不属于哪份计划）`title` `detail`（Markdown，可写 `[[书名#page=12]]`）`day`（`YYYY-MM-DD`，空 = 没排日期）`start_min`（-1 = 不定时）`duration_min` `done_at` `result` `seq` `agent` 时间）；索引 `day`、`plan_id`（§2）。
 - 日子是字符串（跟时区无关，过期 = `day < 今天 AND done_at = ''`）；事项与书 / 笔记的关系只从 `detail` 里的链接认；`plan_id` 没有外键，事项指向的计划不在了就当「不属于哪份计划」（§2）。
 - 同步：两张表进 `MirrorFp.specs`（按 `updated_at` 取新），跨端向量 #38 #39；旧服务器传不了这两张表（§2）。
 
-**纯逻辑与执行层**：`Sources/App/ScheduleText.swift`（`ScheduleDay` / `ScheduleTime` / `agentLine` / `ScheduleFocus`，纯 Foundation）；`Sources/App/WorkspaceManager+Schedule.swift`（读写、打勾、挪日子）；写库处一律发 工作区事件 `.scheduleChanged`（§3）。
+**纯逻辑与执行层**：`Packages/UniReaderKit/Sources/UniCore/Schedule/`——`ScheduleText.swift`（`ScheduleDay` / `ScheduleTime` / `agentLine` / `displayMarkdown` / `ScheduleFocus`）、`ScheduleFormat.swift`（日程页与 Inspector「今天」页共用的日期文字：星期短名、完成时间等，随系统语言）、`ScheduleRows.swift`（右边列表分哪几段哪几行、过期的判定，与库里的 SQL 同一条规矩）；`Sources/App/WorkspaceManager+Schedule.swift`（读写、打勾、挪日子）；写库处一律发 工作区事件 `.scheduleChanged`（§3）。
 
-**界面（Mac，`Sources/Window/Schedule/`）**：标签页内容第五种（与 PDF / Markdown / 画板 / 习题互斥，一扇窗口至多一个日程标签，键 `schedule`），`ScheduleTabView` + `ScheduleMonthView`（月历，格子里可拖挪日子）+ `ScheduleDayList`（「添加」框、过期没做完、没排日期）+ `ScheduleItemEditor`（说明平时显示排好版的 Markdown、点链接跳书页）；侧栏最上面「日程」行；Inspector「今天」页；「计划」下拉与「请 Agent 安排 / 调整…」（§4）。入口代码 `Sources/App/AppDelegate+Schedule.swift`。
+**界面（Mac，`Sources/Window/Schedule/`）**：标签页内容第五种（与 PDF / Markdown / 画板 / 习题互斥，一扇窗口至多一个日程标签，键 `schedule`），`ScheduleTabView` + `ScheduleMonthView`（月历，格子里可拖挪日子）+ `ScheduleDayList`（那天的事项、过期没做完、没排日期；「添加」框不在它里面，在 `ScheduleTabView` 的右栏顶上）+ `ScheduleItemEditor`（说明平时显示排好版的 Markdown（`StaticMarkdownView`）、点链接跳书页）；侧栏最上面「日程」行；Inspector「今天」页；「计划」下拉与「请 Agent 安排 / 调整…」（§4）。入口代码 `Sources/App/AppDelegate+Show.swift` 的 `showSchedule`（「让某样东西显示出来」只有 `AppDelegate.show` 一份，日程是带去处的一行包装）。
 
 **删除**：先归档再删（红线 11），回收站种类 `schedule`，manifest 计数 `schedulePlan` / `scheduleItem`（§5）。
 
-**MCP**（`Sources/MCP/MCPTools+Schedule.swift`，批 8）：`list_schedule` `add_schedule_items` `update_schedule_items` `delete_schedule` `open_schedule`；统计另见 `workspace_stats`（`MCP-PLAN.md §38`）（§6）。
+**MCP**（`Sources/MCP/MCPTools+Schedule.swift`，批 8）：`list_schedule` `add_schedule_items` `update_schedule_items` `delete_schedule` `open_schedule`（导航级 `.navigate`，2026-12-10 起，原先 `.write`；「跟随 Agent」关着时内置 Agent 调它不动界面）；统计另见 `workspace_stats`（`MCP-PLAN.md §38`）（§6）。
 
 **Agent 上下文**：每段新对话第一句话随工作区记忆带一行 `ScheduleText.agentLine`；活动标签是日程时每条消息带 `Current tab: Schedule …` 一行（§7）。
 
 **各端**：Mac 全部；服务器经同步；安卓只做数据（Schema / MirrorFp / 回收站）+ 模式1 Agent 的日程工具（`local/agent/AgentTools.kt`，`ANDROID-AGENT-PLAN.md §5.9`；`local/schedule/Schedule.kt`），**没有日程界面**；模式2 / 网页无（§8、§9）。
 
-**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/ScheduleTests.swift`、`MirrorFpTests`。§10 实测清单 173~186 状态保留原样（待用户实测）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/ScheduleTests.swift`、`ScheduleFormatTests.swift`、`ScheduleRowsTests.swift`、`MirrorFpTests`。§10 实测清单 173~186 状态保留原样（待用户实测）。清单已登记在 `MANUAL-CHECKS.md` M-026。
 
 **没做**：重复事项、到点提醒与系统日历互通、跨工作区合并看、平板界面、日程进全工作区搜索（§9）。
 
@@ -49,7 +49,7 @@
 
 ## 2. 数据（v26）
 
-两张新表，DDL 在 `Sources/Store/LibraryStore.swift`（搜 `v26：日程`），🔴 安卓 `Schema.kt` 逐字相同。
+两张新表，DDL 在 `Sources/Store/LibraryStore.swift`（搜 `v26：日程`；现状：在 `Packages/UniReaderKit/Sources/UniStore/LibrarySchema.swift`），🔴 安卓 `Schema.kt` 逐字相同。
 
 - `schedule_plan`：`id`、`title`、`goal`（要达成什么）、`agent`（排它的 Agent；用户建的为空）、`created_at`、`updated_at`。
 - `schedule_item`：`id`、`plan_id`（空 = 不属于哪份计划）、`title`、`detail`（Markdown，可写 `[[书名#page=12]]`）、
@@ -61,11 +61,13 @@
 - **事项与书 / 笔记的关系只从 `detail` 里的链接认**，不另存关系表（同 `KNOWLEDGE-LINKS-PLAN.md` 的规矩）。
 - 同步：两张表进 `MirrorFp.specs`（`agent_turn` 之后、`meta` 之前，都按 `updated_at` 取新），跨端向量 #38 #39（`spike/mirror-fp-vectors.txt`）。
   `plan_id` 没有外键：合并时两张表各管各的行；事项指向的计划不在了（别处删了）就当「不属于哪份计划」显示。
-  服务器经符号链接编同一份 `Sources/Store/`，升级到带 v26 的服务器才能同步日程（旧服务器上传不了这两张表，App 照常用）。
+  服务器经符号链接编同一份 `Sources/Store/`（现状：服务器依赖同一个 `UniStore` 模块），升级到带 v26 的服务器才能同步日程（旧服务器上传不了这两张表，App 照常用）。
 - 刷新：写库的地方一律发 工作区事件 `.scheduleChanged`；同步拉到这两张表（`applyRemoteRows`）、离线副本合并完、回收站放回也发。
   日程页、Inspector「今天」、侧栏「日程」那一行听它。
 
 ## 3. 纯逻辑（`Sources/App/ScheduleText.swift`）
+
+现状：纯逻辑都在 `Packages/UniReaderKit/Sources/UniCore/Schedule/`（`ScheduleText.swift`、`ScheduleFormat.swift`、`ScheduleRows.swift`），测试 `ScheduleTests` / `ScheduleFormatTests` / `ScheduleRowsTests`。
 
 纯 Foundation，`Packages/UniReaderKit/Tests/UniCoreTests/ScheduleTests.swift` 直接编：
 
@@ -73,6 +75,8 @@
 - `ScheduleTime`：`HH:mm` ↔ 当天第几分钟。
 - `ScheduleText.agentLine`：随新对话第一句话带给 Agent 的那一行（§7）。
 - `ScheduleFocus`：打开日程时要去哪一天、选中哪一件；`rowID = "schedule"` 是侧栏 / 标签组持久化的键。
+- `ScheduleFormat`（2026-12-06 从 `ScheduleMonthView.swift` 拆出）：日程页与 Inspector「今天」页共用的日期文字（星期短名按一周从哪天起排、月份标题、完成时间等），测试 `ScheduleFormatTests`。
+- `ScheduleRows`：右边列表分哪几段、每段哪几行（那天的 / 过期没做完 / 没排日期），过期判定与 `LibraryStore.overdueScheduleItems` 的 SQL 同一条规矩，测试 `ScheduleRowsTests`。
 
 执行层 `Sources/App/WorkspaceManager+Schedule.swift`：读（按日子范围 / 计划 / 过期 / 没排日期 / id 前缀）、写（建计划、加一批事项、整行改、打勾、挪日子），
 删除先归档（§5）。加事项时同一天里排在已有的后面；挪到别的日子的排到那天最后；跟库里一样的不写（免得 `updated_at` 白变、同步白传）。
@@ -101,7 +105,7 @@
 
 ### 4.2 事项列表（`Window/Schedule/ScheduleDayList`）
 
-右边上半：那天的日子（今天加「· 今天」）、「添加」输入框（回车加一件到这天，光标留在框里连着加）、事项列表：
+右边上半：那天的日子（今天加「· 今天」）、「添加」输入框（回车加一件到这天，光标留在框里连着加）、事项列表（现状：日子标题与「添加」框由 `ScheduleTabView` 摆在右栏顶上，`ScheduleDayList` 只管下面的列表）：
 
 - 那天的事项；**看的是今天时**下面再列「过期没做完（N）」（带原来的日子）；最后是「没排日期（N）」。
 - 每行：勾选框（打勾 = 做完）+ 标题（做完的划掉）+ 一行小字（时间 · 时长 · 计划名）；说明放在悬停提示里。
@@ -116,7 +120,7 @@
 - 日期 / 时间 / 时长三行，左边标签右对齐成一列。
 - **说明平时显示排好版的 Markdown**（`StaticMarkdownView`：列表、粗体、公式、表格都排）；`[[…]]` 显示成「书名 · 第 N 页」这样的链接
   （`ScheduleText.displayMarkdown`：只是显示时换，库里原文不动；代码里的不换），点了在本窗口打开那篇笔记 / 那本书的那一页
-  （`AgentBlockContext.openLink` 接过点击）。点「编辑」换成原文输入框（随内容长高，最多 320），「完成」/ Esc 收回去；没写说明时按钮是「添加说明」。
+  （`AgentBlockContext.openLink` 接过点击；现状：没有这个类型了，是 `StaticMarkdownView.openLink`）。点「编辑」换成原文输入框（随内容长高，最多 320），「完成」/ Esc 收回去；没写说明时按钮是「添加说明」。
   原来那一行链接按钮去掉了。
 - 做得怎样（折行的输入框）；最底下删除… + 完成时间。
 - 链接页码也认 `#p=N` 简写（Agent 写过，`KNOWLEDGE-LINKS-PLAN.md §2`）。

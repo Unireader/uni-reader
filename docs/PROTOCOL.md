@@ -9,13 +9,13 @@
 >
 > **§9 是另一份契约**：App（Mac / 安卓模式1）↔ UniReader 服务器的同步线格式（HTTP 体，Swift / Kotlin 两份实现，向量 `spike/sync-wire-vectors.txt`）。
 
-## 目录与现状（2026-12-01 核对）
+## 目录与现状（2026-12-01 核对，2026-12-10 再核对一次）
 
 - §0~§3：为什么用二进制、传输与分帧（WebSocket 可靠通道 + UDP 实时上行）、字节序与原语、帧结构与 opcode 表（`0x01`~`0x64`，共 75 个）。
 - §4：各消息 payload 布局：§4.1 握手 / 心跳 / 控制，§4.2 Mac→平板状态下发，§4.3 平板→Mac 实时流，§4.4 草稿纸，§4.8 画板笔记，§4.9 习题，§4.10 Markdown 笔记阅读，§4.11 高亮与选区批注标记（没有 §4.5~§4.7，编号照旧不动）。
 - §5 兼容与版本；§6 UDP 传输头；§7 一致性验证（向量与跨端测试）；§8 局域网发现（`_unireader._tcp`，不走线格式）。
 - §9 是另一份契约：App ↔ UniReader 服务器的同步线格式（HTTP 体）：§9.1 原语，§9.2 push / pull 消息，§9.3 行 id 与同步哪些表，§9.4 服务器发现，§9.5 笔记文件，§9.6 长轮询 `wait`，§9.7 块向量，§9.8 网页文件。
-- 实现：Swift `Sources/Server/WireCodec.swift`（§1~§8）、`Sources/Sync/SyncWire.swift` + `SyncVecWire.swift`（§9）；安卓 `pad/WireCodec.kt`、`local/server/SyncWire.kt`。向量：`spike/wire-vectors-swift.txt`、`spike/sync-wire-vectors.txt`。
+- 实现：Swift `Sources/Server/WireCodec.swift`（§1~§8）、`Packages/UniReaderKit/Sources/UniSync/SyncWire.swift` + `SyncVecWire.swift`（§9，App 与服务器都依赖 `UniSync` 模块）；安卓 `pad/WireCodec.kt`、`local/server/SyncWire.kt`。向量：`spike/wire-vectors-swift.txt`、`spike/sync-wire-vectors.txt`。
 - 2026-12-01 核对：opcode 表 75 项与 Swift `Op`、安卓 `OP_*` 的编号和名字完全一致；§4.10 / §4.11 与 §9.2 / §9.7 的字段顺序抽查与两端编解码一致，未发现不一致。
 - 状态：§1~§8 是模式2 输入板的线格式；浏览器采集页已删除，文中「JS / 浏览器」是历史记录。
 
@@ -913,7 +913,7 @@ App（Mac / 安卓模式1）与 UniReader 服务器（`server/`）之间 push / 
 （没有 opcode，一个 HTTP 体就是一个消息）。其余接口（配对、列表、文件、上传会话）是 JSON / 原始字节，接口全表在
 `server/Sources/UniServerHTTP/ServerApp.swift` 文件头。
 
-实现：Swift `Sources/Sync/SyncWire.swift`（App 与服务器共用同一份源文件）、Kotlin `android/…/local/server/SyncWire.kt`。
+实现：Swift `Packages/UniReaderKit/Sources/UniSync/SyncWire.swift`（App 与服务器共用同一个 `UniSync` 模块；原先是同一份源文件经符号链接编进服务器）、Kotlin `android/…/local/server/SyncWire.kt`。
 **跨端向量** `spike/sync-wire-vectors.txt`：Mac `Packages/UniReaderKit/Tests/UniSyncTests/SyncWireSpikeTests.swift` 生成并自检，安卓 `SyncWireTest` 在 Kotlin 里编同一组消息逐字节比对。
 🔴 canonical 消息表**只许在末尾追加**；改已有消息的字节 = 改线格式，三处一起改、`version` 加一。
 
@@ -990,7 +990,8 @@ Mac `Sources/ServerSync/ServerDiscovery.swift`（`NWBrowser`）、安卓 `local/
   本机没有 → 把镜像拉到工作区的 `NotesMirror/<id>/`，**只读**（不往里写、不往服务器推）。
 - 老服务器没有这些接口：路由不存在的 404 / 405（不带说明）→ 客户端当没有笔记同步，库与 PDF 照常。
 - 安卓：2026-11-10 做了内建 `Notes/` 那一半（`android/…/local/server/NoteSync.kt`，判定表逐行照 Mac；引用目录镜像没做，`SERVER-MODE-PLAN.md §13.13`）。
-  线格式以本节为准；Mac 实现 `Sources/Sync/SyncNotes.swift` + `Sources/ServerSync/ServerNoteSync.swift`。
+  现状：引用目录镜像（`NotesMirror/`，订阅为主、只读）与引用源列表同步 2026-12-01 已在安卓补上（`MARKDOWN-NOTES-PLAN.md §26`）。
+  线格式以本节为准；Mac 实现 `Packages/UniReaderKit/Sources/UniSync/SyncNotes.swift`（判定）+ `Packages/UniReaderKit/Sources/UniSyncClient/ServerNoteSync.swift`（读写本机文件、调接口）。
 
 ### 9.6 变更通知：长轮询 `GET wait`（S4，2026-11-03，`SERVER-MODE-PLAN.md §13.12`）
 
@@ -1013,7 +1014,7 @@ Mac 把搜索索引里本机模型算的块向量传到服务器，安卓搜索�
 键 = (模型标识, `SHA-256(块正文的 UTF-8 字节)`，32 字节)，值 = Int8 × 维数（单位向量 ×127 取整，与 Mac 索引 `vec.v` 同一份字节）。
 块正文 = 切块结果 `chunk.body` 原文（截 1500 字之前）；🔴 两端切块（`SearchText`）必须逐字一致，否则查不到（不会挂错）。
 
-实现：Swift `Sources/Sync/SyncVecWire.swift`（App 与服务器共用）、Kotlin `android/…/local/server/SyncWire.kt`；跨端向量 `vec_*` 五条在 `spike/sync-wire-vectors.txt`。
+实现：Swift `Packages/UniReaderKit/Sources/UniSync/SyncVecWire.swift`（App 与服务器共用）、Kotlin `android/…/local/server/SyncWire.kt`；跨端向量 `vec_*` 五条在 `spike/sync-wire-vectors.txt`。
 
 ```
 VecHashes   u8 版本 · str 模型 · u32 条数 · 每条 32 字节哈希

@@ -23,7 +23,7 @@
 
 **各端**：Mac + MCP；安卓模式1 同日补上（`local/TocReviewController.kt`：抽屉目录页下拉、「回顾」页签、页面左缘紫点、Agent 同名工具，数据层 `LibraryStore` 一节）；安卓模式2 只看得到 Mac 推过来的生效目录，回顾点不显示；服务器网页阅读器不显示；全工作区搜索不收录回顾点备注与自建目录名（§6、§7）。
 
-**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/TOCReviewTests.swift`（40 项）、`toc-merge-test.swift`；改了 `Sources/Store/` 要 `cd server && swift test` 并交叉编译。§5.1 实测清单与安卓数据层插桩 / 真机实测状态保留原样（未做）。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/TOCReviewTests.swift`、`TOCMergeTests.swift`（原 `spike/toc-merge-test.swift`）；改了存储层（`Packages/UniReaderKit` 的 `UniStore`，原 `Sources/Store/`）要模块测试、`cd server && swift test`、App 编译三处都验，并交叉编译 Linux 版。§5.1 实测清单与安卓数据层插桩 / 真机实测状态保留原样（未做）；清单已登记在 `MANUAL-CHECKS.md` M-021。
 
 **注意**：回顾没有「当前第几期」的全局概念，期号只是每个点自己的数字（§7）。
 

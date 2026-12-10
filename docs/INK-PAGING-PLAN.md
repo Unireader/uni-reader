@@ -5,17 +5,17 @@
 > 「打开耗时」第 4 点），但**整篇笔迹常驻内存**这件事没变。用户定的线：「**1~10MB 以内可以全部加载，
 > 再多就很有问题**」。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
-- **状态**：① 点压缩、② 按页窗口加载 + 淘汰都已落地（2026-09-10），代码与 §9 落地记录一致；文首「待用户实测 §6」的状态原样保留（实测结论只由用户给出）。
+- **状态**：① 点压缩、② 按页窗口加载 + 淘汰都已落地（2026-09-10），代码与 §9 落地记录一致；文首「待用户实测 §6」的状态原样保留（实测结论只由用户给出）；清单已登记在 `MANUAL-CHECKS.md` M-033。
 - **🔴 `session.strokes` 不是全集**，是「已装载页」的集合（§4.1）。任何要「整篇」结果的操作（删整层 / 删整页 / 笔数 / 页边宽度 / Inspector 按页列表）都问库，别扫 `strokes`（§4.6）。改笔迹代码前先读本文。
-- **点类型**（§3）：`InkPoint = SIMD3<Float>`（`Sources/App/InkModel.swift`），约定「存 Float、算 Double」（变换在 Double 里算完存回，距离命中在 Float 里比）；payload 写 `[[Float]]`、读 `[[Double]]` 再 `Float(d)`，与 `InkPayloadFast` 同一种转换。2026-09-26 起点集另存二进制列（`points` / `points_at`），见 `BINARY-INK-PLAN.md`；本文说的 payload 格式是「`points` 在 payload 里」的老形态，现在 payload 里的 `points` 一律写 `[]`。
-- **窗口规则**（§4.1~§4.3）：`Sources/App/InkWindow.swift`（纯函数：`InkWindow.pad = 4` / `keep = 12`，`want` / `keepRange` / 淘汰 / 合并，以及 `InkPageSummary`）。装载窗口 = 阅读区实化范围 ± 4 页，淘汰线 = ± 12 页（滞回），**只在阅读区 settle 后变动**：`ReaderView+Render` 在 settle 时 `session.inkWindowRequests.send(…)`，由 `DocTabModel.ensureInkWindow(realized:)` 接。装载在后台读库 + 解码，回主线程核对 `inkLoadGeneration` 后一次 `strokes` 赋值（`applyInkBatch`，z 序：库批在前、期间新画的在后）；淘汰 `evictInk` 要求页上每条笔迹都已落库、且在同一同步块里同时摘 `strokes` 与 `persistedStrokes`（防假删除）。首窗 = 进度页 ± pad，由 `load()` 直接装。
+- **点类型**（§3）：`InkPoint = SIMD3<Float>`（`Packages/UniReaderKit/Sources/UniCore/Ink/InkModel.swift`），约定「存 Float、算 Double」（变换在 Double 里算完存回，距离命中在 Float 里比）；payload 写 `[[Float]]`、读 `[[Double]]` 再 `Float(d)`，与 `InkPayloadFast` 同一种转换。2026-09-26 起点集另存二进制列（`points` / `points_at`），见 `BINARY-INK-PLAN.md`；本文说的 payload 格式是「`points` 在 payload 里」的老形态，现在 payload 里的 `points` 一律写 `[]`。
+- **窗口规则**（§4.1~§4.3）：`Packages/UniReaderKit/Sources/UniCore/Ink/InkWindow.swift`（纯函数：`InkWindow.pad = 4` / `keep = 12`，`want` / `keepRange` / 淘汰 / 合并，以及 `InkPageSummary`）。装载窗口 = 阅读区实化范围 ± 4 页，淘汰线 = ± 12 页（滞回），**只在阅读区 settle 后变动**：`ReaderView+Render` 在 settle 时 `session.inkWindowRequests.send(…)`，由 `DocTabModel.ensureInkWindow(realized:)` 接（实化范围是 `ReaderView` 自己算的 `realized`，不再是 `PageStreamView` 的 `buffer`）。装载在后台读库 + 解码，回主线程核对 `inkLoadGeneration` 后一次 `strokes` 赋值（`applyInkBatch`，z 序：库批在前、期间新画的在后）；淘汰 `evictInk` 要求页上每条笔迹都已落库、且在同一同步块里同时摘 `strokes` 与 `persistedStrokes`（防假删除）。首窗 = 进度页 ± pad，由 `load()` 直接装。
 - **撤销栈钉页**（§4.4）：撤销栈引用的页不淘汰（`InkUndoStack.referencedPages`，栈上限 100 条）。已知小瑕疵：别页被淘汰使数组下标前移，撤销「删除」时同页重叠笔迹的叠放序可能变（§9，接受）。
-- **存储层**（§4.6、§9，`Sources/Store/LibraryStore.swift`）：`inkRows(documentId:kind:pages:)`（按页范围读，走 `idx_note_document_page`）、`inkPageSummaries`（Inspector 按页列表）、`inkLayerCounts`（层计数）、`deleteInkStrokes(documentId:layerId:isDefaultLayer:)`（删整层，`json_extract` + 默认层连 `layerId IS NULL` 老行）、`inkCount`、`inkXExtent`（画板模式页边宽度首值，只增不减）。草稿纸笔迹 kind=4 不分页、整篇装载。
-- **平板**（§4.5）：窗口变化后 `applyInkBatch` 里有新增页才用现有 `strokes` 消息整替一次（线格式不变，`PROTOCOL.md` 的 `strokes` 一行补了语义：list = Mac 当前装载窗口，不保证全篇）；淘汰不通知平板；平板对未装载页的编辑先同步读那一页再应用。安卓两种模式读同一个库，不受影响。
+- **存储层**（§4.6、§9，`Packages/UniReaderKit/Sources/UniStore/` 的 `LibraryStore` 笔迹一节）：`inkRows(documentId:kind:pages:)`（按页范围读，走 `idx_note_document_page`）、`inkPageSummaries`（Inspector 按页列表）、`inkLayerCounts`（层计数）、`deleteInkStrokes(documentId:layerId:isDefaultLayer:)`（删整层，`json_extract` + 默认层连 `layerId IS NULL` 老行）、`inkCount`、`inkXExtent`（画板模式页边宽度首值，只增不减）。草稿纸笔迹 kind=4 不分页、整篇装载。
+- **平板**（§4.5）：2026-12-09 起平板镜像由 `session.strokes` 的订阅里 `AppModel.syncPadMirror` 对账——只多了笔就发 `strokesAppend`，否则用 `strokes` 整替一次（原先是 `applyInkBatch` 里有新增页才整替；线格式不变，`PROTOCOL.md` 的 `strokes` 一行补了语义：list = Mac 当前装载窗口，不保证全篇）；淘汰不通知平板；平板对未装载页的编辑先同步读那一页再应用。安卓两种模式读同一个库，不受影响。
 - **多标签**（§4.7）：切走的标签保留窗口（不为它再走一遍装载）。系统窗口标签后每个标签是一扇窗口，规则不变。
-- **验证**：`Packages/UniReaderKit/Tests/UniCoreTests/InkWindowTests.swift`（29 项）、`InkStoreTests`、`InkEditTests`、`InkUndoTests`、`InkPayloadFastTests`、`CanvasMarginTests`。
+- **验证**：`Packages/UniReaderKit/Tests/UniCoreTests/InkWindowTests.swift`、`InkStoreTests`、`InkEditTests`、`InkUndoTests`、`InkPayloadFastTests`、`CanvasMarginTests`。
 
 ### 核对发现（待用户确认）
 - §9 写「阅读区入口在 `ReaderSurface+Render.settleRender`」：`ReaderSurface` 是 SwiftUI 时代的名字，现在在 `Sources/Reader/ReaderView+Render.swift`（§9 原句后已加注更正）。
@@ -70,7 +70,7 @@
 | `WireCodec.swift` | `pt3` f32 ↔ `InkPoint` **不再转换**（原来 f32→Double→f32 来回） |
 | `AppModel` / `AppModel+Scratch` | 入参类型换名；`points(_ any:)` 解析平板 JSON 兜底路径转 Float |
 | `InkEdit` / `InkPaste` / `CanvasMargin` | 类型换名；阈值常量（半径 r、slack）保持 Double，比较处 `Float(r)` 或 `Double(p.x)`，**别让半径也变 Float 后精度累积** |
-| `InkLayers` / `ReaderSurface+Lasso` / `ScratchPadView` | `map: (InkPoint) -> CGPoint` 换名 |
+| `InkLayers` / `ReaderSurface+Lasso` / `ScratchPadView` | `map: (InkPoint) -> CGPoint` 换名（现状：这三个是 SwiftUI 时代的名字，现在分别是 `InkRenderCG`、`ReaderView+Lasso`、`ScratchPadNSView`） |
 | spike | `InkPayloadFastTests`「逐位相同」改为与 `Float(JSONDecoder 的 Double)` 逐位比；`InkEditTests` / `InkUndoTests` / `InkStoreTests` 跟着编译通过 |
 
 **对账不受影响**：`persistInk` 按内存值比较，装载后 `persisted == strokes`，**没编辑过的笔迹不会因精度变化被重写**；
@@ -83,7 +83,7 @@
 > `session.strokes` 从「整篇」变成「**已装载页**的集合」；装载窗口 = 阅读区实化范围 ± `pad` 页，
 > 淘汰线 = 实化范围 ± `keep` 页（`keep > pad`，滞回）；只在 settle 时变动。
 
-- `pad = 4`、`keep = 12`（先定这个，spike 里可调）。实化范围本身 = 可见 ± 一屏（`PageStreamView` `buffer`），
+- `pad = 4`、`keep = 12`（先定这个，spike 里可调）。实化范围本身 = 可见 ± 一屏（`PageStreamView` `buffer`；现状：阅读区已是 AppKit 的 `ReaderView`，实化范围是它在出图时算的 `realized`），
   所以窗口通常 10~20 页。
 - 读库按页：`SELECT id, kind, page, payload FROM note WHERE document_id=? AND kind=2 AND page BETWEEN ? AND ?
   ORDER BY page, created_at`——走现有索引 `idx_note_document_page`，**schema 零改动**。
@@ -119,7 +119,7 @@ before/after 涉及的页）。栈上限 100 条，钉住的页有界。换文�
 
 ### 4.5 平板
 
-平板 `G.strokes` 是「Mac 回传的全文档笔迹」，渲染时按视口裁页（`render.ts:312`）。平板视口与 Mac 互相跟随，
+平板 `G.strokes` 是「Mac 回传的全文档笔迹」，渲染时按视口裁页（`render.ts:312`；现状：那是已删掉的平板网页采集页，现在的平板端是安卓 App，规则相同）。平板视口与 Mac 互相跟随，
 Mac 的装载窗口（实化 ± pad）⊇ 平板可见页。做法：**窗口变化后 settle 时用现有 `strokes` 消息整替一次**
 （内容 = 当前窗口），`strokesAppend` 照旧。一次 ≈ 20 页 × 10 笔 × 100 点 × 12 B ≈ 240 KB，LAN 无压力。
 **线格式零改动**（`PROTOCOL.md` 只补一句语义：`strokes` 的 list 是 Mac 当前装载窗口，不保证全篇）。

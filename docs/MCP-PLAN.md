@@ -7,20 +7,20 @@
 >
 > 本版**只做 macOS**。安卓端没有这个需求（Agent 跑在电脑上）。
 
-## 现状摘要（2026-12-01 对照代码核对）
+## 现状摘要（2026-12-01 对照代码核对，2026-12-10 再核对一次）
 
 **是什么**：App 内置的 MCP 服务器（Streamable HTTP），外部 Agent 与 App 内置 Agent 面板（`ACP-AGENT-PLAN.md`）都经它读写 UniReader。只做 macOS（§0、§3）。
 
-**服务与协议**（代码 `Sources/MCP/`，共约 1.06 万行）
+**服务与协议**（代码 `Sources/MCP/` + 纯逻辑 `Packages/UniReaderKit/Sources/UniCore/MCP/`，合计约 1.05 万行；文件分工见 §5.1 末尾的现状说明）
 - `MCPServer`（`NWListener`，默认 `127.0.0.1:8773`，可改为所有接口，后者必须有口令，没口令回落回环；`/health` 探活）、`MCPHTTP`（纯函数：Origin / Bearer 口令校验）、`MCPProtocol`（`MCPDispatcher`、`MCPSessionStore`）、`MCPCatalog`（工具注册表 + 分级 + 写入拦截）、`MCPFacade*`（`@MainActor`，唯一碰 App 活状态处）、`DocReader`（私有 `PDFDocument`，读 PDF 不占主线程）、`MCPResources`、`MCPModels`（`PageNo` 对外 1 起 / 对内 0 起的唯一换算点）（§5、§6、§15.1）。
 - 口令存 Keychain（`MCPToken`）；写入开关 `mcpAllowWrites`（默认关，关着时写入工具照常列出、调用被拦）；自启 `mcpAutoStart`；端口 `mcpPort`（§9、§10）。设置页是 `Sources/Settings/MCPSettingsView.swift`（§15.1 写的 `Sources/Views/` 是当时的位置）。
 - 协议版本：实际接受 `2025-11-25` / `2025-06-18` / `2025-03-26` 三个（`MCPVersions.supported`）；只回单个 JSON，不做 SSE；`resources/*` 已实现；**批 1b（stdio 桥接）、批 1c（2026-07-28 新版协议 `server/discover`）都没做**（§1、§4.1）。
 - 会话：不认识的会话 id 一律接纳（不再回 404），监听器失败自动重开，≤ 500 字的 text 抄进结构化结果的 `message` 键（§25）。所有接口模式认得本机全部 IP（§23）。
-- 工具分级 `MCPToolTier`：read / navigate / write / delete；write 与 delete 受写入开关管，delete 先进回收站、标 `destructiveHint`（§9、§21）。
+- 工具分级 `MCPToolTier`：read / navigate / write / delete；write 与 delete 受写入开关管，delete 标 `destructiveHint`（§9、§21）。删的东西大多先进 App 的回收站（「最近删除」）；例外是 `delete_markdown`——笔记是工作区里的 .md 文件，进的是系统废纸篓。
 - 内置 Agent 面板调导航级工具时带请求头 `x-unireader-agent`，「跟随 Agent」关着就不动阅读区（`AgentFollow`）：2026-12-10 起由 `MCPCatalog.call` 对全部 `.navigate` 工具统一拦（`open_workspace` / `open_web_page` / `open_schedule` 原先没拦）；`open_document` 带 `path` 要先导入，标了 `handlesFollow` 自己判断。
 - 红线（§14）：默认只绑回环；写入分「文档开没开」两条路（开着只改 `DocSession` 数组，直接写库会被对账删掉，§9.3）；每次调用有上限（40 页 / 200k 字符 / 一张页图 / 4 MB 请求体）。第 9 条「不提供删除类工具」已推翻（§21）。
 
-**当前全部 MCP 工具（代码里注册 76 个，按 `MCPTools.registerAll` 的批分组；括号是文档里讲它的节）**
+**当前全部 MCP 工具（代码里注册 78 个，按 `MCPTools.registerAll` 的批分组；括号是文档里讲它的节）**
 - 批 1 读取 / 导航：`get_state`（§7.1）、`list_workspaces`（§7.2）、`open_workspace`（§7.3）、`list_documents`（§7.4）、`open_document`（§7.5）、`get_document`（§7.6）、`read_pages`（§7.7，OCR 优先见 §20）。
 - 批 2 读取 / 导航：`search_text`（§7.8）、`render_page`（§7.9，`region` 见 §32）、`get_current_view`（§7.10）、`list_annotations`（§7.11）、`goto`（§7.12）；Markdown 笔记读与打开：`list_markdown_notes`（§19、§22）、`read_markdown`（§19）、`open_markdown`（§31）、`markdown_links`（§31、§35）；资源 resources（§8）。
 - 批 3 写入：`add_bookmark` / `add_note` / `add_highlight` / `import_pdf` / `create_workspace` / `run_ocr`（§7.13、§17）；`delete_annotations`（§21）；`update_annotations` / `update_document`（§32）；Markdown：`edit_markdown` / `update_markdown`（§19，`revision` 防覆盖）、`create_markdown`（§30）、`rename_markdown` / `move_markdown_folder` / `delete_markdown` / `add_markdown_image`（§31、§32）。
@@ -34,7 +34,7 @@
 - 自建目录与回顾点：`set_toc`、`list_reviews` / `add_reviews` / `update_reviews` / `delete_reviews`（本文档未讲，见 `TOC-REVIEW-PLAN.md §4`）。
 - 写入公式的工具（含 `$`）写完会经 `LatexCheck` 当场提示公式排不出来（`MCPTools.registerAll`）。
 
-**状态**：批 1 用户实测通过（§15）；批 2、批 3 及之后各节里写「待用户实测」的，状态以各节原文为准。
+**状态**：批 1 用户实测通过（§15）；批 2、批 3 及之后各节里写「待用户实测」的，状态以各节原文为准。批 2 / 批 3 的清单已登记在 `MANUAL-CHECKS.md` M-024。
 
 **文档结构**：§1–§14 是方案与契约（留在本文件）；§15–§39 是按日期追加的实现记录，已挪到 [records/MCP-PLAN.md](records/MCP-PLAN.md)，本文件里只留各节标题和指向。
 
@@ -241,6 +241,13 @@ Sources/MCP/
   （DocReader.swift）    离主线程读 PDF（2026-12-06 起在 Sources/App/，原名 MCPDocReader，与全工作区搜索共用）：私有 PDFDocument 缓存（LRU 4 份）、文本抽取、OCR 缓存读取、页图渲染
   MCPModels.swift        DTO（Codable）、id 规则、页码 1 起 ↔ 0 起换算（只在这里换）
 ```
+
+> 现状（2026-12-10 对照代码）：上面是首版方案的文件表，后来有出入——
+> - 不依赖 App 的纯逻辑挪进了 `Packages/UniReaderKit/Sources/UniCore/MCP/`：`MCPProtocol`、`MCPCatalog`（含分级 `MCPToolTier`、`AgentFollow`）、`MCPHTTP`（Origin / 口令校验）、`MCPModels`、`MCPSchemaCheck`、`MCPGuidance`、`MCPStats`、`MCPMarkdownText`；
+> - `MCPModels.swift` **刻意不用 Codable**（入参 / 出参本来就是自由形态的 JSON），只放 id 规则与页码换算 `PageNo`；
+> - `get_state` 在 `MCPTools+Workspace`、`list_annotations` 在 `MCPTools+Reader`（与上表相反）；
+> - 后来加的：`MCPFacade+*`（批注 / 画板 / 习题 / 关联 / Markdown / 搜索 / 视图）、`MCPTools+*`（Markdown、习题、批改、Agent 上下文、记忆、画板、搜索、关联、分步演示、函数图形、日程、网页、统计、自建目录与回顾点）、`MCPResources`、`MCPPageMarks`、`MCPBoardRender`、`ExerciseInkRender`；
+> - 读 PDF 的 `DocReader` 在 `Sources/App/`（与搜索共用）。
 
 `xcodegen generate` 后 `Sources` 整目录进 target，不用改 `project.yml`（批 1b 的桥接工具除外）。
 
@@ -489,7 +496,7 @@ Markdown 活动标签时返回编辑器的实时正文（包括尚未自动保�
 
 入参 `{ page: int, frac?: double = 0, session_id?: string, document_id?: string, window_id?: string }`。
 实现：`session.jump(page:frac:kind: .list, label: "Agent", origin: "mcp")`——走跳转历史（用户 ⌘[ 能跳回来），
-`origin != "mac"` 会驱动阅读区滚动（`PageStreamView` 的 `foreignAnchor` 路径），平板跟随照常。
+`origin != "mac"` 会驱动阅读区滚动（`PageStreamView` 的 `foreignAnchor` 路径；现状：阅读区已改成 AppKit 的 `ReaderView`，这条路径是 `ReaderView.incomingAnchor`，`ReaderView+Follow.swift`），平板跟随照常。
 `ScrollAnchor.origin` 现有取值 `mac/pad/toc/search/restore`，加 `mcp`；消费方只判 `!= "mac"` / `!= "pad"`，不用改。
 
 ### 7.13 批 3 写入工具（设计定了，细节到时候再核）

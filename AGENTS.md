@@ -16,15 +16,15 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 # → 产物 build/dev/Build/Products/Debug/UniReader.app（open 它就能测）
 ```
 
-- 纯逻辑的单元测试：`swift test --package-path Packages/UniReaderKit`（见下面「纯逻辑模块」）；还没迁进去的 spike 脚本照旧 `swift spike/<name>.swift`（迁移进度 `docs/CLEANUP-PLAN.md §2.4`）。
+- 纯逻辑的单元测试：`swift test --package-path Packages/UniReaderKit`（见下面「纯逻辑模块」）；`spike/` 里只剩集成脚本、向量与工具（`spike/MANIFEST.tsv` 写着每个怎么跑、要什么条件）。
 - **界面测试**（离屏视图 / 图层）：`bash scripts/uitest.sh`——宿主是另起包名的副本（同自测），🔴 别在 Xcode 里直接 ⌘U（会关掉用户开着的 UniReader）；写法见 `docs/SELFTEST.md`「界面测试」。
 - **推送后 GitHub Actions 自动跑**（`.github/workflows/ci.yml`）：Linux 上服务器测试、macOS 上纯逻辑模块测试、网页阅读器检查；App 与界面测试只在本机跑。
-- **一条命令跑完全部自动检查**：`bash scripts/check.sh`（模块测试、服务器测试、界面测试、`spike/MANIFEST.tsv` 里「需要 = 无」的集成脚本、lint；`--selftest` / `--linux` / `--device` 加跑自测 / Linux 交叉编译 / 平板端到端），提交前跑它。
+- **一条命令跑完全部自动检查**：`bash scripts/check.sh`（模块测试、服务器测试、界面测试、`spike/MANIFEST.tsv` 里「需要 = 无」的集成脚本、lint、文档检查 `scripts/check-docs.sh`；`--selftest` / `--linux` / `--device` 加跑自测 / Linux 交叉编译 / 平板端到端），提交前跑它。
 - **工程规矩的 grep 检查**：`bash scripts/lint-rules.sh`（23 条：红线 ①②⑤⑥、光标区域、材质底次要色、拖拽 `.gap`、自绘投影、MLX 入口、手动 `tile()`、`relayout`、`"paddle"`、`ocrRuns`、写死结构版本号、spike 登记、埋点的键、纯逻辑模块用不到的 `public`、本地化文字重键、从外面戳 `objectWillChange.send()`、标识前缀、设置键名不写字面量、函数不超过 80 行、把 App / 窗口拿到前面只走 `AppFront`（测试里不抢前台）；规则与白名单写在脚本里）。
 - **自测模式**（2026-12-05）：`bash scripts/selftest.sh`——App 自己跑写字 / 翻页 / 缩放 / 拖选等用例、计数计时、出报告（约 2 分钟；`--seed` 照报告里的种子重跑同一遍）。
   另起包名的副本 + 临时家目录 + 不开服务，**不动鼠标、不碰用户开着的 UniReader**；用法、隔离方式与加用例见 `docs/SELFTEST.md`。
 - 🔴 **测试分工（用户 2026-12-05 定）**：好不好看归用户；**功能对不对、会不会闪、位置对不对、快不快、内存，都是能度量的，必须有自动测试**
-  （模块测试 / 自测用例），由 agent 自己写、自己跑，别交给用户实测。只有纯观感才写「待用户实测」。细则 `docs/SELFTEST.md`「测试分工」。
+  （模块测试 / 自测用例），由 agent 自己写、自己跑，别交给用户实测。只有纯观感 / 要真机的才登记进 `docs/MANUAL-CHECKS.md`（每条前提 / 步骤 / 期望）。细则 `docs/SELFTEST.md`「测试分工」。
 - 🔴 **产物只许落在**下表的位置（2026-09-03 定）：
 
   | 用途 | 路径 | 怎么出 |
@@ -65,7 +65,7 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 
 - `docs/TODO.md` — 交接状态 + 待办 + 已知欠账，**第一优先**；做完的条目迁进 `docs/history/<年-月>.md`（`docs/HISTORY.md` 是索引）
 - `docs/PROTOCOL.md` — 二进制线格式**唯一契约**（Mac / 安卓字节级一致），改协议先改它；§9 是连接服务器的同步线格式
-- `docs/REQUIREMENTS.md` — 需求总表；`docs/agents/BUILD-DETAILS.md` · `STRUCTURE.md` · `PITFALLS.md` — 本文件拆出的三份细节
+- `docs/REQUIREMENTS.md` — 需求总表，§9 是每条需求怎么验证（`R-` 编号，`check-docs.sh` 核对引用）；`docs/MANUAL-CHECKS.md` — 只能人看的检查（`M-` 编号）；`docs/agents/BUILD-DETAILS.md` · `STRUCTURE.md` · `PITFALLS.md` — 本文件拆出的三份细节
 - 改这些代码前必读：笔迹 → `INK-PAGING-PLAN.md`（`session.strokes` 不再是全集）+ `BINARY-INK-PLAN.md`；窗口 / 标签 / 菜单 → `NATIVE-TABS-PLAN.md §10`；
   阅读区 → `PDF-VIEWER-REBUILD-PLAN.md` + `APPKIT-REWRITE-PLAN.md`；习题 → `EXERCISE-PLAN.md`；MCP → `MCP-PLAN.md`；Agent 面板 → `ACP-AGENT-PLAN.md`
 - 跨端硬规则（详见各文档）：
