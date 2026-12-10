@@ -59,3 +59,25 @@ enum MCPRenderCases {
     }
 }
 #endif
+
+#if DEBUG
+/// MCP 资源（`MCP-PLAN.md §16.2` 第 ⑥ 条，原写「待用户实测」）：真提供者按 URI 读开着的那本书——
+/// 列表里有它；`…/page/1` 回那一页的文字；`…/page/1/image` 回能解开的 JPEG；认不出的 URI 抛「找不到」。客户端怎么当附件附是另一回事。
+@MainActor
+enum MCPResourceCases {
+    static func resources(_ x: SelfTestContext) async throws {
+        let p = MCPResources.provider(catalog: x.app.mcp.catalog)
+        let listed = await p.list()
+        let base = "unireader://doc/\(x.docId)"
+        x.check(listed.contains { ($0["uri"] as? String) == base }, "resources/list：列出了开着的这本书")
+        let text = try await p.read(base + "/page/1")
+        x.check(text.mimeType == "text/plain" && text.text != nil, "读 …/page/1：回那一页的文字（\(text.mimeType)）")
+        let img = try await p.read(base + "/page/1/image")
+        let rep = img.blob.flatMap { NSBitmapImageRep(data: $0) }
+        x.check(img.mimeType == "image/jpeg" && rep != nil && (rep?.pixelsWide ?? 0) >= 1000, "读 …/page/1/image：回能解开的 JPEG（宽 \(rep?.pixelsWide ?? 0)）")
+        var notFound = false
+        do { _ = try await p.read("unireader://nope") } catch is MCPResourceNotFound { notFound = true }
+        x.check(notFound, "认不出的 URI：报「找不到」")
+    }
+}
+#endif

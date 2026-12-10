@@ -74,7 +74,7 @@
 | 16.2-③ | 选中文字后问「我选了什么」→ `get_current_view.selection` | A | 自测 `mcpContent`（2026-12-10）：get_current_view 带出选区文字与页 |
 | 16.2-④ | 「翻到第 N 页」→ `goto` 滚过去、⌘[ 能跳回 | A | 自测 `mcpContent`（2026-12-10）：goto 后阅读区到位、「返回」回到原页 |
 | 16.2-⑤ | 「我在这本书上记了什么」→ `list_annotations` 与 Inspector 一致 | A | 自测 `mcpContent`（2026-12-10）：list_annotations 的高亮 / 批注与会话一致；关着的文档走库也读得回 |
-| 16.2-⑥ | 客户端支持资源时 `unireader://doc/<id>/page/<n>` 能当附件拉进来 | B | 模块测试 `MCPProtocolTests` 用假提供者覆盖了 `resources/list` / `read` / `templates/list` 的协议层；缺真提供者：自测对 `MCPResources` 读 `unireader://doc/<id>/page/1`，查返回 blob 是 PNG。客户端怎么附是 D |
+| 16.2-⑥ | 客户端支持资源时 `unireader://doc/<id>/page/<n>` 能当附件拉进来 | A | 自测 `mcpResources`（2026-12-10）：真提供者 resources/list 列出开着的书；读 …/page/1 回文字、…/page/1/image 回能解开的 1080 宽 JPEG；认不出的 URI 抛找不到（客户端怎么附是 D） |
 | 17.4-① | 「在第 N 页加个书签叫 X」→ 出现 | A | 自测 `MCPCases.args`：`add_bookmark` 成功、会话 `bookmarks` 多了一条、frac 对（Inspector 书签列表读的就是它） |
 | 17.4-② | 「把第 N 页的『……』高亮成绿色」→ 页面铺色、Inspector 有条目 | A | 自测 `mcpContent`（2026-12-10）：add_highlight 走会话、按引文铺框；引文找不到报错不猜 |
 | 17.4-③ | 「在这句话上加个笔记」→ 图钉出现、正文对、Inspector 行末终端图标 | A | 自测 `mcpContent`（2026-12-10）：add_note 走会话、正文对（Inspector 行末终端图标未测） |
