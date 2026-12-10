@@ -198,7 +198,7 @@ enum MCPCases {
         let skipped: [String: String] = [
             "render_exercise_answer": "要有带手写的作答，自测造不出来",
             "read_conversation": "要有 Agent 面板的对话记录",
-            "render_anim": "要一段合法的 anim 源码，渲染另有 anim 向量测试",
+            "render_anim": "要一段合法的 anim 源码：自测 mcpRenders 真调",
             "render_graph": "要一段合法的 grapher 源码，另有 grapher 测试",
         ]
         var checked = Set<String>()

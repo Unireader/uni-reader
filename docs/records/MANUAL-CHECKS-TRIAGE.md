@@ -448,7 +448,7 @@
 | §7 A1-3 | 光标进出块 | B | 离屏编辑区移动选区进出块的源码范围，查块视图显隐 / 源码显示按引擎现行为切换 |
 | §7 A1-4 | 深浅色切换 | C | 观感 |
 | §7 A1-5 | grapher 块回归（`GRAPHER-BLOCK-PLAN.md §5`） | B | 不在本表范围，按 GRAPHER 方案分拣；折叠部分已有 `FoldableBlockViewTests` |
-| §7 A1-6 | MCP `render_anim` | B | `mcpReadSchemas` 里它在 `skipped`（`MCPCases.swift:201`「要一段合法的 anim 源码」）；用 `AnimText.examples[0]` 真调一次，查返回图片与结构 |
+| §7 A1-6 | MCP `render_anim` | A | 自测 `mcpRenders`（2026-12-10）：render_anim 用参考第一个例子真调，回图且步数 > 0 |
 | §13 Mac | Booth / 恢复余数表格的播放观感（高约 680 / 840 点） | C | 观感；推演结果 A（`AnimTests` 穷举乘除 258 项）、布局等高不越界 A |
 | §13 安卓 | 安卓模式1 真机显示 | D | 安卓真机（向量一致 A：`AnimVectorsTest`） |
 | §14 Mac | 播放 `kit header … hex=`、`encap`、`frag`、SDN 分层图、`dir=right` 树 | C | 观感；解析 / 推演 / 不越界 A（`AnimTests`、`AnimVectorsTests`） |
@@ -483,7 +483,7 @@
 | §12-c | 平板点一个 Mac 上没显示过的分页画板：按库里视口折算后广播（v0.3.6 回归） | A | 自测 `boardSync`（2026-12-10）：没显示过的分页画板按库里视口折算后广播（不是首页顶） |
 | §12-d | 跟随的延迟、平滑、两边谁领头的手感 | D | 平板真机 + 人感 |
 | §13-a | `list_boards` | A | `mcpReadSchemas` 真调并按声明结构校验 |
-| §13-b | `render_board` 出图方向、格线、图片不颠倒 | B | `mcpReadSchemas` 已真调（只验结构）；补：画板放 L 形笔迹 + 上红下蓝的图，解返回的 PNG 查像素位置（`MCPBoardRender`） |
+| §13-b | `render_board` 出图方向、格线、图片不颠倒 | A | 自测 `mcpRenders`（2026-12-10）：画板写 L 形笔迹，解开 render_board 回的图查像素：竖在左、横在底、右边空（格线与图片未测） |
 | §13-c | `open_board` | A | `MCPFacade.openBoard` → `delegate.show(.board…)`（`MCPFacade+Board.swift:77`）；自测 `showContent` 盖住画板这种内容 |
 
 ## INK-PAGING-PLAN.md §6
