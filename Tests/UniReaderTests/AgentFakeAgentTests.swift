@@ -123,4 +123,42 @@ while True:
         }
         XCTAssertEqual(replay, ["用户:以前的问题", "Agent:以前的回答", "工具:以前的工具"], "回放重建出的条目序列")
     }
+
+    /// 后台标签里回答、切过去内容齐（`NATIVE-TABS-PLAN.md` §10.5.1 第 4 条，原写「待用户实测」；草稿那一半见 `AgentComposerDraftTests`）：
+    /// 同一段对话两个标签各一份视图；Agent 推来回答时眼前那份当场出条目，后台那份不刷（只记一笔）；切过去（`catchUp`）后条目与眼前那份一样。
+    func testBackgroundTabCatchesUpWhenShown() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fake-acp-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let exe = dir.appendingPathComponent("fake-agent.py")
+        try Self.script.write(to: exe, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: exe.path)
+        let chat = AgentChat(cwd: dir, launch: AgentConfig.Launch(command: exe.path, arguments: []))
+        defer { chat.teardown() }
+        func host(_ v: NSView, hidden: Bool) -> (NSWindow, NSView) {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            let box = NSView(frame: w.contentView!.bounds)
+            box.isHidden = hidden   // 后台标签：看不见（同 Inspector 不在 Agent 页 / 标签不在前面）
+            w.contentView?.addSubview(box)
+            v.frame = box.bounds
+            box.addSubview(v)
+            return (w, box)
+        }
+        let front = AgentChatNSView(chat: chat, workspaceName: "测试"), back = AgentChatNSView(chat: chat, workspaceName: "测试")
+        let (wf, _) = host(front, hidden: false), (wb, backBox) = host(back, hidden: true)
+        defer { wf.close(); wb.close() }
+        XCTAssertTrue(spin { chat.sessionId == "fake-1" && chat.phase == .idle }, "握手、建会话")
+        for t in ["第一段回答。", "第二段回答。"] {
+            chat.apply(.agentMessageChunk(.text(TextContent(text: t))))
+            chat.apply(.toolCall(try JSONDecoder().decode(ToolCallUpdate.self, from: Data(#"{"toolCallId":"\#(t)","title":"查找","status":"completed"}"#.utf8))))
+        }
+        XCTAssertTrue(spin(until: { front.selfTestShownItemIDs.count == chat.items.count }, timeout: 3), "眼前那份：当场出条目（\(front.selfTestShownItemIDs.count)/\(chat.items.count)）")
+        XCTAssertTrue(back.selfTestShownItemIDs.isEmpty && back.selfTestRefreshSkipped, "后台那份：不刷，只记一笔")
+        backBox.isHidden = false
+        back.catchUp()
+        _ = spin(until: { back.selfTestShownItemIDs.count == chat.items.count }, timeout: 3)
+        XCTAssertEqual(back.selfTestShownItemIDs, front.selfTestShownItemIDs, "切过去：条目与眼前那份一样")
+        XCTAssertFalse(back.selfTestRefreshSkipped)
+    }
 }

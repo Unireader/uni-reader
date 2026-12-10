@@ -881,7 +881,7 @@
 
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
-| `Sources/Window/AI/AgentChatNSView.swift` | Agent 面板的一段对话：标题行（历史 / 上下文 / 更多 / 新对话）+ 状态条 + 对话记录 + 权限请求 + 输入区。 | ACP-AGENT-PLAN.md | — |
+| `Sources/Window/AI/AgentChatNSView.swift` | Agent 面板的一段对话：标题行（历史 / 上下文 / 更多 / 新对话）+ 状态条 + 对话记录 + 权限请求 + 输入区。 | ACP-AGENT-PLAN.md | `UniReaderTests/AgentFakeAgentTests` |
 | `Sources/Window/AI/AgentChatsView.swift` | Inspector「Agent」页的外壳：顶上一条标签（一段并行对话一格 + 新建 / 关闭），下面是眼前这段对话的 `AgentChatNSView`。 | ACP-AGENT-PLAN.md | — |
 | `Sources/Window/AI/AgentComposerView.swift` | Agent 面板的输入区：待发图片 + 多行输入 + 底行（附件 / 模式 / 模型 / 占用 / 发送）；回车发送，输入法组字时的回车是上屏。 | ACP-AGENT-PLAN.md | `UniReaderTests/AgentComposerDraftTests` |
 | `Sources/Window/AI/AgentDisclosureView.swift` | 折叠块：一行表头 + 点开才看得见的正文（思考过程、工具输出共用）。 | ACP-AGENT-PLAN.md | — |

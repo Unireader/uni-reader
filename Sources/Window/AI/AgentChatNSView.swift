@@ -354,3 +354,10 @@ final class AgentChatNSView: NSView {
     }
 }
 
+#if DEBUG
+extension AgentChatNSView {
+    /// 界面测试：对话记录里眼下建了视图的条目（各条目的 id），与藏着时有没有攒下没刷的。
+    var selfTestShownItemIDs: [UUID] { chat.items.map(\.id).filter { transcript.view(for: $0) != nil } }
+    var selfTestRefreshSkipped: Bool { refreshSkipped }
+}
+#endif
