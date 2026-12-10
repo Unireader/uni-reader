@@ -82,6 +82,8 @@ final class SelfTestContext {
         guard ready, let ws = WorkspaceRegistry.shared.openManagers.first(where: { $0.document(id: docId) != nil }) else {
             throw SelfTestFailure("阅读区没就绪")
         }
+        // 从已知的界面状态开始：侧栏展开（偏好设置里留着上一次收起的状态时，侧栏一行都看不见，点侧栏 / 读侧栏格子的用例全落空）
+        if c.sidebarItem.isCollapsed { c.sidebarItem.isCollapsed = false }
         try await Task.sleep(nanoseconds: 500_000_000)
         report.check(c.window?.frame == home, "PDF 那扇窗口摆在屏幕可用区里 \(home)（实际 \(c.window.map { "\($0.frame)" } ?? "无")）")
         return SelfTestContext(app: app, c: c, ws: ws, docId: docId, homeFrame: home, out: outDir, seed: seed, report: report)

@@ -21,7 +21,8 @@ bash scripts/selftest.sh --seed 12345     # 随机的那部分用这个种子（
 
 - **副本另起包名**：脚本把 `build/dev` 里的 Debug 包复制到 `build/dev/SelfTest/UniReaderSelfTest.app`，包名改成
   `tech.xvanturing.UniReader.selftest`。偏好设置按包名存（`CFFIXED_USER_HOME` 换不掉偏好设置，2026-12-05 实测），所以必须另起包名；
-  单实例守卫也就认不出它，不会把用户开着的那个关掉。链接协议 / 文档类型 / Sparkle 那几项从副本的 Info.plist 删掉，不抢 `unireader://`。
+  单实例守卫也就认不出它，不会把用户开着的那个关掉。副本这一份偏好设置每次启动前清空（`defaults delete …selftest`），
+  上一次留下的界面状态（如侧栏收起）不带进下一次。链接协议 / 文档类型 / Sparkle 那几项从副本的 Info.plist 删掉，不抢 `unireader://`。
   App 里再守一道：带了自测参数但包名不以 `.selftest` 结尾就直接退出（`SelfTest.configure`）。
 - **临时家目录**：`open --env CFFIXED_USER_HOME=…`，工作区 / 缓存 / 日志都落在那里（App 里取路径都走 `NSHomeDirectory()`）。
 - **不开服务**：自测启动不开平板局域网服务、MCP、自动更新，也不恢复上次的窗口（端口和用户开着的那个冲突）。

@@ -65,6 +65,9 @@ for k in CFBundleURLTypes CFBundleDocumentTypes UTExportedTypeDeclarations UTImp
 done
 # 改了 Info.plist：重新做一次临时签名，免得签名与内容对不上
 codesign --force --deep -s - "$COPY" >/dev/null 2>&1
+# 每次从干净的偏好设置开始（只清自测副本这个包名的那一份，不碰用户的 UniReader）：上一次留下的侧栏收起状态、
+# 每次运行各留一份的分组展开记录都会带进下一次，用例互相影响（2026-12-10：侧栏一直收着，点侧栏的用例全落空）
+defaults delete tech.xvanturing.UniReader.selftest >/dev/null 2>&1
 
 # 输出目录（Mac 本机 /tmp，只留最近 5 次）
 BASE=/tmp/unireader-selftest

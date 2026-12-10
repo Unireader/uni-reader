@@ -119,12 +119,18 @@ enum SidebarDragCases {
             x.check(!sb.selfTestCanDrag([chapter]), "章节那一行拖不起来")
         } else { x.check(false, "书底下没有章节那一行（\(sb.selfTestChildren(book) ?? [])）") }
         let e0 = sb.selfTestChildren("§exercises") ?? []
-        let tops = drags(e0)
-        guard tops.count >= 2, let last = tops.last else { x.check(false, "习题顶层不够两行"); return }
+        // 能拖的那几行（不关联 PDF 的分组在顶层也有一行，但它的选中键带章节路径，按现在的规矩拖不起来，见分拣明细第 72 条的疑点）
+        let tops = drags(e0).filter { sb.selfTestCanDrag([$0]) }
+        let fixed = drags(e0).filter { !tops.contains($0) }
+        guard tops.count >= 2, let last = tops.last else { x.check(false, "习题顶层能拖的不够两行"); return }
         r = sb.selfTestDrop([last], into: "§exercises", at: e0.firstIndex(of: tops[0]) ?? 0)
         await settle()
         let e1 = drags(sb.selfTestChildren("§exercises") ?? [])
-        x.check(r.accepted && e1.first == last && e1.count == tops.count, "习题顶层：最后一行拖到最前、行数不变")
+        if !fixed.isEmpty {
+            x.metric("习题顶层有 \(fixed.count) 行拖不起来（不关联 PDF 的分组）：拖之前在第 \(fixed.compactMap { drags(e0).firstIndex(of: $0) }.map { $0 + 1 }) 行，"
+                     + "拖之后在第 \(fixed.compactMap { e1.firstIndex(of: $0) }.map { $0 + 1 }) 行（存顺序时只存能拖的那几行，待用户定）")
+        }
+        x.check(r.accepted && e1.filter(tops.contains).first == last && e1.count == drags(e0).count, "习题顶层：最后一行拖到最前、行数不变（放得下 \(r.allowed)、放成 \(r.accepted)；前 \(tops.map { $0.suffix(10) })，后 \(e1.map { $0.suffix(10) })）")
         x.check(sb.selfTestMismatch() == nil, "放下后侧栏和重建的树一致（没有空白行）")
         let pad = ws.exerciseGroups().map(\.scope.rowID)
         x.check(pad == e1.filter(pad.contains), "发给平板的习题顺序同侧栏（\(pad.count) 组）")
