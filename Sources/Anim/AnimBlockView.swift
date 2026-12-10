@@ -168,8 +168,11 @@ final class AnimBlockView: NSView {
         link = nil
     }
 
-    @objc private func tick() {
-        let now = CACurrentMediaTime()
+    @objc private func tick() { advance(now: CACurrentMediaTime()) }
+
+    /// 逐帧那一拍：补间走完就开始停留计时；播放中停够了走下一步，最后一步停下。时刻由调用方给（界面测试用假时钟驱动：
+    /// 测试窗口压在最后面、被完全挡住时系统不给显示刷新回调）。
+    func advance(now: CFTimeInterval) {
         if fromStep != nil {
             canvas.needsDisplay = true
             if now - transitionStart >= AnimPainter.transition {

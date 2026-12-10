@@ -444,7 +444,7 @@
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
 | §7 A1-1 | 笔记里放块：静态图 → 实时视图盖上不错位 | B | 现在是引擎 `customBlocks`（不是覆盖层）。离屏真编辑区（照 `FoldableBlockViewTests.testEditorFoldMovesContentBelowAndRemembers` 的 `open()`）查 `AnimBlockView` frame = 引擎给块的位置，滚动后仍相等 |
-| §7 A1-2 | 播放 / 上一步 / 下一步 / 拖进度 / 点画布 / ← → 空格 | B | 离屏 `AnimBlockView`（`Sources/Anim/AnimBlockView.swift`）：调按钮动作、合成 keyDown，查当前步号；自动播放每步 1.4 秒；滑块拖到 k 步号 = k |
+| §7 A1-2 | 播放 / 上一步 / 下一步 / 拖进度 / 点画布 / ← → 空格 | A | 界面测试 `AnimBlockViewTests`（2026-12-10）：上一步 / 下一步（两端不越界）、拖进度、点画布与 ⌥ 点、← →、空格开播；自动播放用假时钟驱动，查起步、每步停 1.4 秒、暂停、播到最后一步自己停 |
 | §7 A1-3 | 光标进出块 | B | 离屏编辑区移动选区进出块的源码范围，查块视图显隐 / 源码显示按引擎现行为切换 |
 | §7 A1-4 | 深浅色切换 | C | 观感 |
 | §7 A1-5 | grapher 块回归（`GRAPHER-BLOCK-PLAN.md §5`） | B | 不在本表范围，按 GRAPHER 方案分拣；折叠部分已有 `FoldableBlockViewTests` |
