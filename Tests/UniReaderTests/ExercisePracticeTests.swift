@@ -301,6 +301,49 @@ final class ExercisePracticeTests: XCTestCase {
         XCTAssertEqual(scrollY(), 0, accuracy: 1, "换到另一篇：滚回顶")
     }
 
+    /// 完形填空（`EXERCISE-PLAN.md` §32.6 第 3 条，原写「待用户实测」）：当前那一空在文章里标着底色；做完一空，文章里那个空号后面出现选的词；
+    /// 点文章里的空号跳到那一题。
+    @MainActor func testClozeBlankHighlightFilledWordAndJump() throws {
+        let spaces = TestWorkspaces()
+        defer { spaces.cleanUp() }
+        let ws = try spaces.make()
+        let p = try JSONDecoder().decode(ExercisePassage.self,
+                                         from: Data(#"{"id":"c1","type":"cloze","text":"Tom {{1}} to school and {{2}} a book."}"#.utf8))
+        func q(_ n: Int, _ blank: String, _ words: [String], answer: String) -> ExerciseDraft {
+            var pl = ExercisePayload(stem: "", options: zip(["A", "B"], words).map { ExerciseOption(key: $0, text: $1) }, answer: [answer], answerSource: "book")
+            pl.passage = p
+            pl.blank = blank
+            return ExerciseDraft(seq: n, kind: .single, number: blank, section: "", payload: pl)
+        }
+        _ = try ws.importExercises(documentId: nil, [q(0, "1", ["went", "goes"], answer: "A"), q(1, "2", ["read", "reads"], answer: "A")], source: "test")
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let before = ExercisePracticeView.autoNext
+        defer { ExercisePracticeView.autoNext = before }
+        ExercisePracticeView.autoNext = false
+        let v = ExercisePracticeView(deck: deck, workspace: ws)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        v.show()
+        func pick(_ key: String) {
+            func rows(_ n: NSView) -> [ExerciseOptionRow] { ((n as? ExerciseOptionRow).map { [$0] } ?? []) + n.subviews.flatMap(rows) }
+            rows(v).first { $0.key == key && !$0.isHidden }?.onToggle()
+        }
+
+        func settle() { for _ in 0..<30 { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } }   // 只读视图换文字在下一拍
+        settle()
+        XCTAssertTrue(v.passageView.highlights.contains { $0.text == ExercisePassage.blankLabel("1") }, "当前那一空（1）标着底色")
+        XCTAssertTrue(v.passageView.plainText.contains(ExercisePassage.blankLabel("1")) && !v.passageView.plainText.contains("went"),
+                      "还没做：有空号、后面没有词（\(v.passageView.plainText)）")
+        pick("A")
+        settle()
+        XCTAssertTrue(v.passageView.plainText.contains(ExercisePassage.blankLabel("1") + " went"), "做完第 1 空：文章里空号后面出现选的词（\(v.passageView.plainText)）")
+        XCTAssertEqual(v.passageView.openLink?(URL(string: ExercisePassage.blankScheme + ":2")!), true, "点空号 2：认得出")
+        XCTAssertEqual(deck.index, 1, "点空号 2：跳到第 2 题")
+        XCTAssertTrue(v.passageView.highlights.contains { $0.text == ExercisePassage.blankLabel("2") }, "当前那一空换成 2")
+    }
+
     @MainActor func testAutoNextWhenRight() throws {
         let spaces = TestWorkspaces()
         defer { spaces.cleanUp() }
