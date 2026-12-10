@@ -73,6 +73,7 @@ struct SelfTestCase {
         .init(key: "mcpMarkdownTools", title: "Agent 改 Markdown 笔记（建 / 同名再建 / 挪进多级目录 / 改名联动改链接 / 插页面图 / 删除后断链 / 反向链接带行号）", run: MCPMarkdownCases.tools),
         .init(key: "mcpContent", title: "MCP 工具结果的内容（命中页 / 出图 / 选区 / 跳转与返回 / 列表与会话一致 / 开着关着各走对路 / 自建目录读回 / 新建工作区拒绝重复）", run: MCPContentCases.content),
         .init(key: "quickOpen", title: "⌘P 快速打开（上方居中弹出、再按 / Esc 收起；打开到弹出它的标签；两千道题弹出不卡、第二次用缓存、新题搜得到）", run: QuickOpenCases.quickOpen),
+        .init(key: "boardSync", title: "分页画板与平板同步（没显示过的按库里视口广播；后台时平板滚动停手写库；平板回传视口只写三列）", run: BoardSyncCases.boardSync),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

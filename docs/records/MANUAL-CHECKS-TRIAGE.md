@@ -474,13 +474,13 @@
 | §9-b | 到底继续上拉超过一段松手加一页（沿用最后一页背景） | B | 直接调上拉加页逻辑（`ScratchPadNSView.notePull`）超过阈值，查页数 +1、新页模板 = 最后一页（合成滚轮不可靠，绕过手势） |
 | §9-c | 页右键插页 / 删页 / 改背景，「页面」弹层批量设背景 / 删，改页面大小；改后撤销栈清空 | B | 直接调 `DocSession+BoardPages.swift` 的 `insertBoardPage` / `deleteBoardPages` / `setBoardTemplate` / `setBoardPageSize`：查页序、笔迹与图跟着页平移（`shiftBoardItems`）、库行、撤销栈空。现有 `BoardStoreTests` 只盖布局 / 坐标换算 / 模板几何 |
 | §9-d | 分页滚动、加页的手感 | C | 手感 |
-| §10.1-a | Mac 收到平板 `boardViewport` 按 id 只写三列、不广播不挪视图；Mac 离开时不覆盖平板刚存的位置 | B | 自测照 `padMirror` 发 `{"type":"boardViewport","id":…}`，查 `board_note.viewport_*`、开着的视图原点不变、切走标签后库里还是平板那份（`AppModel+Board.applyBoardViewport`、`ScratchPadNSView.savedViewport`）。线格式 A（`WireCodecTests` 第 202 行） |
+| §10.1-a | Mac 收到平板 `boardViewport` 按 id 只写三列、不广播不挪视图；Mac 离开时不覆盖平板刚存的位置 | A | 自测 `boardSync`（2026-12-10）：平板回传视口只写库里三列、不广播、缩放不合法不写 |
 | §10.1-b | 模式2 平板复位 / 回传的手感 | D | 平板真机 |
 | §11-a | 分块位图画得对、每帧比整层重画省 | A | `ScratchTilesTests.testScratchTiles`：首次 / 平移 / 新增 / 擦除 / 挪动 / 换缩放 / 全删光逐像素对照，「分块每帧比整层重画省」（第 174 行）；自测 `scratchPanEmpty` |
 | §11-b | 分块后滚动手感 | C | 手感 |
 | §12-a | Mac 跟随平板 `boardScroll`：平滑收敛、跟随中不回发、本机一动就停 | B | 自测发一串带时间戳的 `boardScroll`，查锚线 page+frac 收敛到目标、期间 `broadcastBoardScroll` 发出 0 帧、本机滚一下后停止跟随（跟随算法 A：`FollowerStepTests`） |
-| §12-b | 画板标签没激活时平板滚动：位置记会话、停手 0.6 秒写库，切回停在新位置（v0.3.4 回归） | B | 不建视图时调 `applyBoardScroll`（`AppModel+Board.swift:56`），等 0.7 秒查 `board_note.viewport_y` 与 `DocSession.boardScrollAnchor` |
-| §12-c | 平板点一个 Mac 上没显示过的分页画板：按库里视口折算后广播（v0.3.6 回归） | B | 新会话不建视图，调 `boardSyncAnchor` / `broadcastBoardScroll`（`:33`、`:45`），录下发出的 `boardScroll` 帧查 page / frac |
+| §12-b | 画板标签没激活时平板滚动：位置记会话、停手 0.6 秒写库，切回停在新位置（v0.3.4 回归） | A | 自测 `boardSync`（2026-12-10）：后台标签里平板滚动先记会话、停手 0.6 秒按锚线写库 |
+| §12-c | 平板点一个 Mac 上没显示过的分页画板：按库里视口折算后广播（v0.3.6 回归） | A | 自测 `boardSync`（2026-12-10）：没显示过的分页画板按库里视口折算后广播（不是首页顶） |
 | §12-d | 跟随的延迟、平滑、两边谁领头的手感 | D | 平板真机 + 人感 |
 | §13-a | `list_boards` | A | `mcpReadSchemas` 真调并按声明结构校验 |
 | §13-b | `render_board` 出图方向、格线、图片不颠倒 | B | `mcpReadSchemas` 已真调（只验结构）；补：画板放 L 形笔迹 + 上红下蓝的图，解返回的 PNG 查像素位置（`MCPBoardRender`） |
