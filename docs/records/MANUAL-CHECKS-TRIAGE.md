@@ -561,7 +561,7 @@
 | §4.0 / §4.0.1 对真 Agent | 对真的 Qwen Code / Claude Code 跑上面三项 | D | 真实外部 Agent（各家通知字段会变，假 Agent 只能回放录下的那一版） |
 | A3 块级 Markdown | 回复与思考过程按 Markdown 渲染（标题 / 列表 / 代码 / 表格 / 公式） | A | 现在走引擎只读视图 `MarkdownStaticView`：`AgentUserBubbleTests`（整条一个只读视图、排出高度、右键「拷贝」+「复制全文」只一项）；块的排版属引擎自己的测试 |
 | §19 153 | 流式回复边出字边显示、不闪，表格代码块出完整后正常 | A | `AgentTranscriptTests`（同样条目再刷零操作、只换文字不重建）、`AgentFlatRowTests` 思考过程流式照收 |
-| §19 154 | 选中复制含公式 → `$…$`；右键表格 / 代码块 / 文字各自菜单项 | B | 现在测试只查「拷贝」「复制全文」；补：选中含公式的范围执行 `copy:`，读临时剪贴板查 `$a^2$` |
+| §19 154 | 选中复制含公式 → `$…$`；右键表格 / 代码块 / 文字各自菜单项 | A | 界面测试 `AgentWideTableScrollTests.testCopyKeepsFormulaSourceAndContextMenuFitsWhatIsClicked`（2026-12-10）：选中含公式的一段，copy: 写进剪贴板的 selectedText 里是 $a^2$ 源码（直接读，不碰用户剪贴板）；右键点在代码块 / 表格 / 普通字上分别多出「复制代码」/「复制表格」/ 都不多，「复制全文」一直有 |
 | §19 155 | 宽表格、长代码行：横划只滚这一块，竖划滚整个对话 | A | 界面测试 `AgentWideTableScrollTests`（2026-12-10，CGEvent 造只有横向 / 只有纵向的触控板事件交给表格所在的只读视图）：横划时整个对话不动、表格画面横移，横划回去回到原样；竖划时整个对话往下滚、表格画面不变。长代码行引擎折在版面宽里、不横滚（同文件第二条测试量过） |
 | §19 156 | 习题题干 / 选项 / 解析里的公式：行内与文字对齐、块公式居中 | A | 界面测试 `ExercisePracticeTests.testFormulasAlignInlineAndCenterAsBlocks`（2026-12-10，练习页真的题干 / 选项 / 解析视图）：三处行内公式与同一行的字竖向中线对齐；题干里块公式按出图像素量墨的中线 = 版面中线 |
 

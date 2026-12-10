@@ -1,5 +1,6 @@
 import AppKit
 import MarkdownEngineNative
+import UniCore
 import XCTest
 @testable import UniReader
 
@@ -76,5 +77,31 @@ final class AgentWideTableScrollTests: XCTestCase {
         let rects = e.rangeRects((e.source as NSString).range(of: line))
         XCTAssertGreaterThan(rects.count, 1, "长代码行折成几行（\(rects.count) 行）")
         XCTAssertTrue(rects.allSatisfy { $0.maxX <= 401 }, "都收在版面宽里，不横滚")
+    }
+
+    /// `ACP-AGENT-PLAN.md §19` 第 154 条：选中一段含公式的字复制，复制出来的是 `$…$` 源码（`copy:` 写进剪贴板的就是引擎的
+    /// `selectedText`，这里直接读它，不碰用户的剪贴板）；右键点在表格 / 代码块 / 普通字上，各自多出「复制表格」/「复制代码」/ 都不多，
+    /// 「复制全文」一直有。
+    func testCopyKeepsFormulaSourceAndContextMenuFitsWhatIsClicked() throws {
+        let text = "段落一，公式 $a^2$ 在中间。\n\n```swift\nlet a = 1\n```\n\n| 甲 | 乙 |\n|---|---|\n| 1 | 2 |\n\n尾巴。"
+        let md = StaticMarkdownView(text: text, fontSize: StaticMarkdown.bodyFontSize)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        defer { win.close() }
+        md.frame = win.contentView!.bounds
+        win.contentView?.addSubview(md)
+        for _ in 0..<40 { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        let canvas = try XCTUnwrap(md.subviews.first as? MarkdownStaticView)
+        let src = canvas.engine.source as NSString
+        canvas.engine.selectedRange = src.range(of: "公式 $a^2$ 在中间")
+        XCTAssertTrue(canvas.selectedText.contains("$a^2$"), "选中含公式的一段：复制出来是 $…$ 源码（\(canvas.selectedText)）")
+
+        let copyAll = L("Copy All (Markdown)")
+        let onCode = md.selfTestContextTitles(at: src.range(of: "let a = 1").location + 2)
+        XCTAssertTrue(onCode.contains(L("Copy Code")) && !onCode.contains(L("Copy Table")) && onCode.contains(copyAll), "右键点在代码块上：有「复制代码」（\(onCode)）")
+        let onTable = md.selfTestContextTitles(at: src.range(of: "| 1 |").location + 2)
+        XCTAssertTrue(onTable.contains(L("Copy Table")) && !onTable.contains(L("Copy Code")) && onTable.contains(copyAll), "右键点在表格上：有「复制表格」（\(onTable)）")
+        let onText = md.selfTestContextTitles(at: src.range(of: "尾巴").location)
+        XCTAssertEqual(onText, [copyAll], "右键点在普通字上：只多「复制全文」")
     }
 }

@@ -378,3 +378,12 @@ final class StaticMarkdownView: NSView {
             .trimmingCharacters(in: .newlines)
     }
 }
+
+#if DEBUG
+extension StaticMarkdownView {
+    /// 界面测试：右键点在源码第 `at` 个字上时菜单里接上的那几项（引擎包自带的拷贝 / 全选不在内）。
+    func selfTestContextTitles(at: Int?) -> [String] {
+        customize(NSMenu(), at: at).items.filter { !$0.isSeparatorItem }.map(\.title)
+    }
+}
+#endif
