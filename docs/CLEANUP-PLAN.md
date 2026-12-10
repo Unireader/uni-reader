@@ -256,7 +256,7 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 87 | 交叉引用、方案文档现状摘要、`AGENTS.md`、`server/AGENTS.md` | ✅ `729d3cd`（§5.6 点名的 18 份方案文档现状摘要按代码改写（各加「2026-12-10 再核对一次」，正文实现记录旁加「现状：…」不删历史；离线副本按决策 20 以代码为准）；分拣发现的清单矛盾原地注明（QUICK-OPEN 64、EXERCISE 33/37/97~99、SIDEBAR-DRAG 69、MARKDOWN 128、ACP 153~156）；各文档「待用户实测」状态句补上 M- 编号；`SELFTEST.md` 访问口与用例表按代码补齐；`server/AGENTS.md` 去掉写死的测试数、模块规矩改成依赖 `UniReaderKit`；`AGENTS.md` 验证一节（`swift spike/…` 改成 MANIFEST）、`check.sh` 含文档检查、测试分工指向 `MANUAL-CHECKS.md`、文档地图补 §9 与 `MANUAL-CHECKS.md`；`docs/README.md` 补索引；代码里两处坏引用（`AGENTS.md「约束激活顺序」` → P-AGENT-03、`TODO.md「已知待办」` → Backlog）改对；`check-docs.sh` 全过） |
 | 88 | `scripts/check-docs.sh` | ✅ `40c995a`（`scripts/check-docs.py` 查六件事：§9 每条验证引用真实存在（S/U/T/X/A/L/M）、MANIFEST 保留的集成 / 向量 / 夹具 / 生成器都被 R- 引用、「文件名 §N」「文件名「节名」」能解析（带目录前缀的按目录找；records 里编号一致的算数）、STRUCTURE 文件清单齐全、注释里不出现已删类型名（来历句放行）、HISTORY 条目数；进 `check.sh` 的 docs 一步。首跑扫出 32 处：补 6 条 R- 引用（wire.js / UDP 夹具 / OCR 夹具 / 借出向量 / anim 向量 → 新 R-MD-06 / 网页笔迹向量 → 新 R-SYNC-06），`URL-SCHEME-PLAN.md` 一处更正说明、`lint-rules.sh` 一处指向全局规矩的引用改写；现全部通过） |
 
-**不在本轮（只记着）**：安卓子仓库 `android/AGENTS.md` 的插桩测试命令（CN 五.0）；安卓 `local/mirror/MirrorApply.kt` 指着已删的书的题要摘下来照写（P0-35，`EXERCISE-PLAN.md §33.2`）；局域网取图要令牌（决策 17，安卓要跟着改）；`Mirror*` 改中性名（决策 18）；
+**不在本轮（只记着；2026-12-10 用户再次确认：这一节不算进本轮清理，清理到此结束）**：安卓子仓库 `android/AGENTS.md` 的插桩测试命令（CN 五.0）；安卓 `local/mirror/MirrorApply.kt` 指着已删的书的题要摘下来照写（P0-35，`EXERCISE-PLAN.md §33.2`）；局域网取图要令牌（决策 17，安卓要跟着改）；`Mirror*` 改中性名（决策 18）；
 Anim 的结构性重构（决策 16）；跨端向量文件挪目录（§2.4）；`TODO.md`「性能欠账」各条（用户 2026-09-07 定「先记录，不做」，含 2026-12-05 记下的后台窗口滚动时整页画笔迹约 80ms 一页）。
 
 ---
