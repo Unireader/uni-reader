@@ -46,8 +46,8 @@ final class ExerciseNoteView: NSView {
     /// 这期间点收藏 / 看原题 / 判题都会重画一遍），不能拿它换掉编辑区——第一次写的笔记旧值是空的，整篇就没了，
     /// 接着打字再存，库里原来的也丢（用户 2026-12-07 报「编辑练习题笔记的时候 md 内容全部消失了」）。
     private var supersededNotes: Set<String> = []
-    private var pendingSave: DispatchWorkItem?
-    private var quitObserver: NSObjectProtocol?
+    /// 停手 0.8 秒存、退出补存（`Common/AutosaveScheduler`）；换题 / 离开窗口 / Esc 时 `flush()`。
+    private lazy var autosave = AutosaveScheduler(delay: Self.saveDelay) { [weak self] in self?.saveIfChanged() }
 
     init() {
         MarkdownLook.installStrings()
@@ -74,7 +74,7 @@ final class ExerciseNoteView: NSView {
         title.font = .preferredFont(forTextStyle: .headline)
         title.textColor = .labelColor
         editor.onTextChange = { [weak self] _ in
-            self?.scheduleSave()
+            self?.autosave.touch()
             self?.refreshSaveEmpty()
         }
         saveEmptyButton.target = self
@@ -97,17 +97,11 @@ final class ExerciseNoteView: NSView {
             self.onEndEditing()
             return true
         }
-        quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
-                                                              object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.flush() }
-        }
+        _ = autosave   // 现在就订上「退出补存」
         for v in [title, saveEmptyButton, scroll] as [NSView] { addSubview(v) }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    deinit {
-        if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
-    }
 
     override var isFlipped: Bool { true }
 
@@ -159,17 +153,10 @@ final class ExerciseNoteView: NSView {
 
     // MARK: - 存
 
-    private func scheduleSave() {
-        pendingSave?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.flush() }
-        pendingSave = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDelay, execute: w)
-    }
-
     /// 写着的交出去存（和上次存的一样就不交；删空了不存，等点「保存空笔记」）。
-    private func flush() {
-        pendingSave?.cancel()
-        pendingSave = nil
+    private func flush() { autosave.flush() }
+
+    private func saveIfChanged() {
         let t = currentText
         guard !exerciseId.isEmpty, t != savedText, !t.isEmpty else { return }
         save(t)
@@ -192,8 +179,7 @@ final class ExerciseNoteView: NSView {
     }
 
     @objc private func saveEmptyTapped() {
-        pendingSave?.cancel()
-        pendingSave = nil
+        autosave.cancel()
         guard clearedUnsaved else { return }
         save("")
     }

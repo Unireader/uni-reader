@@ -35,12 +35,12 @@ final class MarkdownSaveFailureTests: XCTestCase {
     @MainActor func testAutosaveFailureShowsTheReasonKeepsTheTextAndRetryRecovers() throws {
         let (ws, ref, view, _, dir) = try openNote()
         try temp.lock(dir)
-        view.box.text = "极限的定义：对任意 ε > 0"
+        view.text = "极限的定义：对任意 ε > 0"
         view.flush()
         XCTAssertNotNil(view.saveError, "存盘失败记下了原因")
         let message = try XCTUnwrap(view.failureMessage, "窗格顶上挂出提示条")
         XCTAssertTrue(message.contains(try XCTUnwrap(view.saveError).localizedDescription), "提示条写着原因（\(message)）")
-        XCTAssertEqual(view.box.text, "极限的定义：对任意 ε > 0", "没存上的正文留在编辑器里")
+        XCTAssertEqual(view.text, "极限的定义：对任意 ε > 0", "没存上的正文留在编辑器里")
         XCTAssertEqual(ws.noteBody(ref), "", "盘上还是原来的")
         XCTAssertTrue(view.hasUnsavedFailure)
 
@@ -55,7 +55,7 @@ final class MarkdownSaveFailureTests: XCTestCase {
     @MainActor func testClosingAWindowWithAnUnsavedNoteAsksFirst() throws {
         let (_, _, view, win, dir) = try openNote()
         try temp.lock(dir)
-        view.box.text = "还没存上的一段"
+        view.text = "还没存上的一段"
         var closed = false
         XCTAssertFalse(MarkdownDocView.askBeforeClosing(win) { closed = true }, "有没存上的：先问，不直接关")
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
@@ -73,7 +73,7 @@ final class MarkdownSaveFailureTests: XCTestCase {
 
     @MainActor func testNothingToAskWhenEverythingIsSaved() throws {
         let (ws, ref, view, win, _) = try openNote()
-        view.box.text = "存得上的正文"
+        view.text = "存得上的正文"
         XCTAssertTrue(MarkdownDocView.askBeforeClosing(win) { }, "能存上：关窗前当场存一次，不问")
         XCTAssertEqual(ws.noteBody(ref), "存得上的正文", "关窗前当场存了")
     }

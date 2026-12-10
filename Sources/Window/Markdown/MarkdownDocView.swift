@@ -18,7 +18,9 @@ final class MarkdownDocView: NSView {
     private(set) var ref: NoteRef
     let workspace: WorkspaceManager
     /// 编辑区里此刻的正文（打字 800ms 后自动存盘）。
-    let box: TextBox
+    /// 正文：编辑区报上来的、从外面换的（外部改动、MCP 写入、属性栏）都写这里（WF 一·D3：原来是 SwiftUI 时代的
+    /// `ObservableObject` 盒子，三处订它的 `$text`）。
+    var text: String { didSet { if text != oldValue { textChanged() } } }
     /// 输入 `[[` 时的候选列表（`NoteLinkCompleter`）。
     private let links: NoteLinkCompleter
     /// 编辑区（```grapher / ```anim 块的实时视图由它按引擎留的地方盖上，见 `FencedBlocks.swift`）。
@@ -26,11 +28,12 @@ final class MarkdownDocView: NSView {
     private let scroll: NSScrollView
     /// 正文字号（设置 →「编辑框字号」+ 2）；设置改了当场跟着变（`configureEditor` 里的观察）。
     private var fontSize: CGFloat = MarkdownDocView.fontSize
-    /// 编辑区最近一次报上来的正文：`box.text` 与它不同 = 正文是从外面换的（外部改动、MCP 写入、属性栏），要推给编辑区。
+    /// 编辑区最近一次报上来的正文：`text` 与它不同 = 正文是从外面换的（外部改动、MCP 写入、属性栏），要推给编辑区。
     private var editorText: String
     private var bag = Set<AnyCancellable>()
     private var observers: [NSObjectProtocol] = []
-    /// 已经落盘的那一版。与 `box.text` 相同 = 没有待存的改动。
+    private lazy var autosave = AutosaveScheduler(delay: 0.8) { [weak self] in self?.save() }
+    /// 已经落盘的那一版。与 `text` 相同 = 没有待存的改动。
     private var savedText: String
     /// 上一次存盘没做成的原因（盘满、没权限……）；存成了清掉。有它时窗格顶上挂着提示条（`failureBar`）。
     private(set) var saveError: Error?
@@ -52,11 +55,6 @@ final class MarkdownDocView: NSView {
     var searchMatchCount: Int { searchQuery.isEmpty ? 0 : editor.engine.findStatus.count }
     var currentSearchIndex: Int? { searchQuery.isEmpty ? nil : editor.engine.findStatus.current }
 
-    /// 正文（订 `$text`：编辑区报上来的、从外面换的都经它）。
-    @MainActor final class TextBox {
-        @Published var text: String
-        init(_ t: String) { text = t }
-    }
 
     /// 各篇笔记上次看到哪儿（键 = `documentId`，App 活着期间有效）。
     ///
@@ -91,7 +89,7 @@ final class MarkdownDocView: NSView {
         self.showsHeader = showsHeader
         let text = workspace.noteBody(ref) ?? ""
         savedText = text
-        box = TextBox(text)
+        self.text = text
         editorText = text
         documentId = "md-\(ref.key)"
         let links = NoteLinkCompleter(workspace: workspace, ownKey: ref.key)
@@ -137,46 +135,7 @@ final class MarkdownDocView: NSView {
         failureBar.onRetry = { [weak self] in self?.save() }
         addSubview(failureBar)
 
-        box.$text
-            .dropFirst()
-            .debounce(for: .milliseconds(800), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in self?.save() }
-            .store(in: &bag)
-        // 正文从外面换了（外部改动、MCP 写入、属性栏）：推给编辑区（编辑区自己报上来的那一版不用推）
-        box.$text
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] text in
-                guard let self, text != self.editorText else { return }
-                self.editorText = text
-                let sel = self.editor.selectedRange()
-                let clip = self.scroll.contentView
-                let y = clip.bounds.origin.y
-                self.editor.setText(text)   // 整篇换掉（撤销历史清空、引擎包会滚回顶部）；光标与滚动位置尽量留在原处
-                let n = (text as NSString).length
-                self.editor.select(NSRange(location: min(sel.location, n), length: 0), scrollToVisible: false)
-                // 范围 [−顶部内边距, 内容高 − clip 高]：最顶上是负的内边距（正文能滚到工具栏下面，见 `layout`）
-                let inset = self.appliedTopInset
-                clip.scroll(to: NSPoint(x: 0, y: max(-inset, min(y, self.editor.frame.height - clip.bounds.height))))
-                self.scroll.reflectScrolledClipView(clip)
-            }
-            .store(in: &bag)
-        // 正文编辑后，仍开着查找：引擎每次改动后自己重新匹配（不动光标），这里只让查找状态条刷新命中数。
-        box.$text
-            .dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, !self.searchQuery.isEmpty else { return }
-                    self.onSearchStateChange()
-                }
-            }
-            .store(in: &bag)
-        // 退出 App 时补存（关窗走 `viewDidMoveToWindow`，退出不保证走到那里）
-        observers.append(NotificationCenter.default.addObserver(
-            forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.save() }
-            })
+        _ = autosave   // 停手 0.8 秒存；退出 App 时补存（关窗走 `viewDidMoveToWindow`，退出不保证走到那里）
         // 文件被外部编辑器改了 → 跟着换成新内容（不用切走再切回来）
         // 同一篇在别处（另一个标签 / 笔记小窗 / MCP）存了 → 跟着换成那一版。
         // 外部改动那条认不出 App 自己写的（`selfWrittenNotes` 会把它当成自己的滤掉），所以另走 `.noteSavedInApp`。
@@ -201,13 +160,36 @@ final class MarkdownDocView: NSView {
         for o in observers { NotificationCenter.default.removeObserver(o) }
     }
 
+    /// 正文变了：排一次自动保存；是从外面换的就推给编辑区（编辑区自己报上来的那一版不用推）；开着查找就刷命中数。
+    private func textChanged() {
+        autosave.touch()
+        if text != editorText {
+            editorText = text
+            let sel = editor.selectedRange()
+            let clip = scroll.contentView
+            let y = clip.bounds.origin.y
+            editor.setText(text)   // 整篇换掉（撤销历史清空、引擎包会滚回顶部）；光标与滚动位置尽量留在原处
+            let n = (text as NSString).length
+            editor.select(NSRange(location: min(sel.location, n), length: 0), scrollToVisible: false)
+            // 范围 [−顶部内边距, 内容高 − clip 高]：最顶上是负的内边距（正文能滚到工具栏下面，见 `layout`）
+            let inset = appliedTopInset
+            clip.scroll(to: NSPoint(x: 0, y: max(-inset, min(y, editor.frame.height - clip.bounds.height))))
+            scroll.reflectScrolledClipView(clip)
+        }
+        // 引擎每次改动后自己重新匹配（不动光标），这里只让查找状态条刷新命中数
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.searchQuery.isEmpty else { return }
+            self.onSearchStateChange()
+        }
+    }
+
     /// 编辑区的回调：正文改了、选区变了（`[[` 候选）、点了链接、深浅色、第一次排完版（恢复滚动位置）。
     private func configureEditor() {
         links.attach(to: editor)
         editor.onTextChange = { [weak self] text in
             guard let self else { return }
             self.editorText = text
-            self.box.text = text
+            self.text = text
             self.links.textChanged()
         }
         editor.onSelectionChange = { [weak self] in self?.links.selectionChanged() }
@@ -271,7 +253,7 @@ final class MarkdownDocView: NSView {
     /// 没有未存输入的编辑器不用绕：文件被换掉后它自己会刷新（`reloadFromDisk`，只在没有未存输入时才换）。
     /// 只绕开有未存输入的，才不至于「在这台开着看、另一台改了却一直看不到」（2026-11-03 用户实测撞上）。
     static func unsavedRefs(of workspace: WorkspaceManager) -> [NoteRef] {
-        all.allObjects.filter { $0.workspace === workspace && $0.box.text != $0.savedText }.map(\.ref)
+        all.allObjects.filter { $0.workspace === workspace && $0.text != $0.savedText }.map(\.ref)
     }
 
     /// 正显示在窗口里的、编辑这一篇的编辑区（拆下来还没释放的不算）。
@@ -305,12 +287,12 @@ final class MarkdownDocView: NSView {
     }
 
     /// 屏幕上这份编辑器的实时正文。可能比文件里领先不到自动保存的 0.8 秒；Agent/MCP 读当前视图用它。
-    var currentText: String { box.text }
+    var currentText: String { text }
 
     /// MCP 已经把正文原子写入文件后，同步正在显示的编辑器，防止它稍后的自动保存把 Agent 改动盖回去。
     func applySavedText(_ text: String) {
         savedText = text
-        if box.text != text { box.text = text }
+        if self.text != text { self.text = text }
     }
 
     /// 外部改了这篇的文件：读回来换上。
@@ -320,7 +302,7 @@ final class MarkdownDocView: NSView {
     private func reloadFromDisk(ifAmong paths: Set<String>) {
         guard let url = workspace.noteURL(ref), paths.contains(NoteFileWatcher.canonicalPath(url)) else { return }
         guard let disk = workspace.noteBody(ref), disk != savedText else { return }
-        guard box.text == savedText else {
+        guard text == savedText else {
             DiagLog.ws("[MD] \(ref.key) 外部有改动，但本地还有未保存的输入，保留本地")
             return
         }
@@ -331,7 +313,7 @@ final class MarkdownDocView: NSView {
     /// 自己存的那一次也会收到（`savedText` 还是旧的、正文就是这一版）——走下面那行只是把 `savedText` 对齐，无害。
     private func applySavedElsewhere(key: String, text: String) {
         guard key == ref.key, text != savedText else { return }
-        guard box.text == savedText || box.text == text else { return }
+        guard self.text == savedText || self.text == text else { return }
         applySavedText(text)
     }
 
@@ -373,8 +355,8 @@ final class MarkdownDocView: NSView {
 
     /// 滚到正文里第 `ordinal` 个 `#` 标题（序号同 `MarkdownOutline.headings`，目录栏按它列）。
     func revealHeading(ordinal: Int) {
-        let source = box.text as NSString
-        let hs = MarkdownOutline.headings(in: box.text)
+        let source = text as NSString
+        let hs = MarkdownOutline.headings(in: text)
         guard hs.indices.contains(ordinal) else { return }
         // 第 n 行的起点
         var loc = 0, line = 0
@@ -392,7 +374,7 @@ final class MarkdownDocView: NSView {
     /// ⌘P 正文命中（`QUICK-OPEN-PLAN.md §8`）：停到第 `line` 行（1 起），再把 `highlight` 填进查找——
     /// 查找选中离光标最近的那一处，也就是这一段里的那个词。刚开的标签编辑区可能过一会儿才建好：找不到就隔 0.1 秒再试，最多 1 秒。
     static func reveal(_ ref: NoteRef, in workspace: WorkspaceManager, line: Int, highlight: String, attempts: Int = 10) {
-        if let v = editors(showing: ref, in: workspace).first, !v.box.text.isEmpty {
+        if let v = editors(showing: ref, in: workspace).first, !v.text.isEmpty {
             v.reveal(line: line, highlight: highlight)
             return
         }
@@ -403,7 +385,7 @@ final class MarkdownDocView: NSView {
     }
 
     func reveal(line: Int, highlight: String) {
-        let source = box.text as NSString
+        let source = text as NSString
         var loc = 0, l = 1
         while l < line, loc < source.length {
             loc = NSMaxRange(source.lineRange(for: NSRange(location: loc, length: 0)))
@@ -424,7 +406,7 @@ final class MarkdownDocView: NSView {
     /// 认锚点、`.md`、路径写法）；那篇开着就用编辑器里的（含没存的输入），否则读文件；找不到 = nil（引擎画划掉的名字）。
     private func embeddedMarkdown(_ target: String) -> String? {
         guard let r = workspace.wiki.note(for: target) else { return nil }
-        if r == ref { return box.text }
+        if r == ref { return text }
         if let live = Self.editors(showing: r, in: workspace).first { return live.currentText }
         return workspace.noteBody(r)
     }
@@ -432,8 +414,8 @@ final class MarkdownDocView: NSView {
     /// 这篇里单独一行嵌进来的笔记名（`![[名字]]` / `![[名字#标题|别名]]` 取「名字」）。`![[图.png]]` 这类附件不算——
     /// 同引擎的规矩：名字没有扩展名或以 .md 结尾才展开。
     private func embeddedNoteNames() -> [String] {
-        guard box.text.contains("![[") else { return [] }
-        return box.text.split(separator: "\n").compactMap { line in
+        guard text.contains("![[") else { return [] }
+        return text.split(separator: "\n").compactMap { line in
             let t = line.trimmingCharacters(in: .whitespaces)
             guard t.hasPrefix("![["), t.hasSuffix("]]"), t.count > 5 else { return nil }
             let inner = t.dropFirst(3).dropLast(2)
@@ -474,7 +456,7 @@ final class MarkdownDocView: NSView {
     }
 
     private func save() {
-        let text = box.text
+        let text = self.text
         guard !discardedUnsaved, text != savedText, !workspace.isMirrorSource(ref.sourceID) else { return }
         // 文件已经不在了（被删 / 在 App 外改了名）：别自动存——那会把它在旧路径上凭空建回来。
         guard let url = workspace.noteURL(ref), FileManager.default.fileExists(atPath: url.path) else {
@@ -500,7 +482,7 @@ final class MarkdownDocView: NSView {
     }
 
     /// 存盘失败过、而且编辑器里的正文还没落盘（关窗前要问一句）。
-    var hasUnsavedFailure: Bool { saveError != nil && !discardedUnsaved && box.text != savedText }
+    var hasUnsavedFailure: Bool { saveError != nil && !discardedUnsaved && text != savedText }
 
     /// 某扇窗口（nil = 所有窗口）里存盘失败、还有没落盘正文的编辑区。
     static func unsavedAfterFailure(in window: NSWindow?) -> [MarkdownDocView] {

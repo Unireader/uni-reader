@@ -219,7 +219,8 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 76.1 | 弹窗工具 `Alerts`（WC B1） | ✅ `ab50a8b`（`Alerts.present`（有窗口挂 sheet、否则整个 App 模态，NSAlert / 存开文件面板两种）替掉约 30 处 if-let 写法；`Alerts.confirm`、`Alerts.askText`（去掉首尾空白、空的不回调、回车 = 确认、预填全选）替掉 4 处只输一行的弹窗；带格式器 / 标签框 / 网页 prompt / 允许留空的几处照旧；界面测试 `AlertsTests` 两条） |
 | 76.2 | 面板基类与公共小部件进 `Window/Common/`（WF 三·B1，RD B16） | ✅ `931456e`（`StackPanelController` + `SheetKit` → `Common/StackPanel.swift`，基类自带 `inner`，13 份 `private var inner` 删掉，基类的 `headline` 用 `SheetKit` 那份；`ClosureMenuItem` / `ClosureButton` / `ButtonActions` → `Common/ClosureControls.swift`） |
 | 76.3 | 工具栏按钮工厂 `ToolbarItems` + 弹出框开关 `PopoverToggle`；两个目录面板同一外壳（WC B11 / B15） | ✅ `c0eb8b3`（阅读窗三个工厂、参考窗两个工厂改调 `ToolbarItems`（图标尺寸作参数），参考窗工厂里夹带的「目录」那枚逻辑挪回它自己的分支；阅读窗 `present(_:from:)`、参考窗 `showPicker` / `showContents` 改用 `PopoverToggle`；`ContentsPanelController` 外壳，PDF / 笔记目录只给列表；菜单与工具栏的夜间切换已在第 75 项收成 `NightMode.toggle`；界面测试 `ToolbarItemsTests` 两条） |
-| 76.4 | 浮窗卡片的显隐与标题字一份（WF 三·B4） | ✅ 本项提交（外壳 `FloatingCardView` 与几何 `FloatingCardGeometry` 此前已三张卡片共用（P0-15）；这次把三份淡入淡出收成 `FloatingCardView.fade(_:show:stillHidden:)`（参考窗气泡也用），标题字样式收成 `FloatingCardView.titleLabel(truncating:)`；界面测试里量真卡片的用例照旧过） |
+| 76.4 | 浮窗卡片的显隐与标题字一份（WF 三·B4） | ✅ `6890393`（外壳 `FloatingCardView` 与几何 `FloatingCardGeometry` 此前已三张卡片共用（P0-15）；这次把三份淡入淡出收成 `FloatingCardView.fade(_:show:stillHidden:)`（参考窗气泡也用），标题字样式收成 `FloatingCardView.titleLabel(truncating:)`；界面测试里量真卡片的用例照旧过） |
+| 76.5 | 自动保存一份 `AutosaveScheduler`；整页笔记正文改普通属性（WF 一·D3 / 二·B.2） | ✅ 本项提交（整页笔记（Combine `debounce` + 退出补存）与题目笔记（`DispatchWorkItem` + 退出补存）都改用它；`MarkdownDocView` 的 `TextBox: ObservableObject` 删掉，正文是 `var text` + `didSet`，原来订 `$text` 的三处（自动保存、外部换的推给编辑区、查找命中数）收进 `textChanged()`；界面测试 `MarkdownSaveFailureTests`、自测 `sharedTabKeepsUnsaved` / `leaveContent` / `mdEmbed` / `exercise` 过） |
 | 77 | T17 发布脚本 | ⬜ |
 | 78 | T15 页图出图（红线⑧） | ⏸ |
 | 79 | T16 Anim：只做不改输出的部分（决策 16） | ⬜ |

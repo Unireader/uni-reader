@@ -261,7 +261,7 @@ enum TabCases {
         guard let ed = editors.first else { throw SelfTestFailure("甲的编辑区没出来") }
 
         try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
-        ed.box.text = "还没存上的一段"
+        ed.text = "还没存上的一段"
         ed.flush()
         x.check(ed.hasUnsavedFailure, "目录只读：存盘失败，正文留在编辑区")
         let tB = cA.tabs.openMarkdownShared(b)
@@ -270,7 +270,7 @@ enum TabCases {
         x.check(tA.noteRef == a, "原来的标签还显示甲（现在显示 \(tA.noteRef?.title ?? "别的")）")
         x.check(tB.noteRef == b, "乙开在新标签里")
         await x.sleep(0.3)
-        x.check(ed.window === winA && ed.box.text == "还没存上的一段", "甲的编辑区还在、没存上的正文还在")
+        x.check(ed.window === winA && ed.text == "还没存上的一段", "甲的编辑区还在、没存上的正文还在")
 
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
         ed.flush()
