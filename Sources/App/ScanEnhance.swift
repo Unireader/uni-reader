@@ -55,8 +55,7 @@ struct ScanEnhanceParams: Equatable {
                                  supersample: flag(Key.supersample, z.supersample))
     }
 
-    /// 页图缓存键里的那一段（参数一变键就变，磁盘缓存同理）。只含十六进制字符——
-    /// `PageRenderEngine.isTileKey` 靠 `#t` 认贴片，这里不能出现 `t`。
+    /// 页图缓存键（`RenderKey.enhance`）里的那一段（参数一变键就变，磁盘缓存同理）。只含十六进制字符（磁盘缓存的文件名里有它）。
     var signature: String {
         func q(_ v: Double) -> Int { Int((v * 100).rounded()) }
         let s = "\(q(denoise)),\(q(whitePoint)),\(q(inkDarken)),\(q(sharpen)),\(grayscale),\(supersample)"

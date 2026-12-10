@@ -12,15 +12,17 @@ import UniCore
 ///  不给就跳过；现在测试里现造一页。原来带的 `PadLog` 替身也不要了。）
 final class PageDiskCacheTests: XCTestCase {
     func testKeysLightAndNight() {
+        // 键是 `RenderKey` 结构体（清理方案第 78 项）；磁盘缓存的文件名按 `string`，格式同原来
         let base0 = PageRenderEngine.baseKey(doc: "abc123", page: 7, pixelWidth: 1600, night: false)
         let base1 = PageRenderEngine.baseKey(doc: "abc123", page: 7, pixelWidth: 1600, night: true)
-        XCTAssertTrue(base0.hasSuffix("#n0") && base1.hasSuffix("#n1"), "baseKey 带夜间标志")
-        XCTAssertEqual(PageRenderEngine.flippedNightKey(base0), base1, "异色同参键互换")
-        XCTAssertEqual(PageRenderEngine.lightKey(base1), base0, "夜间键 → 亮色键（磁盘只按它存）")
-        XCTAssertEqual(PageRenderEngine.lightKey(base0), base0, "亮色键取自身")
+        XCTAssertTrue(base0.string.hasSuffix("#n0") && base1.string.hasSuffix("#n1"), "键带夜间标志")
+        XCTAssertEqual(base0.flippedNight, base1, "异色同参键互换")
+        XCTAssertEqual(base1.light, base0, "夜间键 → 亮色键（磁盘只按它存）")
+        XCTAssertEqual(base0.light, base0, "亮色键取自身")
+        XCTAssertEqual(base1.light.string, "abc123#7#w1600#n0", "磁盘文件名用的那一串同原来")
         let tile = PageRenderEngine.tileKey(doc: "abc123", page: 7, normRect: CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4),
                                             scale: 2, night: false)
-        XCTAssertTrue(PageRenderEngine.isTileKey(tile) && !PageRenderEngine.isTileKey(base0), "贴片键可判别（贴片不落盘）")
+        XCTAssertTrue(tile.isTile && !base0.isTile, "贴片键可判别（贴片不落盘）")
     }
 
     func testDecodedImagesLiveInOurOwnBuffers() throws {

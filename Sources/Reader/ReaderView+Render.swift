@@ -2,6 +2,7 @@ import AppKit
 import CoreImage
 import PDFKit
 import QuartzCore
+import UniCore
 
 /// 出图调度（硬指标 1/2：后台出图 + 预缓存；纪律：白纸占位、只替换不清空）。
 /// 规则沿用原 SwiftUI 版（2026-09 改写成 AppKit）；差别只在「写图」变成给图层赋 `contents`。
@@ -42,11 +43,11 @@ extension ReaderView {
         for old in dropped { PageRenderEngine.shared.purgeBase(doc: docKey, pixelWidth: old) }
     }
 
-    func baseKey(_ page: Int, width: Int) -> String {
+    func baseKey(_ page: Int, width: Int) -> RenderKey {
         PageRenderEngine.baseKey(doc: docKey, page: page, pixelWidth: width, night: nightLive, enhance: enhanceSig)
     }
 
-    func tileKey(page: Int, normRect: CGRect) -> String {
+    func tileKey(page: Int, normRect: CGRect) -> RenderKey {
         PageRenderEngine.tileKey(doc: docKey, page: page, normRect: normRect, scale: backingScale, night: nightLive,
                                 enhance: enhanceSig)
     }
@@ -115,7 +116,7 @@ extension ReaderView {
         if basePixelW == 0 { adoptBaseWidth(currentBaseWidth()) }
         let w = basePixelW
         let zooming = isZooming
-        var wanted = Set<String>()
+        var wanted = Set<RenderKey>()
         for i in Self.centerOutOrder(center: session.currentPageIndex, bounds: realized) {
             let key = baseKey(i, width: w)
             wanted.insert(key)
@@ -158,7 +159,7 @@ extension ReaderView {
         refreshMarks()   // 标记层同样按新倍率重画（固定屏幕点的线宽 / 外扩跟着换算）
         layoutOverlay()
         let w = basePixelW
-        var wanted = Set<String>()
+        var wanted = Set<RenderKey>()
         // 贴片先行：放大超过基图上限后清晰全靠它，必须排在基图重渲之前
         wanted.formUnion(refreshTiles(layout: layout, pdf: pdf))
         for i in Self.centerOutOrder(center: session.currentPageIndex, bounds: realized) {
@@ -182,11 +183,11 @@ extension ReaderView {
     }
 
     /// 当前页 ± radius 页的缓存预热（夜间切换用）：只进全局缓存，不写本地 `images`。
-    func warmNeighborKeys(pdf: PDFDocument, pageCount: Int, width: Int, radius: Int) -> Set<String> {
+    func warmNeighborKeys(pdf: PDFDocument, pageCount: Int, width: Int, radius: Int) -> Set<RenderKey> {
         let center = session.currentPageIndex
         guard pageCount > 0 else { return [] }
         let bounds = max(0, center - radius)...min(pageCount - 1, center + radius)
-        var keys = Set<String>()
+        var keys = Set<RenderKey>()
         for i in Self.centerOutOrder(center: center, bounds: bounds) where !realized.contains(i) {
             guard let page = pdf.page(at: i) else { continue }
             let key = baseKey(i, width: width)
@@ -215,7 +216,7 @@ extension ReaderView {
         return order
     }
 
-    func requestBase(key: String, doc: PDFDocument, index: Int, width: Int) {
+    func requestBase(key: RenderKey, doc: PDFDocument, index: Int, width: Int) {
         Probe.hit(.baseRequest)   // 页图发出一次出图请求（缩放中不该来）
         let night = nightLive, enhance = enhanceLive
         PageRenderEngine.shared.request(.init(key: key, doc: doc, index: index, pixelWidth: width,
@@ -239,8 +240,8 @@ extension ReaderView {
     // MARK: 高倍清晰贴片
 
     /// 基图上限之外由视口贴片补清晰（只在 settle 后刷新，替换式更新）。
-    func refreshTiles(layout: PageLayout, pdf: PDFDocument) -> Set<String> {
-        var wanted = Set<String>()
+    func refreshTiles(layout: PageLayout, pdf: PDFDocument) -> Set<RenderKey> {
+        var wanted = Set<RenderKey>()
         let scale = backingScale
         let needTiles = pageW * scale > CGFloat(basePixelCap) + 1
         guard needTiles else {

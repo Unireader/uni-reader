@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import QuartzCore
+import UniCore
 
 /// 参考窗里的**只读页图流**（AppKit 版，替代 SwiftUI `RefPageStream`）：连续多页、自由滚动、捏合 / ⌘+滚轮缩放，仅此而已。
 ///
@@ -268,7 +269,7 @@ final class RefPageStreamView: NSView {
 
     // MARK: 出图
 
-    private func key(_ i: Int, width: Int) -> String {
+    private func key(_ i: Int, width: Int) -> RenderKey {
         PageRenderEngine.baseKey(doc: model.docKey, page: i, pixelWidth: width, night: night)
     }
 
@@ -283,7 +284,7 @@ final class RefPageStreamView: NSView {
         let scale = window?.backingScaleFactor ?? 2
         let w = LANServer.snapPageWidth(max(1, Int((fitW * scrollView.magnification * scale).rounded())))
         basePixelW = w
-        var wanted = Set<String>()
+        var wanted = Set<RenderKey>()
         for i in r {
             let k = key(i, width: w)
             wanted.insert(k)

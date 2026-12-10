@@ -389,6 +389,7 @@
 | `Packages/UniReaderKit/Sources/UniCore/Reader/ScrollAnchor.swift` | 滚动锚点：文档位置（页 + 页内比例），与视口大小/缩放无关。 | PDF-VIEWER-REBUILD-PLAN.md | — |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/ScrollFollower.swift` | 滚动平滑跟随器（纯 tick 驱动，无 AppKit 依赖；阅读区逐帧调用 `step`，见 `ReaderView+Follow.swift`；测试 `FollowerStepTests`）。 | PDF-VIEWER-REBUILD-PLAN.md | — |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/TabContent.swift` | 一个标签在显示什么。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/TabContentTests`、`UniCoreTests/TabContentKeyTests` |
+| `Packages/UniReaderKit/Sources/UniCore/Reader/RenderKey.swift` | 页图缓存键（整页 / 贴片、夜间、增强签名按字段比；`string` 是原来那一串，磁盘缓存文件名按它）。 | CLEANUP-PLAN.md | `UniCoreTests/RenderKeyTests`、`UniReaderTests/PageDiskCacheTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/TabRestorePlan.swift` | 冷启动恢复一个工作区的标签组：从存档算出开哪几个、哪个装进本窗口、哪些标成「同目录共用」。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/TabRestorePlanTests`、自测 `tabsRestore` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/TextMatch.swift` | 一处全文搜索命中（T2）。 | PDF-VIEWER-REBUILD-PLAN.md | — |
 

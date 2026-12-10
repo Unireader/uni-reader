@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 import CoreImage
 import PDFKit
+import UniCore
 
 /// 页图渲染引擎：单串行后台队列 + 限容 NSCache。主线程零渲染（硬指标 1/2）。
 /// `setWanted` 声明「当前还需要的键」，过期请求在出队时直接丢弃（快滚/连续缩放不做无用功）。
@@ -24,7 +25,7 @@ final class PageRenderEngine {
     }
 
     struct Request {
-        var key: String
+        var key: RenderKey
         var pageSource: PageSource
         var pixelWidth: Int?          // 整页渲染
         var tileRect: CGRect?         // 贴片：页显示坐标（pt，左上原点）
@@ -44,14 +45,14 @@ final class PageRenderEngine {
         /// 扫描页增强参数（`ScanEnhance`，没开为 nil）。开着时键里必须带 `#e<签名>`（`baseKey`/`tileKey` 的 `enhance`）。
         var enhance: ScanEnhanceParams?
 
-        init(key: String, page: PDFPage, pixelWidth: Int? = nil, tileRect: CGRect? = nil, tileScale: CGFloat = 1,
+        init(key: RenderKey, page: PDFPage, pixelWidth: Int? = nil, tileRect: CGRect? = nil, tileScale: CGFloat = 1,
              night: Bool, diskCache: Bool = false, align: PageAlign?, enhance: ScanEnhanceParams? = nil) {
             self.key = key; pageSource = .page(page); self.pixelWidth = pixelWidth
             self.tileRect = tileRect; self.tileScale = tileScale; self.night = night; self.diskCache = diskCache
             self.align = align; self.enhance = enhance
         }
         /// 页对象到渲染队列上再取（见 `PageSource.lazy`）。
-        init(key: String, doc: PDFDocument, index: Int, pixelWidth: Int?, night: Bool, diskCache: Bool = false,
+        init(key: RenderKey, doc: PDFDocument, index: Int, pixelWidth: Int?, night: Bool, diskCache: Bool = false,
              align: PageAlign?, enhance: ScanEnhanceParams? = nil) {
             self.key = key; pageSource = .lazy(doc, index); self.pixelWidth = pixelWidth
             tileRect = nil; tileScale = 1; self.night = night; self.diskCache = diskCache
@@ -91,8 +92,8 @@ final class PageRenderEngine {
     private let tileCache = RenderImageCache(limitBytes: 64 << 20)
     private let queue = DispatchQueue(label: "tech.xvanturing.unireader.pagerender", qos: .userInitiated)
     private let lock = NSLock()
-    private var inFlight = Set<String>()
-    private var wantedByClient: [String: Set<String>] = [:]   // 多窗口各自声明，互不覆盖
+    private var inFlight = Set<RenderKey>()
+    private var wantedByClient: [String: Set<RenderKey>] = [:]   // 多窗口各自声明，互不覆盖
     private var ci: CIContext?        // 仅渲染队列使用，懒建
     private var pressureSource: DispatchSourceMemoryPressure?
     private let reliefQueue = DispatchQueue(label: "tech.xvanturing.unireader.malloc-relief", qos: .utility)
@@ -178,50 +179,30 @@ final class PageRenderEngine {
         pressureSource = src
     }
 
-    /// `enhance` = 扫描页增强的参数签名（`ScanEnhanceParams.signature`，没开为 nil），插在页号后面成 `#e<签名>`：
-    /// 键尾仍是 `#n0/1`（夜间快路靠它）、宽度段仍是 `#w<宽>#n`（`purgeBase` 靠它），签名只含十六进制不会冒出 `#t`。
-    static func baseKey(doc: String, page: Int, pixelWidth: Int, night: Bool, enhance: String? = nil) -> String {
-        "\(doc)#\(page)\(enhance.map { "#e" + $0 } ?? "")#w\(pixelWidth)#n\(night ? 1 : 0)"
+    /// 页图缓存键（`RenderKey`，清理方案第 78 项起是结构体，按字段比；`string` 仍是原来那一串，磁盘缓存按它命名）。
+    /// `enhance` = 扫描页增强的参数签名（`ScanEnhanceParams.signature`，没开为 nil）。
+    static func baseKey(doc: String, page: Int, pixelWidth: Int, night: Bool, enhance: String? = nil) -> RenderKey {
+        .base(doc: doc, page: page, pixelWidth: pixelWidth, night: night, enhance: enhance)
     }
 
     static func tileKey(doc: String, page: Int, normRect: CGRect, scale: CGFloat, night: Bool,
-                        enhance: String? = nil) -> String {
-        String(format: "%@#%d%@#t%.3f_%.3f_%.3f_%.3f#s%.2f#n%d",
-               doc, page, enhance.map { "#e" + $0 } ?? "",
-               normRect.minX, normRect.minY, normRect.width, normRect.height,
-               scale, night ? 1 : 0)
+                        enhance: String? = nil) -> RenderKey {
+        .tile(doc: doc, page: page, normRect: normRect, scale: scale, night: night, enhance: enhance)
     }
 
-    /// 异色同参键（`#n0`↔`#n1` 尾缀互换；base/tile 键都以它结尾）。
-    /// 夜间反色是纯像素操作且自逆（CIColorInvert+CIHueAdjust 做两次即还原），
-    /// 异色图在缓存时可直接反转得到本图，免去 PDF 重渲——夜间切换提速的关键快路。
-    static func flippedNightKey(_ key: String) -> String {
-        key.dropLast() + (key.hasSuffix("0") ? "1" : "0")
-    }
+    private func store(_ key: RenderKey) -> RenderImageCache { key.isTile ? tileCache : cache }
 
-    /// 亮色版的键（磁盘缓存只按它存，见 `request` 里那条红线）。
-    static func lightKey(_ key: String) -> String {
-        key.hasSuffix("1") ? flippedNightKey(key) : key
-    }
-
-    /// 贴片键判别：`baseKey` 形如 `<doc>#<page>#w…`、`tileKey` 形如 `<doc>#<page>#t…`，
-    /// 而 doc 是显示身份（内容哈希，开着扫描页对齐时再带 `~a<戳>`，都不含 `#`）→ 键里出现 `#t` 只可能来自贴片标记。
-    static func isTileKey(_ key: String) -> Bool { key.contains("#t") }
-
-    private func store(_ key: String) -> RenderImageCache { Self.isTileKey(key) ? tileCache : cache }
-
-    func cached(_ key: String) -> CGImage? { store(key).object(forKey: key) }
+    func cached(_ key: RenderKey) -> CGImage? { store(key).object(forKey: key) }
 
     /// 清掉某文档的全部缓存图（关窗 / 换文档）。**别的窗口还在看同一份文档时跳过**——
     /// 多窗口同文档是既有场景（`REQUIREMENTS.md §8.1`），一关就清会把还开着的那个窗口的图全抹掉。
     func purge(doc: String) {
-        let prefix = doc + "#"
         lock.lock()
-        let stillOpen = wantedByClient.values.contains { $0.contains { $0.hasPrefix(prefix) } }
+        let stillOpen = wantedByClient.values.contains { $0.contains { $0.doc == doc } }
         lock.unlock()
         guard !stillOpen else { return }
-        cache.purge { $0.hasPrefix(prefix) }
-        tileCache.purge { $0.hasPrefix(prefix) }
+        cache.purge { $0.doc == doc }
+        tileCache.purge { $0.doc == doc }
         relieveMallocPressure(force: true)
     }
 
@@ -230,11 +211,10 @@ final class PageRenderEngine {
     /// ⌘0 回 fit 只掉 24MB，就是这批图一档一套地堆着。
     /// **任何窗口当前仍声明要的键一律留着**，多窗口同文档不同缩放时互不误伤。
     func purgeBase(doc: String, pixelWidth: Int) {
-        let prefix = doc + "#", needle = "#w\(pixelWidth)#n"
         lock.lock()
         let wanted = Set(wantedByClient.values.joined())
         lock.unlock()
-        cache.purge { $0.hasPrefix(prefix) && $0.contains(needle) && !wanted.contains($0) }
+        cache.purge { $0.doc == doc && $0.baseWidth == pixelWidth && !wanted.contains($0) }
         relieveMallocPressure(force: true)
     }
 
@@ -246,47 +226,46 @@ final class PageRenderEngine {
     /// （2026-08-29 实测：3 个标签用了一阵子后 footprint 1617MB、峰值 1919MB）。
     /// 折中：只留**当前正在用的那一档**——切回来靠它零加载，其余档位重新缩放时本来也要重渲。
     func purgeBase(doc: String, keeping keep: Int) {
-        let prefix = doc + "#", keepNeedle = "#w\(keep)#n"
         lock.lock()
         let wanted = Set(wantedByClient.values.joined())
         lock.unlock()
-        cache.purge { $0.hasPrefix(prefix) && !$0.contains(keepNeedle) && !wanted.contains($0) }
-        tileCache.purge { $0.hasPrefix(prefix) }
+        cache.purge { $0.doc == doc && $0.baseWidth != keep && !wanted.contains($0) }
+        tileCache.purge { $0.doc == doc }
         relieveMallocPressure(force: true)   // 淘汰只是 free，还得催 malloc 还给系统
     }
 
     /// 声明某窗口当前需要的键集合（该窗口旧集合作废；出队时任何窗口都不要的请求直接丢弃）。
     /// 窗口关闭/换文档时传空集合清理。
-    func setWanted(_ keys: Set<String>, client: String) {
+    func setWanted(_ keys: Set<RenderKey>, client: String) {
         lock.lock()
         if keys.isEmpty { wantedByClient.removeValue(forKey: client) } else { wantedByClient[client] = keys }
         lock.unlock()
     }
 
-    private func isWanted(_ key: String) -> Bool {
+    private func isWanted(_ key: RenderKey) -> Bool {
         lock.lock(); defer { lock.unlock() }
         return wantedByClient.values.contains { $0.contains(key) }
     }
 
     /// 最近出的图各自「怎么来的 + 花了多久」（`磁盘12ms` / `渲染163ms` / `反色4ms`），打开耗时账本
     /// 在完成回调里按键查一次。只留最近 64 条，够一屏页图用；不是缓存，纯诊断。
-    private var recentSources: [String: String] = [:]
-    private var recentSourceOrder: [String] = []
-    private func noteSource(_ key: String, _ desc: String) {
+    private var recentSources: [RenderKey: String] = [:]
+    private var recentSourceOrder: [RenderKey] = []
+    private func noteSource(_ key: RenderKey, _ desc: String) {
         lock.lock(); defer { lock.unlock() }
         if recentSources.updateValue(desc, forKey: key) == nil {
             recentSourceOrder.append(key)
             if recentSourceOrder.count > 64 { recentSources.removeValue(forKey: recentSourceOrder.removeFirst()) }
         }
     }
-    func source(forKey key: String) -> String? {
+    func source(forKey key: RenderKey) -> String? {
         lock.lock(); defer { lock.unlock() }
         return recentSources[key]
     }
 
     /// 外部已算好的图直接写入缓存（夜间切换「原地反转」的结果喂回：收尾 settle 直接命中，
     /// 不会对同一批图二次反转/重渲）。
-    func seed(_ image: CGImage, forKey key: String) {
+    func seed(_ image: CGImage, forKey key: RenderKey) {
         store(key).setObject(image, forKey: key, cost: Self.cost(of: image))
     }
 
@@ -302,7 +281,7 @@ final class PageRenderEngine {
         }
     }
 
-    func request(_ r: Request, completion: @escaping (String, CGImage) -> Void) {
+    func request(_ r: Request, completion: @escaping (RenderKey, CGImage) -> Void) {
         if let hit = cached(r.key) {
             completion(r.key, hit)
             return
@@ -351,10 +330,10 @@ final class PageRenderEngine {
     ///    读回来当场反一次即可，省掉一半磁盘，也免得「白天读过的书，夜里第一次开还是要重渲」；
     /// ③ 现渲（`.lazy` 在这里才取页对象）。返回图与来源（打开耗时账本按它分「磁盘解码」与「PDF 渲染」）。
     private func produce(_ r: Request) -> (image: CGImage, source: String)? {
-        if let src = cached(Self.flippedNightKey(r.key)), let out = PageBitmap.invert(src, ci: ciContext()) {
+        if let src = cached(r.key.flippedNight), let out = PageBitmap.invert(src, ci: ciContext()) {
             return (out, "反色")
         }
-        if !Self.isTileKey(r.key), let data = PageDiskCache.reader.data(for: Self.lightKey(r.key)),
+        if !r.key.isTile, let data = PageDiskCache.reader.data(for: r.key.light.string),
            let img = PageBitmap.decode(data) {
             if !r.night { return (img, "磁盘") }
             if let inv = PageBitmap.invert(img, ci: ciContext()) { return (inv, "磁盘") }
@@ -382,8 +361,8 @@ final class PageRenderEngine {
             out = PageBitmap.render(page: page, pixelWidth: pw, align: r.align)
         }
         // 落盘的是**反色之前**那张（亮色版，见 `produce` 的红线）。编码在磁盘缓存自己的队列上做，不占这条渲染队列。
-        if r.diskCache, !Self.isTileKey(r.key), let raw = out {
-            PageDiskCache.reader.storeImage(raw, for: Self.lightKey(r.key))
+        if r.diskCache, !r.key.isTile, let raw = out {
+            PageDiskCache.reader.storeImage(raw, for: r.key.light.string)
         }
         if r.night, let raw = out, let inv = PageBitmap.invert(raw, ci: ciContext()) { out = inv }
         return out.map { ($0, source) }
@@ -394,15 +373,15 @@ final class PageRenderEngine {
 /// 与 NSCache 的差别：**只按容量淘汰，不随系统内存压力机会性清空** → 回看命中率稳定。
 private final class RenderImageCache {
     private final class Node {
-        let key: String
+        let key: RenderKey
         var image: CGImage
         var cost: Int
         var prev: Node?
         var next: Node?
-        init(_ key: String, _ image: CGImage, _ cost: Int) { self.key = key; self.image = image; self.cost = cost }
+        init(_ key: RenderKey, _ image: CGImage, _ cost: Int) { self.key = key; self.image = image; self.cost = cost }
     }
 
-    private var map: [String: Node] = [:]
+    private var map: [RenderKey: Node] = [:]
     private var head: Node?          // 最近使用
     private var tail: Node?          // 最久未用
     private var totalCost = 0
@@ -431,7 +410,7 @@ private final class RenderImageCache {
     var count: Int { lock.lock(); defer { lock.unlock() }; return map.count }
 
     /// 按谓词批量删除。O(n)，只在换文档 / 换缩放档这类低频路径调用。
-    func purge(where match: (String) -> Bool) {
+    func purge(where match: (RenderKey) -> Bool) {
         lock.lock(); defer { lock.unlock() }
         // 先收集再删：Dictionary 边遍历边改是未定义行为。
         let victims = map.values.filter { match($0.key) }
@@ -454,14 +433,14 @@ private final class RenderImageCache {
         }
     }
 
-    func object(forKey key: String) -> CGImage? {
+    func object(forKey key: RenderKey) -> CGImage? {
         lock.lock(); defer { lock.unlock() }
         guard let n = map[key] else { return nil }
         moveToHead(n)
         return n.image
     }
 
-    func setObject(_ image: CGImage, forKey key: String, cost: Int) {
+    func setObject(_ image: CGImage, forKey key: RenderKey, cost: Int) {
         lock.lock(); defer { lock.unlock() }
         let c = max(0, cost)
         if let n = map[key] {
