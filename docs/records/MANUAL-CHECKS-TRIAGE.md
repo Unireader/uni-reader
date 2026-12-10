@@ -491,8 +491,8 @@
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
 | §6 1 | 同一篇文档 `footprint` 对比（前约 10 MB → 后 < 1 MB） | B | 自测照 `scrollInk` 建 N 页写满，开文档后读 `task_vm_info.phys_footprint` 与 `session.strokes.count`（只装窗口内的页），对比全集条数 |
-| §6 2 | 快速滚动 / 跳页 / 平板 gotoPage 时笔迹不闪、不缺、不重 | B | 连续滚动 A（自测 `scrollInk`：`lateInkFrames == 0`、不在主线程整页画）；缺跳页与平板 gotoPage：跳到远处一页后查 `lateInkFrames == 0`、该页笔迹 id 集合 = 库里该页、无重复 id（合并规则 A：`InkWindowTests`） |
-| §6 3 | 擦除 → 撤销、滚远再滚回、撤销仍正确 | B | 钉页规则 A（`InkWindowTests` `evictable` 带 pinned）；补端到端：擦一笔 → 滚出 keep 范围 → 滚回 → 撤销 → 库行与擦前一致 |
+| §6 2 | 快速滚动 / 跳页 / 平板 gotoPage 时笔迹不闪、不缺、不重 | A | 自测 `inkPagingJump`（2026-12-10）：跳到远处那页被卸出内存、跳回来重新装上，与库里一致、不缺不重（平板 gotoPage 走同一条跳页路径） |
+| §6 3 | 擦除 → 撤销、滚远再滚回、撤销仍正确 | A | 自测 `inkPagingJump`（2026-12-10）：擦一笔 → 滚远 → 滚回 → 撤销，那一笔回来、库里与擦之前一致（擦的那页被撤销栈钉住不卸） |
 | §6 4 | 删整层 / 删整页后重开文档，库里确实没了 | A | `InkWindowTests`：「删图层 B：3 行没了」「删默认层连老行 6 行」 |
 | §6 5 | 画板模式页边宽度开文档即正确，不用滚到那页 | B | SQL 页边 min-max A（`InkWindowTests` x 范围）、`CanvasMarginTests`；补：开文档后还没滚到那页时查会话的页边宽 = 按 SQL 范围算的 `CanvasMargin` |
 

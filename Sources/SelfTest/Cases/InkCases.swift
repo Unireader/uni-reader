@@ -390,3 +390,58 @@ enum InkCases {
     }
 }
 #endif
+
+#if DEBUG
+/// 笔迹按页装载的端到端（`INK-PAGING-PLAN.md §6` 第 2、3 条，原写「待用户实测」；分拣见 `records/MANUAL-CHECKS-TRIAGE.md`）：
+/// 跳到远处一页再跳回来，那页的笔迹与库里一致、不缺不重；擦一笔 → 滚出装载范围 → 滚回 → 撤销，库里与擦之前一致。
+@MainActor
+enum InkPagingCases {
+    static func inkPagingJump(_ x: SelfTestContext) async throws {
+        let app = x.app, s = x.s
+        let pinned0 = app.padSelectedSessionID, mode0 = app.eraserMode
+        app.padSelectedSessionID = x.pdfTab.id
+        let had = x.inkSnapshot()
+        defer { app.padSelectedSessionID = pinned0; app.eraserMode = mode0 }
+        guard await x.goto(page: 150) else { throw SelfTestFailure("跳不到第 151 页") }
+        let page = s.currentPageIndex
+        await x.drawStrokes(count: 3, row0: 3)
+        await x.waitInkPersisted()
+        func libraryPage() -> Set<String> {
+            Set(((try? x.ws.store?.inkRows(documentId: x.docId, kind: InkStroke.noteKind)) ?? []).filter { $0.page == page }.map(\.id))
+        }
+        func sessionPage() -> [String] { s.strokes.filter { $0.page == page }.map(\.id.uuidString) }
+        let lib0 = libraryPage()
+        x.check(lib0.count >= 3, "前提：第 \(page + 1) 页库里有 \(lib0.count) 条")
+
+        // 第 2 条：跳到远处（这一页被卸出内存）再跳回来。刚画的几笔在撤销栈里会钉住这一页不卸（设计如此），先清掉撤销栈
+        s.inkUndo.reset()
+        _ = await x.goto(page: 0)
+        _ = await x.wait(3) { !s.strokes.contains { $0.page == page } }
+        let evicted = !s.strokes.contains { $0.page == page }
+        x.check(evicted, "跳到第 1 页：第 \(page + 1) 页的笔迹卸出了内存")
+        _ = await x.goto(page: page)
+        _ = await x.wait(5) { Set(sessionPage()) == lib0 }
+        let ids = sessionPage()
+        x.check(Set(ids) == lib0 && ids.count == Set(ids).count,
+                "跳回来重新装上：第 \(page + 1) 页的笔迹与库里一致、不缺不重（\(ids.count) / \(lib0.count)）")
+
+        // 第 3 条：擦一笔 → 滚远 → 滚回 → 撤销（擦的那一页被撤销栈钉住、滚远也不卸，撤销才对得上）
+        guard let victim = s.strokes.first(where: { $0.page == page }), let p = victim.points.first else { throw SelfTestFailure("没有可擦的笔迹") }
+        app.eraserMode = .stroke
+        app.server.onMessage?(["type": "erase", "phase": "move", "page": page, "pts": [[NSNumber(value: p.x), NSNumber(value: p.y), 0.5]]])
+        app.server.onMessage?(["type": "erase", "phase": "end"])
+        await x.waitInkPersisted()
+        x.check(!libraryPage().contains(victim.id.uuidString), "擦掉一笔：库里没了")
+        _ = await x.goto(page: 0)
+        await x.sleep(0.5)
+        _ = await x.goto(page: page)
+        _ = await x.wait(5) { s.strokes.contains { $0.page == page } }
+        app.undoInk(in: s, redo: false)
+        await x.waitInkPersisted()
+        _ = await x.wait(3) { libraryPage() == lib0 }
+        x.check(libraryPage() == lib0 && s.strokes.contains { $0.id == victim.id }, "滚远再滚回后撤销：那一笔回来了，库里与擦之前一致")
+        await x.removeInk(addedSince: had)
+        _ = await x.goto(page: 0)
+    }
+}
+#endif
