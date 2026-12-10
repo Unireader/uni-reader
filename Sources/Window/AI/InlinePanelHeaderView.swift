@@ -1,6 +1,6 @@
 import AppKit
 
-/// 两块内置面板（Agent / 咨询 AI）共用的标题行（AppKit 版，替代 SwiftUI `InlinePanelHeader`）：
+/// Agent 面板用（原先与已删的咨询 AI 面板共用）的标题行（AppKit 版，替代 SwiftUI `InlinePanelHeader`）：
 /// 左边图标 + 两行文字（标题 / 副标题），右边一组按钮用系统分段控件分组（瞬时按下，可挂菜单），高度固定 48。
 /// 🔴 玻璃底：文字一律 `labelColor`（红线：别用次要色）。
 final class InlinePanelHeaderView: NSView {
