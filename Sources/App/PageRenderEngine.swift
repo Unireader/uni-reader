@@ -324,57 +324,8 @@ final class PageRenderEngine {
                 DispatchQueue.main.async { completion(r.key, hit) }
                 return
             }
-            var out: CGImage?
-            var source = "渲染"   // 这张图怎么来的（打开耗时账本按它分「磁盘解码」与「PDF 渲染」）
             let t0 = CFAbsoluteTimeGetCurrent()
-            // 夜间快路：异色同参图已在缓存 → 直接反转（纯像素、自逆），跳过 PDF 重渲——
-            // 夜间切换从「整窗 + 预热页全部重渲 PDF」变「整窗反转缓存图」，毫秒级。
-            if let src = cached(Self.flippedNightKey(r.key)) {
-                if ci == nil { ci = CIContext() }
-                out = PageBitmap.invert(src, ci: ci!)
-                source = "反色"
-            }
-            // 磁盘快路（`PageDiskCache.reader`）：**上次运行渲过的那张**。
-            // 冷启动第一屏走的就是这里——同一页第一次栅格化 87~168ms，而解码 + 重绘进 mmap 只要 5~13ms。
-            // 🔴 盘上**只存亮色那一版**（键尾 `#n0`）：夜间反色是纯像素且自逆，读回来当场反一次即可，
-            // 省掉一半磁盘，也免得「白天读过的书，夜里第一次开还是要重渲」。
-            if out == nil, !Self.isTileKey(r.key),
-               let data = PageDiskCache.reader.data(for: Self.lightKey(r.key)),
-               let img = PageBitmap.decode(data) {
-                if r.night {
-                    if ci == nil { ci = CIContext() }
-                    out = PageBitmap.invert(img, ci: ci!)
-                } else {
-                    out = img
-                }
-                source = "磁盘"
-            }
-            if out == nil, let page = r.pageSource.resolve() {   // `.lazy` 在这里才取页对象（解析在渲染队列上）
-                if let p = r.enhance {
-                    if ci == nil { ci = CIContext() }
-                    if let rect = r.tileRect {
-                        out = PageBitmap.renderTileEnhanced(page: page, subRect: rect, scale: r.tileScale,
-                                                            align: r.align, params: p, ci: ci!)
-                    } else if let pw = r.pixelWidth {
-                        out = PageBitmap.renderEnhanced(page: page, pixelWidth: pw, align: r.align, params: p, ci: ci!)
-                    }
-                    source = "增强"
-                } else if let rect = r.tileRect {
-                    out = PageBitmap.renderTile(page: page, subRect: rect, scale: r.tileScale, align: r.align)
-                } else if let pw = r.pixelWidth {
-                    out = PageBitmap.render(page: page, pixelWidth: pw, align: r.align)
-                }
-                // 落盘的是**反色之前**那张（亮色版，见上面的红线）。编码在磁盘缓存自己的队列上做，
-                // 不占这条渲染队列。
-                if r.diskCache, !Self.isTileKey(r.key), let raw = out {
-                    PageDiskCache.reader.storeImage(raw, for: Self.lightKey(r.key))
-                }
-                if r.night, let raw = out {
-                    if ci == nil { ci = CIContext() }
-                    if let inv = PageBitmap.invert(raw, ci: ci!) { out = inv }
-                }
-            }
-            guard let out else { return }
+            guard let (out, source) = produce(r) else { return }
             noteSource(r.key, "\(source)\(Int(((CFAbsoluteTimeGetCurrent() - t0) * 1000).rounded()))ms")
             store(r.key).setObject(out, forKey: r.key, cost: Self.cost(of: out))
             // 刚才这次写入很可能顺带淘汰了旧图；淘汰只是 free，不催 malloc 不会还给系统（见该方法注释）。
@@ -382,6 +333,60 @@ final class PageRenderEngine {
             let final = out
             DispatchQueue.main.async { completion(r.key, final) }
         }
+    }
+
+    /// 渲染队列上用的 `CIContext`（懒建；只在这条队列上碰）。
+    private func ciContext() -> CIContext {
+        if let ci { return ci }
+        let c = CIContext()
+        ci = c
+        return c
+    }
+
+    /// 在渲染队列上出这张图，先走快路再现渲：
+    /// ① 夜间快路：异色同参图已在缓存 → 直接反转（纯像素、自逆），跳过 PDF 重渲——夜间切换从「整窗 + 预热页全部重渲 PDF」
+    ///    变「整窗反转缓存图」，毫秒级；
+    /// ② 磁盘快路（`PageDiskCache.reader`）：**上次运行渲过的那张**。冷启动第一屏走的就是这里——同一页第一次栅格化
+    ///    87~168ms，而解码 + 重绘进 mmap 只要 5~13ms。🔴 盘上**只存亮色那一版**（键尾 `#n0`）：夜间反色是纯像素且自逆，
+    ///    读回来当场反一次即可，省掉一半磁盘，也免得「白天读过的书，夜里第一次开还是要重渲」；
+    /// ③ 现渲（`.lazy` 在这里才取页对象）。返回图与来源（打开耗时账本按它分「磁盘解码」与「PDF 渲染」）。
+    private func produce(_ r: Request) -> (image: CGImage, source: String)? {
+        if let src = cached(Self.flippedNightKey(r.key)), let out = PageBitmap.invert(src, ci: ciContext()) {
+            return (out, "反色")
+        }
+        if !Self.isTileKey(r.key), let data = PageDiskCache.reader.data(for: Self.lightKey(r.key)),
+           let img = PageBitmap.decode(data) {
+            if !r.night { return (img, "磁盘") }
+            if let inv = PageBitmap.invert(img, ci: ciContext()) { return (inv, "磁盘") }
+            // 反色失败：同原来一样接着现渲
+        }
+        guard let page = r.pageSource.resolve() else { return nil }
+        return render(r, page: page)
+    }
+
+    /// 现渲一张（整页或贴片，可带增强）；亮色版顺手落盘，夜间再反色。
+    private func render(_ r: Request, page: PDFPage) -> (image: CGImage, source: String)? {
+        var out: CGImage?
+        var source = "渲染"
+        if let p = r.enhance {
+            if let rect = r.tileRect {
+                out = PageBitmap.renderTileEnhanced(page: page, subRect: rect, scale: r.tileScale,
+                                                    align: r.align, params: p, ci: ciContext())
+            } else if let pw = r.pixelWidth {
+                out = PageBitmap.renderEnhanced(page: page, pixelWidth: pw, align: r.align, params: p, ci: ciContext())
+            }
+            source = "增强"
+        } else if let rect = r.tileRect {
+            out = PageBitmap.renderTile(page: page, subRect: rect, scale: r.tileScale, align: r.align)
+        } else if let pw = r.pixelWidth {
+            out = PageBitmap.render(page: page, pixelWidth: pw, align: r.align)
+        }
+        // 落盘的是**反色之前**那张（亮色版，见 `produce` 的红线）。编码在磁盘缓存自己的队列上做，不占这条渲染队列。
+        if r.diskCache, !Self.isTileKey(r.key), let raw = out {
+            PageDiskCache.reader.storeImage(raw, for: Self.lightKey(r.key))
+        }
+        if r.night, let raw = out, let inv = PageBitmap.invert(raw, ci: ciContext()) { out = inv }
+        return out.map { ($0, source) }
     }
 }
 

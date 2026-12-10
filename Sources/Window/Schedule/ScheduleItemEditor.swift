@@ -375,12 +375,19 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
     }
 
     private func arrange(width w: CGFloat, apply: Bool) -> CGFloat {
+        var y: CGFloat = 14
+        arrangeHeader(&y, width: w, apply: apply)
+        arrangeWhen(&y, width: w, apply: apply)
+        arrangeDetail(&y, width: w, apply: apply)
+        arrangeFooter(&y, width: w, apply: apply)
+        return y
+    }
+
+    /// 勾选框 + 标题（折行）+ 说明行 + 分隔线。
+    private func arrangeHeader(_ y: inout CGFloat, width w: CGFloat, apply: Bool) {
         func put(_ v: NSView, _ r: NSRect) { if apply { v.frame = r.integral } }
         let pad = Self.pad
         let inner = max(0, w - pad * 2)
-        var y: CGFloat = 14
-
-        // 勾选框 + 标题（折行）
         let check = doneCheck.fittingSize
         let tx = pad + check.width + 6
         let tw = max(0, w - tx - pad)
@@ -397,7 +404,13 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         put(lines[0], NSRect(x: pad, y: y, width: inner, height: 1))
         y += 12
 
-        // 日期 / 时间 / 时长：标签右对齐成一列
+    }
+
+    /// 日期 / 时间 / 时长：标签右对齐成一列。
+    private func arrangeWhen(_ y: inout CGFloat, width w: CGFloat, apply: Bool) {
+        func put(_ v: NSView, _ r: NSRect) { if apply { v.frame = r.integral } }
+        let pad = Self.pad
+        let inner = max(0, w - pad * 2)
         let labelW = ([dateLabel, timeLabel, durationLabel].map { ceil($0.intrinsicContentSize.width) }.max() ?? 40) + 4
         let cx = pad + labelW + 10
         func row(_ label: NSTextField, _ controls: [NSControl]) {
@@ -419,7 +432,13 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         put(lines[1], NSRect(x: pad, y: y, width: inner, height: 1))
         y += 12
 
-        // 说明：标题 + 右边「编辑 / 完成」，下面是排好版的说明或原文输入框
+    }
+
+    /// 说明：标题 + 右边「编辑 / 完成」，下面是排好版的说明或原文输入框。
+    private func arrangeDetail(_ y: inout CGFloat, width w: CGFloat, apply: Bool) {
+        func put(_ v: NSView, _ r: NSRect) { if apply { v.frame = r.integral } }
+        let pad = Self.pad
+        let inner = max(0, w - pad * 2)
         let bs = detailButton.fittingSize
         let dh = detailTitle.intrinsicContentSize.height
         put(detailTitle, NSRect(x: pad, y: y + (bs.height - dh) / 2, width: max(0, inner - bs.width - 8), height: dh))
@@ -442,7 +461,13 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         put(lines[2], NSRect(x: pad, y: y, width: inner, height: 1))
         y += 12
 
-        // 做得怎样
+    }
+
+    /// 做得怎样 + 删除与完成时间。
+    private func arrangeFooter(_ y: inout CGFloat, width w: CGFloat, apply: Bool) {
+        func put(_ v: NSView, _ r: NSRect) { if apply { v.frame = r.integral } }
+        let pad = Self.pad
+        let inner = max(0, w - pad * 2)
         let rh = resultTitle.intrinsicContentSize.height
         put(resultTitle, NSRect(x: pad, y: y, width: inner, height: rh))
         y += rh + 6
@@ -458,6 +483,5 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         let lh = doneAtLabel.intrinsicContentSize.height
         put(doneAtLabel, NSRect(x: pad + ds.width + 8, y: y + (ds.height - lh) / 2, width: max(0, inner - ds.width - 8), height: lh))
         y += ds.height + 14
-        return y
     }
 }

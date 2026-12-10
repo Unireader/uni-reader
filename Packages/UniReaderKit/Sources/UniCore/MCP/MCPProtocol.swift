@@ -197,46 +197,56 @@ public struct MCPDispatcher {
         case "tools/list":
             return .response(Self.result(id: id!, ["tools": catalog.listing()]))
         case "tools/call":
-            guard let name = params["name"] as? String else {
-                return .response(Self.error(id: id!, code: JSONRPCCode.invalidParams, message: "tools/call needs params.name"))
-            }
-            let args = (params["arguments"] as? MCPObject) ?? [:]
-            do {
-                let r = try await catalog.call(name: name, arguments: args, context: ctx)
-                return .response(Self.result(id: id!, r))
-            } catch let e as MCPInvalidParams {
-                return .response(Self.error(id: id!, code: JSONRPCCode.invalidParams, message: e.message))
-            } catch {
-                return .response(Self.error(id: id!, code: JSONRPCCode.internalError, message: "\(error)"))
-            }
+            return await callTool(id: id!, params: params, context: ctx)
         case "resources/list":
             let list = await catalog.resources?.list() ?? []
             return .response(Self.result(id: id!, ["resources": list]))
         case "resources/templates/list":
             return .response(Self.result(id: id!, ["resourceTemplates": catalog.resources?.templates ?? []]))
         case "resources/read":
-            guard let uri = params["uri"] as? String, !uri.isEmpty else {
-                return .response(Self.error(id: id!, code: JSONRPCCode.invalidParams, message: "resources/read needs params.uri"))
-            }
-            guard let provider = catalog.resources else {
-                return .response(Self.error(id: id!, code: JSONRPCCode.resourceNotFound, message: "resource not found: \(uri)"))
-            }
-            do {
-                let c = try await provider.read(uri)
-                return .response(Self.result(id: id!, ["contents": [c.json()]]))
-            } catch let e as MCPResourceNotFound {
-                return .response(Self.error(id: id!, code: JSONRPCCode.resourceNotFound, message: "resource not found: \(e.uri)"))
-            } catch let e as MCPInvalidParams {
-                return .response(Self.error(id: id!, code: JSONRPCCode.invalidParams, message: e.message))
-            } catch let e as MCPToolError {
-                return .response(Self.error(id: id!, code: JSONRPCCode.internalError, message: e.message))
-            } catch {
-                return .response(Self.error(id: id!, code: JSONRPCCode.internalError, message: "\(error)"))
-            }
+            return await readResource(id: id!, params: params)
         case "prompts/list":
             return .response(Self.result(id: id!, ["prompts": [MCPObject]()]))
         default:
             return .response(Self.error(id: id!, code: JSONRPCCode.methodNotFound, message: "method not found: \(method)"))
+        }
+    }
+
+    /// `tools/call`：错误按种类换成 JSON-RPC 错误码（参数错 = invalidParams，其余 = internalError）。
+    private func callTool(id: Any, params: MCPObject, context ctx: MCPCallContext) async -> MCPDispatchOutcome {
+        guard let name = params["name"] as? String else {
+            return .response(Self.error(id: id, code: JSONRPCCode.invalidParams, message: "tools/call needs params.name"))
+        }
+        let args = (params["arguments"] as? MCPObject) ?? [:]
+        do {
+            let r = try await catalog.call(name: name, arguments: args, context: ctx)
+            return .response(Self.result(id: id, r))
+        } catch let e as MCPInvalidParams {
+            return .response(Self.error(id: id, code: JSONRPCCode.invalidParams, message: e.message))
+        } catch {
+            return .response(Self.error(id: id, code: JSONRPCCode.internalError, message: "\(error)"))
+        }
+    }
+
+    /// `resources/read`：找不到 = resourceNotFound，参数错 = invalidParams，其余 = internalError。
+    private func readResource(id: Any, params: MCPObject) async -> MCPDispatchOutcome {
+        guard let uri = params["uri"] as? String, !uri.isEmpty else {
+            return .response(Self.error(id: id, code: JSONRPCCode.invalidParams, message: "resources/read needs params.uri"))
+        }
+        guard let provider = catalog.resources else {
+            return .response(Self.error(id: id, code: JSONRPCCode.resourceNotFound, message: "resource not found: \(uri)"))
+        }
+        do {
+            let c = try await provider.read(uri)
+            return .response(Self.result(id: id, ["contents": [c.json()]]))
+        } catch let e as MCPResourceNotFound {
+            return .response(Self.error(id: id, code: JSONRPCCode.resourceNotFound, message: "resource not found: \(e.uri)"))
+        } catch let e as MCPInvalidParams {
+            return .response(Self.error(id: id, code: JSONRPCCode.invalidParams, message: e.message))
+        } catch let e as MCPToolError {
+            return .response(Self.error(id: id, code: JSONRPCCode.internalError, message: e.message))
+        } catch {
+            return .response(Self.error(id: id, code: JSONRPCCode.internalError, message: "\(error)"))
         }
     }
 

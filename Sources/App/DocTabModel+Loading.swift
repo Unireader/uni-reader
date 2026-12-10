@@ -33,19 +33,7 @@ extension DocTabModel {
     }
 
     func load(_ id: String?) {
-        session.clearSearch()   // 换文档：旧文档的查找命中/高亮不应带过去
-        session.clearJumps()    // 跳转历史按文档分（`JumpHistory`）：换文档 = 换一条新轨迹
-        session.currentSelection = nil   // MCP 的选区镜像也跟着清（阅读区的选区状态随后会自己清）
-        // 换文档 = 撤销链作废：栈里存的是**上一篇**那些条目的增量，套到新文档上就是凭空造笔迹。
-        session.inkUndo.reset()
-        session.scratchUndo.reset()
-        session.store = workspace.store   // OCR 缓存读写用（仅主线程）
-        session.restoreZoom = 1; session.readZoom = 1   // 默认 fit-width；成功路径按库覆盖
-        session.restoreHFrac = 0; session.readHFrac = 0
-        // 换文档 = 上一篇的布局缓存作废
-        session.cachedLayout = nil
-        session.scanAlign = nil                         // 扫描页对齐按内容记，下面拿到内容哈希后按库覆盖
-        session.canvasMode = false                      // 画板模式逐文档记，同上按库覆盖
+        resetForNewDocument()
         guard let id, let doc = workspace.document(id: id) else {
             missingDoc = nil
             resetContent()
@@ -68,9 +56,42 @@ extension DocTabModel {
         session.scanAlign = workspace.scanAlign(contentHash: target.hash, pageCount: pdf.pageCount)
         session.pdfTOC = []; session.customTOC = []; session.tocShowsPDF = false; session.reviewMarks = []; session.toc = []
 
+        loadDocumentState(documentId: id, path: target.path, trace: trace)
+        let page = restoreProgress(documentId: id, title: doc.title, pageCount: pdf.pageCount, trace: trace)
+        // 只有活动标签才抢平板跟随（后台标签装载时不许动，见 `isActive` 注释）。
+        trace.phase("平板广播") {
+            if isActive { app.setActive(session) }
+            app.sessionChanged(session)
+        }
+        trace?.mark("装载完成", "\(pdf.pageCount)页 → p\(page + 1)")
+        openedFile = (target.path, Self.modificationDate(target.path))
+        changedWhileOpen = false
+        verifyContentHash(documentId: id, openedPath: target.path, storedHash: target.hash)
+    }
+
+
+    /// 换文档：查找命中、跳转历史、选区镜像、撤销链、布局缓存都作废；缩放 / 对齐 / 画板模式先回默认，成功装载再按库覆盖。
+    private func resetForNewDocument() {
+        session.clearSearch()   // 换文档：旧文档的查找命中/高亮不应带过去
+        session.clearJumps()    // 跳转历史按文档分（`JumpHistory`）：换文档 = 换一条新轨迹
+        session.currentSelection = nil   // MCP 的选区镜像也跟着清（阅读区的选区状态随后会自己清）
+        // 换文档 = 撤销链作废：栈里存的是**上一篇**那些条目的增量，套到新文档上就是凭空造笔迹。
+        session.inkUndo.reset()
+        session.scratchUndo.reset()
+        session.store = workspace.store   // OCR 缓存读写用（仅主线程）
+        session.restoreZoom = 1; session.readZoom = 1   // 默认 fit-width；成功路径按库覆盖
+        session.restoreHFrac = 0; session.readHFrac = 0
+        // 换文档 = 上一篇的布局缓存作废
+        session.cachedLayout = nil
+        session.scanAlign = nil                         // 扫描页对齐按内容记，下面拿到内容哈希后按库覆盖
+        session.canvasMode = false                      // 画板模式逐文档记，同上按库覆盖
+    }
+
+    /// 目录、回顾点、OCR、笔迹与图层、笔记类型、各类标注、草稿纸：按库恢复（各段在开文档账本上记耗时与条数）。
+    private func loadDocumentState(documentId id: String, path: String, trace: OpenTrace?) {
         trace.phase("自建目录") { loadCustomTOC(documentId: id) }   // 自建目录先到（PDF 目录在后台解析，到了再按优先级合）
         trace.phase("回顾点") { loadReviewMarks(documentId: id) }
-        buildTOC(documentId: id, path: target.path)   // 目录在后台建（账本记里程碑「目录到位」），先空着
+        buildTOC(documentId: id, path: path)   // 目录在后台建（账本记里程碑「目录到位」），先空着
         trace.phase("OCR") { session.reloadOCRState() }   // 换文档重置 OCR；该内容已有缓存则自动启用
         resetInk(documentId: id)                   // 笔迹归零；首窗在下面读到进度页之后装（读库+解码全在后台，账本记里程碑「笔迹到位」）
         trace.phase("图层", detail: "\(session.inkLayers.count)层") { loadInkLayers(documentId: id) }   // 恢复该文档的图层注册表（含自愈补建）
@@ -82,37 +103,32 @@ extension DocTabModel {
         trace.phase("图片", detail: "\(session.imageNotes.count)条") { AnnotationTracks.imageNotes.load(session, from: workspace, documentId: id) }  // 恢复该文档已落库的图片笔记
         trace.phase("书签", detail: "\(session.bookmarks.count)条") { loadBookmarks(documentId: id) }    // 恢复该文档已落库的书签（与目录合并显示）
         trace.phase("草稿纸", detail: "\(session.scratchPads.count)张") { loadScratch(documentId: id) }  // 恢复该文档的草稿纸（纸上笔迹后台读，默认不打开任何一张）
-        // 恢复阅读进度：缩放倍率 + 定页 + 精确滚到页内比例（restore 锚点，阅读区会跟随）。
+    }
+
+    /// 恢复阅读进度：缩放倍率 + 定页 + 精确滚到页内比例（restore 锚点，阅读区会跟随）。返回摆到的页。
+    private func restoreProgress(documentId id: String, title: String, pageCount: Int, trace: OpenTrace?) -> Int {
         let p = trace.phase("进度") { workspace.progress(documentId: id) }
         session.restoreZoom = CGFloat(p.zoom)      // 首帧定基准后由 PageStreamView 套用
         session.readZoom = CGFloat(p.zoom)
         session.restoreHFrac = CGFloat(p.hfrac)    // 横向滚动比例（缩放态/画板模式才非 0）
         session.readHFrac = p.hfrac
         session.canvasMode = p.canvas              // 画板模式（v12）
-        let page = min(max(0, p.page), max(0, pdf.pageCount - 1))
+        let page = min(max(0, p.page), max(0, pageCount - 1))
         session.currentPageIndex = page
         ensureInkWindow(realized: page...page)     // 首窗：进度页 ± pad（阅读区首次 settle 再按真实实化范围补齐）
         lastProgressSave = .now                    // 避免恢复动作立刻又写一遍
         DiagLog.progress("恢复 库里=\(DiagLog.pos(p.page, p.frac)) → 摆到=\(DiagLog.pos(page, p.frac)) "
             + String(format: "zoom=%.3f hfrac=%.3f ", p.zoom, p.hfrac)
-            + "共\(pdf.pageCount)页 "
+            + "共\(pageCount)页 "
             + "留着的旧锚点=\(session.scrollAnchor.map { "\($0.origin)#\($0.seq) \(DiagLog.pos($0.page, $0.frac))" } ?? "无") "
-            + DiagLog.doc(id, doc.title))
+            + DiagLog.doc(id, title))
         // 进度排查基线：**先取**上一篇留下的那条锚点的序号，此后发出来的（含下面这条 restore）
         // 才算「本篇的」；存进度时拿到的锚点序号 ≤ 它，就是上一篇的残留（见 `anchorSeqAtLoad`）。
         anchorSeqAtLoad = session.scrollAnchor?.seq ?? 0
         if page > 0 || p.frac > 0 {
             session.emitAnchor(page: page, frac: p.frac, origin: "restore")
         }
-        // 只有活动标签才抢平板跟随（后台标签装载时不许动，见 `isActive` 注释）。
-        trace.phase("平板广播") {
-            if isActive { app.setActive(session) }
-            app.sessionChanged(session)
-        }
-        trace?.mark("装载完成", "\(pdf.pageCount)页 → p\(page + 1)")
-        openedFile = (target.path, Self.modificationDate(target.path))
-        changedWhileOpen = false
-        verifyContentHash(documentId: id, openedPath: target.path, storedHash: target.hash)
+        return page
     }
 
     /// 这个标签不再显示哪一篇 PDF（换成空标签 / 改开笔记等 / 文件找不到）：上一篇的内容全部清掉。`load` 的两条失败分支共用。

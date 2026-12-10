@@ -35,70 +35,86 @@ enum InkRenderCG {
         }
 
         switch type {
-        case .marker:
-            let path = smoothPath(pts)
-            ctx.setBlendMode(.multiply)
-            ctx.setStrokeColor(color(st.color.a))
-            ctx.setLineWidth(CGFloat(w) * inkScale)
-            ctx.setLineCap(.square)
-            ctx.setLineJoin(.round)
-            ctx.addPath(path)
-            ctx.strokePath()
+        case .marker: drawMarker(st, pts, in: ctx, inkScale: inkScale, color: color)
+        case .pencil: drawPencil(st, raw: raw, pts, in: ctx, inkScale: inkScale, color: color)
+        default: drawPen(st, raw: raw, pts, in: ctx, inkScale: inkScale, color: color)   // ballpoint / fountain
+        }
+    }
 
-        case .pencil:
-            for pass in PenBrushType.pencilPasses {
-                let combined = CGMutablePath()
-                var prev: CGPoint?
-                var dist: Double = 0
-                for i in 0..<pts.count {
-                    if i > 0 {
-                        let dx = Double(pts[i].x - pts[i - 1].x), dy = Double(pts[i].y - pts[i - 1].y)
-                        dist += (dx * dx + dy * dy).squareRoot()
-                    }
-                    let lw = type.strokeWidth(pressure: raw[i].dz, base: w)
-                    let (nx, ny) = InkRender.perp(pts, i)
-                    let rnd = InkRender.jitter(raw[i].dx, raw[i].dy + pass.phase)
-                    let wobW = min(lw, PenBrushType.pencilWobbleRefWidth)
-                    let wob = (sin(dist * PenBrushType.pencilWobbleFreq + pass.phase) * pass.amp
-                               + rnd * pass.amp * 0.7) * wobW * Double(inkScale)
-                    let cur = CGPoint(x: pts[i].x + nx * CGFloat(wob), y: pts[i].y + ny * CGFloat(wob))
-                    if let p0 = prev {
-                        let seg = CGMutablePath()
-                        seg.move(to: p0); seg.addLine(to: cur)
-                        combined.addPath(seg.copy(strokingWithWidth: CGFloat(max(0.7, lw * pass.wScale)) * inkScale,
-                                                  lineCap: .round, lineJoin: .round, miterLimit: 10))
-                    }
-                    prev = cur
-                }
-                ctx.setFillColor(color(st.color.a * pass.alpha))
-                ctx.addPath(combined)
-                ctx.fillPath(using: .winding)
-            }
+    /// 马克笔：恒宽平头、正片叠底，平滑后一笔描完。
+    private static func drawMarker(_ st: InkStroke, _ pts: [CGPoint], in ctx: CGContext, inkScale: CGFloat,
+                                   color: (Double) -> CGColor) {
+        let w = st.width
+        let path = smoothPath(pts)
+        ctx.setBlendMode(.multiply)
+        ctx.setStrokeColor(color(st.color.a))
+        ctx.setLineWidth(CGFloat(w) * inkScale)
+        ctx.setLineCap(.square)
+        ctx.setLineJoin(.round)
+        ctx.addPath(path)
+        ctx.strokePath()
+    }
 
-        default:   // ballpoint / fountain
-            let n = pts.count
-            let col = color(st.color.a)
+    /// 铅笔：三道带波动的细线叠加，每道攒成一个轮廓再填（半透明不在接缝处叠深）。
+    private static func drawPencil(_ st: InkStroke, raw: [InkPoint], _ pts: [CGPoint], in ctx: CGContext, inkScale: CGFloat,
+                                   color: (Double) -> CGColor) {
+        let type = st.type, w = st.width
+        for pass in PenBrushType.pencilPasses {
             let combined = CGMutablePath()
-            var lastMid = pts[0], lastPt = pts[0]
-            for i in 1..<n {
-                let mid = CGPoint(x: (lastPt.x + pts[i].x) / 2, y: (lastPt.y + pts[i].y) / 2)
-                let lw = CGFloat(type.strokeWidth(pressure: raw[i].dz, base: w)
-                                 * type.fountainTaper(index: i, count: n)) * inkScale
-                let p = CGMutablePath()
-                p.move(to: lastMid); p.addQuadCurve(to: mid, control: lastPt)
-                combined.addPath(p.copy(strokingWithWidth: lw, lineCap: .round, lineJoin: .round, miterLimit: 10))
-                lastMid = mid; lastPt = pts[i]
+            var prev: CGPoint?
+            var dist: Double = 0
+            for i in 0..<pts.count {
+                if i > 0 {
+                    let dx = Double(pts[i].x - pts[i - 1].x), dy = Double(pts[i].y - pts[i - 1].y)
+                    dist += (dx * dx + dy * dy).squareRoot()
+                }
+                let lw = type.strokeWidth(pressure: raw[i].dz, base: w)
+                let (nx, ny) = InkRender.perp(pts, i)
+                let rnd = InkRender.jitter(raw[i].dx, raw[i].dy + pass.phase)
+                let wobW = min(lw, PenBrushType.pencilWobbleRefWidth)
+                let wob = (sin(dist * PenBrushType.pencilWobbleFreq + pass.phase) * pass.amp
+                           + rnd * pass.amp * 0.7) * wobW * Double(inkScale)
+                let cur = CGPoint(x: pts[i].x + nx * CGFloat(wob), y: pts[i].y + ny * CGFloat(wob))
+                if let p0 = prev {
+                    let seg = CGMutablePath()
+                    seg.move(to: p0); seg.addLine(to: cur)
+                    combined.addPath(seg.copy(strokingWithWidth: CGFloat(max(0.7, lw * pass.wScale)) * inkScale,
+                                              lineCap: .round, lineJoin: .round, miterLimit: 10))
+                }
+                prev = cur
             }
-            // 补末段：中点平滑链止于倒数两点的中点，末点从没连上
-            let tailW = type.strokeWidth(pressure: raw[n - 1].dz, base: w)
-            let lw = CGFloat(tailW * type.fountainTaper(index: n - 1, count: n)) * inkScale
-            let tail = CGMutablePath()
-            tail.move(to: lastMid); tail.addLine(to: lastPt)
-            combined.addPath(tail.copy(strokingWithWidth: lw, lineCap: .round, lineJoin: .round, miterLimit: 10))
-            ctx.setFillColor(col)
+            ctx.setFillColor(color(st.color.a * pass.alpha))
             ctx.addPath(combined)
             ctx.fillPath(using: .winding)
         }
+    }
+
+    /// 圆珠笔 / 钢笔：压感线宽 + 钢笔锥度，中点二次曲线平滑，补末段，攒成一个轮廓再填。
+    private static func drawPen(_ st: InkStroke, raw: [InkPoint], _ pts: [CGPoint], in ctx: CGContext, inkScale: CGFloat,
+                                color: (Double) -> CGColor) {
+        let type = st.type, w = st.width
+        let n = pts.count
+        let col = color(st.color.a)
+        let combined = CGMutablePath()
+        var lastMid = pts[0], lastPt = pts[0]
+        for i in 1..<n {
+            let mid = CGPoint(x: (lastPt.x + pts[i].x) / 2, y: (lastPt.y + pts[i].y) / 2)
+            let lw = CGFloat(type.strokeWidth(pressure: raw[i].dz, base: w)
+                             * type.fountainTaper(index: i, count: n)) * inkScale
+            let p = CGMutablePath()
+            p.move(to: lastMid); p.addQuadCurve(to: mid, control: lastPt)
+            combined.addPath(p.copy(strokingWithWidth: lw, lineCap: .round, lineJoin: .round, miterLimit: 10))
+            lastMid = mid; lastPt = pts[i]
+        }
+        // 补末段：中点平滑链止于倒数两点的中点，末点从没连上
+        let tailW = type.strokeWidth(pressure: raw[n - 1].dz, base: w)
+        let lw = CGFloat(tailW * type.fountainTaper(index: n - 1, count: n)) * inkScale
+        let tail = CGMutablePath()
+        tail.move(to: lastMid); tail.addLine(to: lastPt)
+        combined.addPath(tail.copy(strokingWithWidth: lw, lineCap: .round, lineJoin: .round, miterLimit: 10))
+        ctx.setFillColor(col)
+        ctx.addPath(combined)
+        ctx.fillPath(using: .winding)
     }
 
     /// 中点二次曲线平滑链 + 补末段（marker 用）。
