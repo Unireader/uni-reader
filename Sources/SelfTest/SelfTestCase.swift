@@ -83,6 +83,7 @@ struct SelfTestCase {
         .init(key: "mcpNoteMoves", title: "Agent 给笔记改名 / 挪地方时开着的界面（字不丢、编辑区不关；只改大小写；挪进引用目录；挪目录顺序还在）", run: MCPNoteMoveCases.noteMoves),
         .init(key: "mirrorReadOnly", title: "服务器镜像里的笔记只读（能看；编辑区不能改；改 / 建 / 改名 / 删被拒；Agent 改报错）", run: NoteMirrorCases.mirrorReadOnly),
         .init(key: "inkMarginOnOpen", title: "画板模式页边宽开文档即对（远处那页伸出页外的笔迹没装进内存，页边已按它算）", run: InkMarginCases.inkMarginOnOpen),
+        .init(key: "boardFollow", title: "Mac 跟随平板滚动分页画板（平滑收敛、跟随中不回发；本机滚一下就停、改由本机领头）", run: BoardSyncCases.boardFollow),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

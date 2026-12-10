@@ -699,6 +699,9 @@ extension ScratchPadNSView {
         vp = ScratchViewport(origin: CGPoint(x: vp.origin.x + dx, y: vp.origin.y + dy), zoom: vp.zoom)
         viewportChanged()
     }
+
+    /// 还在跟随平板滚动吗（平滑跟随的动画还在走）。
+    var selfTestFollowingPad: Bool { follower.isActive || followLink != nil }
 }
 #endif
 
