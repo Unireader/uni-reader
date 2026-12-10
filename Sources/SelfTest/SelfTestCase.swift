@@ -87,6 +87,7 @@ struct SelfTestCase {
         .init(key: "newNoteFolder", title: "笔记新建文件夹（子目录下新建父目录展开、同名得「名字 2」；空工作区建了文件夹出现「笔记」段）", run: NoteFolderCases.newNoteFolder),
         .init(key: "mcpRenders", title: "出图工具真调（render_board 出图方向对；render_anim 参考例子出得了图）", run: MCPRenderCases.renders),
         .init(key: "searchFallback", title: "语义搜索用不了时退回关键词（本机模型不在 / 接口连不上：照样搜得到、说明原因）", run: SearchFallbackCases.searchFallback),
+        .init(key: "padEdits", title: "平板删改名草稿纸、加改删书签的 Mac 侧（落库 + 全量回推）", run: PadEditCases.padEdits),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

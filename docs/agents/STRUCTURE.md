@@ -782,6 +782,7 @@
 | `Sources/SelfTest/Cases/MCPNoteMoveCases.swift` | Agent 给笔记改名 / 挪地方时开着的界面：刚打的字不丢、编辑区不关；只改大小写；挪进引用目录；挪目录手动顺序还在。 | MARKDOWN-NOTES-PLAN.md §15、§16 | 自测 `mcpNoteMoves` |
 | `Sources/SelfTest/Cases/MCPRenderCases.swift` | 出图工具真调、解开返回的图看内容：`render_board` 出图方向对；`render_anim` 参考例子出得了图。 | BOARD-NOTE-PLAN.md §13、ANIM-BLOCK-PLAN.md §7 | 自测 `mcpRenders` |
 | `Sources/SelfTest/Cases/NoteSourceCases.swift` | 引用目录「转为导入」；侧栏改名联动改链接（开着那篇没存的字还在）；服务器镜像只读；新建文件夹的两个边角。 | MARKDOWN-NOTES-PLAN.md §4.3、§11、§13、§22 | 自测 `convertToImported`、`renameRelinks`、`mirrorReadOnly`、`newNoteFolder` |
+| `Sources/SelfTest/Cases/PadEditCases.swift` | 平板删改名草稿纸、加改删书签的 Mac 侧：经上行处理函数喂消息，查落库与回推的全量。 | REQUIREMENTS.md §1.8、§1.9 | 自测 `padEdits` |
 | `Sources/SelfTest/Cases/PadMirrorCases.swift` | 平板镜像用例：录下发给平板的每一帧，按平板的规矩拼出它手上那份，每步核对与 Mac 一致；平板习题同理。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/PanelCases.swift` | 窗口与面板用例：Inspector、拖窗口、缩略图、习题侧栏、全工作区搜索、批量导入。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/QuickOpenCases.swift` | ⌘P 快速打开：面板位置与开合、打开到弹出它的标签、两千道题时的弹出耗时与缓存。 | QUICK-OPEN-PLAN.md §5、§6.5、§9 | 自测 `quickOpen` |

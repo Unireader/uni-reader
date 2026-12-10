@@ -587,9 +587,9 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| §1.8（Mac 侧） | 客户端删 / 改名草稿纸：Mac 判定落库后 `scratchpads` 全量回推 | B | 线格式 A（`WireCodecTests` 第 138~142 行）；缺：自测照 `padMirror` 发 `scratchRename` / `scratchDelete`，查库与回推的全量（`padMirror` 只盖新建 / 写 / 擦 / 撤销） |
+| §1.8（Mac 侧） | 客户端删 / 改名草稿纸：Mac 判定落库后 `scratchpads` 全量回推 | A | 自测 `padEdits`（2026-12-10）：经上行处理函数喂 scratchRename / scratchDelete，查落库与 scratchpads 全量回推 |
 | §1.8（平板侧） | 页面底图与删 / 改名在安卓两模式上显示对（网页采集页已删） | D | 平板真机 |
-| §1.9（Mac 侧） | 平板 `bookmarkEdit` 加 / 改名 / 删，Mac 落库后 `bookmarks` 全量回推 | B | 合并规则 A（`TOCMergeTests` 19 项、安卓 `TocMergeTest`）、线格式 A（`WireCodecTests` 第 171~179 行）；缺：自测发 `bookmarkEdit` 三种 op，查库与回推 |
+| §1.9（Mac 侧） | 平板 `bookmarkEdit` 加 / 改名 / 删，Mac 落库后 `bookmarks` 全量回推 | A | 自测 `padEdits`（2026-12-10）：bookmarkEdit 加（空名拒、页码夹住）/ 改名 / 删，查会话、落库与 bookmarks 全量回推 |
 | §1.9（平板侧） | 安卓两模式抽屉目录合并树、红缎带、只认手指不认笔 | D | 平板真机（网页采集页那一端已删） |
 
 ## 汇总
