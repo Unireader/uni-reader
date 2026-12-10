@@ -38,6 +38,7 @@ final class ReaderTabGroups {
     }
 
     private func selectionChanged(from old: NSWindow?, to new: NSWindow?) {
+        if let old, old !== new { AgentMentionPopup.hideAll(in: old) }   // 切走的那个标签上开着的候选列表收起
         guard let next = new?.windowController as? ReaderWindowController, old !== new else { return }
         next.tabWillShow(after: old?.windowController as? ReaderWindowController)
     }

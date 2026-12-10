@@ -43,8 +43,10 @@ final class NoteLinkCompleter {
 
     private let popup = AgentMentionPopup()
     private var selection: Typing?
-    /// 这一条 `[[…]]` 上按过 Esc：光标离开它之前不再弹。
-    private var dismissed = false
+    /// 在哪一条 `[[…]]` 上按过 Esc（记它 `[[` 的位置）：还在这一条里就不再弹，换了一条（另起的 `[[`）照常弹。
+    /// 原来是个开关、只在「光标离开」时清掉：一次插进一整段（粘贴）另起一条 `[[` 时中间没离开过，新那条也弹不出来
+    /// （2026-12-10 自测 `linkComplete` 查出）。
+    private var dismissedAt: Int?
     /// 候选只在一次弹出期间取一遍（不是每敲一个字扫一遍工作区）。
     private var candidates: [AgentMention]?
     /// 候选 id → 选中后写进正文的那段（笔记以外的几种）。
@@ -105,7 +107,7 @@ final class NoteLinkCompleter {
     private func state(_ state: Typing?) {
         guard let state else {
             selection = nil
-            dismissed = false
+            dismissedAt = nil
             candidates = nil
             searchHits = []
             searchedQuery = ""
@@ -128,7 +130,7 @@ final class NoteLinkCompleter {
             guard let m = popup.selectedItem else { return false }
             pick(m)
         case 53:
-            dismissed = true
+            dismissedAt = selection?.range.location
             popup.hide()
         default:
             return false
@@ -158,7 +160,7 @@ final class NoteLinkCompleter {
     }
 
     private func refresh() {
-        guard !dismissed, let selection, let ws = workspace, let window = editor?.window else { popup.hide(); return }
+        guard let selection, dismissedAt != selection.range.location, let ws = workspace, let window = editor?.window else { popup.hide(); return }
         if candidates == nil { candidates = buildCandidates(ws) }
         let q = Self.query(from: selection.placeholder)
         var list = AgentMentionMatch.rank(candidates ?? [], query: q, limit: 30)
@@ -300,3 +302,12 @@ final class NoteLinkCompleter {
         s.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")").replacingOccurrences(of: "\n", with: " ")
     }
 }
+
+#if DEBUG
+extension NoteLinkCompleter {
+    /// 自测：候选列表开着时的位置（关着 = nil）。
+    var selfTestPopupFrame: NSRect? { popup.selfTestFrame }
+    /// 自测：正在打的那条 `[[…]]` 在屏幕上的矩形（列表贴着它弹）。
+    var selfTestAnchor: NSRect? { selection?.anchor }
+}
+#endif

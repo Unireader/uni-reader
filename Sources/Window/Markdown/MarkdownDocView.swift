@@ -505,6 +505,9 @@ final class MarkdownDocView: NSView {
     static func selfTestEditors(in window: NSWindow) -> [MarkdownDocView] { all.allObjects.filter { $0.window === window } }
     /// 编辑区此刻能不能改字（自测用：服务器镜像里的笔记只读）。
     var selfTestEditable: Bool { editor.engine.isEditable }
+    /// 自测：编辑区本身与 `[[` 候选。
+    var selfTestEditor: MarkdownEditorView { editor }
+    var selfTestLinks: NoteLinkCompleter { links }
 
     /// 关窗前（`windowShouldClose`）：有没存上的笔记就以 sheet 问一句——重试 / 取消 / 不存储并关闭。
     /// 返回 true = 没什么要问的，直接关；false = 已经在问了，用户选了关（或重试都存上了）再调 `close`。

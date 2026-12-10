@@ -776,6 +776,7 @@
 | `Sources/SelfTest/Cases/BoardSyncCases.swift` | 分页画板与平板同步：没显示过的按库里视口广播、后台时平板滚动停手写库、平板回传视口只写三列。 | BOARD-NOTE-PLAN.md §10.1、§12 | 自测 `boardSync`、`boardFollow` |
 | `Sources/SelfTest/Cases/EditMenuCases.swift` | 编辑菜单与单键走响应者链的用例：撤销 / 重做、按键、文字框拿焦点、草稿纸开着时落到对的地方。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/InkCases.swift` | 笔迹用例：平板写字、收笔交接、批量改、框选与擦除的四条路径、写满字的页、滚过写满字的页、跳到正在写的那一页。 | SELFTEST.md | —、`inkPagingJump`、`inkMarginOnOpen` |
+| `Sources/SelfTest/Cases/LinkCompleteCases.swift` | 笔记里打 `[[` 的候选列表：贴着光标下方、回车写成 `[[名字]]`、Esc 后不再弹、切标签 / 关窗列表没了。往真编辑区打字、按键。 | MARKDOWN-NOTES-PLAN.md §12 | 自测 `linkComplete` |
 | `Sources/SelfTest/Cases/MCPCases.swift` | MCP 工具经工具表真调一遍：入参读取器与 id 前缀解析在真工具里生效（模块测试只测得到函数本身）。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/MCPContentCases.swift` | MCP 工具结果的内容：命中页、出图、选区、跳转与返回、列表与会话一致、开着 / 关着的文档各走对路、自建目录读回、新建工作区拒绝重复。 | MCP-PLAN.md §16、§17 | 自测 `mcpContent` |
 | `Sources/SelfTest/Cases/MCPMarkdownCases.swift` | Agent 改 Markdown 笔记的一组工具：建、同名再建、挪目录、改名联动改链接、插页面图、删除后断链、反向链接。 | MARKDOWN-NOTES-PLAN.md §14~§16、§22 | 自测 `mcpMarkdownTools` |

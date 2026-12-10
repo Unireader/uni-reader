@@ -117,6 +117,15 @@ final class AgentMentionPopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
         panel.orderOut(nil)
     }
 
+    /// 切走标签时收起挂在那扇窗口上的候选列表（笔记 `[[` 与 Agent 输入框 `@` 都是这块）：系统藏起没选中的标签窗口时
+    /// 不连带藏它的子窗口，列表会留在屏幕上（2026-12-10 自测 `linkComplete` 查出）。下次再打字时 `show` 会重新挂上。
+    static func hideAll(in window: NSWindow) {
+        for w in window.childWindows ?? [] where w is Panel {
+            window.removeChildWindow(w)
+            w.orderOut(nil)
+        }
+    }
+
     /// ↑ / ↓：循环移动选中行。
     func move(_ delta: Int) {
         guard !items.isEmpty else { return }
@@ -216,3 +225,10 @@ final class AgentMentionPopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
         }
     }
 }
+
+#if DEBUG
+extension AgentMentionPopup {
+    /// 自测：列表开着时它在屏幕上的位置（关着 = nil）。
+    var selfTestFrame: NSRect? { isShown ? panel.frame : nil }
+}
+#endif

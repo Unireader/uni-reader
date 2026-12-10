@@ -31,6 +31,8 @@ GLASS 浮层外壳、CURSOR 光标区域、STORE 工作区库、TEST 测试里�
   同样的字出现在公式 / 链接地址里时，旧数据里的「第几处」可能对不上一格。
 - `P-MD-07` 🔴 **只读要在建出编辑区之后设**：`MarkdownEditorView.init(engine:)` 会调 `engine.setEditable(true)`，先设的 `setEditable(false)` 被盖掉
   （2026-12-10 自测 `mirrorReadOnly` 查出：服务器镜像笔记照样能打字，存盘时才报只读）。`MarkdownDocView` 已改成建完再设。
+- `P-MD-08` **切走标签时子窗口不会跟着藏**：`[[` / `@` 候选列表（`AgentMentionPopup`，挂成阅读窗口的子窗口）在切标签后 `isVisible` 仍为真
+  （2026-12-10 自测 `linkComplete` 查出）。现在由 `ReaderTabGroups.selectionChanged` 对切走的那扇调 `AgentMentionPopup.hideAll(in:)`；新挂子窗口的浮层照此办理。
 
 ## App / 窗口生命周期
 
