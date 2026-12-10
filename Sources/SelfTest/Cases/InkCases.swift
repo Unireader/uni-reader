@@ -445,3 +445,37 @@ enum InkPagingCases {
     }
 }
 #endif
+
+#if DEBUG
+/// 画板模式的页边宽开文档即对（`INK-PAGING-PLAN.md §6` 第 5 条，原写「待用户实测」）：笔迹按页装载后内存里只有眼前几页，
+/// 页边要多宽（笔迹伸到页外多少）由第一批装载时按库里全篇的 x 范围（`inkXExtent`）算好，不用滚到那页。
+@MainActor
+enum InkMarginCases {
+    static func inkMarginOnOpen(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let s = x.s, had = x.inkSnapshot()
+        guard await x.goto(page: 170) else { throw SelfTestFailure("跳不到第 171 页") }
+        // 一笔从页右边伸出去，最远到页外 0.315 页宽（画板模式写在页边上的那种）
+        var st = InkStroke(page: s.currentPageIndex, color: .defaultInk, width: 2, type: .ballpoint,
+                           points: (0..<10).map { InkPoint(1.0 + Double($0) * 0.035, 0.5, 0.5) }, layerId: s.activeLayerID ?? InkLayer.defaultID)
+        st.id = UUID()
+        s.strokes.append(st)
+        await x.waitInkPersisted()
+        _ = await x.goto(page: 0)
+        x.pdfTab.saveProgress(why: "自测")
+        defer { Task { @MainActor in await x.removeInk(addedSince: had) } }
+
+        guard let c = delegate.spawnTab(after: x.c.tabs, select: true) else { throw SelfTestFailure("开不了标签") }
+        defer { x.dismiss(c); x.c.tabs.focusWindow() }
+        let s2 = c.tabs.tab.session
+        c.tabs.tab.select(x.docId)
+        _ = await x.wait(5) { !s2.inkLoadedPages.isEmpty }
+        x.check(!s2.inkLoadedPages.contains(170) && !s2.strokes.contains { $0.id == st.id },
+                "新开的标签停在前面：第 171 页的笔迹还没装进内存")
+        let want = Double(st.points.map(\.x).max() ?? 1) - 1
+        x.check(abs(s2.inkOverflow() - want) < 0.005,
+                "页边宽开文档就对：伸出页外 \(String(format: "%.3f", s2.inkOverflow()))（应为 \(String(format: "%.3f", want))）")
+    }
+}
+#endif
+
