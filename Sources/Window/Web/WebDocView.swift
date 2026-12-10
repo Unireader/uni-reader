@@ -646,5 +646,8 @@ extension WebDocView {
     func selfTestRun(_ body: String) async -> Any? {
         try? await web.callAsyncJavaScript(body, arguments: [:], in: nil, contentWorld: .page)
     }
+    /// 自测：点工具条上的「回到首页」；首页键此刻能不能点。
+    func selfTestGoHome() { goHome() }
+    var selfTestHomeEnabled: Bool { tools.home.isEnabled }
 }
 #endif
