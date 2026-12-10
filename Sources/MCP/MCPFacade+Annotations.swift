@@ -1,5 +1,8 @@
 import AppKit
+import CryptoKit
+import Foundation
 import UniCore
+import UniStore
 
 /// 改已有的批注（MCP `update_annotations`，`MCP-PLAN.md §32`，用户 2026-11-12）：文字笔记的正文 / 颜色 / 画法 / 类型 / 展开方式、
 /// 高亮的颜色 / 画法、书签的名字、图片笔记的说明。此前只能删了重建（id 和 `unireader://…&note=` 链接都跟着变）。
@@ -179,5 +182,337 @@ extension MCPFacade {
         return ["workspace": workspaceDTO(ws),
                 "documents": ids.compactMap { ws.document(id: $0) }.map { documentDTO(ws, $0) },
                 "groups": ws.groups]
+    }
+}
+
+extension MCPFacade {
+    // MARK: - list_annotations（批 2）
+
+    /// 文档开着 → 读 `DocSession` 的数组（内存真源，含节流中未落库的改动）；没开 → 读库。
+    /// `pages`：页范围原文（`"3-7"`），按这本书的页数解析、筛选不限页数（原来按假的 10 万页解析，写错的页码静默接受，MS D7）。
+    func annotations(documentId: String?, workspacePath: String?, kinds: Set<String>, pages pageSpec: String?) throws -> (json: MCPObject, text: String) {
+        // 不走 `resolveTarget`：批注不需要文件在——文件丢了的文档照样有笔记
+        let id = try documentIdOrActive(documentId)
+        let (ws, doc) = try document(id, explicit: workspacePath)
+        let pages = try pageSpec.map { Set(try PageNo.parse($0, pageCount: max(doc.pageCount, 1), limit: Int.max)) }
+        let s = sessionsShowing(id).first?.session
+        let snap = annotationSnapshot(documentId: id, in: ws)
+        func inPages(_ p: Int) -> Bool { pages?.contains(p) ?? true }
+
+        let types = s?.noteTypes ?? ws.noteTypes()
+        func typeName(_ tid: UUID?) -> Any { tid.flatMap { t in types.first { $0.id == t }?.name } ?? NSNull() }
+
+        var out: MCPObject = ["document_id": id, "title": doc.title, "link": link(ws, doc: id)]
+        var lines: [String] = ["“\(doc.title)”"]
+
+        if kinds.contains("note") {
+            let notes = snap.notes.filter { inPages($0.page) }
+                .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
+            out["notes"] = notes.map { n -> MCPObject in
+                var o: MCPObject = ["id": n.id.uuidString, "page": PageNo.external(n.page), "rect": Self.rectArray(n.anchor),
+                                    "quote": n.quote, "text": n.text, "type": typeName(n.typeId), "display": n.display.rawValue,
+                                    "style": n.style.rawValue,
+                                    "created_at": MCPJSON.iso(n.createdAt), "updated_at": MCPJSON.iso(n.updatedAt),
+                                    "link": link(ws, doc: id, note: n.id)]
+                if let c = n.color { o["color"] = Self.hex(c) }   // 显式铺色才给；没设 = 按类型色
+                if let src = n.source { o["source"] = ["kind": src.kind, "provider": src.provider, "url": src.url] as MCPObject }
+                return o
+            }
+            lines.append("Notes (\(notes.count)):")
+            lines += notes.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] “\($0.quote.flattenedQuote.prefix(60))” → \($0.text.prefix(120))" }
+        }
+        if kinds.contains("highlight") {
+            let hs = snap.highlights.filter { inPages($0.page) }
+                .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
+            out["highlights"] = hs.map { h -> MCPObject in
+                ["id": h.id.uuidString, "page": PageNo.external(h.page), "rect": Self.rectArray(h.anchor),
+                 "quote": h.quote, "color": Self.hex(h.color), "style": h.style.rawValue,
+                 "created_at": MCPJSON.iso(h.createdAt), "link": link(ws, doc: id, note: h.id)]
+            }
+            lines.append("Highlights (\(hs.count)):")
+            lines += hs.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] “\($0.quote.flattenedQuote.prefix(80))”" }
+        }
+        if kinds.contains("bookmark") {
+            let bs = snap.bookmarks.filter { inPages($0.page) }.sorted(by: Bookmark.before)
+            out["bookmarks"] = bs.map { b -> MCPObject in
+                ["id": b.id.uuidString, "page": PageNo.external(b.page), "frac": b.frac, "title": b.title,
+                 "created_at": MCPJSON.iso(b.createdAt), "link": link(ws, doc: id, note: b.id)]
+            }
+            lines.append("Bookmarks (\(bs.count)):")
+            lines += bs.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] \($0.title)" }
+        }
+        if kinds.contains("image_note") {
+            let ims = snap.images.filter { inPages($0.page) }
+                .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
+            out["image_notes"] = ims.map { im -> MCPObject in
+                var o: MCPObject = ["id": im.id.uuidString, "page": PageNo.external(im.page), "rect": Self.rectArray(im.anchor),
+                                    "caption": im.caption, "image_sha256": im.image, "link": link(ws, doc: id, note: im.id)]
+                switch im.source {
+                case let .pdf(page, rect, pages):
+                    o["from"] = ["kind": "pdf", "page": PageNo.external(page), "rect": Self.rectArray(rect), "pages": pages] as MCPObject
+                case let .file(name):
+                    o["from"] = ["kind": "file", "name": name] as MCPObject
+                }
+                return o
+            }
+            lines.append("Image notes (\(ims.count)):")
+            lines += ims.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] \($0.caption.isEmpty ? "(no caption)" : $0.caption.prefix(80))" }
+        }
+        if kinds.contains("ai_thread") {
+            let ts = ws.aiThreads(documentId: id).filter { inPages($0.page) }.sorted { $0.page < $1.page }
+            out["ai_threads"] = ts.map { t -> MCPObject in
+                ["id": t.id.uuidString, "page": PageNo.external(t.page), "provider": t.provider, "url": t.url,
+                 "title": t.title, "state": t.state == .ok ? "ok" : "suspect", "created_at": MCPJSON.iso(t.createdAt),
+                 "link": link(ws, doc: id, page: PageNo.external(t.page))]
+            }
+            lines.append("AI threads (\(ts.count)):")
+            lines += ts.map { "- p.\(PageNo.external($0.page)) \($0.provider) \($0.title.isEmpty ? $0.url : $0.title)" }
+        }
+        if kinds.contains("scratch_pad") {
+            let ps = (s?.scratchPads ?? ws.scratchPads(documentId: id)).filter { inPages($0.anchorPage) }.sorted { $0.anchorPage < $1.anchorPage }
+            out["scratch_pads"] = ps.map { p -> MCPObject in
+                ["id": p.id.uuidString, "page": PageNo.external(p.anchorPage), "title": p.title,
+                 "anchor": [p.anchorX, p.anchorY], "link": link(ws, doc: id, page: PageNo.external(p.anchorPage), frac: p.anchorY)]
+            }
+            lines.append("Scratch pads (\(ps.count)):")
+            lines += ps.map { "- p.\(PageNo.external($0.anchorPage)) \($0.title.isEmpty ? "(untitled)" : $0.title)" }
+        }
+        if kinds.contains("ink") {
+            let sums = ((try? ws.store?.inkPageSummaries(documentId: id)) ?? []).filter { inPages($0.page) }.sorted { $0.page < $1.page }
+            out["ink"] = ["pages": sums.map { ["page": PageNo.external($0.page), "count": $0.count] as MCPObject },
+                          "total": sums.reduce(0) { $0 + $1.count }] as MCPObject
+            lines.append("Ink: \(sums.reduce(0) { $0 + $1.count }) strokes on \(sums.count) pages" +
+                         (sums.isEmpty ? "" : " (" + sums.prefix(30).map { "p.\(PageNo.external($0.page))×\($0.count)" }.joined(separator: ", ") + (sums.count > 30 ? ", …" : "") + ")"))
+        }
+        return (out, lines.joined(separator: "\n"))
+    }
+
+    // MARK: - 写入（批 3，方案 §9.3）
+
+    /// 批注读写的目标：文档在哪个工作区、开没开（🔴 写：开着就只许改 `DocSession` 的数组——直接写库会被对账当成
+    /// 「内存里没有的行」删掉；没开才走 `WorkspaceManager.save*`）。原名 `WriteTarget`，只读的 `links` 也用它，2026-12-10 改名（MS G11）。
+    struct AnnotationTarget {
+        var id: String
+        var title: String
+        var ws: WorkspaceManager
+        var session: DocSession?
+        var pageCount: Int
+        /// 文件路径 + hash（找引文用；文件丢了也能写书签/笔记，所以是可选的）
+        var path: String?
+        var contentHash: String
+        /// 扫描页对齐参数（没开为 nil）：找引文得到的行框要落在对齐后的页面上。
+        var align: ScanAlignTable? = nil
+    }
+
+    /// 一篇文档此刻的全部批注。
+    struct AnnotationSnapshot {
+        var notes: [TextNote]
+        var highlights: [Highlight]
+        var bookmarks: [Bookmark]
+        var images: [ImageNote]
+    }
+
+    /// 读批注一律走这里（清理方案 T8 / MS D8：原来列表 / 关联「开着读标签、没开读库」，删改「先结清再读库」两种）：
+    /// 开着这篇的**每个**标签先 `flushPersist()` 结清（节流中没落库的改动进库），再以库为准读。
+    func annotationSnapshot(documentId id: String, in ws: WorkspaceManager) -> AnnotationSnapshot {
+        ws.readers.tabs.filter { $0.docID == id }.forEach { $0.flushPersist() }
+        return AnnotationSnapshot(notes: ws.textNotes(documentId: id), highlights: ws.highlights(documentId: id),
+                                  bookmarks: ws.bookmarks(documentId: id), images: ws.imageNotes(documentId: id))
+    }
+    func annotationSnapshot(_ t: AnnotationTarget) -> AnnotationSnapshot { annotationSnapshot(documentId: t.id, in: t.ws) }
+
+    func annotationTarget(documentId: String?, workspacePath: String?) throws -> AnnotationTarget {
+        let id = try documentIdOrActive(documentId)
+        let (ws, doc) = try document(id, explicit: workspacePath)
+        let session = sessionsShowing(id).first?.session
+        let f = ws.fileInfo(documentId: id)
+        let hash = session?.contentHash.isEmpty == false ? session!.contentHash : f.hash
+        let pageCount = session?.pdf?.pageCount ?? doc.pageCount
+        return AnnotationTarget(id: id, title: doc.title, ws: ws, session: session,
+                           pageCount: pageCount,
+                           path: f.exists ? f.path : nil, contentHash: hash,
+                           align: session.map { $0.scanAlign } ?? ws.scanAlign(contentHash: hash, pageCount: pageCount))
+    }
+
+    func addBookmark(_ t: AnnotationTarget, page: Int, frac: Double, title: String) throws -> MCPObject {
+        guard Bookmark.validTitle(title) else { throw MCPInvalidParams("title must not be empty") }
+        let idx = try PageNo.index(page, pageCount: t.pageCount)
+        let f = min(max(frac, 0), 1)
+        let b: Bookmark
+        if let s = t.session {
+            guard let made = s.addBookmark(page: idx, frac: f, title: title) else { throw MCPToolError("could not add bookmark") }
+            b = made
+        } else {
+            b = Bookmark(page: idx, frac: f, title: title.trimmingCharacters(in: .whitespacesAndNewlines))
+            try t.ws.saveBookmark(documentId: t.id, b)
+        }
+        return ["id": b.id.uuidString, "document_id": t.id, "page": page, "frac": f, "title": b.title,
+                "via": t.session == nil ? "library" : "session"]
+    }
+
+    func addNote(_ t: AnnotationTarget, page: Int, text: String, quote: String, rects: [CGRect]?, anchorRect: CGRect?,
+                 typeName: String?, display: NoteDisplay, client: String) throws -> MCPObject {
+        let idx = try PageNo.index(page, pageCount: t.pageCount)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if quote.isEmpty, trimmed.isEmpty { throw MCPInvalidParams("a note without a quote needs text") }
+        let types = t.session?.noteTypes ?? t.ws.noteTypes()
+        var typeId: UUID? = nil
+        if let typeName, !typeName.isEmpty {
+            guard let ty = types.first(where: { $0.name.caseInsensitiveCompare(typeName) == .orderedSame }) else {
+                let names = types.map(\.name).joined(separator: ", ")
+                throw MCPToolError("note type '\(typeName)' does not exist; available: \(names.isEmpty ? "(none)" : names)")
+            }
+            typeId = ty.id
+        }
+        // 锚点：行框 → 行框包围盒；只给了矩形 → 它；都没有 → 页左上一条横条（方案 §7.13）
+        let lineRects: [CGRect]
+        let anchor: CGRect
+        if let rects, !rects.isEmpty {
+            lineRects = rects
+            anchor = rects.reduce(CGRect.null) { $0.union($1) }
+        } else if let anchorRect {
+            lineRects = [anchorRect]
+            anchor = anchorRect
+        } else {
+            anchor = CGRect(x: 0.05, y: 0.05, width: 0.9, height: 0.02)
+            lineRects = []
+        }
+        let note = TextNote(page: idx, anchor: anchor, quote: quote, text: text, rects: lineRects, typeId: typeId,
+                            source: NoteSource(kind: NoteSource.agentKind, provider: client, url: "", threadId: nil, at: .now),
+                            display: display)
+        if let s = t.session {
+            s.inkEdit("Note", kind: .note) { s.textNotes.append(note) }   // 进撤销栈，同界面新建
+        } else {
+            try t.ws.saveTextNote(documentId: t.id, note)
+        }
+        return ["id": note.id.uuidString, "document_id": t.id, "page": page, "rect": Self.rectArray(anchor),
+                "type": typeId == nil ? NSNull() : (typeName ?? ""), "via": t.session == nil ? "library" : "session"]
+    }
+
+    func addHighlight(_ t: AnnotationTarget, page: Int, quote: String, rects: [CGRect], color: InkColor, colorName: String,
+                      style: HighlightStyle) throws -> MCPObject {
+        let idx = try PageNo.index(page, pageCount: t.pageCount)
+        guard !rects.isEmpty else { throw MCPToolError("quote not found on page \(page)") }
+        let bbox = rects.reduce(CGRect.null) { $0.union($1) }
+        let h = Highlight(page: idx, anchor: bbox.isNull ? .zero : bbox, quote: quote, rects: rects, color: color, style: style)
+        if let s = t.session { s.addHighlights([h]) } else { try t.ws.saveHighlight(documentId: t.id, h) }   // 同界面铺高亮：进撤销栈
+        return ["id": h.id.uuidString, "document_id": t.id, "page": page, "rect": Self.rectArray(h.anchor),
+                "color": colorName, "style": style.rawValue, "via": t.session == nil ? "library" : "session"]
+    }
+
+    /// 删批注：高亮 / 文字笔记 / 书签 / 图片笔记，按 id（完整 UUID，或 `list_annotations` 文字输出里那 8 位前缀）。
+    /// 2026-10-03 用户要求加，推翻方案 §14 第 9 条「不提供删除」，见 §21。
+    ///
+    /// 🔴 **先整批归档进回收站、成功了才删**（红线 11）；有一个 id 对不上就整批不动。
+    /// 🔴 开着的标签先 `flushPersist()`：刚建的批注可能还排在异步对账里没进库，不补齐就归档不到。
+    /// 删时**每个**显示这篇的标签都要从数组里拿掉（只删库的话，还拿着它的标签一改它就又写回去了），
+    /// 按工作区筛——离线镜像里文档 id 相同。最后再按 id 直接删一遍库行（幂等），兜住没有标签拿着的那些。
+    func deleteAnnotations(_ t: AnnotationTarget, ids raw: [String]) throws -> MCPObject {
+        guard let store = t.ws.store else { throw MCPToolError("the workspace is not open") }
+        let tabs = t.ws.readers.tabs.filter { $0.docID == t.id }
+        let snap = annotationSnapshot(t)
+
+        struct Item { let id: UUID; let kind: String; let page: Int; let label: String; let image: String? }
+        var all: [Item] = []
+        all += snap.notes.map {
+            Item(id: $0.id, kind: "note", page: $0.page, label: $0.quote.isEmpty ? $0.text : $0.quote, image: nil)
+        }
+        all += snap.highlights.map { Item(id: $0.id, kind: "highlight", page: $0.page, label: $0.quote, image: nil) }
+        all += snap.bookmarks.map { Item(id: $0.id, kind: "bookmark", page: $0.page, label: $0.title, image: nil) }
+        all += snap.images.map {
+            Item(id: $0.id, kind: "image_note", page: $0.page, label: $0.caption, image: $0.image)
+        }
+
+        var picked: [Item] = [], missing: [String] = [], ambiguous: [String] = []
+        for r in raw {
+            switch MCPIDLookup.match(r, in: all, id: { $0.id.uuidString }) {
+            case .none: missing.append(r)
+            case .many: ambiguous.append(r)
+            case .one(let it): if !picked.contains(where: { $0.id == it.id }) { picked.append(it) }
+            }
+        }
+        if !missing.isEmpty {
+            throw MCPToolError("not found in “\(t.title)”: \(missing.joined(separator: ", ")). Take ids from list_annotations; only highlights, text notes, bookmarks and image notes can be deleted. Nothing was deleted.")
+        }
+        if !ambiguous.isEmpty {
+            throw MCPToolError("these id prefixes match more than one annotation: \(ambiguous.joined(separator: ", ")); pass the full ids. Nothing was deleted.")
+        }
+        guard !picked.isEmpty else { throw MCPInvalidParams("ids must not be empty") }
+
+        let head = String(picked[0].label.flattenedQuote.prefix(24))
+        let title = head.isEmpty ? L("Annotations")
+            : picked.count == 1 ? "“\(head)”" : String(format: L("“%@” and %d more"), head, picked.count - 1)
+        guard Trash.archiveNotes(store: store, documentId: t.id, documentTitle: t.title,
+                                 ids: picked.map(\.id), title: title) != nil else {
+            throw MCPToolError("could not move them to Recently Deleted, so nothing was deleted")
+        }
+
+        let gone = Set(picked.map(\.id))
+        for tab in tabs {
+            let s = tab.session
+            if s.textNotes.contains(where: { gone.contains($0.id) }) || s.imageNotes.contains(where: { gone.contains($0.id) })
+                || s.highlights.contains(where: { gone.contains($0.id) }) {
+                s.inkEdit("Delete", kind: .delete) {   // 同界面删笔记 / 高亮：进撤销栈
+                    s.textNotes.removeAll { gone.contains($0.id) }
+                    s.imageNotes.removeAll { gone.contains($0.id) }
+                    s.highlights.removeAll { gone.contains($0.id) }
+                }
+            }
+            if s.bookmarks.contains(where: { gone.contains($0.id) }) { s.bookmarks.removeAll { gone.contains($0.id) } }
+            tab.flushPersist()   // 删除同步落库，应答时库里已经没了
+        }
+        for it in picked {
+            switch it.kind {
+            case "note": try t.ws.deleteTextNote(id: it.id)
+            case "highlight": try t.ws.deleteHighlight(id: it.id)
+            case "bookmark": try t.ws.deleteBookmark(id: it.id)
+            default: try t.ws.deleteImageNote(id: it.id, image: it.image ?? "")
+            }
+        }
+        return ["document_id": t.id, "count": picked.count, "trash_item": title,
+                "deleted": picked.map { ["id": $0.id.uuidString, "kind": $0.kind, "page": PageNo.external($0.page),
+                                         "label": String($0.label.flattenedQuote.prefix(80))] as MCPObject },
+                "via": tabs.isEmpty ? "library" : "session"]
+    }
+
+    func afterImport(_ ws: WorkspaceManager, _ doc: LibDocument, group: String?) -> MCPObject {
+        if let group, !group.isEmpty { ws.setGroup(documentId: doc.id, group: group) }
+        let fresh = ws.document(id: doc.id) ?? doc
+        return documentDTO(ws, fresh)
+    }
+
+    func createWorkspace(path: String, activate: Bool) throws -> MCPObject {
+        var p = (path as NSString).expandingTildeInPath
+        if (p as NSString).pathExtension.lowercased() != WorkspaceManager.packageExtension {
+            p = (p as NSString).appendingPathExtension(WorkspaceManager.packageExtension) ?? p
+        }
+        let url = URL(fileURLWithPath: p).standardizedFileURL
+        // 🔴 界面那条 `createWorkspace(at:)` 会覆盖「已存在但不是工作区」的路径（保存面板确认过「替换」）；
+        // Agent 没有那句确认，已存在一律拒绝
+        guard !FileManager.default.fileExists(atPath: url.path) else {
+            throw MCPToolError("path already exists: \(url.path); pick a new path")
+        }
+        do { try WorkspaceManager.createWorkspace(at: url) } catch {
+            throw MCPToolError("cannot create workspace: \(error.localizedDescription)")
+        }
+        guard let delegate = AppDelegate.shared else { throw MCPToolError("app is not ready") }
+        let c = try delegate.makeReaderWindow(workspacePath: url.path, docId: nil, activate: activate)
+        WorkspaceRegistry.shared.rememberRecent(url)
+        return ["workspace": workspaceDTO(c.workspace), "window_id": c.windowId.uuidString]
+    }
+
+    func runOCR(documentId: String?, workspacePath: String?, pages: [Int]?) throws -> MCPObject {
+        let t = try annotationTarget(documentId: documentId, workspacePath: workspacePath)
+        guard let s = t.session, s.pdf != nil else {
+            throw MCPToolError("document must be open in a tab to run OCR; call open_document first")
+        }
+        guard OCRBackend.current.isReady else {
+            throw MCPToolError("no OCR engine is configured in UniReader › Settings › Reading")
+        }
+        let want = pages ?? Array(0..<s.ocrTotalPages)
+        s.ocrEnabled = true
+        s.enqueueOCR(want)
+        return ["document_id": t.id, "requested": want.count, "pending": s.ocrPendingCount, "done": s.ocrDoneCount,
+                "total": s.ocrTotalPages]
     }
 }

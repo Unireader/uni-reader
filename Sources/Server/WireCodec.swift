@@ -212,6 +212,17 @@ enum WireCodec {
     static func encode(_ o: [String: Any]) -> Data? {
         var w = BW()
         let type = o["type"] as? String ?? ""
+        for encodeGroup in encoders where encodeGroup(type, o, &w) { return w.d }
+        return nil
+    }
+
+    /// 按 `PROTOCOL.md §4` 的小节分组；每组认得自己那几种消息就写进 `w` 并返回 true（清理方案 T18：原来一个 400 行的 switch）。
+    private static let encoders: [(String, [String: Any], inout BW) -> Bool] = [
+        encodeControl, encodeStateDocument, encodeStateInk, encodeStream, encodeScratch, encodeBoard, encodeExercise, encodeReading,
+    ]
+
+    /// 编码：握手 / 心跳 / 控制（`PROTOCOL.md §4.1`）
+    private static func encodeControl(_ type: String, _ o: [String: Any], _ w: inout BW) -> Bool {
         switch type {
         case "auth": w.u8(Op.auth); w.str(strOf(o["token"]))
         case "authOK":
@@ -251,27 +262,36 @@ enum WireCodec {
             w.u8(strOf(o["op"]) == "delete" ? 1 : 0)
             w.u32(intOf(o["page"])); w.f32(num(o["nx"])); w.f32(num(o["ny"])); w.str(strOf(o["text"]))
             w.u8(UInt8(clamping: intOf(o["display"])))                        // 展开方式 0=tap 1=hover 2=always
-        case "notes":
-            w.u8(Op.notes)
-            let list = o["list"] as? [[String: Any]] ?? []
-            w.u16(list.count)
-            for n in list {
-                w.str(strOf(n["id"])); w.u32(intOf(n["page"]))
-                w.f32(num(n["nx"])); w.f32(num(n["ny"])); w.str(strOf(n["text"]))
-                w.u8(UInt8(clamping: intOf(n["display"])))                    // 同上，逐条自己的展开方式
-            }
-            // 可选尾部（2026-12-01，`PROTOCOL.md §4.2`）：整张列表之后再跟 n 条「锚点宽高 + 类型」，与上面同序。
-            // 放在列表之后而不是逐条追加：旧解码器只读 n 条、不管后面的字节，新 Mac 配旧平板照样能解。
-            // 哪一条都没给 `aw` = 不写（老格式字节不变）。
-            if list.contains(where: { $0["aw"] != nil }) {
-                for n in list {
-                    w.f32(num(n["aw"])); w.f32(num(n["ah"]))
-                    w.str(strOf(n["typeId"]))                                 // 空串 = 没设类型（通用）
-                    w.u8(UInt8(clamping: intOf(n["r"]))); w.u8(UInt8(clamping: intOf(n["g"])))
-                    w.u8(UInt8(clamping: intOf(n["b"])))
-                    w.str(strOf(n["icon"]))                                   // 类型图标（SF Symbol 名）
-                }
-            }
+        case "padGeom": w.u8(Op.padGeom); w.f32(num(o["pageW"]))
+        case "lassoMove":
+            w.u8(Op.lassoMove); w.u32(intOf(o["page"]))
+            w.f32(num(o["x0"])); w.f32(num(o["y0"])); w.f32(num(o["x1"])); w.f32(num(o["y1"]))
+            w.f32(num(o["dx"])); w.f32(num(o["dy"]))
+            w.polyTail(floatsOf(o["poly"]))   // 尾部可选多边形（PROTOCOL.md §4.1）：缺省 = 老形态字节不变
+        case "lassoScale":
+            w.u8(Op.lassoScale); w.u32(intOf(o["page"]))
+            w.f32(num(o["x0"])); w.f32(num(o["y0"])); w.f32(num(o["x1"])); w.f32(num(o["y1"]))
+            w.f32(num(o["ax"])); w.f32(num(o["ay"])); w.f32(num(o["sx"])); w.f32(num(o["sy"]))
+            w.polyTail(floatsOf(o["poly"]))
+        // 撤销/重做：平板只发一个意图，栈在 Mac（`PROTOCOL.md §4.1`）
+        case "undo": w.u8(Op.undo); w.u8(boolOf(o["redo"]) ? 1 : 0)
+        // 剪贴板：copy/cut 带选区多边形（同 lassoMove），paste 带落点
+        case "clip":
+            w.u8(Op.clip); w.u8(clipOpCode(strOf(o["op"])))
+            w.u32(intOf(o["page"])); w.f32(num(o["nx"])); w.f32(num(o["ny"]))
+            w.polyTail(floatsOf(o["poly"]))
+        case "layerSelect": w.u8(Op.layerSelect); w.u16(intOf(o["index"]))
+        case "layerVisible": w.u8(Op.layerVisible); w.u16(intOf(o["index"])); w.u8(boolOf(o["visible"]) ? 1 : 0)
+        case "layerAdd": w.u8(Op.layerAdd)
+        // 画板笔记（v16，`PROTOCOL.md §4.8`）
+        default: return false
+        }
+        return true
+    }
+
+    /// 编码：Mac→平板 状态下发——文档、页、目录、书签（§4.2）
+    private static func encodeStateDocument(_ type: String, _ o: [String: Any], _ w: inout BW) -> Bool {
+        switch type {
         case "page":
             w.u8(Op.page); w.u32(intOf(o["v"])); w.u32(intOf(o["index"]))
             w.u32(intOf(o["count"])); w.f32(num(o["w"])); w.f32(num(o["h"]))
@@ -288,20 +308,6 @@ enum WireCodec {
             let list = o["list"] as? [[String: Any]] ?? []
             w.u16(list.count)
             for d in list { w.str(strOf(d["id"])); w.str(strOf(d["title"])); w.str(strOf(d["ws"])) }
-        case "pens":
-            w.u8(Op.pens); w.u16(intOf(o["active"]))
-            let list = o["list"] as? [[String: Any]] ?? []
-            w.u16(list.count)
-            for p in list { w.pen(color: strOf(p["color"]), w: num(p["w"]), t: strOf(p["t"])) }
-        case "layers":
-            w.u8(Op.layers); w.u16(intOf(o["active"]))
-            let list = o["list"] as? [[String: Any]] ?? []
-            w.u16(list.count)
-            for l in list {
-                w.u8(UInt8(clamping: intOf(l["r"]))); w.u8(UInt8(clamping: intOf(l["g"]))); w.u8(UInt8(clamping: intOf(l["b"])))
-                w.u8(boolOf(l["visible"]) ? 1 : 0)
-                w.str(strOf(l["name"]))
-            }
         case "library":
             w.u8(Op.library); w.str(strOf(o["ws"]))
             let list = o["list"] as? [[String: Any]] ?? []
@@ -334,6 +340,122 @@ enum WireCodec {
             w.f32(num(o["frac"])); w.str(strOf(o["title"]))
         // 草稿纸（v8）。`open` = 当前打开的是 list 里第几张，`0xFFFF` = 没开（对象模型里 -1，
         // 与 radial 的 highlight 同惯例）。`bg` 走 pen 同款 r/g/b/a 拆包，线上不传 CSS 串。
+        default: return false
+        }
+        return true
+    }
+
+    /// 编码：Mac→平板 状态下发——笔迹、笔与图层、选笔盘（§4.2）
+    private static func encodeStateInk(_ type: String, _ o: [String: Any], _ w: inout BW) -> Bool {
+        switch type {
+        case "notes":
+            w.u8(Op.notes)
+            let list = o["list"] as? [[String: Any]] ?? []
+            w.u16(list.count)
+            for n in list {
+                w.str(strOf(n["id"])); w.u32(intOf(n["page"]))
+                w.f32(num(n["nx"])); w.f32(num(n["ny"])); w.str(strOf(n["text"]))
+                w.u8(UInt8(clamping: intOf(n["display"])))                    // 同上，逐条自己的展开方式
+            }
+            // 可选尾部（2026-12-01，`PROTOCOL.md §4.2`）：整张列表之后再跟 n 条「锚点宽高 + 类型」，与上面同序。
+            // 放在列表之后而不是逐条追加：旧解码器只读 n 条、不管后面的字节，新 Mac 配旧平板照样能解。
+            // 哪一条都没给 `aw` = 不写（老格式字节不变）。
+            if list.contains(where: { $0["aw"] != nil }) {
+                for n in list {
+                    w.f32(num(n["aw"])); w.f32(num(n["ah"]))
+                    w.str(strOf(n["typeId"]))                                 // 空串 = 没设类型（通用）
+                    w.u8(UInt8(clamping: intOf(n["r"]))); w.u8(UInt8(clamping: intOf(n["g"])))
+                    w.u8(UInt8(clamping: intOf(n["b"])))
+                    w.str(strOf(n["icon"]))                                   // 类型图标（SF Symbol 名）
+                }
+            }
+        case "pens":
+            w.u8(Op.pens); w.u16(intOf(o["active"]))
+            let list = o["list"] as? [[String: Any]] ?? []
+            w.u16(list.count)
+            for p in list { w.pen(color: strOf(p["color"]), w: num(p["w"]), t: strOf(p["t"])) }
+        case "layers":
+            w.u8(Op.layers); w.u16(intOf(o["active"]))
+            let list = o["list"] as? [[String: Any]] ?? []
+            w.u16(list.count)
+            for l in list {
+                w.u8(UInt8(clamping: intOf(l["r"]))); w.u8(UInt8(clamping: intOf(l["g"]))); w.u8(UInt8(clamping: intOf(l["b"])))
+                w.u8(boolOf(l["visible"]) ? 1 : 0)
+                w.str(strOf(l["name"]))
+            }
+        case "inkCancel": w.u8(Op.inkCancel)
+        // 两者 payload 逐字节相同，只差语义（整表替换 / 追加），故共用一段编码
+        case "strokes", "strokesAppend":
+            w.u8(type == "strokes" ? Op.strokes : Op.strokesAppend)
+            w.u32(intOf(o["ackRel"]))   // 按收件人填，见 LANServer.rawSend / PROTOCOL.md §4.2
+            let list = o["list"] as? [[String: Any]] ?? []
+            w.u32(list.count)
+            for s in list {
+                w.u32(intOf(s["page"]))
+                let (c, ww, t) = penDict(s["pen"])
+                w.pen(color: c, w: ww, t: t)
+                w.pts(pairsOf(s["pts"]), dim: 3)
+            }
+        case "radial":
+            w.u8(Op.radial)
+            guard boolOf(o["open"]) else { w.u8(0); break }
+            w.u8(1)
+            w.u32(intOf(o["page"])); w.f32(num(o["cx"])); w.f32(num(o["cy"]))
+            let hl = intOf(o["highlight"])
+            w.u16(hl < 0 ? radialNoHighlight : hl)
+            let items = o["items"] as? [[String: Any]] ?? []
+            w.u16(items.count)
+            for it in items {
+                w.u8(radialKindCode(strOf(it["kind"])))
+                w.pen(color: strOf(it["color"]), w: num(it["w"]), t: strOf(it["t"]))
+            }
+        case "pressRing":
+            w.u8(Op.pressRing)
+            guard boolOf(o["on"]) else { w.u8(0); break }
+            w.u8(1); w.u32(intOf(o["page"])); w.f32(num(o["nx"])); w.f32(num(o["ny"]))
+        // 画板模式：on + 每侧页边宽度（页宽的倍数）。定长 5 字节，on=0 时 margin 编 0。
+        case "canvas": w.u8(Op.canvas); w.u8(boolOf(o["on"]) ? 1 : 0); w.f32(num(o["margin"]))
+        case "nack":
+            w.u8(Op.nack)
+            let seqs = (o["seqs"] as? [Any] ?? []).map { intOf($0) }
+            w.u16(seqs.count)
+            for s in seqs { w.u32(s) }
+        default: return false
+        }
+        return true
+    }
+
+    /// 编码：平板→Mac 实时流（§4.3）
+    private static func encodeStream(_ type: String, _ o: [String: Any], _ w: inout BW) -> Bool {
+        switch type {
+        case "scroll": w.u8(Op.scroll); w.u32(intOf(o["page"])); w.f32(num(o["frac"])); w.f64(num(o["t"]))
+        case "hover":
+            w.u8(Op.hover)
+            if strOf(o["phase"]) == "end" { w.u8(phaseEnd) }
+            else { w.u8(phaseMove); w.u32(intOf(o["page"])); w.f32(num(o["nx"])); w.f32(num(o["ny"])) }
+        case "ink":
+            w.u8(Op.ink); let ph = strOf(o["phase"]); w.u8(phaseCode(ph))
+            if ph == "begin" {
+                w.u32(intOf(o["page"]))
+                let (c, ww, t) = penDict(o["pen"]); w.pen(color: c, w: ww, t: t)
+                w.pts(pairsOf(o["pts"]), dim: 3)
+                w.u8(boolOf(o["line"]) ? 1 : 0)   // begin 末尾 flags（bit0=line 直线/尺子笔），见 PROTOCOL.md §4.3
+            } else if ph == "move" { w.pts(pairsOf(o["pts"]), dim: 3) }
+        case "erase":
+            w.u8(Op.erase); let ph = strOf(o["phase"]); w.u8(phaseCode(ph))
+            if ph == "move" { w.u32(intOf(o["page"])); w.pts(pairsOf(o["pts"]), dim: 2) }
+        case "probe":
+            w.u8(Op.probe); let ph = strOf(o["phase"]); w.u8(phaseCode(ph))
+            if ph == "begin" { w.u32(intOf(o["page"])); w.pts(pairsOf(o["pts"]), dim: 2) }
+            else if ph == "move" { w.pts(pairsOf(o["pts"]), dim: 2) }
+        default: return false
+        }
+        return true
+    }
+
+    /// 编码：草稿纸（§4.4）
+    private static func encodeScratch(_ type: String, _ o: [String: Any], _ w: inout BW) -> Bool {
+        switch type {
         case "scratchpads":
             w.u8(Op.scratchPads)
             let open = intOf(o["open"])
@@ -386,60 +508,14 @@ enum WireCodec {
         case "scratchRename":
             // 改第 index 张纸的名字（空串 = 回到「草稿纸 N」兜底名）。
             w.u8(Op.scratchRename); w.u16(intOf(o["index"])); w.str(strOf(o["title"]))
-        case "inkCancel": w.u8(Op.inkCancel)
-        // 两者 payload 逐字节相同，只差语义（整表替换 / 追加），故共用一段编码
-        case "strokes", "strokesAppend":
-            w.u8(type == "strokes" ? Op.strokes : Op.strokesAppend)
-            w.u32(intOf(o["ackRel"]))   // 按收件人填，见 LANServer.rawSend / PROTOCOL.md §4.2
-            let list = o["list"] as? [[String: Any]] ?? []
-            w.u32(list.count)
-            for s in list {
-                w.u32(intOf(s["page"]))
-                let (c, ww, t) = penDict(s["pen"])
-                w.pen(color: c, w: ww, t: t)
-                w.pts(pairsOf(s["pts"]), dim: 3)
-            }
-        case "radial":
-            w.u8(Op.radial)
-            guard boolOf(o["open"]) else { w.u8(0); break }
-            w.u8(1)
-            w.u32(intOf(o["page"])); w.f32(num(o["cx"])); w.f32(num(o["cy"]))
-            let hl = intOf(o["highlight"])
-            w.u16(hl < 0 ? radialNoHighlight : hl)
-            let items = o["items"] as? [[String: Any]] ?? []
-            w.u16(items.count)
-            for it in items {
-                w.u8(radialKindCode(strOf(it["kind"])))
-                w.pen(color: strOf(it["color"]), w: num(it["w"]), t: strOf(it["t"]))
-            }
-        case "pressRing":
-            w.u8(Op.pressRing)
-            guard boolOf(o["on"]) else { w.u8(0); break }
-            w.u8(1); w.u32(intOf(o["page"])); w.f32(num(o["nx"])); w.f32(num(o["ny"]))
-        // 画板模式：on + 每侧页边宽度（页宽的倍数）。定长 5 字节，on=0 时 margin 编 0。
-        case "canvas": w.u8(Op.canvas); w.u8(boolOf(o["on"]) ? 1 : 0); w.f32(num(o["margin"]))
-        case "padGeom": w.u8(Op.padGeom); w.f32(num(o["pageW"]))
-        case "lassoMove":
-            w.u8(Op.lassoMove); w.u32(intOf(o["page"]))
-            w.f32(num(o["x0"])); w.f32(num(o["y0"])); w.f32(num(o["x1"])); w.f32(num(o["y1"]))
-            w.f32(num(o["dx"])); w.f32(num(o["dy"]))
-            w.polyTail(floatsOf(o["poly"]))   // 尾部可选多边形（PROTOCOL.md §4.1）：缺省 = 老形态字节不变
-        case "lassoScale":
-            w.u8(Op.lassoScale); w.u32(intOf(o["page"]))
-            w.f32(num(o["x0"])); w.f32(num(o["y0"])); w.f32(num(o["x1"])); w.f32(num(o["y1"]))
-            w.f32(num(o["ax"])); w.f32(num(o["ay"])); w.f32(num(o["sx"])); w.f32(num(o["sy"]))
-            w.polyTail(floatsOf(o["poly"]))
-        // 撤销/重做：平板只发一个意图，栈在 Mac（`PROTOCOL.md §4.1`）
-        case "undo": w.u8(Op.undo); w.u8(boolOf(o["redo"]) ? 1 : 0)
-        // 剪贴板：copy/cut 带选区多边形（同 lassoMove），paste 带落点
-        case "clip":
-            w.u8(Op.clip); w.u8(clipOpCode(strOf(o["op"])))
-            w.u32(intOf(o["page"])); w.f32(num(o["nx"])); w.f32(num(o["ny"]))
-            w.polyTail(floatsOf(o["poly"]))
-        case "layerSelect": w.u8(Op.layerSelect); w.u16(intOf(o["index"]))
-        case "layerVisible": w.u8(Op.layerVisible); w.u16(intOf(o["index"])); w.u8(boolOf(o["visible"]) ? 1 : 0)
-        case "layerAdd": w.u8(Op.layerAdd)
-        // 画板笔记（v16，`PROTOCOL.md §4.8`）
+        default: return false
+        }
+        return true
+    }
+
+    /// 编码：画板笔记（§4.8）
+    private static func encodeBoard(_ type: String, _ o: [String: Any], _ w: inout BW) -> Bool {
+        switch type {
         case "boards":
             // kind：0=PDF（或空标签）1=Markdown 笔记 2=画板笔记；current = kind=2 时是哪一篇
             w.u8(Op.boards); w.u8(UInt8(clamping: intOf(o["kind"]))); w.str(strOf(o["current"]))
@@ -477,6 +553,14 @@ enum WireCodec {
                 w.f32(num(im["x"])); w.f32(num(im["y"])); w.f32(num(im["w"])); w.f32(num(im["h"]))
             }
         // 习题（`PROTOCOL.md §4.9`）
+        default: return false
+        }
+        return true
+    }
+
+    /// 编码：习题（§4.9）
+    private static func encodeExercise(_ type: String, _ o: [String: Any], _ w: inout BW) -> Bool {
+        switch type {
         case "exGroups":
             w.u8(Op.exGroups)
             let list = o["list"] as? [[String: Any]] ?? []
@@ -517,6 +601,14 @@ enum WireCodec {
             let ids = (o["ids"] as? [Any] ?? []).map { strOf($0) }
             w.u16(ids.count)
             for s in ids { w.str(s) }
+        default: return false
+        }
+        return true
+    }
+
+    /// 编码：Markdown 笔记阅读与高亮标记（§4.10 / §4.11）
+    private static func encodeReading(_ type: String, _ o: [String: Any], _ w: inout BW) -> Bool {
+        switch type {
         case "mdNote":
             w.u8(Op.mdNote); w.str(strOf(o["key"])); w.str(strOf(o["title"]))
             let parts = mdParts(strOf(o["text"]))
@@ -537,34 +629,9 @@ enum WireCodec {
                 w.u16(rects.count)
                 for r in rects { for k in 0..<4 { w.f32(k < r.count ? num(r[k]) : 0) } }
             }
-        case "scroll": w.u8(Op.scroll); w.u32(intOf(o["page"])); w.f32(num(o["frac"])); w.f64(num(o["t"]))
-        case "hover":
-            w.u8(Op.hover)
-            if strOf(o["phase"]) == "end" { w.u8(phaseEnd) }
-            else { w.u8(phaseMove); w.u32(intOf(o["page"])); w.f32(num(o["nx"])); w.f32(num(o["ny"])) }
-        case "ink":
-            w.u8(Op.ink); let ph = strOf(o["phase"]); w.u8(phaseCode(ph))
-            if ph == "begin" {
-                w.u32(intOf(o["page"]))
-                let (c, ww, t) = penDict(o["pen"]); w.pen(color: c, w: ww, t: t)
-                w.pts(pairsOf(o["pts"]), dim: 3)
-                w.u8(boolOf(o["line"]) ? 1 : 0)   // begin 末尾 flags（bit0=line 直线/尺子笔），见 PROTOCOL.md §4.3
-            } else if ph == "move" { w.pts(pairsOf(o["pts"]), dim: 3) }
-        case "erase":
-            w.u8(Op.erase); let ph = strOf(o["phase"]); w.u8(phaseCode(ph))
-            if ph == "move" { w.u32(intOf(o["page"])); w.pts(pairsOf(o["pts"]), dim: 2) }
-        case "probe":
-            w.u8(Op.probe); let ph = strOf(o["phase"]); w.u8(phaseCode(ph))
-            if ph == "begin" { w.u32(intOf(o["page"])); w.pts(pairsOf(o["pts"]), dim: 2) }
-            else if ph == "move" { w.pts(pairsOf(o["pts"]), dim: 2) }
-        case "nack":
-            w.u8(Op.nack)
-            let seqs = (o["seqs"] as? [Any] ?? []).map { intOf($0) }
-            w.u16(seqs.count)
-            for s in seqs { w.u32(s) }
-        default: return nil
+        default: return false
         }
-        return w.d
+        return true
     }
 
     // MARK: - Reader
@@ -628,6 +695,17 @@ enum WireCodec {
         var r = BR(data)
         let op = r.u8()
         var out: [String: Any]?
+        for decodeGroup in decoders where decodeGroup(op, &r, &out) { return r.ok ? out : nil }
+        return nil   // 未知 opcode：丢弃
+    }
+
+    /// 同 `encoders`：每组认得自己那几种 opcode 就读出字典放进 `out` 并返回 true。
+    private static let decoders: [(UInt8, inout BR, inout [String: Any]?) -> Bool] = [
+        decodeControl, decodeStateDocument, decodeStateInk, decodeStream, decodeScratch, decodeBoard, decodeExercise, decodeReading,
+    ]
+
+    /// 解码：握手 / 心跳 / 控制（`PROTOCOL.md §4.1`）
+    private static func decodeControl(_ op: UInt8, _ r: inout BR, _ out: inout [String: Any]?) -> Bool {
         switch op {
         case Op.auth: out = ["type": "auth", "token": r.str()]
         case Op.authOK:
@@ -671,34 +749,46 @@ enum WireCodec {
                    "page": NSNumber(value: page), "nx": NSNumber(value: nx),
                    "ny": NSNumber(value: ny), "text": text,
                    "display": NSNumber(value: display)]
-        case Op.notes:
-            let n = r.u16()
-            var list = [[String: Any]](); list.reserveCapacity(n)
-            for _ in 0..<n {
-                let id = r.str(), page = r.u32(), nx = r.f32(), ny = r.f32()
-                let text = r.str(), display = r.u8()
-                list.append(["id": id, "page": NSNumber(value: page),
-                             "nx": NSNumber(value: nx), "ny": NSNumber(value: ny),
-                             "text": text, "display": NSNumber(value: display)])
-            }
-            // 可选尾部（2026-12-01）：n ×( f32 aw, f32 ah, str typeId, u8 r, u8 g, u8 b, str icon )。
-            // 老 Mac 不发 = 没有这些键；残缺的尾部整段不认（不连累前面的列表），在副本上读、读完整了才并进去。
-            if r.ok, n > 0, r.remaining > 0 {
-                var t = r
-                var tail = [[String: Any]](); tail.reserveCapacity(n)
-                for _ in 0..<n where t.ok {
-                    let aw = t.f32(), ah = t.f32(), typeId = t.str()
-                    let cr = t.u8(), cg = t.u8(), cb = t.u8(), icon = t.str()
-                    tail.append(["aw": NSNumber(value: aw), "ah": NSNumber(value: ah), "typeId": typeId,
-                                 "r": NSNumber(value: cr), "g": NSNumber(value: cg), "b": NSNumber(value: cb),
-                                 "icon": icon])
-                }
-                if t.ok, tail.count == n {
-                    for i in 0..<n { list[i].merge(tail[i]) { _, new in new } }
-                    r = t
-                }
-            }
-            out = ["type": "notes", "list": list]
+        case Op.padGeom: out = ["type": "padGeom", "pageW": NSNumber(value: r.f32())]
+        case Op.lassoMove:
+            let lmPage = r.u32()
+            let lmX0 = r.f32(), lmY0 = r.f32(), lmX1 = r.f32(), lmY1 = r.f32()
+            let lmDx = r.f32(), lmDy = r.f32()
+            out = ["type": "lassoMove", "page": NSNumber(value: lmPage),
+                   "x0": NSNumber(value: lmX0), "y0": NSNumber(value: lmY0),
+                   "x1": NSNumber(value: lmX1), "y1": NSNumber(value: lmY1),
+                   "dx": NSNumber(value: lmDx), "dy": NSNumber(value: lmDy)]
+            if let poly = r.polyTail() { out?["poly"] = poly }
+        case Op.lassoScale:
+            let lsPage = r.u32()
+            let lsX0 = r.f32(), lsY0 = r.f32(), lsX1 = r.f32(), lsY1 = r.f32()
+            let lsAx = r.f32(), lsAy = r.f32(), lsSx = r.f32(), lsSy = r.f32()
+            out = ["type": "lassoScale", "page": NSNumber(value: lsPage),
+                   "x0": NSNumber(value: lsX0), "y0": NSNumber(value: lsY0),
+                   "x1": NSNumber(value: lsX1), "y1": NSNumber(value: lsY1),
+                   "ax": NSNumber(value: lsAx), "ay": NSNumber(value: lsAy),
+                   "sx": NSNumber(value: lsSx), "sy": NSNumber(value: lsSy)]
+            if let poly = r.polyTail() { out?["poly"] = poly }
+        case Op.undo: out = ["type": "undo", "redo": r.u8() == 1]
+        case Op.clip:
+            let clOp = clipOpName(r.u8())
+            let clPage = r.u32(), clNx = r.f32(), clNy = r.f32()
+            out = ["type": "clip", "op": clOp, "page": NSNumber(value: clPage),
+                   "nx": NSNumber(value: clNx), "ny": NSNumber(value: clNy)]
+            if let poly = r.polyTail() { out?["poly"] = poly }
+        case Op.layerSelect: out = ["type": "layerSelect", "index": NSNumber(value: r.u16())]
+        case Op.layerVisible:
+            let lvIdx = r.u16(), lvVisible = r.u8() == 1
+            out = ["type": "layerVisible", "index": NSNumber(value: lvIdx), "visible": lvVisible]
+        case Op.layerAdd: out = ["type": "layerAdd"]
+        default: return false
+        }
+        return true
+    }
+
+    /// 解码：Mac→平板 状态下发——文档、页、目录、书签（§4.2）
+    private static func decodeStateDocument(_ op: UInt8, _ r: inout BR, _ out: inout [String: Any]?) -> Bool {
+        switch op {
         case Op.page:
             let v = r.u32(), idx = r.u32(), cnt = r.u32(), pw = r.f32(), ph = r.f32()
             out = ["type": "page", "v": NSNumber(value: v), "index": NSNumber(value: idx),
@@ -719,20 +809,6 @@ enum WireCodec {
             var list = [[String: Any]](); list.reserveCapacity(n)
             for _ in 0..<n { list.append(["id": r.str(), "title": r.str(), "ws": r.str()]) }
             out = ["type": "docs", "list": list, "selected": selected, "following": following]
-        case Op.pens:
-            let active = r.u16(), n = r.u16()
-            var list = [[String: Any]](); list.reserveCapacity(n)
-            for _ in 0..<n { list.append(r.pen()) }
-            out = ["type": "pens", "list": list, "active": NSNumber(value: active)]
-        case Op.layers:
-            let active = r.u16(), n = r.u16()
-            var list = [[String: Any]](); list.reserveCapacity(n)
-            for _ in 0..<n {
-                let cr = r.u8(), cg = r.u8(), cb = r.u8(), visible = r.u8() == 1
-                list.append(["r": NSNumber(value: cr), "g": NSNumber(value: cg), "b": NSNumber(value: cb),
-                             "visible": visible, "name": r.str()])
-            }
-            out = ["type": "layers", "list": list, "active": NSNumber(value: active)]
         case Op.library:
             let ws = r.str(), n = r.u16()
             var list = [[String: Any]](); list.reserveCapacity(n)
@@ -761,6 +837,56 @@ enum WireCodec {
             let op0 = r.u8(), id = r.str(), page = r.u32(), frac = r.f32(), title = r.str()
             out = ["type": "bookmarkEdit", "op": NSNumber(value: op0), "id": id,
                    "page": NSNumber(value: page), "frac": NSNumber(value: frac), "title": title]
+        default: return false
+        }
+        return true
+    }
+
+    /// 解码：Mac→平板 状态下发——笔迹、笔与图层、选笔盘（§4.2）
+    private static func decodeStateInk(_ op: UInt8, _ r: inout BR, _ out: inout [String: Any]?) -> Bool {
+        switch op {
+        case Op.notes:
+            let n = r.u16()
+            var list = [[String: Any]](); list.reserveCapacity(n)
+            for _ in 0..<n {
+                let id = r.str(), page = r.u32(), nx = r.f32(), ny = r.f32()
+                let text = r.str(), display = r.u8()
+                list.append(["id": id, "page": NSNumber(value: page),
+                             "nx": NSNumber(value: nx), "ny": NSNumber(value: ny),
+                             "text": text, "display": NSNumber(value: display)])
+            }
+            // 可选尾部（2026-12-01）：n ×( f32 aw, f32 ah, str typeId, u8 r, u8 g, u8 b, str icon )。
+            // 老 Mac 不发 = 没有这些键；残缺的尾部整段不认（不连累前面的列表），在副本上读、读完整了才并进去。
+            if r.ok, n > 0, r.remaining > 0 {
+                var t = r
+                var tail = [[String: Any]](); tail.reserveCapacity(n)
+                for _ in 0..<n where t.ok {
+                    let aw = t.f32(), ah = t.f32(), typeId = t.str()
+                    let cr = t.u8(), cg = t.u8(), cb = t.u8(), icon = t.str()
+                    tail.append(["aw": NSNumber(value: aw), "ah": NSNumber(value: ah), "typeId": typeId,
+                                 "r": NSNumber(value: cr), "g": NSNumber(value: cg), "b": NSNumber(value: cb),
+                                 "icon": icon])
+                }
+                if t.ok, tail.count == n {
+                    for i in 0..<n { list[i].merge(tail[i]) { _, new in new } }
+                    r = t
+                }
+            }
+            out = ["type": "notes", "list": list]
+        case Op.pens:
+            let active = r.u16(), n = r.u16()
+            var list = [[String: Any]](); list.reserveCapacity(n)
+            for _ in 0..<n { list.append(r.pen()) }
+            out = ["type": "pens", "list": list, "active": NSNumber(value: active)]
+        case Op.layers:
+            let active = r.u16(), n = r.u16()
+            var list = [[String: Any]](); list.reserveCapacity(n)
+            for _ in 0..<n {
+                let cr = r.u8(), cg = r.u8(), cb = r.u8(), visible = r.u8() == 1
+                list.append(["r": NSNumber(value: cr), "g": NSNumber(value: cg), "b": NSNumber(value: cb),
+                             "visible": visible, "name": r.str()])
+            }
+            out = ["type": "layers", "list": list, "active": NSNumber(value: active)]
         case Op.inkCancel: out = ["type": "inkCancel"]
         case Op.strokes, Op.strokesAppend:
             let ackRel = r.u32()
@@ -772,6 +898,85 @@ enum WireCodec {
             }
             out = ["type": op == Op.strokes ? "strokes" : "strokesAppend",
                    "ackRel": NSNumber(value: ackRel), "list": list]
+        case Op.radial:
+            if r.u8() == 0 { out = ["type": "radial", "open": false]; break }
+            let page = r.u32(), cx = r.f32(), cy = r.f32()
+            let hlRaw = r.u16(), n = r.u16()
+            var items = [[String: Any]](); items.reserveCapacity(n)
+            for _ in 0..<n {
+                let kind = radialKindName(r.u8())
+                var p = r.pen(); p["kind"] = kind
+                items.append(p)
+            }
+            out = ["type": "radial", "open": true, "page": NSNumber(value: page),
+                   "cx": NSNumber(value: cx), "cy": NSNumber(value: cy),
+                   "highlight": NSNumber(value: hlRaw == radialNoHighlight ? -1 : hlRaw),
+                   "items": items]
+        case Op.pressRing:
+            if r.u8() == 0 { out = ["type": "pressRing", "on": false]; break }
+            let page = r.u32(), nx = r.f32(), ny = r.f32()
+            out = ["type": "pressRing", "on": true, "page": NSNumber(value: page),
+                   "nx": NSNumber(value: nx), "ny": NSNumber(value: ny)]
+        case Op.canvas:
+            let cvOn = r.u8() != 0
+            out = ["type": "canvas", "on": cvOn, "margin": NSNumber(value: r.f32())]
+        case Op.nack:
+            let n = r.u16()
+            var seqs = [NSNumber](); seqs.reserveCapacity(n)
+            if r.need(n * 4) { for _ in 0..<n { seqs.append(NSNumber(value: r.u32raw())) } }
+            out = ["type": "nack", "seqs": seqs]
+        // 习题（`PROTOCOL.md §4.9`）
+        default: return false
+        }
+        return true
+    }
+
+    /// 解码：平板→Mac 实时流（§4.3）
+    private static func decodeStream(_ op: UInt8, _ r: inout BR, _ out: inout [String: Any]?) -> Bool {
+        switch op {
+        case Op.scroll:
+            let page = r.u32(), frac = r.f32(), t = r.f64()
+            out = ["type": "scroll", "page": NSNumber(value: page), "frac": NSNumber(value: frac), "t": NSNumber(value: t)]
+        case Op.hover:
+            let ph = r.u8()
+            if ph == phaseEnd { out = ["type": "hover", "phase": "end"] }
+            else {
+                let page = r.u32(), nx = r.f32(), ny = r.f32()
+                out = ["type": "hover", "page": NSNumber(value: page), "nx": NSNumber(value: nx), "ny": NSNumber(value: ny)]
+            }
+        case Op.ink:
+            let ph = r.u8()
+            if ph == phaseBegin {
+                let page = r.u32(); let pen = r.pen(); let pts = r.pts(3)
+                // flags 是 begin 末尾的**可选**字节（老客户端不发）：缺就是 line=0，读完 pts 即止。
+                let flags = r.remaining >= 1 ? r.u8() : 0
+                out = ["type": "ink", "phase": "begin", "page": NSNumber(value: page), "pen": pen, "pts": pts,
+                       "line": (flags & 1) == 1]
+            } else if ph == phaseMove {
+                out = ["type": "ink", "phase": "move", "pts": r.pts(3)]
+            } else { out = ["type": "ink", "phase": "end"] }
+        case Op.erase:
+            let ph = r.u8()
+            if ph == phaseMove {
+                let page = r.u32(); let pts = r.pts(2)
+                out = ["type": "erase", "phase": "move", "page": NSNumber(value: page), "pts": pts]
+            } else { out = ["type": "erase", "phase": "end"] }
+        case Op.probe:
+            let ph = r.u8()
+            if ph == phaseBegin {
+                let page = r.u32(); let pts = r.pts(2)
+                out = ["type": "probe", "phase": "begin", "page": NSNumber(value: page), "pts": pts]
+            } else if ph == phaseMove {
+                out = ["type": "probe", "phase": "move", "pts": r.pts(2)]
+            } else { out = ["type": "probe", "phase": "end"] }
+        default: return false
+        }
+        return true
+    }
+
+    /// 解码：草稿纸（§4.4）
+    private static func decodeScratch(_ op: UInt8, _ r: inout BR, _ out: inout [String: Any]?) -> Bool {
+        switch op {
         case Op.scratchPads:
             let openRaw = r.u16(), n = r.u16()
             var list = [[String: Any]](); list.reserveCapacity(n)
@@ -801,6 +1006,34 @@ enum WireCodec {
         case Op.scratchOpen:
             let idx = r.u16()
             out = ["type": "scratchOpen", "index": NSNumber(value: idx == scratchNoOpen ? -1 : idx)]
+        case Op.scratchAdd:
+            out = ["type": "scratchAdd", "page": NSNumber(value: r.u32()),
+                   "nx": NSNumber(value: r.f32()), "ny": NSNumber(value: r.f32())]
+        case Op.noteNew:
+            out = ["type": "noteNew", "page": NSNumber(value: r.u32()),
+                   "nx": NSNumber(value: r.f32()), "ny": NSNumber(value: r.f32())]
+        case Op.scratchPaper:
+            let idx = r.u16()
+            let pr = r.u8(), pg = r.u8(), pb = r.u8(); let pa = r.f32()
+            out = ["type": "scratchPaper", "index": NSNumber(value: idx),
+                   "bg": cssColor(pr, pg, pb, Float(pa)), "pattern": patternName(r.u8())]
+        case Op.scratchMove:
+            out = ["type": "scratchMove", "index": NSNumber(value: r.u16()),
+                   "nx": NSNumber(value: r.f32()), "ny": NSNumber(value: r.f32())]
+        case Op.scratchPageShow:
+            out = ["type": "scratchPageShow", "index": NSNumber(value: r.u16()), "show": r.u8() != 0]
+        case Op.scratchDelete:
+            out = ["type": "scratchDelete", "index": NSNumber(value: r.u16())]
+        case Op.scratchRename:
+            out = ["type": "scratchRename", "index": NSNumber(value: r.u16()), "title": r.str()]
+        default: return false
+        }
+        return true
+    }
+
+    /// 解码：画板笔记（§4.8）
+    private static func decodeBoard(_ op: UInt8, _ r: inout BR, _ out: inout [String: Any]?) -> Bool {
+        switch op {
         case Op.boards:
             let kind = r.u8(), current = r.str(), n = r.u16()
             var list = [[String: Any]](); list.reserveCapacity(n)
@@ -841,121 +1074,14 @@ enum WireCodec {
                              "w": NSNumber(value: w), "h": NSNumber(value: h)])
             }
             out = ["type": "boardImages", "list": list]
-        case Op.scratchAdd:
-            out = ["type": "scratchAdd", "page": NSNumber(value: r.u32()),
-                   "nx": NSNumber(value: r.f32()), "ny": NSNumber(value: r.f32())]
-        case Op.noteNew:
-            out = ["type": "noteNew", "page": NSNumber(value: r.u32()),
-                   "nx": NSNumber(value: r.f32()), "ny": NSNumber(value: r.f32())]
-        case Op.scratchPaper:
-            let idx = r.u16()
-            let pr = r.u8(), pg = r.u8(), pb = r.u8(); let pa = r.f32()
-            out = ["type": "scratchPaper", "index": NSNumber(value: idx),
-                   "bg": cssColor(pr, pg, pb, Float(pa)), "pattern": patternName(r.u8())]
-        case Op.scratchMove:
-            out = ["type": "scratchMove", "index": NSNumber(value: r.u16()),
-                   "nx": NSNumber(value: r.f32()), "ny": NSNumber(value: r.f32())]
-        case Op.scratchPageShow:
-            out = ["type": "scratchPageShow", "index": NSNumber(value: r.u16()), "show": r.u8() != 0]
-        case Op.scratchDelete:
-            out = ["type": "scratchDelete", "index": NSNumber(value: r.u16())]
-        case Op.scratchRename:
-            out = ["type": "scratchRename", "index": NSNumber(value: r.u16()), "title": r.str()]
-        case Op.radial:
-            if r.u8() == 0 { out = ["type": "radial", "open": false]; break }
-            let page = r.u32(), cx = r.f32(), cy = r.f32()
-            let hlRaw = r.u16(), n = r.u16()
-            var items = [[String: Any]](); items.reserveCapacity(n)
-            for _ in 0..<n {
-                let kind = radialKindName(r.u8())
-                var p = r.pen(); p["kind"] = kind
-                items.append(p)
-            }
-            out = ["type": "radial", "open": true, "page": NSNumber(value: page),
-                   "cx": NSNumber(value: cx), "cy": NSNumber(value: cy),
-                   "highlight": NSNumber(value: hlRaw == radialNoHighlight ? -1 : hlRaw),
-                   "items": items]
-        case Op.pressRing:
-            if r.u8() == 0 { out = ["type": "pressRing", "on": false]; break }
-            let page = r.u32(), nx = r.f32(), ny = r.f32()
-            out = ["type": "pressRing", "on": true, "page": NSNumber(value: page),
-                   "nx": NSNumber(value: nx), "ny": NSNumber(value: ny)]
-        case Op.canvas:
-            let cvOn = r.u8() != 0
-            out = ["type": "canvas", "on": cvOn, "margin": NSNumber(value: r.f32())]
-        case Op.padGeom: out = ["type": "padGeom", "pageW": NSNumber(value: r.f32())]
-        case Op.lassoMove:
-            let lmPage = r.u32()
-            let lmX0 = r.f32(), lmY0 = r.f32(), lmX1 = r.f32(), lmY1 = r.f32()
-            let lmDx = r.f32(), lmDy = r.f32()
-            out = ["type": "lassoMove", "page": NSNumber(value: lmPage),
-                   "x0": NSNumber(value: lmX0), "y0": NSNumber(value: lmY0),
-                   "x1": NSNumber(value: lmX1), "y1": NSNumber(value: lmY1),
-                   "dx": NSNumber(value: lmDx), "dy": NSNumber(value: lmDy)]
-            if let poly = r.polyTail() { out?["poly"] = poly }
-        case Op.lassoScale:
-            let lsPage = r.u32()
-            let lsX0 = r.f32(), lsY0 = r.f32(), lsX1 = r.f32(), lsY1 = r.f32()
-            let lsAx = r.f32(), lsAy = r.f32(), lsSx = r.f32(), lsSy = r.f32()
-            out = ["type": "lassoScale", "page": NSNumber(value: lsPage),
-                   "x0": NSNumber(value: lsX0), "y0": NSNumber(value: lsY0),
-                   "x1": NSNumber(value: lsX1), "y1": NSNumber(value: lsY1),
-                   "ax": NSNumber(value: lsAx), "ay": NSNumber(value: lsAy),
-                   "sx": NSNumber(value: lsSx), "sy": NSNumber(value: lsSy)]
-            if let poly = r.polyTail() { out?["poly"] = poly }
-        case Op.undo: out = ["type": "undo", "redo": r.u8() == 1]
-        case Op.clip:
-            let clOp = clipOpName(r.u8())
-            let clPage = r.u32(), clNx = r.f32(), clNy = r.f32()
-            out = ["type": "clip", "op": clOp, "page": NSNumber(value: clPage),
-                   "nx": NSNumber(value: clNx), "ny": NSNumber(value: clNy)]
-            if let poly = r.polyTail() { out?["poly"] = poly }
-        case Op.layerSelect: out = ["type": "layerSelect", "index": NSNumber(value: r.u16())]
-        case Op.layerVisible:
-            let lvIdx = r.u16(), lvVisible = r.u8() == 1
-            out = ["type": "layerVisible", "index": NSNumber(value: lvIdx), "visible": lvVisible]
-        case Op.layerAdd: out = ["type": "layerAdd"]
-        case Op.scroll:
-            let page = r.u32(), frac = r.f32(), t = r.f64()
-            out = ["type": "scroll", "page": NSNumber(value: page), "frac": NSNumber(value: frac), "t": NSNumber(value: t)]
-        case Op.hover:
-            let ph = r.u8()
-            if ph == phaseEnd { out = ["type": "hover", "phase": "end"] }
-            else {
-                let page = r.u32(), nx = r.f32(), ny = r.f32()
-                out = ["type": "hover", "page": NSNumber(value: page), "nx": NSNumber(value: nx), "ny": NSNumber(value: ny)]
-            }
-        case Op.ink:
-            let ph = r.u8()
-            if ph == phaseBegin {
-                let page = r.u32(); let pen = r.pen(); let pts = r.pts(3)
-                // flags 是 begin 末尾的**可选**字节（老客户端不发）：缺就是 line=0，读完 pts 即止。
-                let flags = r.remaining >= 1 ? r.u8() : 0
-                out = ["type": "ink", "phase": "begin", "page": NSNumber(value: page), "pen": pen, "pts": pts,
-                       "line": (flags & 1) == 1]
-            } else if ph == phaseMove {
-                out = ["type": "ink", "phase": "move", "pts": r.pts(3)]
-            } else { out = ["type": "ink", "phase": "end"] }
-        case Op.erase:
-            let ph = r.u8()
-            if ph == phaseMove {
-                let page = r.u32(); let pts = r.pts(2)
-                out = ["type": "erase", "phase": "move", "page": NSNumber(value: page), "pts": pts]
-            } else { out = ["type": "erase", "phase": "end"] }
-        case Op.probe:
-            let ph = r.u8()
-            if ph == phaseBegin {
-                let page = r.u32(); let pts = r.pts(2)
-                out = ["type": "probe", "phase": "begin", "page": NSNumber(value: page), "pts": pts]
-            } else if ph == phaseMove {
-                out = ["type": "probe", "phase": "move", "pts": r.pts(2)]
-            } else { out = ["type": "probe", "phase": "end"] }
-        case Op.nack:
-            let n = r.u16()
-            var seqs = [NSNumber](); seqs.reserveCapacity(n)
-            if r.need(n * 4) { for _ in 0..<n { seqs.append(NSNumber(value: r.u32raw())) } }
-            out = ["type": "nack", "seqs": seqs]
-        // 习题（`PROTOCOL.md §4.9`）
+        default: return false
+        }
+        return true
+    }
+
+    /// 解码：习题（§4.9）
+    private static func decodeExercise(_ op: UInt8, _ r: inout BR, _ out: inout [String: Any]?) -> Bool {
+        switch op {
         case Op.exGroups:
             let n = r.u16()
             var list = [[String: Any]](); list.reserveCapacity(n)
@@ -1002,6 +1128,14 @@ enum WireCodec {
             for _ in 0..<n where r.ok { ids.append(r.str()) }
             out = ["type": "exAct", "scope": scope, "act": NSNumber(value: act), "id": id, "arg": arg,
                    "num": NSNumber(value: num), "ids": ids]
+        default: return false
+        }
+        return true
+    }
+
+    /// 解码：Markdown 笔记阅读与高亮标记（§4.10 / §4.11）
+    private static func decodeReading(_ op: UInt8, _ r: inout BR, _ out: inout [String: Any]?) -> Bool {
+        switch op {
         case Op.mdNote:
             let key = r.str(), title = r.str(), n = r.u16()
             var text = ""
@@ -1027,8 +1161,9 @@ enum WireCodec {
                              "style": NSNumber(value: style), "rects": rects])
             }
             out = ["type": "marks", "list": list]
-        default: return nil   // 未知 opcode：丢弃
+
+        default: return false
         }
-        return r.ok ? out : nil
+        return true
     }
 }
