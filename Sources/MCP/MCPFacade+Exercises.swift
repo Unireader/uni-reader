@@ -127,7 +127,7 @@ extension MCPFacade {
         var o: MCPObject = ["workspace": ws.name, "total": total, "offset": offset,
                             "exercises": slice.map { exerciseDTO(ws, $0, stats: stats[$0.id]) },
                             "passages": Self.passagesDTO(Array(slice))]
-        if case .document(let id) = scope { o["document_id"] = id; o["title"] = title }
+        if scope.list == .all, case .document(let id) = scope.place { o["document_id"] = id; o["title"] = title }
         if let group { o["group"] = group.trimmingCharacters(in: .whitespacesAndNewlines); o["title"] = title }
         o["groups"] = ws.exerciseGroupNames
         return o
@@ -171,7 +171,7 @@ extension MCPFacade {
         if let tag, !tag.trimmingCharacters(in: .whitespaces).isEmpty {
             list = list.filter { ExerciseTag.has($0, tag.trimmingCharacters(in: .whitespaces)) }
         }
-        if let pages, !allDocuments, case .document(let id) = scope {
+        if let pages, !allDocuments, scope.list == .all, case .document(let id) = scope.place {
             let count = ws.document(id: id)?.pageCount ?? 0
             let want = Set(try PageNo.parse(pages, pageCount: max(count, 1), limit: max(count, 1)))
             list = list.filter { $0.page.map(want.contains) ?? false }
@@ -302,10 +302,10 @@ extension MCPFacade {
     /// 一组题的 DTO。键与 `MCPTools.exerciseScopeSchema` 一一对应，改一边改另一边（自测 `mcpSchemas` 校验）。
     static func scopeDTO(_ scope: ExerciseScope) -> MCPObject {
         var o: MCPObject = [:]
-        switch scope {
-        case .all, .document, .chapter: o["list"] = "all"
-        case .wrong, .wrongDocument, .wrongChapter: o["list"] = "mistakes"
-        case .starred, .starredDocument, .starredChapter: o["list"] = "starred"
+        switch scope.list {
+        case .all: o["list"] = "all"
+        case .mistakes: o["list"] = "mistakes"
+        case .starred: o["list"] = "starred"
         }
         if let d = scope.documentId { o["document_id"] = d }
         if let p = scope.loosePath {   // 不关联 PDF 的那一支（§33）：分组名 + 分组里面的小节
@@ -313,10 +313,7 @@ extension MCPFacade {
             if p.count > 1 { o["chapter"] = Array(p.dropFirst()) }
             return o
         }
-        switch scope {
-        case .chapter(_, let p), .wrongChapter(_, let p), .starredChapter(_, let p): o["chapter"] = p
-        default: break
-        }
+        if let p = scope.chapterPath { o["chapter"] = p }
         return o
     }
 

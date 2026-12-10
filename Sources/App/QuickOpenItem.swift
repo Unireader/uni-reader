@@ -169,21 +169,12 @@ extension QuickOpenItem {
                                      detail: L("Exercises") + " · " + String(format: L("%d questions"), g.count),
                                      symbol: g.scope.symbolName, pinyin: true)
             // 章节那一级：只比章节名，书名（错题本 · 书名 …）只用来缩小范围——单打书名不把每一章都列出来
-            switch g.scope {
-            case .chapter(let id, let path) where id != ExerciseScope.looseId && !path.isEmpty:
+            // （全部那份清单底下的分组行标题就是分组名，照常比标题）
+            if case .chapter(let id, let path) = g.scope.place, !path.isEmpty,
+               g.scope.list != .all || id != ExerciseScope.looseId {
                 item.matchName = path.last
-                item.context = ws.exerciseScopeTitle(.document(id)) + " " + path.dropLast().joined(separator: " ")
+                item.context = ws.exerciseScopeTitle(g.scope.at(.document(id))) + " " + path.dropLast().joined(separator: " ")
                 item.needsOwnHit = true
-            case .wrongChapter(let id, let path) where !path.isEmpty:
-                item.matchName = path.last
-                item.context = ws.exerciseScopeTitle(.wrongDocument(id)) + " " + path.dropLast().joined(separator: " ")
-                item.needsOwnHit = true
-            case .starredChapter(let id, let path) where !path.isEmpty:
-                item.matchName = path.last
-                item.context = ws.exerciseScopeTitle(.starredDocument(id)) + " " + path.dropLast().joined(separator: " ")
-                item.needsOwnHit = true
-            default:
-                break
             }
             out.append(item)
         }

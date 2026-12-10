@@ -121,11 +121,18 @@ extension AgentMention {
             if let filter { a.append("filter \(filter)") }
             return "list_exercises (" + a.joined(separator: ", ") + ")"
         }
+        func listWords(_ l: ExerciseScope.List) -> String {
+            switch l {
+            case .all: return "exercises"
+            case .mistakes: return "mistakes (错题本)"
+            case .starred: return "starred exercises (收藏)"
+            }
+        }
         let what: String, how: String
         // 不关联 PDF 的那一支（`EXERCISE-PLAN.md §33`）：按分组列（分组名 + 分组里面的小节），不按书
         if let p = scope.loosePath {
             var filter: String?
-            if scope.isMistakes { filter = "mistakes" } else if case .starredChapter = scope { filter = "starred" }
+            if scope.isMistakes { filter = "mistakes" } else if scope.list == .starred { filter = "starred" }
             let which = filter == "mistakes" ? "the mistakes (错题本)" : filter == "starred" ? "the starred exercises (收藏)" : "the exercises"
             let g = p.first ?? ""
             let sub = Array(p.dropFirst())
@@ -142,17 +149,15 @@ extension AgentMention {
                 kind: .exercises, id: scope.rowID, name: title, detail: "", uri: workspaceLink(ws).absoluteString,
                 info: "A set of exercises (习题) in UniReader: \(which) \(place)\(n). List them with list_exercises (\(a.joined(separator: ", "))).")
         }
-        switch scope {
-        case .all: what = "all exercises in the workspace"; how = args(nil, nil, nil)
-        case .wrong: what = "the user's mistake list (错题本)"; how = args(nil, nil, "mistakes")
-        case .starred: what = "the user's starred exercises (收藏)"; how = args(nil, nil, "starred")
-        case .document(let id): what = "the exercises of \(book(id))"; how = args(id, nil, nil)
-        case .chapter(let id, let p): what = "the exercises of \(book(id)) in \(chapter(p))"; how = args(id, p, nil)
-        case .wrongDocument(let id): what = "the mistakes (错题本) of \(book(id))"; how = args(id, nil, "mistakes")
-        case .wrongChapter(let id, let p): what = "the mistakes (错题本) of \(book(id)) in \(chapter(p))"; how = args(id, p, "mistakes")
-        case .starredDocument(let id): what = "the starred exercises (收藏) of \(book(id))"; how = args(id, nil, "starred")
-        case .starredChapter(let id, let p): what = "the starred exercises (收藏) of \(book(id)) in \(chapter(p))"; how = args(id, p, "starred")
+        let listArg: String? = scope.list == .all ? nil : (scope.list == .mistakes ? "mistakes" : "starred")
+        switch (scope.list, scope.place) {
+        case (.all, .anywhere): what = "all exercises in the workspace"
+        case (.mistakes, .anywhere): what = "the user's mistake list (错题本)"
+        case (.starred, .anywhere): what = "the user's starred exercises (收藏)"
+        case (let l, .document(let id)): what = "the \(listWords(l)) of \(book(id))"
+        case (let l, .chapter(let id, let p)): what = "the \(listWords(l)) of \(book(id)) in \(chapter(p))"
         }
+        how = args(scope.ownerId, scope.chapterPath, listArg)
         let n = count.map { ", \($0) question(s)" } ?? ""
         return AgentMention(
             kind: .exercises, id: scope.rowID, name: title, detail: "", uri: workspaceLink(ws).absoluteString,

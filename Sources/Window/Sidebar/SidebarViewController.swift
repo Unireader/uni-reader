@@ -819,10 +819,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         switch n.kind {
         case .doc, .md, .board: return true
         case .exercise(let scope, _, _, _):
-            switch scope {
-            case .chapter, .wrongChapter, .starredChapter: return false
-            default: return true
-            }
+            return scope.chapterPath == nil
         default: return false
         }
     }
@@ -1038,9 +1035,11 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                     self?.tabs.openExercises(scope, newTab: true)
                 })
                 // 「全部」底下的一本书：移除 / 恢复章节分级（§14）。错题本、收藏底下的那几行只是筛出来的视图，不放
-                if case .document(let docId) = scope { buildExerciseBookMenu(menu, documentId: docId, hasChapters: !n.children.isEmpty) }
+                if scope.list == .all, case .document(let docId) = scope.place {
+                    buildExerciseBookMenu(menu, documentId: docId, hasChapters: !n.children.isEmpty)
+                }
                 // 不关联 PDF 的题的一个分组（§33）：改名。错题本、收藏底下的那几行只是筛出来的视图，不放
-                if case .chapter(ExerciseScope.looseId, let path) = scope, path.count == 1 {
+                if scope.list == .all, case .chapter(ExerciseScope.looseId, let path) = scope.place, path.count == 1 {
                     menu.addItem(.separator())
                     menu.addItem(item(L("Rename Group…"), "pencil") { [weak self] in self?.promptExerciseGroup(rename: path[0]) })
                 }

@@ -294,14 +294,8 @@ final class TabsModel {
     /// 某本书的章节分级刚被移除（`EXERCISE-PLAN.md §14`）：开着它某一章的习题标签换成整本书那一级
     /// （书底下 / 错题本底下 / 收藏底下各对各的），不留一个空章节在那儿。
     func exerciseChaptersRemoved(documentId: String) {
-        let to: ExerciseScope
-        switch tab.exerciseScope {
-        case .chapter(documentId, _)?: to = .document(documentId)
-        case .wrongChapter(documentId, _)?: to = .wrongDocument(documentId)
-        case .starredChapter(documentId, _)?: to = .starredDocument(documentId)
-        default: return
-        }
-        tab.openExercises(to)
+        guard let scope = tab.exerciseScope, case .chapter(documentId, _) = scope.place else { return }
+        tab.openExercises(scope.at(.document(documentId)))
         persist()
     }
 
@@ -310,14 +304,8 @@ final class TabsModel {
     func exerciseGroupRenamed(from old: String, to new: String) {
         let loose = ExerciseScope.looseId
         func moved(_ p: [String]) -> [String]? { p.first == old ? [new] + p.dropFirst() : nil }
-        let to: ExerciseScope
-        switch tab.exerciseScope {
-        case .chapter(loose, let p)?: guard let q = moved(p) else { return }; to = .chapter(loose, q)
-        case .wrongChapter(loose, let p)?: guard let q = moved(p) else { return }; to = .wrongChapter(loose, q)
-        case .starredChapter(loose, let p)?: guard let q = moved(p) else { return }; to = .starredChapter(loose, q)
-        default: return
-        }
-        tab.openExercises(to)
+        guard let scope = tab.exerciseScope, case .chapter(loose, let p) = scope.place, let q = moved(p) else { return }
+        tab.openExercises(scope.at(.chapter(loose, q)))
         persist()
     }
 

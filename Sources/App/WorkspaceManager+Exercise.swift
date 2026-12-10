@@ -135,27 +135,25 @@ extension WorkspaceManager {
 
     /// 侧栏 / 标签栏上这个范围叫什么。
     func exerciseScopeTitle(_ scope: ExerciseScope) -> String {
-        switch scope {
-        case .all: return L("All Exercises")
-        case .wrong: return L("Mistakes")
-        case .starred: return L("Starred")
-        case .document(ExerciseScope.looseId): return L("Exercises Without a PDF")
-        case .chapter(ExerciseScope.looseId, let path):   // 分组（§33）：分组名；底下的小节 = 分组名 · 小节名
-            guard let g = path.first else { return L("Ungrouped Exercises") }
-            return path.count == 1 ? g : g + " · " + path[path.count - 1]
-        case .document(let id): return document(id: id)?.title ?? L("Exercises")
-        case .chapter(let id, let path):
-            let book = document(id: id)?.title ?? L("Exercises")
-            return book + " · " + (path.last ?? L("No Chapter"))
-        case .wrongDocument(let id):
-            return L("Mistakes") + " · " + exerciseScopeTitle(.document(id))
-        case .wrongChapter(let id, let path):
-            return L("Mistakes") + " · " + exerciseScopeTitle(.chapter(id, path))
-        case .starredDocument(let id):
-            return L("Starred") + " · " + exerciseScopeTitle(.document(id))
-        case .starredChapter(let id, let path):
-            return L("Starred") + " · " + exerciseScopeTitle(.chapter(id, path))
+        let listName: String
+        switch scope.list {
+        case .all: listName = L("All Exercises")
+        case .mistakes: listName = L("Mistakes")
+        case .starred: listName = L("Starred")
         }
+        let placeName: String
+        switch scope.place {
+        case .anywhere: return listName
+        case .document(ExerciseScope.looseId): placeName = L("Exercises Without a PDF")
+        case .chapter(ExerciseScope.looseId, let path):   // 分组（§33）：分组名；底下的小节 = 分组名 · 小节名
+            guard let g = path.first else { placeName = L("Ungrouped Exercises"); break }
+            placeName = path.count == 1 ? g : g + " · " + path[path.count - 1]
+        case .document(let id): placeName = document(id: id)?.title ?? L("Exercises")
+        case .chapter(let id, let path):
+            placeName = (document(id: id)?.title ?? L("Exercises")) + " · " + (path.last ?? L("No Chapter"))
+        }
+        // 全部那份清单底下的书 / 章不带清单名；错题本、收藏底下的带上
+        return scope.list == .all ? placeName : listName + " · " + placeName
     }
 
     // MARK: - 写：导入 / 改（MCP）
