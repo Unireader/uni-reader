@@ -329,3 +329,126 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 - **Dock 右键「最近的工作区」**：App 运行时 `applicationDockMenu` 用 registry 的列表；没运行时用系统「最近使用的文稿」（`NSDocumentController.noteNewRecentDocumentURL` 喂）。
 - **诊断通道**：`DiagLog.ws()` 打点常驻、默认关闭，日志文件存在才写（`touch ~/Library/Logs/UniReader-ws.log` 开，删掉即关；菜单「导出排查日志…」打包这些日志）。
 
+## 9. 需求清单与验证
+
+> 2026-12-10 起（清理方案第 82 项）。编号 `R-<模块>-<两位序号>`，**只增不复用**，作废的标「作废」不删行。模块代码：`LIB` 书库与工作区、`NOTE` 笔记标注、`INK` 笔迹、`PAD` 平板、`SCR` 草稿纸、
+> `BRD` 画板、`WIN` 窗口与标签、`READ` 阅读区、`MD` Markdown 笔记、`EX` 习题、`SCH` 日程、`WEB` 网页课件、`TOC` 目录与回顾点、`SRCH` 搜索、`MCP`、`AGT` Agent 面板、`SYNC` 服务器同步、
+> `MIR` 离线副本、`BAK` 备份、`OCR`、`SCAN` 扫描页、`SET` 设置与快捷键、`DIAG` 诊断。
+>
+> 验证一列：`S:` spike / 向量文件（`spike/` 下）、`U:` 测试类（模块测试 `Packages/UniReaderKit/Tests/`、界面测试 `Tests/UniReaderTests/`）、`T:` 自测键（`Sources/SelfTest/SelfTestCase.swift`）、
+> `X:` 服务器测试类（`server/Tests/`）、`A:` 安卓测试类（`android/app/src/test`）、`L:` lint 规则（`scripts/lint-rules.sh`）、`M:` 手工清单编号（`MANUAL-CHECKS.md`）。
+> 方式：自动 / 手工 / 无（还没有任何验证，要补）。`scripts/check-docs.sh` 核对每个引用都真实存在。
+
+| ID | 需求 | 出处 | 验证 | 方式 | 状态 |
+|---|---|---|---|---|---|
+| R-LIB-01 | 按文件内容 SHA-256 去重：同一文件的两个路径是同一文档的两个位置 | §1.1 | U: LibraryStoreSpikeTests | 自动 | 已做 |
+| R-LIB-02 | 文档的文件都找不到时显示重新定位提示，不留上一篇的内容 | §1.1 | T: leaveContent | 自动 | 已做 |
+| R-LIB-03 | 一个文档有多个位置时，工作区里的副本优先、再取第一个在盘上的 | §1.1 | — | 无 | 已做，待补测试 |
+| R-LIB-04 | 与工作区同在一块外置盘上的文件存相对路径，整块盘换挂载点仍能打开 | §8 v4~v6 | U: RelativePathTests | 自动 | 已做 |
+| R-LIB-05 | 文件内容改了（hash 变）提示重新关联，旧笔记保留 | §1.1 | M: M-009 | 手工 | 已做 |
+| R-LIB-06 | 「关联为同一文档」把两个版本合成一篇，笔记全版本共用 | §8 | U: LibraryStoreSpikeTests | 自动 | 已做 |
+| R-LIB-07 | 最近工作区不在了就移出列表，本窗口当场提示 | §1.1 | T: missingRecent | 自动 | 已做 |
+| R-LIB-08 | 工作区内一级分组；侧栏同组内拖动排序 | §1.1、`SIDEBAR-DRAG-PLAN.md` | U: SidebarOrderTests | 自动 | 已做 |
+| R-LIB-09 | 「打开工作区」只认已有的 `.unrd`，「新建」不覆盖已有工作区 | §8 | — | 无 | 已做，待补测试 |
+| R-LIB-10 | 删除先归档进回收站再删，可以放回（红线 ⑪） | `AGENTS.md` 红线 ⑪ | U: TrashTests | 自动 | 已做 |
+| R-LIB-11 | 导入 PDF 后能打开、出首屏页图 | §1.1 | T: import, T: smoke | 自动 | 已做 |
+| R-LIB-12 | Dock 右键「最近的工作区」：App 运行时与没运行时都有内容 | §8.1 | M: M-001 | 手工 | 已做 |
+| R-NOTE-01 | 写任何笔记都不改 PDF 原文（文件字节与修改时间不变） | §1.2 | T: pdfUntouched | 自动 | 已做 |
+| R-NOTE-02 | 文字注解三种展开方式（点击 / 悬浮 / 始终） | §1.2 | M: M-007 | 手工 | 已做 |
+| R-NOTE-03 | 高亮四种画法，铺 / 改色 / 改画法 / 删都进撤销栈 | §1.2 | T: highlightUndo | 自动 | 已做 |
+| R-NOTE-04 | 书签按目录一级组归组的合并规则 | §1.9 | U: TOCMergeTests, A: TocMergeTest | 自动 | 已做 |
+| R-NOTE-05 | 页上的图钉 / 书签缎带：盖上草稿纸全收起，删一条只拆它那枚 | §1.9 | T: overlayPins | 自动 | 已做 |
+| R-NOTE-06 | 图片按引用计数管理，归零 30 天后删除 | §1.10 | U: ImageStoreTests | 自动 | 已做 |
+| R-NOTE-07 | 图片笔记的入口：截图存图片笔记、拖图片进页面、⌘V | §1.10 | — | 无 | 已做，待补测试 |
+| R-NOTE-08 | 笔记类型（内置兜底、筛选） | §1.2 | U: NoteTypeTests | 自动 | 已做 |
+| R-NOTE-09 | 批注编辑取消不落库 | §1.2 | U: NoteEditorCancelTests | 自动 | 已做 |
+| R-NOTE-10 | 气泡跟页缩放的比例常数 Mac 与安卓一致 | §1.2 | — | 无 | 已做，待补测试 |
+| R-INK-01 | 平板写的笔迹进 Mac 会话、落库，节奏与计数对 | §1.3 | T: ink, T: inkHandoff, T: inkBatch | 自动 | 已做 |
+| R-INK-02 | 笔迹按页窗口装载，整页写满不丢 | `INK-PAGING-PLAN.md` | U: InkWindowTests, T: inkFullPage | 自动 | 已做 |
+| R-INK-03 | 笔迹点集二进制列，两端字节一致 | `BINARY-INK-PLAN.md` | U: InkBlobTests, S: ink-blob-vectors.txt | 自动 | 已做 |
+| R-INK-04 | 自由框选移动 / 缩放，四条路径同一套规则 | `ANDROID-STANDALONE-PLAN.md` | U: InkSelectionTests, T: lasso | 自动 | 已做 |
+| R-INK-05 | 笔迹撤销重做 | — | U: InkUndoTests | 自动 | 已做 |
+| R-INK-06 | 擦除 | — | U: InkEditTests | 自动 | 已做 |
+| R-INK-07 | 多图层；默认图层按文档（v29） | §8 v29 | U: DefaultLayerTests | 自动 | 已做 |
+| R-INK-08 | 后台整理笔迹不占界面那条连接 | `PITFALLS.md` P-STORE-01 | U: InkCompactionTests, T: inkCompaction | 自动 | 已做 |
+| R-INK-09 | 长按切笔：1 秒呼出环形菜单，回溯清除那一笔 | §1.7 | M: M-004 | 手工 | 已做 |
+| R-PAD-01 | 平板线格式 Mac 与安卓字节一致 | `PROTOCOL.md` | U: WireCodecTests, S: wire-cross-test.js | 自动 | 已做 |
+| R-PAD-02 | 平板手上那份与 Mac 每步一致 | `PROTOCOL.md §4` | T: padMirror | 自动 | 已做 |
+| R-PAD-03 | 平板请求（开文档、跳页、新建画板等）落到对的窗口 | §1.3 | T: padRequests | 自动 | 已做 |
+| R-PAD-04 | UDP 乱序与丢包按序号处理 | `PROTOCOL.md §6` | U: UDPReorderTests, S: udp-client-test.js | 自动 | 已做 |
+| R-PAD-05 | 配对令牌校验 | §1.3 | U: PairingFingerprintTests | 自动 | 已做 |
+| R-PAD-06 | 全部窗口共用一套平板服务 | §1.6 | — | 无 | 已做，待补测试 |
+| R-PAD-07 | 平板默认跟随最后激活的窗口 | §1.6 | — | 无 | 已做，待补测试 |
+| R-PAD-08 | 翻页 / 滚动双向同步（只跟随不预测，红线 ⑦） | §1.4 | U: FollowerStepTests, M: M-006 | 自动 + 手工 | 已做 |
+| R-PAD-09 | 平板笔悬停时 Mac 上显示笔尖位置 | §1.4 | M: M-005 | 手工 | 已做 |
+| R-PAD-10 | 平板上的习题两边一致，一次操作只推一份 | `EXERCISE-PLAN.md` | T: padExercise | 自动 | 已做 |
+| R-SCR-01 | 草稿纸：笔迹只落纸、纸样与底图跨端同步 | §1.8 | U: ScratchStoreTests, U: ScratchTilesTests, T: scratchPanEmpty | 自动 | 已做 |
+| R-BRD-01 | 画板读写、分页、批量写 | §1.11 | U: BoardStoreTests, U: BoardSessionTests, T: boardBatch | 自动 | 已做 |
+| R-WIN-01 | 同一工作区路径全 App 只有一个 `WorkspaceManager` | §8.1 | T: registryWindows, T: workspaceOnce | 自动 | 已做 |
+| R-WIN-02 | 关掉工作区当场放掉文件引用（移动硬盘能弹出） | §8.1 | M: M-008 | 手工 | 已做 |
+| R-WIN-03 | 标签恢复：退出时开着的标签下次原样开回来 | §8.1 | T: tabsRestore, U: TabRestorePlanTests | 自动 | 已做 |
+| R-WIN-04 | 打开工作区统一路由（双击 / 菜单 / 最近 / Dock） | §8.1 | M: M-010 | 手工 | 已做 |
+| R-WIN-05 | 标签内容 `TabContent` 存取 | `NATIVE-TABS-PLAN.md` | U: TabContentTests, U: TabContentKeyTests | 自动 | 已做 |
+| R-WIN-06 | 编辑菜单与单键走响应者链 | `NATIVE-TABS-PLAN.md §10` | T: editMenu, U: MainMenuTests | 自动 | 已做 |
+| R-WIN-07 | 测试不抢前台，窗口压在最后面 | `SELFTEST.md` | U: AppFrontTests | 自动 | 已做 |
+| R-WIN-08 | 同目录共用一个标签；没存上的正文不丢 | `TODO.md` 2026-11-21 | T: sharedTabKeepsUnsaved | 自动 | 已做 |
+| R-WIN-09 | 开标签 / 换内容时窗口位置不动 | `NATIVE-TABS-PLAN.md` | T: tabsKeepFrame, T: switchContent, T: showContent | 自动 | 已做 |
+| R-WIN-10 | ⌘P 快速打开的匹配与分组 | `QUICK-OPEN-PLAN.md` | U: QuickOpenMatchTests | 自动 | 已做 |
+| R-WIN-11 | 返回 / 前进与跳转历史 | — | U: JumpHistoryTests, U: NavHistoryTests | 自动 | 已做 |
+| R-WIN-12 | 侧栏按段增量更新 | `CLEANUP-PLAN.md` 第 68 项 | U: SidebarTreeTests, T: sidebarSegments | 自动 | 已做 |
+| R-WIN-13 | 弹窗挂成 sheet、确认才回调 | — | U: AlertsTests | 自动 | 已做 |
+| R-WIN-14 | 参考窗 | `REF-WINDOW-PLAN.md` | — | 无 | 已做，待补测试 |
+| R-WIN-15 | 跳页（⌃G）、书写锁定 | §1.5 | — | 无 | 已做，待补测试 |
+| R-READ-01 | 阅读进度：重开回到上次那页那处 | §8 | T: readingProgress | 自动 | 已做 |
+| R-READ-02 | 缩放不跳位、零闪烁 | 红线 ① | T: wheelZoom, T: frame, T: tiles | 自动 | 已做 |
+| R-READ-03 | 页图磁盘缓存 | `PDF-VIEWER-REBUILD-PLAN.md` | U: PageDiskCacheTests | 自动 | 已做 |
+| R-READ-04 | 夜间模式反色 | — | U: NightInvertTests | 自动 | 已做 |
+| R-READ-05 | 旋转页出图 | — | U: RotatedPageRenderTests | 自动 | 已做 |
+| R-READ-06 | 文档内查找与命中闪烁 | — | T: findInDoc, T: matchPulse, U: TextSearchTests | 自动 | 已做 |
+| R-READ-07 | 画板模式页边可写 | §8 v12 | U: CanvasMarginTests | 自动 | 已做 |
+| R-READ-08 | 打开文档的分段计时 | — | T: openTimings | 自动 | 已做 |
+| R-READ-09 | 显示页图的窗口色彩空间 = sRGB（红线 ⑤） | 红线 ⑤ | L: window-srgb | 自动 | 已做 |
+| R-READ-10 | 阅读区不用 `PDFView`（红线 ①） | 红线 ① | L: pdfview | 自动 | 已做 |
+| R-READ-11 | 笔记阅读背景（纸色） | `MARKDOWN-NOTES-PLAN.md §27` | U: NoteReadingBackgroundTests | 自动 | 已做 |
+| R-MD-01 | Markdown 笔记原子写；存盘失败要说原因、关窗 / 退出先问 | `MARKDOWN-NOTES-PLAN.md` | U: MarkdownAtomicWriteTests, U: MarkdownSaveFailureTests | 自动 | 已做 |
+| R-MD-02 | `[[…]]` 按名字解析；改名 / 挪目录联动改链接（红线 ⑨ 唯一例外） | 红线 ⑨ | U: MarkdownLinkTests, U: NoteLinkClickTests | 自动 | 已做 |
+| R-MD-03 | frontmatter `aliases:` 进解析索引 | 决策 7 | U: NoteAliasIndexTests, U: NoteAliasTests | 自动 | 已做 |
+| R-MD-04 | 单独一行的 `![[笔记]]` 展开显示 | `MARKDOWN-NOTES-PLAN.md` | T: mdEmbed | 自动 | 已做 |
+| R-MD-05 | 知识关联只从正文里的链接认 | `KNOWLEDGE-LINKS-PLAN.md` | U: KnowledgeLinksTests | 自动 | 已做 |
+| R-EX-01 | 习题导入 / 作答 / 批改 | `EXERCISE-PLAN.md` | U: ExerciseTests, U: ExerciseDeckTests, T: exercise, T: mcpImport | 自动 | 已做 |
+| R-EX-02 | 删 PDF 不删题，题可以不关联 PDF | `EXERCISE-PLAN.md §33` | U: DetachedExerciseMergeTests | 自动 | 已做 |
+| R-EX-03 | 没交的作答存在本机，退出重开还在 | `EXERCISE-PLAN.md §35` | U: ExerciseDraftStoreTests, U: ExerciseFreeAnswerTests | 自动 | 已做 |
+| R-EX-04 | 习题笔记写入即保存 | `EXERCISE-PLAN.md §12.1` | U: ExerciseNoteTests | 自动 | 已做 |
+| R-EX-05 | 原题区域按框显示 | `EXERCISE-PLAN.md §30` | U: ExerciseOriginalKeyTests | 自动 | 已做 |
+| R-SCH-01 | 日程：计划、事项、按天看、勾完成 | `SCHEDULE-PLAN.md` | U: ScheduleTests, U: ScheduleRowsTests, U: ScheduleDayListTests | 自动 | 已做 |
+| R-WEB-01 | 网页课件存取、滚动位置、同步 | `WEB-DOC-PLAN.md` | U: WebDocTests, U: WebScrollTests, S: server-client-test.sh | 自动 | 已做 |
+| R-TOC-01 | 自建目录与回顾点 | `TOC-REVIEW-PLAN.md` | U: TOCReviewTests | 自动 | 已做 |
+| R-SRCH-01 | 全工作区搜索（PDF / 笔记 / 标注 / 习题），结果浮窗 | `SEARCH-PLAN.md` | U: SearchTests, U: SearchServiceTests, U: SearchResultsCardTests, T: search | 自动 | 已做 |
+| R-MCP-01 | MCP 协议层与 HTTP 服务 | `MCP-PLAN.md` | U: MCPProtocolTests, U: MCPServerTests | 自动 | 已做 |
+| R-MCP-02 | 工具 schema 与参数检查 | `MCP-PLAN.md` | U: MCPSchemaCheckTests, U: MCPArgsTests, T: mcpSchemas, T: mcpArgs, T: mcpReadSchemas | 自动 | 已做 |
+| R-MCP-03 | Markdown 局部编辑 | `MCP-PLAN.md` | U: MCPMarkdownTextTests | 自动 | 已做 |
+| R-MCP-04 | 改标注一批里有一条不合规就整批不改 | `MCP-PLAN.md` | T: mcpUpdateAnnotations | 自动 | 已做 |
+| R-MCP-05 | 内置 Agent 的跟随开关 | `ACP-AGENT-PLAN.md` | U: MCPCatalogFollowTests | 自动 | 已做 |
+| R-AGT-01 | 对话记录显示（正文、工具调用、计划、排队） | `ACP-AGENT-PLAN.md` | U: AgentTranscriptTests, U: AgentFlatRowTests, U: AgentPlanViewTests, U: AgentQueueViewTests | 自动 | 已做 |
+| R-AGT-02 | 记忆与上下文 | `ACP-AGENT-PLAN.md §12、§21` | U: AgentMemoryTests, U: AgentContextTests | 自动 | 已做 |
+| R-AGT-03 | 权限卡片 | `ACP-AGENT-PLAN.md` | U: AgentPermissionCardsTests | 自动 | 已做 |
+| R-SYNC-01 | 同步线格式 Mac 与安卓一致 | `PROTOCOL.md §9` | U: SyncWireRoundTripTests, S: sync-wire-vectors.txt | 自动 | 已做 |
+| R-SYNC-02 | 连接服务器同步（拉、推、冲突） | `SERVER-MODE-PLAN.md` | X: SyncTests, S: server-client-test.sh | 自动 | 已做 |
+| R-SYNC-03 | 删得太多先问 | `SERVER-MODE-PLAN.md §13.13` | U: SyncDeleteGuardTests | 自动 | 已做 |
+| R-SYNC-04 | Mac 与安卓经服务器互通 | `SERVER-MODE-PLAN.md` | S: android-server-e2e.sh | 自动（要平板） | 已做 |
+| R-SYNC-05 | 下载为本地工作区 / 变回本地 | `SERVER-MODE-PLAN.md §13.15` | U: ServerExportTests, U: ServerDetachTests | 自动 | 已做 |
+| R-MIR-01 | 离线副本建与双向合并 | `OFFLINE-MIRROR-PLAN.md` | U: MirrorBuildTests, U: MirrorApplyTests, U: MirrorSyncTests, T: mirrorPush, T: mirrorMerge | 自动 | 已做 |
+| R-MIR-02 | 行指纹两端一致 | `OFFLINE-MIRROR-PLAN.md` | U: MirrorFpTests, S: mirror-fp-vectors.txt | 自动 | 已做 |
+| R-BAK-01 | 备份与还原 | `BACKUP-PLAN.md` | U: BackupSnapshotTests, U: BackupRetentionTests, T: backupRestore | 自动 | 已做 |
+| R-OCR-01 | OCR 缓存与水印过滤，消费方只用滤过水印的 | §8 v3、`AGENTS.md` | U: OCRStoreTests, U: OCRWatermarkTests, U: OCRParseTests, L: ocr-runs | 自动 | 已做 |
+| R-OCR-02 | 本机 OCR 服务 | — | S: ocr-local-test.swift | 自动（要服务） | 已做 |
+| R-SCAN-01 | 扫描页对齐（左右 + 角度） | `SCAN-ALIGN-PLAN.md` | U: ScanAlignTests, U: MirrorAlignTests | 自动 | 已做 |
+| R-SET-01 | 设置改了界面当场跟着变 | — | T: prefsFollow, U: PrefsTests | 自动 | 已做 |
+| R-SET-02 | 快捷键默认值与 §1.5 一致，同一作用域不撞键 | §1.5 | U: ShortcutDefaultsTests | 自动 | 已做 |
+| R-SET-03 | 快捷键可改，基础命令固定不可改 | §1.5 | U: ShortcutReservedTests | 自动 | 已做 |
+| R-SET-04 | 设置键名不写字面量 | `CLEANUP-PLAN.md` T9 | L: appstorage-literal | 自动 | 已做 |
+| R-SET-05 | 启动时自动开启平板服务（设置开关） | — | — | 无 | 已做，待补测试 |
+| R-DIAG-01 | 导出排查日志 | §8.1 | M: M-002 | 手工 | 已做 |
+| R-DIAG-02 | 打点日志按文件开关 | §8.1 | U: DiagLogTests | 自动 | 已做 |
+| R-DIAG-03 | 埋点的键都有埋点、有测试读 | — | L: probe-keys | 自动 | 已做 |
+| R-DIAG-04 | 检查更新（Sparkle） | `BUILD-DETAILS.md` | M: M-003 | 手工 | 已做 |

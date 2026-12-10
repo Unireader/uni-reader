@@ -129,6 +129,41 @@ import Testing
         #expect(!deck.present(exerciseId: "zzz", mode: nil, filter: nil, tag: nil), "这一组里没有这道：停不到")
     }
 
+    /// 「重做上次做错的」（`EXERCISE-PLAN.md §12.5` 清单 41、42，原写「待用户实测」）：只挑上次做错的、都等着重新作答、从第一道开始；
+    /// 这一轮答对的照旧留在眼前，再挑一遍（关掉再开 / 开着时点「全部重做」都走 `startLastWrongRound`）就不在了。
+    @Test func lastWrongRoundPicksOnlyLastWrongAndDropsWhatYouFixed() throws {
+        let ws = try workspace(["a", "b", "c", "d"])
+        defer { ExerciseDeck.forget(workspace: ws) }
+        func stats(_ answer: String) -> ExerciseAttemptStats {
+            var s = ExerciseAttemptStats()
+            s.attempts = 1; s.lastAnswer = answer; s.lastAt = .now
+            if answer == "A" { s.correct = 1; s.lastCorrect = true } else { s.wrong = 1; s.lastCorrect = false }
+            return s
+        }
+        ws.stats = ["a": stats("B"), "b": stats("A"), "c": stats("B")]   // a、c 上次错；b 上次对；d 没做过
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        deck.go(to: 2)
+        deck.setFilter(.lastWrong)
+        #expect(deck.items.map(\.id) == ["a", "c"], "只剩上次做错的")
+        #expect(deck.index == 0, "从第一道开始")
+        #expect(deck.items.allSatisfy { deck.answer(for: $0) == nil }, "挑出来的都等着重新作答（以前的作答不显示）")
+        #expect(deck.lastWrongCount == 2)
+
+        _ = try deck.submit(["A"], elapsedMs: 10)                      // 第一道 a 这次答对
+        #expect(deck.answer(for: deck.items[0])?.correct == true)
+        ws.stats["a"] = stats("A")                                     // 库里最近一次变成对的
+        deck.reload()
+        #expect(deck.items.map(\.id) == ["a", "c"], "这一轮答对的照旧留在眼前，不会突然消失")
+
+        deck.startLastWrongRound()                                     // 开着时点「全部重做」= 再挑一遍
+        #expect(deck.items.map(\.id) == ["c"], "再挑一遍：答对的 a 不在了")
+        #expect(deck.answer(for: deck.items[0]) == nil && deck.index == 0)
+
+        deck.setFilter(.all)
+        deck.setFilter(.lastWrong)                                     // 关掉再开同理
+        #expect(deck.items.map(\.id) == ["c"])
+    }
+
     @Test func redoAndClearedRecordsHideEarlierAnswers() throws {
         let ws = try workspace(["a"])
         defer { ExerciseDeck.forget(workspace: ws) }
