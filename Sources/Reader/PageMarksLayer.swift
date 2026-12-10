@@ -36,90 +36,100 @@ final class PageMarksLayer: QuietLayer {
         Probe.hit(.marksDraw)   // 标记层整页位图重画一次（自测：滚动停下、拖选时不该来）
         guard !isEmpty else { return }
         yDown(ctx)
-        let s = bounds.size
-        func px(_ r: CGRect) -> CGRect {
-            CGRect(x: r.minX * s.width, y: r.minY * s.height, width: r.width * s.width, height: r.height * s.height)
-        }
-        func fillRound(_ r: CGRect, radius: CGFloat, color: CGColor) {
-            ctx.setFillColor(color)
-            ctx.addPath(CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil))
-            ctx.fillPath()
-        }
-
-        // OCR 调试：按黄金角旋转色相上色 + 序号（分组模式下同组同色）
-        if !ocrBlocks.isEmpty {
-            let grouped = !ocrGroups.isEmpty
-            for (i, run) in ocrBlocks.enumerated() {
-                let r = px(run.rect)
-                let key = grouped ? (ocrGroups.indices.contains(i) ? ocrGroups[i] : i) : i
-                let hue = (Double(key) * 0.61803398875).truncatingRemainder(dividingBy: 1)
-                let c = NSColor(hue: hue, saturation: 0.8, brightness: 0.95, alpha: 1)
-                let path = CGPath(roundedRect: r, cornerWidth: 2 * pt, cornerHeight: 2 * pt, transform: nil)
-                ctx.setFillColor(c.withAlphaComponent(0.28).cgColor)
-                ctx.addPath(path); ctx.fillPath()
-                ctx.setStrokeColor(c.cgColor); ctx.setLineWidth(pt)
-                ctx.addPath(path); ctx.strokePath()
-                drawLabel("\(key)", at: CGPoint(x: r.minX + 2 * pt, y: r.minY + pt), color: c, in: ctx)
-            }
-        }
-        if !ocrWatermarks.isEmpty {
-            ctx.saveGState()
-            ctx.setStrokeColor(NSColor.gray.withAlphaComponent(0.75).cgColor)
-            ctx.setLineWidth(pt)
-            ctx.setLineDash(phase: 0, lengths: [4 * pt, 3 * pt])
-            for run in ocrWatermarks {
-                ctx.addPath(CGPath(roundedRect: px(run.rect), cornerWidth: 2 * pt, cornerHeight: 2 * pt, transform: nil))
-            }
-            ctx.strokePath()
-            ctx.restoreGState()
-        }
-
+        drawOCRBlocks(in: ctx)
+        drawWatermarks(in: ctx)
         // 高亮 / 批注标记：铺色 / 画线 / 画框 / 删除线
-        for m in marks {
-            switch m.style {
-            case .fill:
-                let c = m.color.copy(alpha: m.fillOpacity) ?? m.color
-                for r in m.rects { fillRound(px(r).insetBy(dx: -pt, dy: -0.5 * pt), radius: 2 * pt, color: c) }
-            case .underline:
-                let c = m.color.copy(alpha: Highlight.strokeOpacity) ?? m.color
-                ctx.setStrokeColor(c)
-                ctx.setLineCap(.round)
-                for r in m.rects {
-                    let p = px(r)
-                    let w = max(1.5 * pt, p.height * 0.07)
-                    let y = p.maxY + w * 0.5
-                    ctx.setLineWidth(w)
-                    ctx.move(to: CGPoint(x: p.minX - pt, y: y))
-                    ctx.addLine(to: CGPoint(x: p.maxX + pt, y: y))
-                    ctx.strokePath()
-                }
-            case .strike:
-                let c = m.color.copy(alpha: Highlight.strokeOpacity) ?? m.color
-                ctx.setStrokeColor(c)
-                ctx.setLineCap(.round)
-                for r in m.rects {
-                    let p = px(r)
-                    ctx.setLineWidth(max(1.5 * pt, p.height * 0.07))
-                    ctx.move(to: CGPoint(x: p.minX - pt, y: p.midY))
-                    ctx.addLine(to: CGPoint(x: p.maxX + pt, y: p.midY))
-                    ctx.strokePath()
-                }
-            case .box:
-                let c = m.color.copy(alpha: Highlight.strokeOpacity) ?? m.color
-                ctx.setStrokeColor(c)
-                ctx.setLineWidth(1.5 * pt)
-                for r in m.rects {
-                    ctx.addPath(CGPath(roundedRect: px(r).insetBy(dx: -1.5 * pt, dy: -pt),
-                                       cornerWidth: 2 * pt, cornerHeight: 2 * pt, transform: nil))
-                    ctx.strokePath()
-                }
-            }
-        }
-
+        for m in marks { drawMark(m, in: ctx) }
         // 搜索命中：全部淡黄（当前那一处的橙色在 `PageLayerGroup.activeMatch` 上）
         for r in matchRects {
-            fillRound(px(r).insetBy(dx: -pt, dy: -0.5 * pt), radius: 4 * pt,
+            fillRound(ctx, px(r).insetBy(dx: -pt, dy: -0.5 * pt), radius: 4 * pt,
                       color: NSColor.systemYellow.withAlphaComponent(0.35).cgColor)
+        }
+    }
+
+    /// 页内归一化矩形 → 层内坐标。
+    private func px(_ r: CGRect) -> CGRect {
+        let s = bounds.size
+        return CGRect(x: r.minX * s.width, y: r.minY * s.height, width: r.width * s.width, height: r.height * s.height)
+    }
+
+    private func fillRound(_ ctx: CGContext, _ r: CGRect, radius: CGFloat, color: CGColor) {
+        ctx.setFillColor(color)
+        ctx.addPath(CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        ctx.fillPath()
+    }
+
+    /// OCR 调试：按黄金角旋转色相上色 + 序号（分组模式下同组同色）。
+    private func drawOCRBlocks(in ctx: CGContext) {
+        guard !ocrBlocks.isEmpty else { return }
+        let grouped = !ocrGroups.isEmpty
+        for (i, run) in ocrBlocks.enumerated() {
+            let r = px(run.rect)
+            let key = grouped ? (ocrGroups.indices.contains(i) ? ocrGroups[i] : i) : i
+            let hue = (Double(key) * 0.61803398875).truncatingRemainder(dividingBy: 1)
+            let c = NSColor(hue: hue, saturation: 0.8, brightness: 0.95, alpha: 1)
+            let path = CGPath(roundedRect: r, cornerWidth: 2 * pt, cornerHeight: 2 * pt, transform: nil)
+            ctx.setFillColor(c.withAlphaComponent(0.28).cgColor)
+            ctx.addPath(path); ctx.fillPath()
+            ctx.setStrokeColor(c.cgColor); ctx.setLineWidth(pt)
+            ctx.addPath(path); ctx.strokePath()
+            drawLabel("\(key)", at: CGPoint(x: r.minX + 2 * pt, y: r.minY + pt), color: c, in: ctx)
+        }
+    }
+
+    /// 被判为水印的 OCR 块：灰色虚线框。
+    private func drawWatermarks(in ctx: CGContext) {
+        guard !ocrWatermarks.isEmpty else { return }
+        ctx.saveGState()
+        ctx.setStrokeColor(NSColor.gray.withAlphaComponent(0.75).cgColor)
+        ctx.setLineWidth(pt)
+        ctx.setLineDash(phase: 0, lengths: [4 * pt, 3 * pt])
+        for run in ocrWatermarks {
+            ctx.addPath(CGPath(roundedRect: px(run.rect), cornerWidth: 2 * pt, cornerHeight: 2 * pt, transform: nil))
+        }
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+
+    /// 一条高亮 / 批注标记。
+    private func drawMark(_ m: Mark, in ctx: CGContext) {
+        switch m.style {
+        case .fill:
+            let c = m.color.copy(alpha: m.fillOpacity) ?? m.color
+            for r in m.rects { fillRound(ctx, px(r).insetBy(dx: -pt, dy: -0.5 * pt), radius: 2 * pt, color: c) }
+        case .underline:
+            let c = m.color.copy(alpha: Highlight.strokeOpacity) ?? m.color
+            ctx.setStrokeColor(c)
+            ctx.setLineCap(.round)
+            for r in m.rects {
+                let p = px(r)
+                let w = max(1.5 * pt, p.height * 0.07)
+                let y = p.maxY + w * 0.5
+                ctx.setLineWidth(w)
+                ctx.move(to: CGPoint(x: p.minX - pt, y: y))
+                ctx.addLine(to: CGPoint(x: p.maxX + pt, y: y))
+                ctx.strokePath()
+            }
+        case .strike:
+            let c = m.color.copy(alpha: Highlight.strokeOpacity) ?? m.color
+            ctx.setStrokeColor(c)
+            ctx.setLineCap(.round)
+            for r in m.rects {
+                let p = px(r)
+                ctx.setLineWidth(max(1.5 * pt, p.height * 0.07))
+                ctx.move(to: CGPoint(x: p.minX - pt, y: p.midY))
+                ctx.addLine(to: CGPoint(x: p.maxX + pt, y: p.midY))
+                ctx.strokePath()
+            }
+        case .box:
+            let c = m.color.copy(alpha: Highlight.strokeOpacity) ?? m.color
+            ctx.setStrokeColor(c)
+            ctx.setLineWidth(1.5 * pt)
+            for r in m.rects {
+                ctx.addPath(CGPath(roundedRect: px(r).insetBy(dx: -1.5 * pt, dy: -pt),
+                                   cornerWidth: 2 * pt, cornerHeight: 2 * pt, transform: nil))
+                ctx.strokePath()
+            }
         }
     }
 

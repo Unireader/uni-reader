@@ -41,19 +41,27 @@ enum SearchSources {
     /// `kinds` = 只要这几类来源；nil = 全部。「关联」只要 `md` + `ann`。
     static func all(for ws: WorkspaceManager, kinds: Set<SearchIndex.SourceKind>? = nil) -> [SearchIndex.Source] {
         guard let store = ws.store else { return [] }
+        func want(_ k: SearchIndex.SourceKind) -> Bool { kinds?.contains(k) ?? true }
+        var out: [SearchIndex.Source] = []
+        out += documentSources(ws, store: store, annotations: want(.ann), pages: want(.pdf))
+        if want(.md) { out += noteSources(ws) }
+        out += workspaceSources(ws, store: store, want: want)
+        return out
+    }
+
+    /// PDF 每页文字 + 每本书的批注。
+    private static func documentSources(_ ws: WorkspaceManager, store: LibraryStore, annotations: Bool, pages wantPages: Bool)
+        -> [SearchIndex.Source] {
         var out: [SearchIndex.Source] = []
         let provider = OCRBackend.current.providerID
-        func want(_ k: SearchIndex.SourceKind) -> Bool { kinds?.contains(k) ?? true }
-
-        // PDF 每页文字 + 每本书的批注
         for d in ws.documents {
             let id = d.id, title = d.title
-            if want(.ann) {
+            if annotations {
                 out.append(.init(key: SearchIndex.SourceKind.ann.key(id), title: title, stamp: {
                     annotationStamp(store: store, documentId: id)
                 }, loadAll: { annotationChunks(store: store, documentId: id, title: title) }))
             }
-            guard want(.pdf) else { continue }
+            guard wantPages else { continue }
             // 文件在哪、内容指纹：查两次库 + 看一次文件在不在，**留到索引的线程上第一次用时再查**（2026-12-05 起）。
             // 原来在这里当场查，⌘P / `[[` 补全 / Agent 搜索每次都在主线程逐本书查一遍（书多、书在外置盘上时明显）。
             let pages = d.pageCount
@@ -68,8 +76,13 @@ enum SearchSources {
             }))
         }
 
-        // Markdown 笔记（内建 Notes/ 与引用目录）
-        for n in ws.allNotes where want(.md) {
+        return out
+    }
+
+    /// Markdown 笔记（内建 Notes/ 与引用目录），连同笔记里的链接。
+    private static func noteSources(_ ws: WorkspaceManager) -> [SearchIndex.Source] {
+        var out: [SearchIndex.Source] = []
+        for n in ws.allNotes {
             guard let url = ws.noteURL(n.ref) else { continue }
             let key = n.ref.key, title = n.title
             out.append(.init(key: SearchIndex.SourceKind.md.key(key), title: title, stamp: {
@@ -90,6 +103,13 @@ enum SearchSources {
             }))
         }
 
+        return out
+    }
+
+    /// 习题、Agent 记忆、Agent 对话记录、Agent 上下文。
+    private static func workspaceSources(_ ws: WorkspaceManager, store: LibraryStore,
+                                         want: (SearchIndex.SourceKind) -> Bool) -> [SearchIndex.Source] {
+        var out: [SearchIndex.Source] = []
         // 习题、Agent 上下文、Agent 记忆：整个工作区各一个来源（条数 + 最新修改时间当指纹）
         let docTitles = Dictionary(ws.documents.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
         if want(.ex) { out.append(.init(key: SearchIndex.SourceKind.ex.key("all"), title: "exercises", stamp: {
@@ -123,8 +143,7 @@ enum SearchSources {
                 }))
             }
         }
-        guard want(.ctx) else { return out }
-        out.append(.init(key: SearchIndex.SourceKind.ctx.key("all"), title: "agent contexts", stamp: {
+        if want(.ctx) { out.append(.init(key: SearchIndex.SourceKind.ctx.key("all"), title: "agent contexts", stamp: {
             let rows = (try? store.agentContexts()) ?? []
             return "\(rows.count)|\(rows.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0)"
         }, load: {
@@ -133,7 +152,7 @@ enum SearchSources {
                     SearchIndex.Chunk(.context, owner: c.id, title: c.title, heading: c.agent, body: $0)
                 }
             }
-        }))
+        })) }
         return out
     }
 

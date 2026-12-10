@@ -164,96 +164,119 @@ enum AgentTranscript {
     static func apply(_ update: SessionUpdate, to items: inout [AgentItem]) -> Bool {
         switch update {
         case .userMessageChunk(.image(let img)):
-            // 回放：图片挂到眼前这条用户消息上（发送时图片排在文字后面），没有就单起一条
-            guard let data = Data(base64Encoded: img.data) else { return false }
-            let pic = AgentImage(data: data, mimeType: img.mimeType)
-            if case .user(let prev, let imgs, let ctx)? = items.last?.kind {
-                items[items.count - 1].kind = .user(prev, images: imgs + [pic], context: ctx)
-            } else {
-                items.append(AgentItem(kind: .user("", images: [pic])))
-            }
-            return true
+            return applyUserImage(img, to: &items)
         case .userMessageChunk(.resourceLink(let r)):
             // 回放：`@` 附上的文件，用户那句话里已经写着 `@名字`，不再把 URI 拼进去；记进气泡下面那行「上下文」
             return addContext([AgentSentContext.reference(name: r.name, uri: r.uri, mimeType: r.mimeType,
                                                           description: r.description)], to: &items)
         case .userMessageChunk(let b):
-            guard let raw = text(of: b) else { return false }
-            let parts = splitHidden(raw)
-            let extra = parts.hidden.flatMap { AgentSentContext.parse(hidden: $0) }
-            let t = parts.visible.trimmingCharacters(in: .whitespacesAndNewlines)
-            if case .user(let prev, let imgs, let ctx)? = items.last?.kind {
-                if t.isEmpty { return addContext(extra, to: &items) }
-                // Agent 把 `@` 附件（resource_link）转成了文字、跟在那句话后面单独一块（Kimi 是本机路径 / `<resource_link …/>`，
-                // Claude Code 是 `[@名字](file://…)`；用户 2026-11-12 截图「后面有一堆路径」）：那句话里已经写着 `@名字`，
-                // 正文里不显示，记进「上下文」
-                if AgentMention.isLinkEcho(t) { return addContext(AgentSentContext.references(echo: t) + extra, to: &items) }
-                // 我们发的每条消息只有**一块**看得见的文字（其余是附件 / 图片 / 上下文块），眼前这条已经有字了，再来的字就是
-                // 下一句（那句话之后 Agent 没回就又发了「继续」，以前会接成一句「……空的继续」）。还没字的那条（只有图片）把字补上。
-                if prev.isEmpty {
-                    items[items.count - 1].kind = .user(t, images: imgs, context: AgentSentContext.merged(ctx, extra))
-                    return true
-                }
-            }
-            guard !t.isEmpty else { return false }
-            items.append(AgentItem(kind: .user(t, images: [], context: extra)))
-            return true
+            return applyUserText(b, to: &items)
         case .agentMessageChunk(let b):
-            guard let t = text(of: b) else { return false }
-            if case .agent(let prev)? = items.last?.kind {
-                items[items.count - 1].kind = .agent(prev + t)
-            } else {
-                guard !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-                items.append(AgentItem(kind: .agent(t)))
-            }
-            return true
+            return appendStream(b, to: &items, make: AgentItem.Kind.agent) { if case .agent(let t) = $0 { t } else { nil } }
         case .agentThoughtChunk(let b):
-            guard let t = text(of: b) else { return false }
-            if case .thought(let prev)? = items.last?.kind {
-                items[items.count - 1].kind = .thought(prev + t)
-            } else {
-                // Kimi 每次调工具前后会发一个空的思考片段（spike 实测），别为它多出一条空的「思考过程」
-                guard !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-                items.append(AgentItem(kind: .thought(t)))
-            }
-            return true
+            // Kimi 每次调工具前后会发一个空的思考片段（spike 实测），别为它多出一条空的「思考过程」
+            return appendStream(b, to: &items, make: AgentItem.Kind.thought) { if case .thought(let t) = $0 { t } else { nil } }
         case .toolCall(let tc):
-            let call = AgentToolCall(callId: tc.toolCallId, title: prettyTitle(tc.title ?? tc.toolCallId),
-                                     kind: tc.kind?.rawValue, status: tc.status, output: outputText(tc.content))
-            if let i = toolIndex(tc.toolCallId, in: items) {
-                items[i].kind = .tool(call)          // 同一 id 再来一次（回放）→ 覆盖
-            } else {
-                items.append(AgentItem(kind: .tool(call)))
-            }
-            return true
+            return applyToolCall(tc, to: &items)
         case .toolCallUpdate(let u):
-            guard let i = toolIndex(u.toolCallId, in: items), case .tool(var call) = items[i].kind else {
-                // 没见过开头就来了更新：当成新的一条
-                items.append(AgentItem(kind: .tool(AgentToolCall(
-                    callId: u.toolCallId, title: prettyTitle(u.title ?? u.toolCallId), kind: u.kind?.rawValue,
-                    status: u.status, output: outputText(u.content ?? [])))))
-                return true
-            }
-            if let s = u.status { call.status = s }
-            if let t = u.title { call.title = prettyTitle(t) }
-            if let k = u.kind { call.kind = k.rawValue }
-            if let c = u.content { call.output = outputText(c) }
-            // 什么都没变就别写回去：写一次 = 面板刷新一次（有的 Agent 同一条更新会重复推）
-            guard items[i].kind != .tool(call) else { return false }
-            items[i].kind = .tool(call)
-            return true
+            return applyToolCallUpdate(u, to: &items)
         case .plan(let p):
-            let entries = p.entries.map { AgentPlanEntry(text: $0.content, status: $0.status) }
-            // 计划是整体替换语义：已有就原地换，免得每改一项就多出一份
-            if let i = items.lastIndex(where: { if case .plan = $0.kind { return true } else { return false } }) {
-                items[i].kind = .plan(entries)
-            } else {
-                items.append(AgentItem(kind: .plan(entries)))
-            }
-            return true
+            return applyPlan(p, to: &items)
         default:
             return false
         }
+    }
+
+    /// 回放：图片挂到眼前这条用户消息上（发送时图片排在文字后面），没有就单起一条。
+    private static func applyUserImage(_ img: ImageContent, to items: inout [AgentItem]) -> Bool {
+            guard let data = Data(base64Encoded: img.data) else { return false }
+        let pic = AgentImage(data: data, mimeType: img.mimeType)
+        if case .user(let prev, let imgs, let ctx)? = items.last?.kind {
+            items[items.count - 1].kind = .user(prev, images: imgs + [pic], context: ctx)
+        } else {
+            items.append(AgentItem(kind: .user("", images: [pic])))
+        }
+        return true
+    }
+
+    /// 用户消息的文字：藏着的上下文块记进「上下文」；`@` 附件的回显不进正文；一条消息只有一块看得见的文字。
+    private static func applyUserText(_ b: ContentBlock, to items: inout [AgentItem]) -> Bool {
+        guard let raw = text(of: b) else { return false }
+        let parts = splitHidden(raw)
+        let extra = parts.hidden.flatMap { AgentSentContext.parse(hidden: $0) }
+        let t = parts.visible.trimmingCharacters(in: .whitespacesAndNewlines)
+        if case .user(let prev, let imgs, let ctx)? = items.last?.kind {
+            if t.isEmpty { return addContext(extra, to: &items) }
+            // Agent 把 `@` 附件（resource_link）转成了文字、跟在那句话后面单独一块（Kimi 是本机路径 / `<resource_link …/>`，
+            // Claude Code 是 `[@名字](file://…)`；用户 2026-11-12 截图「后面有一堆路径」）：那句话里已经写着 `@名字`，
+            // 正文里不显示，记进「上下文」
+            if AgentMention.isLinkEcho(t) { return addContext(AgentSentContext.references(echo: t) + extra, to: &items) }
+            // 我们发的每条消息只有**一块**看得见的文字（其余是附件 / 图片 / 上下文块），眼前这条已经有字了，再来的字就是
+            // 下一句（那句话之后 Agent 没回就又发了「继续」，以前会接成一句「……空的继续」）。还没字的那条（只有图片）把字补上。
+            if prev.isEmpty {
+                items[items.count - 1].kind = .user(t, images: imgs, context: AgentSentContext.merged(ctx, extra))
+                return true
+            }
+        }
+        guard !t.isEmpty else { return false }
+        items.append(AgentItem(kind: .user(t, images: [], context: extra)))
+        return true
+    }
+
+    /// Agent 正文 / 思考：接在同种的上一条后面；新起一条时空白片段不要。
+    private static func appendStream(_ b: ContentBlock, to items: inout [AgentItem], make: (String) -> AgentItem.Kind,
+                                     existing: (AgentItem.Kind) -> String?) -> Bool {
+        guard let t = text(of: b) else { return false }
+        if let last = items.last, let prev = existing(last.kind) {
+            items[items.count - 1].kind = make(prev + t)
+        } else {
+            guard !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            items.append(AgentItem(kind: make(t)))
+        }
+        return true
+    }
+
+    /// 新的工具调用；同一 id 再来一次（回放）→ 覆盖。
+    private static func applyToolCall(_ tc: ToolCallUpdate, to items: inout [AgentItem]) -> Bool {
+        let call = AgentToolCall(callId: tc.toolCallId, title: prettyTitle(tc.title ?? tc.toolCallId),
+                                 kind: tc.kind?.rawValue, status: tc.status, output: outputText(tc.content))
+        if let i = toolIndex(tc.toolCallId, in: items) {
+            items[i].kind = .tool(call)          // 同一 id 再来一次（回放）→ 覆盖
+        } else {
+            items.append(AgentItem(kind: .tool(call)))
+        }
+        return true
+    }
+
+    /// 工具调用的更新；没见过开头就来了更新 → 当成新的一条；什么都没变就不写回（写一次 = 面板刷新一次）。
+    private static func applyToolCallUpdate(_ u: ToolCallUpdateDetails, to items: inout [AgentItem]) -> Bool {
+        guard let i = toolIndex(u.toolCallId, in: items), case .tool(var call) = items[i].kind else {
+            // 没见过开头就来了更新：当成新的一条
+            items.append(AgentItem(kind: .tool(AgentToolCall(
+                callId: u.toolCallId, title: prettyTitle(u.title ?? u.toolCallId), kind: u.kind?.rawValue,
+                status: u.status, output: outputText(u.content ?? [])))))
+            return true
+        }
+        if let s = u.status { call.status = s }
+        if let t = u.title { call.title = prettyTitle(t) }
+        if let k = u.kind { call.kind = k.rawValue }
+        if let c = u.content { call.output = outputText(c) }
+        // 什么都没变就别写回去：写一次 = 面板刷新一次（有的 Agent 同一条更新会重复推）
+        guard items[i].kind != .tool(call) else { return false }
+        items[i].kind = .tool(call)
+        return true
+    }
+
+    /// 计划是整体替换语义：已有就原地换，免得每改一项就多出一份。
+    private static func applyPlan(_ p: Plan, to items: inout [AgentItem]) -> Bool {
+        let entries = p.entries.map { AgentPlanEntry(text: $0.content, status: $0.status) }
+        // 计划是整体替换语义：已有就原地换，免得每改一项就多出一份
+        if let i = items.lastIndex(where: { if case .plan = $0.kind { return true } else { return false } }) {
+            items[i].kind = .plan(entries)
+        } else {
+            items.append(AgentItem(kind: .plan(entries)))
+        }
+        return true
     }
 
     private static func toolIndex(_ id: String, in items: [AgentItem]) -> Int? {

@@ -232,86 +232,117 @@ extension MCPFacade {
         var out: MCPObject = ["document_id": id, "title": doc.title, "link": link(ws, doc: id)]
         var lines: [String] = ["“\(doc.title)”"]
 
-        if kinds.contains("note") {
-            let notes = snap.notes.filter { inPages($0.page) }
-                .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
-            out["notes"] = notes.map { n -> MCPObject in
-                var o: MCPObject = ["id": n.id.uuidString, "page": PageNo.external(n.page), "rect": Self.rectArray(n.anchor),
-                                    "quote": n.quote, "text": n.text, "type": typeName(n.typeId), "display": n.display.rawValue,
-                                    "style": n.style.rawValue,
-                                    "created_at": MCPJSON.iso(n.createdAt), "updated_at": MCPJSON.iso(n.updatedAt),
-                                    "link": link(ws, doc: id, note: n.id)]
-                if let c = n.color { o["color"] = Self.hex(c) }   // 显式铺色才给；没设 = 按类型色
-                if let src = n.source { o["source"] = ["kind": src.kind, "provider": src.provider, "url": src.url] as MCPObject }
-                return o
-            }
-            lines.append("Notes (\(notes.count)):")
-            lines += notes.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] “\($0.quote.flattenedQuote.prefix(60))” → \($0.text.prefix(120))" }
-        }
-        if kinds.contains("highlight") {
-            let hs = snap.highlights.filter { inPages($0.page) }
-                .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
-            out["highlights"] = hs.map { h -> MCPObject in
-                ["id": h.id.uuidString, "page": PageNo.external(h.page), "rect": Self.rectArray(h.anchor),
-                 "quote": h.quote, "color": Self.hex(h.color), "style": h.style.rawValue,
-                 "created_at": MCPJSON.iso(h.createdAt), "link": link(ws, doc: id, note: h.id)]
-            }
-            lines.append("Highlights (\(hs.count)):")
-            lines += hs.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] “\($0.quote.flattenedQuote.prefix(80))”" }
-        }
-        if kinds.contains("bookmark") {
-            let bs = snap.bookmarks.filter { inPages($0.page) }.sorted(by: Bookmark.before)
-            out["bookmarks"] = bs.map { b -> MCPObject in
-                ["id": b.id.uuidString, "page": PageNo.external(b.page), "frac": b.frac, "title": b.title,
-                 "created_at": MCPJSON.iso(b.createdAt), "link": link(ws, doc: id, note: b.id)]
-            }
-            lines.append("Bookmarks (\(bs.count)):")
-            lines += bs.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] \($0.title)" }
-        }
-        if kinds.contains("image_note") {
-            let ims = snap.images.filter { inPages($0.page) }
-                .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
-            out["image_notes"] = ims.map { im -> MCPObject in
-                var o: MCPObject = ["id": im.id.uuidString, "page": PageNo.external(im.page), "rect": Self.rectArray(im.anchor),
-                                    "caption": im.caption, "image_sha256": im.image, "link": link(ws, doc: id, note: im.id)]
-                switch im.source {
-                case let .pdf(page, rect, pages):
-                    o["from"] = ["kind": "pdf", "page": PageNo.external(page), "rect": Self.rectArray(rect), "pages": pages] as MCPObject
-                case let .file(name):
-                    o["from"] = ["kind": "file", "name": name] as MCPObject
-                }
-                return o
-            }
-            lines.append("Image notes (\(ims.count)):")
-            lines += ims.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] \($0.caption.isEmpty ? "(no caption)" : $0.caption.prefix(80))" }
-        }
-        if kinds.contains("ai_thread") {
-            let ts = ws.aiThreads(documentId: id).filter { inPages($0.page) }.sorted { $0.page < $1.page }
-            out["ai_threads"] = ts.map { t -> MCPObject in
-                ["id": t.id.uuidString, "page": PageNo.external(t.page), "provider": t.provider, "url": t.url,
-                 "title": t.title, "state": t.state == .ok ? "ok" : "suspect", "created_at": MCPJSON.iso(t.createdAt),
-                 "link": link(ws, doc: id, page: PageNo.external(t.page))]
-            }
-            lines.append("AI threads (\(ts.count)):")
-            lines += ts.map { "- p.\(PageNo.external($0.page)) \($0.provider) \($0.title.isEmpty ? $0.url : $0.title)" }
-        }
+        func add(_ key: String, _ r: (value: Any, lines: [String])) { out[key] = r.value; lines += r.lines }
+        if kinds.contains("note") { add("notes", listNotes(snap.notes, ws: ws, id: id, inPages: inPages, typeName: typeName)) }
+        if kinds.contains("highlight") { add("highlights", listHighlights(snap.highlights, ws: ws, id: id, inPages: inPages)) }
+        if kinds.contains("bookmark") { add("bookmarks", listBookmarks(snap.bookmarks, ws: ws, id: id, inPages: inPages)) }
+        if kinds.contains("image_note") { add("image_notes", listImageNotes(snap.images, ws: ws, id: id, inPages: inPages)) }
+        if kinds.contains("ai_thread") { add("ai_threads", listAIThreads(ws: ws, id: id, inPages: inPages)) }
         if kinds.contains("scratch_pad") {
-            let ps = (s?.scratchPads ?? ws.scratchPads(documentId: id)).filter { inPages($0.anchorPage) }.sorted { $0.anchorPage < $1.anchorPage }
-            out["scratch_pads"] = ps.map { p -> MCPObject in
-                ["id": p.id.uuidString, "page": PageNo.external(p.anchorPage), "title": p.title,
-                 "anchor": [p.anchorX, p.anchorY], "link": link(ws, doc: id, page: PageNo.external(p.anchorPage), frac: p.anchorY)]
-            }
-            lines.append("Scratch pads (\(ps.count)):")
-            lines += ps.map { "- p.\(PageNo.external($0.anchorPage)) \($0.title.isEmpty ? "(untitled)" : $0.title)" }
+            add("scratch_pads", listScratchPads(s?.scratchPads ?? ws.scratchPads(documentId: id), ws: ws, id: id, inPages: inPages))
         }
-        if kinds.contains("ink") {
-            let sums = ((try? ws.store?.inkPageSummaries(documentId: id)) ?? []).filter { inPages($0.page) }.sorted { $0.page < $1.page }
-            out["ink"] = ["pages": sums.map { ["page": PageNo.external($0.page), "count": $0.count] as MCPObject },
-                          "total": sums.reduce(0) { $0 + $1.count }] as MCPObject
-            lines.append("Ink: \(sums.reduce(0) { $0 + $1.count }) strokes on \(sums.count) pages" +
-                         (sums.isEmpty ? "" : " (" + sums.prefix(30).map { "p.\(PageNo.external($0.page))×\($0.count)" }.joined(separator: ", ") + (sums.count > 30 ? ", …" : "") + ")"))
-        }
+        if kinds.contains("ink") { add("ink", listInk(ws: ws, id: id, inPages: inPages)) }
         return (out, lines.joined(separator: "\n"))
+    }
+
+    private func listNotes(_ all: [TextNote], ws: WorkspaceManager, id: String, inPages: (Int) -> Bool, typeName: (UUID?) -> Any) -> (value: Any, lines: [String]) {
+        let notes = all.filter { inPages($0.page) }
+            .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
+        let value: Any = notes.map { n -> MCPObject in
+            var o: MCPObject = ["id": n.id.uuidString, "page": PageNo.external(n.page), "rect": Self.rectArray(n.anchor),
+                                "quote": n.quote, "text": n.text, "type": typeName(n.typeId), "display": n.display.rawValue,
+                                "style": n.style.rawValue,
+                                "created_at": MCPJSON.iso(n.createdAt), "updated_at": MCPJSON.iso(n.updatedAt),
+                                "link": link(ws, doc: id, note: n.id)]
+            if let c = n.color { o["color"] = Self.hex(c) }   // 显式铺色才给；没设 = 按类型色
+            if let src = n.source { o["source"] = ["kind": src.kind, "provider": src.provider, "url": src.url] as MCPObject }
+            return o
+        }
+        var lines = [String]()
+        lines.append("Notes (\(notes.count)):")
+        lines += notes.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] “\($0.quote.flattenedQuote.prefix(60))” → \($0.text.prefix(120))" }
+        return (value, lines)
+    }
+
+    private func listHighlights(_ all: [Highlight], ws: WorkspaceManager, id: String, inPages: (Int) -> Bool) -> (value: Any, lines: [String]) {
+        let hs = all.filter { inPages($0.page) }
+            .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
+        let value: Any = hs.map { h -> MCPObject in
+            ["id": h.id.uuidString, "page": PageNo.external(h.page), "rect": Self.rectArray(h.anchor),
+             "quote": h.quote, "color": Self.hex(h.color), "style": h.style.rawValue,
+             "created_at": MCPJSON.iso(h.createdAt), "link": link(ws, doc: id, note: h.id)]
+        }
+        var lines = [String]()
+        lines.append("Highlights (\(hs.count)):")
+        lines += hs.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] “\($0.quote.flattenedQuote.prefix(80))”" }
+        return (value, lines)
+    }
+
+    private func listBookmarks(_ all: [Bookmark], ws: WorkspaceManager, id: String, inPages: (Int) -> Bool) -> (value: Any, lines: [String]) {
+        let bs = all.filter { inPages($0.page) }.sorted(by: Bookmark.before)
+        let value: Any = bs.map { b -> MCPObject in
+            ["id": b.id.uuidString, "page": PageNo.external(b.page), "frac": b.frac, "title": b.title,
+             "created_at": MCPJSON.iso(b.createdAt), "link": link(ws, doc: id, note: b.id)]
+        }
+        var lines = [String]()
+        lines.append("Bookmarks (\(bs.count)):")
+        lines += bs.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] \($0.title)" }
+        return (value, lines)
+    }
+
+    private func listImageNotes(_ all: [ImageNote], ws: WorkspaceManager, id: String, inPages: (Int) -> Bool) -> (value: Any, lines: [String]) {
+        let ims = all.filter { inPages($0.page) }
+            .sorted { $0.page != $1.page ? $0.page < $1.page : $0.anchor.minY < $1.anchor.minY }
+        let value: Any = ims.map { im -> MCPObject in
+            var o: MCPObject = ["id": im.id.uuidString, "page": PageNo.external(im.page), "rect": Self.rectArray(im.anchor),
+                                "caption": im.caption, "image_sha256": im.image, "link": link(ws, doc: id, note: im.id)]
+            switch im.source {
+            case let .pdf(page, rect, pages):
+                o["from"] = ["kind": "pdf", "page": PageNo.external(page), "rect": Self.rectArray(rect), "pages": pages] as MCPObject
+            case let .file(name):
+                o["from"] = ["kind": "file", "name": name] as MCPObject
+            }
+            return o
+        }
+        var lines = [String]()
+        lines.append("Image notes (\(ims.count)):")
+        lines += ims.map { "- p.\(PageNo.external($0.page)) [\($0.id.uuidString.prefix(8))] \($0.caption.isEmpty ? "(no caption)" : $0.caption.prefix(80))" }
+        return (value, lines)
+    }
+
+    private func listAIThreads(ws: WorkspaceManager, id: String, inPages: (Int) -> Bool) -> (value: Any, lines: [String]) {
+        let ts = ws.aiThreads(documentId: id).filter { inPages($0.page) }.sorted { $0.page < $1.page }
+        let value: Any = ts.map { t -> MCPObject in
+            ["id": t.id.uuidString, "page": PageNo.external(t.page), "provider": t.provider, "url": t.url,
+             "title": t.title, "state": t.state == .ok ? "ok" : "suspect", "created_at": MCPJSON.iso(t.createdAt),
+             "link": link(ws, doc: id, page: PageNo.external(t.page))]
+        }
+        var lines = [String]()
+        lines.append("AI threads (\(ts.count)):")
+        lines += ts.map { "- p.\(PageNo.external($0.page)) \($0.provider) \($0.title.isEmpty ? $0.url : $0.title)" }
+        return (value, lines)
+    }
+
+    private func listScratchPads(_ all: [ScratchPad], ws: WorkspaceManager, id: String, inPages: (Int) -> Bool) -> (value: Any, lines: [String]) {
+        let ps = all.filter { inPages($0.anchorPage) }.sorted { $0.anchorPage < $1.anchorPage }
+        let value: Any = ps.map { p -> MCPObject in
+            ["id": p.id.uuidString, "page": PageNo.external(p.anchorPage), "title": p.title,
+             "anchor": [p.anchorX, p.anchorY], "link": link(ws, doc: id, page: PageNo.external(p.anchorPage), frac: p.anchorY)]
+        }
+        var lines = [String]()
+        lines.append("Scratch pads (\(ps.count)):")
+        lines += ps.map { "- p.\(PageNo.external($0.anchorPage)) \($0.title.isEmpty ? "(untitled)" : $0.title)" }
+        return (value, lines)
+    }
+
+    private func listInk(ws: WorkspaceManager, id: String, inPages: (Int) -> Bool) -> (value: Any, lines: [String]) {
+        let sums = ((try? ws.store?.inkPageSummaries(documentId: id)) ?? []).filter { inPages($0.page) }.sorted { $0.page < $1.page }
+        let value: Any = ["pages": sums.map { ["page": PageNo.external($0.page), "count": $0.count] as MCPObject },
+                      "total": sums.reduce(0) { $0 + $1.count }] as MCPObject
+        var lines = [String]()
+        lines.append("Ink: \(sums.reduce(0) { $0 + $1.count }) strokes on \(sums.count) pages" +
+                     (sums.isEmpty ? "" : " (" + sums.prefix(30).map { "p.\(PageNo.external($0.page))×\($0.count)" }.joined(separator: ", ") + (sums.count > 30 ? ", …" : "") + ")"))
+        return (value, lines)
     }
 
     // MARK: - 写入（批 3，方案 §9.3）

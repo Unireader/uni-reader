@@ -129,6 +129,31 @@ private final class ExerciseRegionSheet: NSObject {
         pageWidth = (size.width * scale).rounded()
         viewportHeight = (size.height * scale).rounded()
 
+        setUpCanvases()
+        let scrollerW = setUpScroll()
+        let container = makeContainer(scrollWidth: pageWidth + scrollerW)
+        layoutPages()
+        loadMissingImages()
+
+        let a = NSAlert()
+        a.messageText = L("Set Question Area")
+        // 界面上只留一句（用户 11-14：「APP 里面严禁大段文字」）；方向键微调放在页面的悬停提示里
+        a.informativeText = L("Drag a box around the question.")
+        a.accessoryView = container
+        let save = a.addButton(withTitle: L("Save"))
+        a.addButton(withTitle: L("Cancel"))
+        a.addButton(withTitle: L("Use Whole Page"))
+        saveButton = save
+        updateSave()
+        a.beginSheetModal(for: window) { resp in
+            NotificationCenter.default.removeObserver(self)
+            self.finish(resp)
+        }
+        if shown > 1 { scrollToPage(shown - 1) }
+    }
+
+    /// 每页一张画布：页图、框、跳过与否，框一改就记下并刷新「保存」。
+    private func setUpCanvases() {
         for (i, c) in canvases.enumerated() {
             c.image = images[i]
             c.region = boxes[i]
@@ -143,9 +168,10 @@ private final class ExerciseRegionSheet: NSObject {
         }
         for h in headers { doc.addSubview(h) }
 
-        // 传统滚动条占宽：滚动区比页宽多出这一截，页面不被盖住
-        let scrollerW = NSScroller.preferredScrollerStyle == .legacy
-            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
+    /// 滚动区：能捏合缩放（框的坐标照旧按页面归一化，倍率不进数据）。返回传统滚动条占的宽度。
+    private func setUpScroll() -> CGFloat {
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
@@ -159,9 +185,15 @@ private final class ExerciseRegionSheet: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(magnified),
                                                name: NSScrollView.didEndLiveMagnifyNotification, object: scroll)
 
+        // 传统滚动条占宽：滚动区比页宽多出这一截，页面不被盖住
+        return NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
+    /// 整张表：顶上一行（左边页数选择，后面没有页时不出；右边缩放），下面是滚动区。
+    /// 按控件实际宽度排，排不下就把整张表放宽，不许重叠。
+    private func makeContainer(scrollWidth scrollW: CGFloat) -> FlippedView {
         let container = FlippedView()
-        let scrollW = pageWidth + scrollerW
-        // 顶上一行：左边页数选择（后面没有页时不出），右边缩放。按控件实际宽度排，排不下就把整张表放宽，不许重叠
         var rowH: CGFloat = 0
         var leftW: CGFloat = 0
         if maxPages > 1 {
@@ -196,24 +228,7 @@ private final class ExerciseRegionSheet: NSObject {
         scroll.frame = NSRect(x: ((width - scrollW) / 2).rounded(), y: y, width: scrollW, height: viewportHeight)
         container.addSubview(scroll)
         container.frame = NSRect(x: 0, y: 0, width: width, height: y + viewportHeight)
-        layoutPages()
-        loadMissingImages()
-
-        let a = NSAlert()
-        a.messageText = L("Set Question Area")
-        // 界面上只留一句（用户 11-14：「APP 里面严禁大段文字」）；方向键微调放在页面的悬停提示里
-        a.informativeText = L("Drag a box around the question.")
-        a.accessoryView = container
-        let save = a.addButton(withTitle: L("Save"))
-        a.addButton(withTitle: L("Cancel"))
-        a.addButton(withTitle: L("Use Whole Page"))
-        saveButton = save
-        updateSave()
-        a.beginSheetModal(for: window) { resp in
-            NotificationCenter.default.removeObserver(self)
-            self.finish(resp)
-        }
-        if shown > 1 { scrollToPage(shown - 1) }
+        return container
     }
 
     private func zoomButton(_ symbol: String, _ label: String, _ action: Selector) -> NSButton {

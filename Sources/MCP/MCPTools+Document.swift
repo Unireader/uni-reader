@@ -360,6 +360,49 @@ extension MCPTools {
     /// `region` 参数：`[x, y, w, h]`（页内归一化，左上原点）；没给 = nil。
     static func regionArg(_ args: MCPArgs) throws -> CGRect? { try rectArg(args, "region") }
 
+    /// 每页按偏好挑文字（auto = OCR 缓存优先，见 `DocReader.pick`），累计到 `maxChars` 就截断并停下。
+    /// 返回结构化的每页、给人看的正文行、是否截断、一个字都没有的页（1 起）。
+    private static func pageTexts(_ native: [DocReader.PageText], ocr: [Int: String], prefer: String, maxChars: Int)
+        -> (items: [MCPObject], text: [String], truncated: Bool, missing: [Int]) {
+        var items: [MCPObject] = []
+        var text: [String] = []
+        var used = 0
+        var truncated = false
+        var missing: [Int] = []
+        for p in native {
+            var source = "none"
+            var body = ""
+            switch prefer {
+            case "ocr": if let o = ocr[p.index] { source = "ocr"; body = o }
+            case "native": if !p.native.isEmpty { source = "native"; body = p.native }
+            default: if let (s, t) = DocReader.pick(ocr: ocr[p.index], native: p.native) { source = s; body = t }
+            }
+            let external = PageNo.external(p.index)
+            var cut = false
+            if used + body.count > maxChars {
+                body = String(body.prefix(max(0, maxChars - used)))
+                cut = true; truncated = true
+            }
+            used += body.count
+            if source == "none" { missing.append(external) }
+            var item: MCPObject = ["page": external, "source": source, "chars": body.count, "text": body]
+            if let l = p.label { item["label"] = l }
+            if source == "ocr" { item["provider"] = OCRBackend.current.providerID }
+            if cut { item["truncated"] = true }
+            items.append(item)
+            var header = "--- Page \(external)"
+            if let l = p.label { header += " (label \(l))" }
+            header += " · \(source) ---"
+            text.append(header)
+            text.append(body.isEmpty ? "(no text)" : body)
+            if cut {
+                text.append("[truncated by max_chars; continue from page \(external) with a smaller range]")
+                break
+            }
+        }
+        return (items, text, truncated, missing)
+    }
+
     static func readPages() -> MCPTool {
         MCPTool(
             name: "read_pages",
@@ -409,42 +452,8 @@ extension MCPTools {
                 ocr = await reader.ocrTexts(store: store, contentHash: target.contentHash, pages: wantOCR)
             }
 
-            var items: [MCPObject] = []
-            var text: [String] = []
-            var used = 0
-            var truncated = false
-            var missing: [Int] = []
-            for p in native {
-                var source = "none"
-                var body = ""
-                switch prefer {
-                case "ocr": if let o = ocr[p.index] { source = "ocr"; body = o }
-                case "native": if !p.native.isEmpty { source = "native"; body = p.native }
-                default: if let (s, t) = DocReader.pick(ocr: ocr[p.index], native: p.native) { source = s; body = t }
-                }
-                let external = PageNo.external(p.index)
-                var cut = false
-                if used + body.count > maxChars {
-                    body = String(body.prefix(max(0, maxChars - used)))
-                    cut = true; truncated = true
-                }
-                used += body.count
-                if source == "none" { missing.append(external) }
-                var item: MCPObject = ["page": external, "source": source, "chars": body.count, "text": body]
-                if let l = p.label { item["label"] = l }
-                if source == "ocr" { item["provider"] = OCRBackend.current.providerID }
-                if cut { item["truncated"] = true }
-                items.append(item)
-                var header = "--- Page \(external)"
-                if let l = p.label { header += " (label \(l))" }
-                header += " · \(source) ---"
-                text.append(header)
-                text.append(body.isEmpty ? "(no text)" : body)
-                if cut {
-                    text.append("[truncated by max_chars; continue from page \(external) with a smaller range]")
-                    break
-                }
-            }
+            let (items, lines, truncated, missing) = pageTexts(native, ocr: ocr, prefer: prefer, maxChars: maxChars)
+            var text = lines
             var hint: String? = nil
             if !missing.isEmpty {
                 let list = missing.map(String.init).joined(separator: ", ")

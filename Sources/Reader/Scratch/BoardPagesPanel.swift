@@ -56,7 +56,14 @@ final class BoardPagesPanel: NSView, NSTableViewDataSource, NSTableViewDelegate 
     }
 
     private func build() {
-        // ---- 本页 ----
+        buildPageSection()
+        let (scroll, tip) = buildAllPagesSection()
+        buildFrame(listScroll: scroll, tip: tip)
+        tabChanged()
+    }
+
+    /// 「本页」：背景、前后插页、删本页。
+    private func buildPageSection() {
         pageTitle.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .semibold)
         pageTitle.textColor = .labelColor
         for t in BoardTemplate.allCases { pageTemplate.addItem(withTitle: t.label) }
@@ -76,7 +83,10 @@ final class BoardPagesPanel: NSView, NSTableViewDataSource, NSTableViewDelegate 
         pageView.alignment = .leading
         pageView.spacing = 10
 
-        // ---- 所有页 ----
+    }
+
+    /// 「所有页」：页面尺寸、页列表（可多选）、批量换背景 / 插页 / 删除。返回列表的滚动区与提示字（宽高约束在外框里定）。
+    private func buildAllPagesSection() -> (NSScrollView, NSTextField) {
         size.onChange = { [weak self] s in
             self?.session.setBoardPageSize(width: Double(s.width), height: Double(s.height))
         }
@@ -116,7 +126,11 @@ final class BoardPagesPanel: NSView, NSTableViewDataSource, NSTableViewDelegate 
         allView.spacing = 8
         allView.setCustomSpacing(14, after: size.sizeRow)
 
-        // ---- 外框：内容 + 底部分段 ----
+        return (scroll, tip)
+    }
+
+    /// 外框：内容 + 底部分段。
+    private func buildFrame(listScroll scroll: NSScrollView, tip: NSTextField) {
         tabs.target = self
         tabs.action = #selector(tabChanged)
         tabs.selectedSegment = 0
@@ -143,7 +157,6 @@ final class BoardPagesPanel: NSView, NSTableViewDataSource, NSTableViewDelegate 
             scroll.heightAnchor.constraint(equalToConstant: 200),
             tip.widthAnchor.constraint(equalToConstant: w),
         ])
-        tabChanged()
     }
 
     private func reload() {
