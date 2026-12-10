@@ -23,7 +23,7 @@ final class RefPageStreamView: NSView {
     private var realized: ClosedRange<Int>?
     private var fitW: CGFloat = 0
     private var basePixelW = 0
-    private var night = UserDefaults.standard.bool(forKey: "nightMode")
+    private var night = NightMode.isOn
     private var loadedKey = ""
     /// 本次视图生命周期内是否已经恢复过视口（折叠→展开只恢复一次）。
     private var restored = false
@@ -70,7 +70,7 @@ final class RefPageStreamView: NSView {
                 self?.magnificationSettled()
             }
         })
-        Prefs.changes("nightMode").sink { [weak self] in self?.nightChanged() }.store(in: &bag)
+        NightMode.changes.sink { [weak self] in self?.nightChanged() }.store(in: &bag)
         // 滚动条样式变了（系统设置 / 插拔鼠标）：常驻占一列、覆盖式不占，`availWidth` 把它算在内（同阅读区）
         observers.append(nc.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification,
                                         object: nil, queue: .main) { [weak self] _ in
@@ -310,7 +310,7 @@ final class RefPageStreamView: NSView {
 
     /// 夜间切换：先用缓存里的同参异色图同步顶上，没有就先空着——不能把亮色图压在夜间模式上。
     private func nightChanged() {
-        let n = UserDefaults.standard.bool(forKey: "nightMode")
+        let n = NightMode.isOn
         guard n != night else { return }
         night = n
         scrollView.backgroundColor = voidColor

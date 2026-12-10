@@ -14,6 +14,8 @@ struct ClientInfo: Identifiable, Equatable {
 /// - 平板连上后首条消息须为 `{"type":"auth","token":...}`，token 不符即断开。
 /// 页面状态（当前页 PNG / 页码 / 版本）统一在 `queue` 上读写。
 final class LANServer: ObservableObject {
+    /// 「启动时开平板服务」（设置页绑同一个键）。
+    static let autoStartKey = "autoStartServer"
     @Published private(set) var isRunning = false
     @Published private(set) var clientCount = 0
     /// 有平板连着。**所有 `broadcast*` / `push*` 的守卫用它而不是 `isRunning`**（2026-09-10 定）：

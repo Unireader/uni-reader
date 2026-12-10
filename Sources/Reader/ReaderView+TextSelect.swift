@@ -7,6 +7,10 @@ import UniCore
 ///  · OCR 页走行级文本层，行内字符级定位（`OCRTextSelect`），同页按分组感知约束（所见即所选）；
 ///  · ⌘+拖 = 框选文字（永远叠加；再框到已选中的部分按设置合并或反选）；双击选词 / 行；⌘A 全选当前页。
 extension ReaderView {
+    /// 框选时和已选的重叠：合并（true）还是另起（false）。设置页绑同一个键与默认值。
+    nonisolated static let boxSelectMergeKey = "boxSelectOverlapMerge"
+    nonisolated static let boxSelectMergeDefault = true
+
 
     // MARK: 基础
 
@@ -208,7 +212,7 @@ extension ReaderView {
         let minX = min(start.x, current.x), maxX = max(start.x, current.x)
         let minY = min(start.y, current.y), maxY = max(start.y, current.y)
         guard maxX > minX, maxY > minY else { return }
-        let merge = UserDefaults.standard.object(forKey: "boxSelectOverlapMerge") as? Bool ?? true
+        let merge = UserDefaults.standard.object(forKey: Self.boxSelectMergeKey) as? Bool ?? Self.boxSelectMergeDefault
         var pages = boxSelectStrokeBase
         for page in layout.pageRange(fromDocY: minY / ds, toDocY: maxY / ds) {
             let f = pageFrame(page)

@@ -481,7 +481,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.refreshToolbarStates() }
             .store(in: &bag)
-        Prefs.changes("nightMode")   // 工具栏按钮里读设置的只有夜间那一个
+        NightMode.changes   // 工具栏按钮里读设置的只有夜间那一个
             .sink { [weak self] in self?.refreshToolbarStates() }
             .store(in: &bag)
     }
@@ -1167,7 +1167,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 都是新对象，系统没法知道它和原来那张一样。
     private func refreshToolbarStates() {
         guard let items = window?.toolbar?.items else { return }
-        let night = UserDefaults.standard.bool(forKey: "nightMode")
+        let night = NightMode.isOn
         // 缩放组：group 走不走 `validateToolbarItem` 不好赌，这里显式推一次（两边同一个条件）。
         if let g = zoomItem {
             let on = session.pdf != nil
@@ -1266,10 +1266,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     @objc private func toggleCanvas() { tabs.tab.toggleCanvasMode() }
     @objc private func inspectorToggled() { toggleInspector() }
 
-    @objc private func toggleNight() {
-        let d = UserDefaults.standard
-        d.set(!d.bool(forKey: "nightMode"), forKey: "nightMode")   // 与内容层的 @AppStorage 同一个键
-    }
+    @objc private func toggleNight() { NightMode.toggle() }
 
     @objc private func toggleReference() {
         if refWindow.isOpen { refWindow.close() }

@@ -54,6 +54,12 @@ struct KeyCombo: Hashable {
         111: .init(name: "f12", menu: fk(NSF12FunctionKey), glyph: "F12"),
     ]
     private static let namedByName: [String: Named] = Dictionary(uniqueKeysWithValues: named.values.map { ($0.name, $0) })
+    private static let namedByMenu: [String: Named] = Dictionary(named.values.map { ($0.menu, $0) }, uniquingKeysWith: { a, _ in a })
+
+    /// 从菜单 key equivalent 来（`menuKeyEquivalent` 的反向）：功能键字符换回名字，字母小写。
+    init(menuKey: String, _ mods: NSEvent.ModifierFlags) {
+        self.init(Self.namedByMenu[menuKey]?.name ?? menuKey.lowercased(), mods)
+    }
 
     /// 从按键事件来（录制 + 监视器比对）。认不出的键（只有修饰键、死键等）返回 nil。
     /// 可打印键取 `charactersIgnoringModifiers`——⌥E 给的是 "e" 而不是 "´"，与菜单 key equivalent 的口径一致；
@@ -326,39 +332,18 @@ final class Shortcuts: ObservableObject {
         ShortcutAction.allCases.first { $0.scope == .reader && combo(for: $0) == c }
     }
 
-    /// 基础命令（不进映射表，改别的动作时不许撞上）：显示名用菜单里那几个词。
-    static var reserved: [(combo: KeyCombo, name: String)] {
-        [
-            (KeyCombo("n", .command), L("New Window")),
-            (KeyCombo("o", .command), L("Open PDF…")),
-            (KeyCombo("o", [.command, .shift]), L("Workspaces…")),
-            (KeyCombo("t", .command), L("New Tab")),
-            (KeyCombo("n", [.command, .control]), L("New Board")),
-            // 这三个是系统给窗口标签补的（「文件」菜单里有 `performClose:` 时，`NATIVE-TABS-PLAN.md §10`）
-            (KeyCombo("w", .command), L("Close Tab")),
+    /// 基础命令（不进映射表，改别的动作时不许撞上）：菜单里写死的那些（`MainMenu.fixedShortcuts`，装配菜单时登记），
+    /// 加上系统给窗口标签补的两个、阅读区的笔槽数字键。
+    @MainActor static var reserved: [(combo: KeyCombo, name: String)] {
+        MainMenu.fixedShortcuts + [
+            // 系统见到「文件」菜单里有 `performClose:` 就补的（`NATIVE-TABS-PLAN.md §10`），不在我们的菜单表里
             (KeyCombo("w", [.command, .shift]), L("Close Window")),
             (KeyCombo("w", [.command, .option]), L("Close Other Tabs")),
-            (KeyCombo("tab", .control), L("Show Next Tab")),
-            (KeyCombo("tab", [.control, .shift]), L("Show Previous Tab")),
-            (KeyCombo("\\", [.command, .shift]), L("Show All Tabs")),
-            (KeyCombo("z", .command), L("Undo")),
-            (KeyCombo("z", [.command, .shift]), L("Redo")),
-            (KeyCombo("x", .command), L("Cut")),
-            (KeyCombo("c", .command), L("Copy")),
-            (KeyCombo("v", .command), L("Paste")),
-            (KeyCombo("a", .command), L("Select All")),
-            (KeyCombo("f", .command), L("Find…")),
-            (KeyCombo("f", [.command, .option]), L("Search Results List")),
-            (KeyCombo(",", .command), L("Settings…")),
-            (KeyCombo("h", .command), L("Hide UniReader")),
-            (KeyCombo("h", [.command, .option]), L("Hide Others")),
-            (KeyCombo("q", .command), L("Quit UniReader")),
-            (KeyCombo("m", .command), L("Minimize")),
         ] + (1...9).map { (KeyCombo("\($0)"), String(format: L("Pen Slot %d"), $0)) }
     }
 
     /// 这组键给 `a` 用会撞上谁：另一个动作的名字，或基础命令的名字。nil = 没冲突。
-    func conflict(_ c: KeyCombo, for a: ShortcutAction) -> String? {
+    @MainActor func conflict(_ c: KeyCombo, for a: ShortcutAction) -> String? {
         if let r = Self.reserved.first(where: { $0.combo == c }) { return r.name }
         if let other = ShortcutAction.allCases.first(where: { $0 != a && combo(for: $0) == c }) { return other.title }
         return nil

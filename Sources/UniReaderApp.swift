@@ -146,9 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         MainMenu.install(actions: menuActions)
         // app 级初始化（迁移前挂在 ContentView.onAppear，那是「每开一扇窗跑一遍」的将就做法）。
-        // ⚠️ 缓存上限的默认值与 `SettingsView.renderCacheMB` 的 `@AppStorage` 默认**必须一致**。
         PageRenderEngine.shared.setCacheLimitMB(
-            UserDefaults.standard.object(forKey: "renderCacheMB") as? Int ?? 256)
+            UserDefaults.standard.object(forKey: PageRenderEngine.cacheLimitKey) as? Int ?? PageRenderEngine.cacheLimitDefaultMB)
         // 习题没交的作答存在本机（`EXERCISE-PLAN.md §35`）；界面测试宿主走不到这里，草稿只在内存里
         ExerciseDraftStore.directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("UniReader/ExerciseDrafts", isDirectory: true)
@@ -161,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         #endif
-        if UserDefaults.standard.bool(forKey: "autoStartServer") { appModel.server.start() }
+        if UserDefaults.standard.bool(forKey: LANServer.autoStartKey) { appModel.server.start() }
         // MCP 服务：「启动时开启」照平板服务的先例。
         if UserDefaults.standard.bool(forKey: MCPServer.autoStartKey) { appModel.mcp.start() }
         // Sparkle：首次访问 `.shared` 触发 controller 启动，之后整个进程生命周期里都活着；

@@ -72,10 +72,13 @@ require() {
 # 红线 ①：阅读区严禁 PDFView（PDFKit 只用 PDFDocument / PDFPage 解析与出图）
 rule pdfview "别用 PDFView（AGENTS.md 红线 ①）" '\bPDFView\b' Sources --
 
-# 红线 ②：SwiftUI 只用在设置窗每页表单（Sources/Settings/）；AuxWindows 用 NSHostingController 装那几页表单
+# 红线 ②：SwiftUI 只用在设置窗每页表单（Sources/Settings/，装表单的窗口壳 SettingsWindowController 也在那里，没有白名单）
 rule swiftui-import "SwiftUI 只许出现在 Sources/Settings/（AGENTS.md 红线 ②）" '^import SwiftUI' Sources/App Sources/Agent Sources/AI \
-    Sources/Anim Sources/Markdown Sources/MCP Sources/Reader Sources/Search Sources/Server Sources/ServerSync Sources/Support Sources/Window -- \
-    Sources/Window/AuxWindows.swift
+    Sources/Anim Sources/Markdown Sources/MCP Sources/Reader Sources/Search Sources/Server Sources/ServerSync Sources/Support Sources/Window --
+
+# 设置项的键只定义一次（清理方案 T9）：设置页的 @AppStorage 引用读取方旁边的常量，不写字符串字面量
+rule appstorage-literal "设置页的 @AppStorage 引用读取方定义的键常量（如 BackupService.enabledKey），别写字面量（清理方案 T9）" \
+    '@AppStorage\("' Sources/Settings --
 
 # 红线 ⑥：存储弃用 SwiftData
 rule swiftdata "别用 SwiftData，存储用工作区 SQLite（AGENTS.md 红线 ⑥）" '^import SwiftData' Sources Packages/UniReaderKit/Sources server/Sources --

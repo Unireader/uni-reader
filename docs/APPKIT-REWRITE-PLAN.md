@@ -10,7 +10,7 @@
 ## 现状摘要（2026-12-01 对照代码核对）
 
 - **已合并进 main**：`appkit-rewrite` 分支早已合并，`Sources/Views/` 目录已空（只剩空目录），界面全部是 AppKit。文首「`main` 上红线仍然有效，直到本分支合并」「等用户按 §7 清单实测」是当时的状态，不再适用；现行红线以根目录 `AGENTS.md` 为准。
-- **SwiftUI 只剩两处**（§5 风险 3、§9.2）：① Markdown 引擎的 SwiftUI 包装（`Sources/Markdown/MarkdownNoteEditor.swift`，经 `NSHostingView` 托管）；② 设置窗每页表单（`Sources/Settings/`，用户 2026-09-19 实测后要求改回 SwiftUI，分页壳仍是 AppKit 的 `SettingsTabController`，在 `Window/AuxWindows.swift`）。
+- **SwiftUI 只剩两处**（§5 风险 3、§9.2）：① Markdown 引擎的 SwiftUI 包装（`Sources/Markdown/MarkdownNoteEditor.swift`，经 `NSHostingView` 托管）；② 设置窗每页表单（`Sources/Settings/`，用户 2026-09-19 实测后要求改回 SwiftUI，分页壳仍是 AppKit 的 `SettingsTabController`，2026-12-10 起和窗口一起在 `Settings/SettingsWindowController.swift`）。
 - **阅读区**（§3、§9.1）：`Sources/Reader/`。`ReaderScrollView`（`NSScrollView`，用系统自带放大倍率做缩放）→ `ReaderView`（主类，扩展 `Render / Zoom / Follow / Canvas / Marks / Overlay / Input / TextSelect / Lasso / Actions / Menus / Snip`）；页的图层树 `ReaderLayers` + `PageMarksLayer`，全部无隐式动画；笔迹绘制 `InkRenderCG`；平板跟随 `ScrollFollower`（`NSView.displayLink` 驱动，只跟随不预测）。
   出图仍是 `App/PageRenderEngine`（后台串行）+ `PageLayout`。🔴 严禁 `PDFView`，PDFKit 只用 `PDFDocument` / `PDFPage`。五条硬指标见 `PDF-VIEWER-REBUILD-PLAN.md`。
 - **子目录**（§9.1）：`Reader/Pane/`（`ReaderPaneController`：阅读区 + 查找条 + 角标 + 浮层 + 草稿纸的装配与摆位）、`Reader/Ref/`（参考窗页流 `RefPageStreamView`）、`Reader/Rack/`（笔架 `PenRackNSView`、图层面板 `LayerManagerNSView`）、`Reader/Scratch/`（草稿纸 `ScratchPadNSView` + `ScratchCanvasNSLayers`）。
@@ -207,7 +207,7 @@ ReaderScrollView : NSScrollView            ← 外框永远铺满内容区（今
 | `Sources/Reader/Ref/` | 参考窗页流 `RefPageStreamView`（覆盖层与独立窗口共用） |
 | `Sources/Reader/Rack/` | 笔架 `PenRackNSView`（笔 / 橡皮编辑面板）、图层面板 `LayerManagerNSView` |
 | `Sources/Reader/Scratch/` | 草稿纸 `ScratchPadNSView`（画布 / 工具条 / 框选）+ `ScratchCanvasNSLayers`（底纹 / 页面底图 / 笔迹 / minimap / 纸样） |
-| `Sources/Window/` | 窗口壳：阅读窗、侧栏、Inspector、AI 面板（`AI/`）、浮层卡片（`Floating/`：参考窗覆盖层、跳转历史）、工具栏弹出面板与选文档弹窗（`Panels/`）、各种 sheet（`Sheets/`）、设置窗壳（`AuxWindows.swift`） |
+| `Sources/Window/` | 窗口壳：阅读窗、侧栏、Inspector、AI 面板（`AI/`）、浮层卡片（`Floating/`：参考窗覆盖层、跳转历史）、工具栏弹出面板与选文档弹窗（`Panels/`）、各种 sheet（`Sheets/`） |
 | `Sources/Settings/` | 设置窗六页的 SwiftUI 表单（用户 2026-09-19 实测后要求改回 SwiftUI，见 §9.2） |
 | `Sources/Markdown/` | `MarkdownNoteEditor.swift`：Markdown 引擎的 SwiftUI 包装 + 公式渲染器（见 §5 风险 3 的方案 a） |
 

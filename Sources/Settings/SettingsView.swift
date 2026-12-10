@@ -45,15 +45,15 @@ struct SettingsView: View {
     @ObservedObject private var updater = UpdaterService.shared
     @ObservedObject private var agentPanel = AgentPanelModel.shared
 
-    @AppStorage("autoNightMode") private var autoNightMode = false
-    @AppStorage("shareTab.pdf") private var shareTabPDF = true
-    @AppStorage("shareTab.exercise") private var shareTabExercise = true
-    @AppStorage("shareTab.markdown") private var shareTabMarkdown = true
+    @AppStorage(NightMode.autoKey) private var autoNightMode = false
+    @AppStorage(TabsModel.ShareKind.pdf.settingKey) private var shareTabPDF = true
+    @AppStorage(TabsModel.ShareKind.exercise.settingKey) private var shareTabExercise = true
+    @AppStorage(TabsModel.ShareKind.markdown.settingKey) private var shareTabMarkdown = true
     /// 只有一个标签时也显示标签页栏（`ReaderWindowController.alwaysShowTabBarKey`，各阅读窗听 UserDefaults 变化当场开合）。
     @AppStorage(ReaderWindowController.alwaysShowTabBarKey) private var alwaysShowTabBar = false
-    @AppStorage("scrollInterp") private var scrollInterp = true      // true=时间戳插值 / false=纯低通
-    @AppStorage("autoStartServer") private var autoStartServer = false
-    @AppStorage("ocrEngine") private var ocrEngine = OCRBackend.off   // 取值见 `OCRBackend`；键与 `PaddleOCR.engineKey` 一致
+    @AppStorage(ReaderPaneController.scrollInterpKey) private var scrollInterp = ReaderPaneController.scrollInterpDefault      // true=时间戳插值 / false=纯低通
+    @AppStorage(LANServer.autoStartKey) private var autoStartServer = false
+    @AppStorage(PaddleOCR.engineKey) private var ocrEngine = OCRBackend.off   // 取值见 `OCRBackend`；键与 `PaddleOCR.engineKey` 一致
     @State private var ocrPaddleKey = ""   // Paddle API key：存 Keychain（不进 UserDefaults），见 `PaddleOCR.apiKey()`
     /// 本机 OCR 服务地址：空 = 用 `LocalOCR.defaultAddress`。键与读取方 `LocalOCR.storedAddress` 必须同一把。
     @AppStorage(LocalOCR.addressKey) private var ocrLocalAddress = ""
@@ -61,7 +61,7 @@ struct SettingsView: View {
     @State private var ocrLocalChecking = false
     /// 页图缓存上限（MB，= 真实占用；计费系数见 `PageRenderEngine.copiesPerImage`）。
     /// ⚠️ 默认值与 `ContentView` 启动时那句 `?? 256` **必须一致**，改一处要改两处。
-    @AppStorage("renderCacheMB") private var renderCacheMB = 256
+    @AppStorage(PageRenderEngine.cacheLimitKey) private var renderCacheMB = PageRenderEngine.cacheLimitDefaultMB
     // 扫描页增强参数（`ScanEnhanceParams`，键与默认值以那边为准）。阅读区听 UserDefaults 变化、防抖后按新参数出图。
     @AppStorage(ScanEnhanceParams.Key.denoise) private var enhDenoise = ScanEnhanceParams.defaults.denoise
     @AppStorage(ScanEnhanceParams.Key.whitePoint) private var enhWhitePoint = ScanEnhanceParams.defaults.whitePoint
@@ -84,16 +84,16 @@ struct SettingsView: View {
     @AppStorage(MarkdownLook.readingTintKey) private var readingTint = false
     @AppStorage(MarkdownLook.readingPatternKey) private var readingPattern = MarkdownLook.ReadingPattern.none.rawValue
     /// 搜索切换命中时是否播放高亮闪烁动画（阅读区 `ReaderSurface` 读同一个键）。
-    @AppStorage("matchPulseEnabled") private var matchPulseEnabled = true
+    @AppStorage(ReaderView.matchPulseKey) private var matchPulseEnabled = ReaderView.matchPulseDefault
     /// 框选文字再框到已选中区域时：true=合并（保留原有，只新增没框过的部分）、false=反选（重叠部分
     /// 互相取消，同 Finder 图标视图 ⌘+拖惯例）。阅读区 `ReaderSurface+BoxSelect` 读同一个键。
-    @AppStorage("boxSelectOverlapMerge") private var boxSelectOverlapMerge = true
+    @AppStorage(ReaderView.boxSelectMergeKey) private var boxSelectOverlapMerge = ReaderView.boxSelectMergeDefault
     /// 备份与回收站三项（`BACKUP-PLAN.md`）。**键名与 `BackupService.enabled` /
     /// `BackupService.intervalHours` / `WorkspaceManager.trashRetention` 的 getter 一一对应**，
     /// 默认值也必须一致——两边对不上就是「设置页显示一套、实际跑另一套」。
-    @AppStorage("backupEnabled") private var backupEnabled = true
-    @AppStorage("backupIntervalHours") private var backupIntervalHours = 6
-    @AppStorage("trashRetentionDays") private var trashRetentionDays = 30
+    @AppStorage(BackupService.enabledKey) private var backupEnabled = BackupService.enabledDefault
+    @AppStorage(BackupService.intervalKey) private var backupIntervalHours = BackupService.intervalDefault
+    @AppStorage(WorkspaceManager.trashRetentionKey) private var trashRetentionDays = WorkspaceManager.trashRetentionDefault.rawValue
 
     var body: some View {
         switch tab {
@@ -257,13 +257,6 @@ struct SettingsView: View {
 
     // MARK: - 兜底（回收站 + 定时备份，`BACKUP-PLAN.md`）
 
-    /// 备份间隔的几档。Sparkle 那一节同款写法：预设 tag，避免 Picker 撞上非预设值显示空白。
-    private static let backupIntervalOptions: [(label: String, hours: Int)] = [
-        (L("Every hour"), 1),
-        (String(format: L("Every %d hours"), 6), 6),
-        (String(format: L("Every %d hours"), 12), 12),
-        (L("Daily"), 24),
-    ]
 
     /// 🔴 这三项**必须走 `@AppStorage`，不能拿 `Binding(get:set:)` 包一个静态属性**
     /// （2026-09-21 用户报「选不了其他选项」）：那种写法下 body 里没有任何 SwiftUI 状态被读到，
@@ -275,14 +268,13 @@ struct SettingsView: View {
             Toggle(L("Back up the library automatically"), isOn: $backupEnabled)
                 .onChange(of: backupEnabled) { _, _ in BackupService.shared.restartTimer() }
             Picker(L("Backup frequency"), selection: $backupIntervalHours) {
-                ForEach(Self.backupIntervalOptions, id: \.hours) { o in Text(o.label).tag(o.hours) }
+                // 预设 tag（Sparkle 那一节同款写法），避免 Picker 撞上非预设值显示空白；几档与文字在 `BackupService`
+                ForEach(BackupService.intervalChoices, id: \.self) { h in Text(BackupService.intervalTitle(h)).tag(h) }
             }
             .disabled(!backupEnabled)
             .onChange(of: backupIntervalHours) { _, _ in BackupService.shared.restartTimer() }
             Picker(L("Keep deleted items"), selection: $trashRetentionDays) {
-                Text(L("Keep for 30 days")).tag(Trash.Retention.days30.rawValue)
-                Text(L("Keep for 90 days")).tag(Trash.Retention.days90.rawValue)
-                Text(L("Keep forever")).tag(Trash.Retention.forever.rawValue)
+                ForEach(Trash.Retention.allCases, id: \.self) { r in Text(r.title).tag(r.rawValue) }
             }
             TimelineView(.periodic(from: .now, by: 2)) { _ in
                 let managers = WorkspaceRegistry.shared.openManagers

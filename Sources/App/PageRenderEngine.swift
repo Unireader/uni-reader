@@ -101,6 +101,10 @@ final class PageRenderEngine {
 
     private init() { installMemoryPressureHandler() }
 
+    /// 缓存上限的设置键与默认值（MB；设置页与启动时同一份）。
+    static let cacheLimitKey = "renderCacheMB"
+    static let cacheLimitDefaultMB = 256
+
     /// 设置缓存总上限（MB，= **真实**占用，含 `copiesPerImage` 系数）。基图 : 贴片 = 3 : 1。
     /// 设置页写入、启动时套用。下限 64MB 防误设过小反而频繁重渲。
     func setCacheLimitMB(_ mb: Int) {

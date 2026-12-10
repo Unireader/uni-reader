@@ -16,7 +16,7 @@ struct ServerSettingsView: View {
     @State private var connecting = false
     @State private var errorText: String?
     /// 键与读取方 `ServerSyncCoordinator.largePDFBytes` 必须同一把，默认值也一致（50）。
-    @AppStorage("serverLargePDFMB") private var largePDFMB = 50
+    @AppStorage(ServerSyncCoordinator.largePDFKey) private var largePDFMB = ServerSyncCoordinator.largePDFDefaultMB
     /// 键与读取方 `ServerSyncCoordinator.syncBeforeQuit` 同一把，默认关。
     @AppStorage(ServerSyncCoordinator.syncBeforeQuitKey) private var syncBeforeQuit = false
 

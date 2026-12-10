@@ -18,15 +18,32 @@ final class BackupService {
 
     // MARK: - 设置（本机，跨工作区共用）
 
+    /// 设置页绑这几个键与默认值。
+    static let enabledKey = "backupEnabled"
+    static let enabledDefault = true
+    static let intervalKey = "backupIntervalHours"
+    static let intervalDefault = 6
+    /// 界面上给的几档间隔（小时）。
+    static let intervalChoices = [1, 6, 12, 24]
+
     static var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: "backupEnabled") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "backupEnabled"); reschedule() }
+        get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? enabledDefault }
+        set { UserDefaults.standard.set(newValue, forKey: enabledKey); reschedule() }
     }
 
-    /// 定时间隔，小时。界面上给 1 / 6 / 12 / 24。
+    /// 一档间隔的说法（设置页与「备份」窗同一份文字，WF 三·B9：原来一边「每天」一边「每 24 小时」）。
+    static func intervalTitle(_ hours: Int) -> String {
+        switch hours {
+        case 1: return L("Every hour")
+        case 24: return L("Daily")
+        default: return String(format: L("Every %d hours"), hours)
+        }
+    }
+
+    /// 定时间隔，小时（`intervalChoices`）。
     static var intervalHours: Int {
-        get { UserDefaults.standard.object(forKey: "backupIntervalHours") as? Int ?? 6 }
-        set { UserDefaults.standard.set(max(1, newValue), forKey: "backupIntervalHours"); reschedule() }
+        get { UserDefaults.standard.object(forKey: intervalKey) as? Int ?? intervalDefault }
+        set { UserDefaults.standard.set(max(1, newValue), forKey: intervalKey); reschedule() }
     }
 
     /// 设置变了 → 按新设置重建定时器（设置页可能在任何线程改，统一推回主线程）。

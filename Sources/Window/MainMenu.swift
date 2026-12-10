@@ -18,6 +18,7 @@ enum MainMenu {
     /// `actions`：菜单动作的接收者，由 `AppDelegate` 建好传进来（带着 `AppModel`；原来是单例 + 隐式解包的 `app`，
     /// `install` 之前有菜单动作就崩，清理方案 P0-26）。
     static func install(actions a: MenuActions) {
+        fixedShortcuts = []
         NSApp.mainMenu = build(actions: a)
         if shortcutsObserver == nil {
             shortcutsObserver = Shortcuts.shared.changed.sink { applyShortcuts() }
@@ -42,6 +43,9 @@ enum MainMenu {
 
     /// 可改快捷键的菜单项，按动作登记；设置页改了就地重设 key equivalent，菜单不重建。
     private static var bound: [ShortcutAction: NSMenuItem] = [:]
+    /// 菜单里写死的快捷键（基础命令，不进映射表）：装配菜单时顺手登记，`Shortcuts.reserved` 由它生成
+    /// （清理方案 T9 / AL B25：原来另抄一份，菜单改了那边不跟着变）。
+    private(set) static var fixedShortcuts: [(combo: KeyCombo, name: String)] = []
     private static var shortcutsObserver: AnyCancellable?
 
     /// 把映射表里的当前值写到各菜单项上（用户清掉的 → 没有快捷键）。
@@ -79,6 +83,7 @@ enum MainMenu {
         it.tag = tag
         it.representedObject = represented
         if let shortcut { bound[shortcut] = it }
+        else if !key.isEmpty { fixedShortcuts.append((KeyCombo(menuKey: key, mods), title)) }
         return it
     }
 
@@ -313,10 +318,7 @@ final class MenuActions: NSObject {
     @objc func toggleWritingLock(_ sender: Any?) { app.writingLocked.toggle() }
 
     /// 夜间模式（`nightMode` 偏好）：各阅读区自己听偏好变化换图。
-    @objc func toggleNightMode(_ sender: Any?) {
-        let d = UserDefaults.standard
-        d.set(!d.bool(forKey: "nightMode"), forKey: "nightMode")
-    }
+    @objc func toggleNightMode(_ sender: Any?) { NightMode.toggle() }
 
     /// 笔记背景：纸色开 ⇄ 关、换图案（`MarkdownLook`，各笔记编辑区听 UserDefaults 当场换）。
     @objc func toggleReadingTint(_ sender: Any?) {
@@ -353,7 +355,7 @@ extension MenuActions: NSMenuItemValidation {
             menuItem.state = app.writingLocked ? .on : .off
             return true
         case #selector(toggleNightMode(_:)):
-            menuItem.state = UserDefaults.standard.bool(forKey: "nightMode") ? .on : .off
+            menuItem.state = NightMode.isOn ? .on : .off
             return true
         case #selector(toggleReadingTint(_:)):
             menuItem.state = MarkdownLook.readingTint ? .on : .off

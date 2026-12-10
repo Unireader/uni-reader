@@ -6,6 +6,10 @@ import UniCore
 /// 滚动锚点：本机滚动上报（节流）、接收别处发来的锚点（平板 / 目录 / 搜索 / 跳转）并平滑跟随。
 /// 跟随**只跟随不预测**（临界阻尼低通，`ScrollFollower`，红线：禁速度外推）。
 extension ReaderView {
+    /// 跳到搜索结果时闪一下命中处（设置页绑同一个键与默认值）。
+    nonisolated static let matchPulseKey = "matchPulseEnabled"
+    nonisolated static let matchPulseDefault = true
+
 
     // MARK: 本机滚动
 
@@ -74,7 +78,7 @@ extension ReaderView {
             target.frac = centered.frac
         }
         follower.apply(target, currentProgress: Double(cur.page) + cur.frac)
-        if a.origin == "search", UserDefaults.standard.object(forKey: "matchPulseEnabled") as? Bool ?? true {
+        if a.origin == "search", UserDefaults.standard.object(forKey: Self.matchPulseKey) as? Bool ?? Self.matchPulseDefault {
             matchPulsePending = true
         }
         startFrameLink()
@@ -111,8 +115,8 @@ extension ReaderView {
                                         object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refitNow() }
         })
-        // 夜间模式（`@AppStorage("nightMode")`，窗口层的开关与自动跟随系统都写它）
-        Prefs.changes("nightMode").sink { [weak self] in self?.nightDefaultsChanged() }.store(in: &bag)
+        // 夜间模式（`NightMode`：菜单、工具栏、跟随系统都写它）
+        NightMode.changes.sink { [weak self] in self?.nightDefaultsChanged() }.store(in: &bag)
         // 扫描页增强：哪几本开着、全局参数（菜单切换、设置页拖滑块都写 UserDefaults）
         Prefs.changes(ScanEnhanceParams.Key.all).sink { [weak self] in self?.enhanceDefaultsChanged() }.store(in: &bag)
         // 菜单 / 工具栏的缩放命令由 `ReaderWindowController` 直接调 `commandZoom` / `commandZoomFit` / `commandZoomActual`
@@ -156,7 +160,7 @@ extension ReaderView {
     }
 
     func nightDefaultsChanged() {
-        let n = UserDefaults.standard.bool(forKey: "nightMode")
+        let n = NightMode.isOn
         guard n != nightLive else { return }
         nightLive = n
         guard didSetup else { imagesNight = n; applyNightColors(); return }

@@ -454,27 +454,27 @@ enum TabCases {
     static func prefsFollow(_ x: SelfTestContext) async throws {
         guard let reader = x.c.selfTestReaderView, let win = x.c.window else { throw SelfTestFailure("没有阅读区 / 窗口") }
         let d = UserDefaults.standard
-        let keys = ["nightMode", "scrollInterp"]
+        let keys = [NightMode.key, ReaderPaneController.scrollInterpKey]
         let saved = keys.map { d.object(forKey: $0) }
         defer {
             for (k, v) in zip(keys, saved) { if let v { d.set(v, forKey: k) } else { d.removeObject(forKey: k) } }
         }
         let nightButton = { (win.toolbar?.items.first { $0.itemIdentifier == NSToolbarItem.Identifier("doc.night") }?.view as? NSButton)?.state }
 
-        let night0 = d.bool(forKey: "nightMode")
-        d.set(!night0, forKey: "nightMode")
+        let night0 = d.bool(forKey: NightMode.key)
+        d.set(!night0, forKey: NightMode.key)
         _ = await x.wait(2) { reader.nightLive == !night0 }
         x.check(reader.nightLive == !night0, "夜间模式切换：阅读区跟着换（\(reader.nightLive)）")
         x.check(nightButton() == (!night0 ? .on : .off), "夜间模式切换：工具栏按钮跟着换")
-        d.set(night0, forKey: "nightMode")
+        d.set(night0, forKey: NightMode.key)
         _ = await x.wait(2) { reader.nightLive == night0 }
         x.check(reader.nightLive == night0, "切回来：阅读区跟着换回")
 
-        let interp0 = d.object(forKey: "scrollInterp") as? Bool ?? true
-        d.set(!interp0, forKey: "scrollInterp")
+        let interp0 = d.object(forKey: ReaderPaneController.scrollInterpKey) as? Bool ?? true
+        d.set(!interp0, forKey: ReaderPaneController.scrollInterpKey)
         _ = await x.wait(2) { reader.interpEnabled == !interp0 }
         x.check(reader.interpEnabled == !interp0, "平滑滚动跟随切换：阅读区跟着换（\(reader.interpEnabled)）")
-        d.set(interp0, forKey: "scrollInterp")
+        d.set(interp0, forKey: ReaderPaneController.scrollInterpKey)
         _ = await x.wait(2) { reader.interpEnabled == interp0 }
 
         // 「始终显示标签页栏」不在这里查：它在窗口第一次成为前台窗口时才生效（`applyTabBarPreferenceOnce`），

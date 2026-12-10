@@ -9,7 +9,7 @@ struct MCPSettingsView: View {
     /// 本机全部 IP（网络一变自动刷新）：所有接口模式下的地址列表 / 配置片段用哪个地址
     @ObservedObject private var net = NetWatch.shared
     /// 配置片段里写哪个本机 IP（所有接口模式、本机不止一个地址时可选；不在了就退回首选的那个）
-    @AppStorage("mcpConfigHost") private var configHost = ""
+    @AppStorage(MCPServer.configHostKey) private var configHost = ""
 
     @AppStorage(MCPServer.autoStartKey) private var autoStart = false
     @AppStorage(MCPServer.bindKey) private var bindRaw = MCPServer.Bind.loopback.rawValue
@@ -117,7 +117,7 @@ struct MCPSettingsView: View {
     // MARK: - 语义搜索（`SEARCH-PLAN.md §5`）
 
     @AppStorage(SemanticSearchSettings.enabledKey) private var semanticOn = false
-    @AppStorage(SemanticSearchSettings.providerKey) private var semanticProvider = "local"
+    @AppStorage(SemanticSearchSettings.providerKey) private var semanticProvider = SemanticSearchSettings.Provider.default.rawValue
     @AppStorage(LocalEmbeddingModel.endpointKey) private var modelEndpoint = LocalEmbeddingModel.endpoints[0]
     @ObservedObject private var modelDownload = LocalModelDownloader.shared
     @AppStorage(SemanticSearchSettings.urlKey) private var semanticURL = ""
@@ -139,14 +139,14 @@ struct MCPSettingsView: View {
                 }
             if semanticOn {
                 Picker(L("Model"), selection: $semanticProvider) {
-                    Text(L("On this Mac (downloaded model)")).tag("local")
-                    Text(L("OpenAI-compatible API")).tag("openai")
+                    Text(L("On this Mac (downloaded model)")).tag(SemanticSearchSettings.Provider.local.rawValue)
+                    Text(L("OpenAI-compatible API")).tag(SemanticSearchSettings.Provider.openai.rawValue)
                 }
                 .onChange(of: semanticProvider) { _, p in
-                    if p == "openai" { Task { await LocalEmbedding.shared.unload() } }
+                    if p == SemanticSearchSettings.Provider.openai.rawValue { Task { await LocalEmbedding.shared.unload() } }
                     kickSearchIndex()
                 }
-                if semanticProvider != "openai" {
+                if semanticProvider != SemanticSearchSettings.Provider.openai.rawValue {
                     localModelRows
                 } else {
                     TextField(L("Address"), text: $semanticURL, prompt: Text(SemanticSearchSettings.defaultURL))
@@ -155,12 +155,8 @@ struct MCPSettingsView: View {
                         .textFieldStyle(.roundedBorder)
                     SecureField(L("API Key"), text: $semanticKey)
                         .textFieldStyle(.roundedBorder)
-                        .onAppear { semanticKey = Keychain.read(SemanticSearchSettings.keychainAccount) ?? "" }
-                        .onChange(of: semanticKey) { _, v in
-                            let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if t.isEmpty { Keychain.delete(SemanticSearchSettings.keychainAccount) }
-                            else { Keychain.write(SemanticSearchSettings.keychainAccount, t) }
-                        }
+                        .onAppear { semanticKey = SemanticSearchSettings.apiKey }
+                        .onChange(of: semanticKey) { _, v in SemanticSearchSettings.apiKey = v }
                 }
             }
             LabeledContent {

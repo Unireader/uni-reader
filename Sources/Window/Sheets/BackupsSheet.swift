@@ -17,7 +17,7 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
     private var deleteButton: NSButton!
     private var running = false
 
-    private static let intervals = [1, 6, 12, 24]
+    private static let intervals = BackupService.intervalChoices
 
     init(workspace: WorkspaceManager) {
         self.workspace = workspace
@@ -38,7 +38,7 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
         enabledBox.action = #selector(toggleEnabled)
         intervalPopup = NSPopUpButton()
         for h in Self.intervals {
-            intervalPopup.addItem(withTitle: h == 1 ? L("Every hour") : String(format: L("Every %d hours"), h))
+            intervalPopup.addItem(withTitle: BackupService.intervalTitle(h))
         }
         intervalPopup.selectItem(at: Self.intervals.firstIndex(of: BackupService.intervalHours) ?? 1)
         intervalPopup.target = self

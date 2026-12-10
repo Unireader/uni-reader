@@ -94,6 +94,8 @@ final class MCPServer: ObservableObject {
     @Published private(set) var clients: [MCPClientRecord] = []
 
     static let recentLimit = 50
+    /// 设置页「给客户端的地址」里选的本机地址（只在设置页用）。
+    static let configHostKey = "mcpConfigHost"
 
     // MARK: 内部
 

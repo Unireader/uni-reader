@@ -164,7 +164,7 @@ final class ReaderView: NSView {
         self.docKey = docKey.isEmpty ? "untitled" : docKey
         super.init(frame: .zero)
         wantsLayer = true
-        nightLive = UserDefaults.standard.bool(forKey: "nightMode")
+        nightLive = NightMode.isOn
         imagesNight = nightLive
         enhanceLive = ScanEnhance.params(for: session.contentHash)
 

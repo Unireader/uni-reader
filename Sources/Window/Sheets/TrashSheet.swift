@@ -57,9 +57,8 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
         stack.addArrangedSubview(SheetKit.fixed(summaryLabel, width: inner))
 
         retentionPopup = NSPopUpButton()
-        retentionPopup.addItems(withTitles: [L("Keep for 30 days"), L("Keep for 90 days"), L("Keep forever")])
-        retentionPopup.selectItem(at: [Trash.Retention.days30, .days90, .forever]
-            .firstIndex(of: WorkspaceManager.trashRetention) ?? 0)
+        retentionPopup.addItems(withTitles: Trash.Retention.allCases.map(\.title))
+        retentionPopup.selectItem(at: Trash.Retention.allCases.firstIndex(of: WorkspaceManager.trashRetention) ?? 0)
         retentionPopup.target = self
         retentionPopup.action = #selector(retentionChanged)
 
@@ -129,7 +128,7 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
     // MARK: 动作
 
     @objc private func retentionChanged() {
-        WorkspaceManager.trashRetention = [Trash.Retention.days30, .days90, .forever][retentionPopup.indexOfSelectedItem]
+        WorkspaceManager.trashRetention = Trash.Retention.allCases[retentionPopup.indexOfSelectedItem]
     }
 
     @objc private func restore() {

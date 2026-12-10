@@ -305,12 +305,14 @@ extension WorkspaceManager {
     }
 
     /// 回收站保留期（本机设置，跨工作区共用）。
+    static let trashRetentionKey = "trashRetentionDays"
+    static let trashRetentionDefault = Trash.Retention.days30
     static var trashRetention: Trash.Retention {
         get {
-            let raw = UserDefaults.standard.object(forKey: "trashRetentionDays") as? Int
-            return raw.flatMap(Trash.Retention.init(rawValue:)) ?? .days30
+            let raw = UserDefaults.standard.object(forKey: trashRetentionKey) as? Int
+            return raw.flatMap(Trash.Retention.init(rawValue:)) ?? trashRetentionDefault
         }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: "trashRetentionDays") }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: trashRetentionKey) }
     }
 
     /// 正被回收站条目引用着的图片本体（方案 §2.6 的护身符）。
@@ -440,5 +442,16 @@ extension WorkspaceManager {
         for e in gone where (try? FileManager.default.removeItem(at: e.url)) != nil { n += 1 }
         if n > 0 { DiagLog.ws("[TRASH] 清理到期条目 \(n) 条") }
         return n
+    }
+}
+
+extension Trash.Retention {
+    /// 设置页与回收站窗的选项文字（同一份，WF 三·B10）。
+    var title: String {
+        switch self {
+        case .days30: return L("Keep for 30 days")
+        case .days90: return L("Keep for 90 days")
+        case .forever: return L("Keep forever")
+        }
     }
 }

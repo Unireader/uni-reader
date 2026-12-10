@@ -145,7 +145,7 @@ final class ReaderPaneController: NSViewController {
             .store(in: &bag)
         let nc = NotificationCenter.default
         // 设置 ›「平滑滚动跟随」：刷新时交给阅读区（`readerPart`）。窗格读的设置只有这一项
-        Prefs.changes("scrollInterp").sink { [weak self] in self?.queueRefreshIfFront() }.store(in: &bag)
+        Prefs.changes(Self.scrollInterpKey).sink { [weak self] in self?.queueRefreshIfFront() }.store(in: &bag)
         observers.append(nc.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification, object: nil,
                                         queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.queueRefreshIfFront() }
@@ -218,12 +218,11 @@ final class ReaderPaneController: NSViewController {
             .store(in: &bag)
     }
 
-    private func syncAutoNight() {
-        let d = UserDefaults.standard
-        guard d.bool(forKey: "autoNightMode") else { return }
-        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        if d.bool(forKey: "nightMode") != dark { d.set(dark, forKey: "nightMode") }
-    }
+    private func syncAutoNight() { NightMode.followSystemIfAsked() }
+
+    /// 平板跟随「时间戳插值」（true）还是纯低通（false）；设置页「延迟处理」绑同一个键与默认值。
+    nonisolated static let scrollInterpKey = "scrollInterp"
+    nonisolated static let scrollInterpDefault = true
 
     /// 会话每次变化都会来（滚动时当前页也在变）：合并到下一拍只刷一次，且刷新本身只改真的变了的东西。
     /// 后台标签收到全 App 一份的变化时攒着（`NATIVE-TABS-PLAN.md §10.3`）。
@@ -373,7 +372,7 @@ final class ReaderPaneController: NSViewController {
         }
         if let r = readerView {
             r.isActiveWindow = chrome.isKeyWindow   // 「算不算前台窗口」只认窗口外壳这一个输入（自测也只改它）
-            r.interpEnabled = UserDefaults.standard.object(forKey: "scrollInterp") as? Bool ?? true
+            r.interpEnabled = UserDefaults.standard.object(forKey: Self.scrollInterpKey) as? Bool ?? Self.scrollInterpDefault
         }
 
         // 查找条 / 角标

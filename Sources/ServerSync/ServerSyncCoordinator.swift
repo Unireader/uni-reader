@@ -168,9 +168,11 @@ final class ServerSyncCoordinator: ObservableObject {
     func status(of folder: URL?) -> Status? { folder.flatMap { status[WorkspaceRegistry.key($0)] } }
 
     /// 「大 PDF」的界限：小于它的打开工作区后在后台自动下载，大的等点开再下（方案 §4.1，默认 50MB）。
-    /// 键与设置页 `ServerSettingsView.largePDFMB` 同一把，默认值也一致。
+    /// 设置页 `ServerSettingsView` 绑同一个键与默认值。
+    nonisolated static let largePDFKey = "serverLargePDFMB"
+    nonisolated static let largePDFDefaultMB = 50
     nonisolated static var largePDFBytes: Int64 {
-        Int64(max(1, UserDefaults.standard.object(forKey: "serverLargePDFMB") as? Int ?? 50)) * 1_048_576
+        Int64(max(1, UserDefaults.standard.object(forKey: largePDFKey) as? Int ?? largePDFDefaultMB)) * 1_048_576
     }
 
     /// 是不是服务器工作区（见 `ServerSyncIO.serverURL`）。
