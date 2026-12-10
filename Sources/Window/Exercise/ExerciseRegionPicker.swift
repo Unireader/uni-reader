@@ -400,6 +400,8 @@ final class ExerciseRegionCanvas: NSView {
     private var before: CGRect?
     /// 边 / 角可拖的范围（屏幕点；视图里按倍率折回）。
     private var grab: CGFloat { 7 / zoom }
+    /// 框线粗细：恒为 1.5 屏幕点（视图里按倍率折回，放大后线不跟着变粗）。
+    var outlineWidth: CGFloat { 1.5 / zoom }
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { !excluded }
@@ -440,7 +442,7 @@ final class ExerciseRegionCanvas: NSView {
         dim.fill()
         // 框线画在框**外侧**（贴着框边往外 1.5 屏幕点）：线里面就是要显示的内容，不压住框边上的字
         let line = NSBezierPath(rect: r.insetBy(dx: -0.75 * px, dy: -0.75 * px))
-        line.lineWidth = 1.5 * px
+        line.lineWidth = outlineWidth
         NSColor.controlAccentColor.setStroke()
         line.stroke()
         // 四角的小方块（拖它改大小）
@@ -451,7 +453,7 @@ final class ExerciseRegionCanvas: NSView {
             NSColor.white.setFill()
             h.fill()
             NSColor.controlAccentColor.setStroke()
-            h.lineWidth = 1.5 * px
+            h.lineWidth = outlineWidth
             h.stroke()
         }
     }
@@ -562,5 +564,9 @@ extension ExerciseRegionSheet {
     /// 勾 / 取消第 i 页的「不显示这一页」。
     func selfTestSkip(_ i: Int, _ on: Bool) { skipBoxes[i].state = on ? .on : .off; skipToggled(skipBoxes[i]) }
     var selfTestSaveEnabled: Bool { saveButton?.isEnabled ?? false }
+    /// 点放大 / 「适合宽度」；滚动区本身。
+    func selfTestZoomIn() { zoomIn() }
+    func selfTestZoomFit() { zoomFit() }
+    var selfTestScroll: NSScrollView { scroll }
 }
 #endif

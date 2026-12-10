@@ -63,6 +63,48 @@ final class ExerciseRegionPickerTests: XCTestCase {
         XCTAssertEqual(c.region!.width, w0 + 1.0 / 400, accuracy: 1e-6, "⌥→ 右边往外 1 点（改大小）")
     }
 
+    /// 框选表放大（`EXERCISE-PLAN.md` 第 201 条，原写「待用户实测」）：放大后框线在屏幕上粗细不变、边上可拖的范围按屏幕点算；
+    /// 「适合宽度」回到整页宽（页宽 = 可见宽）。拖到边上跟着滚走的是系统 `autoscroll(with:)`，不另测。
+    func testZoomKeepsLineAndGrabInScreenPointsAndFitWidthRestores() throws {
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 1000), styleMask: [.titled], backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        defer { win.close() }
+        win.orderBack(nil)
+        let temp = TestWorkspaces()
+        defer { temp.cleanUp() }
+        let ws = try temp.make()
+        let p = ExerciseRegionSheet(documentId: "d", firstPage: 0, maxPages: 1, workspace: ws, first: page(),
+                                    region: [0.2, 0.2, 0.4, 0.3], next: nil, skip: nil) { _, _, _ in }
+        p.show(on: win)
+        defer { if let s = win.attachedSheet { win.endSheet(s, returnCode: .cancel) } }
+        let sv = p.selfTestScroll, c = p.selfTestCanvas(0)
+        let pageW = c.frame.width
+        XCTAssertEqual(sv.magnification, 1, accuracy: 0.001)
+        XCTAssertEqual(c.outlineWidth * sv.magnification, 1.5, accuracy: 0.001, "原大：框线 1.5 屏幕点")
+        func pressRightOfBox(by viewPts: CGFloat) -> Bool {   // 在框右边外侧按下拖一下：是不是改了大小（而不是另画一个框）
+            let r0 = try! XCTUnwrap(c.region)
+            let x = r0.maxX * c.bounds.width + viewPts, y = r0.midY * c.bounds.height
+            drag(c, from: NSPoint(x: x, y: y), to: NSPoint(x: x + 20, y: y), in: win)
+            let changedSize = abs(c.region!.minX - r0.minX) < 1e-6 && c.region!.width > r0.width
+            c.region = r0
+            return changedSize
+        }
+        XCTAssertTrue(pressRightOfBox(by: 5), "原大：边外 5 点（< 7 屏幕点）能拖边改大小")
+        p.selfTestZoomIn(); p.selfTestZoomIn()
+        XCTAssertEqual(sv.magnification, 2.25, accuracy: 0.01, "点两次放大：2.25 倍")
+        XCTAssertEqual(c.outlineWidth * sv.magnification, 1.5, accuracy: 0.001, "放大后：框线在屏幕上还是 1.5 点（不跟着变粗）")
+        XCTAssertFalse(pressRightOfBox(by: 5), "放大后：边外 5 视图点 = 11 屏幕点，超出可拖范围（另画框）")
+        XCTAssertTrue(pressRightOfBox(by: 2.5), "放大后：边外 2.5 视图点 ≈ 5.6 屏幕点，照样能拖边")
+        p.selfTestZoomFit()
+        XCTAssertEqual(sv.magnification, 1, accuracy: 0.001, "「适合宽度」：回到原大")
+        XCTAssertEqual(c.frame.width, pageW, accuracy: 0.5)
+        // 可见宽里还留着竖滚动条那一条（滚动区按页宽 + 滚动条宽建的；页不用竖滚时滚动条藏起来，那一条空着）
+        let bar = NSScroller.scrollerWidth(for: .regular, scrollerStyle: sv.scrollerStyle)
+        XCTAssertEqual(sv.contentView.bounds.width - pageW, sv.hasVerticalScroller && sv.verticalScroller?.isHidden == false ? 0 : bar, accuracy: 1,
+                       "「适合宽度」：页宽 = 可见宽（扣掉滚动条那一条）")
+        XCTAssertEqual(sv.contentView.bounds.origin.x, 0, accuracy: 0.5, "「适合宽度」：横向回到最左")
+    }
+
     func testPickerSaveWholePagePagesAndSkip() throws {
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 1000), styleMask: [.titled], backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false

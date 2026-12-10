@@ -248,7 +248,7 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 201 | 框选表捏合 / 放大后框线粗细不变；拖到边上跟着滚；「适合宽度」回整页宽 | B | 界面测试：`ExerciseRegionPicker` 的滚动视图设 magnification 2，查框线图层 `lineWidth × 倍率` 恒定；调「适合宽度」后页宽 = 视口宽 |
+| 201 | 框选表捏合 / 放大后框线粗细不变；拖到边上跟着滚；「适合宽度」回整页宽 | A | 界面测试 `ExerciseRegionPickerTests.testZoomKeepsLineAndGrabInScreenPointsAndFitWidthRestores`（2026-12-10）：放大 2.25 倍后框线屏幕粗细仍 1.5 点、边上可拖范围按屏幕点折回（边外 5 视图点不再能拖、2.5 点能拖）；「适合宽度」回原大、页宽 = 可见宽（扣滚动条那一条）。拖到边上跟着滚是系统 autoscroll，不另测 |
 | 202 | 点页面后方向键挪框 1 点、Shift 10 倍、⌥ 改右边 / 下边 | A | 界面测试 `ExerciseRegionPickerTests`（2026-12-10）：← 挪 1 点、⇧↑ 挪 10 点、⌥→ 右边往外 1 点（按画布尺寸折算） |
 | 203 | 保存后原题图正好是框里那块，四周不多一圈 | A | 界面测试 `ExerciseOriginalKeyTests.testOriginalCropIsExactlyTheRegion`（2026-12-10）：框圈住一块黑矩形，出图宽高比 = 框、四角都是黑的 |
 | 204 | 第 N 页勾「不显示这一页」、框第 N+1 页 → 原题图只有 N+1、顶行写第 N+1 页、勾选再打开还在 | A | 界面测试 `ExerciseRegionPickerTests`（2026-12-10）：只勾第一页「不显示」存成 skip [0]，再打开勾选还在（只留 N+1 页的出图规则另有模块测试） |
