@@ -79,6 +79,7 @@ struct SelfTestCase {
         .init(key: "convertToImported", title: "引用目录「转为导入」（引用那段没了、Notes/ 下多出同名目录、标签跟过去、刚打的字还在、原目录还在）", run: NoteSourceCases.convertToImported),
         .init(key: "renameRelinks", title: "侧栏改名联动改链接（#小节与别名不动；开着那篇没存的字还在、只在编辑区里的链接也换；标签跟过去）", run: NoteRenameCases.renameRelinks),
         .init(key: "inkPagingJump", title: "笔迹按页装载（跳远再跳回那页不缺不重；擦一笔滚远滚回再撤销，库里与擦之前一致）", run: InkPagingCases.inkPagingJump),
+        .init(key: "webDocData", title: "网页课件的数据（页面存的数据进库、重开读得回；改名 / 换首页 / 重新导入数据还在；Agent 改课件标签当场刷新、Agent 写的数据页面读得到）", run: WebDocCases.webDocData),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

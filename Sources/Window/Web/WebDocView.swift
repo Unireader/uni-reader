@@ -642,5 +642,9 @@ final class WebDocSchemeHandler: NSObject, WKURLSchemeHandler {
 extension WebDocView {
     /// 自测：网页眼下载入的是哪一页（`/index.html` 这样）。
     var selfTestURLPath: String? { web.url?.path }
+    /// 自测：在页面里跑一段异步 JS（函数体，可 `await`、`return`），取回结果；出错 = nil。
+    func selfTestRun(_ body: String) async -> Any? {
+        try? await web.callAsyncJavaScript(body, arguments: [:], in: nil, contentWorld: .page)
+    }
 }
 #endif

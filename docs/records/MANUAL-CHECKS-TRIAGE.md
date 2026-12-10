@@ -429,10 +429,10 @@
 | §8.1 1 | 导入带图片 / css / js 的课件，侧栏出现、标签显示正常；单个 html 导入以它为入口 | B | 导入 / 清单 / 入口规则 A（`WebDocTests`：`importFolder` 隐藏文件不进、去重存、`defaultEntry`）；缺显示：离屏 `WebDocView` 载入后 `evaluateJavaScript` 查 `readyState`、`img.naturalWidth > 0`、样式表生效 |
 | §8.1 2 | 视频内嵌与浏览器里都能拖进度条（Range） | B | `byteRange` 规则 A（`WebDocTests` 7 条）；缺接线：对 `WKURLSchemeHandler` 发带 Range 的请求查 206 + `Content-Range` + 字节；浏览器服务用 URLSession 对本机端口发 Range |
 | §8.1 3 | 「在浏览器中打开」，子页面链接与相对路径正常 | B | 本机网页服务 GET 子路径 / 相对资源返回 200 且内容对；拉起默认浏览器那一下不测 |
-| §8.1 4 | `unireader.set/get` 关再开还在、内嵌与浏览器同一份、另一台 Mac 同步后读到 | B | 存储 A（`WebDocTests` KV）、跨设备 A（e2e 网页段 `main.swift:155` 起，A↔B 双向）；缺桥接：离屏 WKWebView 注入 `WebBridgeScript`，页面里 `unireader.set` 后从 `store.webKVValue` 读；浏览器那路对 `__unireader__` 接口发请求 |
-| §8.1 5 | 重命名、换首页、从文件夹重新导入（数据保留）、删除后从「最近删除」恢复 | B | 回收站归档 / 恢复 A（`WebDocTests` 第 136~147 行）；缺 `renameWebDoc` / `setWebDocEntry` / `importWebFolder(_:replacing:)`（`WorkspaceManager+Web.swift`）之后 `web_kv` 还在 |
+| §8.1 4 | `unireader.set/get` 关再开还在、内嵌与浏览器同一份、另一台 Mac 同步后读到 | A | 自测 `webDocData`（2026-12-10）：页面里 unireader.set 写进库、关了再开 get 读得回（内嵌这一路；浏览器那路与跨设备另有 e2e） |
+| §8.1 5 | 重命名、换首页、从文件夹重新导入（数据保留）、删除后从「最近删除」恢复 | A | 自测 `webDocData`（2026-12-10）：改名、换首页、从文件夹重新导入（id 不变）后页面存的数据还在 |
 | §8.1 6 | 服务器工作区另一台设备同步后文件下来、显示正常 | A | e2e 网页段：B 同步后文件齐、哈希对、KV 跟过来又回去、两边行一致、旧版跳过的表补拉 |
-| §8.1 7 | Agent 列 / 读 / 改（开着的标签自动刷新）/ 新写并打开 / 读改数据 | B | `mcpReadSchemas` 已真调 `create_web_page` / `list_web_pages` / `read_web_page` / `read_web_page_data`，只验结构；补：开着标签时 `update_web_page`，查 `WebDocView` 重新载入；`write_web_page_data` 后库里值对；`open_web_page` 走 `showWebPage` |
+| §8.1 7 | Agent 列 / 读 / 改（开着的标签自动刷新）/ 新写并打开 / 读改数据 | A | 自测 `webDocData`（2026-12-10）：Agent update_web_page 改开着的课件，标签当场载入新内容；write_web_page_data 写的值库里有、页面读得到 |
 | §8.1 8（Mac） | 回到首页：子页面关标签再开停在子页且后退灰，房子回首页、后退回子页，在首页时房子灰 | B | 离屏 `WebDocView`：导航到子页、关标签再开查 URL 与 `canGoBack == false`；首页动作后 URL = 入口；首页时首页按钮 `isEnabled == false`（`WebToolCapsule`） |
 | §8.1 8（安卓） | 同上，安卓模式1 | D | 安卓真机 |
 | §8.1 9（Mac） | 记住滚动位置：切标签 / 关再开 / 退出再开都回原处，内容在滚动容器里也行，滚回途中自己滚不被拽回，点链接新页从顶上开始，带图长页连着重新载入位置不变 | A | `WebScrollTests.testWebScroll`（真 WKWebView）：停手才记、滚回途中不记、晚到内容不再拽回、主滚动容器选择器与 `sy`、重新载入三次不变、刚滚完马上刷新停在最新、点链接去别页从顶上；剩「切标签 / 退出」那层 prefs 接线没测（很小） |
