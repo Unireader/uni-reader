@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 发布到 GitHub：改版本号 → 重建采集页 → Debug 编译验证 → 提交 → archive → Developer ID 导出
+# 发布到 GitHub：改版本号 → Debug 编译验证 → 提交 → archive → Developer ID 导出
 # → 公证 + 装订 → zip + dmg（dmg 也公证装订）→ Sparkle 签名 zip + 更新 appcast.xml
 # → 打 tag → 推送 main 和 tag → gh release 上传 zip + dmg → 推送 appcast.xml
 #
@@ -7,8 +7,8 @@
 # template-release-sparkle.sh 补上 Sparkle 自动更新（Swift 侧集成见 Sources/App/UpdaterService.swift）。
 # 与两份模板的差异：
 #   - 版本号读写 project.yml 的 MARKETING_VERSION / CURRENT_PROJECT_VERSION（本项目不用 CFBundle* 键）
-#   - 产物按 AGENTS.md「产物只许落在这两个地方」：build/UniReader-<版本>.zip / .dmg；中间产物沿用
-#     package.sh 的 build/UniReader.xcarchive、build/export；编译一律 -derivedDataPath build/dev
+#   - 产物按 AGENTS.md 的产物表：build/UniReader-<版本>.zip / .dmg；中间产物 build/UniReader.xcarchive、
+#     build/export；archive / 导出 / 公证 / 装订与 package.sh 共用 scripts/lib/macos-build.sh；编译一律 -derivedDataPath build/dev
 #     + -disableAutomaticPackageResolution（SPM 包缓存就在那，发布时不联网拉包，Sparkle 的 sign_update/
 #     generate_keys 工具也从这份缓存里找，不会现场再解析一次）
 #   - 发布日志必须提前写好（--notes-file），不用 gh 自动生成；日志文件在仓库里时随版本号一起提交
@@ -41,18 +41,9 @@
 
 set -euo pipefail
 
-TEAM_ID="${TEAM_ID:-T8F5T6HKG8}"
-NOTARY_PROFILE="${NOTARY_PROFILE:-noticky-notary}"
-SCHEME="UniReader"
-PROJECT="UniReader.xcodeproj"
-PRODUCT="UniReader"
 GH_REPO="Unireader/uni-reader"
-PROJECT_YML="project.yml"
-BUILD_DIR="build"
-DERIVED_DATA="$BUILD_DIR/dev"
-ARCHIVE="$BUILD_DIR/$PRODUCT.xcarchive"
-EXPORT_DIR="$BUILD_DIR/export"
-EXPORT_OPTIONS="scripts/exportOptions.plist"
+# shellcheck source=scripts/lib/macos-build.sh
+source "$(dirname "$0")/lib/macos-build.sh"
 # Sparkle 自动更新（正式版才用，见文件头「--prerelease 版本不进 Sparkle 更新通道」）
 APPCAST="appcast.xml"
 APPCAST_MARKER="<!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->"
@@ -113,7 +104,6 @@ else
 fi
 ZIP="$BUILD_DIR/$ASSET_BASE.zip"
 DMG="$BUILD_DIR/$ASSET_BASE.dmg"
-APP="$EXPORT_DIR/$PRODUCT.app"
 
 # ── 中途退出时的收尾 ────────────────────────────────────────────────
 # STAGE：bumped（改了 project.yml 未提交）→ committed → tagged → pushed → released
@@ -155,20 +145,7 @@ on_exit() {
 }
 trap on_exit EXIT
 
-fail() { echo "ERROR: $*" >&2; exit 1; }
-
-# 提交公证并等结果；只认输出里的 status: Accepted（不依赖 notarytool 的退出码）
-notarize() {
-  local file="$1" log="$2" id
-  echo "==> 提交公证：$(basename "$file")（等待结果，通常几分钟）"
-  xcrun notarytool submit "$file" --keychain-profile "$NOTARY_PROFILE" --wait 2>&1 | tee "$log" || true
-  if ! grep -q "status: Accepted" "$log"; then
-    id="$(grep -m1 -E '^id: ' "$log" | sed 's/^id: //' || true)"
-    echo "ERROR: 公证没通过：${file}（完整输出 ${log}）" >&2
-    echo "       查看原因: xcrun notarytool log ${id:-<submission-id>} --keychain-profile $NOTARY_PROFILE" >&2
-    exit 1
-  fi
-}
+fail() { mb_fail "$@"; }
 
 echo "==> 版本 $VERSION  •  tag $TAG  •  产物 $ZIP + $DMG"
 if [[ "$DRY_RUN" == true ]]; then echo "==> [dry-run] 演练模式"; fi
@@ -183,8 +160,7 @@ gh auth status >/dev/null 2>&1 || fail "gh 没登录，先跑 gh auth login"
 # Markdown 引擎包（本地路径引用的 build/mdcore/src）：检出钉住的 tag、编出 arm64 + x86_64 的预编译库。
 # Xcode 解析包时它就得在，所以放在任何 xcodegen / xcodebuild 之前（docs/agents/BUILD-DETAILS.md「markdown-engine-native」）。
 bash scripts/build-mdcore.sh || fail "Markdown 引擎没准备好（scripts/build-mdcore.sh 报错见上）"
-[[ -d "$DERIVED_DATA/SourcePackages/checkouts" ]] \
-  || fail "SPM 包缓存不存在，先跑：xcodegen generate && xcodebuild -project $PROJECT -scheme $SCHEME -derivedDataPath $DERIVED_DATA -resolvePackageDependencies"
+mb_require_packages
 
 # Sparkle 相关检查只在正式版才做——预发布版不进 appcast（见文件头说明），不需要这些前置条件。
 # 密钥/工具没配好时 --dry-run 只 WARN 放行（同下面 notarytool 配置那条的口径：dry-run 只验证
@@ -253,16 +229,14 @@ if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; the
 if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then fail "GitHub 上已有 release $TAG"; fi
 
 # ── 改版本号 ────────────────────────────────────────────────────────
-read_setting() { grep -m1 "$1:" "$PROJECT_YML" | sed -E 's/.*"([^"]*)".*/\1/'; }
-CURRENT_VERSION="$(read_setting MARKETING_VERSION)"
-CURRENT_BUILD="$(read_setting CURRENT_PROJECT_VERSION)"
+CURRENT_VERSION="$(mb_read_setting MARKETING_VERSION)"
+CURRENT_BUILD="$(mb_read_setting CURRENT_PROJECT_VERSION)"
 [[ "$CURRENT_BUILD" =~ ^[0-9]+$ ]] || fail "project.yml 里的 CURRENT_PROJECT_VERSION 格式不对: $CURRENT_BUILD"
 NEXT_BUILD=$((CURRENT_BUILD + 1))
 echo "==> 版本号 $CURRENT_VERSION (build $CURRENT_BUILD) → $VERSION (build $NEXT_BUILD)"
 
 STAGE=bumped
-sed -i '' -E "s/MARKETING_VERSION: \"[^\"]*\"/MARKETING_VERSION: \"$VERSION\"/" "$PROJECT_YML"
-sed -i '' -E "s/CURRENT_PROJECT_VERSION: \"[^\"]*\"/CURRENT_PROJECT_VERSION: \"$NEXT_BUILD\"/" "$PROJECT_YML"
+mb_set_versions "$VERSION" "$NEXT_BUILD"
 
 echo "==> xcodegen generate"
 xcodegen generate >/dev/null
@@ -288,41 +262,11 @@ if [[ -n "$NOTES_IN_REPO" ]]; then git add "$NOTES_IN_REPO"; fi
 git commit -q -m "release: $TAG (build $NEXT_BUILD)"
 STAGE=committed
 
-# ── archive + Developer ID 导出 ─────────────────────────────────────
-# 只清本脚本自己的中间产物和同版本产物；build/dev 不能删（见 AGENTS.md）
-rm -rf "$ARCHIVE" "$EXPORT_DIR"
-rm -f "$ZIP" "$DMG"
-mkdir -p "$EXPORT_DIR"
-
-echo "==> archive（Release）"
-xcodebuild archive -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
-  -destination "generic/platform=macOS" -archivePath "$ARCHIVE" \
-  -derivedDataPath "$DERIVED_DATA" -disableAutomaticPackageResolution -quiet
-[[ -d "$ARCHIVE" ]] || fail "没有生成 archive: $ARCHIVE"
-
-echo "==> 导出（Developer ID 签名）"
-xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$EXPORT_DIR" \
-  -exportOptionsPlist "$EXPORT_OPTIONS" -quiet
-[[ -d "$APP" ]] || fail "导出的 app 不存在: $APP"
-
-echo "==> 校验签名"
-codesign --verify --deep --strict --verbose=2 "$APP"
-codesign -dv --verbose=2 "$APP" 2>&1 | grep -E "^(Authority|TeamIdentifier)=|flags=" || true
-codesign -dv "$APP" 2>&1 | grep "TeamIdentifier=$TEAM_ID" >/dev/null || fail "签名的 TeamIdentifier 不是 $TEAM_ID"
-
-# ── 公证 app → 装订 → 最终 zip ──────────────────────────────────────
-NOTARIZE_ZIP="$EXPORT_DIR/$ASSET_BASE-notarize.zip"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$NOTARIZE_ZIP"
-notarize "$NOTARIZE_ZIP" "$EXPORT_DIR/notary-app.log"
-rm -f "$NOTARIZE_ZIP"
-
-echo "==> 装订公证票据到 app"
-xcrun stapler staple "$APP"
-xcrun stapler validate "$APP"
-spctl -a -t exec -vv "$APP" 2>&1 || true
-
-echo "==> 打最终 zip"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+# ── archive + Developer ID 导出 → 公证 app → 装订 → 最终 zip（scripts/lib/macos-build.sh）──
+rm -f "$DMG"
+mb_archive_export
+mb_verify_signature
+mb_notarize_app_and_zip "$ZIP"
 
 # ── dmg（拖进 Applications 安装）→ 公证 → 装订 ──────────────────────
 echo "==> 做 dmg"
@@ -334,7 +278,7 @@ ln -s /Applications "$DMG_STAGE/Applications"
 hdiutil create -volname "$PRODUCT $VERSION" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$DMG_STAGE"
 
-notarize "$DMG" "$EXPORT_DIR/notary-dmg.log"
+mb_notarize "$DMG" "$EXPORT_DIR/notary-dmg.log"
 echo "==> 装订公证票据到 dmg"
 xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
@@ -354,100 +298,8 @@ if [[ -z "$PRERELEASE" ]]; then
   RELEASE_NOTES_LINK="https://github.com/$GH_REPO/releases/tag/$TAG"
 
   echo "==> 更新 $APPCAST"
-  python3 - "$APPCAST" "$TAG" "$VERSION" "$NEXT_BUILD" "$ED_SIG" "$ASSET_LEN" \
-      "$DOWNLOAD_URL" "$RELEASE_NOTES_LINK" "$NOTES_FILE" <<'PYEOF'
-import sys, html, re
-from datetime import datetime, timezone
-
-appcast, tag, short_ver, build, ed_sig, length, dl_url, notes_link, notes_md_file = sys.argv[1:]
-
-pub_date = datetime.now(timezone.utc).strftime('%a, %d %b %Y %H:%M:%S +0000')
-
-# ── 极简 Markdown → HTML（够用：标题/列表/**粗体**/`code`/裸链接），先转义再替换，
-# 免得发布日志里出现 "fix: handle <empty>" 这种文本被当成标签吞掉。
-def md_to_html(md):
-    def inline(s):
-        s = html.escape(s, quote=False)
-        s = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', s)
-        s = re.sub(r'\*([^*\n]+?)\*', r'<em>\1</em>', s)
-        s = re.sub(r'`(.+?)`', r'<code>\1</code>', s)
-        s = re.sub(r'(https?://[^\s<]+)', r'<a href="\1">\1</a>', s)
-        return s
-    out, in_list = [], False
-    def close_list():
-        nonlocal in_list
-        if in_list:
-            out.append('</ul>'); in_list = False
-    for raw in md.splitlines():
-        line = raw.rstrip()
-        heading = re.match(r'^(#{1,6})\s+(.*)$', line)
-        bullet = re.match(r'^[-*]\s+(.*)$', line)
-        if bullet:
-            if not in_list:
-                out.append('<ul>'); in_list = True
-            out.append(f'<li>{inline(bullet.group(1))}</li>')
-        elif re.match(r'^([-*_])\1{2,}\s*$', line):
-            close_list(); out.append('<hr>')
-        elif heading:
-            close_list()
-            lvl = min(len(heading.group(1)) + 1, 6)
-            out.append(f'<h{lvl}>{inline(heading.group(2))}</h{lvl}>')
-        elif line:
-            close_list(); out.append(f'<p>{inline(line)}</p>')
-        else:
-            close_list()
-    close_list()
-    return '\n'.join(out)
-
-# ── 按 "<!-- lang:xx -->" marker 拆多语言段落——发布日志目前是 "## 中文" / "## English"
-# 两段，往后写新日志时在每段标题前加一行 <!-- lang:zh --> / <!-- lang:en -->（不可见 HTML 注释，
-# gh release 那份 GitHub 正文不受影响），appcast 就能按用户系统语言各自显示对应段落。没打 marker
-# 的旧文件走 fallback：整份塞进一个不带 xml:lang 的 description（两种语言堆在一起，能用但不智能）。
-def split_langs(md):
-    parts = re.split(r'(?im)^[ \t]*<!--[ \t]*lang:([a-z]{2})[ \t]*-->[ \t]*$', md)
-    if len(parts) == 1:
-        return [(None, md)]
-    it = iter(parts[1:])
-    return [(lang.lower(), chunk) for lang, chunk in zip(it, it) if chunk.strip()]
-
-FOOTER = {'en': 'View full release on GitHub →', 'zh': '在 GitHub 查看完整更新 →'}
-
-def build_description(lang, chunk):
-    notes_html = md_to_html(chunk)
-    foot = FOOTER.get(lang or 'en', FOOTER['en'])
-    notes_html += f'\n<p><a href="{html.escape(notes_link)}">{foot}</a></p>'
-    notes_html = notes_html.replace(']]>', ']]&gt;')
-    lang_attr = f' xml:lang="{lang}"' if lang else ''
-    return (f"      <description{lang_attr}><![CDATA[\n"
-            f"{notes_html}\n"
-            "      ]]></description>\n")
-
-with open(notes_md_file, 'r', encoding='utf-8') as f:
-    description = "".join(build_description(l, c) for l, c in split_langs(f.read()))
-
-item = (
-    "    <item>\n"
-    f"      <title>{tag}</title>\n"
-    f"      <pubDate>{pub_date}</pubDate>\n"
-    f"      <sparkle:version>{build}</sparkle:version>\n"
-    f"      <sparkle:shortVersionString>{short_ver}</sparkle:shortVersionString>\n"
-    "      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>\n"
-    f"{description}"
-    f"      <enclosure url=\"{dl_url}\" length=\"{length}\" "
-    f"type=\"application/octet-stream\" sparkle:edSignature=\"{ed_sig}\" />\n"
-    "    </item>\n"
-)
-
-with open(appcast, 'r', encoding='utf-8') as f:
-    src = f.read()
-
-marker = "<!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->\n"
-if marker not in src:
-    sys.exit(f"ERROR: marker line not found in {appcast}; refuse to mangle it.")
-
-with open(appcast, 'w', encoding='utf-8') as f:
-    f.write(src.replace(marker, marker + item, 1))
-PYEOF
+  python3 scripts/lib/appcast-insert.py "$APPCAST" "$APPCAST_MARKER" "$TAG" "$VERSION" "$NEXT_BUILD" "$ED_SIG" "$ASSET_LEN" \
+      "$DOWNLOAD_URL" "$RELEASE_NOTES_LINK" "$NOTES_FILE"
 
   # 回读一遍刚写的签名，确认没有中途出岔子（并发改动/编码问题之类）再往下走。
   APPCAST_SIG="$(grep -m1 "sparkle:edSignature=" "$APPCAST" | sed -E 's/.*sparkle:edSignature="([^"]+)".*/\1/')"

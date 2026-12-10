@@ -2,7 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# 打包 UniReader：xcodegen → archive → Developer ID 导出 → 公证 → staple → zip
+# 打包 UniReader（本机分发用，不发 GitHub）：xcodegen → archive → Developer ID 导出 → 公证 → staple → zip
+# archive / 导出 / 公证（只认 status: Accepted）/ 装订与 release.sh 共用 scripts/lib/macos-build.sh；
+# 编译走 -derivedDataPath build/dev（AGENTS.md 产物表），产物 build/UniReader-<版本>.zip
 #
 # 用法：
 #   ./scripts/package.sh                  # 自动递增：小版本号 +1，构建号 +1（如 0.1.11/1 → 0.1.12/2）
@@ -15,18 +17,15 @@ cd "$(dirname "$0")/.."
 # 优先级：命令行参数 > VERSION/BUILD 环境变量 > 自动递增（--no-bump 时保持 project.yml 当前值）。
 #
 # 前置条件（只需做一次）：
-#   xcrun notarytool store-credentials "UniReader-Notary" \
+#   xcrun notarytool store-credentials noticky-notary \
 #     --apple-id "<team T8F5T6HKG8 下有权限的 Apple ID>" \
 #     --team-id "T8F5T6HKG8"
 #   （执行后会安全地交互式提示输入 App 专用密码，去 appleid.apple.com 生成）
+#   配置名不同就 NOTARY_PROFILE=<配置名> ./scripts/package.sh ...（与 release.sh 同一个默认值）
+#   build/dev/SourcePackages 已解析（打包不联网拉包）
 
-PROJECT_YML="project.yml"
-SCHEME="UniReader"
-NOTARY_PROFILE="${NOTARY_PROFILE:-noticky-notary}"
-BUILD_DIR="build"
-ARCHIVE_PATH="$BUILD_DIR/UniReader.xcarchive"
-EXPORT_DIR="$BUILD_DIR/export"
-EXPORT_OPTIONS="scripts/exportOptions.plist"
+# shellcheck source=scripts/lib/macos-build.sh
+source scripts/lib/macos-build.sh
 
 VERSION="${VERSION:-}"
 BUILD="${BUILD:-}"
@@ -60,8 +59,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-CURRENT_VERSION=$(grep -m1 'MARKETING_VERSION' "$PROJECT_YML" | sed -E 's/.*"([^"]*)".*/\1/')
-CURRENT_BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION' "$PROJECT_YML" | sed -E 's/.*"([^"]*)".*/\1/')
+CURRENT_VERSION=$(mb_read_setting MARKETING_VERSION)
+CURRENT_BUILD=$(mb_read_setting CURRENT_PROJECT_VERSION)
 
 # 未显式指定时自动递增：小版本号 +1、构建号 +1（--no-bump 关闭）
 if [[ "$NO_BUMP" -eq 0 ]]; then
@@ -88,7 +87,7 @@ if [[ -n "$VERSION" ]]; then
     exit 2
   fi
   echo "-> 设置 MARKETING_VERSION = $VERSION"
-  sed -i '' -E "s/MARKETING_VERSION: \"[^\"]*\"/MARKETING_VERSION: \"$VERSION\"/" "$PROJECT_YML"
+  mb_set_versions "$VERSION" ""
 fi
 
 if [[ -n "$BUILD" ]]; then
@@ -97,7 +96,7 @@ if [[ -n "$BUILD" ]]; then
     exit 2
   fi
   echo "-> 设置 CURRENT_PROJECT_VERSION = $BUILD"
-  sed -i '' -E "s/CURRENT_PROJECT_VERSION: \"[^\"]*\"/CURRENT_PROJECT_VERSION: \"$BUILD\"/" "$PROJECT_YML"
+  mb_set_versions "" "$BUILD"
 fi
 
 # Markdown 引擎包：检出钉住的 tag、编出 arm64 + x86_64 的预编译库（Xcode 解析包前就得在）
@@ -107,46 +106,16 @@ bash scripts/build-mdcore.sh
 echo "-> xcodegen generate"
 xcodegen generate
 
-VERSION=$(grep -m1 'MARKETING_VERSION' "$PROJECT_YML" | sed -E 's/.*"([^"]*)".*/\1/')
-BUILD=$(grep -m1 'CURRENT_PROJECT_VERSION' "$PROJECT_YML" | sed -E 's/.*"([^"]*)".*/\1/')
+VERSION=$(mb_read_setting MARKETING_VERSION)
+BUILD=$(mb_read_setting CURRENT_PROJECT_VERSION)
 echo "-> 打包版本: $VERSION (build $BUILD)"
-
-# 只清本脚本自己的产物。**别 rm -rf 整个 build/**：`build/dev` 是开发测试包的固定家
-# （见 AGENTS.md「构建与验证」），连着 xcodebuild 的派生数据，删了下次编译要全量重来。
-rm -rf "$ARCHIVE_PATH" "$EXPORT_DIR"
-rm -f "$BUILD_DIR/$SCHEME"-*.zip
-mkdir -p "$BUILD_DIR"
-
-echo "-> archive (Release)"
-xcodebuild archive \
-  -project UniReader.xcodeproj \
-  -scheme "$SCHEME" \
-  -configuration Release \
-  -archivePath "$ARCHIVE_PATH" \
-  -destination "generic/platform=macOS"
-
-echo "-> export（Developer ID 签名）"
-xcodebuild -exportArchive \
-  -archivePath "$ARCHIVE_PATH" \
-  -exportPath "$EXPORT_DIR" \
-  -exportOptionsPlist "$EXPORT_OPTIONS"
-
-APP_PATH="$EXPORT_DIR/$SCHEME.app"
-NOTARIZE_ZIP="$BUILD_DIR/$SCHEME-$VERSION-notarize.zip"
-
-echo "-> 打包用于提交公证的 zip"
-ditto -c -k --keepParent "$APP_PATH" "$NOTARIZE_ZIP"
-
-echo "-> 提交公证（可能需要几分钟，请耐心等待）"
-xcrun notarytool submit "$NOTARIZE_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
-
-echo "-> 装订公证票据到 .app"
-xcrun stapler staple "$APP_PATH"
+mb_require_packages
 
 FINAL_ZIP="$BUILD_DIR/$SCHEME-$VERSION.zip"
-echo "-> 打最终分发 zip"
-ditto -c -k --keepParent "$APP_PATH" "$FINAL_ZIP"
-rm -f "$NOTARIZE_ZIP"
+rm -f "$BUILD_DIR/$SCHEME"-*.zip   # 只清本脚本自己的旧 zip；build/dev 不能删（见 AGENTS.md）
+mb_archive_export
+mb_verify_signature
+mb_notarize_app_and_zip "$FINAL_ZIP"
 
 echo ""
 echo "完成: $FINAL_ZIP"

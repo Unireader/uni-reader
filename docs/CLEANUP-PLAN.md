@@ -222,7 +222,7 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 76.4 | 浮窗卡片的显隐与标题字一份（WF 三·B4） | ✅ `6890393`（外壳 `FloatingCardView` 与几何 `FloatingCardGeometry` 此前已三张卡片共用（P0-15）；这次把三份淡入淡出收成 `FloatingCardView.fade(_:show:stillHidden:)`（参考窗气泡也用），标题字样式收成 `FloatingCardView.titleLabel(truncating:)`；界面测试里量真卡片的用例照旧过） |
 | 76.5 | 自动保存一份 `AutosaveScheduler`；整页笔记正文改普通属性（WF 一·D3 / 二·B.2） | ✅ `d1057ed`（整页笔记（Combine `debounce` + 退出补存）与题目笔记（`DispatchWorkItem` + 退出补存）都改用它；`MarkdownDocView` 的 `TextBox: ObservableObject` 删掉，正文是 `var text` + `didSet`，原来订 `$text` 的三处（自动保存、外部换的推给编辑区、查找命中数）收进 `textChanged()`；界面测试 `MarkdownSaveFailureTests`、自测 `sharedTabKeepsUnsaved` / `leaveContent` / `mdEmbed` / `exercise` 过） |
 | 76.6 | 紧凑编辑框一份 `MarkdownNoteEditor.makeCompact`；「列表 + 编辑一条」基类 `RecordListSheetController`（WF 二·B.8 / 三·B6） | ✅ 本项提交（批注编辑框、题目笔记、填空 / 主观题作答三处装配改调它；Agent 上下文 / 记忆两个管理窗只写各自的列、编辑区和存删（531 行 → 基类 270 + 两个子类各约 90）；界面测试 `RecordListSheetTests` 抓到并修了「点新建后编辑区有时不可写」（原来先设 `addingNew` 再取消选中，取消选中走 `commitEdits` 把它清掉）） |
-| 77 | T17 发布脚本 | ⬜ |
+| 77 | T17 发布脚本 | ✅ 本项提交（`scripts/lib/macos-build.sh`：读改版本号、archive + 导出（带 `-derivedDataPath build/dev` + `-disableAutomaticPackageResolution`）、校验签名、公证只认 `status: Accepted`、装订打 zip，`package.sh` / `release.sh` 都 source 它；appcast 插入挪成 `scripts/lib/appcast-insert.py`、标记串当参数传（与改前内联版逐字节对比一致）；两份文件头的错字（公证配置名、「重建采集页」、「两个地方」）改正；`scripts/tests/release-lib-test.sh` 10 条 + shellcheck 进 `check.sh`；`selftest.sh` 编译前跑 mdcore / xcodegen（AM G.6）此前已修。**待用户跑一次** `package.sh` 确认产物在 `build/` 下、DerivedData 无新目录（要公证，agent 不跑）） |
 | 78 | T15 页图出图（红线⑧） | ⏸ |
 | 79 | T16 Anim：只做不改输出的部分（决策 16） | ⬜ |
 | 80 | T18 拆仍然超长的文件与函数 | ⬜ |

@@ -26,6 +26,7 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
 - 编译走 `-derivedDataPath build/dev -disableAutomaticPackageResolution`，不联网拉包；
   Sparkle 的 `sign_update`/`generate_keys` 工具也是从 `build/dev/SourcePackages` 这份缓存里找，同样不现场拉包。
 - 公证配置名默认 `noticky-notary`，不同就 `NOTARY_PROFILE=<配置名> ./scripts/release.sh …`。
+- `release.sh` 与 `package.sh` 的「读改版本号 / archive + 导出 / 校验签名 / 公证（只认 `status: Accepted`）/ 装订打 zip」共用 `scripts/lib/macos-build.sh`，appcast 插入在 `scripts/lib/appcast-insert.py`；改了跑 `bash scripts/tests/release-lib-test.sh`（`check.sh` 里也跑，含 shellcheck）。
 - **`--prerelease` 版本不进 Sparkle 更新通道**（appcast.xml 只收录正式版）——本项目暂不做「预发布 beta
   channel」这层偏好开关，2026-09-18 与用户确认过，以后要加再补；用这个方式最简单也最安全，不会有人被
   自动推到未测试的构建。

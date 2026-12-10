@@ -92,6 +92,8 @@ ocr_local() {
 
 lint() { bash scripts/lint-rules.sh; }
 
+release_lib() { bash scripts/tests/release-lib-test.sh && shellcheck -x scripts/package.sh scripts/release.sh scripts/lib/macos-build.sh scripts/tests/release-lib-test.sh; }
+
 check_docs() { bash scripts/check-docs.sh; }
 
 selftest() { bash scripts/selftest.sh; }
@@ -113,6 +115,7 @@ step udp-client '通过|失败|✗' udp_client
 step server-client '^结果|不过' server_client
 step ocr-local '通过|失败|跳过' ocr_local
 step lint     '^规则|✘' lint
+step release-lib '^结果|✗|SC[0-9]' release_lib
 [ -f scripts/check-docs.sh ] && step docs '通过|不过|✘' check_docs
 [ $SELFTEST -eq 1 ] && step selftest '^结果|^结论' selftest
 [ $LINUX -eq 1 ] && step linux 'Build of product|error:' linux_build
