@@ -65,7 +65,7 @@ final class GraphToolTests: XCTestCase {
 
     func testToolsAreRegistered() {
         let server = MCPServer(sessions: MCPSessionStore(defaultsKey: nil))
-        MCPTools.registerBatch6(into: server)
+        MCPTools.registerBoardsAndSearch(into: server)
         let names = Set(server.catalog.tools.map(\.name))
         XCTAssertTrue(names.isSuperset(of: ["get_graph_reference", "render_graph"]), "\(names.sorted())")
     }
