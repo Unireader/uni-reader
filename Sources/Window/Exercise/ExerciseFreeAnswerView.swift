@@ -49,26 +49,9 @@ final class ExerciseFreeAnswerView: NSView, NSTextFieldDelegate {
     private var refText: String?
 
     init() {
-        // 编辑区的配法同题目笔记（`ExerciseNoteView`）：小框留 8pt 边、标题 / 列表用批注的小尺度、底色跟系统文本框
-        MarkdownLook.installStrings()
-        let size = Self.fontSize
-        let engine = MDEngine(dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
-                              baseSize: Float(size))
-        engine.setPage(top: 8, left: 8, bottom: 8, right: 8, maxWidth: 0)
-        MarkdownLook.applyCompact(engine)
-        MarkdownLook.applySystem(engine, appearance: NSApp.effectiveAppearance, fontSize: size, background: .textBackgroundColor)
-        editor = MarkdownEditorView(engine: engine)
-        MarkdownLook.track(editor)   // 中英文自动间距跟设置走
-        editor.placeholder = L("Write your answer here. Use $…$ for formulas.")
-        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true, host: editor)
-        editor.onAppearanceChange = { view in
-            MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: size,
-                                     background: .textBackgroundColor)
-            view.refresh()
-        }
-        textScroll = editor.makeScrollView()
-        // 系统文本框的样子：凹边框（标准控件属性，不自己画）
-        textScroll.borderType = .bezelBorder
+        // 编辑区的配法同题目笔记（`MarkdownNoteEditor.makeCompact`）
+        (editor, textScroll) = MarkdownNoteEditor.makeCompact(fontSize: Self.fontSize,
+                                                              placeholder: L("Write your answer here. Use $…$ for formulas."))
         super.init(frame: .zero)
         editor.onTextChange = { [weak self] _ in self?.onEdit() }
         editor.onLayout = { [weak self] in self?.editorDidLayout() }

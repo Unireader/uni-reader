@@ -50,26 +50,8 @@ final class ExerciseNoteView: NSView {
     private lazy var autosave = AutosaveScheduler(delay: Self.saveDelay) { [weak self] in self?.saveIfChanged() }
 
     init() {
-        MarkdownLook.installStrings()
-        let size = Self.fontSize
-        let engine = MDEngine(dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
-                              baseSize: Float(size))
-        // 小框：文字与边框之间留 8pt；标题 / 列表用批注的小尺度（同批注编辑框 `MarkdownEditorHost`）
-        engine.setPage(top: 8, left: 8, bottom: 8, right: 8, maxWidth: 0)
-        MarkdownLook.applyCompact(engine)
-        MarkdownLook.applySystem(engine, appearance: NSApp.effectiveAppearance, fontSize: size, background: .textBackgroundColor)
-        editor = MarkdownEditorView(engine: engine)
-        MarkdownLook.track(editor)   // 中英文自动间距跟设置走
-        editor.placeholder = L("Write a note for this question. Use $…$ for formulas.")
-        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true, host: editor)
-        editor.onAppearanceChange = { view in
-            MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: size,
-                                     background: .textBackgroundColor)
-            view.refresh()
-        }
-        scroll = editor.makeScrollView()
-        // 系统文本框的样子：凹边框（标准控件属性，不自己画）；底色由引擎按 textBackgroundColor 填
-        scroll.borderType = .bezelBorder
+        (editor, scroll) = MarkdownNoteEditor.makeCompact(fontSize: Self.fontSize,
+                                                          placeholder: L("Write a note for this question. Use $…$ for formulas."))
         super.init(frame: .zero)
         title.font = .preferredFont(forTextStyle: .headline)
         title.textColor = .labelColor

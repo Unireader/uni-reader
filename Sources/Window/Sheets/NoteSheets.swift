@@ -38,28 +38,10 @@ final class MarkdownEditorHost: NSView {
     /// `[[…]]` 按 `workspace.wiki` 解析、显示。
     init(text: String, placeholder: String, workspace: WorkspaceManager) {
         let wiki = workspace.wiki
-        MarkdownLook.installStrings()
-        let size = MarkdownNoteEditor.fontSize
-        let engine = MDEngine(dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua,
-                              baseSize: Float(size))
-        // 小框：文字与边框之间留 8pt（引擎自带的页边是给整页文档的）；标题 / 列表用批注的小尺度
-        engine.setPage(top: 8, left: 8, bottom: 8, right: 8, maxWidth: 0)
-        MarkdownLook.applyCompact(engine)
-        MarkdownLook.applySystem(engine, appearance: NSApp.effectiveAppearance, fontSize: size, background: .textBackgroundColor)
-        editor = MarkdownEditorView(engine: engine)
-        MarkdownLook.track(editor)   // 中英文自动间距跟设置走
-        editor.placeholder = placeholder
-        editor.images = NoteMarkdownLinks.noteImages(engine: engine, baseURL: nil, wiki: wiki)
-        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true, host: editor)
+        (editor, scroll) = MarkdownNoteEditor.makeCompact(fontSize: MarkdownNoteEditor.fontSize, placeholder: placeholder)
+        // 批注能写 `[[…]]`、嵌图：按这个工作区解析
+        editor.images = NoteMarkdownLinks.noteImages(engine: editor.engine, baseURL: nil, wiki: wiki)
         editor.resolveWiki = { [weak wiki] t in wiki?.wikiInfo(for: t) ?? MDWikiInfo() }
-        editor.onAppearanceChange = { view in
-            MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: size,
-                                     background: .textBackgroundColor)
-            view.refresh()
-        }
-        scroll = editor.makeScrollView()
-        // 系统文本框的样子：凹边框（标准控件属性，不自己画）；底色由引擎按 textBackgroundColor 填
-        scroll.borderType = .bezelBorder
         editor.setText(text)
         // 批注 / 图片说明不是笔记：候选里不排除谁（ownKey 空）
         let links = NoteLinkCompleter(workspace: workspace, ownKey: "")
