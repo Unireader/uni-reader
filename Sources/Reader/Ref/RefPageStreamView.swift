@@ -335,5 +335,13 @@ extension RefPageStreamView {
         commandWheel(factor, at: NSPoint(x: scrollView.bounds.midX, y: scrollView.bounds.midY))
     }
     var selfTestMagnification: CGFloat { scrollView.magnification }
+    var selfTestScrollY: CGFloat { clip.bounds.minY }
+    /// 自测：往下滚一截（视口高的几分之几），同手指滚动走的那条路（滚动视图回报位置、页流跟着要图）。
+    func selfTestScroll(byViewportFraction f: CGFloat) {
+        var o = clip.bounds.origin
+        o.y = max(0, o.y + clip.bounds.height * f)
+        clip.scroll(to: o)
+        scrollView.reflectScrolledClipView(clip)
+    }
 }
 #endif
