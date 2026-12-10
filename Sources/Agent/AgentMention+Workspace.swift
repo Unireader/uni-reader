@@ -170,17 +170,14 @@ extension AgentMention {
     static func exercise(_ e: Exercise, in ws: WorkspaceManager) -> AgentMention {
         let doc = e.documentId.flatMap { ws.document(id: $0) }
         var parts: [String] = [doc?.title ?? e.group ?? L("Exercises")]   // 不关联 PDF 的题写分组名（§33）
-        // 跨页的题印到哪一页（`EXERCISE-PLAN.md §26`）；不跨页 = nil
-        let last: Int? = { guard let p = e.firstPage, let q = e.lastPage, q > p else { return nil }; return q }()
-        if let p = e.firstPage {
-            parts.append(last.map { String(format: L("Pages %d–%d"), p + 1, $0 + 1) } ?? String(format: L("Page %d"), p + 1))
-        }
-        parts.append(e.number.isEmpty ? e.kind.title : String(format: L("No. %@"), e.number))
+        if let p = e.pageLabel { parts.append(p) }   // 跨页的题印到哪一页（`EXERCISE-PLAN.md §26`）
+        parts.append(e.label)
         // 链接 = 在练习页打开这道题（`EXERCISE-PLAN.md §27`；以前是 PDF 出处页，那个 Agent 经 list_exercises 的 link 拿）
         var link = workspaceLink(ws)
         link.exerciseId = e.id
         var place: [String] = []
         if !e.number.isEmpty { place.append("number \(e.number)") }
+        let last: Int? = { guard let p = e.firstPage, let q = e.lastPage, q > p else { return nil }; return q }()
         if let p = e.page { place.append(last.map { "pages \(p + 1)–\($0 + 1)" } ?? "page \(p + 1)") }
         if let d = e.documentId { place.append("of \"\(doc?.title ?? d)\" (document_id \(d))") }
         if !e.chapter.isEmpty { place.append("chapter \(e.chapter.joined(separator: " > "))") }

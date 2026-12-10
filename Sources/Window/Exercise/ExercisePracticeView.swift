@@ -278,22 +278,11 @@ final class ExercisePracticeView: NSView {
         let answer = deck.answer(for: e)
         let judged = answer != nil
         stemView.isHidden = e.payload.stem.isEmpty   // 完形填空的题一般没有题干
-        var meta = [String(format: L("Question %d of %d"), deck.index + 1, deck.items.count)]
-        if let b = e.payload.blank { meta.append(String(format: L("Blank %@"), b)) }
-        else if !e.number.isEmpty { meta.append(String(format: L("No. %@"), e.number)) }
-        // 跳过了起始页（§30）就从原题图真正开始的那页写起
-        if let p = e.firstPage {
-            if let q = e.lastPage, q > p { meta.append(String(format: L("Pages %d–%d"), p + 1, q + 1)) }
-            else { meta.append(String(format: L("Page %d"), p + 1)) }
-        }
-        meta.append(e.kind.title(passage: e.payload.passage?.kind))
-        if !e.section.isEmpty { meta.append(e.section) }
-        if let c = e.chapter.last, c != e.section { meta.append(c) }
-        metaLabel.stringValue = meta.joined(separator: " · ")
+        metaLabel.stringValue = e.headline(index: deck.index, count: deck.items.count)
         metaLabel.toolTip = e.chapter.isEmpty ? nil : ExerciseChapter.display(e.chapter)
         starButton.image = NSImage(systemSymbolName: e.starred ? "star.fill" : "star", accessibilityDescription: nil)
         starButton.title = e.starred ? L("Starred") : L("Star")
-        tagsButton.title = e.tags.isEmpty ? L("Tags") : Self.tagsTitle(e.tags)
+        tagsButton.title = e.tags.isEmpty ? L("Tags") : Exercise.tagsTitle(e.tags)
         tagsButton.toolTip = e.tags.isEmpty ? L("Add tags to this question, such as Past Paper") : e.tags.joined(separator: "\n")
         sourceButton.isEnabled = e.documentId != nil && e.page != nil
         referButton.isHidden = agentWindow().map { AgentPanelModel.shared.canAttach(from: $0) } != true
@@ -339,7 +328,7 @@ final class ExercisePracticeView: NSView {
                 resultIcon.image = NSImage(systemSymbolName: "questionmark.circle", accessibilityDescription: nil)
                 resultIcon.contentTintColor = .labelColor
             }
-            resultLabel.stringValue = free ? Self.freeResultText(a, e) : Self.resultText(a, truth: e.payload.answer.joined())
+            resultLabel.stringValue = a.resultText(for: e)
         }
         // 自己判 / 改判 / 让 Agent 批改（只有填空 / 主观题；后判的为准）
         let canJudge = free && answer?.attemptId != nil
@@ -510,44 +499,6 @@ final class ExercisePracticeView: NSView {
         takeFocus()
     }
 
-    /// 结果那行：这一轮刚答的 / 上次作答 / 书上的作答，各说各的。
-    private static func resultText(_ a: ExerciseDeck.Answer, truth: String) -> String {
-        let mine = Exercise.answerString(a.chosen)
-        switch (a.earlier, a.correct) {
-        case (nil, true?): return L("Correct")
-        case (nil, false?): return String(format: L("Wrong. The answer is %@."), truth)
-        case (nil, nil): return L("This question has no answer yet. Your choice was recorded.")
-        case (.practiced?, true?): return String(format: L("Last time you chose %@. Correct."), mine)
-        case (.practiced?, false?): return String(format: L("Last time you chose %@. Wrong. The answer is %@."), mine, truth)
-        case (.practiced?, nil): return String(format: L("Last time you chose %@. This question has no answer yet."), mine)
-        case (.book?, true?): return String(format: L("In the book you chose %@. Correct."), mine)
-        case (.book?, false?): return String(format: L("In the book you chose %@. Wrong. The answer is %@."), mine, truth)
-        case (.book?, nil): return String(format: L("In the book you chose %@. This question has no answer yet."), mine)
-        }
-    }
-
-    /// 填空 / 主观题结果那行：谁判的、判成什么；还没判的说清楚该怎么办。以前的作答前面标「上次作答 / 书上的作答」。
-    private static func freeResultText(_ a: ExerciseDeck.Answer, _ e: Exercise) -> String {
-        let verdict: String
-        switch (a.correct, a.judgedBy) {
-        case (nil, _):
-            if !e.hasAnswer { verdict = L("This question has no reference answer yet. Mark it yourself, or ask the Agent to grade it.") }
-            else if e.kind == .fill { verdict = L("Some blanks don’t match the reference answer (it may just be written differently). Compare and mark it yourself.") }
-            else { verdict = L("Compare with the reference answer and mark it yourself.") }
-        case (true?, ExerciseJudge.bySelf): verdict = L("You marked it right.")
-        case (false?, ExerciseJudge.bySelf): verdict = L("You marked it wrong.")
-        case (true?, ExerciseJudge.byAgent): verdict = L("The Agent marked it right.")
-        case (false?, ExerciseJudge.byAgent): verdict = L("The Agent marked it wrong.")
-        case (true?, _): verdict = L("Every blank matches the reference answer.")
-        case (false?, _): verdict = L("Wrong")
-        }
-        switch a.earlier {
-        case nil: return verdict
-        case .practiced?: return String(format: L("Last time: %@"), verdict)
-        case .book?: return String(format: L("In the book: %@"), verdict)
-        }
-    }
-
     /// 「上次作答」那次的时间：今天 / 昨天用相对说法。
     private static let whenFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -653,8 +604,7 @@ final class ExercisePracticeView: NSView {
             images.append(AgentImage(data: png, mimeType: "image/png", caption: L("Scratch paper"),
                                      note: "the user's scratch paper (handwritten working) for exercise \(e.id) (attempt_id \(aid))"))
         }
-        let label = e.number.isEmpty ? e.kind.title : String(format: L("No. %@"), e.number)
-        let text = String(format: L("Please grade my answer to this question (%@): say whether it is right and what to improve."), label)
+        let text = String(format: L("Please grade my answer to this question (%@): say whether it is right and what to improve."), e.label)
         let note = AgentSentContext.Marker.grading + " exercise_id \(e.id), attempt_id \(aid). "
             + "Read the question, the reference answer and the user's answer with list_exercise_attempts (exercise_ids: [\"\(e.id)\"]); "
             + "the user's handwritten working is on the question's scratch paper (render_exercise_answer). Then save the verdict and feedback with "
@@ -716,12 +666,6 @@ final class ExercisePracticeView: NSView {
     @objc private func toggleStar() {
         guard let e = deck.current else { return }
         deck.setStarred(e, !e.starred)   // 库变了 → `exerciseRevision` → 标签视图 reload → show()
-    }
-
-    /// 按钮上最多露出前两枚标签，其余写「+N」。
-    private static func tagsTitle(_ tags: [String]) -> String {
-        let shown = tags.prefix(2).joined(separator: " · ")
-        return tags.count > 2 ? shown + " +\(tags.count - 2)" : shown
     }
 
     @objc private func editTags() {

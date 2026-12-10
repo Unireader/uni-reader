@@ -120,29 +120,14 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
         case .page:
             // 跨页的题写成「5–6」（`EXERCISE-PLAN.md §26`）
             // 跳过了起始页（§30）就从原题图真正开始的那页写起
-            if let p = e.firstPage, let q = e.lastPage, q > p { cell.textField?.stringValue = "\(p + 1)–\(q + 1)" }
-            else { cell.textField?.stringValue = e.firstPage.map { String($0 + 1) } ?? "" }
+            cell.textField?.stringValue = e.pageRange
         case .type:
-            if let k = e.payload.passage?.kind {   // 阅读理解 / 完形填空按文章叫（`EXERCISE-PLAN.md §32`）
-                cell.textField?.stringValue = k == .cloze ? L("Cloze") : L("Reading")
-                break
-            }
-            switch e.kind {
-            case .single: cell.textField?.stringValue = L("Single")
-            case .multiple: cell.textField?.stringValue = L("Multiple")
-            case .fill: cell.textField?.stringValue = L("Fill-in")
-            case .subjective: cell.textField?.stringValue = L("Subjective")
-            }
+            cell.textField?.stringValue = e.kind.shortTitle(passage: e.payload.passage?.kind)
         case .mine:
             // 和练习页显示的是同一份：这一轮答的，否则上次作答，再否则书上的作答
             let a = deck.answer(for: e)
-            var mine = a.map { $0.response.summary(e.kind) } ?? ""
-            if a != nil, mine.isEmpty, !e.kind.isChoice { mine = L("Handwritten") }   // 空的作答不收，那就是只写在画板上
-            if let a, !e.kind.isChoice, a.correct == nil {
-                cell.textField?.stringValue = String(format: L("%@ (%@)"), mine, L("not marked"))
-            } else {
-                cell.textField?.stringValue = a?.correct.map { String(format: L("%@ (%@)"), mine, $0 ? L("right") : L("wrong")) } ?? mine
-            }
+            let mine = a?.response.summary(e.kind) ?? ""
+            cell.textField?.stringValue = a?.listText(for: e) ?? ""
             cell.textField?.toolTip = mine.count > 12 ? mine : nil
             switch a?.earlier {
             case .book?: cell.toolTip = L("Marked in the book")

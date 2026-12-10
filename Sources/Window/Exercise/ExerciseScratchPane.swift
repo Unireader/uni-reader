@@ -38,7 +38,7 @@ final class ExerciseScratchPane: NSView {
     func show(_ e: Exercise?, title: String) {
         let exerciseId = e?.id
         needsLayout = true
-        if let e { card.set(e, label: e.number.isEmpty ? title : String(format: L("No. %@"), e.number)) }
+        if let e { card.set(e, label: e.numberLabel ?? title) }
         if host?.exerciseId == exerciseId {
             padView?.fixedTitle = title
             return

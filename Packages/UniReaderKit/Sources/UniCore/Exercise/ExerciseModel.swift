@@ -162,7 +162,7 @@ public struct ExercisePassage: Codable, Equatable {
     public var kind: Kind { Kind(rawValue: type) ?? .reading }
 
     /// 正文里的空：`{{21}}`、`{{ 21 }}`（花括号里 1~8 个非空白字符）。
-    public static let blankPattern = try! NSRegularExpression(pattern: #"\{\{\s*([^{}\s]{1,8})\s*\}\}"#)
+    static let blankPattern = try! NSRegularExpression(pattern: #"\{\{\s*([^{}\s]{1,8})\s*\}\}"#)
 
     /// 正文里出现的空号，按出现的先后（不去重）。
     var blankKeys: [String] {
