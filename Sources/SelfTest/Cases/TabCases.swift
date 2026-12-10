@@ -362,7 +362,8 @@ enum TabCases {
         }
         try spawn { $0.openMarkdown(note) }
         try spawn { $0.openBoard(board.id) }
-        try spawn { $0.openSchedule() }
+        let day = ScheduleDay.adding(-9, to: ScheduleDay.today()) ?? "2026-01-01"   // 日程停在不是今天的一天
+        try spawn { $0.openSchedule(focus: ScheduleFocus(day: day)) }
         await x.sleep(0.4)
         let want: [TabContent] = [.pdf(documentID: x.docId), .markdown(note), .board(board.id), .schedule]
         x.c.tabs.persist()
@@ -370,6 +371,7 @@ enum TabCases {
         let items = ((rec["items"] as? [String]) ?? []).compactMap(TabContent.init(storageKey:))
         x.check(items == want, "存档里是这四个、按标签组顺序（存的是 \(items.map(\.kind.rawValue))）")
         x.check(rec["active"] as? String == TabContent.schedule.storageKey, "存档的停在哪一个 = 日程（存的是 \(rec["active"] ?? "nil")）")
+        x.check(rec["scheduleDay"] as? String == day, "存档记着日程停在哪一天（\(rec["scheduleDay"] ?? "nil")，应为 \(day)）")
 
         // 收掉另开的三个，在新开的空标签里恢复（PDF 那个还开着，恢复出来是另一个标签）
         for c in opened { x.dismiss(c) }
@@ -385,9 +387,25 @@ enum TabCases {
         let restored = delegate.readerWindowControllers.filter { !before.contains(ObjectIdentifier($0)) }
         opened += restored
         x.check(host.tabs.tab.content == .schedule, "停在的那个（日程）装进了这个标签（实际 \(TabContent.kind(of: host.tabs.tab.content))）")
+        x.check(host.tabs.tab.scheduleShownDay == day, "日程恢复出来停在上次那一天（\(host.tabs.tab.scheduleShownDay)，应为 \(day)）")
         let group = host.window?.tabGroup?.windows ?? []
         let order = group.compactMap { w in ([host] + restored).first { $0.window === w }?.tabs.tab.content }
         x.check(order == want, "恢复出来的四个按原顺序（\(order.map(\.kind.rawValue))）")
+
+        // 旧存档（没有 scheduleDay 这一项）：照样认，日程停在今天
+        for c in opened { x.dismiss(c) }
+        opened = []
+        await x.sleep(0.4)
+        var old = rec
+        old.removeValue(forKey: "scheduleDay")
+        old["items"] = [TabContent.schedule.storageKey]
+        UserDefaults.standard.set(old, forKey: "tabs:" + folder.standardizedFileURL.path)
+        guard let host2 = delegate.spawnTab(after: x.c.tabs, select: true) else { throw SelfTestFailure("开不了标签") }
+        opened.append(host2)
+        host2.tabs.restoreTabs()
+        _ = await x.wait(2) { host2.tabs.tab.showsSchedule && !host2.tabs.tab.scheduleShownDay.isEmpty }
+        x.check(host2.tabs.tab.showsSchedule && host2.tabs.tab.scheduleShownDay == ScheduleDay.today(),
+                "旧存档（没记哪一天）照样恢复出日程、停在今天（\(host2.tabs.tab.scheduleShownDay)）")
     }
 
     /// 「让某样东西显示出来」只有 `AppDelegate.show` 一份（清理方案 65.4，原来 PDF / 笔记 / 画板 / 网页 / 日程 / 习题各一个变体）：

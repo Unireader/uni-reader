@@ -86,9 +86,11 @@ extension ReaderPaneController {
                 self.openLink(t)
             }
             let tabRef = tab
-            v.onSelectionChange = { [weak tabRef] day, item in
+            v.onSelectionChange = { [weak tabRef, weak self] day, item in
+                let dayChanged = tabRef?.scheduleShownDay != day
                 tabRef?.scheduleShownDay = day
                 tabRef?.scheduleSelectedItem = item
+                if dayChanged { self?.tabs.persist() }   // 停在哪一天进标签组存档（重开 App 接着看那一天）
             }
             v.reportSelection()
             // 开着时又带来的去处（菜单「日程」/ MCP `open_schedule`）当场过去

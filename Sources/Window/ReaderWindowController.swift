@@ -199,8 +199,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     func tabWillShow(after previous: ReaderWindowController?) {
         realizeChrome()
         // 成为眼下在用的标签：App 不在前台时切标签（链接 / MCP 打开）窗口不发 didBecomeKey（`spike/native-tabs-probe.swift`），
-        // 只靠 `windowDidBecomeKey` 的话 `front` / `isActive` 会停在旧标签上
-        workspace.readers.cameToFront(self, recordHistory: false)
+        // 只靠 `windowDidBecomeKey` 的话 `front` / `isActive` 会停在旧标签上；返回历史也在这一路补记（`selectedInGroup`）
+        workspace.readers.selectedInGroup(self)
         (sidebarItem.viewController as? SidebarViewController)?.prepareToShow()
         readerPane?.prepareToShow()
         inspectorVC.prepareToShow()

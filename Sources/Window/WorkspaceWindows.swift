@@ -52,10 +52,9 @@ final class WorkspaceWindows {
         }
     }
 
-    /// 某扇窗口成了 key（`ReaderWindowController.windowDidBecomeKey`）/ 在组里被选中（`tabWillShow`）：它成为眼下在用的标签。
+    /// 某扇窗口成了 key（`ReaderWindowController.windowDidBecomeKey`）：它成为眼下在用的标签。
     /// `recordHistory`：把上一个标签「离开的那一处」记进返回历史（回放历史途中 `noteLeaving` 自己不记）。
-    /// 选中变化那一路不记：关掉选中的标签时，「上一个」就是正在关的那扇（关掉的不进历史）；
-    /// 正常切标签时 `didBecomeKey` 比选中变化先到，历史已经在那里记过了。
+    /// 组里选中变化那一路走 `selectedInGroup`。
     func cameToFront(_ c: ReaderWindowController, recordHistory: Bool = true) {
         guard front !== c else { return }
         let prev = front
@@ -66,6 +65,22 @@ final class WorkspaceWindows {
         }
         prev?.tabs.tab.isActive = false
         c.tabs.tab.isActive = true
+    }
+
+    /// 某扇窗口在它那组里被选中（`tabWillShow`）：它成为眼下在用的标签；上一个标签「离开的那一处」下一拍再记进返回历史——
+    /// 关掉选中的标签时「上一个」就是正在关的那扇，到下一拍它已注销（`unregister`），关掉的不进历史。
+    /// 和 `windowDidBecomeKey` 谁先到都一样（日程清单 184，2026-12-10 用户定改）：key 先到的话历史在那里已记过、这里 `front` 已是它；
+    /// 选中先到（或 App 不在前台、根本不发 didBecomeKey）就由这里记。回放历史途中切的标签不记。
+    func selectedInGroup(_ c: ReaderWindowController) {
+        guard front !== c else { return }
+        let prev = front
+        cameToFront(c, recordHistory: false)
+        guard let prev, !isNavigating else { return }
+        c.tabs.noteArrival()
+        DispatchQueue.main.async { [weak self, weak prev] in
+            guard let self, let prev, self.members.contains(where: { $0.controller === prev }) else { return }
+            prev.tabs.noteLeaving()
+        }
     }
 
     // MARK: - 组里的顺序

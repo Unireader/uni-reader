@@ -404,6 +404,9 @@ final class TabsModel {
             "active": current.tab.content?.storageKey ?? "",
             // 哪些标签是「同目录共用」的（`DocTabModel.shareKey`）：重启后还要是共用的，单击才继续在里面换
             "shared": group.filter { $0.tab.shareKey != nil }.compactMap { $0.tab.content?.storageKey },
+            // 日程标签停在哪一天（`SCHEDULE-PLAN.md` 清单 184，2026-12-10 用户定补上）：另起一项、不进 `items` 的键，
+            // 旧存档没有它 = 恢复成今天，旧版本读到新存档也只是不认这一项
+            "scheduleDay": group.first { $0.tab.showsSchedule }?.tab.scheduleShownDay ?? "",
         ], forKey: k)
     }
 
@@ -423,6 +426,7 @@ final class TabsModel {
             shareSlot: { [self] c in shareSlot(c).flatMap { kind, group in kind.isOn ? "\(kind.rawValue)|\(group)" : nil } }
         ) else { return }
         DiagLog.ws("restoreTabs：本窗口开 \(plan.count) 个标签（PDF 只装活动项）")
+        let scheduleDay = (d["scheduleDay"] as? String).flatMap { ScheduleDay.isValid($0) ? $0 : nil }
         // PDF 一律 `stage`（只记 id 不装），最后由下面的 `bringToFront` 把用户上次停在的那一个装出来。
         // 从前这里是逐个 `select`，等于冷启动就把每一篇的 PDF、目录、笔迹全读一遍——而窗口里
         // 只有一个标签看得见（2026-09-02 剖析：大书一篇 0.33s，冷盘上近 1s）。
@@ -433,7 +437,8 @@ final class TabsModel {
             case .markdown(let ref): target.stageMarkdown(ref)
             case .board(let id): target.stageBoard(id)
             case .exercises(let scope): target.openExercises(scope)
-            case .schedule: target.openSchedule()   // 存下的组里至多一个（`openSchedule` 保证）
+            case .schedule:   // 存下的组里至多一个（`openSchedule` 保证）；停在上次那一天（没记 / 记坏了 = 今天）
+                target.openSchedule(focus: scheduleDay.map { ScheduleFocus(day: $0) })
             case .web(let id): target.openWebDoc(id, recordOpen: false)
             case .image(let ref): target.openImage(ref)
             }

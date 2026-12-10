@@ -246,20 +246,37 @@ enum ScheduleCases {
         _ = await x.wait(2) { group.selectedWindow === c2.window }
         x.check(group.selectedWindow === c2.window && x.ws.readers.front === c2, "⌘[（返回）：回到日程那个标签")
 
-        // 只记不判：倘若系统反过来——先发选中变化、再成为 key——返回历史记不记（`MANUAL-CHECKS-TRIAGE` 日程 184 的疑点，等用户在真机上确认顺序）
+        // 反过来的顺序——先发选中变化、再成为 key——返回历史照样记上（日程清单 184，2026-12-10 改成两种顺序都记）
+        func reversedSwitch(to c: ReaderWindowController) async {
+            for o in [x.c, c2] { o.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: o.window)) }
+            group.selectedWindow = c.window
+            c.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: c.window))
+            await x.sleep(0.3)
+        }
         await userSwitch(to: x.c)
         x.c.tabs.navHistory.remove { _ in true }   // 从空历史开始，免得前面记的那笔混进来
-        let before = x.c.tabs.canGoBack
-        for o in [x.c, c2] { o.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: o.window)) }
-        group.selectedWindow = c2.window
-        c2.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: c2.window))
-        await x.sleep(0.3)
-        group.selectedWindow = win
-        x.c.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: win))
-        await x.sleep(0.3)
+        await reversedSwitch(to: c2)
+        await reversedSwitch(to: x.c)
+        x.check(x.c.tabs.canGoBack, "先选中、后成为 key：返回历史里也记着日程")
         x.c.tabs.goBack()
+        _ = await x.wait(2) { group.selectedWindow === c2.window }
+        x.check(group.selectedWindow === c2.window, "先选中、后成为 key：⌘[ 回到日程那个标签")
+
+        // App 不在前台切标签（只有选中变化、根本没有 didBecomeKey）：也记
+        x.c.tabs.navHistory.remove { _ in true }
+        group.selectedWindow = win
         await x.sleep(0.3)
-        x.metric("反过来的顺序（先选中、后成为 key）：返回前 canGoBack=\(before)，按返回后停在\(group.selectedWindow === c2.window ? "日程（记上了）" : "PDF 没动（没记上）")")
+        x.check(x.ws.readers.front === x.c && x.c.tabs.canGoBack, "只有选中变化（App 不在前台）：照样成为在用的标签、返回历史记着日程")
+
+        // 关掉选中的标签：系统把选中换到相邻的那个（选中变化在被关那扇的 windowWillClose 之前），被关的那个不进返回历史
+        guard let c3 = delegate.spawnTab(after: x.c.tabs, select: false) else { throw SelfTestFailure("开不了第三个标签") }
+        c3.tabs.tab.openExercises(.all)   // 有内容的标签（空标签本来就不记）
+        group.selectedWindow = c3.window
+        await x.sleep(0.3)
+        x.c.tabs.navHistory.remove { _ in true }   // 只看关掉这一下
+        c3.window?.close()
+        await x.sleep(0.3)
+        x.check(group.selectedWindow !== c3.window && !x.c.tabs.canGoBack, "关掉选中的标签：被关的那个不进返回历史")
     }
 }
 #endif
