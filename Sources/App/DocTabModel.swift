@@ -206,9 +206,18 @@ final class DocTabModel: ObservableObject, Identifiable {
             .store(in: &bag)
     }
 
+    /// 会话的变化**不转发**给本对象（清理方案 66.4）：要画会话的（窗格、标题栏、Inspector、OCR 面板）直接订会话，
+    /// 原来一路转发到标签再到窗口，窗格同一次变化收三遍。这里只订「要落库 / 要告诉平板」的那些，按主题分几组（顺序同原来）。
     private func bind() {
-        // 会话的变化**不转发**给本对象（清理方案 66.4）：要画会话的（窗格、标题栏、Inspector、OCR 面板）直接订会话，
-        // 原来一路转发到标签再到窗口，窗格同一次变化收三遍。
+        bindReadingPosition()
+        bindLibraryEvents()
+        bindInk()
+        bindAnnotations()
+        bindScratchAndBoards()
+    }
+
+    /// 翻页 / 滚动 / 缩放：存阅读进度、告诉平板。
+    private func bindReadingPosition() {
         on(session.$currentPageIndex) { s in
             s.app.sessionChanged(s.session)
             s.saveProgress(why: "翻页")   // 翻页即存，避免只靠节流/关窗丢进度
@@ -226,6 +235,10 @@ final class DocTabModel: ObservableObject, Identifiable {
             // 缩放变化也存（含 restore 后手动缩放）
             s.saveProgressThrottled(s.session.scrollAnchor, why: "缩放")
         }
+    }
+
+    /// 回收站放回、自建目录 / 回顾点变了：本篇的从库里重读；目录来源切换。
+    private func bindLibraryEvents() {
         // 回收站放回了本篇的批注（MCP `delete_annotations` 删的那类条目）：恢复只写库，开着的标签得重新装载才看得见
         NotificationCenter.default.publisher(for: Trash.annotationsRestored, object: workspace)
             .receive(on: DispatchQueue.main)
@@ -252,6 +265,10 @@ final class DocTabModel: ObservableObject, Identifiable {
             }
             .store(in: &bag)
         on(session.$tocShowsPDF) { s in s.session.applyTOC(); s.app.broadcastTOC() }
+    }
+
+    /// 笔迹与图层：增量落库、按页装卸、和平板对账。
+    private func bindInk() {
         on(session.$strokes) { s in
             s.persistInk()               // 笔画完成/擦除/框选移动时增量落库（liveStroke 变化不触发）
             s.app.syncPadMirror(s.session)   // 平板跟随的是本标签：和平板那份比，纯追加只发新增的（清理方案 66.8）
@@ -280,6 +297,10 @@ final class DocTabModel: ObservableObject, Identifiable {
         on(session.$activeLayerID) { s in
             s.app.broadcastLayers()      // 当前作画图层变化也同步给平板
         }
+    }
+
+    /// 文字批注 / 笔记类型 / 高亮 / 图片笔记 / 书签：增量落库、镜像给平板。
+    private func bindAnnotations() {
         on(session.$textNotes) { s in
             s.persist(AnnotationTracks.textNotes)   // 文字注解新建/编辑/删除时增量落库
             s.app.syncPadMirror(s.session)   // 平板的圆形标记 + 选区批注底色
@@ -300,6 +321,10 @@ final class DocTabModel: ObservableObject, Identifiable {
             // 本标签不是它就等于重发同值——同 broadcastNotes 的惯例）
             s.app.broadcastBookmarks()
         }
+    }
+
+    /// 草稿纸与分页画板：增量落库、列表与笔迹推给平板。
+    private func bindScratchAndBoards() {
         on(session.$scratchPads) { s in
             s.persistScratchPads()       // 草稿纸新建/改名/删除时增量落库
             s.app.broadcastScratchPads() // 列表变了 → 平板的草稿纸列表跟着变

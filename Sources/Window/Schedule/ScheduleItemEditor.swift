@@ -55,6 +55,20 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        setUpHeader()
+        setUpWhen()
+        setUpDetail()
+        setUpFooter()
+        for v in [doneCheck, titleField, metaLabel, dateLabel, datePicker, noDateCheck, timeLabel, timeCheck, timePicker,
+                  durationLabel, durationPopup, detailTitle, detailButton, rendered, noDetail, detailScroll,
+                  resultTitle, resultField, deleteButton, doneAtLabel] as [NSView] + lines {
+            addSubview(v)
+        }
+        refreshDetailControls()
+    }
+
+    /// 勾选完成、标题（可换行）、说明行、分隔线。
+    private func setUpHeader() {
         doneCheck.target = self
         doneCheck.action = #selector(toggleDone)
 
@@ -75,6 +89,10 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         metaLabel.textColor = .labelColor
         for b in lines { b.boxType = .separator }
 
+    }
+
+    /// 日期 / 不定日期 / 时间 / 时长。
+    private func setUpWhen() {
         datePicker.datePickerStyle = .textFieldAndStepper
         datePicker.datePickerElements = .yearMonthDay
         datePicker.calendar = ScheduleDay.calendar
@@ -99,6 +117,10 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         durationPopup.action = #selector(controlChanged)
         durationPopup.toolTip = L("How long it should take")
 
+    }
+
+    /// 详情：渲染好的正文、编辑按钮、编辑用的纯文本框。
+    private func setUpDetail() {
         detailButton.bezelStyle = .push
         detailButton.controlSize = .small
         detailButton.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
@@ -131,6 +153,10 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         detailScroll.autohidesScrollers = true
         detailScroll.borderType = .bezelBorder
 
+    }
+
+    /// 结果一行、删除按钮、完成时间。
+    private func setUpFooter() {
         resultField.placeholderString = L("When it’s done, a line on how it went (agents use it to adjust the plan)")
         resultField.delegate = self
         resultField.font = .systemFont(ofSize: 13)
@@ -147,13 +173,8 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         doneAtLabel.textColor = .labelColor
         doneAtLabel.alignment = .right
 
-        for v in [doneCheck, titleField, metaLabel, dateLabel, datePicker, noDateCheck, timeLabel, timeCheck, timePicker,
-                  durationLabel, durationPopup, detailTitle, detailButton, rendered, noDetail, detailScroll,
-                  resultTitle, resultField, deleteButton, doneAtLabel] as [NSView] + lines {
-            addSubview(v)
-        }
-        refreshDetailControls()
     }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
     override var isFlipped: Bool { true }   // 放在滚动视图里时从顶上排起

@@ -143,15 +143,12 @@ public enum MCPMarkdownText {
         public var changedLines: [ClosedRange<Int>]
     }
 
-    /// 依次应用（后一条看到的是前一条改完的正文）；任何一条失败整批不生效。
-    public static func apply(_ edits: [Edit], to original: String) throws -> EditResult {
-        guard !edits.isEmpty else { throw EditError(index: 0, message: "edits is empty") }
-        var text = original
-        var counts: [Int] = []
-        var regions: [NSRange] = []   // 最终正文里被改过的 UTF-16 区间
+    /// 最终正文里被改过的 UTF-16 区间（每改一处，已记的跟着平移 / 合并）。
+    struct ChangedRegions {
+        private(set) var regions: [NSRange] = []
 
-        /// 这次把 `old`（当时正文里的区间）换成了 `newLength` 长的新内容：已记的区间跟着平移 / 合并。
-        func record(_ old: NSRange, newLength: Int) {
+        /// 这次把 `old`（当时正文里的区间）换成了 `newLength` 长的新内容。
+        mutating func record(_ old: NSRange, newLength: Int) {
             let s = old.location, e = old.location + old.length
             let delta = newLength - old.length
             var merged = NSRange(location: s, length: newLength)
@@ -173,80 +170,102 @@ public enum MCPMarkdownText {
             regions = next
         }
 
+        /// 换算成最终正文的行号区间（1 起、含，相邻的并成一段）。区间末尾若正好是换行，结束行按换行之前那一行算。
+        func lineRanges(in text: String) -> [ClosedRange<Int>] {
+            let finalLines = max(1, lineCount(text))
+            var ranges: [ClosedRange<Int>] = []
+            for r in regions.sorted(by: { $0.location < $1.location }) {
+                let a = line(atUTF16: r.location, in: text)
+                // 区间末尾若正好是换行，结束行按换行之前那一行算
+                var endOff = r.location + max(0, r.length - 1)
+                if r.length == 0 { endOff = r.location }
+                let b = max(a, line(atUTF16: endOff, in: text))
+                let range = min(a, finalLines)...min(b, finalLines)
+                if let last = ranges.last, range.lowerBound <= last.upperBound + 1 {
+                    ranges[ranges.count - 1] = last.lowerBound...max(last.upperBound, range.upperBound)
+                } else {
+                    ranges.append(range)
+                }
+            }
+            return ranges
+        }
+    }
+
+    /// 依次应用（后一条看到的是前一条改完的正文）；任何一条失败整批不生效。
+    public static func apply(_ edits: [Edit], to original: String) throws -> EditResult {
+        guard !edits.isEmpty else { throw EditError(index: 0, message: "edits is empty") }
+        var text = original
+        var counts: [Int] = []
+        var regions = ChangedRegions()
         for (k, edit) in edits.enumerated() {
-            let idx = k + 1
-            let ns = text as NSString
             switch edit {
             case let .replace(old, new, all):
-                guard !old.isEmpty else {
-                    throw EditError(index: idx, message: "old_text is empty; use insert_line to add text")
-                }
-                guard old != new else {
-                    throw EditError(index: idx, message: "old_text and new_text are identical")
-                }
-                let found = occurrences(of: old, in: ns)
-                if found.isEmpty {
-                    throw EditError(index: idx, message: notFoundMessage(old, in: text))
-                }
-                if found.count > 1, !all {
-                    let where_ = found.prefix(10).map { String(line(atUTF16: $0.location, in: text)) }.joined(separator: ", ")
-                    throw EditError(index: idx, message: "old_text matches \(found.count) places (lines \(where_)\(found.count > 10 ? ", …" : "")); include more surrounding text so it matches exactly one, or set replace_all")
-                }
-                let newLen = (new as NSString).length
-                let m = NSMutableString(string: text)
-                // 从后往前换，前面的偏移不受影响；记账时每一处都按「换完之后」的坐标记
-                for r in found.reversed() { m.replaceCharacters(in: r, with: new) }
-                var shift = 0
-                for r in found {
-                    record(NSRange(location: r.location + shift, length: r.length), newLength: newLen)
-                    shift += newLen - r.length
-                }
-                text = m as String
-                counts.append(found.count)
-
+                counts.append(try applyReplace(old, with: new, all: all, in: &text, regions: &regions, index: k + 1))
             case let .insert(afterLine, block):
-                let all = lines(text)
-                guard afterLine >= 0, afterLine <= all.count else {
-                    throw EditError(index: idx, message: "insert_line \(afterLine) is out of range (0…\(all.count))")
-                }
-                guard !block.isEmpty else { throw EditError(index: idx, message: "new_text is empty") }
-                // 插入点 = 第 afterLine+1 行的行首（UTF-16）
-                var at = 0
-                if afterLine > 0 {
-                    for l in all.prefix(afterLine) { at += (String(l) as NSString).length + 1 }
-                }
-                var ins = block
-                if at > ns.length {
-                    // 末尾且原文没有结尾换行：先补一个换行再接着写，不给新内容硬加结尾换行
-                    at = ns.length
-                    ins = "\n" + block
-                } else if !ins.hasSuffix("\n") && !text.isEmpty {
-                    ins += "\n"   // 整行插入：后面还有内容，或原文以换行结尾（保持这个习惯）
-                }
-                let insLen = (ins as NSString).length
-                text = ns.replacingCharacters(in: NSRange(location: at, length: 0), with: ins)
-                record(NSRange(location: at, length: 0), newLength: insLen)
+                try applyInsert(block, afterLine: afterLine, in: &text, regions: &regions, index: k + 1)
                 counts.append(1)
             }
         }
         guard text != original else { throw EditError(index: 0, message: "the edits leave the note unchanged") }
+        return EditResult(text: text, counts: counts, changedLines: regions.lineRanges(in: text))
+    }
 
-        let finalLines = max(1, lineCount(text))
-        var ranges: [ClosedRange<Int>] = []
-        for r in regions.sorted(by: { $0.location < $1.location }) {
-            let a = line(atUTF16: r.location, in: text)
-            // 区间末尾若正好是换行，结束行按换行之前那一行算
-            var endOff = r.location + max(0, r.length - 1)
-            if r.length == 0 { endOff = r.location }
-            let b = max(a, line(atUTF16: endOff, in: text))
-            let range = min(a, finalLines)...min(b, finalLines)
-            if let last = ranges.last, range.lowerBound <= last.upperBound + 1 {
-                ranges[ranges.count - 1] = last.lowerBound...max(last.upperBound, range.upperBound)
-            } else {
-                ranges.append(range)
-            }
+    /// 把 `old` 换成 `new`（`all == false` 时必须恰好一处）。返回换了几处。
+    private static func applyReplace(_ old: String, with new: String, all: Bool, in text: inout String,
+                                     regions: inout ChangedRegions, index idx: Int) throws -> Int {
+        let ns = text as NSString
+        guard !old.isEmpty else {
+            throw EditError(index: idx, message: "old_text is empty; use insert_line to add text")
         }
-        return EditResult(text: text, counts: counts, changedLines: ranges)
+        guard old != new else {
+            throw EditError(index: idx, message: "old_text and new_text are identical")
+        }
+        let found = occurrences(of: old, in: ns)
+        if found.isEmpty {
+            throw EditError(index: idx, message: notFoundMessage(old, in: text))
+        }
+        if found.count > 1, !all {
+            let where_ = found.prefix(10).map { String(line(atUTF16: $0.location, in: text)) }.joined(separator: ", ")
+            throw EditError(index: idx, message: "old_text matches \(found.count) places (lines \(where_)\(found.count > 10 ? ", …" : "")); include more surrounding text so it matches exactly one, or set replace_all")
+        }
+        let newLen = (new as NSString).length
+        let m = NSMutableString(string: text)
+        // 从后往前换，前面的偏移不受影响；记账时每一处都按「换完之后」的坐标记
+        for r in found.reversed() { m.replaceCharacters(in: r, with: new) }
+        var shift = 0
+        for r in found {
+            regions.record(NSRange(location: r.location + shift, length: r.length), newLength: newLen)
+            shift += newLen - r.length
+        }
+        text = m as String
+        return found.count
+    }
+
+    /// 在第 `afterLine` 行后面整行插入 `block`（0 = 最前面；= 总行数 = 末尾）。
+    private static func applyInsert(_ block: String, afterLine: Int, in text: inout String,
+                                    regions: inout ChangedRegions, index idx: Int) throws {
+        let ns = text as NSString
+        let all = lines(text)
+        guard afterLine >= 0, afterLine <= all.count else {
+            throw EditError(index: idx, message: "insert_line \(afterLine) is out of range (0…\(all.count))")
+        }
+        guard !block.isEmpty else { throw EditError(index: idx, message: "new_text is empty") }
+        // 插入点 = 第 afterLine+1 行的行首（UTF-16）
+        var at = 0
+        if afterLine > 0 {
+            for l in all.prefix(afterLine) { at += (String(l) as NSString).length + 1 }
+        }
+        var ins = block
+        if at > ns.length {
+            // 末尾且原文没有结尾换行：先补一个换行再接着写，不给新内容硬加结尾换行
+            at = ns.length
+            ins = "\n" + block
+        } else if !ins.hasSuffix("\n") && !text.isEmpty {
+            ins += "\n"   // 整行插入：后面还有内容，或原文以换行结尾（保持这个习惯）
+        }
+        let insLen = (ins as NSString).length
+        text = ns.replacingCharacters(in: NSRange(location: at, length: 0), with: ins)
+        regions.record(NSRange(location: at, length: 0), newLength: insLen)
     }
 
     /// 改完后给 Agent 核对用的片段：每处改动前后各带 `context` 行，带行号；相邻的并成一段。

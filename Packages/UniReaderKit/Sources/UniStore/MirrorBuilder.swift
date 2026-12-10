@@ -63,7 +63,6 @@ public enum MirrorBuilder {
                          resolve: (LibLocation) -> String?) -> Estimate {
         var files = 0, bytes: Int64 = 0
         var unresolved: [String] = []
-        let fm = FileManager.default
         // 库本身（VACUUM INTO 后通常更小，按原大小算即多留一点余量）
         bytes += WorkspaceCopy.fileSize(store.fileURL.path)
         // 图片本体全部带上（`IMAGE-NOTE-PLAN.md §7`：小文件、不做选择性）
@@ -132,28 +131,8 @@ public enum MirrorBuilder {
             defer { mdb.close() }
 
             // ③ 拷 PDF + 内化外部文件
-            var copied = 0, copiedBytes: Int64 = 0, internalized = 0
-            let targets = plan.documentsWithPDF.sorted()
-            for (i, docId) in targets.enumerated() {
-                progress?(.copyingFiles, 0.1 + 0.8 * Double(i) / Double(max(targets.count, 1)))
-                guard let (path, loc) = pickSource(store: store, documentId: docId, resolve: resolve) else { continue }
-                // 工作区内的副本：**保持同一条相对路径**拷过去，镜像库里那行 location 原样就有效，
-                // 一个字都不用改。外部文件才需要内化。
-                let rel = loc.inWorkspace ? loc.path : "PDFs/\(UUID().uuidString).pdf"
-                let dst = destination.appendingPathComponent(rel)
-                try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try copyAtomically(from: path, to: dst)
-                copied += 1
-                copiedBytes += WorkspaceCopy.fileSize(dst.path)
-                if !loc.inWorkspace {
-                    // 内化：在**镜像库**里补一条工作区内 location。原来那条外部路径的行留着不动——
-                    // 它在镜像上解析不到只是灰一档，而 location 本就不参与同步（方案 §4），
-                    // 删它既没收益又是破坏性操作。
-                    try LibraryStore.insertLocation(mdb, variantId: loc.variantId, path: rel, inWorkspace: true, isRelative: false,
-                                                    validatedAt: .now)
-                    internalized += 1
-                }
-            }
+            let pdfs = try copyPDFs(store: store, plan: plan, into: destination, mirrorDB: mdb, resolve: resolve, progress: progress)
+            var copiedBytes = pdfs.bytes
 
             // ③.5 图片本体与网页文件：表已随 VACUUM 整份过去，文件按表里的行拷（`WorkspaceCopy.copyAssets`）
             progress?(.copyingImages, 0.9)
@@ -161,45 +140,87 @@ public enum MirrorBuilder {
             let copiedImages = assets.images
             copiedBytes += assets.bytes
 
-            // ④ 血缘 meta。**镜像必须换一个自己的 workspace_id**：VACUUM 出来的副本原样带着源库的 id，
-            // 不换的话「扫一圈盘按 workspace_id 找源」会把镜像自己也认成源。
+            // ④ 血缘 meta
             progress?(.writingBaseline, 0.92)
-            let mirrorId = UUID().uuidString
-            for (k, v) in [
-                ("workspace_id", UUID().uuidString),
-                (MirrorStore.metaMirrorOf, sourceId),
-                (MirrorStore.metaMirrorId, mirrorId),
-                (MirrorStore.metaMirrorCreatedAt, ISO.string(.now)),
-                (MirrorStore.metaMirrorSourceHint, plan.sourceHint),
-            ] {
-                try mdb.setMetaValue(k, v)
-            }
-            // 「本机开着哪几篇」（`open_documents`，v0.3.44 及之前写的，老库里可能还有）是源设备的状态，别带进副本
-            try mdb.run("DELETE FROM meta WHERE key IN ('open_documents','offline_checkouts')")
+            let mirrorId = try writeLineage(mdb, sourceId: sourceId, sourceHint: plan.sourceHint)
 
             // ⑤ 基线。必须在上面所有写入**之后**——虽然 mirror_* 都不在同步白名单里，
             // 但顺序写反了就得靠"它恰好不影响"来解释，不如一律最后算。
             let baseRows = try MirrorStore.rebuildSyncBase(mdb)
 
             // ⑥ 源库记一笔借出（信息不是锁，§5.2）
-            let list = MirrorStore.decodeCheckouts(store.meta(MirrorStore.metaCheckouts))
-            let c = MirrorStore.Checkout(mirrorId: mirrorId,
-                                         deviceId: MirrorStore.deviceId,
-                                         deviceName: MirrorStore.deviceName,
-                                         takenAt: ISO.string(.now),
-                                         lastSyncedAt: nil,
-                                         noteCount: noteCount)
-            try store.setMeta(MirrorStore.metaCheckouts,
-                              MirrorStore.encodeCheckouts(MirrorStore.upsertCheckout(list, c)))
+            try recordCheckout(store, mirrorId: mirrorId, noteCount: noteCount)
 
             progress?(.done, 1)
-            return Result(url: destination, mirrorId: mirrorId, copiedFiles: copied,
-                          copiedBytes: copiedBytes, internalized: internalized,
+            return Result(url: destination, mirrorId: mirrorId, copiedFiles: pdfs.copied,
+                          copiedBytes: copiedBytes, internalized: pdfs.internalized,
                           baseRows: baseRows, unresolved: est.unresolved, copiedImages: copiedImages)
         } catch {
             if created { try? fm.removeItem(at: destination) }
             throw error
         }
+    }
+
+    /// 拷计划里的 PDF：工作区内的副本**保持同一条相对路径**拷过去（镜像库里那行 location 原样有效）；
+    /// 外部文件内化到 `PDFs/<uuid>.pdf`，并在镜像库里补一条工作区内 location。返回拷了几个、多少字节、内化了几个。
+    private static func copyPDFs(store: LibraryStore, plan: Plan, into destination: URL, mirrorDB mdb: SQLiteDB,
+                                 resolve: (LibLocation) -> String?, progress: ((Step, Double) -> Void)?) throws
+        -> (copied: Int, bytes: Int64, internalized: Int) {
+        let fm = FileManager.default
+        var copied = 0, copiedBytes: Int64 = 0, internalized = 0
+        let targets = plan.documentsWithPDF.sorted()
+        for (i, docId) in targets.enumerated() {
+            progress?(.copyingFiles, 0.1 + 0.8 * Double(i) / Double(max(targets.count, 1)))
+            guard let (path, loc) = pickSource(store: store, documentId: docId, resolve: resolve) else { continue }
+            // 工作区内的副本：**保持同一条相对路径**拷过去，镜像库里那行 location 原样就有效，
+            // 一个字都不用改。外部文件才需要内化。
+            let rel = loc.inWorkspace ? loc.path : "PDFs/\(UUID().uuidString).pdf"
+            let dst = destination.appendingPathComponent(rel)
+            try fm.createDirectory(at: dst.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try copyAtomically(from: path, to: dst)
+            copied += 1
+            copiedBytes += WorkspaceCopy.fileSize(dst.path)
+            if !loc.inWorkspace {
+                // 内化：在**镜像库**里补一条工作区内 location。原来那条外部路径的行留着不动——
+                // 它在镜像上解析不到只是灰一档，而 location 本就不参与同步（方案 §4），
+                // 删它既没收益又是破坏性操作。
+                try LibraryStore.insertLocation(mdb, variantId: loc.variantId, path: rel, inWorkspace: true, isRelative: false,
+                                                validatedAt: .now)
+                internalized += 1
+            }
+        }
+        return (copied, copiedBytes, internalized)
+    }
+
+    /// 血缘 meta。**镜像必须换一个自己的 workspace_id**：VACUUM 出来的副本原样带着源库的 id，
+    /// 不换的话「扫一圈盘按 workspace_id 找源」会把镜像自己也认成源。返回镜像 id。
+    private static func writeLineage(_ mdb: SQLiteDB, sourceId: String, sourceHint: String) throws -> String {
+        let mirrorId = UUID().uuidString
+        for (k, v) in [
+            ("workspace_id", UUID().uuidString),
+            (MirrorStore.metaMirrorOf, sourceId),
+            (MirrorStore.metaMirrorId, mirrorId),
+            (MirrorStore.metaMirrorCreatedAt, ISO.string(.now)),
+            (MirrorStore.metaMirrorSourceHint, sourceHint),
+        ] {
+            try mdb.setMetaValue(k, v)
+        }
+        // 「本机开着哪几篇」（`open_documents`，v0.3.44 及之前写的，老库里可能还有）是源设备的状态，别带进副本
+        try mdb.run("DELETE FROM meta WHERE key IN ('open_documents','offline_checkouts')")
+        return mirrorId
+    }
+
+    /// 源库记一笔借出（信息不是锁，§5.2）。
+    private static func recordCheckout(_ store: LibraryStore, mirrorId: String, noteCount: Int) throws {
+        let list = MirrorStore.decodeCheckouts(store.meta(MirrorStore.metaCheckouts))
+        let c = MirrorStore.Checkout(mirrorId: mirrorId,
+                                     deviceId: MirrorStore.deviceId,
+                                     deviceName: MirrorStore.deviceName,
+                                     takenAt: ISO.string(.now),
+                                     lastSyncedAt: nil,
+                                     noteCount: noteCount)
+        try store.setMeta(MirrorStore.metaCheckouts,
+                          MirrorStore.encodeCheckouts(MirrorStore.upsertCheckout(list, c)))
     }
 
     // MARK: - 内部

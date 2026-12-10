@@ -243,6 +243,56 @@ final class AppModel: ObservableObject {
     weak var overlaySession: DocSession?
 
     init() {
+        bindServerState()
+        bindPadRequests()
+        installPadProviders()
+        bindWorkspaceEvents()
+    }
+
+    /// 服务启动、新平板连上、某个客户端的追加队列被迫作废：把平板该知道的补发一遍。
+    private func bindServerState() {
+        server.$isRunning
+            .receive(on: RunLoop.main)
+            .sink { [weak self] running in if running { self?.announceOnStart() } }
+            .store(in: &cancellables)
+        // 某个客户端堵住、追加队列被迫作废 → 重发一份全量把它拉回同步（见 `LANServer.desync`）
+        server.onMirrorDesync = { [weak self] in
+            DispatchQueue.main.async { self?.broadcastStrokes(); self?.broadcastScratchStrokes() }
+        }
+
+        server.$clientCount
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.resendToNewClient() }
+            .store(in: &cancellables)
+    }
+
+    /// 服务启动后立即推一次当前页、文档列表、收藏笔列表……
+    private func announceOnStart() {
+        push(); broadcastDocs(); broadcastPens(); resendDeviceTools()
+        broadcastLibrary(force: true); broadcastTOC(force: true)
+        broadcastBookmarks()
+        broadcastScratchPads(); broadcastScratchStrokes()
+        broadcastBoards(); broadcastBoardImages()
+        broadcastCanvas()   // 画板模式：新起的服务也要把当前状态交代一遍
+    }
+
+    /// 新平板连接 → 补发文档列表、当前页、收藏笔列表、当前阅读位置。
+    private func resendToNewClient() {
+        broadcastDocs(); push(); pushLayout(force: true); broadcastPens(); resendDeviceTools(); broadcastStrokes(); broadcastNotes(); broadcastLayers()
+        broadcastLibrary(force: true); broadcastTOC(force: true)   // 新客户端要补书库 + 目录
+        broadcastBookmarks()                                       // 书签与目录合并显示，一起补
+        broadcastScratchPads(); broadcastScratchStrokes()          // 草稿纸列表 + 开着那张的笔迹
+        broadcastBoards(); broadcastBoardImages()                  // 画板笔记列表 + 跟随会话类型 + 画板上的图
+        // 画板模式（PROTOCOL.md `canvas`）：Mac 是唯一真源，但只在切开关/跳档时广播 ——
+        // 新客户端不补这一发就永远收不到（`pushStrokesIfDocChanged` 那处被 pushedStrokesKey
+        // 挡住，同一本书不会再触发）。表现：Mac 开着画板，平板/安卓模式2 连上来仍是页宽布局，
+        // 页边笔迹被裁掉、写到页边也回不去。必须在 pushLayout 之后（layout 会重置几何）。
+        broadcastCanvas()
+        pushCurrentViewport()   // 必须在 pushLayout 之后：平板端收到 layout 会重置滚动/seq
+    }
+
+    /// 平板的请求：翻页、切换 / 打开文档、跳到某处、手写与其余消息、本地滚动。
+    private func bindPadRequests() {
         // 平板翻页 → 应用到平板当前会话，并重推页图。
         server.$requestedPageIndex
             .compactMap { $0 }
@@ -251,56 +301,6 @@ final class AppModel: ObservableObject {
                 guard let self, let s = self.padSession else { return }
                 if s.currentPageIndex != idx { s.currentPageIndex = idx }
                 self.push()
-            }
-            .store(in: &cancellables)
-
-        // 服务启动后立即推一次当前页、文档列表、收藏笔列表。
-        server.$isRunning
-            .receive(on: RunLoop.main)
-            .sink { [weak self] running in
-                if running {
-                    self?.push(); self?.broadcastDocs(); self?.broadcastPens(); self?.resendDeviceTools()
-                    self?.broadcastLibrary(force: true); self?.broadcastTOC(force: true)
-                    self?.broadcastBookmarks()
-                    self?.broadcastScratchPads(); self?.broadcastScratchStrokes()
-                    self?.broadcastBoards(); self?.broadcastBoardImages()
-                    self?.broadcastCanvas()   // 画板模式：新起的服务也要把当前状态交代一遍
-                }
-            }
-            .store(in: &cancellables)
-
-        // 某个客户端堵住、追加队列被迫作废 → 重发一份全量把它拉回同步（见 `LANServer.desync`）
-        server.onMirrorDesync = { [weak self] in
-            DispatchQueue.main.async { self?.broadcastStrokes(); self?.broadcastScratchStrokes() }
-        }
-
-        // 新平板连接 → 补发文档列表、当前页、收藏笔列表、当前阅读位置。
-        server.$clientCount
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.broadcastDocs(); self?.push(); self?.pushLayout(force: true); self?.broadcastPens(); self?.resendDeviceTools(); self?.broadcastStrokes(); self?.broadcastNotes(); self?.broadcastLayers()
-                self?.broadcastLibrary(force: true); self?.broadcastTOC(force: true)   // 新客户端要补书库 + 目录
-                self?.broadcastBookmarks()                                             // 书签与目录合并显示，一起补
-                self?.broadcastScratchPads(); self?.broadcastScratchStrokes()          // 草稿纸列表 + 开着那张的笔迹
-                self?.broadcastBoards(); self?.broadcastBoardImages()                  // 画板笔记列表 + 跟随会话类型 + 画板上的图
-                // 画板模式（PROTOCOL.md `canvas`）：Mac 是唯一真源，但只在切开关/跳档时广播 ——
-                // 新客户端不补这一发就永远收不到（`pushStrokesIfDocChanged` 那处被 pushedStrokesKey
-                // 挡住，同一本书不会再触发）。表现：Mac 开着画板，平板/安卓模式2 连上来仍是页宽布局，
-                // 页边笔迹被裁掉、写到页边也回不去。必须在 pushLayout 之后（layout 会重置几何）。
-                self?.broadcastCanvas()
-                self?.pushCurrentViewport()   // 必须在 pushLayout 之后：平板端收到 layout 会重置滚动/seq
-            }
-            .store(in: &cancellables)
-
-        // 平板在看的 Markdown 笔记存盘 / 被外部改了 → 重发正文（`PROTOCOL.md §4.10`，内容没变不发）
-        WorkspaceEvents.all
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _, e in
-                switch e {
-                case .noteSavedInApp(let key, _): self?.markdownNoteChanged(key: key)
-                case .notesChangedOnDisk: self?.markdownNoteChanged(key: nil)
-                default: break
-                }
             }
             .store(in: &cancellables)
 
@@ -335,7 +335,15 @@ final class AppModel: ObservableObject {
         // 平板手写/擦除消息 → 应用到平板当前会话。
         server.onMessage = { [weak self] obj in self?.handleInk(obj) }
 
-        // 方案 B：平板按需取任意页图 / 参考文档 / 画板与笔记的图 / 习题原题图（`PROTOCOL.md §4.8、§4.9`）。
+        // 方案 B：平板本地滚动 → 落为平板当前会话的锚点（origin=pad），驱动 Mac PDFView 跟随。
+        server.onScroll = { [weak self] page, frac, t in
+            guard let self, let s = self.padSession else { return }
+            s.emitAnchor(page: page, frac: frac, origin: "pad", senderT: t)
+        }
+    }
+
+    /// 方案 B：平板按需取任意页图 / 参考文档 / 画板与笔记的图 / 习题原题图（`PROTOCOL.md §4.8、§4.9`）。
+    private func installPadProviders() {
         // 这几个在服务 queue 上调用，只碰 `padRender`（自带锁），不碰会话与模型。
         let render = padRender
         server.pageProvider = { req in render.renderPage(req) }
@@ -345,11 +353,21 @@ final class AppModel: ObservableObject {
         // 习题的平板同步：盯平板开着那组的 `changes`（`watchPadDeck`）与各工作区的习题变化（`AppModel+Exercise`）
         DispatchQueue.main.async { [weak self] in self?.startExerciseSync() }
 
-        // 方案 B：平板本地滚动 → 落为平板当前会话的锚点（origin=pad），驱动 Mac PDFView 跟随。
-        server.onScroll = { [weak self] page, frac, t in
-            guard let self, let s = self.padSession else { return }
-            s.emitAnchor(page: page, frac: frac, origin: "pad", senderT: t)
-        }
+    }
+
+    /// 平板在看的 Markdown 笔记存盘 / 被外部改了 → 重发正文（`PROTOCOL.md §4.10`，内容没变不发）。
+    private func bindWorkspaceEvents() {
+        WorkspaceEvents.all
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _, e in
+                switch e {
+                case .noteSavedInApp(let key, _): self?.markdownNoteChanged(key: key)
+                case .notesChangedOnDisk: self?.markdownNoteChanged(key: nil)
+                default: break
+                }
+            }
+            .store(in: &cancellables)
+
     }
 
     // MARK: - 会话注册

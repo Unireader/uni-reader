@@ -286,6 +286,31 @@ final class ExercisePracticeView: NSView {
         guard let e = deck.current else { return }
         let answer = deck.answer(for: e)
         let judged = answer != nil
+        let free = !e.kind.isChoice
+        refreshHeader(e)
+        refreshOptions(e, answer: answer)
+        refreshInputs(e, answer: answer, free: free)
+        refreshResult(e, answer: answer, free: free)
+        refreshNotes(e, answer: answer, free: free)
+        let hasExplanation = !(e.payload.explanation ?? "").isEmpty
+        explanationTitle.isHidden = !(judged && hasExplanation)
+        explanationView.isHidden = !(judged && hasExplanation)
+        // 笔记同解析，判完才显示（「再做一次」后又藏起来：写着的先存下）
+        if !judged { noteView.commit() }
+        noteView.show(note: e.note, exerciseId: e.id)
+        noteView.isHidden = !judged
+        retryButton.isHidden = !judged
+        mistakeButton.isHidden = !e.wrong
+        prevButton.isEnabled = deck.index > 0
+        nextButton.isEnabled = deck.index < deck.items.count - 1
+        refreshPassage(e)
+        refreshHighlights(e, judged: judged)
+        needsLayout = true
+        onChange()
+    }
+
+    /// 题头一行：题干显隐、第几题、收藏 / 标签 / 原题 / 引用这几枚按钮。
+    private func refreshHeader(_ e: Exercise) {
         stemView.isHidden = e.payload.stem.isEmpty   // 完形填空的题一般没有题干
         metaLabel.stringValue = e.headline(index: deck.index, count: deck.items.count)
         metaLabel.toolTip = e.chapter.isEmpty ? nil : ExerciseChapter.display(e.chapter)
@@ -300,6 +325,11 @@ final class ExercisePracticeView: NSView {
         originalButton.state = showOriginal ? .on : .off
         loadOriginal(e, show: showOriginal)
 
+    }
+
+    /// 选项：选中、交过就锁、判过的标对错。
+    private func refreshOptions(_ e: Exercise, answer: ExerciseDeck.Answer?) {
+        let judged = answer != nil
         let chosen = answer?.chosen ?? picked
         let truth = Set(e.payload.answer)
         for r in optionRows {
@@ -311,7 +341,11 @@ final class ExercisePracticeView: NSView {
                 r.mark = .none
             }
         }
-        let free = !e.kind.isChoice
+    }
+
+    /// 输入区与提交按钮：填空 / 主观题交过锁住显示作答、没交的照常输入；选择题没有输入控件。
+    private func refreshInputs(_ e: Exercise, answer: ExerciseDeck.Answer?, free: Bool) {
+        let judged = answer != nil
         freeView.isHidden = !free   // 选择题没有输入控件（演算写在这道题的草稿纸上，`EXERCISE-PLAN.md §29`）
         // 交过的锁住显示作答，没交的照常输入
         if free, let a = answer { freeView.showAnswered(e, answer: a) }
@@ -322,9 +356,13 @@ final class ExercisePracticeView: NSView {
         submitButton.keyEquivalent = free && !judged ? "\r" : ""
         submitButton.keyEquivalentModifierMask = free ? .command : []
 
+    }
+
+    /// 判题结果那行、自己判 / 改判 / 让 Agent 批改的按钮、评语。
+    private func refreshResult(_ e: Exercise, answer: ExerciseDeck.Answer?, free: Bool) {
+        let judged = answer != nil
         resultIcon.isHidden = !judged
         resultLabel.isHidden = !judged
-        let stat = deck.stats[e.id]
         if let a = answer {
             switch a.correct {
             case true?:
@@ -350,6 +388,12 @@ final class ExercisePracticeView: NSView {
         if feedback != shownFeedback { shownFeedback = feedback; feedbackView.update(text: feedback) }
         feedbackTitle.isHidden = feedback.isEmpty
         feedbackView.isHidden = feedback.isEmpty
+    }
+
+    /// 结果下面的几行说明：做过几次、答案是 Agent 算的、书上写过的作答。
+    private func refreshNotes(_ e: Exercise, answer: ExerciseDeck.Answer?, free: Bool) {
+        let judged = answer != nil
+        let stat = deck.stats[e.id]
         if case .practiced(let at)? = answer?.earlier {
             let counts = String(format: L("%d tries, %d right"), stat?.attempts ?? 0, stat?.correct ?? 0)
             historyNote.stringValue = at.map { Self.whenFormatter.string(from: $0) + " · " + counts } ?? counts
@@ -375,21 +419,6 @@ final class ExercisePracticeView: NSView {
         } else {
             markNote.isHidden = true
         }
-        let hasExplanation = !(e.payload.explanation ?? "").isEmpty
-        explanationTitle.isHidden = !(judged && hasExplanation)
-        explanationView.isHidden = !(judged && hasExplanation)
-        // 笔记同解析，判完才显示（「再做一次」后又藏起来：写着的先存下）
-        if !judged { noteView.commit() }
-        noteView.show(note: e.note, exerciseId: e.id)
-        noteView.isHidden = !judged
-        retryButton.isHidden = !judged
-        mistakeButton.isHidden = !e.wrong
-        prevButton.isEnabled = deck.index > 0
-        nextButton.isEnabled = deck.index < deck.items.count - 1
-        refreshPassage(e)
-        refreshHighlights(e, judged: judged)
-        needsLayout = true
-        onChange()
     }
 
     // MARK: - 文章 / 高亮（`EXERCISE-PLAN.md §32`）
