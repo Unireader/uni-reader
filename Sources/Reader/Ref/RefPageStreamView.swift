@@ -25,6 +25,8 @@ final class RefPageStreamView: NSView {
     private var fitW: CGFloat = 0
     private var basePixelW = 0
     private var night = NightMode.isOn
+    /// 夜间切换第几次（反色结果回来时对一下：又切过了就作废）。
+    private var nightGeneration = 0
     private var loadedKey = ""
     /// 本次视图生命周期内是否已经恢复过视口（折叠→展开只恢复一次）。
     private var restored = false
@@ -306,17 +308,46 @@ final class RefPageStreamView: NSView {
         PageRenderEngine.shared.setWanted(wanted, client: clientID)
     }
 
-    /// 夜间切换：先用缓存里的同参异色图同步顶上，没有就先空着——不能把亮色图压在夜间模式上。
+    /// 夜间切换（同阅读区 `ReaderView.scheduleNightRender`，清理方案第 78 项起；原来没缓存的页先清空，违反「图只替换不清空」）：
+    /// 缓存里有同参异色图的当场换上；其余把屏幕上正显示的图在后台原地反色（纯像素、毫秒级），回主线程按对象同一性逐页换上、
+    /// 并喂回缓存（新颜色的键）。反色期间旧图留着；又切了一次（`nightGeneration` 变了）这批结果作废。
     private func nightChanged() {
         let n = NightMode.isOn
         guard n != night else { return }
         night = n
+        nightGeneration += 1
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         scrollView.backgroundColor = voidColor
         for l in pages.values { l.backgroundColor = paperColor }
+        var toFlip: [Int: CGImage] = [:]
         if basePixelW > 0, let r = realized {
-            for i in r { setImage(i, PageRenderEngine.shared.cached(key(i, width: basePixelW))) }
+            for i in r {
+                if let hit = PageRenderEngine.shared.cached(key(i, width: basePixelW)) { setImage(i, hit) }
+                else if let img = images[i] { toFlip[i] = img }
+            }
         }
-        kick()
+        CATransaction.commit()
+        guard !toFlip.isEmpty else { kick(); return }
+        let gen = nightGeneration, w = basePixelW, entries = Array(toFlip)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let ci = CIContext(), lock = NSLock()
+            var out: [Int: CGImage] = [:]
+            DispatchQueue.concurrentPerform(iterations: entries.count) { k in
+                if let inv = PageBitmap.invert(entries[k].value, ci: ci) { lock.lock(); out[entries[k].key] = inv; lock.unlock() }
+            }
+            DispatchQueue.main.async {
+                guard let self, gen == self.nightGeneration else { return }
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                for (i, inv) in out where self.images[i] === toFlip[i] {
+                    self.setImage(i, inv)
+                    PageRenderEngine.shared.seed(inv, forKey: self.key(i, width: w))
+                }
+                CATransaction.commit()
+                self.kick()
+            }
+        }
     }
 
     private func reportHoldings() {
@@ -333,6 +364,14 @@ extension RefPageStreamView {
         commandWheel(factor, at: NSPoint(x: scrollView.bounds.midX, y: scrollView.bounds.midY))
     }
     var selfTestMagnification: CGFloat { scrollView.magnification }
+    /// 自测：实化着的各页此刻图层上的图（空 = nil）与它是不是当前颜色、当前宽度的那一版。
+    var selfTestPageImages: [(page: Int, shown: Bool, current: Bool)] {
+        (realized.map(Array.init) ?? []).map { i in
+            let c = pages[i]?.contents
+            let want = PageRenderEngine.shared.cached(key(i, width: basePixelW))
+            return (i, c != nil, want != nil && (c as AnyObject?) === want)
+        }
+    }
     var selfTestScrollY: CGFloat { clip.bounds.minY }
     /// 自测：往下滚一截（视口高的几分之几），同手指滚动走的那条路（滚动视图回报位置、页流跟着要图）。
     func selfTestScroll(byViewportFraction f: CGFloat) {

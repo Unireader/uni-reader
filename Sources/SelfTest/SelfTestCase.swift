@@ -126,6 +126,7 @@ struct SelfTestCase {
         .init(key: "refZoomSwitch", title: "参考窗覆盖层 / 独立窗口来回切：⌘+滚轮都能缩放、渲染认领只有一份", run: RefWindowCases.refZoomSwitch),
         .init(key: "refScrollStarve", title: "参考窗快滚时主阅读区跳页出图没被挤长", run: RefWindowCases.refScrollStarve),
         .init(key: "serverVectors", title: "服务器工作区：本机模型的块向量变了，Mac 定时传到服务器", run: ServerOfflineCases.serverVectors),
+        .init(key: "refNightSwitch", title: "参考窗切夜间模式：页图只替换不清空、最后换成新颜色那一版", run: RefWindowCases.refNightSwitch),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

@@ -81,6 +81,44 @@ enum RefWindowCases {
         }
     }
 
+    /// 参考窗切夜间模式（清理方案第 78 项 / P0-31 留下的那处）：页图只替换不清空——切的那一拍起每一拍查一遍，没有一页变空；
+    /// 最后每页都换成新颜色的那一版。来回切两次（第二次在反色还没回来时就切）也一样。
+    static func refNightSwitch(_ x: SelfTestContext) async throws {
+        let model = x.c.refWindow, mode0 = model.mode, night0 = NightMode.isOn
+        defer {
+            if model.isOpen { model.close() }
+            model.setMode(mode0)
+            UserDefaults.standard.set(night0, forKey: NightMode.key)
+        }
+        if model.isOpen { model.close() }
+        model.setMode(.overlay)
+        x.c.toggleReference()
+        model.load(documentId: x.docId, workspace: x.ws)
+        func stream() -> RefPageStreamView? {
+            func walk(_ v: NSView) -> RefPageStreamView? { (v as? RefPageStreamView) ?? v.subviews.lazy.compactMap(walk).first }
+            return x.c.window?.contentView.flatMap(walk)
+        }
+        _ = await x.wait(5) { stream()?.selfTestPageImages.contains { $0.current } == true }
+        guard let v = stream() else { throw SelfTestFailure("参考窗页流没出来") }
+        _ = await x.wait(3) { !v.selfTestPageImages.isEmpty && v.selfTestPageImages.allSatisfy(\.current) }
+        x.check(v.selfTestPageImages.allSatisfy(\.current), "前提：参考窗各页的图都到位（\(v.selfTestPageImages.count) 页）")
+        for (step, flips) in [("切一次", 1), ("连切两次（反色还没回来就再切）", 2)] {
+            var blanks = 0
+            for _ in 0..<flips {
+                NightMode.toggle()
+                if v.selfTestPageImages.contains(where: { !$0.shown }) { blanks += 1 }
+            }
+            let t0 = Date()
+            while Date().timeIntervalSince(t0) < 1.5 {
+                if v.selfTestPageImages.contains(where: { !$0.shown }) { blanks += 1 }
+                if v.selfTestPageImages.allSatisfy(\.current) { break }
+                await x.sleep(0.01)
+            }
+            x.check(blanks == 0, "\(step)：没有一拍出现空白页（\(blanks) 拍有空页，应为 0）")
+            x.check(v.selfTestPageImages.allSatisfy(\.current), "\(step)：每页都换成了\(NightMode.isOn ? "夜间" : "白天")那一版（\(String(format: "%.0f", Date().timeIntervalSince(t0) * 1000))ms）")
+        }
+    }
+
     /// §9 第 c 条（§7 的风险）：参考窗快速滚动时，主阅读区跳到新页、新页图到位的耗时有没有被挤长。
     /// 先量不开参考窗时跳到一页远处出图要多久，再开参考窗、一边每帧滚它一边让主阅读区跳到另一页远处，比两次。
     static func refScrollStarve(_ x: SelfTestContext) async throws {
