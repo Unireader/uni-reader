@@ -367,6 +367,42 @@ enum InkCases {
         _ = await x.goto(page: 0)
     }
 
+    /// INK-PAGING §6 第 1 条（原写「用户实测 footprint 前 ~10 MB → 后 < 1 MB」）：一篇有 80 页写满笔迹的文档，
+    /// 跳到远处再跳回中间——内存里只装着眼前这一段的笔迹（实化范围 ± `InkWindow.keep` 页），点数按 16 字节一个算的大小
+    /// 只占整篇的一小部分，且不随整篇页数涨；装上的与库里那几页一致。整个进程的 footprint 波动太大，只记一笔不判。
+    static func inkMemoryWindow(_ x: SelfTestContext) async throws {
+        let s = x.s, had = x.inkSnapshot()
+        let first = 40, pages = 80
+        let layer = s.activeLayerID ?? InkLayer.defaultID
+        let all = (first..<(first + pages)).flatMap { Fixtures.fullPageStrokes(page: $0, layer: layer) }
+        s.strokes.append(contentsOf: all)
+        x.check(await x.waitInkPersisted(), "\(pages) 页各写满（共 \(all.count) 笔）落库")
+        s.inkUndo.reset()   // 撤销栈会钉住页不卸（设计如此）
+        // 直接塞进会话的这几页不算「从库里装进来的」（淘汰只管 `inkLoadedPages`）；它们已经全部落库，登记成已装上 = 重开文档后读进来的样子
+        s.inkLoadedPages.formUnion(first..<(first + pages))
+        let foot0 = MemoryDiag.footprintBytes()
+        func bytes(_ list: [InkStroke]) -> Int { list.reduce(0) { $0 + $1.points.count * 16 } }
+        let totalBytes = bytes(all)
+        guard await x.goto(page: x.pageCount - 1) else { throw SelfTestFailure("跳不到最后一页") }
+        _ = await x.wait(4) { !s.strokes.contains { (first..<(first + pages)).contains($0.page) } }
+        x.check(!s.strokes.contains { (first..<(first + pages)).contains($0.page) }, "跳到远处：那 \(pages) 页的笔迹都卸出了内存")
+        let mid = first + pages / 2
+        guard await x.goto(page: mid) else { throw SelfTestFailure("跳不回第 \(mid + 1) 页") }
+        _ = await x.wait(5) { s.strokes.contains { $0.page == mid } }
+        await x.sleep(0.6)
+        let loaded = Set(s.strokes.map(\.page))
+        let span = (loaded.min() ?? mid)...(loaded.max() ?? mid)
+        let loadedBytes = bytes(s.strokes.filter { (first..<(first + pages)).contains($0.page) })
+        x.metric("整篇 \(totalBytes / 1024) KB 笔迹点，装着 \(loadedBytes / 1024) KB（第 \(span.lowerBound + 1)～\(span.upperBound + 1) 页）；进程 footprint \(foot0 / 1_048_576) → \(MemoryDiag.footprintBytes() / 1_048_576) MB")
+        x.check(loaded.contains(mid) && loaded.allSatisfy { abs($0 - mid) <= InkWindow.keep + 3 },
+                "跳回中间：只装着眼前这一段（第 \(span.lowerBound + 1)～\(span.upperBound + 1) 页，窗口 ±\(InkWindow.keep) 页）")
+        x.check(loadedBytes * 2 < totalBytes, "装着的笔迹点 \(loadedBytes / 1024) KB，不到整篇 \(totalBytes / 1024) KB 的一半")
+        let lib = ((try? x.ws.store?.inkRows(documentId: x.docId, kind: InkStroke.noteKind)) ?? []).filter { loaded.contains($0.page) }
+        x.check(Set(lib.map(\.id)) == Set(s.strokes.filter { loaded.contains($0.page) }.map(\.id.uuidString)), "装上的就是库里那几页的笔迹（\(lib.count) 笔）")
+        await x.removeInk(addedSince: had)
+        _ = await x.goto(page: 0)
+    }
+
     /// 清理方案 P0-31：页刚实化时，「正在写」那层原来先按整页出一张图（`configureInkLayer` 当场画，之后才 `layoutLive` 缩到这一笔的外框）。
     /// 在一页还没实化的页上开始写一笔，再跳过去让它实化：那一页没有已落的笔迹，主线程上整页出图一次都不该有。
     static func liveOnNewPage(_ x: SelfTestContext) async throws {
