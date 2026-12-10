@@ -46,7 +46,7 @@ enum ExerciseRegionPicker {
 
 /// 一次「设置原题区域」的状态（表开着期间由 `beginSheetModal` 的回调持有）。
 @MainActor
-private final class ExerciseRegionSheet: NSObject {
+final class ExerciseRegionSheet: NSObject {
     private let documentId: String
     /// 起始页，0 起。
     private let firstPage: Int
@@ -552,3 +552,15 @@ final class ExerciseRegionCanvas: NSView {
         onChange()
     }
 }
+
+#if DEBUG
+// MARK: - 界面测试用的访问口
+extension ExerciseRegionSheet {
+    func selfTestCanvas(_ i: Int) -> ExerciseRegionCanvas { canvases[i] }
+    /// 页数下拉选「n 页」。
+    func selfTestSetPages(_ n: Int) { popup.selectItem(at: n - 1); pagesChanged() }
+    /// 勾 / 取消第 i 页的「不显示这一页」。
+    func selfTestSkip(_ i: Int, _ on: Bool) { skipBoxes[i].state = on ? .on : .off; skipToggled(skipBoxes[i]) }
+    var selfTestSaveEnabled: Bool { saveButton?.isEnabled ?? false }
+}
+#endif
