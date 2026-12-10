@@ -117,14 +117,14 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 
 全文在 **`docs/agents/PITFALLS.md`**（按模块分节，含排障打点日志开关）。最常撞的：
 
-- 设置页每项必须绑 SwiftUI 自己的状态（`Binding` 包静态属性 = 点了没反应）；`@Published` 在 `willSet` 发出，Combine 回调里读到旧值。
-- 滚动条：异步高度变化后**只能 `needsLayout` + `reflectScrolledClipView(_:)`，别手动 `tile()`**；页宽不能拿 tile 后的视口宽算（`fitAvail` 按滚动视图外框）。
-- 工作区库：一条连接上的事务整段持锁，**要跑一阵的后台活（整理笔迹、离线副本合并）用 `LibraryStore.openBackgroundConnection()` 开自己的连接、每批一个短事务**，别占界面那条（P0-1，PITFALLS「工作区库」）。
+- 设置页每项必须绑 SwiftUI 自己的状态（`Binding` 包静态属性 = 点了没反应）；`@Published` 在 `willSet` 发出，Combine 回调里读到旧值，合并到下一拍刷新用 `CoalescedRefresh`（P-SUB-02）。
+- 滚动条：异步高度变化后**只能 `needsLayout` + `reflectScrolledClipView(_:)`，别手动 `tile()`**（唯一例外 `ReaderView.retileIfScrollersOverlapContent`，P-SCROLL-01）；页宽不能拿 tile 后的视口宽算（`fitAvail` 按滚动视图外框）。
+- 工作区库：一条连接上的事务整段持锁，**要跑一阵的后台活（整理笔迹、离线副本合并）开自己的连接（整理笔迹用 `LibraryStore.openBackgroundConnection()`，离线副本合并在 `MirrorSync` 里两边各开各的）、每批一个短事务**，别占界面那条（P0-1，PITFALLS「工作区库」）。
 - 写操作没做成：一律 `throws`，由发起它的窗口 `Alerts.report` 说原因（P0-7）；别 `try?` 吞掉用户操作的写库错误，也别回到 `lastError` 这类没人读的旁路（PITFALLS「工作区库」）。
 - 「重排 + 钉回」事务（refit/rebase/applyZoom）必须走 `ReaderView.relayout { }`（途中的位置通知不理、钉回后按最终几何摆一次），否则错误页码会写进阅读进度、屏幕上的页被拆了重建。
 - 流式/列表 UI 增量重排，新视图先进 stack 再激活约束；隐藏页只攒不排、停手再排。
 - Markdown 引擎包的编辑区 `MarkdownEditorView` **不是 `NSText`**（网页也不是）：按「焦点在不在能打字的地方」判断的用 `NSWindow.typingHasFocus` / `undoBelongsToText`（`Reader/EditSurface.swift`）。
 - 编辑菜单（撤销 / 剪切 / 拷贝…）与阅读区单键走响应者链（清理方案第 67 项）：阅读区 / 草稿纸实现 `EditSurface`，窗格给出落点；`NSWindow` 本身接 `undo:`，撤销与单键在 `ReaderNSWindow` 里分，别再发通知认领。
 - 侧栏按段订阅、按节点身份增量更新（清理方案第 68 项）：哪几段哪几行只在 `SidebarTree`，增删挪用 `SidebarDiff`；新行种类加在 `SidebarTree`，别订工作区 `objectWillChange` 整棵重建。
-- 引擎包是本地路径引用：`build/mdcore/src` 不在 / 没编过时 Xcode 解析包就失败——先 `bash scripts/build-mdcore.sh`。
-- Tahoe 工具栏：只有连续纯图标 Button 才合并成玻璃胶囊，两组间插 `ToolbarSpacer()`。
+- 引擎包是本地路径引用：`build/mdcore/src` 不在 / 没编过时 Xcode 解析包就失败——xcodegen 前先 `bash scripts/build-mdcore.sh`（细则 `BUILD-DETAILS.md`）。
+- Tahoe 工具栏（`NSToolbar`）：相邻的图标 item 自动粘成一个玻璃胶囊，每枚按钮一个独立 item、组与组之间用 `.space` 断开；只有缩放三枚是固定的 `NSToolbarItemGroup`；item id 不许改（P-TB-01）。
