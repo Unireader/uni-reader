@@ -48,15 +48,8 @@ import Testing
                 } }
             }
             #expect(smallest >= Self.minFontSize, "宽 \(Int(width))：最小字号 \(smallest) ≥ \(Self.minFontSize)")
-            if source.hasPrefix("kit btree order=3 init=[1,2,3"), width < 400 {
-                // 2026-12-10 查出：30 个关键字的 B 树在 320 宽时下层相邻结点的关键字压在一起（如「20」×「24」）。
-                // 改 B 树布局要连安卓一起改、重生成 anim 向量（`ANIM-BLOCK-PLAN.md` 跨端契约），等用户定；修好后这里会报「已知问题没再出现」
-                withKnownIssue("窄宽度 30 个关键字的 B 树：相邻结点关键字重叠") {
-                    #expect(overlaps.isEmpty, "宽 \(Int(width))：同一步里文字不压在一起（\(overlaps.prefix(3))）")
-                }
-            } else {
-                #expect(overlaps.isEmpty, "宽 \(Int(width))：同一步里文字不压在一起（\(overlaps.prefix(3))）")
-            }
+            // 30 个关键字的 B 树在 320 宽：2026-12-10 修好（缩小后关键字字号按格宽定、字框不出格；原来「20」×「24」压在一起）
+            #expect(overlaps.isEmpty, "宽 \(Int(width))：同一步里文字不压在一起（\(overlaps.prefix(3))）")
         }
     }
 }

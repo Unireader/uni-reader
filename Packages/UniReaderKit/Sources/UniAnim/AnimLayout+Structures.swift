@@ -282,6 +282,9 @@ extension AnimLayout {
 
     static let bCellH: CGFloat = 24
 
+    /// B 树关键字缩到最小的字号（再小就看不清了）。
+    static let minKeyFont: CGFloat = 8
+
     static func btreeLabelPad(_ name: String, _ states: [AnimSceneState]) -> CGFloat {
         states.contains { $0.btrees[name]?.nodes.values.contains { !$0.label.isEmpty } ?? false } ? 8 : 0
     }
@@ -315,7 +318,14 @@ extension AnimLayout {
         let widest = all.map { t in t.root.flatMap { widths(t, cw: cw0, gap: gap0)[$0] } ?? 0 }.max() ?? 0
         let scale = widest > area.width ? area.width / widest : 1
         let cw = cw0 * scale, gap = gap0 * scale
-        let fontSize = cw >= ceil(textW) + 8 ? AnimMetrics.body : AnimMetrics.small
+        // 缩小后格子窄了：字号按格宽定（放得下最宽的关键字，加粗的也算），在 small 与 minKeyFont 之间；字框只给格子那么宽。
+        // 原来一律退到 small、字框还往两边多给 4 点，窄宽度时两位数的关键字压到相邻结点上（`ANIM-BLOCK-PLAN.md` §17.8 第 3 条，2026-12-10）
+        let roomy = cw >= ceil(textW) + 8
+        let boldW = all.flatMap { $0.nodes.values.flatMap { $0.keys.map(\.value) } }
+            .map { AnimMetrics.measure($0, size: AnimMetrics.body, bold: true).width }.max() ?? textW
+        let fontSize = roomy ? AnimMetrics.body
+            : min(AnimMetrics.small, max(Self.minKeyFont, floor((cw - 2) / max(boldW, 1) * AnimMetrics.body * 2) / 2))
+        let keyInset: CGFloat = roomy ? -4 : 0
         let w = widths(tree, cw: cw, gap: gap)
         let labelPad = Self.btreeLabelPad(name, run.states.flatMap { $0 })
         let h = Self.bCellH
@@ -389,7 +399,7 @@ extension AnimLayout {
                                                                               lineWidth: 1, dashed: false)))
                 }
                 let kt = k.tone == .normal ? t : k.tone
-                items.append(AnimItem(id: "\(id).k\(k.id)", shape: .text(k.value, frame: c.insetBy(dx: -4, dy: 0), size: fontSize, bold: k.tone != .normal,
+                items.append(AnimItem(id: "\(id).k\(k.id)", shape: .text(k.value, frame: c.insetBy(dx: keyInset, dy: 0), size: fontSize, bold: k.tone != .normal,
                                                                            role: .text(kt), align: .center, backdrop: false)))
             }
             if !n.label.isEmpty {
