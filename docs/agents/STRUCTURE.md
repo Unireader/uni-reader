@@ -779,6 +779,7 @@
 | `Sources/SelfTest/Cases/MCPMarkdownCases.swift` | Agent 改 Markdown 笔记的一组工具：建、同名再建、挪目录、改名联动改链接、插页面图、删除后断链、反向链接。 | MARKDOWN-NOTES-PLAN.md §14~§16、§22 | 自测 `mcpMarkdownTools` |
 | `Sources/SelfTest/Cases/PadMirrorCases.swift` | 平板镜像用例：录下发给平板的每一帧，按平板的规矩拼出它手上那份，每步核对与 Mac 一致；平板习题同理。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/PanelCases.swift` | 窗口与面板用例：Inspector、拖窗口、缩略图、习题侧栏、全工作区搜索、批量导入。 | SELFTEST.md | — |
+| `Sources/SelfTest/Cases/QuickOpenCases.swift` | ⌘P 快速打开：面板位置与开合、打开到弹出它的标签、两千道题时的弹出耗时与缓存。 | QUICK-OPEN-PLAN.md §5、§6.5、§9 | 自测 `quickOpen` |
 | `Sources/SelfTest/Cases/ReaderCases.swift` | 阅读区用例：贴片、标记层与拖选、⌘+滚轮缩放、文档内查找、命中闪烁、高亮撤销、冒烟。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/RequirementCases.swift` | `REQUIREMENTS.md §9` 里原先没有任何验证、成本低的几条。 | REQUIREMENTS.md §9 | — |
 | `Sources/SelfTest/Cases/StoreCases.swift` | 落库用例：写库失败补写、离线副本推送 / 合并、打开时整理笔迹、备份与还原。 | SELFTEST.md | — |

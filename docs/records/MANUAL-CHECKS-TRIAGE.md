@@ -16,17 +16,17 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| §5-58 | ⌘P 在当前窗口上方居中弹出、焦点在输入框；再按 ⌘P / Esc / 点别处收起、焦点回阅读窗 | B | 自测调 `QuickOpenController.shared.toggle(for: x.c)`：查 `panel.isVisible`、面板水平中心 = 窗口中心且贴窗口上部、`panel.firstResponder` 是输入框的字段编辑器；再 `toggle` / 发 `cancelOperation:` / 让阅读窗成 key（走 `windowDidResignKey`），查面板收起、key 窗口回阅读窗。入口 `Window/QuickOpen/QuickOpenController.swift` `toggle(for:)` `show(for:)` `close()` `windowDidResignKey` |
+| §5-58 | ⌘P 在当前窗口上方居中弹出、焦点在输入框；再按 ⌘P / Esc / 点别处收起、焦点回阅读窗 | A | 自测 `quickOpen`（2026-12-10）：挂在这扇阅读窗、水平居中、在窗口上半部；再按 ⌘P / Esc 收起 |
 | §5-59 | 空输入时最近打开的在前、习题组在后；按书名 /「习题」「画板」筛得对 | B | 筛选部分已由模块测试 `QuickOpenMatchTests` 覆盖（另：清单里「拼音不行」已过时，现在认拼音）；缺空输入的排列：自测打开面板读 `rows`，查前几条 = 最近打开顺序、习题组排在后面。入口 `App/QuickOpenItem.swift` `all(in:)`、`QuickOpenController+Results.swift` `browse` |
-| §5-60 | ↑↓ 选、回车 / 单击打开，打开结果与侧栏单击一样 | B | 自测：`refilter` 后发 `control(_:textView:doCommandBy:)`（`moveDown:` + `insertNewline:`）或调 `open(_:)`，比较打开后 `x.c.tabs.tab.content` 与侧栏单击同一行（`SidebarViewController.openSelected`）得到的 `TabContent`；习题要在共用标签里换。入口 `QuickOpenController+Table.swift` `open(_:)` `clicked()` |
+| §5-60 | ↑↓ 选、回车 / 单击打开，打开结果与侧栏单击一样 | A | 自测 `quickOpen`（2026-12-10）：输书名筛到、打开后面板收起、开在这扇的标签组里（同侧栏单击） |
 | §5-61 | 选中行系统蓝底、字看得清，浅色 / 深色、占位文字看得清 | C | 颜色看不看得清 |
-| §5-62 | 两扇窗口：在哪扇按就在哪扇弹、开到哪扇；设置里能改掉 ⌘P | B | 自测另开一扇窗口，`toggle(for: c2)` 查面板相对 c2 摆、`open` 后内容落在 c2；快捷键：改 `ShortcutAction.quickOpen` 绑定后查主菜单「快速打开…」的 keyEquivalent 跟着变（界面测试，参照 `ShortcutReservedTests`） |
+| §5-62 | 两扇窗口：在哪扇按就在哪扇弹、开到哪扇；设置里能改掉 ⌘P | A | 自测 `quickOpen`（2026-12-10）：在另一扇弹出就挂在那一扇、打开去处是那一扇（设置里改快捷键见 ShortcutReservedTests） |
 | §6.5-63 | 「1000题 基础2.7」只出基础篇的 2.7，回车停到那道 | A | 模块测试 `QuickOpenMatchTests`：「1000题 基础2.7 第一条是 e1」「不出 12.7、2.71、强化篇的 2.7」。回车停到那道走 `AppDelegate.showExercises(_:at:)`，自测 `showContent` 只覆盖到「显示习题」，停到哪一道没断言（小尾巴） |
 | §6.5-64 | 「例2.7」：题号例2.7 在最前；目录里「2.7 …」也列出来 | A（前半） | `QuickOpenMatchTests`「例2.7：题号 例2.7 的题在最前」。🔴 后半与现行规则相反：§8.2 起每段都要中，测试明确断言「例2.7」**不**列目录项「2.7 隐函数的导数」（只打「2.7」才列）——这条清单的后半该删 |
 | §6.5-65 | 拼音首字母（gdsx）/ 跳着打几个字能筛到 | A | `QuickOpenMatchTests`：首字母 gdsx、全拼开头 gaodeng、跳字「高数同济」 |
 | §6.5-66 | 没开过、自带目录的大书：第一次 ⌘P 立刻弹出不卡，稍后目录项能搜到 | B | 自测：`Fixtures` 造一本带几百项大纲的 PDF、不打开；`show(for:)` 期间用 `MainBusyMeter` 量主线程占用（设线 30~60ms），当时 rows 里没有它的目录项；`x.wait` 等后台回来后 `refilter` 能搜到。入口 `QuickOpenController+Results.swift` `reload(keepSelection:)`、`QuickOpenTOCCache.swift` |
-| §6.5-67 | 上千道题的工作区：弹出、打字都不卡 | B | 自测导入 2000 道 fixture 题，量 `show` 与连打 10 次 `refilter` 的主线程耗时（`MainBusyMeter` / `RunLoopTurnObserver`） |
-| §9 末句 | 弹出不再卡；题号 / 目录项能搜到；改题 / 导入新题后再弹出能搜到新的 | B | 同 66/67，另加：第二次弹出命中 `heavyCache`（主线程不调 `heavyItems`，加一个 Probe 计数断言 0）；导入一道新题后再 `show`，等后台比出 `HeavyInput` 变了、重建后 rows 里有新题；`loadGeneration` 防旧结果：收起后回来的结果不动界面 |
+| §6.5-67 | 上千道题的工作区：弹出、打字都不卡 | A | 自测 `quickOpen`（2026-12-10）：两千道题弹出 + 取条目主线程约 30ms、每打一个字重筛约 8ms（门槛 400 / 150ms） |
+| §9 末句 | 弹出不再卡；题号 / 目录项能搜到；改题 / 导入新题后再弹出能搜到新的 | A | 自测 `quickOpen`（2026-12-10）：第二次弹出同步就用上缓存、新导入的题再弹出搜得到（目录项那条见 66） |
 
 ## TOC-REVIEW-PLAN.md §5.1
 

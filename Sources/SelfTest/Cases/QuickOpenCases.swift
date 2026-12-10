@@ -1,0 +1,114 @@
+#if DEBUG
+import AppKit
+import UniCore
+import UniStore
+
+/// ⌘P 快速打开（`QUICK-OPEN-PLAN.md` §5 第 58、60、62 条，§6.5 第 66、67 条，§9 末句，原写「待用户实测」；分拣见
+/// `records/MANUAL-CHECKS-TRIAGE.md`）：面板摆在窗口上方居中、再按 / Esc 收起；选一条打开到弹出它的那个标签；
+/// 两千道题的工作区里弹出时主线程占得少、第二次弹出直接用缓存、新导入的题再弹出能搜到。
+@MainActor
+enum QuickOpenCases {
+    static func quickOpen(_ x: SelfTestContext) async throws {
+        let q = QuickOpenController.shared
+        defer { q.close(); x.c.tabs.focusWindow() }
+        guard let win = x.c.window else { throw SelfTestFailure("没有阅读窗") }
+
+        // 58：上方居中弹出；再按一次 / Esc 收起
+        q.toggle(for: x.c)
+        x.check(q.panel.isVisible && q.panel.parent === win, "⌘P：面板弹出、挂在这扇阅读窗上")
+        let dx = abs(q.panel.frame.midX - win.frame.midX), above = q.panel.frame.maxY <= win.frame.maxY && q.panel.frame.minY > win.frame.midY
+        x.check(dx < 2 || !(win.screen?.visibleFrame.contains(win.frame) ?? true), "水平居中（差 \(Int(dx)) pt）")
+        x.check(above, "在窗口上半部（面板 \(Int(q.panel.frame.minY))…\(Int(q.panel.frame.maxY))，窗口 \(Int(win.frame.minY))…\(Int(win.frame.maxY))）")
+        q.toggle(for: x.c)
+        x.check(!q.panel.isVisible, "再按一次 ⌘P：收起")
+        q.show(for: x.c)
+        if let tv = q.field.currentEditor() as? NSTextView {
+            _ = q.control(q.field, textView: tv, doCommandBy: #selector(NSResponder.cancelOperation(_:)))
+        } else { q.close() }
+        x.check(!q.panel.isVisible, "Esc：收起")
+
+        // 60：输书名筛出来，打开到弹出它的这个标签
+        let dir = x.out.appendingPathComponent("data/quick-open", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let pdf = dir.appendingPathComponent("自测快速打开-\(UUID().uuidString.prefix(4)).pdf")
+        try Fixtures.makeTextPDF(at: pdf, pages: 2)
+        let doc = try await x.ws.importPDF(at: pdf).document
+        func items() -> [QuickOpenItem] { q.rows.compactMap(\.item) }
+        func search(_ text: String) async {
+            q.field.stringValue = text
+            q.refilter()
+            await x.sleep(0.2)
+        }
+        q.show(for: x.c)
+        _ = await x.wait(3) { !q.all.isEmpty }
+        await search(doc.title)
+        let hit = items().first { $0.target == .document(doc.id) }
+        x.check(hit != nil, "输书名：结果里有这本（\(items().count) 条）")
+        // 打开 = 侧栏单击那一套（同目录共用标签：可能另开一个标签），查「这个工作区里有一个标签显示了这本、在同一个标签组里」
+        func showing() -> ReaderWindowController? { x.ws.readers.all.first { $0.tabs.tab.docID == doc.id } }
+        func sameGroup(_ c: ReaderWindowController?) -> Bool {
+            guard let w = c?.window else { return false }
+            return w === win || (w.tabGroup != nil && w.tabGroup === win.tabGroup)
+        }
+        if let hit { q.open(hit) }
+        _ = await x.wait(3) { showing() != nil }
+        x.check(!q.panel.isVisible && sameGroup(showing()), "回车打开：面板收起、这本开在这扇的标签组里（同侧栏单击）")
+        if let c3 = showing(), c3 !== x.c { x.dismiss(c3) } else { x.c.tabs.tab.select(x.docId) }
+
+        // 62：在另一个标签（另一扇窗口）里弹出，就开到那里
+        if let delegate = AppDelegate.shared, let c2 = delegate.spawnTab(after: x.c.tabs, select: true) {
+            defer { x.dismiss(c2) }
+            q.show(for: c2)
+            x.check(q.panel.parent === c2.window, "在另一扇里按 ⌘P：面板挂在那一扇上")
+            _ = await x.wait(3) { !q.all.isEmpty }
+            await search(doc.title)
+            x.check(q.reader === c2, "这时候打开的去处是那一扇")
+            if let h = items().first(where: { $0.target == .document(doc.id) }) { q.open(h) }
+            _ = await x.wait(3) { showing() != nil }
+            x.check(showing() != nil && x.c.tabs.tab.docID == x.docId, "从那一扇打开：书开出来了，原来那扇的内容不动")
+            if let c3 = showing(), c3 !== c2, c3 !== x.c { x.dismiss(c3) }
+        }
+
+        // 66 / 67 / §9：两千道题，弹出时主线程占多久；第二次弹出用缓存；新导入的题能搜到
+        let drafts = try (0..<2000).map { i -> ExerciseDraft in
+            let input = ExerciseInput(page: 1, type: "single", number: "Q\(i)", section: nil, stem: "自测快速打开第 \(i) 题",
+                                      options: [(key: "A", text: "甲"), (key: "B", text: "乙")], answer: "A", answerSource: "book",
+                                      explanation: nil, region: nil, figure: nil)
+            return try ExerciseImport.validate(input, seq: 5000 + i).get()
+        }
+        let writes = try x.ws.importExercises(documentId: doc.id, drafts, source: "selftest")
+        defer { try? x.ws.trashExercises(ids: writes.map(\.id)) }
+        let wsKey = x.ws.store?.workspaceId ?? x.ws.folder?.path ?? ""
+        q.heavyCache[wsKey] = nil
+        var t0 = Date()
+        q.show(for: x.c)
+        q.reload(keepSelection: true)          // 弹出后下一拍那次取条目（同步部分在主线程上）
+        let firstMs = Date().timeIntervalSince(t0) * 1000
+        _ = await x.wait(15) { q.heavyCache[wsKey] != nil }
+        x.metric("⌘P 两千道题：弹出 + 取条目主线程 \(Int(firstMs))ms")
+        x.check(firstMs < 400, "两千道题：弹出 + 取条目主线程 < 400ms（\(Int(firstMs))ms，题在后台建）")
+        x.check(q.heavyCache[wsKey]?.items.count ?? 0 >= 2000, "单道题后台建好、进了缓存（\(q.heavyCache[wsKey]?.items.count ?? 0) 条）")
+        t0 = Date()
+        for k in 0..<10 { q.field.stringValue = "第 \(k * 37) 题"; q.refilter() }
+        let typeMs = Date().timeIntervalSince(t0) * 1000 / 10
+        x.metric("⌘P 两千道题：打一个字重筛 \(Int(typeMs))ms")
+        x.check(typeMs < 150, "两千道题：每打一个字重筛 < 150ms（\(Int(typeMs))ms）")
+        q.close()
+
+        q.show(for: x.c)
+        q.reload(keepSelection: true)
+        x.check(q.heavy.count >= 2000, "第二次弹出：同步那一下就用上了缓存（\(q.heavy.count) 条）")
+        q.close()
+
+        let extra = try ExerciseImport.validate(ExerciseInput(page: 1, type: "single", number: "Z9", section: nil, stem: "自测新导入的那道独特题",
+                                                              options: [(key: "A", text: "甲"), (key: "B", text: "乙")], answer: "A",
+                                                              answerSource: "book", explanation: nil, region: nil, figure: nil), seq: 9999).get()
+        let more = try x.ws.importExercises(documentId: doc.id, [extra], source: "selftest")
+        defer { try? x.ws.trashExercises(ids: more.map(\.id)) }
+        q.show(for: x.c)
+        _ = await x.wait(10) { q.heavy.contains { $0.title.contains("独特题") || $0.detail.contains("独特题") } }
+        await search("独特题")
+        x.check(items().contains { if case .exercise = $0.target { return true }; return false }, "新导入的题：再弹出能搜到")
+    }
+}
+#endif
