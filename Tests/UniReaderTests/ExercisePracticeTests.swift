@@ -254,6 +254,53 @@ final class ExercisePracticeTests: XCTestCase {
         XCTAssertNil(item(m, L("Practice from Here")), "选两行：没有「从这里练」")
     }
 
+    /// 阅读理解的排法（`EXERCISE-PLAN.md` §32.6 第 1、2 条，原写「待用户实测」）：宽时文章在左、题目在右，拖窄变上下排；
+    /// 同一篇换题文章滚动位置不动，换到另一篇滚回顶。
+    @MainActor func testPassageLayoutAndScroll() throws {
+        let spaces = TestWorkspaces()
+        defer { spaces.cleanUp() }
+        let ws = try spaces.make()
+        func passage(_ id: String) throws -> ExercisePassage {
+            let body = String(repeating: "这是文章里的一段话，要写得很长很长才能滚动。", count: 80)
+            return try JSONDecoder().decode(ExercisePassage.self, from: Data(#"{"id":"\#(id)","type":"reading","text":"\#(body)"}"#.utf8))
+        }
+        func q(_ n: Int, _ p: ExercisePassage) -> ExerciseDraft {
+            var pl = ExercisePayload(stem: "第 \(n) 题", options: [.init(key: "A", text: "甲"), .init(key: "B", text: "乙")], answer: ["A"], answerSource: "book")
+            pl.passage = p
+            return ExerciseDraft(seq: n, kind: .single, number: "\(n)", section: "", payload: pl)
+        }
+        let p1 = try passage("t1"), p2 = try passage("t2")
+        _ = try ws.importExercises(documentId: nil, [q(1, p1), q(2, p1), q(3, p2)], source: "test")
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let v = ExercisePracticeView(deck: deck, workspace: ws)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        v.show()
+        v.layoutSubtreeIfNeeded()
+        XCTAssertFalse(v.passageScroll.isHidden, "带文章的题：显示文章")
+        XCTAssertEqual(v.passageScroll.frame.minX, 0, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(v.passageScroll.frame.maxX, v.bounds.width / 2 + 1, "宽：文章在左半边")
+        XCTAssertEqual(v.passageScroll.frame.height, v.bounds.height, accuracy: 1, "宽：文章占满高度")
+
+        win.setContentSize(NSSize(width: 700, height: 700))
+        v.layoutSubtreeIfNeeded()
+        XCTAssertEqual(v.passageScroll.frame.width, v.bounds.width, accuracy: 1, "拖窄：文章占满宽度（在上面）")
+        XCTAssertLessThan(v.passageScroll.frame.height, v.bounds.height * 0.5, "拖窄：文章只占上面一截")
+
+        func scrollY() -> CGFloat { v.passageScroll.contentView.bounds.origin.y }
+        v.passageScroll.contentView.scroll(to: NSPoint(x: 0, y: 200))
+        v.passageScroll.reflectScrolledClipView(v.passageScroll.contentView)
+        XCTAssertEqual(scrollY(), 200, accuracy: 1, "前提：文章滚下去了")
+        v.next()
+        v.layoutSubtreeIfNeeded()
+        XCTAssertEqual(scrollY(), 200, accuracy: 1, "同一篇换题：文章不动")
+        v.next()
+        v.layoutSubtreeIfNeeded()
+        XCTAssertEqual(scrollY(), 0, accuracy: 1, "换到另一篇：滚回顶")
+    }
+
     @MainActor func testAutoNextWhenRight() throws {
         let spaces = TestWorkspaces()
         defer { spaces.cleanUp() }
