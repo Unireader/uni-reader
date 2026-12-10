@@ -212,8 +212,8 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 72.6 | 习题说明 MCP 与 Agent 面板共用一份（MS B8） | ✅ `2353f5a`（`MCPGuidance.exercises`：取 Agent 面板那份（带 `exercise_link`）并补上 MCP 那份独有的 `get_current_view` 一句；`MCPGuidance.server` 插值引用；`MCPGuidanceTests` 加这一项） |
 | 73 | T11 Markdown 文本扫描只有一份规则 | ✅ 73.1–73.2（2026-12-10；`SearchText` 切块是跨端契约，按计划没动） |
 | 73.1 | frontmatter / 围栏代码块一份规则 `MarkdownScan`；大纲合并；标题倍率常量一份（AL B10，AM B.4 / B.5 / F.3） | ✅ `6395a4d`（链接保护区、Inspector 目录、MCP `read_markdown` 大纲（现在就是 `MarkdownOutline.headings`）、气泡宽度估算与块级折算、日程说明、Agent 回复「复制代码」六处都改用它，`FencedBlockScan` 删掉；按 UTF-16 切行（`\r\n` 在 Swift 里是一个字符）；行为变化：四个反引号的块里的 ``` 不再提前关块、没收尾的 frontmatter 不再吞掉后面的标题；模块测试 `MarkdownScanTests` 7 条） |
-| 73.2 | `[[…]]` 扫描一份 `MarkdownLink.wikiMatches`、`#page=` 只留 `NoteIndex.pdfAnchor`、不扫的目录名一条规则（AL B8 / B9 / B11） | ✅ 本项提交（引用 / 出现处 / 附件 / 关联 / 改名联动 / 平板笔记图片 / 日程说明七处改用它，行号二分收成 `MarkdownScan.LineStarts`；日程说明原来按行找、按反引号切，四个反引号的代码块认不出，图片嵌入会被改成链接——都按笔记那套了；`MarkdownImport.isHiddenName`：五处、大小写统一为不分；模块测试 3 条） |
-| 74 | T12 OCR 与页面文字只有一份规则 | ⬜ |
+| 73.2 | `[[…]]` 扫描一份 `MarkdownLink.wikiMatches`、`#page=` 只留 `NoteIndex.pdfAnchor`、不扫的目录名一条规则（AL B8 / B9 / B11） | ✅ `d0f5210`（引用 / 出现处 / 附件 / 关联 / 改名联动 / 平板笔记图片 / 日程说明七处改用它，行号二分收成 `MarkdownScan.LineStarts`；日程说明原来按行找、按反引号切，四个反引号的代码块认不出，图片嵌入会被改成链接——都按笔记那套了；`MarkdownImport.isHiddenName`：五处、大小写统一为不分；模块测试 3 条） |
+| 74 | T12 OCR 与页面文字只有一份规则 | ✅ 本项提交（2026-12-10；`OCRWatermark.visible` 替掉四处 `mask` + `zip`（会话那处有自己的掩码缓存，照旧用 `mask`）；`OCRPagePayload.decodeAll` 替掉三处读库 + 解 JSON；`Support/CancelFlag` 替掉 `TextSearch.Token` / `ScanAlignCancelFlag`；OCR 行分组（MS B7）、门槛常量与「OCR 还是 PDF 文字」（P0-24）此前已在 `OCRLines` / 72.3 做完；模块测试加 `visible` 与 `mask` 一致一条，自测 `search` / `findInDoc` 过） |
 | 75 | T9 设置项的键与默认值只定义一次 | ⬜ |
 | 76 | T14 界面公共件 | ⬜ |
 | 77 | T17 发布脚本 | ⬜ |

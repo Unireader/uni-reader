@@ -654,15 +654,10 @@ final class DocSession: ObservableObject, Identifiable {
         guard let store, !contentHash.isEmpty else { return }
         let hash = contentHash
         Task.detached(priority: .utility) { [weak self] in
-            guard let raw = try? store.allOCRPayloads(contentHash: hash, provider: OCRBackend.current.providerID),
-                  !raw.isEmpty else { return }
-            let dec = JSONDecoder()
-            var pages: [Int: [TextRun]] = [:]
-            for (page, data) in raw {
-                if let payload = try? dec.decode(OCRPagePayload.self, from: data) { pages[page] = payload.runs }
-            }
+            let pages = OCRPagePayload.decodeAll(store: store, contentHash: hash, provider: OCRBackend.current.providerID)
+            guard !pages.isEmpty else { return }
             let profile = OCRWatermark.buildProfile(pages)
-            let sampled = raw.count
+            let sampled = pages.count
             await MainActor.run {
                 // 换文档后旧任务回来：内容 hash 变了就整个丢弃（同 startNetworkOCR 的守卫）。
                 guard let self, self.contentHash == hash else { return }

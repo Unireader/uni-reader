@@ -81,6 +81,9 @@ import Testing
         var hitWM = 0, missWM = 0, killedBody = 0, killedTitle = 0
         for (p, runs) in pages {
             let m = OCRWatermark.mask(runs: runs, profile: profile)
+            // `visible` = 掩码留下的那些，顺序不变（各处要的都是它）
+            check(OCRWatermark.visible(runs: runs, profile: profile).map(\.text) == zip(runs, m).filter { !$1 }.map(\.0.text),
+                  "visible 与 mask 一致")
             for (i, r) in runs.enumerated() {
                 let isWM = r.h > 0.05 && !r.text.hasSuffix("章")
                 let isTitle = r.text.hasSuffix("章")

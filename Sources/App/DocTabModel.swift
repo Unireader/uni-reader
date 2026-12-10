@@ -340,7 +340,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         session.openTrace = nil
         progressSaveTask?.cancel()
         progressSaveTask = nil
-        scanAlignCancel?.set()   // 在测的扫描页对齐停掉（工作线程各开着一份 PDF，不停就吊着文件）
+        scanAlignCancel?.cancel()   // 在测的扫描页对齐停掉（工作线程各开着一份 PDF，不停就吊着文件）
         bag.removeAll()          // 先断订阅，避免下面这几步自己又触发一轮
         flushPersist()
         saveProgress(why: "关闭标签")
@@ -818,7 +818,7 @@ final class DocTabModel: ObservableObject, Identifiable {
     /// 测量进度（nil = 没在测）。阅读区顶部的提示读它。
     struct ScanAlignProgress: Equatable { var done: Int; var total: Int }
     @Published var scanAlignProgress: ScanAlignProgress?
-    private var scanAlignCancel: ScanAlignCancelFlag?
+    private var scanAlignCancel: CancelFlag?
 
     var isScanAlignOn: Bool { session.scanAlign != nil }
 
@@ -851,16 +851,16 @@ final class DocTabModel: ObservableObject, Identifiable {
             return
         }
         guard let url = pdf.documentURL else { return }
-        let flag = ScanAlignCancelFlag()
+        let flag = CancelFlag()
         scanAlignCancel = flag
         scanAlignProgress = ScanAlignProgress(done: 0, total: n)
         let step = max(1, n / 60)   // 进度最多报 60 次：每次都是一次 @Published → 阅读区那一层重算
         let t0 = CFAbsoluteTimeGetCurrent()
         Task.detached(priority: .userInitiated) { [weak self] in
-            let ms = ScanAlignRunner.measure(url: url, pageCount: n, isCancelled: { flag.isSet }) { done in
+            let ms = ScanAlignRunner.measure(url: url, pageCount: n, isCancelled: { flag.isCancelled }) { done in
                 guard done % step == 0 || done == n else { return }
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, !flag.isSet, self.scanAlignProgress != nil else { return }
+                    guard let self, !flag.isCancelled, self.scanAlignProgress != nil else { return }
                     self.scanAlignProgress = ScanAlignProgress(done: done, total: n)
                 }
             }
@@ -869,7 +869,7 @@ final class DocTabModel: ObservableObject, Identifiable {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 if self.scanAlignCancel === flag { self.scanAlignCancel = nil; self.scanAlignProgress = nil }
-                guard let table, !flag.isSet, !self.closed, self.docID == id, self.session.contentHash == hash else { return }
+                guard let table, !flag.isCancelled, !self.closed, self.docID == id, self.session.contentHash == hash else { return }
                 DiagLog.ws(String(format: "扫描页对齐：测完 %d 页 %.1fs，戳 %@", n, secs, table.stamp))
                 self.workspace.saveScanAlign(contentHash: hash, table: table)
                 self.finishScanAlignSwitch(hash)

@@ -2,14 +2,6 @@ import Foundation
 import CoreGraphics
 import PDFKit
 
-/// 跨线程的「别测了」标志（主线程置位，工作线程每页查一次）。
-final class ScanAlignCancelFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
-    var isSet: Bool { lock.lock(); defer { lock.unlock() }; return value }
-    func set() { lock.lock(); value = true; lock.unlock() }
-}
-
 /// 扫描页对齐的「整篇测一遍」（方案 §6）：按原始显示空间出灰度图 → `ScanAlignDetector` → `ScanAlignSolver`。
 ///
 /// 🔴 **每个工作线程各开一份 `PDFDocument`**：PDFKit 的文档 / 页对象不能跨线程共用（`PageBitmap` 头注释那条红线），

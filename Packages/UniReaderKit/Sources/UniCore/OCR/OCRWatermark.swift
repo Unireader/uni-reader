@@ -133,6 +133,11 @@ public enum OCRWatermark {
 
     /// 一页的水印掩码（与 `runs` 同序，true = 判为水印、应从选择/分组里剔除）。
     /// 跨页判据（需要 `profile`）与同页伙伴判据取**并集**。
+    /// 去掉水印块后剩下的行（各处要的都是这个；AL B1：原来五处各写 `mask` + `zip(...).compactMap`）。
+    public static func visible(runs: [TextRun], profile: Profile) -> [TextRun] {
+        zip(runs, mask(runs: runs, profile: profile)).compactMap { $1 ? nil : $0 }
+    }
+
     public static func mask(runs: [TextRun], profile: Profile) -> [Bool] {
         var out = [Bool](repeating: false, count: runs.count)
         guard !runs.isEmpty else { return out }

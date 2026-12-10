@@ -25,12 +25,7 @@ enum TextSearch {
     static let snippetAfter = 40
 
     /// 作废标记：新一轮搜索开始时把上一轮的置上——排在队列里还没跑的直接跳过，跑到一半的尽早收手。
-    final class Token: @unchecked Sendable {
-        private let lock = NSLock()
-        private var flag = false
-        var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return flag }
-        func cancel() { lock.lock(); flag = true; lock.unlock() }
-    }
+    typealias Token = CancelFlag   // 一次搜索的取消标记（`Support/CancelFlag`）
 
     /// 一次搜索要的全部输入（主线程上取好快照再交给队列，之后只在队列上读）。
     struct Request: @unchecked Sendable {
@@ -134,13 +129,7 @@ enum TextSearch {
                 if let c = ocrIndex[page] {
                     idx = c
                 } else {
-                    let visible: [TextRun]
-                    if input.ignoreWatermark {
-                        let m = OCRWatermark.mask(runs: runs, profile: input.profile)
-                        visible = zip(runs, m).compactMap { $1 ? nil : $0 }
-                    } else {
-                        visible = runs
-                    }
+                    let visible = input.ignoreWatermark ? OCRWatermark.visible(runs: runs, profile: input.profile) : runs
                     idx = TextSearch.buildIndex(visible)
                     ocrIndex[page] = idx
                 }
@@ -152,14 +141,7 @@ enum TextSearch {
         /// 读库 + 解 JSON（一本 340 页的书约 3MB），一份语料只读一次。
         private static func loadOCR(store: LibraryStore, contentHash: String, provider: String) -> [Int: [TextRun]] {
             Probe.hit(.textSearchOCRLoad)   // 界面测试 `TextSearchTests` 数它：同一份语料只读一次
-            guard !contentHash.isEmpty,
-                  let raw = try? store.allOCRPayloads(contentHash: contentHash, provider: provider) else { return [:] }
-            let dec = JSONDecoder()
-            var pages: [Int: [TextRun]] = [:]
-            for (page, data) in raw {
-                if let payload = try? dec.decode(OCRPagePayload.self, from: data) { pages[page] = payload.runs }
-            }
-            return pages
+            return OCRPagePayload.decodeAll(store: store, contentHash: contentHash, provider: provider)
         }
 
         // MARK: PDF 自带文字层

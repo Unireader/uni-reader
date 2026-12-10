@@ -172,8 +172,7 @@ final class DocReader {
                 for idx in book.pages.keys.sorted() {
                     if let pages, !pages.contains(idx) { continue }
                     guard let runs = book.pages[idx] else { continue }
-                    let mask = OCRWatermark.mask(runs: runs, profile: book.profile)
-                    for (r, isWM) in zip(runs, mask) where !isWM {
+                    for r in OCRWatermark.visible(runs: runs, profile: book.profile) {
                         guard r.text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil else { continue }
                         // 框按命中的字符裁（同 add_highlight 的口径），裁不出来才给整行
                         let rects = OCRLines.locate(quote: query, in: [r]) ?? [r.rect]
@@ -199,8 +198,7 @@ final class DocReader {
                 queue.async {
                     let book = self.ocrBook(store: store, contentHash: contentHash)
                     guard let runs = book.pages[index] else { cont.resume(returning: nil); return }
-                    let mask = OCRWatermark.mask(runs: runs, profile: book.profile)
-                    let visible = zip(runs, mask).compactMap { $1 ? nil : $0 }
+                    let visible = OCRWatermark.visible(runs: runs, profile: book.profile)
                     // 🔴 按字符裁剪，不给整行（整行的末端是行末，图钉会跑到最右边；见 `OCRLines.locate`）
                     cont.resume(returning: OCRLines.locate(quote: quote, in: visible))
                 }
@@ -287,9 +285,7 @@ final class DocReader {
                 var out: [Int: String] = [:]
                 for i in pages {
                     guard let runs = book.pages[i], !runs.isEmpty else { continue }
-                    let mask = OCRWatermark.mask(runs: runs, profile: book.profile)
-                    let kept = zip(runs, mask).compactMap { $1 ? nil : $0 }
-                    let text = OCRLines.text(kept)
+                    let text = OCRLines.text(OCRWatermark.visible(runs: runs, profile: book.profile))
                     if !text.isEmpty { out[i] = text }
                 }
                 cont.resume(returning: out)
@@ -317,13 +313,7 @@ final class DocReader {
             return b
         }
         ocrBooks.removeValue(forKey: key)   // 库里变了：整本重读（水印指纹也跟着重算）
-        var pages: [Int: [TextRun]] = [:]
-        if let raw = try? store.allOCRPayloads(contentHash: contentHash, provider: provider) {
-            let dec = JSONDecoder()
-            for (page, data) in raw {
-                if let payload = try? dec.decode(OCRPagePayload.self, from: data) { pages[page] = payload.runs }
-            }
-        }
+        let pages = OCRPagePayload.decodeAll(store: store, contentHash: contentHash, provider: provider)
         let book = OCRBook(pages: pages, profile: OCRWatermark.buildProfile(pages), stamp: stamp, lastUsed: now)
         if ocrBooks.count >= maxOCRBooks, let victim = ocrBooks.min(by: { $0.value.lastUsed < $1.value.lastUsed })?.key {
             ocrBooks.removeValue(forKey: victim)
