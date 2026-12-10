@@ -7,7 +7,7 @@ import UniCore
 // 版本钉在 `scripts/build-mdcore.sh`，接入细则 docs/agents/BUILD-DETAILS.md「markdown-engine-native」）。
 //
 // 视图都是包里的：编辑用 `MarkdownEditorView`（整页笔记 `MarkdownDocView`、批注编辑框 `MarkdownEditorHost`），
-// 只读用 `MarkdownStaticView`（Agent 回复 / 习题 / 日程说明经 `AgentMarkdownView`，批注气泡 `NoteBubbleNSView`）。
+// 只读用 `MarkdownStaticView`（Agent 回复 / 习题 / 日程说明经 `StaticMarkdownView`，批注气泡 `NoteBubbleNSView`）。
 // 这里只放各处共用的：外观（颜色、标题尺度）、菜单文字、焦点判断。链接怎么开、图片去哪找跟工作区有关，
 // 在 `WorkspaceWikiIndex.swift`（`noteImages` / `openNoteLink`）。
 

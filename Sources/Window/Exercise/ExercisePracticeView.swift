@@ -4,12 +4,13 @@ import UniCore
 
 /// 练习：一次一题（`EXERCISE-PLAN.md §4.2`）。
 ///
-/// 题干 / 选项 / 解析走 Markdown 引擎只读渲染（`AgentMarkdownView`，带公式），其余全是标准控件。
-/// 排版按 frame 手摆（同 `AgentRowView` 的做法）：一题里有好几块高度要等引擎排完才知道，
-/// 每块报回新高度就整列重摆一次，简单可控，也不用操心约束激活的先后。
+/// 题干 / 选项 / 解析走 Markdown 引擎只读渲染（`StaticMarkdownView`，带公式），其余全是标准控件。
+/// 排版按 frame 手摆（`ExercisePracticeView+Layout.swift`）：正文按栏宽当场量高（`height(forWidth:)`）再摆，一遍排定；
+/// 引擎后来报回高度变了（字体 / 外观改了）再整列重摆一次。
 ///
-/// 填空 / 主观题（`EXERCISE-PLAN.md §11`）：选项那一块换成 `ExerciseFreeAnswerView`（输入框 + 手写小画板），
+/// 填空 / 主观题（`EXERCISE-PLAN.md §11`）：选项那一块换成 `ExerciseFreeAnswerView`（输入框），
 /// 交卷后程序判不了的由用户点「答对了 / 答错了」，或「让 Agent 批改」；判过的可以改判，后判的为准。
+/// 演算写在这道题的草稿纸上（顶栏「草稿纸」开关，盖满练习区，`EXERCISE-PLAN.md §29`）。
 ///
 /// 「上一题 / 下一题」在滚动区外面、钉在底部一条（用户 2026-10-27：「要固定位置，不能随着内容变化显示高度」——
 /// 原先排在题目内容最后，每题高度不同，按钮跟着上下跳）。
@@ -24,7 +25,7 @@ import UniCore
 /// 高亮：判完之后在题干 / 文章 / 选项上选中一段文字，右键「高亮」；「再做一次」时藏起来，这一次判完照旧显示。
 @MainActor
 final class ExercisePracticeView: NSView {
-    private let deck: ExerciseDeck
+    let deck: ExerciseDeck
     private weak var workspace: WorkspaceManager?
     /// 「到 PDF 原页」（窗格那边接 `AppDelegate.showExerciseSource`）。
     var onOpenSource: (Exercise) -> Void = { _ in }
@@ -33,62 +34,63 @@ final class ExercisePracticeView: NSView {
     /// 这扇阅读窗口的 id（「让 Agent 批改」往这扇窗的 Agent 页发；拿不到 = 不显示那个按钮）。
     var agentWindow: () -> UUID? = { nil }
 
-    private let scroll = NSScrollView()
-    private let doc = FlippedDocView()
-    private let metaLabel = NSTextField(labelWithString: "")
-    private let starButton = NSButton()
-    private let tagsButton = NSButton()
-    private let originalButton = NSButton()
-    private let sourceButton = NSButton()
+    let scroll = NSScrollView()
+    let doc = FlippedView()
+    let metaLabel = NSTextField(labelWithString: "")
+    let starButton = NSButton()
+    let tagsButton = NSButton()
+    let originalButton = NSButton()
+    let sourceButton = NSButton()
     /// 在 Agent 中引用这道题（`ACP-AGENT-PLAN.md §15`）：这扇窗能发给 Agent 时才显示。
-    private let referButton = NSButton()
-    private let stemView = AgentMarkdownView(text: "", fontSize: 16)
-    private let originalImage = NSImageView()
+    let referButton = NSButton()
+    let stemView = StaticMarkdownView(text: "", fontSize: 16)
+    let originalImage = NSImageView()
     /// 原题图下面：设置原题区域…（`ExerciseRegionPicker`，原题图显示着才有）。
-    private let regionButton = NSButton()
-    private var optionRows: [ExerciseOptionRow] = []
-    private let submitButton = NSButton()
-    private let resultIcon = NSImageView()
-    private let resultLabel = NSTextField(wrappingLabelWithString: "")
+    let regionButton = NSButton()
+    var optionRows: [ExerciseOptionRow] = []
+    let submitButton = NSButton()
+    let resultIcon = NSImageView()
+    let resultLabel = NSTextField(wrappingLabelWithString: "")
     /// 显示的是以前的作答时：那次是什么时候、一共做过几次。
-    private let historyNote = NSTextField(wrappingLabelWithString: "")
-    private let agentNote = NSTextField(wrappingLabelWithString: "")
+    let historyNote = NSTextField(wrappingLabelWithString: "")
+    let agentNote = NSTextField(wrappingLabelWithString: "")
     /// 书上的作答（从高亮 / 手写认出来的那一条）：判完才显示，免得先把对错剧透了。
-    private let markNote = NSTextField(wrappingLabelWithString: "")
-    private let explanationTitle = NSTextField(labelWithString: L("Explanation"))
-    private let explanationView = AgentMarkdownView(text: "", fontSize: 14)
-    private let retryButton = NSButton()
-    private let mistakeButton = NSButton()
-    private let prevButton = NSButton()
-    private let nextButton = NSButton()
+    let markNote = NSTextField(wrappingLabelWithString: "")
+    let explanationTitle = NSTextField(labelWithString: L("Explanation"))
+    let explanationView = StaticMarkdownView(text: "", fontSize: 14)
+    let retryButton = NSButton()
+    let mistakeButton = NSButton()
+    let prevButton = NSButton()
+    let nextButton = NSButton()
     /// 底部那条（上一题 / 下一题）上沿的分隔线。
-    private let navLine = NSBox()
+    let navLine = NSBox()
     /// 答对自动下一题（底部那条正中）。
-    private let autoNextBox = NSButton(checkboxWithTitle: L("Next When Right"), target: nil, action: nil)
+    let autoNextBox = NSButton(checkboxWithTitle: L("Next When Right"), target: nil, action: nil)
     /// 等着自动翻页的那一次（换题 / 再做一次 / 关开关时作废）。
-    private var autoNextToken: UUID?
-    private let emptyLabel = NSTextField(wrappingLabelWithString: "")
+    /// 「答对自动下一题」排着的那一下；换题 / 再做一次 / 关开关时取消。
+    private var pendingAutoNext: DispatchWorkItem? { willSet { pendingAutoNext?.cancel() } }
+    let emptyLabel = NSTextField(wrappingLabelWithString: "")
     /// 填空 / 主观题的作答区（选择题时藏起来）。
-    private let freeView = ExerciseFreeAnswerView()
+    let freeView = ExerciseFreeAnswerView()
     private var deckWatch = Set<AnyCancellable>()
     /// 自己判：还没判时「答对了 / 答错了」，判过了「改判为…」。
-    private let rightButton = NSButton()
-    private let wrongButton = NSButton()
-    private let flipButton = NSButton()
-    private let askAgentButton = NSButton()
+    let rightButton = NSButton()
+    let wrongButton = NSButton()
+    let flipButton = NSButton()
+    let askAgentButton = NSButton()
     /// Agent 批改的评语。
-    private let feedbackTitle = NSTextField(labelWithString: L("Agent Feedback"))
-    private let feedbackView = AgentMarkdownView(text: "", fontSize: 14)
+    let feedbackTitle = NSTextField(labelWithString: L("Agent Feedback"))
+    let feedbackView = StaticMarkdownView(text: "", fontSize: 14)
     private var shownFeedback = ""
     /// 题目笔记（判完才显示，在解析下面，`EXERCISE-PLAN.md §12.1`）。
-    private let noteView = ExerciseNoteView()
+    let noteView = ExerciseNoteView()
     /// 阅读理解 / 完形填空的文章那一栏（`EXERCISE-PLAN.md §32`）。
-    private let passageScroll = NSScrollView()
-    private let passageDoc = FlippedDocView()
-    private let passageTitle = NSTextField(wrappingLabelWithString: "")
-    private let passageView = AgentMarkdownView(text: "", fontSize: 16)
+    let passageScroll = NSScrollView()
+    let passageDoc = FlippedView()
+    let passageTitle = NSTextField(wrappingLabelWithString: "")
+    let passageView = StaticMarkdownView(text: "", fontSize: 16)
     /// 文章那一栏与题目之间的分隔线。
-    private let passageLine = NSBox()
+    let passageLine = NSBox()
     /// 文章那一栏眼下显示的是哪一篇（换了一篇才滚回顶上）。
     private var shownPassage: String?
 
@@ -247,7 +249,7 @@ final class ExercisePracticeView: NSView {
         for v in [navLine, prevButton, nextButton, autoNextBox] as [NSView] { v.isHidden = false }
         emptyLabel.isHidden = true
         if e.id != shownId {
-            autoNextToken = nil
+            pendingAutoNext = nil
             picked = []
             shownAt = Date()
             scroll.contentView.scroll(to: .zero)
@@ -426,7 +428,7 @@ final class ExercisePracticeView: NSView {
 
     /// 高亮：判完才显示这道题自己的那些；完形填空的当前那一空一直标着。
     private func refreshHighlights(_ e: Exercise, judged: Bool) {
-        func marks(_ field: String) -> [AgentMarkdownView.Highlight] {
+        func marks(_ field: String) -> [StaticMarkdownView.Highlight] {
             guard judged else { return [] }
             return e.marks.filter { $0.field == field }.map { .init(text: $0.text, nth: $0.nth, color: Self.markColor) }
         }
@@ -438,12 +440,12 @@ final class ExercisePracticeView: NSView {
     }
 
     /// 右键一段文字的菜单：判完的题才能高亮 / 去掉高亮；「复制题目」一直有（`ExerciseCopy`）。
-    private func markMenu(field: String, view: AgentMarkdownView?, _ range: NSRange, _ at: Int?) -> [NSMenuItem] {
+    private func markMenu(field: String, view: StaticMarkdownView?, _ range: NSRange, _ at: Int?) -> [NSMenuItem] {
         let highlights = highlightMenu(field: field, view: view, range, at)
         return highlights.isEmpty ? copyMenuItems() : highlights + [.separator()] + copyMenuItems()
     }
 
-    private func highlightMenu(field: String, view: AgentMarkdownView?, _ range: NSRange, _ at: Int?) -> [NSMenuItem] {
+    private func highlightMenu(field: String, view: StaticMarkdownView?, _ range: NSRange, _ at: Int?) -> [NSMenuItem] {
         guard let view, let e = deck.current, deck.answer(for: e) != nil else { return [] }
         let plain = view.plainText
         var items: [NSMenuItem] = []
@@ -653,7 +655,7 @@ final class ExercisePracticeView: NSView {
     }
 
     @objc private func retry() {
-        autoNextToken = nil
+        pendingAutoNext = nil
         deck.retry()
         picked = []
         shownAt = Date()
@@ -662,7 +664,7 @@ final class ExercisePracticeView: NSView {
 
     /// 批量重做之后（`deck.index` 已由调用方挪好）：当前题从头计时、清掉没交的勾选再重画。
     func restart() {
-        autoNextToken = nil
+        pendingAutoNext = nil
         picked = []
         shownAt = Date()
         scroll.contentView.scroll(to: .zero)
@@ -704,7 +706,7 @@ final class ExercisePracticeView: NSView {
 
     func go(_ i: Int) {
         guard deck.items.indices.contains(i), i != deck.index else { return }
-        autoNextToken = nil
+        pendingAutoNext = nil
         deck.go(to: i)   // → `changes` → `show()`
     }
 
@@ -721,7 +723,7 @@ final class ExercisePracticeView: NSView {
 
     @objc private func autoNextToggled() {
         Self.autoNext = autoNextBox.state == .on
-        if !Self.autoNext { autoNextToken = nil }
+        if !Self.autoNext { pendingAutoNext = nil }
         takeFocus()
     }
 
@@ -729,15 +731,15 @@ final class ExercisePracticeView: NSView {
     /// 显示的仍是这一轮答对的那次（没点「再做一次」、没改判），且不是最后一题。
     private func scheduleAutoNext(_ e: Exercise) {
         guard Self.autoNext, isRight(e) else { return }
-        let token = UUID()
-        autoNextToken = token
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.autoNextDelay) { [weak self] in
-            guard let self, self.autoNextToken == token else { return }
-            self.autoNextToken = nil
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingAutoNext = nil
             guard Self.autoNext, self.window != nil, !self.isHidden, let cur = self.deck.current, cur.id == e.id,
                   self.isRight(cur) else { return }
             self.go(self.deck.index + 1)
         }
+        pendingAutoNext = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.autoNextDelay, execute: work)
     }
 
     /// 眼下显示的是这一轮答的、而且判为对。
@@ -770,277 +772,14 @@ final class ExercisePracticeView: NSView {
     private var columnWidth: CGFloat { max(280, min(760, bounds.width - 48)) }
 
     /// 底部那条（上一题 / 下一题）的高度。
-    private static let navHeight: CGFloat = 52
+    static let navHeight: CGFloat = 52
 
     /// 带文章的题：总宽不小于这个时文章在左、题目在右，否则文章在上。
-    private static let splitMinWidth: CGFloat = 820
-
-    /// 文章那一栏里摆标题和正文。
-    private func layoutPassage() {
-        let w = passageScroll.contentSize.width
-        let colW = max(240, min(720, w - 48))
-        let x0 = max(24, (w - colW) / 2)
-        var y: CGFloat = 20
-        if !passageTitle.isHidden {
-            let h = passageTitle.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: colW, height: 10_000)).height ?? 22
-            passageTitle.frame = NSRect(x: x0, y: y, width: colW, height: h)
-            y = passageTitle.frame.maxY + 10
-        }
-        passageView.frame = NSRect(x: x0, y: y, width: colW, height: passageView.intrinsicContentSize.height)
-        y = passageView.frame.maxY + 30
-        passageDoc.frame = NSRect(x: 0, y: 0, width: w, height: max(passageScroll.contentSize.height, y))
-    }
+    static let splitMinWidth: CGFloat = 820
 
     override func layout() {
         super.layout()
-        let navShown = deck.current != nil
-        let navH = navShown ? Self.navHeight : 0
-        // 题目那一块：带文章时让出左边（或上边）给文章
-        var area = NSRect(x: 0, y: 0, width: bounds.width, height: bounds.height)
-        if !passageScroll.isHidden {
-            if bounds.width >= Self.splitMinWidth {
-                let pw = (bounds.width * 0.5).rounded()
-                passageScroll.frame = NSRect(x: 0, y: 0, width: pw, height: area.height)
-                passageLine.frame = NSRect(x: pw, y: 0, width: 1, height: area.height)
-                area = NSRect(x: pw + 1, y: 0, width: bounds.width - pw - 1, height: area.height)
-            } else {
-                let ph = (area.height * 0.42).rounded()
-                passageScroll.frame = NSRect(x: 0, y: 0, width: bounds.width, height: ph)
-                passageLine.frame = NSRect(x: 0, y: ph, width: bounds.width, height: 1)
-                area = NSRect(x: 0, y: ph + 1, width: bounds.width, height: max(0, area.height - ph - 1))
-            }
-            layoutPassage()
-        }
-        scroll.frame = NSRect(x: area.minX, y: area.minY, width: area.width, height: max(0, area.height - navH))
-        let w = scroll.contentSize.width
-        let colW = max(280, min(760, w - 48))
-        let x0 = max(24, (w - colW) / 2)
-        var y: CGFloat = 20
-
-        if deck.current == nil {
-            let h = emptyLabel.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: colW, height: 10_000)).height ?? 40
-            emptyLabel.frame = NSRect(x: x0, y: 80, width: colW, height: h)
-            doc.frame = NSRect(x: 0, y: 0, width: w, height: max(scroll.contentSize.height, 80 + h + 40))
-            return
-        }
-
-        // 顶行：题号这些 + 右侧几个按钮
-        var bx = x0 + colW
-        func placeTopButtons() {
-            bx = x0 + colW
-            for b in [referButton, sourceButton, originalButton, tagsButton, starButton] where !b.isHidden {
-                b.sizeToFit()
-                bx -= b.frame.width
-                b.frame = NSRect(x: bx, y: y - 2, width: b.frame.width, height: b.frame.height)
-                bx -= 6
-            }
-        }
-        // 五个按钮挤得题号那行放不下时，「在 Agent 中引用」只留图标（提示文字里有全称）
-        referButton.title = L("Reference in Agent")
-        referButton.imagePosition = .imageLeading
-        placeTopButtons()
-        if !referButton.isHidden, bx - x0 < 220 {
-            referButton.title = ""
-            referButton.imagePosition = .imageOnly
-            placeTopButtons()
-        }
-        metaLabel.frame = NSRect(x: x0, y: y + 3, width: max(0, bx - x0 - 8), height: 18)
-        y += 38
-
-        if !stemView.isHidden {
-            stemView.frame = NSRect(x: x0, y: y, width: colW, height: stemView.intrinsicContentSize.height)
-            y = stemView.frame.maxY + 16
-        }
-
-        if !originalImage.isHidden {
-            let size = originalImage.image?.size ?? NSSize(width: colW, height: 60)
-            let scale = min(1, colW / max(size.width, 1))
-            let h = min(520, size.height * scale)
-            originalImage.frame = NSRect(x: x0, y: y, width: colW, height: max(h, 40))
-            y = originalImage.frame.maxY + 8
-            if !regionButton.isHidden {
-                regionButton.sizeToFit()
-                regionButton.frame = NSRect(x: x0, y: y, width: regionButton.frame.width, height: regionButton.frame.height)
-                y = regionButton.frame.maxY + 8
-            }
-            y += 8
-        }
-
-        for r in optionRows {
-            let h = r.height(forWidth: colW)
-            r.frame = NSRect(x: x0, y: y, width: colW, height: h)
-            y += h + 6
-        }
-        if !freeView.isHidden {
-            let h = freeView.height(forWidth: colW)
-            freeView.frame = NSRect(x: x0, y: y, width: colW, height: h)
-            y += h + 4
-        }
-        y += 10
-
-        if !submitButton.isHidden {
-            submitButton.sizeToFit()
-            submitButton.frame = NSRect(x: x0, y: y, width: max(96, submitButton.frame.width), height: submitButton.frame.height)
-            y = submitButton.frame.maxY + 14
-        }
-
-        if !resultLabel.isHidden {
-            resultIcon.frame = NSRect(x: x0, y: y + 1, width: 20, height: 20)
-            let lw = colW - 28
-            let h = resultLabel.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: lw, height: 10_000)).height ?? 20
-            resultLabel.frame = NSRect(x: x0 + 28, y: y, width: lw, height: max(22, h))
-            y = resultLabel.frame.maxY + 8
-            if !historyNote.isHidden {
-                let hh = historyNote.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: lw, height: 10_000)).height ?? 18
-                historyNote.frame = NSRect(x: x0 + 28, y: y - 4, width: lw, height: hh)
-                y = historyNote.frame.maxY + 10
-            }
-        }
-        // 自己判 / 改判 / 让 Agent 批改
-        var jx = x0
-        for b in [rightButton, wrongButton, flipButton, askAgentButton] where !b.isHidden {
-            b.sizeToFit()
-            b.frame = NSRect(x: jx, y: y, width: b.frame.width, height: b.frame.height)
-            jx = b.frame.maxX + 8
-        }
-        if jx > x0 { y += 40 }
-        if !feedbackView.isHidden {
-            feedbackTitle.frame = NSRect(x: x0, y: y, width: colW, height: 20)
-            y = feedbackTitle.frame.maxY + 6
-            feedbackView.frame = NSRect(x: x0, y: y, width: colW, height: feedbackView.intrinsicContentSize.height)
-            y = feedbackView.frame.maxY + 12
-        }
-        for note in [agentNote, markNote] where !note.isHidden {
-            let h = note.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: colW, height: 10_000)).height ?? 18
-            note.frame = NSRect(x: x0, y: y, width: colW, height: h)
-            y = note.frame.maxY + 10
-        }
-        if !explanationView.isHidden {
-            explanationTitle.frame = NSRect(x: x0, y: y + 4, width: colW, height: 20)
-            y = explanationTitle.frame.maxY + 6
-            explanationView.frame = NSRect(x: x0, y: y, width: colW, height: explanationView.intrinsicContentSize.height)
-            y = explanationView.frame.maxY + 12
-        }
-        if !noteView.isHidden {
-            noteView.frame = NSRect(x: x0, y: y + 4, width: colW, height: noteView.height(forWidth: colW))
-            y = noteView.frame.maxY + 14
-        }
-        var ax = x0
-        for b in [retryButton, mistakeButton] where !b.isHidden {
-            b.sizeToFit()
-            b.frame = NSRect(x: ax, y: y, width: b.frame.width, height: b.frame.height)
-            ax = b.frame.maxX + 8
-        }
-        if ax > x0 { y += 40 }
-
-        y += 20
-
-        doc.frame = NSRect(x: 0, y: 0, width: w, height: max(scroll.contentSize.height, y))
-
-        // 底部那条：位置只跟视图大小走，与这一题有多高无关；左右与题目那一栏对齐
-        let barY = area.maxY - navH
-        let bx0 = area.minX + x0
-        navLine.frame = NSRect(x: area.minX, y: barY, width: area.width, height: 1)
-        prevButton.sizeToFit(); nextButton.sizeToFit()
-        let ph = prevButton.frame.height, nh = nextButton.frame.height
-        prevButton.frame = NSRect(x: bx0, y: barY + (navH - ph) / 2, width: max(100, prevButton.frame.width), height: ph)
-        let nw = max(100, nextButton.frame.width)
-        nextButton.frame = NSRect(x: bx0 + colW - nw, y: barY + (navH - nh) / 2, width: nw, height: nh)
-        // 正中：答对自动下一题（太窄放不下就藏起来，不压按钮）
-        autoNextBox.sizeToFit()
-        let cw = autoNextBox.frame.width, ch = autoNextBox.frame.height
-        let room = nextButton.frame.minX - prevButton.frame.maxX - 16
-        autoNextBox.frame = NSRect(x: bx0 + (colW - cw) / 2, y: barY + (navH - ch) / 2, width: cw, height: ch)
-        if navShown { autoNextBox.isHidden = room < cw }
-    }
-}
-
-/// 滚动视图的内容：翻转坐标（从上往下排）。
-final class FlippedDocView: NSView {
-    override var isFlipped: Bool { true }
-}
-
-/// 一个选项：单选钮 / 复选框（标题就是 A、B…）+ 选项正文（引擎渲染）+ 判完的对错标记。
-/// 点整行都算点选（正文区域吞掉点击，不做划选）；判完之后正文可以划选、高亮。
-@MainActor
-final class ExerciseOptionRow: NSView {
-    enum Mark { case none, correct, wrong }
-
-    let key: String
-    private let button: NSButton
-    /// 选项正文（练习页给它挂高亮与右键菜单）。
-    let body: AgentMarkdownView
-    private let markView = NSImageView()
-    var onToggle: () -> Void = {}
-    var onHeightChange: () -> Void = {}
-
-    var isSelected = false { didSet { button.state = isSelected ? .on : .off } }
-    var isLocked = false { didSet { button.isEnabled = !isLocked } }
-    var mark: Mark = .none {
-        didSet {
-            switch mark {
-            case .none: markView.image = nil
-            case .correct:
-                markView.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: L("Correct"))
-                markView.contentTintColor = .systemGreen
-            case .wrong:
-                markView.image = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: L("Wrong"))
-                markView.contentTintColor = .systemRed
-            }
-        }
+        layoutContent()   // 按 frame 手摆，分段写在 `ExercisePracticeView+Layout.swift`
     }
 
-    init(key: String, text: String, multiple: Bool) {
-        self.key = key
-        button = multiple ? NSButton(checkboxWithTitle: key, target: nil, action: nil)
-                          : NSButton(radioButtonWithTitle: key, target: nil, action: nil)
-        body = AgentMarkdownView(text: text, fontSize: 15)
-        super.init(frame: .zero)
-        button.target = self
-        button.action = #selector(clicked)
-        button.font = .systemFont(ofSize: 15, weight: .semibold)
-        markView.symbolConfiguration = .init(pointSize: 16, weight: .regular)
-        body.onHeightChange = { [weak self] in self?.onHeightChange() }
-        for v in [button, body, markView] as [NSView] { addSubview(v) }
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
-
-    override var isFlipped: Bool { true }
-
-    private static let buttonW: CGFloat = 44
-    private static let markW: CGFloat = 26
-
-    func height(forWidth w: CGFloat) -> CGFloat {
-        max(24, body.intrinsicContentSize.height) + 6
-    }
-
-    override func layout() {
-        super.layout()
-        button.sizeToFit()
-        button.frame = NSRect(x: 0, y: 3, width: Self.buttonW, height: max(18, button.frame.height))
-        body.frame = NSRect(x: Self.buttonW, y: 3, width: max(0, bounds.width - Self.buttonW - Self.markW),
-                            height: body.intrinsicContentSize.height)
-        markView.frame = NSRect(x: bounds.width - Self.markW + 4, y: 3, width: 20, height: 20)
-    }
-
-    /// 单选钮自己接点击；其余地方（正文、空白）都归这一行。
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let p = convert(point, from: superview)
-        guard bounds.contains(p) else { return nil }
-        if button.frame.contains(p) { return button }
-        // 判完了（锁住）：正文可以划选、右键高亮（`EXERCISE-PLAN.md §32`）；没判时整行都是点选
-        if isLocked, body.frame.contains(p) { return super.hitTest(point) ?? self }
-        return self
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        guard !isLocked else { return }
-        onToggle()
-    }
-
-    @objc private func clicked() {
-        // 单选钮 / 复选框已经自己翻了状态；状态以上层为准，交给上层重刷
-        button.state = isSelected ? .on : .off
-        onToggle()
-    }
 }

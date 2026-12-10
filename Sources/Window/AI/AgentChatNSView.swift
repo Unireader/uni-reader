@@ -135,7 +135,7 @@ final class AgentChatNSView: NSView {
         // 🔴 看不见就不摆位：`InspectorViewController.viewDidLayout` 每次布局都会给 Agent 页及其子视图设 frame，
         // 不管这页显不显示——拖分隔条时逐帧来一遍。切回来时 `viewDidUnhide` 会补一次。
         guard window != nil, !isHiddenOrHasHiddenAncestor else { return }
-        // 尺寸连着变（拖分隔条 / 拖窗口）：**照常摆位**，露在视口里的回复正文当场跟着重排（`AgentMarkdownView` 自己管：
+        // 尺寸连着变（拖分隔条 / 拖窗口）：**照常摆位**，露在视口里的回复正文当场跟着重排（`StaticMarkdownView` 自己管：
         // 视口外的停手再排），停手后 `finishResize` 再把没排的补齐、对一次滚动条。
         // 2026-09-21 用户定过「拖拽过程中不更新 UI」（当时逐帧把每条回复整篇重排，很卡）；2026-11-12 用户要「拖的时候也重排」，
         // 正文改成按段显示（各段只重新折行，`AgentMarkdownBlocksView.swift`）、只排看得见的，于是改回边拖边排。
@@ -477,7 +477,7 @@ enum AgentItemViews {
             return v.update(plain: toolOutput(call))
 
         case .agent(let s):
-            guard let v = view as? AgentMarkdownView else { return false }
+            guard let v = view as? StaticMarkdownView else { return false }
             v.update(text: s)
             return true
         case .thought(let s):
@@ -498,14 +498,14 @@ enum AgentItemViews {
         }
     }
 
-    /// Agent 的回复：Markdown 引擎只读渲染（标题 / 列表 / 代码块 / 表格 / 公式，`AgentMarkdownView`）。
+    /// Agent 的回复：Markdown 引擎只读渲染（标题 / 列表 / 代码块 / 表格 / 公式，`StaticMarkdownView`）。
     private static func agent(_ s: String) -> NSView {
-        AgentMarkdownView(text: s, fontSize: AgentMarkdown.bodyFontSize)
+        StaticMarkdownView(text: s, fontSize: StaticMarkdown.bodyFontSize)
     }
 
     /// 思考过程：折叠起来，正文同样走 Markdown 渲染（小一号）。
     private static func thought(_ s: String) -> NSView {
-        let md = AgentMarkdownView(text: s, fontSize: AgentMarkdown.thoughtFontSize)
+        let md = StaticMarkdownView(text: s, fontSize: StaticMarkdown.thoughtFontSize)
         return AgentDisclosureView(header: AgentDisclosureView.headerRow(title: L("Thinking"), symbol: "brain"),
                                    body: md, markdown: md)
     }

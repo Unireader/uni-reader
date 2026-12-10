@@ -227,7 +227,7 @@ step 帧 2 超时：回退，2~5 全部重发
 - 覆盖层：`GrapherBlockOverlay` 的「找文字视图 / 跟随滚动与改动 / 视口内才建视图 / 光标进块就拆」抽成通用的
   `FencedBlockOverlay<View>`，grapher 与 anim 各给一个建视图的闭包；`MarkdownDocView` 挂一个就够。
   **这一步会动 grapher 现有代码，改完要按 `GRAPHER-BLOCK-PLAN.md §5` 的项目再验一遍。**
-- Agent 面板（`AgentMarkdownView`）：anim 块显示第 0 步的静态图，和 grapher 一样只读。
+- Agent 面板（`StaticMarkdownView`）：anim 块显示第 0 步的静态图，和 grapher 一样只读。
 
 ### 4.3 画面纪律
 
@@ -268,7 +268,7 @@ step 帧 2 超时：回退，2~5 全部重发
 | `Sources/Markdown/FencedBlocks.swift` | `NoteFencedRenderer`（按语言分派）、`FencedBlockScan`、`FencedBlockOverlay`（原 `GrapherBlockOverlay` 抽成通用，grapher 与 anim 共用） |
 | `Sources/Markdown/AnimBlocks.swift` | `AnimFencedRenderer` + `AnimImageCache`（第 0 步静态图，底部写「▶ 0 / N」占控制条位置） |
 | `Sources/MCP/MCPTools+Anim.swift` | `get_anim_reference`、`render_anim`；`MCPGuidance.animations`（原 `MCPTools.animWriting`） 进 MCP 说明与 App 内 Agent 上下文 |
-| `Sources/Window/AI/AgentMarkdownView.swift` | Agent 面板里 anim 块显示第 0 步静态图 |
+| `Sources/Markdown/StaticMarkdownView.swift` | Agent 面板里 anim 块显示第 0 步静态图 |
 | `skills/unireader-anim-block/SKILL.md` | Agent 操作说明 |
 
 与草案的差别：去掉 `size`（高度按内容算）；加了 `note LANE "…"`；`timer … start` 记在这条竖线上一件事的时刻（写在哪条 `send` 后面就从哪条开始）。

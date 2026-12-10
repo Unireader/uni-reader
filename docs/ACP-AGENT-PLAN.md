@@ -10,7 +10,7 @@
 
 **形态与入口**
 - **只住在 Inspector 的「Agent」页**（2026-09-19 起，`APPKIT-REWRITE-PLAN.md §9.2`）。独立窗口 `AgentWindowController`、内置并排面板 `AgentInlineLayer`、气泡、窗口吸附都已删；§3 的结构图与 §5 的 A4 等写它们的地方是历史（§0）。入口：「AI」菜单 › Agent Panel，快捷键默认 ⌘⇧K（`ShortcutAction.agentPanel`）；总开关 `agentEnabled`。
-- 界面代码在 `Sources/Window/AI/`：`AgentChatsView`（多段对话外壳，顶上 `NSSegmentedControl` 标签条）、`AgentChatNSView`（一段对话：记录 + 输入区 + 上下文占用）、`AgentRowView` / `AgentUserMessageView` / `AgentMarkdownView` / `AgentMarkdownBlocksView`（按段显示正文，§19）、`AgentToolOutputView`（工具调用展开，§20）、`AgentPlanView`、`AgentQueueView`（消息排队，§10）、`AgentMentionPopup`（`@` 选文件，§8）、`AgentImageViewer`；两个管理窗 `Window/Sheets/AgentContextsSheet.swift`、`AgentMemoriesSheet.swift`（§12、§21）。
+- 界面代码在 `Sources/Window/AI/`：`AgentChatsView`（多段对话外壳，顶上 `NSSegmentedControl` 标签条）、`AgentChatNSView`（一段对话：记录 + 输入区 + 上下文占用）、`AgentRowView` / `AgentUserMessageView` / `StaticMarkdownView` / `AgentMarkdownBlocksView`（按段显示正文，§19）、`AgentToolOutputView`（工具调用展开，§20）、`AgentPlanView`、`AgentQueueView`（消息排队，§10）、`AgentMentionPopup`（`@` 选文件，§8）、`AgentImageViewer`；两个管理窗 `Window/Sheets/AgentContextsSheet.swift`、`AgentMemoriesSheet.swift`（§12、§21）。
 - 逻辑在 `Sources/Agent/`：`AgentConfig`（启动命令 + 预设 Kimi `kimi acp` / Qwen Code `qwen --acp` / Claude Code `claude-agent-acp`，设置项 `agentCommand` 等）、`AgentConnection`（一个「工作目录 + 启动配置」一个进程，按 sessionId 分发通知）、`AgentChat`（一段对话）、`AgentTranscript`（把 `session/update` 碎片拼成条目，回放时剔隐藏块）、`AgentPanelModel`（App 级：进程池、对话表、`maxParallel = 6`、预加载 `agentPreloadAtLaunch`）、`AgentSentContext`、`AgentContextText` / `AgentMemoryText`（隐藏块文本）、`AgentMention`、`AgentCommand`（`/` 命令与压缩）、`AgentUsage`、`AgentPaste`、`AgentToolText`。
 
 **协议与进程**
@@ -213,7 +213,7 @@ MCP 服务没开 → 不带，面板顶部提示「开启并重新连接」（**
 |---|---|---|
 | A1 | 进程管理 + ACP 客户端 + 文字对话 + 工具卡片 + 权限卡片 + 自动交 MCP + 两种形态 + 历史列表 / 回放 + 模式 / 配置 + 跟随开关 + 设置页 | ✅ 2026-09-18 |
 | A2 | 附带页面截图（复用 `PageSnip`，Kimi 支持图片）、选中文字作为引用发给 Agent | 截图部分 2026-09-19 已写（待编译 + 用户实测）：⌥ 拖松手在指针处弹系统菜单选「Agent / 网页 AI」（本窗口没开工作区时不问，直接给网页 AI）；发给 Agent = 图片挂在输入框上方（可移除），和下一句话一起发，块顺序「用户文字 → 图片 → 隐藏块（图片来源：文档 / 页 / 归一化区域）→ 上下文块」；握手声明不收图时不发并提示；回放时图片挂回用户消息。选中文字待做 |
-| A3 | 块级 Markdown（标题 / 列表 / 代码块 / 表格 / 公式）：回复与思考过程都改用笔记那套 Markdown 引擎只读渲染（`AgentMarkdownView`，见 §7） | ✅ 2026-09-20（待用户实测） |
+| A3 | 块级 Markdown（标题 / 列表 / 代码块 / 表格 / 公式）：回复与思考过程都改用笔记那套 Markdown 引擎只读渲染（`StaticMarkdownView`，见 §7） | ✅ 2026-09-20（待用户实测） |
 | A4 | 独立窗口吸附到阅读窗口旁、同高、跟着移动：`AIPanelDock` 泛化成两份实例（`shared` 咨询 / `agent`），两扇都吸附时 Agent 排在咨询右边；选项菜单里「吸附到阅读窗口」，默认开 | ✅ 2026-09-18 |
 | — | 两块内置面板改为与阅读区**并排**（阅读区 \| Agent \| 咨询），展开时把 PDF 往左推，不再盖在上面；气泡仍浮在阅读区右下角（`InlinePanelPart`）；展开不做动画（逐帧重排阅读区会卡） | ✅ 2026-09-18 |
 | — | 其他 Agent（Claude 等）：只要改设置里的命令即可接；Claude 要 Node 适配器，用户暂不考虑 | 暂缓 |

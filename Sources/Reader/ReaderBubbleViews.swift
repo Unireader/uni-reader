@@ -54,11 +54,6 @@ final class BubbleScrollView: NSScrollView {
     }
 }
 
-/// flipped 的正文底板（滚动视图的 documentView）。
-final class FlippedView: NSView {
-    override var isFlipped: Bool { true }
-}
-
 // MARK: - 卡片：拖动 / 改大小 / 单击（文字气泡与图片气泡共用，数学在 `NoteCardDrag`）
 
 /// 一张展开的笔记卡片。全部尺寸是**屏幕点**（页的显示尺寸），摆在覆盖层里；页面滚动 / 缩放时由阅读区重新摆放。

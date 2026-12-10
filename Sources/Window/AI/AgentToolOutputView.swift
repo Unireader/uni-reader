@@ -151,7 +151,7 @@ final class AgentToolOutputView: NSView {
 
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
-        layer?.backgroundColor = AgentMarkdown.codeBackground.cgColor
+        layer?.backgroundColor = StaticMarkdown.codeBackground.cgColor
     }
 
     // MARK: 纯函数（`Tests/UniReaderTests/AgentToolOutputTests.swift`）

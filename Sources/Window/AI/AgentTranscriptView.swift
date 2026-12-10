@@ -139,7 +139,7 @@ final class AgentTranscriptView: NSScrollView {
             if let cur = itemViews[item.id], cur.kind == item.kind {
                 views.append(cur.view)
             } else if let cur = itemViews[item.id], updateView(cur.view, cur.kind, item.kind) {
-                // 流式：同一条回复 / 思考又长了一段，就地换文字，别重建视图（见 `AgentMarkdownView`）
+                // 流式：同一条回复 / 思考又长了一段，就地换文字，别重建视图（见 `StaticMarkdownView`）
                 itemViews[item.id] = (item.kind, cur.view)
                 views.append(cur.view)
             } else {
@@ -214,7 +214,7 @@ final class AgentTranscriptView: NSScrollView {
     /// 给一条条目建视图并登记（正文排完版报高度时让对话记录重新对齐滚动位置）。还没进 stack，宽度约束由调用方进了再加。
     private func makeItemView(_ item: AgentItem) -> NSView {
         let v = makeView(item)
-        if let md = v as? AgentMarkdownView { md.onHeightChange = { [weak self] in self?.keepBottom() } }
+        if let md = v as? StaticMarkdownView { md.onHeightChange = { [weak self] in self?.keepBottom() } }
         if let d = v as? AgentDisclosureView { d.markdown?.onHeightChange = { [weak self] in self?.keepBottom() } }
         if let u = v as? AgentUserMessageView { u.markdown?.onHeightChange = { [weak self] in self?.keepBottom() } }
         if let p = v as? AgentPlanView { p.onHeightChange = { [weak self] in self?.keepBottom() } }
@@ -341,7 +341,7 @@ final class AgentTranscriptView: NSScrollView {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             for (_, entry) in self.itemViews {
-                (entry.view as? AgentMarkdownView)?.purgeIfOffscreen()
+                (entry.view as? StaticMarkdownView)?.purgeIfOffscreen()
                 (entry.view as? AgentDisclosureView)?.markdown?.purgeIfOffscreen()
                 (entry.view as? AgentUserMessageView)?.markdown?.purgeIfOffscreen()
             }
@@ -380,7 +380,7 @@ final class AgentTranscriptView: NSScrollView {
     /// 停手了（面板拖完分隔条 / 改完窗口大小、已按新尺寸摆好位）：没排的正文立刻按新宽度排完，再对一次滚动条。
     func finishResize() {
         for (_, entry) in itemViews {
-            (entry.view as? AgentMarkdownView)?.flushNow()
+            (entry.view as? StaticMarkdownView)?.flushNow()
             (entry.view as? AgentDisclosureView)?.markdown?.flushNow()
             (entry.view as? AgentUserMessageView)?.markdown?.flushNow()
         }

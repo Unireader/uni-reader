@@ -7,7 +7,7 @@ import UniStore
 /// 从上到下：勾选框（打勾 = 做完）+ 标题、所属计划 · 谁排的；日期 / 时间 / 时长三行（左边标签右对齐）；
 /// 说明——平时显示排好版的 Markdown（公式、列表、表格都排；`[[…]]` 显示成「书名 · 第 N 页」这样的链接，点了打开），
 /// 点「编辑」才换成原文输入框（随内容长高）；做得怎样；删除 + 完成时间。
-/// 全是系统标准控件（红线③），Markdown 只读显示走 `AgentMarkdownView`（红线②那一处例外）。
+/// 全是系统标准控件（红线③），Markdown 只读显示走 `StaticMarkdownView`（红线②那一处例外）。
 /// 排版同 `ExerciseNoteView`：按 frame 手摆，`height(forWidth:)` 与 `layout()` 走同一个 `arrange`。
 @MainActor
 final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate {
@@ -35,7 +35,7 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
     private let durationPopup = NSPopUpButton(frame: .zero, pullsDown: false)
     private let detailTitle = ScheduleItemEditor.sectionLabel(L("Details"))
     private let detailButton = NSButton()
-    private let rendered = AgentMarkdownView(text: "", fontSize: 13)
+    private let rendered = StaticMarkdownView(text: "", fontSize: 13)
     private let noDetail = NSTextField(labelWithString: L("No details yet."))
     private let detailScroll = NSScrollView()
     private let detailView = NSTextView()
@@ -106,7 +106,7 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
         detailButton.action = #selector(toggleDetailEditing)
         rendered.onHeightChange = { [weak self] in self?.heightMayChange() }
         rendered.openLink = { [weak self] link in
-            guard let t = AgentMarkdown.wikiLinkTarget(link) else { return false }
+            guard let t = StaticMarkdown.wikiLinkTarget(link) else { return false }
             self?.onOpenLink(t)
             return true
         }
@@ -225,7 +225,7 @@ final class ScheduleItemEditor: NSView, NSTextFieldDelegate, NSTextViewDelegate 
     private func renderDetail(_ text: String) {
         guard text != renderedSource else { return }
         renderedSource = text
-        rendered.update(text: ScheduleText.displayMarkdown(text, scheme: AgentMarkdown.wikiLinkScheme) { name, page in
+        rendered.update(text: ScheduleText.displayMarkdown(text, scheme: StaticMarkdown.wikiLinkScheme) { name, page in
             String(format: L("%@ · p. %d"), name, page)
         })
     }

@@ -737,7 +737,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
   （这一轮答的，或显示着的以前那次）。题干空着就不显示；顶行写「第 21 空 · 完形填空」。列表的「题型」一列写「阅读 / 完形填空」。
 - 高亮：判完之后在题干 / 文章 / 选项正文里选中一段，右键「高亮」；选区碰到已有的高亮（或右键点在高亮上）多一项「去掉高亮」。
   没判时右键没有这两项、选项整行仍是点选；判完选项正文可以划选（`ExerciseOptionRow.hitTest` 锁住时放行给正文）。
-  底色：用户高亮 = 系统黄 40%，当前空 = 强调色 28%。实现：`AgentMarkdownView.highlights`（按 `plainText` 里第几处找、上背景色，不改字、不重排）
+  底色：用户高亮 = 系统黄 40%，当前空 = 强调色 28%。实现：`StaticMarkdownView.highlights`（按 `plainText` 里第几处找、上背景色，不改字、不重排）
   + `selectionMenu`（右键菜单多给的项）；`AgentTextBlockView.setBackgrounds`。
 - 平板模式2 没做文章一栏（线格式没改），Mac 发给平板时把文章拼进题干（`ExercisePassage.inlined`：标题 + 正文 + 分隔线 + 题干，当前空 `==(21)==`），
   平板上能看能做；模式2 没有高亮。

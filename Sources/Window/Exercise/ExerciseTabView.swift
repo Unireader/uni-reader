@@ -50,6 +50,8 @@ final class ExerciseTabView: NSView {
     private let practice: ExercisePracticeView
     private let list: ExerciseListView
     private var bag = Set<AnyCancellable>()
+    /// 标签下拉此刻的内容（当前标签 + 全部标签名）：没变就不重建菜单。
+    private var tagMenuKey = ""
 
     init(scope: ExerciseScope, workspace: WorkspaceManager, app: AppModel) {
         self.scope = scope
@@ -163,8 +165,8 @@ final class ExerciseTabView: NSView {
         var names = tags
         if let cur, !names.contains(where: { $0.caseInsensitiveCompare(cur) == .orderedSame }) { names.append(cur) }
         let key = ([cur ?? ""] + names).joined(separator: "\u{1}")
-        if tagPopup.identifier?.rawValue != key {
-            tagPopup.identifier = NSUserInterfaceItemIdentifier(key)
+        if tagMenuKey != key {
+            tagMenuKey = key
             tagPopup.removeAllItems()
             tagPopup.addItem(withTitle: L("All Tags"))
             tagPopup.menu?.addItem(.separator())

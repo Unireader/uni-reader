@@ -2,13 +2,14 @@ import AppKit
 import MarkdownEngineNative
 import UniCore
 
-/// Agent 面板里正文的 Markdown 渲染（`ACP-AGENT-PLAN.md` A3）。
+/// 只读的 Markdown 正文（Agent 面板的回复 / 思考过程 / 用户消息，习题的题干 / 选项 / 解析，日程说明；`ACP-AGENT-PLAN.md` A3）。
+/// 2026-12-10 从 `Markdown/StaticMarkdownView.swift` 挪来、改名（清理方案 T13：习题、日程也在用，不是 Agent 专属）。
 ///
 /// 2026-12-02 起用引擎包 markdown-engine-native 的只读视图 `MarkdownStaticView`（一条正文一个引擎，新建约 0.6 ms）：
 /// 排版、选字、链接、表格、公式、代码着色、```grapher / ```anim 的静态图都由引擎包画。之前那套「按段显示」
 /// （`MarkdownDisplayRenderer` 切段 + 各段一个 TextKit 视图）随旧引擎一起去掉了。
 @MainActor
-enum AgentMarkdown {
+enum StaticMarkdown {
     /// Agent 回复正文的字号（与改造前的纯文本一致）。
     static var bodyFontSize: CGFloat { NSFont.systemFontSize }
     /// 思考过程折叠起来的正文：比回复小一号（同改造前的 `.callout`）。
@@ -36,7 +37,7 @@ enum AgentMarkdown {
     /// 块级结构的行首：缩进代码、标题、引用、列表、代码围栏、表格、块公式。
     private static let blockLine = #"^(\t| {4}| {0,3}(#{1,6}(\s|$)|>|[-*+]\s|\d{1,9}[.)]\s|```|~~~|\||\$\$))"#
 
-    /// 面板里的 `[[…]]` 没有工作区可解析：点了把目标包成这个 scheme 的地址交给 `AgentMarkdownView.openLink`
+    /// 面板里的 `[[…]]` 没有工作区可解析：点了把目标包成这个 scheme 的地址交给 `StaticMarkdownView.openLink`
     /// （日程说明会接，`ScheduleText.displayMarkdown` 也把 `[[…]]` 预先写成这种链接）。
     static let wikiLinkScheme = "unireader-wikilink"
 
@@ -104,7 +105,7 @@ enum AgentMarkdown {
 ///  · **宽度：露在视口里的当场重排；视口外的停手再排；看不见的不排**（不在窗口 / 隐藏 / 折叠着的思考过程，露出来再补）；
 ///  · **离开窗口就释放排版缓存**（`purgeCaches`，一条约 240 KB → 21 KB；要画时引擎自己重排，短回复不到 1 ms）。
 @MainActor
-final class AgentMarkdownView: NSView {
+final class StaticMarkdownView: NSView {
     /// 已经显示出来的文本。
     private(set) var text: String
     private let fontSize: CGFloat
@@ -116,7 +117,7 @@ final class AgentMarkdownView: NSView {
     /// 高度变了：对话记录据此决定要不要继续贴着底。
     var onHeightChange: (() -> Void)?
     /// 点了正文里的链接，返回 true = 接手了。参数：网址是 `URL`（解析不了的原样 `String`），
-    /// `[[…]]` 是 `AgentMarkdown.wikiLinkScheme` 地址。没接手的：带 scheme 的地址（http、unireader://）交给系统，其余不动。
+    /// `[[…]]` 是 `StaticMarkdown.wikiLinkScheme` 地址。没接手的：带 scheme 的地址（http、unireader://）交给系统，其余不动。
     var openLink: ((Any) -> Bool)?
 
     /// 要加背景色的几处字（习题的高亮 / 完形填空当前那一空，`EXERCISE-PLAN.md §32`）：在 `plainText` 里第 `nth` 处 `text`。
@@ -151,7 +152,7 @@ final class AgentMarkdownView: NSView {
     init(text: String, fontSize: CGFloat) {
         self.text = text
         self.fontSize = fontSize
-        canvas = AgentMarkdown.makeView(fontSize: fontSize)
+        canvas = StaticMarkdown.makeView(fontSize: fontSize)
         super.init(frame: .zero)
         clipsToBounds = true
         addSubview(canvas)
@@ -221,6 +222,14 @@ final class AgentMarkdownView: NSView {
     func purgeIfOffscreen() {
         guard built, visibleRect.isEmpty else { return }
         canvas.purgeCaches()
+    }
+
+    /// 按给定宽度当场量出要多高（攒着的文本先交给引擎）。静态排版（习题练习页、选项行）用它「先量后摆」一次排定，
+    /// 不必等按旧宽排完再回调 `onHeightChange` 重排一遍（WF 二·D.6）。引擎按宽缓存，随后 `layout` 按同一宽度再排不花钱。
+    func height(forWidth w: CGFloat) -> CGFloat {
+        guard w > 0 else { return intrinsicContentSize.height }
+        if pendingText != nil || !built { applyPending() }
+        return ceil(canvas.height(forWidth: w))
     }
 
     /// 尺寸已经定下来了（拖分隔条松手），立刻排，别再等防抖。
@@ -303,11 +312,11 @@ final class AgentMarkdownView: NSView {
     private func follow(_ link: MDEngine.Link) -> Bool {
         let arg: Any
         switch link.kind {
-        case .wiki: arg = AgentMarkdown.wikiLinkURL(link.target) ?? link.target
+        case .wiki: arg = StaticMarkdown.wikiLinkURL(link.target) ?? link.target
         case .url: arg = URL(string: link.target) ?? link.target
         }
         if let openLink, openLink(arg) { return true }
-        if AgentMarkdown.wikiLinkTarget(arg) != nil { return true }   // 没人接的 `[[…]]`：不跳
+        if StaticMarkdown.wikiLinkTarget(arg) != nil { return true }   // 没人接的 `[[…]]`：不跳
         if let url = arg as? URL, url.scheme != nil {
             NSWorkspace.shared.open(url)
             return true
@@ -322,9 +331,9 @@ final class AgentMarkdownView: NSView {
         var extra: [NSMenuItem] = []
         if let at {
             if let block = FencedBlockScan.blocks(in: source).first(where: { NSLocationInRange(at, $0.range) }) {
-                extra.append(ClosureMenuItem(L("Copy Code")) { AgentMarkdown.copyCode(block.text) })
+                extra.append(ClosureMenuItem(L("Copy Code")) { StaticMarkdown.copyCode(block.text) })
             } else if let table = Self.table(in: source, at: at) {
-                extra.append(ClosureMenuItem(L("Copy Table")) { AgentMarkdown.copyTable(table) })
+                extra.append(ClosureMenuItem(L("Copy Table")) { StaticMarkdown.copyTable(table) })
             }
         }
         if let selectionMenu {
@@ -365,119 +374,5 @@ final class AgentMarkdownView: NSView {
         }
         return ns.substring(with: NSRange(location: first.location, length: NSMaxRange(last) - first.location))
             .trimmingCharacters(in: .newlines)
-    }
-}
-
-/// 折叠块：一行表头 + 点开才看得见的正文（思考过程、工具输出共用）。
-///
-/// 原来是个构造函数，改成类是为了**思考过程也能就地更新**（它同样是流式来的，见 `AgentMarkdownView`），
-/// 顺带把「展开着又来了新内容」时被折回去的毛病一起解决了。
-///
-/// 🔴 **折着时整条在约束引擎里只占它自己一个视图**（2026-10-10，见 `AgentRowView`）：Agent 记笔记时对话记录里
-/// 绝大多数是这种条目（每次工具调用、每段思考各一条），原来每条套三层 `NSStackView`，条目一多每来一条都要
-/// 重新求解一大片约束，整窗卡住。现在表头那一行按 frame 摆、高度按固有尺寸报；正文（工具输出最长 4000 字、
-/// 思考过程的 Markdown）点开才装上、用约束接在表头下面，收起就摘掉，它身上的约束跟着一起摘。
-/// 思考过程折着时照旧攒着流式文本，装上时由 `AgentMarkdownView.viewDidMoveToWindow` 补排。
-@MainActor
-final class AgentDisclosureView: NSView {
-    private let toggle: NSButton
-    private let body: NSView
-    /// 正文是 Markdown 渲染的那一种（思考过程）；工具输出是等宽纯文本，这里是 nil。
-    let markdown: AgentMarkdownView?
-    /// 折叠箭头 + 表头，按 frame 摆在顶上。
-    private let row: AgentRowView
-    private var expanded: Bool { body.superview === self }
-
-    /// - Parameter header: 表头那一行（折叠箭头右边的东西）。
-    /// - Parameter body: 展开后显示的正文。
-    init(header: NSView, body: NSView, markdown: AgentMarkdownView? = nil) {
-        self.body = body
-        self.markdown = markdown
-        let toggle = NSButton()
-        self.toggle = toggle
-        row = AgentRowView([toggle, header], spacing: 2)
-        super.init(frame: .zero)
-        toggle.bezelStyle = .disclosure
-        toggle.setButtonType(.pushOnPushOff)
-        toggle.title = ""
-        toggle.state = .off
-        toggle.target = self
-        toggle.action = #selector(toggled)
-        body.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(row)
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
-
-    override var isFlipped: Bool { true }
-
-    /// 折着：高度就是表头一行。展开：高度由正文那几条约束定，这里不报。
-    override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: expanded ? NSView.noIntrinsicMetric : row.intrinsicContentSize.height)
-    }
-
-    override func layout() {
-        super.layout()
-        let s = row.intrinsicContentSize
-        row.frame = NSRect(x: 0, y: 0, width: min(s.width, bounds.width), height: s.height)
-    }
-
-    // 点表头的字 / 图标也能展开、收起（不只是那个小箭头；2026-11-14 用户要）。表头里只有标签与图标，没有别的按钮：
-    // 表头范围内（箭头本身除外）的点击都落到这里，按下与松开都在表头里才算一次点击。
-    private var pressedInHeader = false
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let p = convert(point, from: superview)
-        if row.frame.contains(p), !toggle.convert(toggle.bounds, to: self).contains(p) { return self }
-        return super.hitTest(point)
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        pressedInHeader = row.frame.contains(convert(event.locationInWindow, from: nil))
-        if !pressedInHeader { super.mouseDown(with: event) }
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        guard pressedInHeader else { super.mouseUp(with: event); return }
-        pressedInHeader = false
-        guard row.frame.contains(convert(event.locationInWindow, from: nil)) else { return }
-        toggle.state = toggle.state == .on ? .off : .on
-        toggled()
-    }
-
-    @objc private func toggled() {
-        let open = toggle.state == .on
-        guard open != expanded else { return }
-        if open {
-            addSubview(body)
-            // 正文铺满整行宽（引擎要靠这个宽度排版；wrapping label 也靠它折行），接在表头下面 4pt
-            NSLayoutConstraint.activate([
-                body.topAnchor.constraint(equalTo: topAnchor, constant: row.intrinsicContentSize.height + 4),
-                body.leadingAnchor.constraint(equalTo: leadingAnchor),
-                body.trailingAnchor.constraint(equalTo: trailingAnchor),
-                body.bottomAnchor.constraint(equalTo: bottomAnchor),
-            ])
-        } else {
-            body.removeFromSuperview()   // 它身上那几条约束跟着摘掉
-        }
-        invalidateIntrinsicContentSize()
-    }
-
-    /// 思考过程的新文本（流式）。
-    func update(text: String) { markdown?.update(text: text) }
-
-    /// 工具输出的新文本（流式；正文是 `AgentToolOutputView`）。折着时正文不在视图树里，只换文字、不排版。
-    /// - Returns: 吃下了（正文不是工具输出就不管，调用方整条重建）。
-    func update(plain text: String) -> Bool {
-        guard let out = body as? AgentToolOutputView else { return false }
-        out.update(text: text)
-        return true
-    }
-
-    /// 表头的图标 + 标题这一行（思考过程用）。
-    static func headerRow(title: String, symbol: String) -> NSView {
-        let l = NSTextField(labelWithString: title)
-        l.font = .preferredFont(forTextStyle: .callout)
-        let i = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
-        return AgentRowView([i, l], spacing: 4)
     }
 }

@@ -42,9 +42,9 @@ final class ExerciseFreeAnswerView: NSView, NSTextFieldDelegate {
     private var textHeight: CGFloat = 96
 
     private let mineTitle = NSTextField(labelWithString: L("Your Answer"))
-    private let mineView = AgentMarkdownView(text: "", fontSize: 15)
+    private let mineView = StaticMarkdownView(text: "", fontSize: 15)
     private let refTitle = NSTextField(labelWithString: L("Reference Answer"))
-    private let refView = AgentMarkdownView(text: "", fontSize: 15)
+    private let refView = StaticMarkdownView(text: "", fontSize: 15)
     private var mineText = ""
     private var refText: String?
 

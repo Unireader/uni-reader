@@ -69,7 +69,7 @@ private func tinyImage() -> AgentImage {
 }
 
 /// 离屏验证 Agent 面板 2026-10-05 这一批：用户消息气泡改走 Markdown 引擎、代码块着色、`==高亮==`。
-/// 测的是真视图（`AgentUserMessageView` / `AgentMarkdownView`）。
+/// 测的是真视图（`AgentUserMessageView` / `StaticMarkdownView`）。
 /// 盯五件事：
 /// 1. 宽度估算：块级结构（标题 / 列表 / 引用 / 代码块 / 表格 / 块公式 / 图片）撑满，其余按原文量；
 /// 2. 气泡按内容收窄、靠右，长的折到上限（面板宽 − 48）；
@@ -110,22 +110,22 @@ final class AgentUserBubbleTests: XCTestCase {
         @MainActor
         func testFittingWidth() {
             print("1. 宽度估算")
-            let fs = AgentMarkdown.bodyFontSize
+            let fs = StaticMarkdown.bodyFontSize
             for block in ["# 标题", "## Title", "- 一项", "* item", "+ item", "1. 第一", "12) twelve", "> 引用",
                           "```swift\nlet x = 1\n```", "| a | b |", "$$x^2$$", "看图 ![a](b.png)", "    缩进代码", "\t制表缩进",
                           "第一行\n- 第二行是列表"] {
-                check(AgentMarkdown.fittingWidth(of: block, fontSize: fs) == nil, "块级结构应撑满：\(block.debugDescription)")
+                check(StaticMarkdown.fittingWidth(of: block, fontSize: fs) == nil, "块级结构应撑满：\(block.debugDescription)")
             }
             for plain in ["你好", "#话题不是标题", "-1 不是列表", "a **bold** b", "@论文.pdf 这篇讲了什么", "x == y 是比较"] {
-                check(AgentMarkdown.fittingWidth(of: plain, fontSize: fs) != nil, "普通段落应按内容量：\(plain.debugDescription)")
+                check(StaticMarkdown.fittingWidth(of: plain, fontSize: fs) != nil, "普通段落应按内容量：\(plain.debugDescription)")
             }
-            let short = AgentMarkdown.fittingWidth(of: "你好", fontSize: fs) ?? 0
+            let short = StaticMarkdown.fittingWidth(of: "你好", fontSize: fs) ?? 0
             check(short > 20 && short < 40, "「你好」约两个字宽（实得 \(short)）")
-            let two = AgentMarkdown.fittingWidth(of: "短\n这一行比较长一些", fontSize: fs) ?? 0
-            let longLine = AgentMarkdown.fittingWidth(of: "这一行比较长一些", fontSize: fs) ?? 0
+            let two = StaticMarkdown.fittingWidth(of: "短\n这一行比较长一些", fontSize: fs) ?? 0
+            let longLine = StaticMarkdown.fittingWidth(of: "这一行比较长一些", fontSize: fs) ?? 0
             check(two == longLine, "多行取最宽那行（\(two) vs \(longLine)）")
-            let plainW = AgentMarkdown.fittingWidth(of: "abc def ghi", fontSize: fs) ?? 0
-            let codeW = AgentMarkdown.fittingWidth(of: "abc `def` ghi", fontSize: fs) ?? 0
+            let plainW = StaticMarkdown.fittingWidth(of: "abc def ghi", fontSize: fs) ?? 0
+            let codeW = StaticMarkdown.fittingWidth(of: "abc `def` ghi", fontSize: fs) ?? 0
             check(codeW > plainW, "含行内代码按等宽量、宁宽勿窄（\(codeW) > \(plainW)）")
         }
 
@@ -135,7 +135,7 @@ final class AgentUserBubbleTests: XCTestCase {
         /// 按某个宽度排一段正文，返回引擎报回来的高度（拿来比「有没有多折一行」）。
         @MainActor
         func renderedHeight(_ text: String, width: CGFloat, in h: Harness) -> CGFloat {
-            let md = AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize)
+            let md = StaticMarkdownView(text: text, fontSize: StaticMarkdown.bodyFontSize)
             md.translatesAutoresizingMaskIntoConstraints = false
             h.transcript.addArrangedSubview(md)
             md.widthAnchor.constraint(equalToConstant: width).isActive = true
@@ -197,7 +197,7 @@ final class AgentUserBubbleTests: XCTestCase {
                 let atEst = v.markdown?.intrinsicContentSize.height ?? 0
                 let atCap = renderedHeight(s, width: bodyCap, in: h)
                 check(abs(atEst - atCap) < 0.5, "按估的宽 \(est) 排 = 按上限 \(bodyCap) 排，没多折行：\(s.debugDescription)（\(atEst) vs \(atCap)）")
-                check(est < bodyCap || AgentMarkdown.fittingWidth(of: s, fontSize: AgentMarkdown.bodyFontSize) ?? .infinity >= bodyCap,
+                check(est < bodyCap || StaticMarkdown.fittingWidth(of: s, fontSize: StaticMarkdown.bodyFontSize) ?? .infinity >= bodyCap,
                       "短的确实收窄了：\(s.debugDescription)（\(est)）")
             }
 
@@ -284,10 +284,10 @@ final class AgentUserBubbleTests: XCTestCase {
 
         @MainActor
         func testContextMenu() {
-            print("6. 右键菜单（2026-12-02 起整条一个引擎包的只读视图，菜单由它建好、AgentMarkdownView 往后接）")
+            print("6. 右键菜单（2026-12-02 起整条一个引擎包的只读视图，菜单由它建好、StaticMarkdownView 往后接）")
             let text = "段落一，公式 $a^2$ 在中间。\n\n```swift\nlet a = 1\n```\n\n| 甲 | 乙 |\n|---|---|\n| 1 | 2 |\n\n尾巴。"
             let h = Harness(width: 520, appearance: .aqua)
-            let md = AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize)
+            let md = StaticMarkdownView(text: text, fontSize: StaticMarkdown.bodyFontSize)
             h.add(md)
             pump(1.2)
             let copyAll = "Copy All (Markdown)"   // 离屏程序没有本地化表，L() 原样返回键
@@ -339,7 +339,7 @@ final class AgentUserBubbleTests: XCTestCase {
                         AgentSentContext(kind: .viewingExercises, name: "第二章 物理层", page: 3),
                         AgentSentContext(kind: .handoff, name: "计网第二章复习"),
                     ]))
-                    let md = AgentMarkdownView(text: reply, fontSize: AgentMarkdown.bodyFontSize)
+                    let md = StaticMarkdownView(text: reply, fontSize: StaticMarkdown.bodyFontSize)
                     h.add(md)
                     pump(1.5)
                     h.snap(name)
@@ -350,7 +350,7 @@ final class AgentUserBubbleTests: XCTestCase {
             NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
                 let code = "```fortran\n      CALL  SUB2(N, X)       ! 实参：第1个整型 N，第2个实型 X → 顺序/类型不匹配\n      DIMENSION  A(10,10), B(5)\n```"
                 let h = Harness(width: 380, appearance: .darkAqua)
-                let md = AgentMarkdownView(text: code, fontSize: AgentMarkdown.bodyFontSize)
+                let md = StaticMarkdownView(text: code, fontSize: StaticMarkdown.bodyFontSize)
                 h.add(md)
                 pump(1.2)
                 if let tv = firstTextView(md) {

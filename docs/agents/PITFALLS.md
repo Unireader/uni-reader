@@ -24,7 +24,7 @@
   `md_*` + `panic_cannot_unwind` 就是这一类：拿原文用 `spike/agent-history-replay.swift` 复现（panic 原因打在 stderr），报给引擎会话。
 - **右键菜单按点中的位置加项**：`menuCustomizer` 的第二个参数 `MDMenuContext.position` 是点中的源码位置（v0.4.0 起；v0.3.0 只给菜单，
   当时读 `NSApp.currentEvent` 换算，已去掉）。注意它是插入位置，点在一段的最后一个字上时等于这段的结尾（`NSMaxRange`）。
-- **习题高亮的位置按源码数**（`AgentMarkdownView.plainText` = 去掉结尾空白的源码）：旧引擎是按「显示出来的文字」数的，
+- **习题高亮的位置按源码数**（`StaticMarkdownView.plainText` = 去掉结尾空白的源码）：旧引擎是按「显示出来的文字」数的，
   同样的字出现在公式 / 链接地址里时，旧数据里的「第几处」可能对不上一格。
 
 ### 旧引擎（swift-markdown-engine，2026-12-02 前）

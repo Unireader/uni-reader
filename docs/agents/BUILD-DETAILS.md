@@ -69,7 +69,7 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
     宽表格横向滚动（v0.12.0，默认行为）：两个视图自己接滚轮；批注气泡的正文 `acceptsMouse = false` 收不到，由卡片
     `ReaderCardView.scrollWheel` 先问 `engine.scrollTable(with:in:)`（横着划、在宽表格上才接），其余照旧给正文容器 / 页面。
     视图的宿主：整页笔记 `MarkdownDocView`、批注编辑框 `MarkdownEditorHost`（`NoteSheets.swift`）、气泡 `BubbleMarkdown`
-    （`ReaderBubbleViews.swift`）、Agent / 习题 / 日程 `AgentMarkdownView`。
+    （`ReaderBubbleViews.swift`）、Agent / 习题 / 日程 `StaticMarkdownView`。
   - **样张**：界面测试 `SampleSheetsTests.testMarkdownEngineLooks`（Agent 回复深浅色、气泡、编辑区各一张）：`bash scripts/uitest.sh --only SampleSheetsTests --samples <目录>`。
   - **有问题找引擎那边**：引擎由用户另开的会话（`markdown-engine-native-db`）维护，缺接口 / 行为不对直接发消息给它，
     别在 App 这边写绕法（2026-12-02 用户：「缺什么和我说」）。

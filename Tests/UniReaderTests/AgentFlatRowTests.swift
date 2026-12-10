@@ -46,7 +46,7 @@ private final class FlippedStack: NSStackView { override var isFlipped: Bool { t
 
 /// 离屏验证 2026-10-10「Agent 记笔记时整窗卡住」的修复之一：对话记录条目拍平——`AgentRowView` 与 `AgentDisclosureView`
 /// 不再套 `NSStackView`，折叠块的正文折着时不进视图树（之二是 `AgentTranscriptView.trimTop`，见 `Tests/UniReaderTests/AgentTranscriptTests.swift`）。
-/// 编的是**真代码**（`AgentRowView` / `AgentDisclosureView` / `AgentMarkdownView`），原来的 `NSStackView` 版在下面抄了一份当对照。
+/// 编的是**真代码**（`AgentRowView` / `AgentDisclosureView` / `StaticMarkdownView`），原来的 `NSStackView` 版在下面抄了一份当对照。
 ///
 /// 盯四件事：
 /// 1. 拍平的行和原来横排 `NSStackView` 摆得一样：逐个子视图 frame 对得上；窄到放不下时工具名被截断、图标不动；
@@ -233,7 +233,7 @@ final class AgentFlatRowTests: XCTestCase {
         func testThought() {
             print("3. 思考过程折着时的流式文本")
             let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
-            let md = AgentMarkdownView(text: "先", fontSize: 12)
+            let md = StaticMarkdownView(text: "先", fontSize: 12)
             let d = AgentDisclosureView(header: AgentDisclosureView.headerRow(title: "Thinking", symbol: "brain"), body: md, markdown: md)
             let c = FlippedView(frame: NSRect(x: 0, y: 0, width: 360, height: 400))
             win.contentView = c
@@ -278,7 +278,7 @@ final class AgentFlatRowTests: XCTestCase {
             check(body.superview === d, "展开着更新：不被折回去")
             check(d.frame.height > short + 20, "展开着更新：正文变长、整条跟着长高，原 \(short)、现 \(d.frame.height)")
             check(!ambiguous(d), "展开着更新后没有含糊约束")
-            let md = AgentMarkdownView(text: "先", fontSize: 12)
+            let md = StaticMarkdownView(text: "先", fontSize: 12)
             let t = AgentDisclosureView(header: AgentDisclosureView.headerRow(title: "Thinking", symbol: "brain"), body: md, markdown: md)
             check(!t.update(plain: "x"), "思考过程（Markdown 正文）不吃纯文本更新")
         }

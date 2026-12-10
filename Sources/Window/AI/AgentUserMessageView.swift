@@ -5,7 +5,7 @@ import UniCore
 ///
 /// 气泡正文与 Agent 回复同一套 Markdown 引擎只读渲染（2026-10-05 用户要「输入的也展示为 Markdown」），
 /// 字号同回复。气泡**按内容收窄**：引擎排版只会按给定宽度报高度、不会报「最窄要多宽」，
-/// 所以宽度按原文估（`AgentMarkdown.fittingWidth`），有块级结构就撑到上限（条目宽 − 48）。
+/// 所以宽度按原文估（`StaticMarkdown.fittingWidth`），有块级结构就撑到上限（条目宽 − 48）。
 ///
 /// 🔴 「想要多宽」的两条约束（`fit` / `fill`）优先级压在 240：低于 `NSSplitView` 默认的保持优先级（250）
 /// 和窗口保持尺寸（500），只在给定的宽度里挑，**绝不反过来把面板 / 窗口撑宽**。曾用 750 + 常数 10000 表示
@@ -24,7 +24,7 @@ final class AgentUserMessageView: NSView {
     /// 那一行的宽：一行放得下就按文字宽（靠右收窄），放不下就到上限、折行（`layout` 里按可用宽度算）。
     private var contextWidth: NSLayoutConstraint?
     /// 正文（只有图片、没说话时为 nil）。
-    let markdown: AgentMarkdownView?
+    let markdown: StaticMarkdownView?
     /// 气泡（离屏验证量它的宽度）。
     private(set) var bubble: NSView?
     /// 能估宽度时：正文宽 = 估出来的宽（超过上限就被上限压住、按上限折行）。
@@ -43,7 +43,7 @@ final class AgentUserMessageView: NSView {
         self.images = images
         self.context = context
         markdown = text.isEmpty ? nil
-            : AgentMarkdownView(text: text, fontSize: AgentMarkdown.bodyFontSize)
+            : StaticMarkdownView(text: text, fontSize: StaticMarkdown.bodyFontSize)
         super.init(frame: .zero)
         // 底下那一行「上下文」：有就由它贴底，气泡 / 图片排在它上面
         let ctxLabel = context.isEmpty ? nil : Self.makeContextLabel(context)
@@ -218,7 +218,7 @@ final class AgentUserMessageView: NSView {
 
     /// 能估就按估的宽，估不出来就撑满（两条只开一条）。
     private func refit(_ text: String) {
-        let w = AgentMarkdown.fittingWidth(of: text, fontSize: AgentMarkdown.bodyFontSize)
+        let w = StaticMarkdown.fittingWidth(of: text, fontSize: StaticMarkdown.bodyFontSize)
         fit?.constant = w ?? 0
         fit?.isActive = w != nil
         fill?.isActive = w == nil

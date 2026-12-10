@@ -8,7 +8,7 @@
 **是什么**：Markdown 笔记里语言为 `grapher` 的围栏块，一行一个图层（`space`、`param`、`view:`、`surface`、`point`、`tangent-plane`…）；光标不在块里时画成图，点一下进入操作（转 / 缩放 / 参数滑块 / 播放），「保存视角」只回写 `view:` 与 `param` 行的数，「编辑文字」露出源码。文字是唯一真源，安卓端只显示文字（§1）。
 
 **代码落点**
-- 本仓库：`Sources/Markdown/GrapherBlocks.swift`（`GrapherFencedRenderer` 静态图 + `GrapherImageCache`，24 张封顶）；找块与实时视图覆盖层已并入公共的 `Sources/Markdown/FencedBlocks.swift`（`FencedBlockScan` / `FencedBlockOverlay` / `NoteFencedRenderer`，与 anim 块共用）；Agent 面板里同样显示静态图（`AgentMarkdownView`）；`TableEditMenu` 是并引擎时补的表格右键菜单；skill `skills/unireader-grapher-block`（§2、§3）。
+- 本仓库：`Sources/Markdown/GrapherBlocks.swift`（`GrapherFencedRenderer` 静态图 + `GrapherImageCache`，24 张封顶）；找块与实时视图覆盖层已并入公共的 `Sources/Markdown/FencedBlocks.swift`（`FencedBlockScan` / `FencedBlockOverlay` / `NoteFencedRenderer`，与 anim 块共用）；Agent 面板里同样显示静态图（`StaticMarkdownView`）；`TableEditMenu` 是并引擎时补的表格右键菜单；skill `skills/unireader-grapher-block`（§2、§3）。
 - MCP（2026-12-07）：`get_graph_reference` / `render_graph`（`Sources/MCP/MCPTools+Graph.swift`），Agent 不用再另接 grapher-ng 的 MCP（§7）。
 - 依赖：同级目录 `../grapher-ng`（`GrapherKit` / `GrapherRender` / `GrapherEmbed` 三个 framework，`project.yml` 用工程引用）与引擎 fork（`FencedBlockRenderer`、`renderedBlockFrames`；现钉 `0.15.0-xvan.12`）（§2、§4）。
 

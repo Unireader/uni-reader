@@ -122,11 +122,6 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
         }
     }
 
-    /// 从上往下排版（搜索行在顶上，高度随结果变时顶边不动）。
-    final class FlippedView: NSView {
-        override var isFlipped: Bool { true }
-    }
-
     /// 焦点一直在输入框里，表格不当第一响应者；单击一行就打开。
     private final class ClickTableView: NSTableView {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

@@ -636,7 +636,7 @@ T14 里 `FloatingCardView` 自带显隐 / 标题条 / `FloatingCardHost` 协议�
 | `DocPickerController.swift:20,41,98-110,126-128` | 不分组分支、`_ = headers` | 唯一入口固定 `grouped: true` | WC A9 |
 | `ReaderWindowController.swift:46,812-814` | `didChooseInitialDoc` | 只调一次 | WC A10 |
 | `WebDocView.swift:21,311-312`；`ExerciseTabView.swift:18-25`；`ExercisePracticeView.swift:828-829,855`；`ExerciseListView.swift:83-90`；`ScheduleTabView.swift:19-20,404`；`ReaderView.swift:51-52`；`PenRackNSView.swift:263` | 恒为 0 的 `bottomInset` / `scrollerBottomInset` | 底部标签栏 2026-11-28 删后宿主只设 `topInset` | WF 一·A10 / 二·A.1 / 三·A1，RD A9 |
-| `AgentChatNSView.swift:30,87,90,123-124,256-260,358`；`AgentMarkdownBlocksView.swift:10-24`；`AgentMarkdownView.swift:110,151,154`（+12 处调用、6 处 spike）；`NoteLinkCompleter.swift:37,57,59`；`AgentMarkdownView.swift:372-376,477-486`；`InlinePanelHeaderView.swift:79-85` | `showsHeader`、`menuCharIndex`、两个 `documentId`、`AgentPlainTextBody` 协议、走不到的分段宽度分支 | 唯一调用方传固定值 / 只写不读 | WF 一·A5 / A6 / A8 / A9 / A11 / A12 |
+| `AgentChatNSView.swift:30,87,90,123-124,256-260,358`；`AgentMarkdownBlocksView.swift:10-24`；`StaticMarkdownView.swift:110,151,154`（+12 处调用、6 处 spike）；`NoteLinkCompleter.swift:37,57,59`；`StaticMarkdownView.swift:372-376,477-486`；`InlinePanelHeaderView.swift:79-85` | `showsHeader`、`menuCharIndex`、两个 `documentId`、`AgentPlainTextBody` 协议、走不到的分段宽度分支 | 唯一调用方传固定值 / 只写不读 | WF 一·A5 / A6 / A8 / A9 / A11 / A12 |
 | `AgentMarkdownBlocksView.swift:34-42` | `copy(_:)` 换回 U+2028 | 把握中：除非工具输出自带 U+2028 | WF 一·A7 |
 | `ExercisePracticeView.swift:253,316,629,930,933`；两份 `Localizable.strings` | 选择题作答区遗留；5 个过时键（`Handwriting`、`More Space`、`Add a Note`、`Edit Note`、`Handwritten answer`） | 选择题不产生输入控件；键零引用 | WF 二·A.2 / A.3 |
 | `TrashSheet.swift:9,170`；`BackupsSheet.swift:7,178`；`NoteSheets.swift:25-26,173-180,284,569`；`ScheduleTabView.swift:9,89`；`JumpHistoryPanel.swift:71-75`；`RefWindowModel.swift:246-250` | `onDismiss`、`saveTitle` 与走不到的 nil 默认值、空的 `NSTextFieldDelegate`、`setSize` / `setOffset` | 没人赋值 / 没人调用 | WF 三·A2 / A3 / A5 / A6 |
@@ -803,7 +803,7 @@ T10 存储层（第 1 阶段已开头）→ T2 `PersistedList`（P0-3 已开头�
 ### T13 习题：模型与界面
 
 - 问题：`Exercise.swift` 1619 行；`ExerciseScope` 九个平铺 case 是两维乘积，每个属性九路 `switch`；校验 `Result` 阶梯、原题框校验 3 处规则不一；题号 / 题型名 / 页码范围显示写了五六遍；`ExerciseDeck.changed` 全局广播 + 可变 `origin` 开关、一次操作连发几次、按钮动作后手动刷新六处；清记录要调用方记得 `forgetAnswers`；练习页 1102 行、`layout` 162 行；静态正文高度靠「先按旧宽量、回调后再排」收敛（AL C1 / D3 / D4 / B19，WF 二·B.4-B.7 / D.1-D.3 / D.6 / C.1）。
-- 目标：按 AL C1 拆 7 个文件；`ExerciseScope` 改成 `{集合} × {位置}` 两维结构，**`key` 字符串格式不变**（安卓 `ExScope`、`PROTOCOL.md §4.9` 的契约）；校验改 `throws`、`ExerciseRegion.validate` 一处；`Exercise+Display`；每个 deck 自己一个发布者、改动方法显式带来源、一次操作只发一次、标签视图不分来源一律重画；deck 自己订阅习题变化、`shared` 只取不刷、`reload` 时对账去掉已清的作答；练习页按 WF 二·C.1 拆；只读正文视图加 `height(forWidth:)`，并把 `AgentMarkdownView` 改名 `StaticMarkdownView` 挪到 `Sources/Markdown/`（WF 一·E6）。
+- 目标：按 AL C1 拆 7 个文件；`ExerciseScope` 改成 `{集合} × {位置}` 两维结构，**`key` 字符串格式不变**（安卓 `ExScope`、`PROTOCOL.md §4.9` 的契约）；校验改 `throws`、`ExerciseRegion.validate` 一处；`Exercise+Display`；每个 deck 自己一个发布者、改动方法显式带来源、一次操作只发一次、标签视图不分来源一律重画；deck 自己订阅习题变化、`shared` 只取不刷、`reload` 时对账去掉已清的作答；练习页按 WF 二·C.1 拆；只读正文视图加 `height(forWidth:)`，并把 `StaticMarkdownView` 改名 `StaticMarkdownView` 挪到 `Sources/Markdown/`（WF 一·E6）。
 - 验证：`UniCoreTests`：`ExerciseDeck`（WF 二·F.1 列的断言，安卓同款已有）、`ExerciseCopy.text`（F.2）、练习页文字（F.3）、原题框换算与拖动几何（F.4 / F.5）、平板习题线格式（AS F16，跨端契约，建议出向量）；`exercise-test` 迁入版。
 
 ### T14 界面公共件
