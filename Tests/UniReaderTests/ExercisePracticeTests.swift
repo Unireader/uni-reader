@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+import MarkdownEngineNative
 @testable import UniCore
 @testable import UniReader
 
@@ -388,6 +389,61 @@ final class ExercisePracticeTests: XCTestCase {
         pick("A")
         settle()
         XCTAssertTrue(v.stemView.highlights.contains { $0.text == "红色" }, "答完：高亮回来")
+    }
+
+    /// 题干 / 选项 / 解析里的公式（`ACP-AGENT-PLAN.md §19` 第 156 条，原写「待用户实测」）：行内公式和同一行的字对齐（竖向中线差不多齐），
+    /// 块公式在版面里居中。量的是练习页上那几块只读视图里的引擎排出来的矩形。
+    @MainActor func testFormulasAlignInlineAndCenterAsBlocks() throws {
+        let spaces = TestWorkspaces()
+        defer { spaces.cleanUp() }
+        let ws = try spaces.make()
+        let p = ExercisePayload(stem: "已知函数 $f(x)=x^2+1$ 的图像，求面积：\n\n$$\\int_0^1 f(x)\\,dx$$",
+                                options: [.init(key: "A", text: "面积是 $\\frac{4}{3}$ 平方单位"), .init(key: "B", text: "乙")],
+                                answer: ["A"], answerSource: "book", explanation: "因为 $\\int_0^1 x^2\\,dx=\\frac{1}{3}$，再加 1。")
+        _ = try ws.importExercises(documentId: nil, [ExerciseDraft(seq: 0, kind: .single, number: "1", section: "", payload: p)], source: "test")
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let before = ExercisePracticeView.autoNext
+        defer { ExercisePracticeView.autoNext = before }
+        ExercisePracticeView.autoNext = false
+        let v = ExercisePracticeView(deck: deck, workspace: ws)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 900), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        v.show()
+        func rows(_ n: NSView) -> [ExerciseOptionRow] { ((n as? ExerciseOptionRow).map { [$0] } ?? []) + n.subviews.flatMap(rows) }
+        rows(v).first { $0.key == "A" }?.onToggle()   // 判完解析才出来
+        for _ in 0..<40 { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        v.layoutSubtreeIfNeeded()
+        func engine(_ m: StaticMarkdownView) throws -> MDEngine { try XCTUnwrap(m.subviews.first as? MarkdownStaticView).engine }
+        func inlineAligned(_ m: StaticMarkdownView, formula: String, word: String, _ what: String) throws {
+            let e = try engine(m), src = e.source as NSString
+            let fr = try XCTUnwrap(e.rangeRects(src.range(of: formula)).first, "\(what)：排出了公式")
+            let wr = try XCTUnwrap(e.rangeRects(src.range(of: word)).first, "\(what)：排出了字")
+            XCTAssertEqual(fr.midY, wr.midY, accuracy: max(4, wr.height * 0.35), "\(what)：行内公式与同一行的字对齐（公式 \(fr)，字 \(wr)）")
+        }
+        try inlineAligned(v.stemView, formula: "$f(x)=x^2+1$", word: "已知函数", "题干")
+        if let a = rows(v).first(where: { $0.key == "A" }) {
+            try inlineAligned(a.body, formula: "$\\frac{4}{3}$", word: "面积是", "选项")
+        } else { XCTFail("选项 A 不在") }
+        try inlineAligned(v.explanationView, formula: "$\\int_0^1 x^2\\,dx=\\frac{1}{3}$", word: "因为", "解析")
+        let se = try engine(v.stemView), blk = (se.source as NSString).range(of: "$$\\int_0^1 f(x)\\,dx$$")
+        // 引擎对块公式只给一条贴左边、高度对的竖条（整块的上下范围）；左右在哪按出图像素找：这条高度里有墨的最左 / 最右列
+        let band = try XCTUnwrap(se.rangeRects(blk).first, "题干里的块公式排出来了")
+        let canvas = try XCTUnwrap(v.stemView.subviews.first)
+        let rep = try XCTUnwrap(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+        canvas.cacheDisplay(in: canvas.bounds, to: rep)
+        let k = CGFloat(rep.pixelsWide) / canvas.bounds.width
+        var lo = Int.max, hi = Int.min
+        for y in Int(band.minY * k)..<min(rep.pixelsHigh, Int(band.maxY * k)) {
+            for x in 0..<rep.pixelsWide {
+                guard let c = rep.colorAt(x: x, y: y), c.alphaComponent > 0.5 else { continue }
+                lo = min(lo, x); hi = max(hi, x)
+            }
+        }
+        XCTAssertLessThan(lo, hi, "块公式那一段画出了东西")
+        let mid = CGFloat(lo + hi) / 2 / k, column = canvas.bounds.width
+        XCTAssertEqual(mid, column / 2, accuracy: max(6, column * 0.03), "块公式在版面里居中（墨的中线 \(Int(mid))，版面宽 \(Int(column))）")
     }
 
     @MainActor func testAutoNextWhenRight() throws {
