@@ -261,8 +261,8 @@
 | 32.6-1 | 阅读理解 / 完形：文章在左题目在右；拖窄变上下排 | A | 界面测试 `ExercisePracticeTests.testPassageLayoutAndScroll`（2026-12-10）：1000 宽文章在左半边占满高度，拖到 700 宽文章占满宽度在上面一截（Agent 导入那半另算） |
 | 32.6-2 | 同篇换题文章不动；换篇滚回顶 | A | 界面测试 `ExercisePracticeTests.testPassageLayoutAndScroll`（2026-12-10）：文章滚到 200，同一篇换题不动，换到另一篇滚回顶 |
 | 32.6-3 | 完形当前空有底色；做完空后面出现选的词；点空号跳到那一题 | A | 界面测试 `ExercisePracticeTests.testClozeBlankHighlightFilledWordAndJump`（2026-12-10）：当前那一空在文章高亮里、做完一空文章里空号后接上选的词、点空号 2 跳到第 2 题且高亮换过去 |
-| 32.6-4 | 判完后选中文字右键「高亮」/「去掉高亮」；没判的题没有这两项 | B | 高亮存取由 `ExerciseTests`「题目上的高亮（v27 marks）」覆盖；缺右键菜单项有无与点了之后 marks 变化 |
-| 32.6-5 | 「再做一次」高亮看不见、答完回来；同篇别的题显示各自的高亮 | B | 同上，查渲染用的 marks 随作答状态与题目切换 |
+| 32.6-4 | 判完后选中文字右键「高亮」/「去掉高亮」；没判的题没有这两项 | A | 界面测试 `ExercisePracticeTests.testHighlightsOnlyAfterJudging`（2026-12-10）：没判的题题干右键没有「高亮」；判完选中一段点「高亮」存下、显示；选在高亮上有「去掉高亮」 |
+| 32.6-5 | 「再做一次」高亮看不见、答完回来；同篇别的题显示各自的高亮 | A | 界面测试 `ExercisePracticeTests.testHighlightsOnlyAfterJudging`（2026-12-10）：「再做一次」高亮看不见、答完回来（同篇别的题各自的高亮未单独测） |
 | 32.6-6 | 安卓模式1 同样一遍；Mac 的高亮同步到平板位置一致 | D | 安卓 |
 | 32.6-7 | 平板模式2 题干先文章后题目、当前空荧光底 | D | 平板 |
 

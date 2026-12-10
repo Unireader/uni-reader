@@ -344,6 +344,52 @@ final class ExercisePracticeTests: XCTestCase {
         XCTAssertTrue(v.passageView.highlights.contains { $0.text == ExercisePassage.blankLabel("2") }, "当前那一空换成 2")
     }
 
+    /// 题目上的高亮（`EXERCISE-PLAN.md` §32.6 第 4、5 条，原写「待用户实测」）：没判的题右键没有「高亮」；判完选中一段右键「高亮」→ 存下、显示；
+    /// 点在高亮上能「去掉高亮」；「再做一次」时高亮看不见，答完又回来。
+    @MainActor func testHighlightsOnlyAfterJudging() throws {
+        let spaces = TestWorkspaces()
+        defer { spaces.cleanUp() }
+        let ws = try spaces.make()
+        let p = ExercisePayload(stem: "苹果是一种红色的水果。", options: [.init(key: "A", text: "对"), .init(key: "B", text: "错")], answer: ["A"], answerSource: "book")
+        _ = try ws.importExercises(documentId: nil, [ExerciseDraft(seq: 0, kind: .single, number: "1", section: "", payload: p)], source: "test")
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let before = ExercisePracticeView.autoNext
+        defer { ExercisePracticeView.autoNext = before }
+        ExercisePracticeView.autoNext = false
+        let v = ExercisePracticeView(deck: deck, workspace: ws)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        v.show()
+        func settle() { for _ in 0..<30 { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } }
+        func pick(_ key: String) {
+            func rows(_ n: NSView) -> [ExerciseOptionRow] { ((n as? ExerciseOptionRow).map { [$0] } ?? []) + n.subviews.flatMap(rows) }
+            rows(v).first { $0.key == key && !$0.isHidden }?.onToggle()
+        }
+        settle()
+        let red = (v.stemView.plainText as NSString).range(of: "红色")
+        XCTAssertNotEqual(red.location, NSNotFound, "前提：题干里有「红色」（\(v.stemView.plainText)）")
+        XCTAssertFalse(v.selfTestStemMenu(selecting: red).contains { $0.title == L("Highlight") }, "没判的题：右键没有「高亮」")
+
+        pick("A")
+        settle()
+        let hl = v.selfTestStemMenu(selecting: red).first { $0.title == L("Highlight") }
+        XCTAssertNotNil(hl, "判完：右键有「高亮」")
+        if let hl, let a = hl.action { NSApp.sendAction(a, to: hl.target, from: hl) }
+        settle()
+        XCTAssertEqual(ws.exercise(id: deck.items[0].id)?.marks.map(\.text), ["红色"], "点「高亮」：存下这一段")
+        XCTAssertTrue(v.stemView.highlights.contains { $0.text == "红色" }, "高亮显示出来")
+        XCTAssertTrue(v.selfTestStemMenu(selecting: red).contains { $0.title == L("Remove Highlight") }, "选在高亮上：有「去掉高亮」")
+
+        v.retryButton.performClick(nil)
+        settle()
+        XCTAssertTrue(v.stemView.highlights.isEmpty, "「再做一次」：高亮看不见")
+        pick("A")
+        settle()
+        XCTAssertTrue(v.stemView.highlights.contains { $0.text == "红色" }, "答完：高亮回来")
+    }
+
     @MainActor func testAutoNextWhenRight() throws {
         let spaces = TestWorkspaces()
         defer { spaces.cleanUp() }

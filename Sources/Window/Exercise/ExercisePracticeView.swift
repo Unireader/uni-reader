@@ -827,3 +827,12 @@ final class ExercisePracticeView: NSView {
     }
 
 }
+
+#if DEBUG
+extension ExercisePracticeView {
+    /// 界面测试：在题干上选中一段后右键的菜单项（同题干那块的右键菜单）。
+    func selfTestStemMenu(selecting range: NSRange) -> [NSMenuItem] {
+        markMenu(field: ExerciseMark.stem, view: stemView, range, nil)
+    }
+}
+#endif
