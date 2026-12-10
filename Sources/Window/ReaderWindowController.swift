@@ -52,7 +52,8 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     private let splitVC = NSSplitViewController()
     /// 当前弹着的面板（目录/OCR/平板共用一个，一次只开一个）。
-    private var popover: NSPopover?
+    /// 工具栏弹出的面板（一次只开一个，再点同一枚就关）。
+    private let panels = PopoverToggle()
     /// 搜索项（⌘F 要让它进入编辑态，校验时也要同步文本）。
     private var searchItem: NSSearchToolbarItem?
     /// 工作区菜单项（标题要跟着工作区名走）。
@@ -1083,15 +1084,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     private func button(_ id: NSToolbarItem.Identifier, _ label: String,
                         _ symbol: String, _ sel: Selector) -> NSToolbarItem {
-        let it = NSToolbarItem(itemIdentifier: id)
-        it.label = label
-        it.paletteLabel = label
-        it.toolTip = label
-        it.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-        it.target = self
-        it.action = sel
-        it.isBordered = true
-        return it
+        ToolbarItems.button(id, label, symbol, target: self, action: sel)
     }
 
     /// 缩放三枚 = **一个不可拆分的 `NSToolbarItemGroup`**（2026-09-07 用户拍板）。
@@ -1133,19 +1126,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 状态得我们自己推（见 `refreshToolbarStates`）。
     private func toggleButton(_ id: NSToolbarItem.Identifier, _ label: String,
                               _ symbol: String, _ sel: Selector) -> NSToolbarItem {
-        let it = NSToolbarItem(itemIdentifier: id)
-        let btn = NSButton(frame: NSRect(x: 0, y: 0, width: 34, height: 26))
-        btn.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-        btn.imagePosition = .imageOnly
-        btn.bezelStyle = .texturedRounded
-        btn.setButtonType(.pushOnPushOff)
-        btn.target = self
-        btn.action = sel
-        it.view = btn
-        it.label = label
-        it.paletteLabel = label
-        it.toolTip = label
-        return it
+        ToolbarItems.viewButton(id, label, symbol, target: self, action: sel, toggle: true)
     }
 
     /// 把开关型按钮的按下态刷成当前状态。挂在几条现成的信号上：标签/会话的任何变化
@@ -1224,19 +1205,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 只能真机看）；若不一致，退路是把这三个面板改成浮在阅读区上的层（同跳转历史窗）。
     private func popoverButton(_ id: NSToolbarItem.Identifier, _ label: String,
                                _ symbol: String, _ sel: Selector) -> NSToolbarItem {
-        let it = NSToolbarItem(itemIdentifier: id)
-        let btn = NSButton(frame: NSRect(x: 0, y: 0, width: 34, height: 26))
-        btn.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-        btn.imagePosition = .imageOnly
-        btn.bezelStyle = .texturedRounded
-        btn.isBordered = true
-        btn.target = self
-        btn.action = sel
-        it.view = btn
-        it.label = label
-        it.paletteLabel = label
-        it.toolTip = label
-        return it
+        ToolbarItems.viewButton(id, label, symbol, target: self, action: sel)
     }
 
     // MARK: 工具栏动作
@@ -1583,12 +1552,12 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     @objc private func showContents(_ sender: NSButton) {
         if tabs.tab.noteRef != nil {
             let vc = NoteTOCPanelController(tabs: tabs, workspace: workspace)
-            vc.onPicked = { [weak self] in self?.popover?.performClose(nil) }
+            vc.onPicked = { [weak self] in self?.panels.close() }
             present(vc, from: sender)
             return
         }
         let vc = TOCPanelController(tabs: tabs)
-        vc.onPicked = { [weak self] in self?.popover?.performClose(nil) }
+        vc.onPicked = { [weak self] in self?.panels.close() }
         present(vc, from: sender)
     }
 
@@ -1606,28 +1575,15 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 窗口层级里、它在窗口坐标里的矩形是什么。**「面板跑到很高的地方」的两种成因完全不同**——
     /// 边选错了（上下颠倒）看 `翻转=`，锚点本身就不对（比如 AppKit 没用我们这个 view）看 `窗口内=`。
     private func present(_ vc: NSViewController, from view: NSView) {
-        if let p = popover, p.isShown {
-            p.performClose(nil)
-            popover = nil
-            return
+        panels.toggle(from: view) {
+            let p = PopoverToggle.popover(for: vc)
+            let inWindow = view.superview?.convert(view.frame, to: nil) ?? .zero
+            DiagLog.ws("popover 锚点：bounds=\(view.bounds) 窗口内=\(inWindow)"
+                  + " 翻转=\(view.isFlipped) 尺寸=\(p.contentSize)"
+                  + " 屏幕高=\(view.window?.screen?.frame.height ?? -1)"
+                  + " 窗口frame=\(view.window?.frame ?? .zero)")
+            return p
         }
-        let p = NSPopover()
-        p.contentViewController = vc
-        p.behavior = .transient
-        popover = p
-        // 尺寸显式给死：尺寸不定的 popover 定位起来就是「跑偏」。面板在 `viewDidLoad` 里按内容算好
-        // `preferredContentSize`（之后内容变高变矮，弹出框跟着它变）。
-        _ = vc.view
-        p.contentSize = vc.preferredContentSize != .zero ? vc.preferredContentSize : vc.view.fittingSize
-        let inWindow = view.superview?.convert(view.frame, to: nil) ?? .zero
-        DiagLog.ws("popover 锚点：bounds=\(view.bounds) 窗口内=\(inWindow)"
-              + " 翻转=\(view.isFlipped) 尺寸=\(p.contentSize)"
-              + " 屏幕高=\(view.window?.screen?.frame.height ?? -1)"
-              + " 窗口frame=\(view.window?.frame ?? .zero)")
-        // 🔴 **`.maxY` 才是这里的「按钮下方」**：`NSToolbarItemViewer` 里那个 `NSButton`
-        // 是**翻转坐标系**（2026-09-01 日志实测 `翻转=true`），翻转视图里 maxY 是视觉下边。
-        // 别照搬「非翻转时 minY 在下」的直觉——工具栏这一层恰恰相反。
-        p.show(relativeTo: view.bounds, of: view, preferredEdge: .maxY)
     }
 
     /// 校验 + **顺带刷新图标**：AppKit 每轮事件循环都会调它，正好用来让那几枚开关型按钮的图标

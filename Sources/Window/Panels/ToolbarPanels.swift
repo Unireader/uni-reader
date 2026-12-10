@@ -6,12 +6,33 @@ import UniCore
 // 目录、文字识别（OCR）、平板手写服务。由 `ReaderWindowController` 用 `NSPopover` 锚到工具栏按钮上弹。
 // 面板内容会变高变矮（开关、连接列表），尺寸经 `preferredContentSize` 交给弹出框跟着变。
 
-// MARK: - 目录（一次性：点条目跳转并关闭；书签一并列出，改名 / 删除仍走 Inspector）
+// MARK: - 目录面板（PDF 与 Markdown 笔记两种，版式同一份：标题 + 下面一张目录；点条目跳过去并关闭）
 
-final class TOCPanelController: NSViewController {
-    let tabs: TabsModel
+/// 目录面板的外壳（WC B15：原来两个控制器各写一遍根视图尺寸、标题、列表摆位）。子类只给目录视图并接好点选。
+class ContentsPanelController: NSViewController {
     var onPicked: () -> Void = {}
-    private let toc = TOCOutlineView(frame: NSRect(x: 0, y: 40, width: 320, height: 420))
+    static let size = NSSize(width: 320, height: 460)
+
+    /// 目录视图（铺在标题下面）。
+    func makeList(frame: NSRect) -> NSView { NSView(frame: frame) }
+
+    override func loadView() {
+        let root = FlippedView(frame: NSRect(origin: .zero, size: Self.size))
+        let title = NSTextField(labelWithString: L("Contents"))
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.frame = NSRect(x: 12, y: 10, width: Self.size.width - 24, height: 20)
+        let list = makeList(frame: NSRect(x: 0, y: 40, width: Self.size.width, height: Self.size.height - 40))
+        list.autoresizingMask = [.width, .height]
+        root.addSubview(title)
+        root.addSubview(list)
+        view = root
+        preferredContentSize = Self.size
+    }
+}
+
+/// PDF 的目录（书签一并列出，改名 / 删除仍走 Inspector）。
+final class TOCPanelController: ContentsPanelController {
+    let tabs: TabsModel
 
     init(tabs: TabsModel) {
         self.tabs = tabs
@@ -19,12 +40,8 @@ final class TOCPanelController: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    override func loadView() {
-        let root = FlippedView(frame: NSRect(x: 0, y: 0, width: 320, height: 460))
-        let title = NSTextField(labelWithString: L("Contents"))
-        title.font = .preferredFont(forTextStyle: .headline)
-        title.frame = NSRect(x: 12, y: 10, width: 296, height: 20)
-        toc.autoresizingMask = [.width, .height]
+    override func makeList(frame: NSRect) -> NSView {
+        let toc = TOCOutlineView(frame: frame)
         let s = tabs.tab.session
         toc.update(entries: s.toc, bookmarks: s.bookmarks, currentPage: s.currentPageIndex)
         toc.onSelect = { [weak self] e in
@@ -37,20 +54,14 @@ final class TOCPanelController: NSViewController {
             self.tabs.tab.session.jump(page: b.page, frac: b.frac, kind: .toc, label: b.title)
             self.onPicked()
         }
-        root.addSubview(title)
-        root.addSubview(toc)
-        view = root
-        preferredContentSize = root.frame.size
+        return toc
     }
 }
 
-// MARK: - Markdown 笔记目录（笔记标签上工具栏「目录」按钮弹这个；点标题滚到位并关闭）
-
-final class NoteTOCPanelController: NSViewController {
+/// Markdown 笔记的目录（笔记标签上工具栏「目录」按钮弹这个；点标题滚到位）。
+final class NoteTOCPanelController: ContentsPanelController {
     let tabs: TabsModel
     let workspace: WorkspaceManager
-    var onPicked: () -> Void = {}
-    private let outline = NoteOutlineView(frame: NSRect(x: 0, y: 40, width: 320, height: 420))
 
     init(tabs: TabsModel, workspace: WorkspaceManager) {
         self.tabs = tabs
@@ -59,12 +70,8 @@ final class NoteTOCPanelController: NSViewController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    override func loadView() {
-        let root = FlippedView(frame: NSRect(x: 0, y: 0, width: 320, height: 460))
-        let title = NSTextField(labelWithString: L("Contents"))
-        title.font = .preferredFont(forTextStyle: .headline)
-        title.frame = NSRect(x: 12, y: 10, width: 296, height: 20)
-        outline.autoresizingMask = [.width, .height]
+    override func makeList(frame: NSRect) -> NSView {
+        let outline = NoteOutlineView(frame: frame)
         if let ref = tabs.tab.noteRef {
             outline.update(text: MarkdownDocView.editors(showing: ref, in: workspace).first?.currentText
                            ?? workspace.noteBody(ref) ?? "")
@@ -74,10 +81,7 @@ final class NoteTOCPanelController: NSViewController {
                 MarkdownDocView.editors(showing: ref, in: self.workspace).first?.revealHeading(ordinal: ordinal)
             }
         }
-        root.addSubview(title)
-        root.addSubview(outline)
-        view = root
-        preferredContentSize = root.frame.size
+        return outline
     }
 }
 

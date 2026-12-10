@@ -24,7 +24,8 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     private let currentDocID: () -> String?
     private let onGotoMain: (Int) -> Void
     private var bag = Set<AnyCancellable>()
-    private var popover: NSPopover?
+    /// 工具栏弹出的面板（一次只开一个，再点同一枚就关）。
+    private let panels = PopoverToggle()
     /// 目录那枚是带 view 的（`NSPopover` 要锚在真实 view 上），拿不到 `validateToolbarItem`，
     /// 启禁由 `refresh()` 推。
     private var contentsButton: NSButton?
@@ -146,7 +147,7 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     func dismiss() {
         model.releaseViews(host: .window)
         guard let win = window else { return }
-        popover?.performClose(nil)
+        panels.close()
         hostBag.removeAll()
         hiddenWithHost = false
         dismissing = true
@@ -201,10 +202,13 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
             // 文档多了菜单没法找：弹搜索选书面板（与标签栏「+」同一个 `DocPickerController`）
             let it = popoverButton(id, L("Reference"), "book", #selector(showPicker(_:)))
             it.toolTip = L("Pick a document to reference")
-            (it.view as? NSButton)?.isEnabled = true
             return it
         case ID.contents:
-            return popoverButton(id, L("Contents"), "list.bullet", #selector(showContents(_:)))
+            // 没有目录时灰掉（随文档换，见 `contentsButton` 的更新处）
+            let it = popoverButton(id, L("Contents"), "list.bullet", #selector(showContents(_:)))
+            contentsButton = it.view as? NSButton
+            contentsButton?.isEnabled = !model.toc.isEmpty
+            return it
         case ID.progress:
             return button(id, L("Back to Progress"), "arrow.uturn.backward", #selector(rewind))
         case ID.main:
@@ -217,44 +221,15 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         }
     }
 
-    /// 图标显式定尺寸（`.small`）：紧凑工具栏里默认大号会顶到上下边缘。
-    private static func icon(_ symbol: String, _ label: String) -> NSImage? {
-        NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
-            .withSymbolConfiguration(.init(scale: .small))
-    }
-
+    /// 紧凑工具栏：图标用小号（`ToolbarItems.IconSize.small`）。
     private func button(_ id: NSToolbarItem.Identifier, _ label: String,
                         _ symbol: String, _ sel: Selector) -> NSToolbarItem {
-        let it = NSToolbarItem(itemIdentifier: id)
-        it.label = label
-        it.paletteLabel = label
-        it.toolTip = label
-        it.image = Self.icon(symbol, label)
-        it.target = self
-        it.action = sel
-        it.isBordered = true
-        return it
+        ToolbarItems.button(id, label, symbol, target: self, action: sel, size: .small)
     }
 
-    /// 要弹面板的那枚得自带一个 `NSButton` 当 view——`NSPopover` 必须锚在真实 view 上，
-    /// 标准 `NSToolbarItem` 不把它内部那个按钮交出来（同 `ReaderWindowController.popoverButton`）。
     private func popoverButton(_ id: NSToolbarItem.Identifier, _ label: String,
                                _ symbol: String, _ sel: Selector) -> NSToolbarItem {
-        let it = NSToolbarItem(itemIdentifier: id)
-        let btn = NSButton(frame: NSRect(x: 0, y: 0, width: 32, height: 24))
-        btn.image = Self.icon(symbol, label)
-        btn.imagePosition = .imageOnly
-        btn.bezelStyle = .texturedRounded
-        btn.isBordered = true
-        btn.target = self
-        btn.action = sel
-        btn.isEnabled = !model.toc.isEmpty
-        it.view = btn
-        it.label = label
-        it.paletteLabel = label
-        it.toolTip = label
-        if id == ID.contents { contentsButton = btn }
-        return it
+        ToolbarItems.viewButton(id, label, symbol, target: self, action: sel, size: .small)
     }
 
     func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
@@ -273,26 +248,16 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
     @objc private func showInside() { model.setMode(.overlay) }
 
     @objc private func showPicker(_ sender: NSButton) {
-        if let p = popover, p.isShown { p.performClose(nil); popover = nil; return }
-        let p = DocPickerController.popover(workspace: workspace, current: model.docID) { [weak self] id in
-            guard let self else { return }
-            self.model.load(documentId: id, workspace: self.workspace)
+        panels.toggle(from: sender) {
+            DocPickerController.popover(workspace: workspace, current: model.docID) { [weak self] id in
+                guard let self else { return }
+                self.model.load(documentId: id, workspace: self.workspace)
+            }
         }
-        popover = p
-        p.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
     }
 
     /// 目录弹窗：内容与覆盖层那份**同一个视图**（`RefTOCPopoverContent`）。
-    /// 🔴 `preferredEdge: .maxY`——`NSToolbarItemViewer` 里那个按钮是翻转坐标系，maxY 才是视觉下边
-    /// （`archive/APPKIT-WINDOW-PLAN.md §5.1`）；`contentSize` 显式给死，尺寸不定的 popover 定位会跑偏。
     @objc private func showContents(_ sender: NSButton) {
-        if let p = popover, p.isShown {
-            p.performClose(nil)
-            popover = nil
-            return
-        }
-        let p = RefTOCPopover.make(model: model) { [weak self] in self?.popover?.performClose(nil) }
-        popover = p
-        p.show(relativeTo: sender.bounds, of: sender, preferredEdge: .maxY)
+        panels.toggle(from: sender) { RefTOCPopover.make(model: model) { [weak self] in self?.panels.close() } }
     }
 }
