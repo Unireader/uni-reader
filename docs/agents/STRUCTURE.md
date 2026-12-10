@@ -391,6 +391,7 @@
 | `Packages/UniReaderKit/Sources/UniCore/Reader/ScrollFollower.swift` | 滚动平滑跟随器（纯 tick 驱动，无 AppKit 依赖；阅读区逐帧调用 `step`，见 `ReaderView+Follow.swift`；测试 `FollowerStepTests`）。 | PDF-VIEWER-REBUILD-PLAN.md | — |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/TabContent.swift` | 一个标签在显示什么。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/TabContentTests`、`UniCoreTests/TabContentKeyTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/PageSlotRules.swift` | 页图出多宽（`PageWidthPolicy`：阅读区按屏幕像素精确取；参考窗、草稿纸页底图与平板同一张阶梯）与出完回来写不写（`PageSlotRule` 迟到守门）。 | CLEANUP-PLAN.md | `UniCoreTests/PageSlotRulesTests` |
+| `Packages/UniReaderKit/Sources/UniCore/Reader/ReaderGeometry.swift` | 阅读区的几条纯规则：出图优先级（由近及远）、实化范围（缩放中只扩不缩、带上界）、高清贴片的取块与复用、窄内容居中。 | CLEANUP-PLAN.md | `UniCoreTests/ReaderGeometryTests`、自测 `tiles` / `wheelZoom` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/RenderKey.swift` | 页图缓存键（整页 / 贴片、夜间、增强签名按字段比；`string` 是原来那一串，磁盘缓存文件名按它）。 | CLEANUP-PLAN.md | `UniCoreTests/RenderKeyTests`、`UniReaderTests/PageDiskCacheTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/TabRestorePlan.swift` | 冷启动恢复一个工作区的标签组：从存档算出开哪几个、哪个装进本窗口、哪些标成「同目录共用」。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/TabRestorePlanTests`、自测 `tabsRestore` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/TextMatch.swift` | 一处全文搜索命中（T2）。 | PDF-VIEWER-REBUILD-PLAN.md | — |

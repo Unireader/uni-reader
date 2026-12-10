@@ -467,19 +467,11 @@ final class ReaderView: NSView {
         let d = max(0.0001, ds)
         // 非活跃窗口只实化可见页、图也只留可见页（多窗口内存，2026-09-10 定）
         let buffer = isActiveWindow ? b.height : 0
-        let keepMargin = isActiveWindow ? 2 : 0
-        var range = layout.pageRange(fromDocY: (b.minY - buffer) / d, toDocY: (b.maxY + buffer) / d)
+        let visible = layout.pageRange(fromDocY: (b.minY - buffer) / d, toDocY: (b.maxY + buffer) / d)
         let zooming = isZooming
-        if zooming {
-            // 缩放中只扩不缩，但带上界（两个方向的坑都踩过，2026-08-29）：
-            //  ① 会收缩 → 刚还在屏幕上的页当场拆掉，下一帧视口晃回来又重建，用户看到的就是缩放时页面闪烁；
-            //  ② 无上界 → 缩小时锚点缩放让偏移大幅移动，并集一路涨到 74 页，每帧都在给看不见的页干活（当时 36fps）。
-            // 所以合并结果超过「当前视口窗口 + 8 页」就放弃合并、直接跟随视口——只在真跑远了才收一次。
-            let merged = min(range.lowerBound, realized.lowerBound)...max(range.upperBound, realized.upperBound)
-            if merged.count <= range.count + 8 { range = merged }
-        } else {
-            keepRange = max(0, range.lowerBound - keepMargin)...(range.upperBound + keepMargin)
-        }
+        // 缩放中只扩不缩、带上界（`RealizeRange.next`）；不在缩放时更新留图范围
+        let range = RealizeRange.next(visible: visible, current: realized, zooming: zooming)
+        if !zooming { keepRange = RealizeRange.keep(visible: visible, active: isActiveWindow) }
         if range != realized || !didRealize {
             let old: ClosedRange<Int>? = didRealize ? realized : nil
             didRealize = true

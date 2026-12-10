@@ -190,20 +190,8 @@ extension ReaderView {
         return keys
     }
 
-    /// `bounds` 内全部页，按离 `center` 由近及远（渲染优先级）。`center` 先夹进 `bounds`
-    /// （2026-07-27 白屏根因：不夹取时返回空数组，整批页永远发不出请求）。
-    static func centerOutOrder(center: Int, bounds: ClosedRange<Int>) -> [Int] {
-        let c = min(max(center, bounds.lowerBound), bounds.upperBound)
-        var order = [c]
-        order.reserveCapacity(bounds.count)
-        var d = 1
-        while order.count < bounds.count, d <= bounds.count {
-            if bounds.contains(c - d) { order.append(c - d) }
-            if bounds.contains(c + d) { order.append(c + d) }
-            d += 1
-        }
-        return order
-    }
+    /// `bounds` 内全部页，按离 `center` 由近及远（渲染优先级，`RenderOrder.centerOut`）。
+    static func centerOutOrder(center: Int, bounds: ClosedRange<Int>) -> [Int] { RenderOrder.centerOut(center: center, bounds: bounds) }
 
     func requestBase(key: RenderKey, doc: PDFDocument, index: Int, width: Int) {
         Probe.hit(.baseRequest)   // 页图发出一次出图请求（缩放中不该来）
@@ -237,30 +225,14 @@ extension ReaderView {
             // 已挂着的贴片还盖得住「视口 ∩ 页」（四周再留 5% 的余地）、清晰度也对：不换。
             // 🔴 原来要求归一化矩形完全相等，平移超过 1/64 页就整块重渲（外扩的那 15% 等于白算），
             // 每次停手都占着唯一的渲染队列、新露出来的页的基图排在它后面（2026-12-05 性能排查）
-            if let t = tiles[i], imagesNight == nightLive, !staleTiles.contains(i) {
-                let core = vis.insetBy(dx: -vis.width * 0.05, dy: -vis.height * 0.05).intersection(pf)
-                if !core.isNull, core.width > 0.5, core.height > 0.5 {
-                    let cn = CGRect(x: (core.minX - pf.minX) / pf.width, y: (core.minY - pf.minY) / pf.height,
-                                    width: core.width / pf.width, height: core.height / pf.height)
-                    let px = Int((t.normRect.width * pageW * scale).rounded())
-                    if t.normRect.insetBy(dx: -0.0005, dy: -0.0005).contains(cn), abs(t.image.width - px) <= 2 {
-                        wanted.insert(tileKey(page: i, normRect: t.normRect))
-                        continue
-                    }
-                }
+            if let t = tiles[i], imagesNight == nightLive, !staleTiles.contains(i),
+               TilePlanner.canReuse(existing: t.normRect, existingPixelWidth: t.image.width, visible: vis, page: pf,
+                                    pagePixelWidth: pageW * scale) {
+                wanted.insert(tileKey(page: i, normRect: t.normRect))
+                continue
             }
-            // 视口 ∩ 页（文档坐标），四周外扩 15%，折成页内归一化并量化到 1/64（缓存友好）。
-            // 🔴 往外取整（左上往下、右下往上）：四舍五入会把外扩吃掉——放大到 3 倍多时 1/64 页就占视口高的 8% 多，
-            // 贴片边缘离视口只剩一两个百分点，稍一平移又得重出（2026-12-05 自测 `tiles` 一项查出来的）
-            let r = vis.insetBy(dx: -vis.width * 0.15, dy: -vis.height * 0.15).intersection(pf)
-            guard !r.isNull, r.width > 0.5, r.height > 0.5 else { continue }
-            func lo(_ v: CGFloat) -> CGFloat { (v * 64 + 1e-6).rounded(.down) / 64 }
-            func hi(_ v: CGFloat) -> CGFloat { (v * 64 - 1e-6).rounded(.up) / 64 }
-            let x0 = lo((r.minX - pf.minX) / pf.width), y0 = lo((r.minY - pf.minY) / pf.height)
-            let x1 = hi((r.maxX - pf.minX) / pf.width), y1 = hi((r.maxY - pf.minY) / pf.height)
-            let norm = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
-                .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-            guard norm.width > 0, norm.height > 0 else { continue }
+            // 视口 ∩ 页，外扩 15%、往外量化到 1/64（`TilePlanner.plan`）
+            guard let norm = TilePlanner.plan(visible: vis, page: pf) else { continue }
             let key = tileKey(page: i, normRect: norm)
             wanted.insert(key)
             let wantPx = Int((norm.width * pageW * scale).rounded())

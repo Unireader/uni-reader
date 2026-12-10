@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 
 /// 阅读区的 clip view：**内容比可见区窄时水平居中**（缩小到 fit 以下、或画板页边之外还有余量时）。
 ///
@@ -12,11 +13,9 @@ final class ReaderClipView: NSClipView {
     override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
         var r = super.constrainBoundsRect(proposedBounds)
         guard let doc = documentView else { return r }
-        let left = contentInsets.left, right = contentInsets.right
-        let avail = r.width - left - right
-        let docW = doc.frame.width
-        if docW < avail {
-            r.origin.x = doc.frame.minX - left - (avail - docW) / 2
+        if let x = CenterNarrow.originX(boundsWidth: r.width, insetLeft: contentInsets.left, insetRight: contentInsets.right,
+                                        docMinX: doc.frame.minX, docWidth: doc.frame.width) {
+            r.origin.x = x
         }
         return r
     }
