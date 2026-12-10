@@ -24,6 +24,9 @@ public enum MarkdownImport {
             n += 1
         }
     }
+    /// 不扫、不显示的目录名：点开头的、`trash`（不分大小写）。导入、扫描、新建 / 改名笔记目录都按这一条（AL B11，原来 5 份、大小写不一）。
+    static func isHiddenName(_ name: String) -> Bool { name.hasPrefix(".") || name.lowercased() == "trash" }
+
     public static func dropExt(_ s: String) -> String {
         guard let ext = s.pathExtension, !ext.isEmpty else { return s }
         return String(s.dropLast(ext.count + 1))
@@ -41,7 +44,7 @@ public enum MarkdownImport {
             let name = url.lastPathComponent.lowercased()
             let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             if isDir {
-                if name.hasPrefix(".") || name == "trash" { it.skipDescendants() }
+                if isHiddenName(name) { it.skipDescendants() }
                 continue
             }
             out.append(url)
@@ -61,7 +64,7 @@ public enum MarkdownImport {
         for case let url as URL in it {
             guard (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
             let name = url.lastPathComponent.lowercased()
-            if name.hasPrefix(".") || name == "trash" { it.skipDescendants(); continue }
+            if isHiddenName(name) { it.skipDescendants(); continue }
             out.append(relativePath(of: url, under: root))
         }
         return out
@@ -228,7 +231,7 @@ public enum MarkdownImport {
                 guard !inside(hit, srcPath), let vault, inside(hit, vault.standardizedFileURL.path) else { continue }
                 let rel = relativePath(of: hit, under: vault)
                 // 隐藏目录 / trash 里的不搬（扫描时也看不见）
-                guard !rel.split(separator: "/").dropLast().contains(where: { $0.hasPrefix(".") || $0.lowercased() == "trash" }) else { continue }
+                guard !rel.split(separator: "/").dropLast().contains(where: { isHiddenName(String($0)) }) else { continue }
                 if seen.insert(rel.lowercased()).inserted { extra.append((hit, rel)) }
             }
         }
@@ -288,7 +291,7 @@ public enum MarkdownImport {
             let n = name.trimmed
             guard !n.isEmpty else { return .failure(NewNoteRejected("folder name is empty")) }
             newName = safeFileName(n)
-            guard !newName.hasPrefix("."), newName.lowercased() != "trash" else {
+            guard !isHiddenName(newName) else {
                 return .failure(NewNoteRejected("folder names cannot start with a dot or be 'trash' (such folders are hidden)"))
             }
         }
@@ -324,7 +327,7 @@ public enum MarkdownImport {
     /// 源里的相对目录 → 各级目录名（前后的 `/` 与空段去掉）；`..` / 点开头 / `trash` 拒绝。
     private static func noteFolderParts(_ folder: String) -> Result<[String], NewNoteRejected> {
         let parts = folder.split(separator: "/").map { String($0).trimmed }.filter { !$0.isEmpty }
-        for p in parts where p == ".." || p.hasPrefix(".") || p.lowercased() == "trash" {
+        for p in parts where isHiddenName(p) {   // `..` 也是点开头
             return .failure(NewNoteRejected("folder '\(folder)' is not allowed: no '..', no names starting with a dot, no 'trash' (such folders are hidden)"))
         }
         return .success(parts)

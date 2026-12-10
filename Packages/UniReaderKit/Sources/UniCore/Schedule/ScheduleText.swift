@@ -120,39 +120,17 @@ public enum ScheduleText {
     /// 带别名的显示别名，其余显示名字（去掉 `#小节`）；链接地址是 `scheme:` + 原样的 `[[…]]` 里那串（百分号编码），
     /// 点了由页面认（`AgentMarkdown.wikiLinkTarget` 解得回来）。代码块、行内代码里的不动。只用于显示，不改库里的原文。
     public static func displayMarkdown(_ detail: String, scheme: String, pageLabel: (String, Int) -> String) -> String {
-        var out: [String] = []
-        let scan = MarkdownScan.scan(detail)   // 围栏 / frontmatter 怎么认在 `MarkdownScan`
-        for (l, kind) in zip(scan.lines, scan.kinds) {
-            let line = l.text
-            guard kind == .text else { out.append(line); continue }
-            // 行内代码（反引号之间）不动：按反引号切开，只换偶数段
-            let parts = line.components(separatedBy: "`")
-            out.append(parts.enumerated().map { i, seg in i % 2 == 0 ? linkify(seg, scheme: scheme, pageLabel: pageLabel) : seg }
-                .joined(separator: "`"))
+        // 哪些 `[[…]]` 算链接（代码块 / 行内代码 / frontmatter 里的不算）同笔记那套：`MarkdownLink.wikiMatches`
+        // （原来自己按行找、按反引号切，四个反引号的代码块认不出，AL B8）。图片嵌入不动。
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let out = NSMutableString(string: detail)
+        for m in MarkdownLink.wikiMatches(in: detail).reversed()
+        where !m.isEmbed && !m.inner.trimmingCharacters(in: .whitespaces).isEmpty {
+            let enc = m.inner.addingPercentEncoding(withAllowedCharacters: allowed) ?? m.inner
+            out.replaceCharacters(in: m.range, with: "[" + escapeLabel(linkLabel(m.inner, pageLabel: pageLabel)) + "](" + scheme + ":" + enc + ")")
         }
-        return out.joined(separator: "\n")
-    }
-
-    private static func linkify(_ s: String, scheme: String, pageLabel: (String, Int) -> String) -> String {
-        guard s.contains("[[") else { return s }
-        var out = ""
-        var rest = Substring(s)
-        while let open = rest.range(of: "[[") {
-            let after = rest[open.upperBound...]
-            guard let close = after.range(of: "]]") else { break }
-            let inner = String(after[..<close.lowerBound])
-            out += rest[..<open.lowerBound]
-            if inner.trimmingCharacters(in: .whitespaces).isEmpty {
-                out += "[[" + inner + "]]"
-            } else {
-                var allowed = CharacterSet.alphanumerics
-                allowed.insert(charactersIn: "-._~")
-                let enc = inner.addingPercentEncoding(withAllowedCharacters: allowed) ?? inner
-                out += "[" + escapeLabel(linkLabel(inner, pageLabel: pageLabel)) + "](" + scheme + ":" + enc + ")"
-            }
-            rest = after[close.upperBound...]
-        }
-        return out + rest
+        return out as String
     }
 
     /// 一个 `[[…]]` 显示成什么：有别名用别名；书页（`#page=N` / `#p=N`）用 `pageLabel`；其余是名字（去掉 `#…`）。
@@ -163,11 +141,10 @@ public enum ScheduleText {
             if !alias.isEmpty { return alias }
         }
         let head = String(parts[0])
+        // 书页锚点（`#page=N` / `#p=N`）只认 `NoteIndex.pdfAnchor` 一份（AL B9）
+        let anchor = NoteIndex.pdfAnchor(inner)
+        if let page = anchor.page { return pageLabel(anchor.name, page) }
         let name = (head.range(of: "#").map { String(head[..<$0.lowerBound]) } ?? head).trimmingCharacters(in: .whitespaces)
-        if let r = head.range(of: "#page=", options: .caseInsensitive) ?? head.range(of: "#p=", options: .caseInsensitive),
-           let page = Int(head[r.upperBound...].prefix { $0.isNumber }), page > 0 {
-            return pageLabel(name, page)
-        }
         return name.isEmpty ? head : name
     }
 

@@ -21,56 +21,62 @@ public enum MarkdownLink {
     public static let imageExts: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif",
                                          "tif", "tiff", "bmp", "svg", "avif"]
 
+    /// 正文里的一处 `[[…]]` / `![[…]]`。
+    public struct WikiMatch {
+        /// 整段（含 `!` 与方括号）在正文里的位置（UTF-16）。
+        public let range: NSRange
+        /// 原样写法（含 `[[ ]]`）。
+        public let raw: String
+        /// 方括号里面那一串（未收拾）。
+        public let inner: String
+        public let parts: WikiParts
+        /// 所在行（1 起）。
+        public let line: Int
+        /// `![[…]]`。
+        public var isEmbed: Bool { raw.hasPrefix("!") }
+        /// 嵌入的是图片附件（不当笔记解析）。
+        var isImageEmbed: Bool { isEmbed && parts.target.pathExtension.map { imageExts.contains($0.lowercased()) } == true }
+    }
+
+    /// 正文里每一处 `[[…]]`，按出现顺序；保护区（frontmatter / 围栏代码块 / 行内代码）里的不算，图片嵌入**算**（调用方自己挑）。
+    /// 清理方案 T11 / AL B8：原来「正则 + 跳过保护区 + 跳过图片嵌入」七处各写一遍（日程那处连代码块都不认），行号二分两份。
+    public static func wikiMatches(in text: String) -> [WikiMatch] {
+        guard text.contains("[[") else { return [] }
+        let ns = text as NSString
+        let guarded = protectedRanges(text)
+        let lines = MarkdownScan.LineStarts(text)
+        return wikiRegex.matches(in: text, range: ns.fullRange).compactMap { m in
+            guard !guarded.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) else { return nil }
+            let inner = ns.substring(with: m.range(at: 1))
+            return WikiMatch(range: m.range, raw: ns.substring(with: m.range), inner: inner, parts: WikiParts(inner),
+                             line: lines.index(at: m.range.location) + 1)
+        }
+    }
+
     /// 正文里引用到的**笔记名**（`[[…]]` 的目标段，去掉锚点与别名），去重、按出现顺序。
     /// 保护区（代码块 / 行内代码 / frontmatter）里的不算；图片嵌入归 `imageReferences`。
     public static func wikiReferences(_ text: String) -> [String] {
-        let ns = text as NSString
-        let guarded = protectedRanges(text)
         var seen = Set<String>()
-        var out: [String] = []
-        for m in wikiRegex.matches(in: text, range: ns.fullRange)
-        where !guarded.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
-            let isEmbed = ns.substring(with: m.range).hasPrefix("!")
-            let parts = WikiParts(ns.substring(with: m.range(at: 1)))
-            if isEmbed, let ext = parts.target.pathExtension, imageExts.contains(ext.lowercased()) { continue }
-            let k = parts.target
-            guard !k.isEmpty, !seen.contains(k) else { continue }
-            seen.insert(k)
-            out.append(k)
+        return wikiMatches(in: text).compactMap { m in
+            let k = m.parts.target
+            guard !m.isImageEmbed, !k.isEmpty, seen.insert(k).inserted else { return nil }
+            return k
         }
-        return out
     }
-
 
     /// 正文里每一处 `[[…]]`（**不去重**）：目标名、所在行（1 起）、原样写法（含 `[[ ]]`）。
     /// 口径同 `wikiReferences`：保护区里的不算，图片嵌入不算。给 MCP 查链接 / 反向链接用（Agent 要按行号去改）。
     public static func wikiOccurrences(_ text: String) -> [(target: String, line: Int, raw: String)] {
-        let ns = text as NSString
-        let guarded = protectedRanges(text)
-        // 每行起点（升序），二分出某个位置在第几行
-        var starts = [0]
-        for (i, u) in text.utf16.enumerated() where u == 10 { starts.append(i + 1) }
-        func line(at loc: Int) -> Int {
-            var lo = 0, hi = starts.count - 1
-            while lo < hi { let mid = (lo + hi + 1) / 2; if starts[mid] <= loc { lo = mid } else { hi = mid - 1 } }
-            return lo + 1
+        wikiMatches(in: text).compactMap { m in
+            guard !m.isImageEmbed, !m.parts.target.isEmpty else { return nil }
+            return (m.parts.target, m.line, m.raw)
         }
-        var out: [(String, Int, String)] = []
-        for m in wikiRegex.matches(in: text, range: ns.fullRange)
-        where !guarded.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
-            let raw = ns.substring(with: m.range)
-            let parts = WikiParts(ns.substring(with: m.range(at: 1)))
-            if raw.hasPrefix("!"), let ext = parts.target.pathExtension, imageExts.contains(ext.lowercased()) { continue }
-            guard !parts.target.isEmpty else { continue }
-            out.append((parts.target, line(at: m.range.location), raw))
-        }
-        return out
     }
 
     // MARK: - 语法零件
 
     /// `[[…]]` / `![[…]]`。内层不许含 `[`、`]` 与换行（与引擎的 `storagePattern` 同口径）。
-    public static let wikiRegex = try! NSRegularExpression(pattern: #"!?\[\[([^\[\]\r\n]*)\]\]"#)
+    static let wikiRegex = try! NSRegularExpression(pattern: #"!?\[\[([^\[\]\r\n]*)\]\]"#)
     /// `[文字](目标)` / `![文字](目标)`。目标不含空白与右括号（带空格的目标要写成 `<…>`，这里不碰）。
     static let inlineLinkRegex = try! NSRegularExpression(pattern: #"!?\[([^\[\]\r\n]*)\]\(([^()\s]*)\)"#)
 
@@ -210,11 +216,7 @@ public enum MarkdownLink {
             guard !k.isEmpty, !seen.contains(k) else { return }
             seen.insert(k); out.append(k)
         }
-        for m in wikiRegex.matches(in: text, range: ns.fullRange) where !isGuarded(m.range) {
-            guard ns.substring(with: m.range).hasPrefix("!") else { continue }
-            let parts = WikiParts(ns.substring(with: m.range(at: 1)))
-            if let ext = parts.target.pathExtension, imageExts.contains(ext.lowercased()) { add(parts.target) }
-        }
+        for m in wikiMatches(in: text) where m.isImageEmbed { add(m.parts.target) }
         for m in inlineLinkRegex.matches(in: text, range: ns.fullRange) where !isGuarded(m.range) {
             guard ns.substring(with: m.range).hasPrefix("!") else { continue }
             let dest = ns.substring(with: m.range(at: 2))

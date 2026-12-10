@@ -58,28 +58,15 @@ public enum KnowledgeLinks {
         let ns = text as NSString
         guard ns.length > 0, text.contains("[[") || text.contains("unireader://") else { return [] }
         let guarded = MarkdownLink.protectedRanges(text)
-        var starts = [0]
-        for (i, u) in text.utf16.enumerated() where u == 10 { starts.append(i + 1) }
-        func lineIndex(_ loc: Int) -> Int {
-            var lo = 0, hi = starts.count - 1
-            while lo < hi { let mid = (lo + hi + 1) / 2; if starts[mid] <= loc { lo = mid } else { hi = mid - 1 } }
-            return lo
-        }
+        let lines = MarkdownScan.LineStarts(text)
+        func lineIndex(_ loc: Int) -> Int { lines.index(at: loc) }
         func context(_ li: Int) -> String {
-            let a = starts[li], b = li + 1 < starts.count ? starts[li + 1] : ns.length
-            let s = ns.substring(with: NSRange(location: a, length: b - a)).trimmingCharacters(in: .whitespacesAndNewlines)
+            let s = ns.substring(with: lines.range(ofLine: li)).trimmingCharacters(in: .whitespacesAndNewlines)
             return s.count > 160 ? String(s.prefix(160)) + "…" : s
         }
         var found: [(Int, Occurrence)] = []
-        for m in MarkdownLink.wikiRegex.matches(in: text, range: ns.fullRange)
-        where !guarded.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
-            let raw = ns.substring(with: m.range)
-            let inner = ns.substring(with: m.range(at: 1))
-            let parts = MarkdownLink.WikiParts(inner)
-            if raw.hasPrefix("!"), let ext = parts.target.pathExtension, MarkdownLink.imageExts.contains(ext.lowercased()) { continue }
-            guard !parts.target.isEmpty else { continue }
-            let li = lineIndex(m.range.location)
-            found.append((m.range.location, Occurrence(kind: .wiki, target: inner, raw: raw, line: li + 1, context: context(li))))
+        for m in MarkdownLink.wikiMatches(in: text) where !m.isImageEmbed && !m.parts.target.isEmpty {
+            found.append((m.range.location, Occurrence(kind: .wiki, target: m.inner, raw: m.raw, line: m.line, context: context(m.line - 1))))
         }
         for m in urlRegex.matches(in: text, range: ns.fullRange)
         where !guarded.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {

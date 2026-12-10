@@ -425,16 +425,11 @@ extension NoteIndex {
     public static func relinked(_ text: String, before: NoteIndex, after: NoteIndex, moved: [NoteRef: NoteRef]) -> Relinked? {
         guard text.contains("[[") else { return nil }
         let ns = text as NSString
-        let guarded = MarkdownLink.protectedRanges(text)
         var edits: [(NSRange, String)] = []
         var changes: [(from: String, to: String)] = []
         var unresolved: [String] = []
-        for m in MarkdownLink.wikiRegex.matches(in: text, range: ns.fullRange)
-        where !guarded.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
-            let raw = ns.substring(with: m.range)
-            let inner = ns.substring(with: m.range(at: 1))
-            let parts = MarkdownLink.WikiParts(inner)
-            if raw.hasPrefix("!"), let ext = parts.target.pathExtension, MarkdownLink.imageExts.contains(ext.lowercased()) { continue }
+        for m in MarkdownLink.wikiMatches(in: text) where !m.isImageEmbed {
+            let raw = m.raw, inner = m.inner, parts = m.parts
             guard let old = before.note(for: inner), let new = moved[old], after.note(for: inner) != new else { continue }
             // 拆成 名字段 + 尾巴（`#锚点`、`\|` / `|别名`）。名字里本来就带 `#` 的（`C#入门`）整段当名字
             var head = inner, tail = ""

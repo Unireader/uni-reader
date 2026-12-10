@@ -71,6 +71,29 @@ public enum MarkdownScan {
         return out
     }
 
+    /// 位置 → 第几行（UTF-16 位置，二分）。链接扫描给每处链接标行号用（AL B8：原来两份）。
+    struct LineStarts {
+        private let starts: [Int]
+        let length: Int
+        init(_ text: String) {
+            var s = [0]
+            for (i, u) in text.utf16.enumerated() where u == 10 { s.append(i + 1) }
+            starts = s
+            length = (text as NSString).length
+        }
+        /// 第几行，0 起。
+        func index(at loc: Int) -> Int {
+            var lo = 0, hi = starts.count - 1
+            while lo < hi { let mid = (lo + hi + 1) / 2; if starts[mid] <= loc { lo = mid } else { hi = mid - 1 } }
+            return lo
+        }
+        /// 第 `i` 行（0 起，含换行）。
+        func range(ofLine i: Int) -> NSRange {
+            let a = starts[i], b = i + 1 < starts.count ? starts[i + 1] : length
+            return NSRange(location: a, length: b - a)
+        }
+    }
+
     /// 每一行是什么，和围栏代码块的清单（一遍扫完）。
     public static func scan(_ text: String) -> (lines: [Line], kinds: [Kind], fences: [Fence]) {
         let ls = lines(text)

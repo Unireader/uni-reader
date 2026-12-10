@@ -65,4 +65,34 @@ import Testing
         let shown = ScheduleText.displayMarkdown(t, scheme: "s", pageLabel: { n, p in "\(n) \(p)" })
         #expect(shown.contains("[[里面]]") && !shown.contains("[[外面]]"), "日程说明：代码块里的原样、外面的换成链接")
     }
+
+    /// `[[…]]` 只有一份扫描（`MarkdownLink.wikiMatches`，AL B8）：位置、行号、嵌入标记都在它上面。
+    @Test func wikiMatchesCarryLineAndEmbedKind() {
+        let t = "第一行 [[甲#page=3|别名]]\n`[[行内代码]]`\n![[图.png]] ![[笔记]]\n```\n[[代码块]]\n```"
+        let m = MarkdownLink.wikiMatches(in: t)
+        #expect(m.map(\.inner) == ["甲#page=3|别名", "图.png", "笔记"], "行内代码、代码块里的不算")
+        #expect(m.map(\.line) == [1, 3, 3])
+        #expect(m.map(\.isEmbed) == [false, true, true] && m.map(\.isImageEmbed) == [false, true, false])
+        #expect(m[0].parts.target == "甲" && (t as NSString).substring(with: m[1].range) == "![[图.png]]")
+        #expect(MarkdownLink.wikiReferences(t) == ["甲", "笔记"], "图片嵌入归附件，笔记嵌入算引用")
+        #expect(KnowledgeLinks.occurrences(in: t).map(\.line) == [1, 3])
+    }
+
+    /// 日程说明的书页标签走 `NoteIndex.pdfAnchor`（AL B9），图片嵌入原样，行内代码里的不动。
+    @Test func scheduleLinksUseThePDFAnchorParser() {
+        let label: (String, Int) -> String = { "\($0) · 第 \($1) 页" }
+        #expect(ScheduleText.linkLabel("高数#page=12", pageLabel: label) == "高数 · 第 12 页")
+        #expect(ScheduleText.linkLabel("高数#P=5", pageLabel: label) == "高数 · 第 5 页", "大小写都认")
+        #expect(ScheduleText.linkLabel("高数#page=0", pageLabel: label) == "高数", "0 页不算页码")
+        #expect(ScheduleText.linkLabel("高数#第一章", pageLabel: label) == "高数")
+        #expect(ScheduleText.linkLabel("高数#page=3|看这里", pageLabel: label) == "看这里", "有别名用别名")
+        let shown = ScheduleText.displayMarkdown("看 [[高数#page=12]]、`[[不动]]`、![[图.png]]", scheme: "x", pageLabel: label)
+        #expect(shown == "看 [高数 · 第 12 页](x:%E9%AB%98%E6%95%B0%23page%3D12)、`[[不动]]`、![[图.png]]")
+    }
+
+    /// 不扫的目录名一条规则（AL B11）：点开头、`trash` 不分大小写（Mac 的盘本来就不分大小写，`Trash` 和 `trash` 是同一个目录）。
+    @Test func hiddenFolderNames() {
+        #expect(MarkdownImport.isHiddenName(".obsidian") && MarkdownImport.isHiddenName("trash") && MarkdownImport.isHiddenName("Trash"))
+        #expect(MarkdownImport.isHiddenName("..") && !MarkdownImport.isHiddenName("笔记") && !MarkdownImport.isHiddenName("trash2"))
+    }
 }

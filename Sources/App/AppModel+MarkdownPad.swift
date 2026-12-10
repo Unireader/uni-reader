@@ -39,14 +39,10 @@ extension AppModel {
     /// 正文里 `![[目标]]` 能解析到的图片附件：(收拾过的目标, 文件, 内容 sha)。目标的收拾规则同 `MarkdownLink.linkTarget`，
     /// 平板按同一规则从正文里取、拿它查表。代码块 / 行内代码里的不算。
     private func markdownImages(_ text: String, ws: WorkspaceManager) -> [(target: String, url: URL, sha: String)] {
-        let ns = text as NSString
-        let guarded = MarkdownLink.protectedRanges(text)
         var out: [(String, URL, String)] = []
         var seen = Set<String>()
-        for m in MarkdownLink.wikiRegex.matches(in: text, range: NSRange(location: 0, length: ns.length))
-        where ns.substring(with: m.range).hasPrefix("!")
-            && !guarded.contains(where: { NSIntersectionRange($0, m.range).length > 0 }) {
-            let target = MarkdownLink.linkTarget(ns.substring(with: m.range(at: 1)))
+        for m in MarkdownLink.wikiMatches(in: text) where m.isEmbed {
+            let target = MarkdownLink.linkTarget(m.inner)
             guard !target.isEmpty, seen.insert(target).inserted,
                   let url = ws.wiki.fileURL(for: target),
                   MarkdownLink.imageExts.contains(url.pathExtension.lowercased()),

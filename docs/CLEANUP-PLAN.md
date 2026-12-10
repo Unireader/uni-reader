@@ -210,8 +210,9 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 72.4 | 整数范围只在 schema 写一次、页范围 schema 一份、注册分组按用途改名（MS D3 / B5 / E17） | ✅ `edea991`（`MCPCatalog.call` 把顶层数字参数夹进 schema 的 `minimum` / `maximum`，16 处手写 `min(max(...))` 删掉（schema 早已声明同样的范围）；`MCPSchema.pageSpec(limited:example:whenOmitted:)` 替掉三份手写 `anyOf`；`registerBatch1…8` → `registerReading` / `Viewing` / `Writing` / `Exercises` / `AgentContexts` / `BoardsAndSearch` / `Memories` / `Schedule`；模块测试一条、自测 `mcpArgs` 一条） |
 | 72.5 | 读批注一份快照、搜索种类枚举、全部只读工具的输出结构校验（MS D8 / B10 / B11，P0-11 扩展） | ✅ `c7271a7`（`annotationSnapshot`：列表 / 关联 / 改 / 删都「先结清再以库为准」；`SearchIndex.Kind` / `SourceKind` 枚举，`Hit.groupKey` 合并与去重共用；自测 `mcpReadSchemas` 校验 32 个只读工具、4 个写明跳过原因，`spike/mcp-schema-audit.py` 删掉；习题「哪一组」的 schema（B23）此前已收成 `exerciseScopeSchema`） |
 | 72.6 | 习题说明 MCP 与 Agent 面板共用一份（MS B8） | ✅ `2353f5a`（`MCPGuidance.exercises`：取 Agent 面板那份（带 `exercise_link`）并补上 MCP 那份独有的 `get_current_view` 一句；`MCPGuidance.server` 插值引用；`MCPGuidanceTests` 加这一项） |
-| 73 | T11 Markdown 文本扫描只有一份规则 | 🔶 进行中 |
-| 73.1 | frontmatter / 围栏代码块一份规则 `MarkdownScan`；大纲合并；标题倍率常量一份（AL B10，AM B.4 / B.5 / F.3） | ✅ 本项提交（链接保护区、Inspector 目录、MCP `read_markdown` 大纲（现在就是 `MarkdownOutline.headings`）、气泡宽度估算与块级折算、日程说明、Agent 回复「复制代码」六处都改用它，`FencedBlockScan` 删掉；按 UTF-16 切行（`\r\n` 在 Swift 里是一个字符）；行为变化：四个反引号的块里的 ``` 不再提前关块、没收尾的 frontmatter 不再吞掉后面的标题；模块测试 `MarkdownScanTests` 7 条） |
+| 73 | T11 Markdown 文本扫描只有一份规则 | ✅ 73.1–73.2（2026-12-10；`SearchText` 切块是跨端契约，按计划没动） |
+| 73.1 | frontmatter / 围栏代码块一份规则 `MarkdownScan`；大纲合并；标题倍率常量一份（AL B10，AM B.4 / B.5 / F.3） | ✅ `6395a4d`（链接保护区、Inspector 目录、MCP `read_markdown` 大纲（现在就是 `MarkdownOutline.headings`）、气泡宽度估算与块级折算、日程说明、Agent 回复「复制代码」六处都改用它，`FencedBlockScan` 删掉；按 UTF-16 切行（`\r\n` 在 Swift 里是一个字符）；行为变化：四个反引号的块里的 ``` 不再提前关块、没收尾的 frontmatter 不再吞掉后面的标题；模块测试 `MarkdownScanTests` 7 条） |
+| 73.2 | `[[…]]` 扫描一份 `MarkdownLink.wikiMatches`、`#page=` 只留 `NoteIndex.pdfAnchor`、不扫的目录名一条规则（AL B8 / B9 / B11） | ✅ 本项提交（引用 / 出现处 / 附件 / 关联 / 改名联动 / 平板笔记图片 / 日程说明七处改用它，行号二分收成 `MarkdownScan.LineStarts`；日程说明原来按行找、按反引号切，四个反引号的代码块认不出，图片嵌入会被改成链接——都按笔记那套了；`MarkdownImport.isHiddenName`：五处、大小写统一为不分；模块测试 3 条） |
 | 74 | T12 OCR 与页面文字只有一份规则 | ⬜ |
 | 75 | T9 设置项的键与默认值只定义一次 | ⬜ |
 | 76 | T14 界面公共件 | ⬜ |
