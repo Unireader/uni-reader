@@ -148,9 +148,7 @@ final class ScratchPadNSView: NSView {
     private var eraserCanvasRadius: Double { app.eraserRadius * ScratchPad.eraserRefWidth }
     /// 这张纸是不是该认领菜单 / 键盘发来的动作：本窗口在前台，且开着的正是这张。
     private var gridInk: NSColor { (pad?.inkIsDark ?? true) ? .black : .white }
-    private var voidColor: NSColor {
-        NightMode.isOn ? NSColor(white: 0.06, alpha: 1) : .windowBackgroundColor
-    }
+    private var voidColor: NSColor { ReaderPalette.void(night: NightMode.isOn) }
 
     private var pageCanvasRect: CGRect { pad.map { $0.pageRect(aspect: session.pageAspect($0.anchorPage)) } ?? .zero }
     private var showsPage: Bool {

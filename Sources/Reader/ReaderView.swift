@@ -208,9 +208,9 @@ final class ReaderView: NSView {
 
     // MARK: 颜色
 
-    var paperColor: CGColor { nightLive ? CGColor(gray: 0.10, alpha: 1) : CGColor(gray: 1, alpha: 1) }
-    /// 页与页之间 / 未实化区域的底色。夜间模式下不能用系统底色（会露出一块亮的）。
-    var voidColor: NSColor { nightLive ? NSColor(white: 0.06, alpha: 1) : .windowBackgroundColor }
+    var paperColor: CGColor { ReaderPalette.paper(night: nightLive) }
+    /// 页与页之间 / 未实化区域的底色（`ReaderPalette`）。
+    var voidColor: NSColor { ReaderPalette.void(night: nightLive) }
 
     // MARK: 几何换算
 
@@ -235,13 +235,9 @@ final class ReaderView: NSView {
     /// 所以怎么滚都不会露出来。按外框算就与 tile 的结果无关，这个坏解也就不存在了。
     var fitAvail: CGFloat {
         let ci = scrollView.contentInsets
-        var w = scrollView.frame.width - ci.left - ci.right
-        // 常驻滚动条（系统设置「始终显示滚动条」或接了鼠标）实打实占掉一列；覆盖式是浮在内容上的，不占。
-        if scrollView.scrollerStyle == .legacy {
-            w -= NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
-        }
-        // 再留半点：页宽正好等于视口宽时，一个浮点零头就能把横滚动条顶出来。
-        return max(1, w - 0.5)
+        // 常驻滚动条（系统设置「始终显示滚动条」或接了鼠标）实打实占掉一列；覆盖式是浮在内容上的，不占（`FitWidth.available`）
+        let legacy = scrollView.scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        return max(1, FitWidth.available(frameWidth: scrollView.frame.width, insetLeft: ci.left, insetRight: ci.right, legacyScroller: legacy))
     }
 
     func pageFrame(_ i: Int) -> CGRect {

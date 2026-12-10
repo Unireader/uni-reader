@@ -381,6 +381,7 @@
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
 | `Packages/UniReaderKit/Sources/UniCore/Reader/FloatingCardGeometry.swift` | 浮在阅读区上的小卡片（参考窗 / 跳转历史 / 搜索结果）的尺寸与摆位。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/FloatingCardGeometryTests`、`UniReaderTests/FloatingCardGeometryTests` |
+| `Packages/UniReaderKit/Sources/UniCore/Reader/FitWidth.swift` | 页宽用的可用宽（按滚动视图外框算，扣内边距、常驻滚动条与半点余量），阅读区与参考窗共用。 | CLEANUP-PLAN.md | `UniCoreTests/FitWidthTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/JumpHistory.swift` | 阅读区跳转历史（`JumpHistory`、一条 `JumpMark`、来源类别 `JumpKind`）：只在内存里，不落库、不上线。 | — | `UniCoreTests/JumpHistoryTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/LiveInkBox.swift` | 正在写的那一笔只画它占的那一块：点的外接框外扩一圈、按屏幕像素对齐到 64 像素格（`PageLayerGroup.layoutLive` 用）。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/LiveInkBoxMathTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/NavHistory.swift` | 一扇窗口的「去过哪里」：工具栏「返回」/ ⌘[ 与 ⌘] 用（2026-11-13 用户报「返回按钮在很多页面都是无效的」，选了「像浏览器：跨标签回到上一个位置」）。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/NavHistoryTests` |
@@ -708,6 +709,7 @@
 | `Sources/Reader/ReaderView+Snip.swift` | 框选截图：⌥ 拖框一块，松手弹菜单（问 Agent / 复制图片 / 存为图片笔记）；⌥⇧ 拖直接存图片笔记。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+TextSelect.swift` | 文字选择：原生文字页走 PDFKit 的选择引擎，扫描页走 OCR 行内字符级选择。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+Zoom.swift` | 缩放（硬指标 3/4：锚定，不跳位、不闪烁）。 | APPKIT-REWRITE-PLAN.md | 自测 `wheelZoom` |
+| `Sources/Reader/ReaderPalette.swift` | 阅读区 / 参考窗 / 草稿纸共用的纸色与空隙色（夜间 / 白天）。 | CLEANUP-PLAN.md | `UniReaderTests/ReaderPaletteTests` |
 | `Sources/Reader/ReaderView.swift` | AppKit 版阅读区（`APPKIT-REWRITE-PLAN.md` §3，2026-09 替代原 SwiftUI 版阅读区）。 | APPKIT-REWRITE-PLAN.md | 自测 `smoke` |
 
 ### `Sources/Reader/Pane/`

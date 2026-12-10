@@ -105,18 +105,15 @@ final class RefPageStreamView: NSView {
         }
     }
 
-    private var paperColor: CGColor { night ? CGColor(gray: 0.10, alpha: 1) : CGColor(gray: 1, alpha: 1) }
-    private var voidColor: NSColor { night ? NSColor(white: 0.06, alpha: 1) : .windowBackgroundColor }
+    private var paperColor: CGColor { ReaderPalette.paper(night: night) }
+    private var voidColor: NSColor { ReaderPalette.void(night: night) }
     private var sc: CGFloat { fitW / PageLayout.refWidth }
     /// 页宽用的可用宽（视图点）：滚动视图外框 − 常驻竖滚动条那一列 − 半点余量。
     /// 🔴 与阅读区同一条规矩（原委见 `ReaderView.fitAvail`）：**不能用 tile 之后的视口宽**，
     /// 否则「页宽 = 视口宽」会把横滚动条卡在要不要出现的边界上，而其中一个稳定解是竖滚动条被页面盖住。
     private var availWidth: CGFloat {
-        var w = scrollView.frame.width
-        if scrollView.scrollerStyle == .legacy {
-            w -= NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
-        }
-        return max(0, (w - 0.5).rounded(.down))
+        let legacy = scrollView.scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        return FitWidth.available(frameWidth: scrollView.frame.width, legacyScroller: legacy).rounded(.down)
     }
     private var clip: NSClipView { scrollView.contentView }
 
