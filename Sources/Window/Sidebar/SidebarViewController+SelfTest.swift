@@ -113,4 +113,81 @@ extension SidebarViewController {
         sv.reflectScrolledClipView(sv.contentView)
     }
 }
+// MARK: 拖拽排序（`SIDEBAR-DRAG-PLAN.md`）：假的拖放信息喂给侧栏自己的那几个数据源方法
+
+/// 自测用的拖放信息：源 = 侧栏的大纲视图，剪贴板里放着拖的那几行的 `rowID`（同 `pasteboardWriterForItem` 写的）。
+@MainActor
+private final class SelfTestDrag: NSObject, NSDraggingInfo {
+    let source: NSOutlineView
+    let board: NSPasteboard
+    init(source: NSOutlineView, rowIDs: [String]) {
+        self.source = source
+        board = NSPasteboard(name: NSPasteboard.Name("selftest-sidebar-drag-\(UUID().uuidString)"))
+        board.clearContents()
+        board.writeObjects(rowIDs.map { id -> NSPasteboardItem in
+            let p = NSPasteboardItem()
+            p.setString(id, forType: SidebarViewController.rowDragType)
+            return p
+        })
+    }
+    deinit { board.releaseGlobally() }
+    var draggingDestinationWindow: NSWindow? { source.window }
+    var draggingSourceOperationMask: NSDragOperation { .move }
+    var draggingLocation: NSPoint { .zero }
+    var draggedImageLocation: NSPoint { .zero }
+    var draggedImage: NSImage? { nil }
+    var draggingPasteboard: NSPasteboard { board }
+    var draggingSource: Any? { source }
+    var draggingSequenceNumber: Int { 1 }
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    var draggingFormation: NSDraggingFormation { get { .default } set {} }
+    var animatesToDestination: Bool { get { false } set {} }
+    var numberOfValidItemsForDrop: Int { get { 1 } set {} }
+    func enumerateDraggingItems(options enumOpts: NSDraggingItemEnumerationOptions = [], for view: NSView?, classes classArray: [AnyClass],
+                                searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+                                using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func resetSpringLoading() {}
+}
+
+extension SidebarViewController {
+    private func selfTestNode(_ id: String) -> SidebarNode? {
+        func find(_ ns: [SidebarNode]) -> SidebarNode? {
+            for n in ns { if n.id == id { return n }; if let f = find(n.children) { return f } }
+            return nil
+        }
+        return find(roots)
+    }
+    /// 某一组（节点身份）底下各行的身份，按屏幕上的先后。
+    func selfTestChildren(_ parentID: String) -> [String]? { applyDirty(); return selfTestNode(parentID)?.children.map(\.id) }
+    /// 第一个身份满足 `match` 的节点的身份。
+    func selfTestFindID(_ match: (String) -> Bool) -> String? {
+        applyDirty()
+        func find(_ ns: [SidebarNode]) -> String? {
+            for n in ns { if match(n.id) { return n.id }; if let f = find(n.children) { return f } }
+            return nil
+        }
+        return find(roots)
+    }
+    /// 展开某一组（拖之前要看得见那几行）。
+    func selfTestExpand(_ id: String) { if let n = selfTestNode(id) { outline.expandItem(n) } }
+    /// 这几行（选中键）能不能拖起来（按在第一行上）。
+    func selfTestCanDrag(_ rowIDs: [String]) -> Bool {
+        applyDirty()
+        let rows = IndexSet(rowIDs.compactMap { id in selfTestNode(id).map { outline.row(forItem: $0) }.flatMap { $0 >= 0 ? $0 : nil } })
+        guard rows.count == rowIDs.count, let first = rows.first else { return false }
+        let r = outline.rect(ofRow: first)
+        return canDragRows(rows, at: NSPoint(x: r.midX, y: r.midY))
+    }
+    /// 把这几行拖到某一组（节点身份）的第 `index` 个位置上放下：先问能不能放（`validateDrop`），能放就放（`acceptDrop`）。
+    /// 返回 能不能放、放没放成。
+    func selfTestDrop(_ rowIDs: [String], into parentID: String, at index: Int) -> (allowed: Bool, accepted: Bool) {
+        applyDirty()
+        guard let parent = selfTestNode(parentID) else { return (false, false) }
+        let info = SelfTestDrag(source: outline, rowIDs: rowIDs)
+        let op = outlineView(outline, validateDrop: info, proposedItem: parent, proposedChildIndex: index)
+        guard !op.isEmpty else { return (false, false) }
+        return (true, outlineView(outline, acceptDrop: info, item: parent, childIndex: index))
+    }
+}
 #endif

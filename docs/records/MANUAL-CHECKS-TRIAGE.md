@@ -42,10 +42,10 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 69 | 书库分组里拖书换位置、多选一起拖、拖到别的分组放不下；右键上移 / 下移、Finder 拖 PDF 照常 | B | 顺序算法已由模块测试 `SidebarOrderTests` 覆盖（往上 / 往下 / 多选整批 / 越界 / 拖的不在组里）；缺侧栏接线：自测对 `SidebarViewController` 的 `outlineView(_:validateDrop:…)` / `acceptDrop` 喂一个假的 `NSDraggingInfo`（剪贴板放行 id），查 `document.sort_order` 新顺序、跨组 `validateDrop` 返回空操作、`SidebarOutlineView.canDragRows` 对跨组多选返回 false。「系统让出空位」已过时（现在是插入线，观感归 C） |
-| 70 | 笔记目录里拖笔记只在笔记间换、子目录不动；新建笔记出现在这一层最前 | B | 「没存过的在最前」「笔记树只排笔记不排目录」规则已由 `SidebarOrderTests` 覆盖；缺拖放接线（同上，查 `meta.note_order`）与新建笔记后侧栏行序 |
-| 71 | 画板拖拽排序；新建画板在最前；重开 App 顺序还在 | B | 同上，查 `meta.board_order` 写进库、重读 `refreshBoards` 后顺序不变 |
-| 72 | 习题顶层随意换位置、放下后每行都在没空白行；错题本 / 收藏底下的书能拖；章节拖不起来；平板抽屉顺序一致 | B | 同上，查 `meta.exercise_order`、`selfTestMismatch()`（侧栏与重建树一致即没有空白行）、章节行 `canDragRows` 为 false；平板一致：查 `WorkspaceManager.exerciseGroups()`（发给平板的 `exGroups`）顺序与侧栏相同。平板上真显示那一半是 D |
+| 69 | 书库分组里拖书换位置、多选一起拖、拖到别的分组放不下；右键上移 / 下移、Finder 拖 PDF 照常 | A | 自测 `sidebarDrag`（2026-12-10，假拖放信息喂侧栏自己的 validateDrop / acceptDrop）：书库分组里单本拖到最前、两本多选整批挪、新顺序写进库、拖到别的组放不下、跨组多选拖不起来（右键上移 / 下移与 Finder 拖 PDF 未在这里测；让出空位的动画归观感） |
+| 70 | 笔记目录里拖笔记只在笔记间换、子目录不动；新建笔记出现在这一层最前 | A | 自测 `sidebarDrag`（2026-12-10，假拖放信息喂侧栏自己的 validateDrop / acceptDrop）：笔记目录里拖笔记只在笔记间换、子目录还在最前；这一层存过顺序后新建的笔记排最前、别的不动 |
+| 71 | 画板拖拽排序；新建画板在最前；重开 App 顺序还在 | A | 自测 `sidebarDrag`（2026-12-10，假拖放信息喂侧栏自己的 validateDrop / acceptDrop）：新建画板在最前、拖到最前、顺序写进库（board_order），重读画板后不变 |
+| 72 | 习题顶层随意换位置、放下后每行都在没空白行；错题本 / 收藏底下的书能拖；章节拖不起来；平板抽屉顺序一致 | A | 自测 `sidebarDrag`（2026-12-10，假拖放信息喂侧栏自己的 validateDrop / acceptDrop）：习题顶层最后一行拖到最前、行数不变、侧栏与重建树一致（没空白行）、发给平板的顺序同侧栏；章节行拖不起来（错题本 / 收藏底下的书未单测；平板上真显示是 D） |
 | 73 | 单击照常打开；按住拖动的那一行不打开；键盘上下照常打开 | B | 自测给侧栏 outline 合成 mouseDown / mouseUp（单击）、mouseDown + mouseDragged（拖），查标签内容变 / 不变；键盘发 ↓ 查打开。入口 `SidebarViewController.rowClicked()` `outlineViewSelectionDidChange` |
 
 ## NATIVE-TABS-PLAN.md §9.6、§10.5.1
