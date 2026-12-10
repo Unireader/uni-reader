@@ -228,7 +228,8 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 80 | T18 拆仍然超长的文件与函数 | 🔶 进行中 |
 | 80.1 | `SidebarViewController` 按主题拆（WC C1） | ✅ `d27d855`（2112 行 → 主体 600 + `+Cells` 行视图 / `+Drag` 拖拽 / `+Menus` 右键菜单与弹窗 / `+QuickLook` / `+SelfTest` + `SidebarNode.swift` + `SidebarViews.swift`（大纲视图、书那一行）；跨文件要用的成员由 `private` 改 internal，行为不变；界面测试、自测 `sidebarSegments` / `mirrorMerge` 过） |
 | 80.2 | 侧栏三个超长函数（行视图 150 / 书的菜单 92 / `menuNeedsUpdate` 85 行） | ✅ `11c8348`（段头 5 份收成 `sectionCell`，书行 / 笔记段头 / 提示行各一个函数；`menuNeedsUpdate` 改调 `buildMenu(_:for:)`，图片 / 习题 / 笔记目录各一个构建函数，去掉只当作用域用的 `do { }`；书的菜单拆成服务器那组、排序与分组、文件位置三个；自测 `sidebarSegments` 加三条按顺序核对分组段头 / 书 / 笔记目录的菜单项） |
-| 80.3 | `ReaderWindowController` 按主题拆（WC C2） | ✅ 本项提交（1757 行 → 主体 680 + `+Toolbar`（工具栏、动作、弹出面板）/ `+WorkspaceMenu` / `+Notes`（笔记动作与小窗）/ `+Menu`（响应者链菜单动作、菜单校验、编辑菜单）+ `ReaderNSWindow.swift`；工作区菜单仍是扩展、没另立 `WorkspaceMenuController` 类（只挪不改）；界面测试、自测 `tabsKeepFrame` / `switchContent` / `showContent` / `registryWindows` / `prefsFollow` 116 通过） |
+| 80.3 | `ReaderWindowController` 按主题拆（WC C2） | ✅ `ad553f6`（1757 行 → 主体 680 + `+Toolbar`（工具栏、动作、弹出面板）/ `+WorkspaceMenu` / `+Notes`（笔记动作与小窗）/ `+Menu`（响应者链菜单动作、菜单校验、编辑菜单）+ `ReaderNSWindow.swift`；工作区菜单仍是扩展、没另立 `WorkspaceMenuController` 类（只挪不改）；界面测试、自测 `tabsKeepFrame` / `switchContent` / `showContent` / `registryWindows` / `prefsFollow` 116 通过） |
+| 80.4 | `InspectorViewController` 按页拆（WC C3） | ✅ 本项提交（1706 行 → 主体 613（视图 / 订阅 / 切页 / 刷新 / 列表分页）+ `+Today` / `+Links` / `+Agent` / `+Info` / `+Notes` / `+Reviews` / `+Widgets` + `InspectorParts.swift`（`InspectorRows` / `InspectorCard` / `FlippedStackView` / `MenuFeeder`）；`loadView` 83 行拆成三个 `install…`；仍是扩展而不是每页一个子控制器（只挪不改，子控制器化要动订阅与刷新，留给以后）；界面测试、自测 `inspector` / `scrollInk` / `sidebarSegments` 33 通过） |
 
 **庚、第 4 阶段·文档**（§5；每个主题做完当场改对应文档，这里只做收尾和检查脚本）
 
