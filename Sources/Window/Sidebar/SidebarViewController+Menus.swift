@@ -459,14 +459,18 @@ extension SidebarViewController {
     private func promptNewNoteFolder(source: NoteRoot, parent: String) {
         textPrompt(title: L("New Folder"), placeholder: L("Folder name"), initial: L("Untitled Folder")) { [weak self] name in
             guard let self else { return }
-            self.expand(source, parent)
-            do {
-                let rel = try self.workspace.createNoteFolder(named: name, in: source.id, parent: parent)
-                DiagLog.ws("[MD] 新建文件夹 \(source.id):\(rel)")
-            } catch {
+            do { _ = try self.newNoteFolder(source: source, parent: parent, name: name) } catch {
                 Alerts.report(error, in: self.view.window)
             }
         }
+    }
+
+    /// 问到名字之后的那一步（自测绕过问话框直接调）：上级展开 → 建空目录。返回新目录的源内相对路径。
+    func newNoteFolder(source: NoteRoot, parent: String, name: String) throws -> String {
+        expand(source, parent)
+        let rel = try workspace.createNoteFolder(named: name, in: source.id, parent: parent)
+        DiagLog.ws("[MD] 新建文件夹 \(source.id):\(rel)")
+        return rel
     }
 
     /// 让某个笔记目录在下一次重建侧栏时是展开的（记进展开记忆；段头本来就恒展开，`path` 为空时不用记）。

@@ -129,3 +129,38 @@ enum NoteMirrorCases {
     }
 }
 #endif
+
+#if DEBUG
+/// 笔记新建文件夹的两个边角（`MARKDOWN-NOTES-PLAN.md §13` 107、108，原写「待用户实测」）：
+/// 子目录下新建、父目录自动展开、同名再建得「名字 2」（走侧栏问到名字之后那一步 `newNoteFolder`）；
+/// 一篇笔记都没有的工作区建了文件夹，侧栏出现「笔记」段。
+@MainActor
+enum NoteFolderCases {
+    static func newNoteFolder(_ x: SelfTestContext) async throws {
+        guard let sb = x.c.selfTestSidebar, let builtin = x.ws.noteSource(id: NoteRoot.workspaceID) else { throw SelfTestFailure("侧栏 / 内建笔记源不在") }
+        let ws = x.ws, tag = String(UUID().uuidString.prefix(4))
+        let parent = try ws.createNoteFolder(named: "自测父目录\(tag)")
+        defer { if let root = try? ws.noteRoot(NoteRoot.workspaceID) { try? FileManager.default.trashItem(at: root.appendingPathComponent(parent), resultingItemURL: nil) }; ws.refreshNotes() }
+        await x.sleep(0.3)
+        let parentID = "§folder:\(NoteRoot.workspaceID):\(parent)"
+        x.check(sb.selfTestExpanded(parentID) != true, "前提：父目录收着")
+        let a = try sb.newNoteFolder(source: builtin, parent: parent, name: "子目录")
+        let b = try sb.newNoteFolder(source: builtin, parent: parent, name: "子目录")
+        x.check(a == parent + "/子目录" && b == parent + "/子目录 2", "同名再建：得「子目录 2」（\(a)、\(b)）")
+        _ = await x.wait(2) { sb.selfTestExpanded(parentID) == true }
+        x.check(sb.selfTestExpanded(parentID) == true, "在子目录下新建：父目录自动展开")
+        x.check(sb.selfTestExpanded("§folder:\(NoteRoot.workspaceID):\(b)") != nil, "新目录在侧栏里看得见")
+
+        // 108：空工作区（还没有 Notes/）建文件夹 → 「笔记」段出现
+        let pkg = x.out.appendingPathComponent("data/空工作区-\(tag).\(WorkspaceManager.packageExtension)")
+        _ = try MCPFacade.shared.createWorkspace(path: pkg.path, activate: false)
+        guard let ws2 = WorkspaceRegistry.shared.openManager(at: pkg) else { throw SelfTestFailure("空工作区没开出来") }
+        defer { for c in ws2.readers.all { c.window?.close() } }
+        let sections0 = SidebarTree.notes(ws2.noteTrees.map { ($0.source, $0.root) })
+        x.check(sections0.isEmpty, "前提：空工作区没有「笔记」段")
+        _ = try ws2.createNoteFolder(named: "第一个文件夹")
+        let sections1 = SidebarTree.notes(ws2.noteTrees.map { ($0.source, $0.root) })
+        x.check(sections1.contains { $0.id == "§notes:" + NoteRoot.workspaceID }, "建了文件夹：出现「笔记」段（\(sections1.map(\.id))）")
+    }
+}
+#endif
