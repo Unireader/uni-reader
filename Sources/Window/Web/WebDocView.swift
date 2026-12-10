@@ -297,7 +297,7 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
             let a = NSAlert()
             a.messageText = L("Could not open the web page in the browser.")
             a.informativeText = error.localizedDescription
-            if let win = window { a.beginSheetModal(for: win) } else { a.runModal() }
+            Alerts.present(a, in: window)
         }
     }
 
@@ -395,11 +395,11 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         p.canChooseDirectories = parameters.allowsDirectories
         p.canChooseFiles = true
         let done: (NSApplication.ModalResponse) -> Void = { completionHandler($0 == .OK ? p.urls : nil) }
-        if let win = window { p.beginSheetModal(for: win, completionHandler: done) } else { done(p.runModal()) }
+        Alerts.present(p, in: window, then: done)
     }
 
     private func present(_ a: NSAlert, _ done: @escaping (NSApplication.ModalResponse) -> Void) {
-        if let win = window { a.beginSheetModal(for: win, completionHandler: done) } else { done(a.runModal()) }
+        Alerts.present(a, in: window, then: done)
     }
 
     // MARK: - window.unireader

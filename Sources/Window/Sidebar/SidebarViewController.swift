@@ -1149,7 +1149,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
         guard !ms.isEmpty, !AgentPanelModel.shared.reference(ms, from: tabs.tab.id) else { return }
         let a = NSAlert()
         a.messageText = String(format: L("%@ is not available."), AgentPanelModel.shared.agentName(for: tabs.tab.id))
-        if let win = view.window { a.beginSheetModal(for: win) } else { a.runModal() }
+        Alerts.present(a, in: view.window)
     }
 
     /// 习题里一本书那一行的章节分级（`EXERCISE-PLAN.md §14`）：有章节树 → 「移除章节分级…」（先确认）；
@@ -1189,7 +1189,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             // 各窗口里开着这本书某一章的习题标签退回整本书（不然留着一个空章节）
             for c in self.workspace.readers.all { c.tabs.exerciseChaptersRemoved(documentId: documentId) }
         }
-        if let win = view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
+        Alerts.present(a, in: view.window, then: finish)
     }
 
     private func groupExercisesByTOC(_ documentId: String) {
@@ -1204,7 +1204,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             a.messageText = L("This PDF has no table of contents")
             a.informativeText = L("Chapters can only be found from a PDF’s own table of contents. You can still set a chapter by hand: right-click questions in the list and choose Set Chapter…, or ask the agent to fill them in.")
             a.addButton(withTitle: L("OK"))
-            if let win = self?.view.window { a.beginSheetModal(for: win) } else { a.runModal() }
+            Alerts.present(a, in: self?.view.window)
         }
     }
 
@@ -1277,7 +1277,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 for t in self.workspace.readers.tabs where t.boardID == b.id { t.flushPersist() }
                 do { try self.workspace.trashBoard(id: b.id) } catch { Alerts.report(error, in: self.view.window) }
             }
-            if let win = self.view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
+            Alerts.present(a, in: self.view.window, then: finish)
         })
     }
 
@@ -1325,7 +1325,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 guard let self, resp == .alertFirstButtonReturn else { return }
                 do { try self.workspace.trashWebDoc(id: w.id) } catch { Alerts.report(error, in: self.view.window) }
             }
-            if let win = self.view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
+            Alerts.present(a, in: self.view.window, then: finish)
         })
     }
 
@@ -1493,7 +1493,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
                 Alerts.report(message: String(format: L("That folder is already referenced as “%@”."), name), in: self.view.window)
             }
         }
-        if let win = view.window { panel.beginSheetModal(for: win, completionHandler: done) } else { done(panel.runModal()) }
+        Alerts.present(panel, in: view.window, then: done)
     }
 
 
@@ -1718,7 +1718,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
             }
             if !failures.isEmpty { Alerts.report(message: failures.joined(separator: "\n"), in: self.view.window) }
         }
-        if let win = view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
+        Alerts.present(a, in: view.window, then: finish)
     }
 
     private func item(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> NSMenuItem {
@@ -1753,18 +1753,7 @@ final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NS
 
     private func textPrompt(title: String, placeholder: String, initial: String, done: @escaping (String) -> Void) {
         guard let win = view.window else { return }
-        let a = NSAlert()
-        a.messageText = title
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.placeholderString = placeholder
-        field.stringValue = initial
-        a.accessoryView = field
-        a.addButton(withTitle: L("OK"))
-        a.addButton(withTitle: L("Cancel"))
-        a.window.initialFirstResponder = field
-        a.beginSheetModal(for: win) { resp in
-            if resp == .alertFirstButtonReturn { done(field.stringValue) }
-        }
+        Alerts.askText(title, initial: initial, placeholder: placeholder, confirm: L("OK"), in: win, then: done)
     }
 
     func renameWorkspace() {

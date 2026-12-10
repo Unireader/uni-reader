@@ -148,7 +148,7 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
             do { try FileManager.default.removeItem(at: item.url) } catch { Alerts.report(error, in: self.view.window) }
             self.reload()
         }
-        if let win = view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
+        Alerts.present(a, in: view.window, then: finish)
     }
 
     /// 还原。说清楚会发生什么（**整库退回** + **App 会退出**），别让人以为只是「恢复几条笔记」。
@@ -175,10 +175,10 @@ final class BackupsSheetController: StackPanelController, NSTableViewDataSource,
                 let quitAfter: Bool
                 if case BackupService.RestoreError.swapFailed = error { quitAfter = true } else { quitAfter = false }
                 let done: (NSApplication.ModalResponse) -> Void = { _ in if quitAfter { NSApp.terminate(nil) } }
-                if let win = self.view.window { e.beginSheetModal(for: win, completionHandler: done) } else { done(e.runModal()) }
+                Alerts.present(e, in: self.view.window, then: done)
             }
         }
-        if let win = view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
+        Alerts.present(a, in: view.window, then: finish)
     }
 
     @objc private func close() {

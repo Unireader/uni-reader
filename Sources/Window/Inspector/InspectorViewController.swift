@@ -1409,7 +1409,7 @@ final class InspectorViewController: NSViewController {
             ReviewMark.advanceStep = n
             self?.setReviewFilter { _ in }
         }
-        if let w = view.window { a.beginSheetModal(for: w, completionHandler: apply) } else { apply(a.runModal()) }
+        Alerts.present(a, in: view.window, then: apply)
     }
 
     private func inkRows() -> InspectorRows {

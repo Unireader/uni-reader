@@ -182,7 +182,7 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
         a.addButton(withTitle: button).hasDestructiveAction = true
         a.addButton(withTitle: L("Cancel"))
         let finish: (NSApplication.ModalResponse) -> Void = { if $0 == .alertFirstButtonReturn { go() } }
-        if let win = view.window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
+        Alerts.present(a, in: view.window, then: finish)
     }
 
     private func report(_ message: String, _ names: [String]) {
@@ -190,7 +190,7 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
         a.messageText = message
         a.informativeText = names.joined(separator: "\n")
         a.addButton(withTitle: L("OK"))
-        if let win = view.window { a.beginSheetModal(for: win) } else { a.runModal() }
+        Alerts.present(a, in: view.window)
     }
 
     // MARK: 表格

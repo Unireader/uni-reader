@@ -161,7 +161,7 @@ final class LayerManagerNSView: NSView, NSTableViewDataSource, NSTableViewDelega
             draft.name = name
             self.session.inkLayers[i] = draft
         }
-        if let win = window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
+        Alerts.present(a, in: window, then: finish)
     }
 
     /// 删除图层：连同其笔迹一起清除，并保证至少留一层可画。全篇笔数问库（内存里只有窗口内那几页）。
@@ -193,7 +193,7 @@ final class LayerManagerNSView: NSView, NSTableViewDataSource, NSTableViewDelega
             self.session.inkLayers.removeAll { $0.id == layer.id }
             if self.session.activeLayerID == layer.id { self.session.activeLayerID = self.session.inkLayers.first?.id }
         }
-        if let win = window { a.beginSheetModal(for: win, completionHandler: finish) } else { finish(a.runModal()) }
+        Alerts.present(a, in: window, then: finish)
     }
 
     // MARK: 右键菜单

@@ -324,7 +324,7 @@ final class ScheduleTabView: NSView {
             guard let self, r == .alertFirstButtonReturn else { return }
             self.report { try self.workspace.trashSchedule(planIds: planList.map(\.id), itemIds: items.map(\.id)) }
         }
-        if let win = window { a.beginSheetModal(for: win, completionHandler: go) } else { go(a.runModal()) }
+        Alerts.present(a, in: window, then: go)
     }
 
     /// 写库没做成：在这扇窗口上说原因（清理方案 P0-7）。
@@ -350,7 +350,7 @@ final class ScheduleTabView: NSView {
         if !AgentPanelModel.shared.prepare(text: text, note: note, images: [], from: win) {
             let a = NSAlert()
             a.messageText = String(format: L("%@ is not available."), AgentPanelModel.shared.agentName(for: win))
-            if let w = window { a.beginSheetModal(for: w) } else { a.runModal() }
+            Alerts.present(a, in: window)
         }
     }
 

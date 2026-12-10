@@ -328,17 +328,7 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
     @objc private func menuNewGroup() {
         let ids = targetRows().compactMap { deck.items.indices.contains($0) ? deck.items[$0].id : nil }
         guard !ids.isEmpty, let win = window else { return }
-        let a = NSAlert()
-        a.messageText = L("New Group")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.placeholderString = L("Group Name")
-        a.accessoryView = field
-        a.addButton(withTitle: L("OK"))
-        a.addButton(withTitle: L("Cancel"))
-        a.window.initialFirstResponder = field
-        a.beginSheetModal(for: win) { [weak self] resp in
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard resp == .alertFirstButtonReturn, !name.isEmpty else { return }
+        Alerts.askText(L("New Group"), placeholder: L("Group Name"), confirm: L("OK"), in: win) { [weak self] name in
             do { try self?.workspace?.setExerciseGroup(ids: ids, name) } catch { Alerts.report(error, in: win) }
         }
     }

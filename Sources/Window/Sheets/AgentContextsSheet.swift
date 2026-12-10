@@ -213,7 +213,7 @@ final class AgentContextsSheetController: StackPanelController, NSTableViewDataS
             self.editingId = nil
             self.reload()
         }
-        if let win = view.window { a.beginSheetModal(for: win, completionHandler: go) } else { go(a.runModal()) }
+        Alerts.present(a, in: view.window, then: go)
     }
 
     @objc private func close() {

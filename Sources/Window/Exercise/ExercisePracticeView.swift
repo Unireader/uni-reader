@@ -622,7 +622,7 @@ final class ExercisePracticeView: NSView {
         if !AgentPanelModel.shared.prepare(text: text, note: note, images: images, from: win) {
             let alert = NSAlert()
             alert.messageText = String(format: L("%@ is not available."), name)
-            if let w = window { alert.beginSheetModal(for: w) } else { alert.runModal() }
+            Alerts.present(alert, in: window)
         }
     }
 
@@ -651,7 +651,7 @@ final class ExercisePracticeView: NSView {
         guard !ms.isEmpty, !AgentPanelModel.shared.reference(ms, from: win) else { return }
         let a = NSAlert()
         a.messageText = String(format: L("%@ is not available."), AgentPanelModel.shared.agentName(for: win))
-        if let window { a.beginSheetModal(for: window) } else { a.runModal() }
+        Alerts.present(a, in: window)
     }
 
     @objc private func retry() {

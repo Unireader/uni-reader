@@ -771,18 +771,9 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 内建源一篇笔记都没有时侧栏不列那一段，右键无处可点——第一个文件夹靠这一项建。
     func newNoteFolder() {
         guard let win = window else { return }
-        let a = NSAlert()
-        a.messageText = L("New Folder")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.placeholderString = L("Folder name")
-        field.stringValue = L("Untitled Folder")
-        a.accessoryView = field
-        a.addButton(withTitle: L("OK"))
-        a.addButton(withTitle: L("Cancel"))
-        a.window.initialFirstResponder = field
-        a.beginSheetModal(for: win) { [weak self] resp in
-            guard let self, resp == .alertFirstButtonReturn else { return }
-            do { try self.workspace.createNoteFolder(named: field.stringValue) } catch { Alerts.report(error, in: win) }
+        Alerts.askText(L("New Folder"), initial: L("Untitled Folder"), placeholder: L("Folder name"), confirm: L("OK"), in: win) { [weak self] name in
+            guard let self else { return }
+            do { try self.workspace.createNoteFolder(named: name) } catch { Alerts.report(error, in: win) }
         }
     }
 
@@ -892,7 +883,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             a.informativeText = String(format: L("“%@” could not be found. It has been removed from your recent workspaces."),
                                        WorkspaceManager.defaultWorkspaceName(for: url))
             a.addButton(withTitle: L("OK"))
-            if let window { a.beginSheetModal(for: window) } else { a.runModal() }
+            Alerts.present(a, in: window)
             return
         }
         routeToWorkspace(url, strict: false)   // 刚验过，不必再验一遍
@@ -919,7 +910,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         a.messageText = L("Workspace Error")
         a.informativeText = message
         a.addButton(withTitle: L("OK"))
-        if let window { a.beginSheetModal(for: window) } else { a.runModal() }
+        Alerts.present(a, in: window)
     }
 
     // MARK: - 工具栏

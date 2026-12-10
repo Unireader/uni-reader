@@ -325,19 +325,8 @@ final class WorkspacesViewController: NSViewController {
 
     private func promptName(current: String, done: @escaping (String) -> Void) {
         guard let win = view.window else { return }
-        let a = NSAlert()
-        a.messageText = L("Rename Workspace")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-        field.placeholderString = L("Name")
-        field.stringValue = current
-        a.accessoryView = field
-        a.addButton(withTitle: L("Rename"))
-        a.addButton(withTitle: L("Cancel"))
-        a.window.initialFirstResponder = field
-        a.beginSheetModal(for: win) { resp in
-            let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard resp == .alertFirstButtonReturn, !name.isEmpty, name != current else { return }
-            done(name)
+        Alerts.askText(L("Rename Workspace"), initial: current, placeholder: L("Name"), confirm: L("Rename"), in: win) { name in
+            if name != current { done(name) }
         }
     }
 

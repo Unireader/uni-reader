@@ -181,7 +181,7 @@ extension ReaderView {
         guard !AgentPanelModel.shared.reference([m], from: session.id) else { return }
         let a = NSAlert()
         a.messageText = String(format: L("%@ is not available."), AgentPanelModel.shared.agentName(for: session.id))
-        if let win = window { a.beginSheetModal(for: win) } else { a.runModal() }
+        Alerts.present(a, in: window)
     }
 
     /// 图钉放回自动位置（清掉 `TextNote.pin`）。进撤销栈。
