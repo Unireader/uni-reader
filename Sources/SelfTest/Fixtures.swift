@@ -6,7 +6,9 @@ import UniCore
 enum Fixtures {
     /// 生成一份每页都是真文字（有文字层，能拖选）的 PDF：A4，页眉 + 三十多行中英混排。
     /// 第 p 页第 l 行末尾的数是 `p * 100 + l`（搜「lazy dog 1233」命中第 13 页）。
-    static func makeTextPDF(at url: URL, pages: Int) throws {
+    /// `outline`：一级大纲的各项标题（第 i 项指向第 `i % pages` 页）。用 CoreGraphics 建 PDF 时写进去——
+    /// macOS 26 上 `PDFDocument` 设了 `outlineRoot` 再 `write` 出去的文件里没有大纲（2026-12-10 实测）。
+    static func makeTextPDF(at url: URL, pages: Int, outline: [String] = []) throws {
         var box = CGRect(x: 0, y: 0, width: 595, height: 842)
         guard let ctx = CGContext(url as CFURL, mediaBox: &box, nil) else { throw SelfTestFailure("建不了 PDF") }
         let font = CTFontCreateWithName("PingFang SC" as CFString, 12, nil)
@@ -25,6 +27,12 @@ enum Fixtures {
                                                  CGPath(rect: box.insetBy(dx: 50, dy: 50), transform: nil), nil)
             CTFrameDraw(frame, ctx)
             ctx.endPDFPage()
+        }
+        if !outline.isEmpty {
+            let kids: [[String: Any]] = outline.enumerated().map { i, t in
+                [kCGPDFOutlineTitle as String: t, kCGPDFOutlineDestination as String: i % pages + 1]   // 页号 1 起
+            }
+            CGPDFContextSetOutline(ctx, [kCGPDFOutlineChildren as String: kids] as CFDictionary)
         }
         ctx.closePDF()
     }

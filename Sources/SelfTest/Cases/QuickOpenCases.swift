@@ -139,5 +139,40 @@ enum QuickOpenCases {
         let firstGroup = items.firstIndex { $0.kind == .exerciseGroup } ?? Int.max
         x.check(firstGroup != Int.max && firstGroup > lastFile, "习题组排在文件后面（文件到第 \(lastFile + 1) 条，习题组从第 \(firstGroup + 1) 条起）")
     }
+
+    /// §6.5 第 66 条：没开过、自带几百项目录的大书——第一次 ⌘P 立刻弹出（目录在后台解析，弹出那一下主线程不等它）；
+    /// 弹出时还搜不到它的目录项，稍后解析好了能搜到、点开到那一页。
+    static func quickOpenTOC(_ x: SelfTestContext) async throws {
+        let q = QuickOpenController.shared, ws = x.ws, tag = String(UUID().uuidString.prefix(4))
+        defer { q.close(); x.c.tabs.focusWindow() }
+        let dir = x.out.appendingPathComponent("data/quick-open-toc", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let pdf = dir.appendingPathComponent("自测大目录-\(tag).pdf")
+        try Fixtures.makeTextPDF(at: pdf, pages: 120, outline: (0..<600).map { "大目录\(tag)第\($0)节" })
+        let doc = try await ws.importPDF(at: pdf).document
+        defer { try? ws.trashDocument(id: doc.id) }
+        x.check(!ws.readers.tabs.contains { $0.docID == doc.id }, "前提：这本书没开着")
+
+        let meter = MainBusyMeter()
+        meter.start()
+        let t0 = CFAbsoluteTimeGetCurrent()
+        q.show(for: x.c)
+        q.field.stringValue = "大目录\(tag)第417节"
+        q.refilter()
+        let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+        func tocHit() -> QuickOpenItem? {
+            q.rows.lazy.compactMap { row -> QuickOpenItem? in if case .item(let it) = row { return it }; return nil }
+                .first { if case .toc(let d, _, _, let label) = $0.target { return d == doc.id && label.contains("第417节") }; return false }
+        }
+        let early = tocHit()
+        x.check(ms < 60, "第一次 ⌘P：弹出 + 搜一遍 \(Int(ms)) ms（线 60 ms，目录不在这一下里解析）")
+        x.check(early == nil, "弹出那一刻：这本书的目录还没解析好、搜不到")
+        _ = await x.wait(5) { q.refilter(); return tocHit() != nil }
+        meter.stop()
+        x.check(meter.longest * 1000 < 100, "等目录的这段时间主线程最长一拍 \(Int(meter.longest * 1000)) ms（线 100 ms）")
+        guard let hit = tocHit() else { x.check(false, "稍后：解析好了、搜得到目录项"); return }
+        x.check(true, "稍后：解析好了、搜得到那一项目录（\(hit.title)）")
+        if case .toc(_, let page, _, _) = hit.target { x.check(page == 417 % 120, "目录项指着第 \(417 % 120 + 1) 页（\(page + 1)）") }
+    }
 }
 #endif

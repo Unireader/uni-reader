@@ -789,7 +789,7 @@
 | `Sources/SelfTest/Cases/PadEditCases.swift` | 平板删改名草稿纸、加改删书签的 Mac 侧：经上行处理函数喂消息，查落库与回推的全量。 | REQUIREMENTS.md §1.8、§1.9 | 自测 `padEdits` |
 | `Sources/SelfTest/Cases/PadMirrorCases.swift` | 平板镜像用例：录下发给平板的每一帧，按平板的规矩拼出它手上那份，每步核对与 Mac 一致；平板习题同理。 | SELFTEST.md | 自测 `padExerciseMode2` 等 |
 | `Sources/SelfTest/Cases/PanelCases.swift` | 窗口与面板用例：Inspector、拖窗口、缩略图、习题侧栏、全工作区搜索、批量导入。 | SELFTEST.md | — |
-| `Sources/SelfTest/Cases/QuickOpenCases.swift` | ⌘P 快速打开：面板位置与开合、打开到弹出它的标签、两千道题时的弹出耗时与缓存。 | QUICK-OPEN-PLAN.md §5、§6.5、§9 | 自测 `quickOpen`、`quickOpenBrowse` |
+| `Sources/SelfTest/Cases/QuickOpenCases.swift` | ⌘P 快速打开：面板位置与开合、打开到弹出它的标签、两千道题时的弹出耗时与缓存。 | QUICK-OPEN-PLAN.md §5、§6.5、§9 | 自测 `quickOpen`、`quickOpenBrowse`、`quickOpenTOC` |
 | `Sources/SelfTest/Cases/ReaderCases.swift` | 阅读区用例：贴片、标记层与拖选、⌘+滚轮缩放、文档内查找、命中闪烁、高亮撤销、冒烟。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/RefWindowCases.swift` | 参考窗独立窗口第一次弹出的落点与尺寸。 | REF-WINDOW-PLAN.md §11 | 自测 `refWindowFirstPlacement` |
 | `Sources/SelfTest/Cases/RequirementCases.swift` | `REQUIREMENTS.md §9` 里原先没有任何验证、成本低的几条。 | REQUIREMENTS.md §9 | — |
