@@ -737,7 +737,7 @@
 |---|---|---|---|
 | `Sources/Reader/Scratch/BoardPageSizeControl.swift` | 分页画板的页面尺寸控件（预设 × 横竖 + 宽高输入）：新建表单与「页面」弹层共用。 | BOARD-NOTE-PLAN.md | — |
 | `Sources/Reader/Scratch/BoardPagesPanel.swift` | 分页画板的「页面」面板（工具条那颗按钮弹出，`BOARD-NOTE-PLAN.md §9.4`）。 | BOARD-NOTE-PLAN.md §9.4 | — |
-| `Sources/Reader/Scratch/ScratchCanvasNSLayers.swift` | 草稿纸的画布图层：底纹 / 页面底图 / 笔迹 / 框选装饰 / minimap / 纸样小样。 | BOARD-NOTE-PLAN.md | 自测 `scratchPanEmpty` |
+| `Sources/Reader/Scratch/ScratchCanvasNSLayers.swift` | 草稿纸的画布图层：底纹 / 页面底图 / 笔迹 / 框选装饰 / minimap / 纸样小样。 | BOARD-NOTE-PLAN.md | 自测 `scratchPanEmpty`、`UniReaderTests/ScratchMinimapTests` |
 | `Sources/Reader/Scratch/ScratchInkTiles.swift` | 草稿纸 / 画板笔迹的分块位图（2026-10-07，用户报「macOS 端分页画板滚动很卡顿」）。 | BOARD-NOTE-PLAN.md | `UniReaderTests/ScratchTilesTests` |
 | `Sources/Reader/Scratch/ScratchPadNSView+Images.swift` | 画板上的图：加图、解码、看大图。 | BOARD-NOTE-PLAN.md §3.3 | — |
 | `Sources/Reader/Scratch/ScratchPadNSView+Input.swift` | 草稿纸的输入：指针 / 光标、滚轮 / 捏合、拖动（平移 / 落墨 / 框选）、右键菜单。 | BOARD-NOTE-PLAN.md | — |
@@ -772,7 +772,7 @@
 
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
-| `Sources/SelfTest/Cases/BoardPageCases.swift` | 分页画板的页操作：插页 / 删页 / 改背景 / 改尺寸时笔迹跟着页走、撤销栈清空、落库不重写、重开还在。 | BOARD-NOTE-PLAN.md §9 | 自测 `boardPages`、`boardOpenAndPull` |
+| `Sources/SelfTest/Cases/BoardPageCases.swift` | 分页画板的页操作：插页 / 删页 / 改背景 / 改尺寸时笔迹跟着页走、撤销栈清空、落库不重写、重开还在。 | BOARD-NOTE-PLAN.md §9 | 自测 `boardPages`、`boardOpenAndPull`、`bigBoardOpen` |
 | `Sources/SelfTest/Cases/BoardSyncCases.swift` | 分页画板与平板同步：没显示过的按库里视口广播、后台时平板滚动停手写库、平板回传视口只写三列。 | BOARD-NOTE-PLAN.md §10.1、§12 | 自测 `boardSync`、`boardFollow` |
 | `Sources/SelfTest/Cases/EditMenuCases.swift` | 编辑菜单与单键走响应者链的用例：撤销 / 重做、按键、文字框拿焦点、草稿纸开着时落到对的地方。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/ExerciseGroupCases.swift` | 不关联 PDF 的习题分组：同组同题号更新、别组各是各的；能练、原题 / 到原页灰；改名标题跟着换、同名合并；换组 / 移出；习题标签存档恢复、移除章节、没目录提示。 | EXERCISE-PLAN.md §14、§33 | 自测 `exerciseGroups`、`exerciseTabs` |

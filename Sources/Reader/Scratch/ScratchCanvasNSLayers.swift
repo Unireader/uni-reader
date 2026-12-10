@@ -436,11 +436,20 @@ private final class MinimapCanvas: NSView {
             func m(_ x: Double, _ y: Double) -> CGPoint {
                 CGPoint(x: (CGFloat(x) - world.minX) * k, y: (CGFloat(y) - world.minY) * k)
             }
+            // 🔴 每条各描各的、点按出图像素抽稀（离上一点不到 0.75 像素的跳过）：原来十几万个点连成**一整条**路径一次描，
+            // CoreGraphics 描又长又自相交的大路径极慢——1640 条 / 16.8 万点的画板打开时主线程卡 5 秒多（2026-12-10 自测 `bigBoardOpen` 采样）
             for st in o.strokes where st.points.count > 1 {
-                ctx.move(to: m(st.points[0].dx, st.points[0].dy))
-                for p in st.points.dropFirst() { ctx.addLine(to: m(p.dx, p.dy)) }
+                var last = m(st.points[0].dx, st.points[0].dy)
+                ctx.move(to: last)
+                for p in st.points.dropFirst() {
+                    let q = m(p.dx, p.dy)
+                    if abs(q.x - last.x) + abs(q.y - last.y) < 0.75 { continue }
+                    ctx.addLine(to: q)
+                    last = q
+                }
+                if let end = st.points.last { ctx.addLine(to: m(end.dx, end.dy)) }   // 收尾那一点照画（短笔不至于整条被抽没）
+                ctx.strokePath()
             }
-            ctx.strokePath()
             img = ctx.makeImage()
         }
         skeleton = (key, img, world)

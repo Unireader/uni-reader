@@ -108,5 +108,47 @@ enum BoardPageCases {
         v.notePull(120, ended: false)
         x.check(s.boardPages.count == 5, "松手后再拉一次：又加一页")
     }
+
+    /// BINARY-INK §7「真机打开时间」Mac 那半（原写「待用户实测」）：1640 条、约 16.8 万点的画板——
+    /// 解码这一段（读库之后、上屏之前，多核并行）有上限；整块打开（选中标签 → 笔迹全部到位）也有上限。Debug 包比发布包慢几倍，线按 Debug 定。
+    static func bigBoardOpen(_ x: SelfTestContext) async throws {
+        let ws = x.ws
+        let board = try ws.createBoard(title: "自测大画板\(UUID().uuidString.prefix(4))")
+        defer { try? ws.trashBoard(id: board.id) }
+        let n = 1640, perStroke = 103
+        let strokes = (0..<n).map { i -> InkStroke in
+            let y0 = Double(i / 40) * 30, x0 = Double(i % 40) * 25
+            return InkStroke(page: 0, color: .defaultInk, width: 2, type: .ballpoint,
+                             points: (0..<perStroke).map { k in InkPoint(x0 + Double(k) * 0.2, y0 + sin(Double(k) / 8) * 6, 0.5) }, padId: board.id)
+        }
+        let failed = try ws.saveBoardStrokes(boardId: board.id, upserts: strokes.map { ($0, nil) }, deletes: [])
+        x.check(failed.isEmpty, "\(n) 条、\(n * perStroke) 点写进画板")
+        let tr = CFAbsoluteTimeGetCurrent()
+        guard let items = try ws.store?.boardItems(boardId: board.id.uuidString) else { throw SelfTestFailure("读不出画板条目") }
+        x.metric("读库 \(items.count) 条：\(Int((CFAbsoluteTimeGetCurrent() - tr) * 1000)) ms")
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let decoded = WorkspaceManager.decodeBoardContents(items: items, pages: [], boardId: board.id)
+        let decodeMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+        x.metric("解码 \(decoded.strokes.count) 条 / \(decoded.strokes.reduce(0) { $0 + $1.points.count }) 点：\(Int(decodeMs)) ms")
+        x.check(decoded.strokes.count == n && decodeMs < 400, "解码 \(n) 条：\(Int(decodeMs)) ms（Debug 线 400 ms）")
+
+        let initial = Set(ws.readers.all.map(ObjectIdentifier.init))
+        let meter = MainBusyMeter()
+        meter.start()
+        let t1 = CFAbsoluteTimeGetCurrent()
+        let (c, tab) = try AppDelegate.shared!.show(.board(board.id), in: ws, window: x.c, activate: false)
+        defer {
+            for cc in ws.readers.all where !initial.contains(ObjectIdentifier(cc)) { x.dismiss(cc) }
+            if x.c.tabs.tab.docID != x.docId { x.c.tabs.tab.select(x.docId) }
+            x.c.tabs.focusWindow()
+        }
+        _ = await x.wait(8) { tab.session.scratchStrokes.count == n }
+        let openMs = (CFAbsoluteTimeGetCurrent() - t1) * 1000
+        meter.stop()
+        x.metric("打开画板到 \(n) 条笔迹全部到位：\(Int(openMs)) ms；这期间主线程共忙 \(Int(meter.busy * 1000)) ms、最长一拍 \(Int(meter.longest * 1000)) ms、\(meter.turns) 拍")
+        x.check(tab.session.scratchStrokes.count == n, "打开后笔迹全部到位（\(tab.session.scratchStrokes.count) / \(n)）")
+        x.check(openMs < 1500, "整块打开 \(Int(openMs)) ms（Debug 线 1500 ms；小地图骨架原来整条路径一次描时 5.7 秒）")
+        _ = c
+    }
 }
 #endif
