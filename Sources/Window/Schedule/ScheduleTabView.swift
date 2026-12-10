@@ -77,7 +77,7 @@ final class ScheduleTabView: NSView {
         navControl.setToolTip(L("Previous Month"), forSegment: 0)
         navControl.setToolTip(L("Next Month"), forSegment: 1)
         navControl.target = self
-        navControl.action = #selector(navigate)
+        navControl.action = #selector(navigate as () -> Void)
         todayButton.bezelStyle = .push
         todayButton.title = L("Today")
         todayButton.target = self
@@ -191,8 +191,10 @@ final class ScheduleTabView: NSView {
         reload()
     }
 
-    @objc private func navigate() {
-        let step = navControl.selectedSegment == 0 ? -1 : 1
+    @objc private func navigate() { navigate(by: navControl.selectedSegment == 0 ? -1 : 1) }
+
+    /// 换月：-1 上个月、1 下个月。
+    private func navigate(by step: Int) {
         guard let m = ScheduleDay.addingMonths(step, to: month) else { return }
         editor.commit()
         month = m
@@ -443,3 +445,30 @@ enum ScheduleAgentPrompt {
             + "update_schedule_items and add new ones to the same plan with add_schedule_items plan_id. Don't touch finished items."
     }
 }
+
+#if DEBUG
+// MARK: - 自测用的访问口（`Sources/SelfTest/`，只在 Debug 包里有）
+extension ScheduleTabView {
+    var selfTestMonth: String { month }
+    var selfTestSelectedDay: String { selectedDay }
+    var selfTestSelectedItem: String? { selectedItem }
+    /// 点顶栏的 ‹（0）/ ›（1）。（分段控件是「按一下就弹回」的样式，直接设选中段读不回来，所以绕过它）
+    func selfTestNavigate(_ segment: Int) { navigate(by: segment == 0 ? -1 : 1) }
+    func selfTestGoToday() { goToday() }
+    /// 往「添加」框里打字后回车（同输入框的动作）。
+    func selfTestAdd(_ text: String) {
+        window?.makeFirstResponder(addField)
+        addField.stringValue = text
+        addFromField()
+    }
+    /// 键盘焦点在不在「添加」框里（编辑中的框，焦点在它的字段编辑器上）。
+    var selfTestAddFieldFocused: Bool {
+        guard let r = window?.firstResponder else { return false }
+        return r === addField || ((r as? NSTextView)?.delegate as AnyObject?) === addField
+    }
+    /// 月历的双击格子 / 拖放落下、当天列表的勾选（各视图的回调，同鼠标操作的结果）。
+    func selfTestDoubleClick(day: String) { monthView.onDoubleClickDay(day) }
+    func selfTestDrop(_ ids: [String], on day: String) { monthView.onDropItems(ids, day) }
+    func selfTestToggle(_ id: String, done: Bool) { list.onToggle(id, done) }
+}
+#endif
