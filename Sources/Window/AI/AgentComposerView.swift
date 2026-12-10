@@ -597,3 +597,10 @@ final class ComposerTextView: NSTextView {
         super.keyDown(with: event)
     }
 }
+
+#if DEBUG
+extension AgentComposerView {
+    /// 界面测试：输入框本身（打字用 `insertText`，同用户敲字走的路）。
+    var selfTestTextView: NSTextView { textView }
+}
+#endif

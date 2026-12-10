@@ -883,7 +883,7 @@
 |---|---|---|---|
 | `Sources/Window/AI/AgentChatNSView.swift` | Agent 面板的一段对话：标题行（历史 / 上下文 / 更多 / 新对话）+ 状态条 + 对话记录 + 权限请求 + 输入区。 | ACP-AGENT-PLAN.md | — |
 | `Sources/Window/AI/AgentChatsView.swift` | Inspector「Agent」页的外壳：顶上一条标签（一段并行对话一格 + 新建 / 关闭），下面是眼前这段对话的 `AgentChatNSView`。 | ACP-AGENT-PLAN.md | — |
-| `Sources/Window/AI/AgentComposerView.swift` | Agent 面板的输入区：待发图片 + 多行输入 + 底行（附件 / 模式 / 模型 / 占用 / 发送）；回车发送，输入法组字时的回车是上屏。 | ACP-AGENT-PLAN.md | — |
+| `Sources/Window/AI/AgentComposerView.swift` | Agent 面板的输入区：待发图片 + 多行输入 + 底行（附件 / 模式 / 模型 / 占用 / 发送）；回车发送，输入法组字时的回车是上屏。 | ACP-AGENT-PLAN.md | `UniReaderTests/AgentComposerDraftTests` |
 | `Sources/Window/AI/AgentDisclosureView.swift` | 折叠块：一行表头 + 点开才看得见的正文（思考过程、工具输出共用）。 | ACP-AGENT-PLAN.md | — |
 | `Sources/Window/AI/AgentImageThumbView.swift` | 图片缩略图（输入框上待发的 / 对话里发过的）：固定圆角正方形，等比填满、裁掉多余。 | ACP-AGENT-PLAN.md | — |
 | `Sources/Window/AI/AgentImageViewer.swift` | Agent 面板里点缩略图看原图：一扇普通的可调大小窗口，全 App 只留一扇（再点别的图就换内容）。 | ACP-AGENT-PLAN.md | — |
