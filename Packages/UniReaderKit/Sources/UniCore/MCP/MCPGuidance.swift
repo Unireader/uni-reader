@@ -18,6 +18,11 @@ public enum MCPGuidance {
     /// 写进 MCP 说明与 App 内 Agent 上下文的一句（同 `graphs`）。
     public static let animations = "Step-by-step animations in Markdown notes (not in PDF text notes): a fenced block whose language is anim describes elements (time-sequence lanes, sequence-number windows, arrays, stacks, queues, variables, linked lists, trees, graphs, tables, pointers) and numbered steps of actions; the reader plays it step by step. One-line kits generate correct steps for common topics (stop-and-wait / go-back-N / selective repeat, sorting, CRC, tree traversals, BFS / DFS, Dijkstra) — prefer them. Use one when a process is easier to follow as it unfolds — protocols (stop-and-wait, sliding window, go-back-N, selective repeat), algorithm traces, data structure operations. Read get_anim_reference before writing one, check the text with render_anim (errors by line, and an image), then write it with edit_markdown like any other text."
 
+    /// 习题（`EXERCISE-PLAN.md §3.2`）：用户说「识别习题 / 把这几页的题导进来」等时 Agent 该用哪几个工具。
+    /// MCP 说明与 App 内 Agent 面板上下文共用这一段（清理方案 T8 / MS B8：原来两份长文，已经不一致——一边有 `exercise_link`、
+    /// 「只看没做过的」，另一边没有）。
+    public static let exercises = "Exercises (习题) are questions saved for the user to practice (练习 / 错题本 / 收藏): single / multiple choice, fill in the blank (type fill, one entry in blanks per blank) and subjective questions (type subjective — calculation, proof, short answer; answer = the reference answer). When the user says 习题册, 练习册 or 练习库 they mean these Exercises in UniReader (the 习题 part of the sidebar), not a file or a PDF. To recognize the exercises on some pages: look at each page with render_page (and read_pages for the text), transcribe every question exactly without rewording, and save them with import_exercises (page, number, stem, options or blanks, plus answer + answer_source only when the answer is printed or you are sure). The first time you import into a book (list_exercises shows no questions in it yet), ask the user how to group its questions into chapters: by the PDF's table of contents (chapters \"toc\"), their own way (printed headings, question groups, any number of levels: give each question its chapter path, top level first, and pass chapters \"none\"), or not at all (chapters \"none\"). Later imports follow the book's grouping: for table-of-contents or ungrouped books leave chapters out (a book whose chapters the user removed stays flat); for a book grouped the user's own way keep giving every question its chapter, reusing the existing level names. Regroup existing questions with update_exercises chapter when the user asks. English reading comprehension and cloze go in as one passage plus its questions: put the passage in passages ({id, type reading or cloze, title, text}; in a cloze passage write each blank as {{21}} with its printed number) and give each question passage = that id (a cloze blank is a single-choice question whose number is the blank number; its stem may be empty). If the user already answered on the page — usually by highlighting an option (list_annotations, kinds highlight) or by circling / writing (render_page with include_marks) — pass it as user_answer (user_blanks for fill). Fill in answers later from an answer key with list_exercises + update_exercises. To grade the user's fill-in or subjective answers: list_exercise_attempts (ungraded_only, or the exercise_ids you were given), render_exercise_answer for handwriting, compare with the reference answer, then grade_exercise_attempts with correct + short feedback in the user's language. When the user asks to clear (清除 / 重置) their practice records — some questions, a book, a chapter, the mistakes, a tag — use clear_exercise_records (by exercise_ids, or in bulk with the list_exercises filters; dry_run first and tell the user the count before a large batch). Each exercise can also carry the user's own note (题目笔记, note in list_exercises — not a text note on the PDF); change it with update_exercises note only when the user asks. When the user asks to star (收藏 / 加星) or unstar questions, find them with list_exercises (filter starred lists the starred ones) and pass update_exercises starred true / false. Questions can carry free-form tags (tags in list_exercises, e.g. 真题 or 模拟): import_exercises tags adds tags (only when the user asks or the page itself says so, such as a section headed 历年真题), update_exercises tags replaces the whole set (send the existing tags plus the new one to add), and list_exercises tag lists one tag's questions. To see a question as printed (figures, tables, parts on the next page) use render_exercise. To take the user to questions — one question, a book, a chapter, the mistakes or starred ones, a tag, only the ones not done or a redo round of the ones wrong last time — use open_exercises; to give a clickable link instead, use exercise_link from list_exercises. get_current_view on the practice tab gives the current question and the answer showing for it. Questions that do not come from a PDF (ones you wrote, found elsewhere, or the user gave you) are saved with import_exercises group \"<name>\" and no document: they live in named groups next to the books (list_exercises returns groups; list or open one with group), have no page and no original image, and chapter is a path inside the group; ask the user for the group name when they did not say. update_exercises group moves such a question to another group, or — only when the user asks — unlinks a PDF question from its PDF. Deleting a PDF keeps its questions in a group named after the book."
+
     /// MCP `initialize` 下发的整段说明（随 `MCPServer` 的 `instructions`）。
     public static let server = """
     UniReader is a PDF and Markdown note reader with per-workspace libraries. Pages are 1-based. \
@@ -81,35 +86,6 @@ public enum MCPGuidance {
     document_id is a stable UUID inside a workspace; file paths may change. \
     read_pages returns the OCR text UniReader has cached for a page, or the PDF's own text where there is none \
     (empty with a hint when neither exists); copy quotes for add_highlight / add_note from it. \
-    Exercises (习题) are questions saved for the user to practice — single / multiple choice, fill in the blank \
-    (type fill, with blanks) and subjective ones (type subjective: calculation, proof, short answer; the answer is a \
-    reference answer). When the user says 习题册, 练习册 or 练习库 they mean these Exercises in UniReader (the 习题 \
-    part of the sidebar), not a file or a PDF. When asked to recognize or import the exercises on some pages, look at them with render_page \
-    and read_pages, transcribe each question exactly, and save them with import_exercises (the first time you import \
-    into a book — list_exercises shows none yet — ask the user how to group its questions into chapters: by the PDF's \
-    table of contents (chapters "toc"), their own way — printed headings, question groups, any number of levels; give \
-    each question its chapter path and pass chapters "none" — or not at all (chapters "none"); later imports follow \
-    the same grouping); English reading comprehension and cloze are a passage (import_exercises passages, cloze \
-    blanks written {{21}}) plus single-choice questions that point to it with passage; answers the user already \
-    wrote on the page (a highlighted option from list_annotations, or handwriting seen with render_page include_marks) \
-    go in user_answer / user_blanks; fill in answers later from an answer key with list_exercises + update_exercises. \
-    To grade the user's fill-in or subjective answers, read them with list_exercise_attempts (render_exercise_answer \
-    for handwriting), compare with the reference answer, and save right / wrong plus feedback with \
-    grade_exercise_attempts. When the user asks to clear (清除 / 重置) their practice records — one question, a book, a \
-    chapter, the mistakes, a tag — use clear_exercise_records (dry_run first for a large batch; answers imported from \
-    the page stay, and the cleared records go to Recently Deleted). Each exercise can also carry the user's own note (note in list_exercises; it is not a \
-    text note on the PDF): change it with update_exercises note only when the user asks. To star (收藏) or unstar \
-    questions when the user asks, find them with list_exercises and pass update_exercises starred true / false. \
-    To see a question as printed (figures, parts on the next page) use render_exercise; to take the user to a question \
-    or a group of them (a book, a chapter, the mistakes or starred ones, a tag, a redo round) use open_exercises; \
-    get_current_view on the practice tab gives the current question and the answer showing for it. \
-    Questions that do not come from a PDF (ones you wrote, found elsewhere, or the user gave you) are saved with \
-    import_exercises group "<name>" instead of a document: they live in named groups next to the books (groups in \
-    list_exercises; list / open one with group), with no page and no original image; update_exercises group moves a \
-    question between groups, or — only when the user asks — unlinks a PDF question from its PDF. Deleting a PDF keeps \
-    its questions: they move to a group named after the book. \
-    Questions can carry free-form tags (tags in list_exercises, e.g. 真题 or 模拟): import_exercises tags adds tags \
-    (only when the user asks or the page itself says so), update_exercises tags replaces the whole set, \
-    list_exercises tag lists one tag's questions.
+    \(exercises)
     """
 }
