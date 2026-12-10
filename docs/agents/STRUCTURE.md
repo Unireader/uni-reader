@@ -772,6 +772,7 @@
 
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
+| `Sources/SelfTest/Cases/BoardPageCases.swift` | 分页画板的页操作：插页 / 删页 / 改背景 / 改尺寸时笔迹跟着页走、撤销栈清空、落库不重写、重开还在。 | BOARD-NOTE-PLAN.md §9 | 自测 `boardPages` |
 | `Sources/SelfTest/Cases/BoardSyncCases.swift` | 分页画板与平板同步：没显示过的按库里视口广播、后台时平板滚动停手写库、平板回传视口只写三列。 | BOARD-NOTE-PLAN.md §10.1、§12 | 自测 `boardSync` |
 | `Sources/SelfTest/Cases/EditMenuCases.swift` | 编辑菜单与单键走响应者链的用例：撤销 / 重做、按键、文字框拿焦点、草稿纸开着时落到对的地方。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/InkCases.swift` | 笔迹用例：平板写字、收笔交接、批量改、框选与擦除的四条路径、写满字的页、滚过写满字的页、跳到正在写的那一页。 | SELFTEST.md | — |
