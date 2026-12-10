@@ -675,7 +675,7 @@
 | `Sources/Markdown/GrapherBlocks.swift` | 笔记里的 ```grapher 图形块（方案见 `GRAPHER-BLOCK-PLAN.md`）。 | GRAPHER-BLOCK-PLAN.md | — |
 | `Sources/Markdown/LatexCheck.swift` | Agent 写进来的公式能不能画出来（用户 2026-11-17：给 Agent 加 LaTeX 约束，避免写出渲染不了的公式；不支持的命令以后按需要再加）。 | MARKDOWN-NOTES-PLAN.md | — |
 | `Sources/Markdown/MarkdownLook.swift` | UniReader 对 Markdown 引擎包（markdown-engine-native）的公共配置：外观（系统颜色、标题尺度、阅读背景）、菜单文字。 | MARKDOWN-NOTES-PLAN.md §27 | `UniReaderTests/NoteReadingBackgroundTests` |
-| `Sources/Markdown/MarkdownNoteEditor.swift` | 批注正文 / 图片说明编辑框的几样公共小东西（编辑框本身是引擎包的 `MarkdownEditorView`，由 `MarkdownEditorHost` 装进弹窗）。 | MARKDOWN-NOTES-PLAN.md | — |
+| `Sources/Markdown/MarkdownNoteEditor.swift` | 批注正文 / 图片说明编辑框的几样公共小东西（编辑框本身是引擎包的 `MarkdownEditorView`，由 `MarkdownEditorHost` 装进弹窗）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/NoteCodeColorTests` |
 | `Sources/Markdown/SnapshotCache.swift` | 笔记里自定义块（```anim / ```grapher）的静态图缓存（键含出图用到的全部输入，满了整个清掉）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/SnapshotCacheTests`、`UniReaderTests/BlockPictureScaleTests` |
 | `Sources/Markdown/StaticMarkdownView.swift` | 只读的 Markdown 正文（Agent 面板的回复 / 思考过程 / 用户消息，习题的题干 / 选项 / 解析，日程说明；`ACP-AGENT-PLAN.md` A3）。 | ACP-AGENT-PLAN.md | `UniReaderTests/SampleSheetsTests` |
 | `Sources/Markdown/WorkspaceWikiIndex.swift` | 笔记里的 `[[…]]` 指向什么、`![[…]]` 附件是哪个文件。 | MARKDOWN-NOTES-PLAN.md §3 | `UniReaderTests/NoteLinkOpenTests` |
