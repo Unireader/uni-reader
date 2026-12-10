@@ -34,30 +34,30 @@ final class ScratchPadNSView: NSView {
 
     /// 画板笔记（v16，`BOARD-NOTE-PLAN.md §3.3`）：这张纸就是一整篇画板，占一个标签页——
     /// 不能关（关 = 关标签）、没有页面底图，但能放图。
-    private var standalone: Bool { session.isBoard && session.board?.id == padID }
+    var standalone: Bool { session.isBoard && session.board?.id == padID }
     /// 分页画板（v17，`BOARD-NOTE-PLAN.md §9`）：页竖排、竖向滚动、到底上拉加页。
-    private var paged: Bool { standalone && session.isPagedBoard }
+    var paged: Bool { standalone && session.isPagedBoard }
     private let pagesLayer = BoardPagesCALayer()
     /// 到底之后还在往下滚（屏幕点）：超过 `pullThreshold` 就在末尾加一页；一次手势只加一页。
-    private var pullOver: CGFloat = 0
+    var pullOver: CGFloat = 0
     private var pullFired = false
-    private var lastPullAt: CFTimeInterval = 0
+    var lastPullAt: CFTimeInterval = 0
     private static let pullThreshold: CGFloat = 110
     private let pullHint = NSTextField(labelWithString: L("Keep pulling to add a page"))
 
-    private var vp = ScratchViewport()
+    var vp = ScratchViewport()
     private var didPlace = false
     /// 画板视口节流写回（离开/持续滚动缩放中不逐帧落库，停手 0.6s 后写一次；见 `viewportChanged`）。
     private var viewportSaveWork: DispatchWorkItem?
     /// 库里那份视口是从这里读出 / 写进去的哪一个：本端没挪过就不写（`flushViewportSave`）。平板跟着同一篇时
     /// 会把它那边的位置写进库里（`boardViewport`），Mac 这边离开时若照旧无条件写一次，就把平板的位置盖掉了。
     private var savedViewport: ScratchViewport?
-    private var showMinimap = true
-    private var cursor: CGPoint?
+    var showMinimap = true
+    var cursor: CGPoint?
 
     private let grid = ScratchGridCALayer()
     private let pageLayer = ScratchPageCALayer()
-    private let imagesLayer = BoardImagesCALayer()
+    let imagesLayer = BoardImagesCALayer()
     /// 已落的笔迹：分块位图，平移只挪块不重画（`ScratchInkTiles.swift`）。正在写的那一笔仍在 `liveLayer` 里直接画。
     private let inkLayer = ScratchInkTilesLayer()
     /// minimap 手上的笔迹过期了（笔迹变了才重新交给它，别每帧都塞一遍全集）
@@ -68,30 +68,30 @@ final class ScratchPadNSView: NSView {
     private var followDriving = false
     private var lastSentAnchor: (page: Int, frac: Double)?
     private let liveLayer = ScratchInkCALayer()
-    private let lassoLayer = ScratchLassoCALayer()
+    let lassoLayer = ScratchLassoCALayer()
     private let eraserRing = QuietShapeLayer()
     private let topBand = NSView()
     private let hint = NSStackView()
     private let hintTitle = NSTextField(labelWithString: L("Blank scratchpad"))
     private let hintBody = NSTextField(wrappingLabelWithString: "")
-    private let bar = ScratchToolbarView()
-    private let minimap = ScratchMinimapView()
+    let bar = ScratchToolbarView()
+    let minimap = ScratchMinimapView()
 
     private var pageImage: CGImage?
     private var pageImageWidth = 0
 
     // 手势
-    private enum Drag { case pan(start: CGPoint, mouse: CGPoint), ink, lasso(LassoDragMode) }
-    private var drag: Drag?
-    private var dragStartView: CGPoint = .zero
+    enum Drag { case pan(start: CGPoint, mouse: CGPoint), ink, lasso(LassoDragMode) }
+    var drag: Drag?
+    var dragStartView: CGPoint = .zero
     // 框选（瞬态，bounds 记画布坐标）
-    private var lassoPath: [CGPoint]?
-    private var lassoSel: (ids: Set<UUID>, bounds: CGRect)?
-    private var lassoGhost: CGSize = .zero
-    private var lassoScale: LassoScale?
+    var lassoPath: [CGPoint]?
+    var lassoSel: (ids: Set<UUID>, bounds: CGRect)?
+    var lassoGhost: CGSize = .zero
+    var lassoScale: LassoScale?
 
     private var bag = Set<AnyCancellable>()
-    private var trackingArea: NSTrackingArea?
+    var trackingArea: NSTrackingArea?
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -139,12 +139,12 @@ final class ScratchPadNSView: NSView {
 
     // MARK: 状态
 
-    private var pad: ScratchPad? { session.scratchPads.first { $0.id == padID } }
+    var pad: ScratchPad? { session.scratchPads.first { $0.id == padID } }
     private var padIndex: Int { session.scratchPads.firstIndex { $0.id == padID } ?? 0 }
-    private var strokes: [InkStroke] { session.strokes(pad: padID) }
+    var strokes: [InkStroke] { session.strokes(pad: padID) }
     /// 屏幕倍率（笔迹分块按像素切，换到倍率不同的屏幕要换一套块）
-    private var backingScale: CGFloat { window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2 }
-    private var isErasing: Bool { app.pointerTool == .ink && app.padMode == "erase" }
+    var backingScale: CGFloat { window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2 }
+    var isErasing: Bool { app.pointerTool == .ink && app.padMode == "erase" }
     private var eraserCanvasRadius: Double { app.eraserRadius * ScratchPad.eraserRefWidth }
     /// 这张纸是不是该认领菜单 / 键盘发来的动作：本窗口在前台，且开着的正是这张。
     private var gridInk: NSColor { (pad?.inkIsDark ?? true) ? .black : .white }
@@ -158,7 +158,7 @@ final class ScratchPadNSView: NSView {
         return p.showPage && session.pdf?.page(at: p.anchorPage) != nil
     }
     /// 画板上的图（草稿纸上恒为空）。
-    private var images: [BoardImage] { standalone ? session.boardImages : [] }
+    var images: [BoardImage] { standalone ? session.boardImages : [] }
     private var contentBounds: CGRect? {
         // 笔迹外框走会话里按修订号缓存的那份（视口每变一次都来，别每次逐点重算）
         var r = session.inkBounds(pad: padID)
@@ -167,7 +167,7 @@ final class ScratchPadNSView: NSView {
         if paged, let pb = session.boardLayout.bounds { r = r.map { $0.union(pb) } ?? pb }
         return r
     }
-    private var hasContent: Bool { !strokes.isEmpty || showsPage || !images.isEmpty || paged }
+    var hasContent: Bool { !strokes.isEmpty || showsPage || !images.isEmpty || paged }
 
     private func installObservers() {
         session.$scratchStrokes.receive(on: DispatchQueue.main)
@@ -326,7 +326,7 @@ final class ScratchPadNSView: NSView {
         minimap.imageRects = images.map(\.rect)
     }
 
-    private func refreshEraserRing() {
+    func refreshEraserRing() {
         guard isErasing, app.eraserRing, let c = cursor else { eraserRing.isHidden = true; return }
         let r = eraserCanvasRadius * vp.zoom
         eraserRing.isHidden = false
@@ -335,7 +335,7 @@ final class ScratchPadNSView: NSView {
     }
 
     /// 视口一变：底纹 / 笔迹 / 页面 / 框选 / 圆环 / minimap / 缩放读数都跟上。
-    private func viewportChanged() {
+    func viewportChanged() {
         grid.viewport = vp
         grid.setNeedsDisplay()
         inkLayer.update(viewport: vp, size: bounds.size, scale: backingScale)
@@ -371,7 +371,7 @@ final class ScratchPadNSView: NSView {
     }
 
     /// 视口中心所在的页（0 起）。
-    private var currentPageIndex: Int {
+    var currentPageIndex: Int {
         session.boardPageIndex(forCanvasY: Double(vp.origin.y + bounds.height / (2 * vp.zoom)))
     }
 
@@ -436,11 +436,11 @@ final class ScratchPadNSView: NSView {
                       ink: gridInk)
     }
 
-    private func clampViewport() { vp = clamped(vp) }
+    func clampViewport() { vp = clamped(vp) }
 
     /// 视口夹取：无限画布走软边界（`ScratchBounds`）；分页夹在页范围内——页比视口窄时水平居中，
     /// 竖向上下各留一段边距（顶上多让出工具栏那段）。
-    private func clamped(_ v: ScratchViewport) -> ScratchViewport {
+    func clamped(_ v: ScratchViewport) -> ScratchViewport {
         guard paged, let pb = session.boardLayout.bounds else {
             return ScratchBounds.clamp(v, content: contentBounds, viewport: bounds.size)
         }
@@ -458,7 +458,7 @@ final class ScratchPadNSView: NSView {
     }
 
     /// 分页：第 i 页页顶、按页宽适配（缩放上限 2，页再窄也不放太大）。
-    private func pageTop(_ i: Int) -> ScratchViewport {
+    func pageTop(_ i: Int) -> ScratchViewport {
         let l = session.boardLayout, s = bounds.size
         let z = min(max((s.width - 48) / CGFloat(l.width), ScratchViewport.zoomMin), 2)
         let r = l.rect(min(max(0, i), max(0, l.count - 1)))
@@ -496,7 +496,7 @@ final class ScratchPadNSView: NSView {
     }
 
     /// 本机动了视口（滚轮 / 捏合 / 拖动 / 点击 / 回中 / minimap）：不再跟平板，此后本机领头。
-    private func stopFollow() {
+    func stopFollow() {
         guard follower.isActive || follower.isSuppressing || followLink != nil else { return }
         follower.reset()
         followLink?.invalidate()
@@ -521,7 +521,7 @@ final class ScratchPadNSView: NSView {
 
     /// 分页到底后继续往下滚 / 拖：累计超出的屏幕距离；超过阈值就在末尾加一页（一次手势只加一页）。
     /// `over` = 这一下想走但被夹掉的距离（屏幕点，正 = 往下）。
-    private func notePull(_ over: CGFloat, ended: Bool) {
+    func notePull(_ over: CGFloat, ended: Bool) {
         guard paged else { return }
         if over > 0 { pullOver += over } else if over < 0 { pullOver = 0 }
         pullHint.isHidden = !(pullOver > 12 && !pullFired)
@@ -603,7 +603,7 @@ final class ScratchPadNSView: NSView {
     private var animLink: CADisplayLink?
 
     /// 回中 / 适应内容：0.18s 缓出过渡（逐帧改视口，整层重画）。
-    private func animateViewport(to target: ScratchViewport) {
+    func animateViewport(to target: ScratchViewport) {
         stopFollow()
         viewportAnim = (vp, target, CACurrentMediaTime())
         if animLink == nil {
@@ -682,882 +682,14 @@ final class ScratchPadNSView: NSView {
             }
     }
 
-    private func close() {
+    func close() {
         if let c = onRequestClose { app.scratchInkCancel(in: session); c(); return }
         guard !standalone else { return }
         app.scratchInkCancel(in: session)
         session.openPadID = nil
     }
-
-    // MARK: 指针 / 光标
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let t = trackingArea { removeTrackingArea(t) }
-        let t = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate,
-                                                     .activeInActiveApp, .inVisibleRect], owner: self, userInfo: nil)
-        addTrackingArea(t)
-        trackingArea = t
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        cursor = convert(event.locationInWindow, from: nil)
-        refreshEraserRing()
-    }
-    override func mouseExited(with event: NSEvent) {
-        cursor = nil
-        refreshEraserRing()
-    }
-
-    /// 光标反馈：十字 = 会落墨，箭头 = 框选，手型 = 拖动即平移。
-    override func cursorUpdate(with event: NSEvent) { currentCursor().set() }
-    private func currentCursor() -> NSCursor {
-        switch app.pointerTool {
-        case .ink: return .crosshair
-        case .lasso: return .arrow
-        default:
-            if case .pan = drag { return .closedHand }
-            return .openHand
-        }
-    }
-
-    // MARK: 滚轮 / 捏合
-
-    override func scrollWheel(with event: NSEvent) {
-        stopFollow()
-        var dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
-        if !event.hasPreciseScrollingDeltas { dx *= 10; dy *= 10 }
-        if event.modifierFlags.contains(.command) {
-            guard dy != 0, event.momentumPhase == [] else { return }
-            let factor = min(max(exp(-dy * 0.008), 0.5), 2)   // 手感旋钮同阅读区 ⌘滚轮
-            let anchor = convert(event.locationInWindow, from: nil)
-            vp = clamped(vp.zoomed(by: factor, anchorScreen: anchor))
-            viewportChanged()
-            return
-        }
-        // 分页「到底上拉加页」：手指在触控板上的这段手势才算（惯性甩出去的不算，免得一甩就多一页）；
-        // 普通滚轮没有手势阶段，停手 0.6s 后重新计。
-        if event.phase.contains(.began) || (event.phase == [] && event.momentumPhase == []
-                                            && CACurrentMediaTime() - lastPullAt > 0.6) {
-            notePull(0, ended: true)
-        }
-        guard dx != 0 || dy != 0 else {
-            if event.phase.contains(.ended) || event.phase.contains(.cancelled) { notePull(0, ended: true) }
-            return
-        }
-        let wantY = vp.origin.y - dy / vp.zoom
-        vp.origin = CGPoint(x: vp.origin.x - dx / vp.zoom, y: wantY)
-        clampViewport()
-        if paged, event.momentumPhase == [] {
-            lastPullAt = CACurrentMediaTime()
-            notePull((wantY - vp.origin.y) * vp.zoom, ended: false)
-        }
-        if event.phase.contains(.ended) || event.phase.contains(.cancelled) { notePull(0, ended: true) }
-        viewportChanged()
-    }
-
-    override func magnify(with event: NSEvent) {
-        stopFollow()
-        let anchor = convert(event.locationInWindow, from: nil)
-        vp = clamped(vp.zoomed(by: 1 + event.magnification, anchorScreen: anchor))
-        viewportChanged()
-    }
-
-    // MARK: 拖动（平移 / 落墨 / 框选）
-
-    override func mouseDown(with event: NSEvent) {
-        stopFollow()
-        window?.makeFirstResponder(self)
-        let p = convert(event.locationInWindow, from: nil)
-        dragStartView = p
-        cursor = p
-        // 画板上双击一张图 = 看大图（落墨工具下双击仍是写字）
-        if event.clickCount == 2, app.pointerTool != .ink, let im = image(atView: p) {
-            showLargeImage(im)
-            return
-        }
-        switch app.pointerTool {
-        case .ink:
-            drag = .ink
-            let c = vp.toCanvas(p)
-            let start = InkPoint(Double(c.x), Double(c.y), 0.5)
-            if isErasing {
-                app.scratchErase([start], in: session)
-            } else {
-                guard let pen = app.pens.indices.contains(app.padPenIndex) ? app.pens[app.padPenIndex] : app.pens.first
-                else { drag = nil; return }
-                // 相对粗细模式：本机纸/画板知道自己当前的视口缩放，按它折算（见 `AppModel.relativeInkWidth`）。
-                let w = app.relativeInkWidth ? pen.width / max(0.05, Double(vp.zoom)) : pen.width
-                app.scratchInkBegin(in: session, pad: padID, color: pen.color, width: w, type: pen.type, points: [start])
-            }
-        case .lasso:
-            drag = .lasso(lassoBeginMode(at: p))
-        case .textSelect, .snip:
-            // 框选截图在草稿纸上不适用（纸上没有 PDF 页可重渲），当平移处理
-            drag = .pan(start: vp.origin, mouse: p)
-            NSCursor.closedHand.set()
-        }
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        let p = convert(event.locationInWindow, from: nil)
-        cursor = p
-        switch drag {
-        case .pan(let start, let mouse):
-            let wantY = start.y - (p.y - mouse.y) / vp.zoom
-            vp.origin = CGPoint(x: start.x - (p.x - mouse.x) / vp.zoom, y: wantY)
-            clampViewport()
-            if paged {   // 拖着纸往上拉过了底：拉够一段就加一页（这次拖动只加一页）
-                pullOver = 0
-                notePull((wantY - vp.origin.y) * vp.zoom, ended: false)
-            }
-            viewportChanged()
-        case .ink:
-            let c = vp.toCanvas(p)
-            let pt = InkPoint(Double(c.x), Double(c.y), 0.5)
-            if isErasing {
-                app.scratchErase([pt], in: session)
-                refreshEraserRing()
-            } else if event.modifierFlags.contains(.shift) {
-                // ⇧ 尺子：整笔替换为「起点 → 45° 吸附终点」两点直线（画布等比 → aspect = 1）
-                guard let live = session.scratchLive, let a = live.points.first else { return }
-                let s = InkEdit.rulerSnap(start: SIMD2(a.dx, a.dy), current: SIMD2(pt.dx, pt.dy), aspect: 1)
-                app.scratchInkLineTo(InkPoint(s.x, s.y, 0.5), in: session)
-            } else {
-                app.scratchInkAppend([pt], in: session)
-            }
-        case .lasso(let mode):
-            lassoDragged(mode, to: p, shift: event.modifierFlags.contains(.shift))
-        case nil:
-            break
-        }
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        let d = drag
-        drag = nil
-        switch d {
-        case .ink:
-            if !isErasing { app.scratchInkEnd(in: session) }   // 擦除每批即时生效，无需收尾
-            session.scratchUndo.seal()                          // 抬笔 = 这一组擦除封口
-        case .lasso(let mode):
-            lassoEnded(mode)
-        case .pan:
-            notePull(0, ended: true)
-        default:
-            break
-        }
-        window?.invalidateCursorRects(for: self)
-        currentCursor().set()
-    }
-
-    // MARK: 右键菜单（有选中集给四项；没有就只给「粘贴」）
-
-    override func menu(for event: NSEvent) -> NSMenu? {
-        cursor = convert(event.locationInWindow, from: nil)
-        let m = NSMenu()
-        let paste = ClosureMenuItem(L("Paste"), action: { [weak self] in self?.pasteInk() })
-        if !InkClipboard.hasInk() && !(standalone && NSImage.canInit(with: .general)) { paste.action = nil }
-        defer {
-            if standalone {
-                m.addItem(.separator())
-                m.addItem(ClosureMenuItem(L("Insert Image…"), action: { [weak self] in self?.chooseImageFile() }))
-                if let c = cursor, let im = image(atView: c) {
-                    m.addItem(ClosureMenuItem(L("View Image"), action: { [weak self] in self?.showLargeImage(im) }))
-                }
-            }
-            if paged, let c = cursor { addPageItems(to: m, at: c) }
-        }
-        if lassoSel != nil {
-            m.addItem(ClosureMenuItem(L("Cut"), action: { [weak self] in self?.cutLassoSelection() }))
-            m.addItem(ClosureMenuItem(L("Copy"), action: { [weak self] in self?.copyLassoSelection() }))
-            m.addItem(paste)
-            m.addItem(ClosureMenuItem(L("Delete"), action: { [weak self] in self?.deleteLassoSelection() }))
-        } else {
-            m.addItem(paste)
-        }
-        return m
-    }
 }
 
-// MARK: - 分页画板：页的右键菜单与「页面」面板（`BOARD-NOTE-PLAN.md §9.4`）
-
-extension ScratchPadNSView {
-    /// 右键点在第 i 页上：前 / 后插页、删页、这一页的背景、所有页的背景。
-    fileprivate func addPageItems(to m: NSMenu, at p: CGPoint) {
-        let i = session.boardPageIndex(forCanvasY: Double(vp.toCanvas(p).y))
-        guard session.boardPages.indices.contains(i) else { return }
-        m.addItem(.separator())
-        let head = NSMenuItem(title: String(format: L("Page %d"), i + 1), action: nil, keyEquivalent: "")
-        head.isEnabled = false
-        m.addItem(head)
-        m.addItem(ClosureMenuItem(L("Insert Page Before"), action: { [weak self] in self?.session.insertBoardPage(at: i) }))
-        m.addItem(ClosureMenuItem(L("Insert Page After"), action: { [weak self] in self?.session.insertBoardPage(at: i + 1) }))
-        let one = NSMenu()
-        for t in BoardTemplate.allCases {
-            let item = ClosureMenuItem(t.label, action: { [weak self] in self?.session.setBoardTemplate(t, pages: [i]) })
-            item.state = session.boardPages[i].template == t ? .on : .off
-            one.addItem(item)
-        }
-        let bg = NSMenuItem(title: L("Page Background"), action: nil, keyEquivalent: "")
-        bg.submenu = one
-        m.addItem(bg)
-        let all = NSMenu()
-        for t in BoardTemplate.allCases {
-            all.addItem(ClosureMenuItem(t.label, action: { [weak self] in
-                guard let self else { return }
-                self.session.setBoardTemplate(t, pages: Set(self.session.boardPages.indices))
-            }))
-        }
-        let bgAll = NSMenuItem(title: L("Background for All Pages"), action: nil, keyEquivalent: "")
-        bgAll.submenu = all
-        m.addItem(bgAll)
-        let del = ClosureMenuItem(L("Delete Page…"), action: { [weak self] in self?.confirmDeletePages([i]) })
-        if session.boardPages.count <= 1 { del.action = nil }
-        m.addItem(del)
-    }
-
-    /// 删页：页上有内容就先问一句（删页不进撤销栈——位置都变了）。
-    fileprivate func confirmDeletePages(_ idx: Set<Int>) {
-        let del = idx.filter { session.boardPages.indices.contains($0) }
-        guard !del.isEmpty, del.count < session.boardPages.count else { NSSound.beep(); return }
-        let hasContent = session.scratchStrokes.contains { del.contains(session.boardPageIndex(of: $0)) }
-            || session.boardImages.contains { del.contains(session.boardPageIndex(of: $0)) }
-        guard hasContent, let win = window else { session.deleteBoardPages(del); return }
-        let a = NSAlert()
-        a.messageText = del.count == 1 ? L("Delete this page?") : String(format: L("Delete %d pages?"), del.count)
-        a.informativeText = L("The strokes and images on it are deleted too. This cannot be undone.")
-        let b = a.addButton(withTitle: L("Delete"))
-        b.hasDestructiveAction = true
-        a.addButton(withTitle: L("Cancel"))
-        a.beginSheetModal(for: win) { [weak self] r in
-            if r == .alertFirstButtonReturn { self?.session.deleteBoardPages(del) }
-        }
-    }
-
-    /// 工具条「页面」：底部分段切「本页」（视口中心所在页的背景 / 插页 / 删页）与「所有页」
-    /// （整本尺寸、页列表多选 → 批量背景 / 插页 / 删页）。
-    fileprivate func showPagesPanel(from anchor: NSView) {
-        let panel = BoardPagesPanel(session: session, currentPage: currentPageIndex)
-        panel.onDelete = { [weak self] idx in self?.confirmDeletePages(idx) }
-        panel.onJump = { [weak self] i in
-            guard let self else { return }
-            self.animateViewport(to: self.pageTop(i))
-        }
-        let vc = NSViewController()
-        vc.view = panel
-        let pop = NSPopover()
-        pop.contentViewController = vc
-        pop.behavior = .transient
-        pop.contentSize = panel.frame.size
-        panel.onResize = { [weak pop] s in pop?.contentSize = s }
-        pop.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
-    }
-}
-
-// MARK: - 框选（画布坐标、不夹；屏幕几何在 `LassoGeometry`，改数据走 `DocSession.moveScratch` 一族，与平板纸上框选同一份）
-
-extension ScratchPadNSView {
-    /// 选中集显示框（视图坐标）：画布外框映到视口再交给 `LassoGeometry`。
-    private func displayBox(_ b: CGRect) -> CGRect {
-        let z = vp.zoom
-        return LassoGeometry.displayBox(content: CGRect(x: (b.minX - vp.origin.x) * z, y: (b.minY - vp.origin.y) * z,
-                                                        width: b.width * z, height: b.height * z))
-    }
-
-    private func ghostPoint(_ p: CGPoint, in box: CGRect) -> CGPoint {
-        LassoGeometry.ghostPoint(p, box: box, offset: lassoGhost, scale: lassoScale)
-    }
-
-    /// 选中的笔迹与图此刻的画布外框（一样不剩 → `.null`）。
-    private func selectionBounds(_ ids: Set<UUID>) -> CGRect {
-        images.filter { ids.contains($0.id) }.reduce(InkEdit.bounds(strokes.filter { ids.contains($0.id) })) { $0.union($1.rect) }
-    }
-
-    /// 起点一次性判定：手柄 = 缩放；框内（含余量）= 移动；点在一张图上 = 选中它并移动；否则 = 重新框选（顺带清掉旧选中）。
-    fileprivate func lassoBeginMode(at p: CGPoint) -> LassoDragMode {
-        if let sel = lassoSel, let m = LassoGeometry.beginMode(at: p, box: displayBox(sel.bounds)) { return m }
-        // 点在一张图上 = 直接选中它并拖动（不必先圈一圈）
-        if let im = image(atView: p) {
-            lassoSel = ([im.id], im.rect)
-            refreshLasso()
-            return .move
-        }
-        lassoSel = nil
-        lassoPath = [p]
-        refreshLasso()
-        return .select
-    }
-
-    fileprivate func lassoDragged(_ mode: LassoDragMode, to p: CGPoint, shift: Bool) {
-        switch mode {
-        case .select:
-            if let last = lassoPath?.last, LassoGeometry.shouldAppend(p, after: last) { lassoPath?.append(p) }
-        case .move:
-            lassoGhost = CGSize(width: p.x - dragStartView.x, height: p.y - dragStartView.y)
-        case .scale(let handle):
-            if let sel = lassoSel,
-               let s = LassoGeometry.scale(handle: handle, box: displayBox(sel.bounds), current: p, freeAspect: shift) {
-                lassoScale = s
-            }
-        }
-        refreshLasso()
-    }
-
-    /// 松手一次性提交（移动 / 缩放）或结算选中（框选）：数据在拖动全程不动。
-    fileprivate func lassoEnded(_ mode: LassoDragMode) {
-        let path = lassoPath, ghost = lassoGhost, gs = lassoScale
-        lassoPath = nil
-        lassoGhost = .zero
-        lassoScale = nil
-        switch mode {
-        case .select: if let path { finishLassoSelect(path: path) }
-        case .move: commitLassoMove(ghost)
-        case .scale: if let gs { commitLassoScale(gs) }
-        }
-        refreshLasso()
-    }
-
-    private func finishLassoSelect(path: [CGPoint]) {
-        guard path.count >= 3 else { return }
-        let poly = path.map { p -> SIMD2<Double> in let c = vp.toCanvas(p); return SIMD2(Double(c.x), Double(c.y)) }
-        let region = LassoRegion(polygon: poly)
-        var ids = session.scratchHits(region, pad: padID)
-        // 图：四角或中心有一个落在圈里，或圈的某一点落在图里，就算选中
-        for im in images {
-            let r = im.rect
-            let probes = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.maxY),
-                          CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.midX, y: r.midY)]
-            let hit = probes.contains { region.contains(SIMD2(Double($0.x), Double($0.y))) }
-                || poly.contains { r.contains(CGPoint(x: $0.x, y: $0.y)) }
-            if hit { ids.insert(im.id) }
-        }
-        guard !ids.isEmpty else { return }
-        lassoSel = (ids, selectionBounds(ids))
-    }
-
-    /// 视图坐标下最上面那张图（后加的叠在上面，所以倒着找）。
-    fileprivate func image(atView p: CGPoint) -> BoardImage? {
-        let c = vp.toCanvas(p)
-        return images.last { $0.rect.contains(c) }
-    }
-
-    private func commitLassoMove(_ t: CGSize) {
-        guard let sel = lassoSel else { return }
-        session.moveScratch(ids: sel.ids, dx: Double(t.width / vp.zoom), dy: Double(t.height / vp.zoom))
-        settleSelection(sel.ids)
-    }
-
-    private func commitLassoScale(_ gs: LassoScale) {
-        guard let sel = lassoSel else { return }
-        let ac = vp.toCanvas(gs.handle.opposite.point(in: displayBox(sel.bounds)))
-        session.scaleScratch(ids: sel.ids, anchor: SIMD2(Double(ac.x), Double(ac.y)), sx: Double(gs.sx), sy: Double(gs.sy))
-        settleSelection(sel.ids)
-    }
-
-    /// 提交后选中框换成选中项此刻的外框；一样都不剩了就放弃选中。
-    private func settleSelection(_ ids: Set<UUID>) {
-        let b = selectionBounds(ids)
-        lassoSel = b.isNull ? nil : (ids, b)
-    }
-
-    // MARK: 剪切 / 复制 / 粘贴 / 删除 / 撤销（与阅读区共用 `InkClipboard`，跨空间由它折算坐标）
-
-    @discardableResult
-    func copyLassoSelection() -> Bool {
-        guard let sel = lassoSel else { return false }
-        let picked = strokes.filter { sel.ids.contains($0.id) }
-        if !picked.isEmpty {
-            InkClipboard.write(strokes: picked, space: .canvas)
-            return true
-        }
-        // 只选中了图：把（最上面那张）图的原文件放进系统剪贴板，别的 App 也能粘
-        guard let im = images.last(where: { sel.ids.contains($0.id) }),
-              let url = workspace?.imageInfo(sha256: im.image)?.url,
-              let img = NSImage(contentsOf: url) else { return false }
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.writeObjects([img])
-        return true
-    }
-
-    func cutLassoSelection() {
-        guard copyLassoSelection() else { return }
-        deleteLassoSelection()
-    }
-
-    /// 粘贴到纸上：落点 = 指针处（没有指针就落视口正中）；从页里抄来的先按源页纵横比折成画布点。粘完即选中 + 切到框选。
-    /// 摆放数学与平板纸上粘贴同一份（`InkPaste.placeOnCanvas`）。
-    func pasteInk() {
-        guard let clip = InkClipboard.read(), !clip.strokes.isEmpty else {
-            if standalone { pasteImage() }   // 画板上 ⌘V 一张图 = 放一张图
-            return
-        }
-        let out = InkPaste.placeOnCanvas(strokes: clip.strokes, space: clip.space, sourceAspect: clip.aspect, pad: padID,
-                                         center: vp.toCanvas(cursor ?? CGPoint(x: bounds.midX, y: bounds.midY)))
-        guard !out.isEmpty else { return }
-        session.scratchEdit("Paste", kind: .paste) { session.scratchStrokes.append(contentsOf: out) }
-        app.pointerTool = .lasso
-        let ids = Set(out.map(\.id))
-        lassoSel = (ids, selectionBounds(ids))
-        refreshLasso()
-    }
-
-    func deleteLassoSelection() {
-        guard let sel = lassoSel else { return }
-        session.deleteScratch(ids: sel.ids)
-        clearLassoSelection()
-    }
-    func undoStep(redo: Bool) {
-        clearLassoSelection()
-        app.undoScratch(in: session, redo: redo)
-    }
-
-    @discardableResult
-    func clearLassoSelection() -> Bool {
-        let had = lassoSel != nil || lassoPath != nil
-        lassoSel = nil
-        lassoPath = nil
-        lassoGhost = .zero
-        lassoScale = nil
-        refreshLasso()
-        return had
-    }
-
-    /// 选中光晕（随 ghost 变换 = 预览即提交结果）+ 高亮框 / 手柄 + 进行中的虚线路径。
-    fileprivate func refreshLasso() {
-        if let sel = lassoSel {
-            let box = displayBox(sel.bounds)
-            let z = vp.zoom, o = vp.origin
-            lassoLayer.halo = strokes.filter { sel.ids.contains($0.id) }.map { st in
-                let pts = st.points.map { ghostPoint(CGPoint(x: (CGFloat($0.x) - o.x) * z, y: (CGFloat($0.y) - o.y) * z), in: box) }
-                return (pts, LassoGeometry.haloWidth(st, inkScale: z))
-            } + images.filter { sel.ids.contains($0.id) }.map { im in
-                // 图的光晕 = 沿图边的一圈（同样跟着 ghost 变换）
-                let r = im.rect
-                let corners = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY),
-                               CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.minY)]
-                return (corners.map { ghostPoint(CGPoint(x: ($0.x - o.x) * z, y: ($0.y - o.y) * z), in: box) }, CGFloat(4))
-            }
-            let g = LassoGeometry.ghostHandles(box: box, offset: lassoGhost, scale: lassoScale)
-            lassoLayer.box = g.frame
-            lassoLayer.handles = g.handles
-        } else {
-            lassoLayer.halo = []
-            lassoLayer.box = nil
-            lassoLayer.handles = []
-        }
-        lassoLayer.path = lassoPath ?? []
-        redraw(lassoLayer, empty: lassoLayer.isEmpty)
-    }
-
-    /// 全屏的几张图层：有内容才重画，空的直接清掉（原来每次视口变化都整屏重画一遍，空的也画，清理方案 P0-31，自测 `scratchPanEmpty`）。
-    private func redraw(_ layer: CALayer, empty: Bool) {
-        if empty {
-            if layer.contents != nil { layer.contents = nil }
-        } else {
-            layer.setNeedsDisplay()
-        }
-    }
-}
-
-// MARK: - 画板笔记上的图（加图 / 解码 / 看大图，`BOARD-NOTE-PLAN.md §3.3`）
-
-extension ScratchPadNSView {
-    /// 显示用的解码上限（长边像素）：画板上缩放到 8× 也够清楚，又不至于把 4096 的原图整张摊进内存。
-    private static let displayMaxPixel = 2048
-
-    /// 缺像素的图去后台解码，好了按 sha 填回图层。
-    fileprivate func loadMissingImages(_ list: [BoardImage]) {
-        guard let ws = workspace else { return }
-        var seen = Set<String>()
-        for im in list where !imagesLayer.hasImage(im.image) && seen.insert(im.image).inserted {
-            guard let url = ws.imageInfo(sha256: im.image)?.url else { continue }
-            let sha = im.image
-            Task.detached(priority: .userInitiated) { [weak self] in
-                guard let cg = ImageAssets.load(url, maxPixel: Self.displayMaxPixel) else { return }
-                await MainActor.run { [weak self] in self?.imagesLayer.setImage(cg, sha: sha) }
-            }
-        }
-    }
-
-    /// 工具条 / 右键「插入图片…」。
-    fileprivate func chooseImageFile() {
-        guard standalone, let win = window else { return }
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = true
-        panel.beginSheetModal(for: win) { [weak self] resp in
-            guard resp == .OK, let self else { return }
-            let center = self.vp.toCanvas(CGPoint(x: self.bounds.midX, y: self.bounds.midY))
-            self.insertImages(panel.urls.compactMap { url in (try? Data(contentsOf: url)).map { ($0, url.lastPathComponent) } },
-                              at: center)
-        }
-    }
-
-    /// ⌘V 一张图（系统剪贴板里的图片，截图 / 别的 App 复制来的）。
-    fileprivate func pasteImage() {
-        let pb = NSPasteboard.general
-        let data = pb.data(forType: .png) ?? pb.data(forType: .tiff)
-            ?? (pb.readObjects(forClasses: [NSImage.self]) as? [NSImage])?.first?.tiffRepresentation
-        guard let data else { return }
-        insertImages([(data, "")], at: vp.toCanvas(cursor ?? CGPoint(x: bounds.midX, y: bounds.midY)))
-    }
-
-    /// 把几张图存进工作区并摆到画板上（多张时依次向右下错开）。一次操作 = 一步撤销，放完即选中。
-    fileprivate func insertImages(_ items: [(data: Data, name: String)], at center: CGPoint) {
-        guard standalone, let ws = workspace, !items.isEmpty else { return }
-        var added: [BoardImage] = []
-        var failure: Error?
-        for (i, it) in items.enumerated() {
-            guard let prep = ImageAssets.prepare(it.data) else { continue }
-            let stored: LibImage
-            do { stored = try ws.storeImage(prep) } catch { failure = error; continue }
-            let c = CGPoint(x: center.x + CGFloat(i) * 24, y: center.y + CGFloat(i) * 24)
-            added.append(BoardImage(image: stored.sha256,
-                                    rect: BoardImage.placed(width: stored.width, height: stored.height, center: c),
-                                    sourceName: it.name))
-        }
-        if let failure { Alerts.report(failure, in: window) }   // 存不进工作区（盘满 / 没权限）：说原因，放得进去的照放
-        guard !added.isEmpty else { if failure == nil { NSSound.beep() }; return }
-        session.scratchEdit("Insert Image", kind: .paste) {
-            session.boardImages.append(contentsOf: added)
-        }
-        app.pointerTool = .lasso
-        var box = CGRect.null
-        for im in added { box = box.union(im.rect) }
-        lassoSel = (Set(added.map(\.id)), box)
-        refreshLasso()
-    }
-
-    fileprivate func showLargeImage(_ im: BoardImage) {
-        guard let win = window, win.attachedSheet == nil, let info = workspace?.imageInfo(sha256: im.image) else { return }
-        // 看大图面板认的是图片笔记；借它的壳，页码 / 锚点在这里没有意义
-        let note = ImageNote(page: 0, anchor: .zero, image: im.image, caption: im.caption, source: .file(name: im.sourceName))
-        let size = note.viewerSize(pixelSize: info.size, sourcePageWidth: nil, backingScale: win.backingScaleFactor)
-        var sheet: NSWindow?
-        let vc = ImageViewerController(note: note, url: info.url, displaySize: size, onClose: { [weak win] in
-            if let s = sheet { win?.endSheet(s) }
-        })
-        sheet = NSWindow(contentViewController: vc)
-        win.beginSheet(sheet!)
-    }
-
-    // MARK: 拖图进来
-
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        standalone && acceptsDrag(sender) ? .copy : []
-    }
-
-    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard standalone else { return false }
-        let pb = sender.draggingPasteboard
-        var items: [(Data, String)] = []
-        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
-            for u in urls { if let d = try? Data(contentsOf: u) { items.append((d, u.lastPathComponent)) } }
-        }
-        if items.isEmpty, let d = pb.data(forType: .png) ?? pb.data(forType: .tiff) { items.append((d, "")) }
-        guard !items.isEmpty else { return false }
-        insertImages(items, at: vp.toCanvas(convert(sender.draggingLocation, from: nil)))
-        return true
-    }
-
-    private func acceptsDrag(_ sender: NSDraggingInfo) -> Bool {
-        let pb = sender.draggingPasteboard
-        if pb.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true,
-                                                               .urlReadingContentsConformToTypes: ["public.image"]]) { return true }
-        return pb.data(forType: .png) != nil || pb.data(forType: .tiff) != nil
-    }
-}
-
-// MARK: - 工具条（浮在纸上的胶囊：名字（点击改名）| 回中 · 适应内容 · minimap · 页面底图 · 纸样 · 缩放读数 | 关闭）
-
-final class ScratchToolbarView: NSView, NSTextFieldDelegate {
-    var onRename: (String) -> Void = { _ in }
-    var onRecenter: () -> Void = {}
-    var onFit: () -> Void = {}
-    var onToggleMinimap: () -> Void = {}
-    var onTogglePage: () -> Void = {}
-    var onPaper: (NSView) -> Void = { _ in }
-    var onClose: () -> Void = {}
-    var onInsertImage: () -> Void = {}
-    var onPages: (NSView) -> Void = { _ in }
-    private(set) var renaming = false
-    private var pagesBtn: NSButton!
-    private let pageLabel = NSTextField(labelWithString: "")
-    private var closeBtn: NSButton!
-    private var closeDivider: NSView!
-    private var imageBtn: NSButton!
-
-    private let capsule = GlassShell(capsule: true)
-    private let stack = NSStackView()
-    private let titleButton = NSButton()
-    private let titleField = NSTextField()
-    private var recenter: NSButton!
-    private var fit: NSButton!
-    private var minimapBtn: NSButton!
-    private var pageBtn: NSButton!
-    private var paperBtn: NSButton!
-    private let zoomLabel = NSTextField(labelWithString: "")
-    private let actions = ButtonActions()
-
-    override var isFlipped: Bool { true }
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        addSubview(capsule)
-        titleButton.isBordered = false
-        titleButton.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: nil)
-        titleButton.imagePosition = .imageLeading
-        titleButton.contentTintColor = .labelColor
-        titleButton.toolTip = L("Click to rename")
-        titleButton.lineBreakMode = .byTruncatingTail
-        actions.bind(titleButton) { [weak self] in self?.beginRename() }
-        titleField.placeholderString = L("Name")
-        titleField.isBordered = false
-        titleField.drawsBackground = false
-        titleField.focusRingType = .none
-        titleField.delegate = self
-        titleField.isHidden = true
-        titleField.widthAnchor.constraint(equalToConstant: 150).isActive = true
-        recenter = icon("scope", L("Recenter")) { [weak self] in self?.onRecenter() }
-        fit = icon("arrow.up.left.and.arrow.down.right", L("Fit Content")) { [weak self] in self?.onFit() }
-        minimapBtn = icon("map", L("Minimap")) { [weak self] in self?.onToggleMinimap() }
-        pageBtn = icon("doc.text", "") { [weak self] in self?.onTogglePage() }
-        paperBtn = icon("paintpalette", L("Paper")) { [weak self] in
-            guard let self else { return }
-            self.onPaper(self.paperBtn)
-        }
-        zoomLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        zoomLabel.textColor = .labelColor   // 读数不是装饰：材质底上别用次要色
-        let close = icon("xmark", L("Close Scratchpad (Esc)")) { [weak self] in self?.onClose() }
-        closeBtn = close
-        closeDivider = divider()
-        imageBtn = icon("photo.badge.plus", L("Insert Image…")) { [weak self] in self?.onInsertImage() }
-        imageBtn.isHidden = true
-        pagesBtn = icon("book.pages", L("Page Settings")) { [weak self] in
-            guard let self else { return }
-            self.onPages(self.pagesBtn)
-        }
-        pagesBtn.isHidden = true
-        pageLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        pageLabel.textColor = .labelColor
-        pageLabel.isHidden = true
-        for v in [titleButton, titleField, divider(), pageLabel, recenter, fit, minimapBtn, pageBtn, pagesBtn, imageBtn,
-                  paperBtn, zoomLabel, closeDivider, close] as [NSView] {
-            stack.addArrangedSubview(v)
-        }
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 7, left: 12, bottom: 7, right: 12)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        capsule.content.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: capsule.content.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: capsule.content.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: capsule.content.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: capsule.content.bottomAnchor),
-        ])
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
-
-    override var fittingSize: NSSize { stack.fittingSize }
-
-    override func layout() {
-        super.layout()
-        capsule.frame = bounds
-    }
-
-    private func divider() -> NSView {
-        let b = NSBox()
-        b.boxType = .separator
-        b.translatesAutoresizingMaskIntoConstraints = false
-        b.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        b.heightAnchor.constraint(equalToConstant: 14).isActive = true
-        return b
-    }
-
-    /// 胶囊里的一枚图标按钮：无边框 + 显式主色（材质底上 `.borderless` 会把图标画得极淡），24×24 命中区。
-    private func icon(_ symbol: String, _ tip: String, _ action: @escaping () -> Void) -> NSButton {
-        let b = NSButton()
-        b.isBordered = false
-        b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .medium))
-        b.imagePosition = .imageOnly
-        b.contentTintColor = .labelColor
-        b.toolTip = tip
-        b.translatesAutoresizingMaskIntoConstraints = false
-        b.widthAnchor.constraint(equalToConstant: 24).isActive = true
-        b.heightAnchor.constraint(equalToConstant: 24).isActive = true
-        actions.bind(b, action)
-        return b
-    }
-
-    func update(title: String, showPage: Bool, pageEnabled: Bool, anchorPage: Int,
-                showMinimap: Bool, hasContent: Bool, zoom: CGFloat) {
-        if !renaming, titleButton.title != title {
-            titleButton.title = title
-            needsLayoutInSuperview()
-        }
-        minimapBtn.contentTintColor = showMinimap ? .controlAccentColor : .labelColor
-        pageBtn.contentTintColor = showPage ? .controlAccentColor : .labelColor
-        pageBtn.toolTip = String(format: L("Show Page %d"), anchorPage + 1)
-        pageBtn.isEnabled = pageEnabled
-        setHasContent(hasContent)
-        setZoom(zoom)
-    }
-
-    func setHasContent(_ v: Bool) { fit.isEnabled = v }
-
-    /// 分页画板：多一个页码读数与「页面」按钮，没有 minimap。
-    func setPaged(_ on: Bool) {
-        guard pagesBtn.isHidden == on else { return }
-        pagesBtn.isHidden = !on
-        pageLabel.isHidden = !on
-        minimapBtn.isHidden = on
-        needsLayoutInSuperview()
-    }
-
-    func setPageLabel(_ i: Int, of n: Int) {
-        let text = String(format: L("Page %d of %d"), i, n)
-        guard pageLabel.stringValue != text else { return }
-        pageLabel.stringValue = text
-        needsLayoutInSuperview()
-    }
-
-    /// 画板笔记：没有「关闭」与「页面底图」，多一个「插入图片」。
-    func setStandalone(_ on: Bool) {
-        guard closeBtn.isHidden != on else { return }
-        closeBtn.isHidden = on
-        closeDivider.isHidden = on
-        pageBtn.isHidden = on
-        imageBtn.isHidden = !on
-        needsLayoutInSuperview()
-    }
-
-    /// 关闭键在不在（画板没有；题目草稿纸有，`ScratchPadNSView.onRequestClose`）。
-    func setClosable(_ on: Bool) {
-        guard closeBtn.isHidden == on else { return }
-        closeBtn.isHidden = !on
-        closeDivider.isHidden = !on
-        needsLayoutInSuperview()
-    }
-
-    /// 缩放读数只在不是 100% 时出现（常驻一个「100%」是纯噪音）。
-    func setZoom(_ z: CGFloat) {
-        let hide = abs(z - 1) <= 0.005
-        let text = String(format: "%.0f%%", z * 100)
-        if zoomLabel.isHidden != hide || zoomLabel.stringValue != text {
-            zoomLabel.isHidden = hide
-            zoomLabel.stringValue = text
-            needsLayoutInSuperview()
-        }
-    }
-
-    private func needsLayoutInSuperview() { superview?.needsLayout = true }
-
-    /// 题目草稿纸不能改名：名字那颗键只显示文字，点了不进改名。
-    func setRenamable(_ on: Bool) {
-        guard renamable != on else { return }
-        renamable = on
-        titleButton.image = on ? NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: nil) : nil
-        titleButton.toolTip = on ? L("Click to rename") : nil
-        needsLayoutInSuperview()
-    }
-    private var renamable = true
-
-    private func beginRename() {
-        guard renamable else { return }
-        renaming = true
-        titleField.stringValue = titleButton.title
-        titleButton.isHidden = true
-        titleField.isHidden = false
-        window?.makeFirstResponder(titleField)
-        needsLayoutInSuperview()
-    }
-
-    private func endRename(commit: Bool) {
-        guard renaming else { return }
-        renaming = false
-        if commit { onRename(titleField.stringValue) }
-        titleField.isHidden = true
-        titleButton.isHidden = false
-        needsLayoutInSuperview()
-    }
-
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
-        if sel == #selector(NSResponder.insertNewline(_:)) { endRename(commit: true); return true }
-        if sel == #selector(NSResponder.cancelOperation(_:)) { endRename(commit: false); return true }
-        return false
-    }
-
-    func controlTextDidEndEditing(_ obj: Notification) { endRename(commit: true) }
-}
-
-// MARK: - 纸样选择器
-
-final class PaperPickerView: NSView {
-    var onPattern: (ScratchPattern) -> Void = { _ in }
-    var onColor: (InkColor) -> Void = { _ in }
-    private var patternSwatches: [(ScratchPattern, PaperSwatchView, NSTextField)] = []
-    private var colorSwatches: [(InkColor, PaperSwatchView)] = []
-
-    override var isFlipped: Bool { true }
-
-    /// `showsPattern = false`（分页画板）：只给纸色——分页时画布底纹不画，每页背景在「页面」面板里改。
-    init(bg: InkColor, pattern: ScratchPattern, showsPattern: Bool = true) {
-        let patterns = ScratchPattern.allCases, colors = ScratchPad.paperPalette
-        let width = max(CGFloat(patterns.count) * 60, CGFloat(colors.count) * 34) + 20
-        let top: CGFloat = showsPattern ? 92 : 0   // 底纹一栏占的高度
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 78 + top))
-        let h1 = NSTextField(labelWithString: L("Pattern"))
-        h1.font = .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
-        h1.textColor = .labelColor
-        h1.frame = NSRect(x: 14, y: 14, width: width - 28, height: 18)
-        if showsPattern { addSubview(h1) }
-        for (i, pat) in patterns.enumerated() where showsPattern {
-            let sw = PaperSwatchView(frame: NSRect(x: 14 + CGFloat(i) * 60, y: 38, width: 52, height: 38))
-            let cap = NSTextField(labelWithString: pat.label)
-            cap.font = .preferredFont(forTextStyle: .caption1)
-            cap.alignment = .center
-            cap.frame = NSRect(x: sw.frame.minX - 4, y: 81, width: 60, height: 16)
-            addSubview(sw)
-            addSubview(cap)
-            patternSwatches.append((pat, sw, cap))
-        }
-        let h2 = NSTextField(labelWithString: L("Paper Color"))
-        h2.font = h1.font
-        h2.textColor = .labelColor
-        h2.frame = NSRect(x: 14, y: 14 + top, width: width - 28, height: 18)
-        addSubview(h2)
-        for (i, item) in colors.enumerated() {
-            let sw = PaperSwatchView(frame: NSRect(x: 14 + CGFloat(i) * 34, y: 38 + top, width: 26, height: 26))
-            sw.pattern = .plain
-            sw.bg = item.color
-            sw.toolTip = L(item.name)
-            addSubview(sw)
-            colorSwatches.append((item.color, sw))
-        }
-        update(bg: bg, pattern: pattern)
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
-
-    func update(bg: InkColor, pattern: ScratchPattern) {
-        for (pat, sw, cap) in patternSwatches {
-            sw.bg = bg
-            sw.pattern = pat
-            sw.selected = pat == pattern
-            cap.textColor = pat == pattern ? .controlAccentColor : .labelColor
-        }
-        for (c, sw) in colorSwatches { sw.selected = c == bg }
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        let p = convert(event.locationInWindow, from: nil)
-        if let hit = patternSwatches.first(where: { $0.1.frame.insetBy(dx: -4, dy: -4).contains(p) }) { onPattern(hit.0); return }
-        if let hit = colorSwatches.first(where: { $0.1.frame.insetBy(dx: -3, dy: -3).contains(p) }) { onColor(hit.0) }
-    }
-}
 
 #if DEBUG
 // MARK: - 自测用的访问口（`Sources/SelfTest/`，只在 Debug 包里有）
@@ -1570,35 +702,3 @@ extension ScratchPadNSView {
 }
 #endif
 
-// MARK: - 编辑菜单与单键（`EditSurface`：纸开着时窗格把落点给纸，清理方案第 67 项）
-
-extension ScratchPadNSView: EditSurface {
-    var undoStack: InkUndoStack { session.scratchUndo }
-    func editUndo(redo: Bool) { undoStep(redo: redo) }
-    func editCut() { cutLassoSelection() }
-    func editCopy() { copyLassoSelection() }
-    func editPaste() { pasteInk() }
-    func editDelete() { deleteLassoSelection() }
-    func editSelectAll() {}
-
-    /// Esc = 先清框选选中，没有选中就关纸；⌫ / ⌦ = 删掉框选选中的笔迹（没选中就放行）。
-    func handleKey(_ event: NSEvent) -> Bool {
-        guard !bar.renaming else { return false }
-        switch event.keyCode {
-        case 53:
-            if clearLassoSelection() { return true }
-            if standalone && onRequestClose == nil { return false }   // 画板不能「关」（关 = 关标签，走 ⌘W）
-            close()
-            return true
-        case 51, 117:
-            guard lassoSel != nil else { return false }
-            deleteLassoSelection()
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// 窗格挑落点用：这张纸是会话眼下开着的那张（原来的 `claims` 去掉了「是不是 key 窗口」那半——按键只发给 key 窗口）。
-    var isOpenPad: Bool { session.openPadID == padID }
-}
