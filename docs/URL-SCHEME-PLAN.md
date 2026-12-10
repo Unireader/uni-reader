@@ -25,7 +25,7 @@
 
 ### 核对发现（待用户确认）
 - §2 表里 `Sources/Views/PageStreamView.swift`（`revealNote(_:)`）是 SwiftUI 时代的路径，现已不存在；`revealNote` 现在在 `Sources/Reader/ReaderView*.swift` 一带。已在 §2 加更正。
-- §1 参数表 `md` 一行引用的「`MARKDOWN-NOTES-PLAN.md §4.4`」，Markdown 方案里实际是 §4.2；已在 §1 更正。
+- §1 参数表 `md` 一行引用的 Markdown 方案章节号原写 4.4，实际是 `MARKDOWN-NOTES-PLAN.md §4.2`；已在 §1 更正。
 - 链接目前没有画板 / 网页 / 日程的参数（`AppDelegate.show(.board…)` / `.web` 只供 MCP 与内部用）；是否要加，由用户定。
 
 

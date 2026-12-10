@@ -117,7 +117,7 @@ rule owc-send "别从外面戳别的对象的 objectWillChange.send()：工作�
     Sources/App/DocSession+OCR.swift `# 闭包里的 self.objectWillChange（OCR 水印掩码变了）` \
     Sources/MCP/MCPServer.swift `# 闭包里的 self.objectWillChange（本机地址列表变了）`
 
-rule id-prefix "通知名 / 队列名 / 拖放类型等标识一律 tech.xvanturing.unireader. 前缀（AGENTS.md「项目包名」，清理方案 66.11）" \
+rule id-prefix "通知名 / 队列名 / 拖放类型等标识一律 tech.xvanturing.unireader. 前缀（用户规矩：包名前缀一律 tech.xvanturing.，清理方案 66.11）" \
     '"com\.xvan\.' Sources --
 
 rule schema-literal "别写死 schemaVersion == 数字，比 LibraryStore.schemaVersion" 'schemaVersion *== *[0-9]' Sources Packages server/Sources server/Tests spike Tests --

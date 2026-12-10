@@ -116,7 +116,7 @@ step server-client '^结果|不过' server_client
 step ocr-local '通过|失败|跳过' ocr_local
 step lint     '^规则|✘' lint
 step release-lib '^结果|✗|SC[0-9]' release_lib
-[ -f scripts/check-docs.sh ] && step docs '通过|不过|✘' check_docs
+step docs '通过|不过|✘' check_docs
 [ $SELFTEST -eq 1 ] && step selftest '^结果|^结论' selftest
 [ $LINUX -eq 1 ] && step linux 'Build of product|error:' linux_build
 [ $DEVICE -eq 1 ] && step android-e2e '通过|失败|PASS|FAIL' android_e2e

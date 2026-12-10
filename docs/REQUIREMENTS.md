@@ -372,10 +372,10 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 | R-INK-07 | 多图层；默认图层按文档（v29） | §8 v29 | U: DefaultLayerTests | 自动 | 已做 |
 | R-INK-08 | 后台整理笔迹不占界面那条连接 | `PITFALLS.md` P-STORE-01 | U: InkCompactionTests, T: inkCompaction | 自动 | 已做 |
 | R-INK-09 | 长按切笔：1 秒呼出环形菜单，回溯清除那一笔 | §1.7 | M: M-004 | 手工 | 已做 |
-| R-PAD-01 | 平板线格式 Mac 与安卓字节一致 | `PROTOCOL.md` | U: WireCodecTests, S: wire-cross-test.js | 自动 | 已做 |
+| R-PAD-01 | 平板线格式 Mac 与安卓字节一致 | `PROTOCOL.md` | U: WireCodecTests, S: wire-cross-test.js, S: wire.js, S: wire-vectors-swift.txt | 自动 | 已做 |
 | R-PAD-02 | 平板手上那份与 Mac 每步一致 | `PROTOCOL.md §4` | T: padMirror | 自动 | 已做 |
 | R-PAD-03 | 平板请求（开文档、跳页、新建画板等）落到对的窗口 | §1.3 | T: padRequests | 自动 | 已做 |
-| R-PAD-04 | UDP 乱序与丢包按序号处理 | `PROTOCOL.md §6` | U: UDPReorderTests, S: udp-client-test.js | 自动 | 已做 |
+| R-PAD-04 | UDP 乱序与丢包按序号处理 | `PROTOCOL.md §6` | U: UDPReorderTests, S: udp-client-test.js, S: udp-harness.swift, S: udp-harness-stubs.swift | 自动 | 已做 |
 | R-PAD-05 | 配对令牌校验 | §1.3 | U: PairingFingerprintTests | 自动 | 已做 |
 | R-PAD-06 | 全部窗口共用一套平板服务 | §1.6 | — | 无 | 已做，待补测试 |
 | R-PAD-07 | 平板默认跟随最后激活的窗口 | §1.6 | — | 无 | 已做，待补测试 |
@@ -415,6 +415,7 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 | R-MD-03 | frontmatter `aliases:` 进解析索引 | 决策 7 | U: NoteAliasIndexTests, U: NoteAliasTests | 自动 | 已做 |
 | R-MD-04 | 单独一行的 `![[笔记]]` 展开显示 | `MARKDOWN-NOTES-PLAN.md` | T: mdEmbed | 自动 | 已做 |
 | R-MD-05 | 知识关联只从正文里的链接认 | `KNOWLEDGE-LINKS-PLAN.md` | U: KnowledgeLinksTests | 自动 | 已做 |
+| R-MD-06 | 分步演示块（```anim）解析 / 套件 / 执行 Mac 与安卓逐步一致 | `ANIM-BLOCK-PLAN.md` | U: AnimVectorsTests, U: AnimTests, S: anim-vectors.txt | 自动 | 已做 |
 | R-EX-01 | 习题导入 / 作答 / 批改 | `EXERCISE-PLAN.md` | U: ExerciseTests, U: ExerciseDeckTests, T: exercise, T: mcpImport | 自动 | 已做 |
 | R-EX-02 | 删 PDF 不删题，题可以不关联 PDF | `EXERCISE-PLAN.md §33` | U: DetachedExerciseMergeTests | 自动 | 已做 |
 | R-EX-03 | 没交的作答存在本机，退出重开还在 | `EXERCISE-PLAN.md §35` | U: ExerciseDraftStoreTests, U: ExerciseFreeAnswerTests | 自动 | 已做 |
@@ -437,11 +438,12 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 | R-SYNC-03 | 删得太多先问 | `SERVER-MODE-PLAN.md §13.13` | U: SyncDeleteGuardTests | 自动 | 已做 |
 | R-SYNC-04 | Mac 与安卓经服务器互通 | `SERVER-MODE-PLAN.md` | S: android-server-e2e.sh | 自动（要平板） | 已做 |
 | R-SYNC-05 | 下载为本地工作区 / 变回本地 | `SERVER-MODE-PLAN.md §13.15` | U: ServerExportTests, U: ServerDetachTests | 自动 | 已做 |
+| R-SYNC-06 | 服务器网页阅读器的笔迹算法与 App 逐点一致 | `WEB-READER-PLAN.md` | S: web-ink-vectors.txt, S: web-ink-vectors.swift | 自动 | 已做 |
 | R-MIR-01 | 离线副本建与双向合并 | `OFFLINE-MIRROR-PLAN.md` | U: MirrorBuildTests, U: MirrorApplyTests, U: MirrorSyncTests, T: mirrorPush, T: mirrorMerge | 自动 | 已做 |
-| R-MIR-02 | 行指纹两端一致 | `OFFLINE-MIRROR-PLAN.md` | U: MirrorFpTests, S: mirror-fp-vectors.txt | 自动 | 已做 |
+| R-MIR-02 | 行指纹两端一致 | `OFFLINE-MIRROR-PLAN.md` | U: MirrorFpTests, S: mirror-fp-vectors.txt, S: mirror-checkout-vector.json | 自动 | 已做 |
 | R-BAK-01 | 备份与还原 | `BACKUP-PLAN.md` | U: BackupSnapshotTests, U: BackupRetentionTests, T: backupRestore | 自动 | 已做 |
 | R-OCR-01 | OCR 缓存与水印过滤，消费方只用滤过水印的 | §8 v3、`AGENTS.md` | U: OCRStoreTests, U: OCRWatermarkTests, U: OCRParseTests, L: ocr-runs | 自动 | 已做 |
-| R-OCR-02 | 本机 OCR 服务 | — | S: ocr-local-test.swift | 自动（要服务） | 已做 |
+| R-OCR-02 | 本机 OCR 服务 | — | S: ocr-local-test.swift, S: ocr-stub-server.py | 自动（要服务） | 已做 |
 | R-SCAN-01 | 扫描页对齐（左右 + 角度） | `SCAN-ALIGN-PLAN.md` | U: ScanAlignTests, U: MirrorAlignTests | 自动 | 已做 |
 | R-SET-01 | 设置改了界面当场跟着变 | — | T: prefsFollow, U: PrefsTests | 自动 | 已做 |
 | R-SET-02 | 快捷键默认值与 §1.5 一致，同一作用域不撞键 | §1.5 | U: ShortcutDefaultsTests | 自动 | 已做 |
