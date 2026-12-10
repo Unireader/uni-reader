@@ -11,14 +11,14 @@ final class SearchIndexWindowController: NSWindowController, NSWindowDelegate, N
     /// 设置页那一行同一个工作区：key 窗口的，没有就第一个开着的。
     static func show() {
         if let c = shared {
-            c.window?.makeKeyAndOrderFront(nil)
+            AppFront.show(c.window)
             c.reload()
             return
         }
         let c = SearchIndexWindowController()
         shared = c
         if c.window?.setFrameUsingName("SearchIndexWindow") != true { c.window?.center() }
-        c.window?.makeKeyAndOrderFront(nil)
+        AppFront.show(c.window)
         c.reload()
     }
 

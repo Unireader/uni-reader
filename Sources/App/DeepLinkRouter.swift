@@ -50,7 +50,7 @@ enum DeepLinkRouter {
     static func route(_ link: DeepLink) throws {
         guard let delegate = AppDelegate.shared else { throw RouteError.appNotReady }
         if link.isEmpty {
-            NSApp.activate(ignoringOtherApps: true)
+            AppFront.activate()
             return
         }
 
@@ -89,8 +89,8 @@ enum DeepLinkRouter {
             if let id = target.reveal { tab.session.revealNote.send(id) }
         }
 
-        NSApp.activate(ignoringOtherApps: true)
-        c.window?.makeKeyAndOrderFront(nil)
+        AppFront.activate()
+        AppFront.show(c.window)
         DiagLog.ws("链接到位：\(ws.name) doc=\(tab.docID ?? "nil") page=\(tab.session.currentPageIndex + 1)")
     }
 
@@ -244,7 +244,7 @@ enum DeepLinkRouter {
         }
         a.informativeText = reason + "\n\n" + url.absoluteString
         a.addButton(withTitle: L("OK"))
-        NSApp.activate(ignoringOtherApps: true)
+        AppFront.activate()
         a.runModal()
     }
 }

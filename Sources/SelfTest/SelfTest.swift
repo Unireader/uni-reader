@@ -87,6 +87,11 @@ final class SelfTest {
         // 自测窗口多半被用户的窗口挡着：别让系统按「看不见」给它节流（App Nap / 定时器合并）
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "UniReader 自测")
         startWatchdog()
+        // 不抢前台（用户 2026-12-10 定，`AppFront`）：数一数整轮里 App 被激活了几次
+        var activations = 0
+        let activeWatch = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                                 object: nil, queue: .main) { _ in activations += 1 }
+        defer { NotificationCenter.default.removeObserver(activeWatch) }
         report.say("UniReader 自测 \(options.label)  \(Date().formatted(date: .numeric, time: .standard))")
         report.say("随机种子 \(options.seed)（重跑同一遍：scripts/selftest.sh --seed \(options.seed)）")
         report.say("内存起点 \(Self.memoryMB) MB")
@@ -110,6 +115,11 @@ final class SelfTest {
                 report.say("【全程检查】")
                 report.check(store.offMainTransactions == 0, "界面那条连接在后台线程开过 \(store.offMainTransactions) 次事务（应为 0）")
             }
+            // 全程：没抢前台，开着的窗口都压在最后面那层（`AppFront`；中途手点了自测窗口也会算一次激活）
+            let front = NSApp.windows.filter { $0.isVisible && $0.level.rawValue >= NSWindow.Level.normal.rawValue
+                && !($0 is NSPanel) && $0.className.contains("Popover") == false }
+            report.check(activations == 0, "自测期间 App 被激活了 \(activations) 次（应为 0：测试不抢前台，走 AppFront）")
+            report.check(front.isEmpty, "有 \(front.count) 扇窗口不在最后面那层：\(front.map { $0.title })（应为 0）")
         } catch {
             report.check(false, "准备失败：\(error)")
         }

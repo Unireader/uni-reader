@@ -7,7 +7,7 @@ final class AlertsTests: XCTestCase {
     @MainActor private func window() -> NSWindow {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false   // 代码里建的窗口 close() 默认会多释放一次
-        w.orderFront(nil)
+        AppFront.orderFront(w)
         return w
     }
 

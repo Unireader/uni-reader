@@ -239,7 +239,7 @@ final class TabsModel {
             if let g = w.tabGroup, g.selectedWindow !== w { g.selectedWindow = w }
             // App 不在前台时也要设成 key：否则前台一切过来，系统把原来那扇 key 窗口重新选中，标签又切回去了
             //（用户 2026-11-28 报：点 `unireader://` 链接能打开但不切到那个标签）。不会抢前台。
-            if !w.isKeyWindow { w.makeKeyAndOrderFront(nil) }
+            if !w.isKeyWindow { AppFront.show(w) }
         }
         bringToFront()
     }

@@ -21,7 +21,7 @@ extension SidebarViewController: QLPreviewPanelDataSource, QLPreviewPanelDelegat
     func showQuickLook() {
         guard !selectedImageURLs().isEmpty, let panel = QLPreviewPanel.shared() else { return }
         view.window?.makeFirstResponder(outline)   // 面板沿响应链找数据源，起点是侧栏
-        if panel.isVisible { panel.reloadData() } else { panel.makeKeyAndOrderFront(nil) }
+        if panel.isVisible { panel.reloadData() } else { AppFront.show(panel) }
     }
 
     /// 面板开着时选中变了：换成新选中的图；选中里没有图了就关掉。

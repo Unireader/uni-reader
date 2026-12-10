@@ -219,8 +219,8 @@ final class WorkspaceRegistry: ObservableObject {
 
     /// 把显示该工作区的窗口（眼下在用的那扇）调到前台（「双击已打开的工作区」= 激活，不重复开窗）。
     func activateWindow(forWorkspace folder: URL) {
-        NSApp.activate(ignoringOtherApps: true)
-        openManager(at: folder)?.readers.preferred?.window?.makeKeyAndOrderFront(nil)
+        AppFront.activate()
+        AppFront.show(openManager(at: folder)?.readers.preferred?.window)
     }
 
     /// 这个工作区的一扇窗口建好了（`ReaderWindowController` 建完调）：有等着它出现的激活请求就兑现。
@@ -246,8 +246,8 @@ final class WorkspaceRegistry: ObservableObject {
         guard pendingActivation == k, let win = byPath[k]?.manager?.readers.preferred?.window else { return }
         pendingActivation = nil
         DiagLog.ws("激活等待中的窗口：\((k as NSString).lastPathComponent)")
-        NSApp.activate(ignoringOtherApps: true)
-        win.makeKeyAndOrderFront(nil)
+        AppFront.activate()
+        AppFront.show(win)
     }
 
     private var pendingActivation: String?

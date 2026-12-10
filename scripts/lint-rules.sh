@@ -57,6 +57,11 @@ rule drag-gap "表格 / 大纲的拖动反馈别用 .gap，用 .regular（PITFAL
 rule no-shadow "别自己画投影（NSShadow / 图层 shadow*），浮层用 GlassShell（系统玻璃，边和阴影由系统画）" \
     'NSShadow\(|\.shadowOpacity|\.shadowRadius|\.shadowPath|\.shadowColor *=|\.shadowOffset *=|[^a-zA-Z]shadow *= *[{N]' Sources --
 
+# 用户 2026-12-10：测试里不许抢前台。把 App / 窗口拿到前面一律走 AppFront（测试副本里不激活、窗口压在最后面）。
+rule front-only-here "别直接调 NSApp.activate / makeKeyAndOrderFront / showWindow / orderFront(nil)，走 AppFront（Sources/App/AppFront.swift）" \
+    'NSApp\.activate|NSApplication\.shared\.activate|makeKeyAndOrderFront|orderFrontRegardless|\.showWindow\(|\.orderFront\(nil\)' Sources -- \
+    Sources/App/AppFront.swift
+
 # require <名字> <说明> <扩展正则> <文件…>：这些文件里**必须**出现。
 require() {
     local name="$1" why="$2" pattern="$3"

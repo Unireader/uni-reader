@@ -114,7 +114,7 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         }
         follow(host)
         hiddenWithHost = false
-        win.makeKeyAndOrderFront(nil)
+        AppFront.show(win)
     }
 
     /// 阅读窗最小化 → 一起收起；还原 → 放回（原先由子窗口关系自动完成）。
@@ -135,7 +135,7 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
             .sink { [weak self] _ in
                 guard let self, self.hiddenWithHost else { return }
                 self.hiddenWithHost = false
-                self.window?.orderFront(nil)
+                AppFront.orderFront(self.window)
             }
             .store(in: &hostBag)
     }

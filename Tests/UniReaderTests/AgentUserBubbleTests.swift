@@ -39,7 +39,7 @@ private func tinyImage() -> AgentImage {
             transcript.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             transcript.topAnchor.constraint(equalTo: root.topAnchor),
         ])
-        win.orderFront(nil)
+        AppFront.orderFront(win)
     }
 
     /// 同 `refreshTranscript`：先进 stack，再激活宽度约束。

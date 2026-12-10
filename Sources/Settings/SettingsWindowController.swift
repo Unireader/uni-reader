@@ -9,8 +9,8 @@ final class SettingsWindowController: NSWindowController {
 
     static func show() {
         if let c = shared, c.window != nil {
-            c.window?.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            AppFront.show(c.window)
+            AppFront.activate()
             return
         }
         guard let app = AppDelegate.shared?.appModel else { return }
@@ -18,8 +18,8 @@ final class SettingsWindowController: NSWindowController {
         shared = c
         // 上次的大小/位置有记录就用它，没有（首次）才居中。
         if c.window?.setFrameUsingName(Self.frameName) != true { c.window?.center() }
-        c.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        AppFront.show(c.window)
+        AppFront.activate()
     }
 
     private static let frameName = "SettingsWindow"

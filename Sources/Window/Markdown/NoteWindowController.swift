@@ -84,7 +84,7 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolba
             win.parent?.removeChildWindow(win)
             host.addChildWindow(win, ordered: .above)
         }
-        win.makeKeyAndOrderFront(nil)
+        AppFront.show(win)
     }
 
     /// 关阅读窗时由持有者调：先存再关。

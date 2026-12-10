@@ -108,7 +108,7 @@ final class AgentMentionPopup: NSObject, NSTableViewDataSource, NSTableViewDeleg
             panel.parent?.removeChildWindow(panel)
             parent.addChildWindow(panel, ordered: .above)
         }
-        if !panel.isVisible { panel.orderFront(nil) }
+        if !panel.isVisible { AppFront.orderFront(panel) }
     }
 
     func hide() {

@@ -181,7 +181,7 @@ extension ReaderWindowController {
         c.onOpenInTab = { [weak self] ref in
             guard let self else { return }
             self.tabs.openMarkdown(ref)
-            self.window?.makeKeyAndOrderFront(nil)
+            AppFront.show(self.window)
         }
         c.onClose = { [weak self] c in self?.noteWindows.removeAll { $0 === c } }
         noteWindows.append(c)

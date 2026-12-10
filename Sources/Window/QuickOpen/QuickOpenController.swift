@@ -272,7 +272,7 @@ final class QuickOpenController: NSObject, NSTextFieldDelegate, NSTableViewDataS
             win.addChildWindow(panel, ordered: .above)
         }
         resize()
-        panel.makeKeyAndOrderFront(nil)
+        AppFront.show(panel)
         panel.makeFirstResponder(field)
         refreshShadow()
         let gen = loadGeneration

@@ -20,8 +20,8 @@ extension AppDelegate {
         let tab = c.tabs.open(content)
         let owner = controller(owning: tab) ?? c   // 可能开在 / 早在组里另一扇窗口：后面一律对它操作
         if activate {
-            NSApp.activate(ignoringOtherApps: true)
-            owner.window?.makeKeyAndOrderFront(nil)
+            AppFront.activate()
+            AppFront.show(owner.window)
         }
         return (owner, tab)
     }

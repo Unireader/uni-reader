@@ -264,6 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // 看着像「只开了一扇」。
             // 指定了宿主窗口 = 开成它标签组里的一个新标签（`NATIVE-TABS-PLAN.md §2`；位置大小由标签组统一，不错开）。
             // `select = false`（冷启动恢复一组标签）：只加进组里、不切过去，标签栏上有它，第一次被选中时才上屏。
+            AppFront.place(c.window)   // 测试里压在最后面（含加进标签组、先不上屏的那些）
             if let host, let w = c.window {
                 host.addTabbedWindow(w, ordered: ordered)   // .above = 右边，.below = 左边
                 ReaderTabGroups.shared.track(w)               // 进了宿主的组：观察那个组的选中变化
@@ -273,9 +274,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             readerWindows.append(c)
             persistOpenWindows()
             if host == nil || select {
-                DiagLog.time("上屏(showWindow)") { c.showWindow(nil) }
+                DiagLog.time("上屏(showWindow)") { AppFront.show(c) }
             }
-            if activate { NSApp.activate(ignoringOtherApps: true) }
+            if activate { AppFront.activate() }
             DiagLog.ws("开窗：\(folder.lastPathComponent) doc=\(docId ?? "nil")")
             return c
         } catch {
@@ -293,7 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func showWorkspaceBackups(for ws: WorkspaceManager) {
         guard let c = ws.readers.preferred else { return }
         c.tabs.focusWindow()
-        NSApp.activate(ignoringOtherApps: true)
+        AppFront.activate()
         c.showWorkspaceBackups(nil)
     }
 

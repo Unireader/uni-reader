@@ -211,8 +211,8 @@ final class MCPFacade {
             tab.session.jump(page: idx, frac: 0, kind: .list, label: "Agent", origin: "mcp")
         }
         if activate {
-            NSApp.activate(ignoringOtherApps: true)
-            c.window?.makeKeyAndOrderFront(nil)
+            AppFront.activate()
+            AppFront.show(c.window)
         }
         return ["session_id": tab.id.uuidString,
                 "window_id": c.windowId.uuidString,

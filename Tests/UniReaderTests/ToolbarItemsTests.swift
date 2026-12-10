@@ -21,7 +21,7 @@ final class ToolbarItemsTests: XCTestCase {
     @MainActor func testPopoverToggleClosesOnSecondClick() {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
-        w.orderFront(nil)
+        AppFront.orderFront(w)
         defer { w.close() }
         let anchor = NSButton(frame: NSRect(x: 10, y: 10, width: 30, height: 20))
         w.contentView?.addSubview(anchor)

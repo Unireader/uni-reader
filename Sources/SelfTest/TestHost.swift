@@ -1,5 +1,5 @@
 #if DEBUG
-import Foundation
+import AppKit
 
 /// 界面测试（`Tests/UniReaderTests`，`scripts/uitest.sh`）把测试包注入 App 跑时的宿主模式（清理方案第 51 项，`docs/SELFTEST.md`「界面测试」）。
 ///
@@ -22,7 +22,14 @@ enum TestHost {
             FileHandle.standardError.write(Data("界面测试只能用 scripts/uitest.sh 跑（宿主是另起包名的副本，免得关掉用户开着的 UniReader、写进用户的偏好设置）\n".utf8))
             exit(78)
         }
+        // 不抢前台（`AppFront`）：从这里起数宿主被激活了几次，`AppFrontTests` 断言它是 0
+        activeWatch = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                             object: nil, queue: .main) { _ in activations += 1 }
         return true
     }
+
+    /// 宿主启动以来被激活的次数（`AppFrontTests` 读）。
+    nonisolated(unsafe) static var activations = 0
+    nonisolated(unsafe) private static var activeWatch: NSObjectProtocol?
 }
 #endif

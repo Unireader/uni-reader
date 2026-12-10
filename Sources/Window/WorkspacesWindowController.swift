@@ -21,8 +21,8 @@ final class WorkspacesWindowController: NSWindowController {
             c.window?.center()
         }
         (shared?.contentViewController as? WorkspacesViewController)?.reloadServers()
-        shared?.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        AppFront.show(shared?.window)
+        AppFront.activate()
     }
 
     static func closeIfOpen() { shared?.window?.close() }

@@ -33,7 +33,7 @@ final class AgentImageViewer: NSObject, NSWindowDelegate {
         win.setContentSize(size)
         win.center()
         window = win
-        win.makeKeyAndOrderFront(nil)
+        AppFront.show(win)
     }
 
     private func makeWindow() -> NSWindow {

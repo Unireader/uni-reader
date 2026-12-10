@@ -187,8 +187,8 @@ extension MCPFacade {
         tab.realize()   // 后台标签冷启动恢复时只记了要开哪篇，这里先装出来
         tab.session.jump(page: idx, frac: f, kind: .list, label: "Agent", origin: "mcp")
         if activate {
-            NSApp.activate(ignoringOtherApps: true)
-            c.window?.makeKeyAndOrderFront(nil)
+            AppFront.activate()
+            AppFront.show(c.window)
         }
         return ["session_id": tab.id.uuidString, "window_id": c.windowId.uuidString,
                 "document_id": tab.docID ?? NSNull(), "page": page, "frac": f,
