@@ -108,7 +108,7 @@
 | 23 | 离线副本：平板上做题 + 收藏，接回 Mac 同步后各项都对 | D | 要平板；同步合并逻辑由 `MirrorSyncTests` / `MirrorApplyTests` 一般性覆盖 |
 | 24 | 模式2：平板抽屉点一组 → 平板多一个习题标签，Mac 不动 | D | 平板界面（Mac 不动这一半可在自测 `padExercise` 里加断言「`exOpen` 后 Mac 的标签内容不变」） |
 | 25 | 模式2：两边翻题互相跟、平板答的 Mac 马上显示、筛选两边一起变 | A | 自测 `padExercise`：「平板翻到第二道 → Mac 跟着翻」「Mac 翻回 → 发一条 exIndex」「平板交卷 → Mac 记下答对」「Mac 收藏 → 平板重发全量带收藏」；筛选同步没单独断言（小尾巴） |
-| 26 | 模式2：看原题图、到 PDF 原页（Mac 打开那篇、平板回到跟随停在那页） | B | Mac 一侧可测：自测发平板的「到原页」请求，查 Mac 开了那篇、`padSelectedSessionID` = 那个标签、页码对；平板显示是 D |
+| 26 | 模式2：看原题图、到 PDF 原页（Mac 打开那篇、平板回到跟随停在那页） | A | 自测 `padExerciseMode2`（2026-12-10，Mac 一侧；平板上真显示是 D）：平板发「到 PDF 原页」→ Mac 打开那篇停在那一页、平板锁到那个标签 |
 
 ### §11.9
 
@@ -132,7 +132,7 @@
 | 40 | Agent 用 `update_exercises` 的 `note` 写笔记，练习页当场显示；重导后笔记还在 | A | `ExerciseTests`「v22 题目笔记」：「已有的题重导：内容更新、笔记不动」「setExerciseNote 写笔记」；练习页当场显示由 `ExerciseNoteTests`「没有没存的输入时库里变了：换上库里的」覆盖。Agent 主动去写是 D |
 | 41 | 「重做上次做错的」：只剩上次错题、都能重答、从第一道开始；答对后再开不在；与「只看没做过」互斥；没错题时灰 | A（规则） | 模块测试 `ExerciseDeckTests.lastWrongRoundPicksOnlyLastWrongAndDropsWhatYouFixed`（2026-12-10）：只挑上次错的、都等着重答、从第一道开始、答对的这一轮留着、再挑就不在；按钮「没错题时变灰」的界面接线仍是 B |
 | 42 | 开着「重做上次做错的」点「全部重做」→ 重新挑一遍 | A | 模块测试 `ExerciseDeckTests.lastWrongRoundPicksOnlyLastWrongAndDropsWhatYouFixed`（`startLastWrongRound` 再挑一遍） |
-| 43 | 平板模式2：Mac 按下开关平板看到同一份；平板点「只看没做过」把 Mac 的开关一起关掉 | B | 自测 `padExercise` 加一步：Mac `setFilter(.lastWrong)` 后最新 `exDeck` 列表只剩挑出的；发平板筛选消息后 `deck.filter` 换掉 |
+| 43 | 平板模式2：Mac 按下开关平板看到同一份；平板点「只看没做过」把 Mac 的开关一起关掉 | A | 自测 `padExerciseMode2`（2026-12-10，Mac 一侧；平板上真显示是 D）：Mac 按下「只看没做过」下发的全量带筛选、列表就是 Mac 那份；平板关掉筛选 Mac 的开关一起关 |
 
 ### §13.4
 
@@ -191,7 +191,7 @@
 | 89 | 手机上标题下一行有两个开关；错题本只有一个 | D | 安卓手机 |
 | 90 | 手机上「重做上次做错的」规则 | D | 安卓（Mac 规则测法见 §12.5-41） |
 | 91 | 手机上开着时「全部重做」重新挑 | D | 安卓 |
-| 92 | 平板模式2 开 / 关这个开关，Mac 顶栏跟着变、两边同一份 | B | Mac 一侧可测：自测 `padExercise` 发平板的筛选消息，查 `deck.filter == .lastWrong` 且下发的 `exDeck` 列表 = Mac 那份 items |
+| 92 | 平板模式2 开 / 关这个开关，Mac 顶栏跟着变、两边同一份 | A | 自测 `padExerciseMode2`（2026-12-10，Mac 一侧；平板上真显示是 D）：平板开「只看没做过」Mac 跟着开、下发列表 = Mac 那份 |
 | 93 | 安卓做完题能写笔记、Mac 同步后看得到 | D | 安卓 |
 | 94 | 安卓列表长按删除、回收站恢复 | D | 安卓 |
 | 95 | 手机上主观题打字作答、判错进错题本、Mac 看得到 | D | 安卓 |

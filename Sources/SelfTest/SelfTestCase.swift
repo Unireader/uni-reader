@@ -115,6 +115,7 @@ struct SelfTestCase {
         .init(key: "keyboardOpen", title: "侧栏键盘上下当场打开；鼠标按下 / 松开时选中变了不当场打开", run: SidebarClickCases.keyboardOpen),
         .init(key: "menuValidation", title: "菜单项标题跟着侧栏 / 检查器变、PDF 才有的项在笔记标签里变灰", run: TabChromeCases.menuValidation),
         .init(key: "scheduleStrike", title: "日程打勾后列表标题划掉、月历格子跟着变；取消打勾回来", run: ScheduleCases.scheduleStrike),
+        .init(key: "padExerciseMode2", title: "平板模式2：筛选两边同一份（Mac 开 / 平板关 / 平板开）、到 PDF 原页 Mac 打开那页并锁平板", run: PadMirrorCases.padExerciseMode2),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

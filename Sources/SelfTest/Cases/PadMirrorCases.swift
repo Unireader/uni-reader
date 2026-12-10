@@ -231,5 +231,72 @@ enum PadMirrorCases {
             .first { $0["id"] as? String == ids[2] }?["flags"] as? Int
         x.check(starred.map { $0 & 1 == 1 } ?? false, "重发的全量里那道带上收藏")
     }
+
+    /// 平板模式2 的筛选与「到原页」（`EXERCISE-PLAN.md` 清单 26、43、92，原写「待用户实测」；平板上真显示那一半是 D）：
+    /// Mac 按下「只看没做过」→ 下发的全量带这个筛选、列表就是 Mac 那份；平板关掉筛选 → Mac 的开关一起关；
+    /// 平板开筛选 → Mac 跟着开、两边同一份；平板点「到 PDF 原页」→ Mac 打开那篇停在那一页、平板锁到那个标签。
+    static func padExerciseMode2(_ x: SelfTestContext) async throws {
+        let app = x.app, pinned0 = app.padSelectedSessionID
+        var frames: [[String: Any]] = []
+        app.padSelectedSessionID = x.pdfTab.id
+        app.server.recorder = { frames.append($0) }
+        let drafts = (0..<3).map { i in
+            ExerciseDraft(page: 40 + i, seq: i, kind: .single, number: "M\(i + 1)", section: "平板模式2自测",
+                          payload: ExercisePayload(stem: "模式2 题 \(i + 1)", options: [ExerciseOption(key: "A", text: "甲"), ExerciseOption(key: "B", text: "乙")],
+                                                   answer: ["A"], answerSource: "book"))
+        }
+        let ids = try x.ws.importExercises(documentId: x.docId, drafts, source: "selftest-pad2").map(\.id)
+        let initial = Set((AppDelegate.shared?.readerWindowControllers ?? []).map(ObjectIdentifier.init))
+        let scope = ExerciseScope.document(x.docId)
+        let deck = ExerciseDeck.shared(scope: scope, workspace: x.ws)
+        defer {
+            deck.setFilter(.all)
+            app.server.recorder = nil
+            app.server.onMessage?(["type": "exOpen", "scope": ""])
+            app.padSelectedSessionID = pinned0
+            try? x.ws.trashExercises(ids: ids)
+            for c in AppDelegate.shared?.readerWindowControllers ?? [] where !initial.contains(ObjectIdentifier(c)) { x.dismiss(c) }
+            if x.c.tabs.tab.docID != x.docId { x.c.tabs.tab.select(x.docId) }
+            x.c.tabs.focusWindow()
+        }
+        func send(_ o: [String: Any]) { app.server.onMessage?(o) }
+        func lastDeck() -> [String: Any]? { frames.last { $0["type"] as? String == "exDeck" && $0["scope"] as? String == scope.key } }
+        func listed() -> [String] { (lastDeck()?["list"] as? [[String: Any]])?.compactMap { $0["id"] as? String } ?? [] }
+        func settle() async { await x.sleep(0.5) }
+
+        send(["type": "exOpen", "scope": scope.key])
+        await settle()
+        deck.setFilter(.all)
+        await settle()
+        guard let k = deck.items.firstIndex(where: { $0.id == ids[0] }) else { throw SelfTestFailure("题组里没有刚导入的题") }
+        deck.go(to: k)
+        _ = try deck.submit(["A"], elapsedMs: 300, id: ids[0], by: .mac)   // 做掉一道：「只看没做过」时它不在
+        await settle()
+
+        // 43：Mac 按下「只看没做过」→ 平板拿到同一份
+        deck.setFilter(.unanswered)
+        await settle()
+        x.check(lastDeck()?["filter"] as? Int == ExerciseFilter.unanswered.rawValue, "Mac 按下「只看没做过」：下发的全量带这个筛选")
+        x.check(listed() == deck.items.map(\.id) && !listed().contains(ids[0]), "下发的列表就是 Mac 那份（做过的那道不在）")
+        // 43：平板关掉筛选 → Mac 的开关一起关
+        send(["type": "exAct", "scope": scope.key, "act": 4, "num": ExerciseFilter.all.rawValue])
+        await settle()
+        x.check(deck.filter == .all && listed().contains(ids[0]), "平板关掉筛选：Mac 的开关一起关、两边又是全部")
+        // 92：平板开筛选 → Mac 跟着开
+        send(["type": "exAct", "scope": scope.key, "act": 4, "num": ExerciseFilter.unanswered.rawValue])
+        await settle()
+        x.check(deck.filter == .unanswered && lastDeck()?["filter"] as? Int == ExerciseFilter.unanswered.rawValue && listed() == deck.items.map(\.id),
+                "平板开「只看没做过」：Mac 顶栏跟着开、两边同一份")
+        deck.setFilter(.all)
+        await settle()
+
+        // 26：平板点「到 PDF 原页」
+        send(["type": "exAct", "scope": scope.key, "act": 5, "id": ids[2]])
+        let page = 42   // 草稿里的页码 0 起（`ExerciseDraft.page`）
+        _ = await x.wait(4) { x.ws.readers.all.contains { $0.tabs.tab.docID == x.docId && $0.tabs.tab.session.currentPageIndex == page } }
+        let shown = x.ws.readers.all.first { $0.tabs.tab.docID == x.docId && $0.tabs.tab.session.currentPageIndex == page }
+        x.check(shown != nil, "平板点「到 PDF 原页」：Mac 打开那篇、停在第 \(page + 1) 页")
+        x.check(shown.map { app.padSelectedSessionID == $0.tabs.tab.session.id } == true, "平板锁到那个标签")
+    }
 }
 #endif
