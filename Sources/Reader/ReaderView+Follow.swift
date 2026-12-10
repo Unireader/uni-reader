@@ -29,12 +29,12 @@ extension ReaderView {
         session.readHFrac = fitBasis > 0 ? Double(max(0, clipView.bounds.minX) / fitBasis) : 0
     }
 
-    /// 上报当前位置（页 + 页内比例）给平板与进度。程序化滚动 / 缩放期间、跟随进行中都不发（防回环）；
-    /// 限到 120Hz、位置没实质变化不发。
+    /// 上报当前位置（页 + 页内比例）给平板与进度。重排途中（`relayouting`）、缩放中、跟随进行中都不发（防回环、防错页）；
+    /// 限到 120Hz、位置没实质变化不发。原来程序化滚动 / 缩放后还有 0.3 秒一律不发，量过它只挡掉用户紧接着的滚动，删了（清理方案第 78 项）。
     func maybeEmit() {
         guard let layout = pageLayout else { return }
         let now = CACurrentMediaTime()
-        guard !follower.isSuppressing, now >= suppressEmitUntil, !isZooming, !relayouting,
+        guard !follower.isSuppressing, !isZooming, !relayouting,
               now - lastEmitAt >= 1.0 / 120 else { return }
         let (page, frac) = layout.locate(docY: topDocY)
         if let last = lastEmitted, last.page == page, abs(last.frac - frac) < 0.0005 { return }
@@ -188,3 +188,4 @@ extension ReaderView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
     }
 }
+

@@ -286,5 +286,42 @@ enum ReaderCases {
         x.check(shown, "当前页有页图")
         x.metric("内存 \(SelfTest.memoryMB) MB")
     }
+
+    /// 程序化缩放 / 重排之后的位置上报（清理方案第 78 项 / RD D5）：原来做完后 0.3 秒内一律不报，用户紧接着滚的那一下就丢了
+    /// （量过：那 0.3 秒里程序化操作自己没有再来过位置通知，窗口只挡得住用户的滚动）。现在每种操作做完：
+    /// ① 不滚：报出去的位置还是钉住的那一处（页码不乱跳）；② 紧接着像用户那样滚一下：新位置当场报出去。
+    static func emitAfterZoom(_ x: SelfTestContext) async throws {
+        let rv = try x.rv(), s = x.s
+        guard await x.goto(page: min(60, x.pageCount - 1)) else { throw SelfTestFailure("跳不到") }
+        await x.sleep(0.6)
+        let f0 = x.c.window?.frame
+        defer { if let f0 { x.c.window?.setFrame(f0, display: true) } }
+        func pos() -> Double { s.scrollAnchor.map { Double($0.page) + $0.frac } ?? -1 }
+        func userScroll() {
+            var o = rv.clipView.bounds.origin
+            o.y += rv.clipView.bounds.height * 0.4
+            rv.clipView.scroll(to: o)
+            rv.scrollView.reflectScrolledClipView(rv.clipView)
+        }
+        let ops: [(String, () async -> Void)] = [
+            ("⌘+滚轮放大", { for _ in 0..<6 { _ = rv.commandWheel(factor: 1.06, docPoint: rv.viewportCenterAnchor.doc); await x.sleep(0.016) }
+                             _ = await x.wait(1) { !rv.isZooming } }),
+            ("⌘0 回 fit", { rv.commandZoomFit(); _ = await x.wait(2) { !rv.isZooming } }),
+            ("窗口变窄重排", { if let f0 { x.c.window?.setFrame(f0.insetBy(dx: 60, dy: 0), display: true) } }),
+            ("窗口变回重排", { if let f0 { x.c.window?.setFrame(f0, display: true) } }),
+        ]
+        for (name, op) in ops {
+            let before = pos()
+            await op()
+            await x.sleep(0.02)
+            let pinned = pos()
+            x.check(abs(pinned - before) < 0.02, "\(name)：报出去的位置还是钉住的那一处（\(String(format: "%.3f → %.3f", before, pinned))）")
+            userScroll()
+            await x.sleep(0.03)
+            let after = pos()
+            x.check(after > pinned + 0.05, "\(name)：做完紧接着滚一下，新位置当场报出去（\(String(format: "%.3f → %.3f", pinned, after))）")
+            await x.sleep(0.4)
+        }
+    }
 }
 #endif

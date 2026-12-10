@@ -85,7 +85,6 @@ final class ReaderView: NSView {
 
     let follower = ScrollFollower()
     var lastAppliedSeq = 0
-    var suppressEmitUntil: CFTimeInterval = 0
     var lastEmitAt: CFTimeInterval = 0
     var lastEmitted: (page: Int, frac: Double)?
     var matchPulsePending = false
@@ -97,7 +96,8 @@ final class ReaderView: NSView {
     /// 上报、存进库（实测 fit 1385→1085 那一次：真实 p88 被报成 p112，画面随后钉回 p88，库里那条错的没人纠正，
     /// 切走再回来就落在 p112）。
     ///
-    /// 🔴 各处 `suppressEmitUntil` 是在**重排做完之后**才设的，挡不住这中间的自发上报，必须有这道门。
+    /// 🔴 原来各处在**重排做完之后**才设的 0.3 秒禁报窗口挡不住这中间的自发上报，必须有这道门（那个窗口 2026-12-10 删了，
+    /// 量过：程序化缩放 / 重排 / 跳转后窗口里来的位置通知都是同一处，它只会挡掉用户紧接着的滚动，清理方案第 78 项）。
     /// 只许 `relayout(_:)` 和首次落位（`setupIfPossible`）开关它。
     var relayouting = false
 
@@ -374,7 +374,8 @@ final class ReaderView: NSView {
         updateRealized()
         CATransaction.commit()
 
-        suppressEmitUntil = CACurrentMediaTime() + 0.3
+        // 落位的那一处记成「上次发出的」：之后窗口上屏、内边距定下来时的位置通知是同一处，不必再发一次
+        lastEmitted = lay.locate(docY: topDocY)
         scheduleSettle(after: 0)
         // 链接要展开的笔记气泡：存着的现在送过来，之后的当场送到
         session.revealNote.receive { [weak self] id in self?.expandedNotes.insert(id) }.store(in: &bag)
@@ -480,8 +481,8 @@ final class ReaderView: NSView {
             if session.ocrEnabled { session.enqueueOCR(Array(range)) }
         }
         refreshResizedInk()   // 页框变了的（重排 / 画板页边）整页笔迹按新尺寸重画
-        // 顶端页 → 当前页（程序化滚动 / 缩放期间停更，平板与进度依赖它）
-        if !follower.isSuppressing, CACurrentMediaTime() >= suppressEmitUntil {
+        // 顶端页 → 当前页（跟随别处时停更，平板与进度依赖它；重排途中 / 缩放中不会走到这里之外的上报）
+        if !follower.isSuppressing {
             let page = layout.locate(docY: topDocY).page
             if session.currentPageIndex != page { session.currentPageIndex = page }
         }
@@ -688,7 +689,6 @@ final class ReaderView: NSView {
             + String(format: "fit %.1f→%.1f zoom=%.3f 缩放过=%@ ", Double(oldFit),
                      Double(newFit), Double(newZoom), userZoomed ? "是" : "否")
             + DiagLog.doc(session.documentId, session.title))
-        suppressEmitUntil = CACurrentMediaTime() + 0.3
         scheduleSettle()
     }
 

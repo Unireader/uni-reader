@@ -42,7 +42,7 @@ extension ReaderView {
     ///   把屏幕上的页拆掉再建回来（放大 12 下拆建 35 页、主线程重画 13 次笔迹）。
     ///
     /// 所以途中的通知一概不理（`clipBoundsChanged`），钉回之后、同一次提交里按最终几何摆一次（`geometryChanged`，
-    /// 含页框变了的笔迹按新尺寸重画）。不在这里上报位置、不排停手补渲：调用方各自设 `suppressEmitUntil` / 调 `scheduleSettle`。
+    /// 含页框变了的笔迹按新尺寸重画）。不在这里上报位置、不排停手补渲：调用方各自调 `scheduleSettle`。
     func relayout(_ body: () -> Void) {
         relayouting = true
         CATransaction.begin()
@@ -61,7 +61,6 @@ extension ReaderView {
             scrollView.magnification = z
             scrollClip(to: NSPoint(x: d.x - v.x / z, y: d.y - v.y / z))
         }
-        suppressEmitUntil = CACurrentMediaTime() + 0.3
     }
 
     // MARK: ⌘+滚轮
@@ -90,7 +89,6 @@ extension ReaderView {
         wheelZoomEnd = nil
         guard isWheelZooming else { return }
         isWheelZooming = false
-        suppressEmitUntil = CACurrentMediaTime() + 0.3
         scheduleSettle(after: 0)
     }
 
@@ -108,7 +106,6 @@ extension ReaderView {
         guard didSetup else { return }
         isLiveMagnifying = false
         userZoomed = true
-        suppressEmitUntil = CACurrentMediaTime() + 0.3
         scheduleSettle()
     }
 
@@ -198,7 +195,6 @@ extension ReaderView {
         DiagLog.progress("换基准(⌘0) 钉住 \(DiagLog.pos(anchor.page, anchor.frac)) "
             + String(format: "fit=%.1f ", Double(nb)) + DiagLog.doc(session.documentId, session.title))
         userZoomed = false
-        suppressEmitUntil = CACurrentMediaTime() + 0.3
         scheduleSettle()
     }
 
