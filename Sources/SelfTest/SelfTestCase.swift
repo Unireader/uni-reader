@@ -120,6 +120,7 @@ struct SelfTestCase {
         .init(key: "quickOpenTOC", title: "⌘P 第一次弹出不等大书的目录、稍后目录项能搜到", run: QuickOpenCases.quickOpenTOC),
         .init(key: "inkMemoryWindow", title: "笔迹分页：80 页写满的文档跳回中间只装眼前一段、与库一致", run: InkCases.inkMemoryWindow),
         .init(key: "bigBoardOpen", title: "1640 条 / 16.8 万点的画板：解码与打开耗时有上限", run: BoardPageCases.bigBoardOpen),
+        .init(key: "searchBuilding", title: "索引没建完时搜：说明还在建、块数只涨、建完说明消失", run: SearchFallbackCases.searchBuilding),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

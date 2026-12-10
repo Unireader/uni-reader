@@ -48,5 +48,42 @@ enum SearchFallbackCases {
         x.check(err != nil, "接口连不上：语义那一路的出错原因记下了（\(err ?? "无")）")
         x.check(line.contains(err ?? "∅"), "设置页那一行显示这个原因")
     }
+
+    /// `SEARCH-PLAN.md §8` 第 142 条：刚导入一批大书、索引还没建完时搜——不等（wait = 0）的搜索结果里说明「索引还在建、结果可能不全」，
+    /// 带上还差几篇；隔一会儿再搜，已建的块数只涨不跌；等它建完，说明消失、能搜到新书里的词。
+    static func searchBuilding(_ x: SelfTestContext) async throws {
+        let ws = x.ws, tag = String(UUID().uuidString.prefix(4))
+        let dir = x.out.appendingPathComponent("data/search-building-\(tag)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var docs: [String] = []
+        for i in 0..<6 {
+            let u = dir.appendingPathComponent("自测建索引\(tag)-\(i).pdf")
+            try Fixtures.makeTextPDF(at: u, pages: 120)
+            docs.append(try await ws.importPDF(at: u).document.id)
+        }
+        defer { for d in docs { try? ws.trashDocument(id: d) } }
+        let ctx = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true)
+        func search(wait: Int) async throws -> (complete: Bool, pending: Int, chunks: Int, hits: Int, text: String) {
+            let r = try await x.app.mcp.catalog.call(name: "search", arguments: [
+                "workspace": ws.folder?.path ?? "", "query": "lazy dog", "mode": "keyword", "wait": wait,
+            ], context: ctx)
+            let sc = (r["structuredContent"] as? MCPObject) ?? [:], idx = (sc["index"] as? MCPObject) ?? [:]
+            let text = ((r["content"] as? [MCPObject])?.first?["text"] as? String) ?? ""
+            return (idx["complete"] as? Bool ?? true, idx["pending"] as? Int ?? 0, idx["chunks"] as? Int ?? 0, (sc["hits"] as? [MCPObject])?.count ?? 0, text)
+        }
+        let first = try await search(wait: 0)
+        x.check(!first.complete && first.pending > 0, "刚导入 6 本大书就搜（不等）：索引没建完、还差 \(first.pending) 篇")
+        x.check(first.text.contains("still being built"), "结果里说明「索引还在建、结果可能不全」")
+        var chunks = [first.chunks], last = first
+        for _ in 0..<40 where !last.complete {
+            await x.sleep(0.4)
+            last = try await search(wait: 0)
+            chunks.append(last.chunks)
+        }
+        x.check(zip(chunks, chunks.dropFirst()).allSatisfy { $0 <= $1 } && (chunks.last ?? 0) > (chunks.first ?? 0),
+                "隔一会儿再搜：已建的块数只涨不跌（\(chunks.first ?? 0) → \(chunks.last ?? 0)，\(chunks.count) 次）")
+        let done = last.complete ? last : try await search(wait: 60)
+        x.check(done.complete && !done.text.contains("still being built") && done.hits > 0, "建完：说明消失、搜得到（\(done.hits) 条）")
+    }
 }
 #endif
