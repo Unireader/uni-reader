@@ -80,5 +80,30 @@ extension SidebarViewController {
         }
         return find(roots)
     }
+
+    /// 习题段里某一行的格子上，行尾那个数的文字与悬停提示（按真格子建出来读）；没这一行 → nil。
+    func selfTestExerciseRowCount(rowID: String) -> (text: String, tip: String?)? {
+        func find(_ nodes: [SidebarNode]) -> SidebarNode? {
+            for n in nodes {
+                if case .exercise(let scope, _, _, _) = n.kind, scope.rowID == rowID { return n }
+                if let r = find(n.children) { return r }
+            }
+            return nil
+        }
+        guard let n = find(roots), let cell = outlineView(outline, viewFor: nil, item: n) else { return nil }
+        let labels = cell.subviews.compactMap { $0 as? NSTextField }
+        guard let count = labels.last, labels.count >= 2 else { return nil }
+        return (count.stringValue, count.toolTip)
+    }
+
+    /// 侧栏滚到哪了（裁剪视图的原点 y）；滚到某处。
+    var selfTestScrollY: CGFloat { outline.enclosingScrollView?.contentView.bounds.origin.y ?? 0 }
+    func selfTestScroll(toY y: CGFloat) {
+        guard let sv = outline.enclosingScrollView else { return }
+        let maxY = max(0, (sv.documentView?.frame.height ?? 0) - sv.contentView.bounds.height + sv.contentInsets.bottom)
+        let minY = -sv.contentInsets.top
+        sv.contentView.scroll(to: NSPoint(x: 0, y: min(max(y, minY), maxY)))
+        sv.reflectScrolledClipView(sv.contentView)
+    }
 }
 #endif
