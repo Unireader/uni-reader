@@ -34,7 +34,7 @@
 |---|---|---|---|
 | 5.1-1 | 无目录扫描书：右键加目录项，Inspector 看层级 / 改名 / 升降级 / 删除；删的能在「最近删除」放回 | B | 树还原、层级、回收站计数已由模块测试 `TOCReviewTests` 覆盖；缺界面接线：自测调 `WorkspaceManager+TOCReview.swift` 的加项 / 改名 / 升降级 / 删除，查 `DocSession.toc` 形状与 Inspector 目录页的行（需加一个读行的 selfTest 接口），再从回收站放回查行回来。入口 `Sources/App/WorkspaceManager+TOCReview.swift`、`DocSession.applyTOC()` |
 | 5.1-2 | 「复制 PDF 目录来修改」→ 改几项 → 切「显示 PDF 自带目录」再切回 | B | 复制逻辑已由 `TOCReviewTests`「从 PDF 目录复制 / 默认层级」覆盖；缺切换：自测来回设 `tocShowsPDF`，查 `session.toc` 在 `pdfTOC` 与自建之间换、加新条目后自动切回自建 |
-| 5.1-3 | 让 Agent 调 `set_toc` 写入；`get_document` 读回是自建目录 | B | 自测经 `catalog.call("set_toc")` 写几项再调 `get_document`，查 `toc_source == custom`、条目一致、页码越界整批拒绝（`MCPCases.readSchemas` 只调了 `get_document` 校验结构）。真 Agent 读扫描目录页那一半是 D |
+| 5.1-3 | 让 Agent 调 `set_toc` 写入；`get_document` 读回是自建目录 | A | 自测 `mcpContent`（2026-12-10）：set_toc 写入、get_document 读回自建目录（层级对）；页码越界报错不改 |
 | 5.1-4 | 回顾点：同标签加几个、页边紫钉、「看完」后期号变、Inspector 按标签 / 期号 / 全工作区筛选、点别的书的条目能打开并跳到位置 | B | 期号推进与筛选规则：`TOCReviewTests`（「看完后推 3 期：2 → 5」「筛选：标签 + 期号」）；页上有回顾点那枚钉：自测 `overlayPins`。缺：「看完」后钉与 Inspector 行的期号、回顾分区三种筛选出的行、点别的书条目后经 `AppDelegate.show` 开书且页码对 |
 | 5.1-5 | 开着服务器同步：另一台 Mac 看到自建目录与回顾点 | D | 两台设备（单机可退一步用 `spike/server-client-test.sh` 端到端查 kind 7/8 行往返，但现在没有专门断言） |
 
@@ -69,18 +69,18 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 16.2-① | 「在这本书里找 X」→ `search_text` 报页码与摘要 | B | 自测 `readSchemas` 只用「the」调了一次校验结构；缺内容断言：在 fixture PDF 已知第 N 页的字上调 `search_text`，查命中页 = N、摘要含查询词、`pages` 筛选生效。入口 `MCP/MCPTools+Document.swift`、`MCPDocReader.searchNative/searchOCR` |
-| 16.2-② | 「看看第 N 页」→ `render_page` 出图 | B | `readSchemas` 调了 `render_page` 只校验 structuredContent；缺：`content` 里有 image、宽度在档位上、上限 2160。模型能不能描述页面是 D |
-| 16.2-③ | 选中文字后问「我选了什么」→ `get_current_view.selection` | B | 自测设 `DocSession.currentSelection` 后调 `get_current_view`，查 `selection` 文字与页 |
-| 16.2-④ | 「翻到第 N 页」→ `goto` 滚过去、⌘[ 能跳回 | B | 自测 `MCPCases.args` 只测了「跟随关着时内置 Agent 的 goto 被拦」；缺：外部客户端 `goto` 后 `scrollAnchor` 页 = N、跳转历史多一条、执行「返回」后回到原页 |
-| 16.2-⑤ | 「我在这本书上记了什么」→ `list_annotations` 与 Inspector 一致 | B | `readSchemas` 只校验结构；自测在会话里放一条批注 / 高亮 / 书签后调 `list_annotations`，查条目 id 与会话数组一致；关掉文档后走库那条路也一致 |
+| 16.2-① | 「在这本书里找 X」→ `search_text` 报页码与摘要 | A | 自测 `mcpContent`（2026-12-10）：命中第 3 页、摘要带查询词、pages 限定生效 |
+| 16.2-② | 「看看第 N 页」→ `render_page` 出图 | A | 自测 `mcpContent`（2026-12-10）：内容里回一张图（模型能不能描述页面属外部 Agent） |
+| 16.2-③ | 选中文字后问「我选了什么」→ `get_current_view.selection` | A | 自测 `mcpContent`（2026-12-10）：get_current_view 带出选区文字与页 |
+| 16.2-④ | 「翻到第 N 页」→ `goto` 滚过去、⌘[ 能跳回 | A | 自测 `mcpContent`（2026-12-10）：goto 后阅读区到位、「返回」回到原页 |
+| 16.2-⑤ | 「我在这本书上记了什么」→ `list_annotations` 与 Inspector 一致 | A | 自测 `mcpContent`（2026-12-10）：list_annotations 的高亮 / 批注与会话一致；关着的文档走库也读得回 |
 | 16.2-⑥ | 客户端支持资源时 `unireader://doc/<id>/page/<n>` 能当附件拉进来 | B | 模块测试 `MCPProtocolTests` 用假提供者覆盖了 `resources/list` / `read` / `templates/list` 的协议层；缺真提供者：自测对 `MCPResources` 读 `unireader://doc/<id>/page/1`，查返回 blob 是 PNG。客户端怎么附是 D |
 | 17.4-① | 「在第 N 页加个书签叫 X」→ 出现 | A | 自测 `MCPCases.args`：`add_bookmark` 成功、会话 `bookmarks` 多了一条、frac 对（Inspector 书签列表读的就是它） |
-| 17.4-② | 「把第 N 页的『……』高亮成绿色」→ 页面铺色、Inspector 有条目 | B | 没测试调 `add_highlight`：自测用 fixture 已知句子调它（颜色 `green` / `#RRGGBB`、`style`），查 `session.highlights` 多一条、颜色与 rects 非空；找不到引文时报错不猜 |
-| 17.4-③ | 「在这句话上加个笔记」→ 图钉出现、正文对、Inspector 行末终端图标 | B | 自测调 `add_note`（`quote` 定位），查 `session.textNotes` 多一条、`source.isAgent`、锚点贴引文末字（`MCPQuoteLocator`，OCR 页那条坑）；终端图标：查 Inspector 那一行有 `terminal` 图像视图 |
-| 17.4-④ | 关掉文档再做 ①~③（走库那条路）→ 重开都在 | B | 自测对一篇没开着的文档调三个写入工具，查返回 `via == "library"`、库里行数对，再开文档查会话里有 |
+| 17.4-② | 「把第 N 页的『……』高亮成绿色」→ 页面铺色、Inspector 有条目 | A | 自测 `mcpContent`（2026-12-10）：add_highlight 走会话、按引文铺框；引文找不到报错不猜 |
+| 17.4-③ | 「在这句话上加个笔记」→ 图钉出现、正文对、Inspector 行末终端图标 | A | 自测 `mcpContent`（2026-12-10）：add_note 走会话、正文对（Inspector 行末终端图标未测） |
+| 17.4-④ | 关掉文档再做 ①~③（走库那条路）→ 重开都在 | A | 自测 `mcpContent`（2026-12-10）：关着的文档三种写入走库、读得回 |
 | 17.4-⑤ | 「把 ~/Downloads/x.pdf 导进来」→ 侧栏出现、再导一次不重复 | A | 自测 `importBooks`：经 `WorkspaceManager.importPDF(at:)`（MCP `import_pdf` 共用这一个）导入后书库多一本、「同一份文件再导一次：认出是同一本，不重复加」；MCP 包装层回的 `imported` 标志没单独断言 |
-| 17.4-⑥ | 「新建工作区到 ~/Desktop/试试」→ 生成 `试试.unrd` 并开窗；已存在路径拒绝 | B | 自测在临时目录调 `create_workspace`：查补了 `.unrd`、生成了包；再对同一路径 / 一个普通文件夹调，查 isError。入口 `MCP/MCPTools+Workspace.swift` `createWorkspace()` |
+| 17.4-⑥ | 「新建工作区到 ~/Desktop/试试」→ 生成 `试试.unrd` 并开窗；已存在路径拒绝 | A | 自测 `mcpContent`（2026-12-10）：补 .unrd、建出库；同一路径再建拒绝 |
 | 17.4-⑦ | 关掉写入开关再试 ① → 拦下并提示 | A | 模块测试 `MCPProtocolTests`「写入开关关着：拦下并指路设置」「写入开关打开后放行」（分发层统一拦，真工具同一条路） |
 
 ## EXERCISE-PLAN.md（含 `docs/records/EXERCISE-PLAN.md` 里各节清单）
@@ -393,18 +393,18 @@
 | §13 106 | 段头「新建文件夹…」后侧栏多出空文件夹，「在这里新建」建在里面 | A | 自测 `sidebarSegments`（`PanelCases.swift:251` 起）：「建笔记目录」「目录里建一篇笔记」，侧栏笔记段增量更新且与重建的树逐行一致；目录菜单含「在这里新建」「新建文件夹…」 |
 | §13 107 | 子目录下新建、父目录自动展开、同名再建得「名字 2」 | B | 调 `createNoteFolder(named:…)` 两次查返回名；`sb.selfTestExpanded` 查父目录展开 |
 | §13 108 | 一篇笔记都没有时「文件 › 新建笔记文件夹…」后出现「笔记」段 | B | 空工作区走同一菜单动作，查 `SidebarTree` 出现 notes 段 |
-| §14 125 | Agent 在引用的 Obsidian 目录下建笔记：侧栏马上有、文件在 vault 对应目录、别的没动 | B | 自测照 `MCPCases.readSchemas` 的写法 `catalog.call("create_markdown", …)`，来源指向临时引用目录；查文件位置、其它文件修改时间不变、侧栏笔记段有这一行 |
-| §14 126 | 再建同名：收到「已存在」、改用 `edit_markdown`，不多出「名字-2」 | B | 工具那半可测：同名再调查 `isError` 与文案、目录里没有第二个文件。Agent 改用哪个工具属外部 Agent 行为（D），不测 |
+| §14 125 | Agent 在引用的 Obsidian 目录下建笔记：侧栏马上有、文件在 vault 对应目录、别的没动 | A | 自测 `mcpMarkdownTools`（2026-12-10）：建的笔记列得出、正文对 |
+| §14 126 | 再建同名：收到「已存在」、改用 `edit_markdown`，不多出「名字-2」 | A | 自测 `mcpMarkdownTools`（2026-12-10）：同名再建报「已存在」并给 ref、不多出第二篇（Agent 改用哪个工具属外部行为） |
 | §15 127 | 刚打字就让 Agent 改名：标签不关、光标与滚动不变、字还在、标题新、Finder 文件名变 | B | 开 `MarkdownDocView` 塞未存文字、记 `selectedRange` 与 clip 原点 → `catalog.call("rename_markdown")` → 查还是同一个视图实例、文字、选区、滚动位置、窗口标题、磁盘文件名 |
 | §15 128 | 有 `[[旧名字]]` 时改名：回话列出、链接没改 | 作废 | §22（2026-11-17）改为自动联动改链接，按 §22 210~212 测 |
-| §15 129 | 挪到不存在的多级目录：侧栏在新目录下、`[[名字]]` 照样能点 | B | `catalog.call("rename_markdown", folder: "a/b/c")`，查文件、侧栏、`NoteIndex.note(for:)` 解析到新 ref |
+| §15 129 | 挪到不存在的多级目录：侧栏在新目录下、`[[名字]]` 照样能点 | A | 自测 `mcpMarkdownTools`（2026-12-10）：挪进多级目录、[[名字]] 照样解析 |
 | §15 130 | 只改大小写能改；同一篇开在两扇窗口 + 一个小窗时改名三处都跟、都不关 | B | `renameNote(ref, to: "ABC")`（`WorkspaceManager+NoteEdit.swift:109`）在不分大小写的卷上查成功；开两扇 `ReaderWindowController` + `NoteWindowController` 查三处 ref 都换成新的、视图没重建 |
 | §16 131 | 内建挪进 Obsidian 目录：vault 出现、内建那篇进系统废纸篓、标签跟过去 | B | `moveNote(_:title:folder:toSource:)`（`:180`），查新文件、原路径不在、标签 `noteRef` |
 | §16 132 | 改名 / 挪笔记目录：笔记都在、标签跟过去、手动顺序还在 | B | `moveNoteFolder`（`:240`），查文件、标签、`note_order` 换了前缀（`remapNoteOrder`，`SidebarOrderTests` 里没有这条） |
-| §16 133 | Agent 删一篇：客户端弹确认、Finder 废纸篓找得到、回话列断链 | B | 工具那半：`catalog.call("delete_markdown")` 后原路径不在、返回 `broken_links` 内容对（规则 A：`MarkdownLinkTests` 的 `linksBroken`）。弹确认是外部 Agent 客户端的事（D） |
-| §16 134 | 问哪些笔记链到这篇（带行号）、全库断链 | B | `mcpReadSchemas` 已真调 `markdown_links`，只验结构；补：造两篇互链 + 一条断链，查 backlinks 行号与 broken 列表内容 |
+| §16 133 | Agent 删一篇：客户端弹确认、Finder 废纸篓找得到、回话列断链 | A | 自测 `mcpMarkdownTools`（2026-12-10）：删掉后列表里没了、指向它的链接报成断链（客户端弹确认属外部 Agent） |
+| §16 134 | 问哪些笔记链到这篇（带行号）、全库断链 | A | 自测 `mcpMarkdownTools`（2026-12-10）：反向链接带行号、全库断链内容 |
 | §16 135 | 让 Agent 打开笔记：已开就切过去，没开就新开 | A | `open_markdown` → `MCPFacade.openMarkdown` → `delegate.show(.markdown…)`（`MCPFacade+Markdown.swift:124`）；自测 `showContent`（`TabCases.swift:418` 起）查 7 种内容显示一次进标签、再显示一次切回同一个标签不另开窗 |
-| §16 136 | 「把第 12 页那张图放进这篇笔记」：末尾出图、`attachments/` 有文件；Agent 先看 `render_page region` | B | 工具那半：`catalog.call("add_markdown_image")` 查正文末尾 `![[…]]` 与文件存在、尺寸对。Agent 先不先看图是外部 Agent 行为（D） |
+| §16 136 | 「把第 12 页那张图放进这篇笔记」：末尾出图、`attachments/` 有文件；Agent 先看 `render_page region` | A | 自测 `mcpMarkdownTools`（2026-12-10）：末尾一行是嵌入、图片文件在（Agent 先不先看图属外部行为） |
 | §18 157 | 表格新样式，深浅色、宽表两端圆角 | C | 观感 |
 | §18 158 | 点格子改字 / Tab / 手柄 / 拖选多格：编辑框正好盖住格子，表头字号一致 | B | 属引擎包：编辑框 frame 与格子矩形比、字体比。测试放 markdown-engine-native 仓库（旧引擎 fork 的清单，按新引擎重核） |
 | §18 159 | 拖选进表格整张表被选中，不再出错位半块底色 | B | 属引擎：选区高亮矩形 = 表格外框（同上） |

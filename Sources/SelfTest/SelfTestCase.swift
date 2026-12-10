@@ -70,6 +70,8 @@ struct SelfTestCase {
         .init(key: "overlayPins", title: "页上的图钉（文字批注 / 书签 / 回顾点 / 草稿纸各一枚；盖上草稿纸全收起；删一条只拆它那枚）", run: ReaderCases.overlayPins),
         .init(key: "highlightUndo", title: "高亮进撤销栈（铺 / 改色 / 改画法 / 删都撤得回、重做得了，库里的行跟着变）", run: ReaderCases.highlightUndo),
         .init(key: "sharedTabKeepsUnsaved", title: "共用标签里的笔记没存上时，点同目录的另一篇另开标签（编辑区不拆、正文不丢）", run: TabCases.sharedTabKeepsUnsaved),
+        .init(key: "mcpMarkdownTools", title: "Agent 改 Markdown 笔记（建 / 同名再建 / 挪进多级目录 / 改名联动改链接 / 插页面图 / 删除后断链 / 反向链接带行号）", run: MCPMarkdownCases.tools),
+        .init(key: "mcpContent", title: "MCP 工具结果的内容（命中页 / 出图 / 选区 / 跳转与返回 / 列表与会话一致 / 开着关着各走对路 / 自建目录读回 / 新建工作区拒绝重复）", run: MCPContentCases.content),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),
