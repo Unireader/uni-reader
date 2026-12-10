@@ -201,13 +201,14 @@ enum ReaderCases {
     /// 清理方案 80.10 把 `layoutOverlay` 按种类拆成几个函数：各种图钉照旧建、照旧收。
     static func overlayPins(_ x: SelfTestContext) async throws {
         let s = x.s, rv = try x.rv()
-        let note = TextNote(page: 0, anchor: CGRect(x: 0.2, y: 0.2, width: 0.1, height: 0.02), quote: "", text: "自测图钉", rects: [])
+        let page = rv.realized.lowerBound   // 用眼下实化着的页（前面的用例可能把阅读区滚到了别处，不依赖顺序）
+        let note = TextNote(page: page, anchor: CGRect(x: 0.2, y: 0.2, width: 0.1, height: 0.02), quote: "", text: "自测图钉", rects: [])
         s.textNotes.append(note)
-        let bm = s.addBookmark(page: 0, frac: 0.3, title: "自测书签")
+        let bm = s.addBookmark(page: page, frac: 0.3, title: "自测书签")
         let oldMarks = s.reviewMarks
-        let mark = ReviewMark(page: 0, frac: 0.4, tag: "自测")
+        let mark = ReviewMark(page: page, frac: 0.4, tag: "自测")
         s.reviewMarks = oldMarks + [mark]
-        let pad = x.app.addScratchPad(in: s, page: 0, nx: 0.5, ny: 0.5)
+        let pad = x.app.addScratchPad(in: s, page: page, nx: 0.5, ny: 0.5)
         s.openPadID = nil   // 新建的纸会直接打开；先关上，图钉才显示
         defer {
             s.textNotes.removeAll { $0.id == note.id }
