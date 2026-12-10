@@ -525,8 +525,8 @@
 | 4 | 导出中途取消：选的位置什么都没有 | A | e2e ⑫「取消 → CancellationError，不留半成品」「放弃 = 临时目录删掉」 |
 | 5 | 「保持离线」：行尾标记、没下的马上下、重开续下 | B | 挑书规则 A（e2e ⑫「保持离线的不管多大都下」）；缺 `ServerSyncCoordinator+PDFs.setKeepOffline` 触发马上下载、`ServerOfflinePrefs` 记录、行尾标记——UI 测试起临时服务器（同 e2e 起法）或给替身客户端 |
 | 6 | 「移除本机文件…」：变回下载图标、重开不自动下回、再「从服务器下载」能下 | B | 「移除过的不自动下」A（e2e ⑫）；缺 `removeLocalFile`（`:137`）删文件 + 记「只在服务器上」+ 再下载清掉标记 |
-| 7 | 正开着的书不让移除；停掉服务器时报连不上、文件没删 | B | 直接调 `removeLocalFile`：开着标签时抛错；客户端连不上时抛错且文件还在 |
-| 8 | 本地工作区右键书没有这三项 | B | 自测 `sidebarSegments` 已断言本地工作区书菜单没有「从服务器下载」（`PanelCases.swift:242`）；同一行补「保持离线」「移除本机文件…」 |
+| 7 | 正开着的书不让移除；停掉服务器时报连不上、文件没删 | B | 直接调 `removeLocalFile`：开着标签时抛错；客户端连不上时抛错且文件还在。2026-12-10 补充：`removeLocalFile` / `setKeepOffline` 在 App 的 `ServerSyncCoordinator` 里，服务器端到端（`ServerClientE2E`，只链纯逻辑包）碰不到；自测副本不开服务器——第 5～7 条要先做一个带临时服务器的自测夹具 |
+| 8 | 本地工作区右键书没有这三项 | A | 自测 `sidebarSegments`（2026-12-10 补）：本地工作区书的菜单没有「从服务器下载 / 保持离线 / 移除本机文件」 |
 
 ## SEARCH-PLAN.md §8
 

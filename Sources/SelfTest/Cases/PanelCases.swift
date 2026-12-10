@@ -240,7 +240,9 @@ enum PanelCases {
                          L("Move to Group"), L("Move to Group") + " › " + L("No Group"), L("Move to Group") + " › 自测甲",
                          L("Move to Group") + " › " + L("New Group…"), L("Show Workspace in Finder"),
                          L("Link as Same Document"), L("Delete")], docMenu)
-                && !(docMenu ?? []).contains(L("Download from Server")), "书的菜单（本地工作区没有下载那组）：\(docMenu ?? [])")
+                && !(docMenu ?? []).contains(L("Download from Server")) && !(docMenu ?? []).contains(L("Keep Offline"))
+                && !(docMenu ?? []).contains(L("Remove Local File…")),
+                "书的菜单（本地工作区没有「从服务器下载 / 保持离线 / 移除本机文件」那组）：\(docMenu ?? [])")
         await step("分组改名", only: .sidebarLibrary) { ws.renameGroup(from: "自测甲", to: "自测乙") }
         try await step("整份书库倒过来排", only: .sidebarLibrary) { try ws.reorderDocuments(order0.reversed()) }
         await step("解散分组", only: .sidebarLibrary) { ws.renameGroup(from: "自测乙", to: "") }
