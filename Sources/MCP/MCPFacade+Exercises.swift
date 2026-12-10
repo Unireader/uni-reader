@@ -492,14 +492,10 @@ extension MCPFacade {
             } else if p.blanks == nil, let s = p.answerSource {
                 i.answerSource = s
             }
-            switch ExerciseImport.validate(i, seq: e.seq) {
+            switch ExerciseImport.validate(i, seq: e.seq, pageCount: e.documentId.flatMap { ws.document(id: $0)?.pageCount }) {
             case .failure(let why):
                 throw MCPInvalidParams("exercise \(e.id.prefix(8)): \(why.reason); nothing was changed")
             case .success(let d):
-                if let pg = e.page, let c = e.documentId.flatMap({ ws.document(id: $0)?.pageCount }), c > 0,
-                   ExerciseRegion.runsPastEnd(page: pg, next: d.payload.nextRegions, pageCount: c) {
-                    throw MCPInvalidParams("exercise \(e.id.prefix(8)): next_regions runs past the last page (the document has \(c) pages); nothing was changed")
-                }
                 var n = e
                 n.kind = d.kind; n.number = d.number; n.section = d.section; n.payload = d.payload
                 n.chapter = d.chapter ?? e.chapter

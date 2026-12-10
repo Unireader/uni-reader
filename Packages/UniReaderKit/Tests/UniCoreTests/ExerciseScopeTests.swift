@@ -86,3 +86,41 @@ import Testing
         #expect(d.done(.wrong) == nil && d.done(.wrongChapter(doc, ["一"])) == nil)   // 错题本那一支不显示「已做」
     }
 }
+
+/// 原题框一处校验（清理方案 T13；原来导入、改题、App 拖框三处规则不一）。
+@Suite struct ExerciseRegionValidateTests {
+    let box: [Double] = [0.1, 0.1, 0.5, 0.3]
+
+    func reason(_ f: () throws -> Void) -> String? {
+        do { try f(); return nil } catch { return (error as? ExerciseImport.Rejected)?.reason ?? "\(error)" }
+    }
+
+    @Test func rules() throws {
+        let ok = try ExerciseRegion.validate(region: box, next: [box, box], skip: [2, 0, 2], page: 3, pageCount: 6)
+        #expect(ok.region == box && ok.next?.count == 2 && ok.skip == [0, 2])
+        // 空数组 = 不跨页 / 每页都显示
+        let plain = try ExerciseRegion.validate(region: box, next: [], skip: [])
+        #expect(plain.next == nil && plain.skip == nil)
+        #expect(reason { _ = try ExerciseRegion.validate(region: [0, 0, 0, 1], next: nil, skip: nil) }?.hasPrefix("region must be") == true)
+        #expect(reason { _ = try ExerciseRegion.validate(region: nil, next: [box], skip: nil) }?.hasPrefix("next_regions needs region") == true)
+        #expect(reason { _ = try ExerciseRegion.validate(region: box, next: [box, box, box, box], skip: nil) }?.contains("at most 3") == true)
+        #expect(reason { _ = try ExerciseRegion.validate(region: box, next: [[2, 0, 1, 1]], skip: nil) }?.hasPrefix("each box") == true)
+        #expect(reason { _ = try ExerciseRegion.validate(region: box, next: [box], skip: nil, page: 4, pageCount: 5) }
+                == "next_regions runs past the last page (the document has 5 pages)")
+        #expect(reason { _ = try ExerciseRegion.validate(region: box, next: [box], skip: nil, page: 3, pageCount: 5) } == nil)
+        #expect(reason { _ = try ExerciseRegion.validate(region: box, next: [box], skip: nil) } == nil)   // 不知道页数就不查
+        #expect(reason { _ = try ExerciseRegion.validate(region: nil, next: nil, skip: [0]) } == "skip_pages needs region")
+        #expect(reason { _ = try ExerciseRegion.validate(region: box, next: [box], skip: [2]) }?.hasPrefix("skip_pages entries") == true)
+        #expect(reason { _ = try ExerciseRegion.validate(region: box, next: [box], skip: [0, 1]) } == "skip_pages cannot skip every page")
+    }
+
+    /// 导入时给了页数，跨页越界也在 `validate` 里退回（原来 MCP 两处各自补查）。
+    @Test func importChecksPageCount() {
+        let i = ExerciseInput(page: 9, type: "single", number: "1", stem: "s",
+                              options: [(key: "A", text: "a"), (key: "B", text: "b")], region: box, nextRegions: [box])
+        guard case .failure(let r) = ExerciseImport.validate(i, seq: 0, pageCount: 10) else { Issue.record("应退回"); return }
+        #expect(r.reason == "next_regions runs past the last page (the document has 10 pages)")
+        guard case .success = ExerciseImport.validate(i, seq: 0, pageCount: 11) else { Issue.record("应通过"); return }
+        guard case .success = ExerciseImport.validate(i, seq: 0) else { Issue.record("不知道页数就不查"); return }
+    }
+}

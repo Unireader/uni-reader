@@ -412,17 +412,17 @@ extension WorkspaceManager {
     func setExerciseRegion(id: String, _ region: [Double]?, next: [[Double]]? = nil, skip: [Int]? = nil) throws {
         guard var e = exercise(id: id) else { return }
         let r = region.map(ExerciseRegion.rounded)
-        if let r, !ExerciseRegion.isValid(r) { return }
-        let n = r == nil ? nil : next.map { $0.map(ExerciseRegion.rounded) }.flatMap { $0.isEmpty ? nil : $0 }
-        if let n {
-            guard n.count <= ExerciseRegion.maxNextPages, n.allSatisfy(ExerciseRegion.isValid) else { return }
-            if let p = e.page, let c = e.documentId.flatMap({ document(id: $0)?.pageCount }), c > 0,
-               ExerciseRegion.runsPastEnd(page: p, next: n, pageCount: c) { return }
-        }
-        let k = r == nil ? nil : ExerciseRegion.cleanSkip(skip, pages: 1 + (n?.count ?? 0))
-        guard e.payload.region != r || e.payload.nextRegions != n || e.payload.skipPages != k else { return }
-        e.payload.region = r
-        e.payload.nextRegions = n
+        let n = r == nil ? nil : next.map { $0.map(ExerciseRegion.rounded) }
+        // 规则与导入 / 改题同一处（`ExerciseRegion.validate`）。拖框界面出不了不合规的框，万一有就不存；
+        // 跳过哪几页先按新的页数规整（框少了一页时旧的偏移自然作废，不算错）
+        let pages = 1 + (n?.count ?? 0)
+        guard let v = try? ExerciseRegion.validate(region: r, next: n, skip: r == nil ? nil : ExerciseRegion.cleanSkip(skip, pages: pages),
+                                                   page: e.page, pageCount: e.documentId.flatMap { document(id: $0)?.pageCount })
+        else { return }
+        let (r2, n2, k) = v
+        guard e.payload.region != r2 || e.payload.nextRegions != n2 || e.payload.skipPages != k else { return }
+        e.payload.region = r2
+        e.payload.nextRegions = n2
         e.payload.skipPages = k
         try saveExercise(e)
     }

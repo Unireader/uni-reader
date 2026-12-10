@@ -334,8 +334,44 @@ public enum ExerciseRegion {
     public static func rounded(_ r: [Double]) -> [Double] { r.map { ($0 * 10_000).rounded() / 10_000 } }
 
     /// 后面几页越过了最后一页（`page` 0 起）。
-    public static func runsPastEnd(page: Int, next: [[Double]]?, pageCount: Int) -> Bool {
+    static func runsPastEnd(page: Int, next: [[Double]]?, pageCount: Int) -> Bool {
         page + (next?.count ?? 0) >= pageCount
+    }
+
+    /// 原题框一处校验（导入 / 改题 / App 里拖框都走这里，清理方案 T13；原来三处规则不一）：
+    /// - `region`：`[x, y, w, h]`，0~1、宽高 > 0；
+    /// - `next`（空数组 = 不跨页）：要有 `region`，至多 `maxNextPages` 个，每个同上；给了页码与页数时不能越过最后一页；
+    /// - `skip`（空数组 = 每页都显示）：要有 `region`，偏移 0…后面几页的个数，不能全跳过；结果升序去重。
+    /// 返回规整后的三样；不合规抛出一句英文原因（给模型看）。
+    public static func validate(region: [Double]?, next: [[Double]]?, skip: [Int]?,
+                                page: Int? = nil, pageCount: Int? = nil) throws(ExerciseImport.Rejected)
+    -> (region: [Double]?, next: [[Double]]?, skip: [Int]?) {
+        if let region, !isValid(region) {
+            throw "region must be [x, y, w, h] with values 0–1 (top-left origin) and w, h > 0"
+        }
+        var n: [[Double]]?
+        if let next, !next.isEmpty {
+            guard region != nil else { throw "next_regions needs region: the box around the part of the question on its own page" }
+            guard next.count <= maxNextPages else { throw "next_regions covers at most \(maxNextPages) following pages" }
+            guard next.allSatisfy(isValid) else {
+                throw "each box in next_regions must be [x, y, w, h] with values 0–1 (top-left origin) and w, h > 0"
+            }
+            if let page, let pageCount, pageCount > 0, runsPastEnd(page: page, next: next, pageCount: pageCount) {
+                throw "next_regions runs past the last page (the document has \(pageCount) pages)"
+            }
+            n = next
+        }
+        var k: [Int]?
+        if let skip, !skip.isEmpty {
+            guard region != nil else { throw "skip_pages needs region" }
+            let pages = 1 + (n?.count ?? 0)
+            guard skip.allSatisfy({ $0 >= 0 && $0 < pages }) else {
+                throw "skip_pages entries are offsets from page: 0 = the question's own page, 1…\(pages - 1) = the pages in next_regions"
+            }
+            guard Set(skip).count < pages else { throw "skip_pages cannot skip every page" }
+            k = cleanSkip(skip, pages: pages)
+        }
+        return (region, n, k)
     }
 }
 

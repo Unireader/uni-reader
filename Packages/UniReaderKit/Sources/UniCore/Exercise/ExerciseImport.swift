@@ -171,120 +171,109 @@ public enum ExerciseImport {
 
     /// 校验一篇文章（`import_exercises` 的 `passages`、`update_exercises` 的 `passage`）。
     public static func validatePassage(id: String?, type: String?, title: String?, text: String?) -> Result<ExercisePassage, Rejected> {
+        Result { () throws(Rejected) in try passage(id: id, type: type, title: title, text: text) }
+    }
+
+    static func passage(id: String?, type: String?, title: String?, text: String?) throws(Rejected) -> ExercisePassage {
         let pid = (id ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !pid.isEmpty else { return .failure("passage id is empty") }
-        guard pid.count <= maxPassageId else { return .failure("passage id is longer than \(maxPassageId) characters") }
+        guard !pid.isEmpty else { throw ("passage id is empty") }
+        guard pid.count <= maxPassageId else { throw ("passage id is longer than \(maxPassageId) characters") }
         let t = (type ?? "reading").trimmingCharacters(in: .whitespaces).lowercased()
         guard let kind = ExercisePassage.Kind(rawValue: t) else {
-            return .failure("passage \(pid): type must be \"reading\" or \"cloze\"")
+            throw ("passage \(pid): type must be \"reading\" or \"cloze\"")
         }
         let body = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return .failure("passage \(pid) has no text") }
-        guard body.count <= maxPassageLength else { return .failure("passage \(pid) is longer than \(maxPassageLength) characters") }
+        guard !body.isEmpty else { throw ("passage \(pid) has no text") }
+        guard body.count <= maxPassageLength else { throw ("passage \(pid) is longer than \(maxPassageLength) characters") }
         let p = ExercisePassage(id: pid, type: kind.rawValue,
                                 title: title.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 },
                                 text: body)
         if kind == .cloze, p.blankKeys.isEmpty {
-            return .failure("cloze passage \(pid) has no blanks; write each blank as {{21}} with its printed number")
+            throw ("cloze passage \(pid) has no blanks; write each blank as {{21}} with its printed number")
         }
-        return .success(p)
+        return (p)
     }
 
     /// 校验并规整一道题。阅读理解 / 完形填空的题先核对文章与空号，题目本身照普通题校验（完形填空可以没有题干）。
-    public static func validate(_ i: ExerciseInput, seq: Int) -> Result<ExerciseDraft, Rejected> {
+    /// `pageCount` = 这本书几页（知道时顺带查跨页的题越没越过最后一页；不关联 PDF / 不知道就不查）。
+    public static func validate(_ i: ExerciseInput, seq: Int, pageCount: Int? = nil) -> Result<ExerciseDraft, Rejected> {
+        Result { () throws(Rejected) in try draft(i, seq: seq, pageCount: pageCount) }
+    }
+
+    static func draft(_ i: ExerciseInput, seq: Int, pageCount: Int?) throws(Rejected) -> ExerciseDraft {
         func trim(_ s: String?) -> String { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         var blank: String?
         if let p = i.passage, p.kind == .cloze {
             let b = trim(i.blank).isEmpty ? trim(i.number) : trim(i.blank)
-            guard !b.isEmpty else { return .failure("a cloze question needs its blank number (number or blank)") }
+            guard !b.isEmpty else { throw ("a cloze question needs its blank number (number or blank)") }
             guard p.blankKeys.contains(b) else {
-                return .failure("blank \(b) is not in passage \(p.id); write it in the passage as {{\(b)}}")
+                throw ("blank \(b) is not in passage \(p.id); write it in the passage as {{\(b)}}")
             }
             blank = b
             if i.blanks != nil || ExerciseKind(wire: trim(i.type)).map({ !$0.isChoice }) == true {
-                return .failure("a cloze question is a choice question; give its options")
+                throw ("a cloze question is a choice question; give its options")
             }
         } else if !trim(i.blank).isEmpty {
-            return .failure("blank is only for questions of a cloze passage")
+            throw ("blank is only for questions of a cloze passage")
         }
-        switch validateBody(i, seq: seq, allowEmptyStem: blank != nil) {
-        case .failure(let why): return .failure(why)
-        case .success(var d):
-            if blank != nil, !d.kind.isChoice { return .failure("a cloze question is a choice question; give its options") }
-            d.payload.passage = i.passage
-            d.payload.blank = blank
-            if d.number.isEmpty, let blank { d.number = blank }
-            return .success(d)
-        }
+        var d = try body(i, seq: seq, allowEmptyStem: blank != nil, pageCount: pageCount)
+        if blank != nil, !d.kind.isChoice { throw "a cloze question is a choice question; give its options" }
+        d.payload.passage = i.passage
+        d.payload.blank = blank
+        if d.number.isEmpty, let blank { d.number = blank }
+        return d
     }
 
-    private static func validateBody(_ i: ExerciseInput, seq: Int, allowEmptyStem: Bool) -> Result<ExerciseDraft, Rejected> {
+    private static func body(_ i: ExerciseInput, seq: Int, allowEmptyStem: Bool, pageCount: Int?) throws(Rejected) -> ExerciseDraft {
         let stem = (i.stem ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !stem.isEmpty || allowEmptyStem else { return .failure("stem is empty") }
+        guard !stem.isEmpty || allowEmptyStem else { throw ("stem is empty") }
         let figure = i.figure ?? false
         // 题型：写了按写的；没写时给了空 → 填空，否则按选择题（由答案几个字母推单选 / 多选）
         var declared: ExerciseKind?
         if let t = i.type, !t.trimmingCharacters(in: .whitespaces).isEmpty {
             guard let k = ExerciseKind(wire: t) else {
-                return .failure("type must be \"single\", \"multiple\", \"fill\" or \"subjective\"")
+                throw ("type must be \"single\", \"multiple\", \"fill\" or \"subjective\"")
             }
             declared = k
         } else if i.blanks != nil {
             declared = .fill
         }
-        if let k = declared, !k.isChoice { return validateFree(i, kind: k, stem: stem, figure: figure, seq: seq) }
-        if i.blanks != nil { return .failure("blanks are only for fill questions") }
-        if i.userBlanks != nil { return .failure("user_blanks is only for fill questions") }
-        guard i.options.count >= 2 else { return .failure("a choice question needs at least 2 options") }
-        guard i.options.count <= maxOptions else { return .failure("at most \(maxOptions) options (A–H)") }
+        if let k = declared, !k.isChoice { return try free(i, kind: k, stem: stem, figure: figure, seq: seq, pageCount: pageCount) }
+        if i.blanks != nil { throw ("blanks are only for fill questions") }
+        if i.userBlanks != nil { throw ("user_blanks is only for fill questions") }
+        guard i.options.count >= 2 else { throw ("a choice question needs at least 2 options") }
+        guard i.options.count <= maxOptions else { throw ("at most \(maxOptions) options (A–H)") }
         var options: [ExerciseOption] = []
         for (n, o) in i.options.enumerated() {
             guard let key = normalizeKey(o.key ?? "") else {
-                return .failure("option \(n + 1) has an invalid key '\(o.key ?? "")'; use a single letter A–H")
+                throw ("option \(n + 1) has an invalid key '\(o.key ?? "")'; use a single letter A–H")
             }
-            guard !options.contains(where: { $0.key == key }) else { return .failure("duplicate option key \(key)") }
+            guard !options.contains(where: { $0.key == key }) else { throw ("duplicate option key \(key)") }
             let text = (o.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             // 选项本身是图（函数图像那种）时文字可以空，但题必须标 figure，练习时才会把原题截图摆出来
             guard !text.isEmpty || figure else {
-                return .failure("option \(key) has no text; if the options are pictures, set figure to true")
+                throw ("option \(key) has no text; if the options are pictures, set figure to true")
             }
             options.append(ExerciseOption(key: key, text: text))
         }
         var answer: [String] = []
         if let raw = i.answer, !raw.trimmingCharacters(in: .whitespaces).isEmpty {
             guard let a = parseAnswer(raw), !a.isEmpty else {
-                return .failure("answer '\(raw)' must be option letters such as \"B\" or \"AC\"")
+                throw ("answer '\(raw)' must be option letters such as \"B\" or \"AC\"")
             }
             let keys = Set(options.map(\.key))
             if let bad = a.first(where: { !keys.contains($0) }) {
-                return .failure("answer key \(bad) is not one of the options")
+                throw ("answer key \(bad) is not one of the options")
             }
             answer = a.sorted()
         }
         let kind = declared ?? (answer.count > 1 ? .multiple : .single)
         if kind == .single && answer.count > 1 {
-            return .failure("a single-choice question has exactly one answer; got \(answer.joined())")
+            throw ("a single-choice question has exactly one answer; got \(answer.joined())")
         }
-        let source: String?
-        switch answerSource(i, hasAnswer: !answer.isEmpty) {
-        case .failure(let why): return .failure(why)
-        case .success(let s): source = s
-        }
-        let region: [Double]?
-        switch validRegion(i.region) {
-        case .failure(let why): return .failure(why)
-        case .success(let r): region = r
-        }
-        let next: [[Double]]?
-        switch validNext(i.nextRegions, region: region) {
-        case .failure(let why): return .failure(why)
-        case .success(let n): next = n
-        }
-        let skip: [Int]?
-        switch validSkip(i.skipPages, region: region, next: next) {
-        case .failure(let why): return .failure(why)
-        case .success(let k): skip = k
-        }
+        let source = try answerSource(i, hasAnswer: !answer.isEmpty)
+        let (region, next, skip) = try ExerciseRegion.validate(region: i.region, next: i.nextRegions, skip: i.skipPages,
+                                                               page: i.page, pageCount: pageCount)
         // 书上的作答：只认得选项字母；单选题圈了两个也照收（那就是用户当时的作答，判错）
         var userAnswer: [String]?
         if let raw = i.userAnswer {
@@ -292,11 +281,11 @@ public enum ExerciseImport {
                 userAnswer = []
             } else {
                 guard let a = parseAnswer(raw), !a.isEmpty else {
-                    return .failure("user_answer '\(raw)' must be option letters such as \"B\" or \"AC\"")
+                    throw ("user_answer '\(raw)' must be option letters such as \"B\" or \"AC\"")
                 }
                 let keys = Set(options.map(\.key))
                 if let bad = a.first(where: { !keys.contains($0) }) {
-                    return .failure("user_answer key \(bad) is not one of the options")
+                    throw ("user_answer key \(bad) is not one of the options")
                 }
                 userAnswer = a.sorted()
             }
@@ -304,7 +293,7 @@ public enum ExerciseImport {
         let payload = ExercisePayload(stem: stem, options: options, answer: answer, answerSource: source,
                                       explanation: cleanExplanation(i.explanation), region: region, figure: figure,
                                       nextRegions: next, skipPages: skip)
-        return .success(ExerciseDraft(page: i.page, seq: seq, kind: kind,
+        return (ExerciseDraft(page: i.page, seq: seq, kind: kind,
                                       number: (i.number ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
                                       section: (i.section ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
                                       payload: payload, chapter: i.chapter.map(ExerciseChapter.clean),
@@ -313,10 +302,10 @@ public enum ExerciseImport {
 
     /// 填空 / 主观题（`EXERCISE-PLAN.md §11.1`）：没有选项。填空的参考答案在 `blanks[].answer`（要么每空都给、要么都不给），
     /// 主观题的参考答案在 `answer`（正文）。书上的作答：填空 `user_blanks`、主观题 `user_answer`（Agent 转写的文字）。
-    private static func validateFree(_ i: ExerciseInput, kind: ExerciseKind, stem: String, figure: Bool,
-                                     seq: Int) -> Result<ExerciseDraft, Rejected> {
+    private static func free(_ i: ExerciseInput, kind: ExerciseKind, stem: String, figure: Bool,
+                             seq: Int, pageCount: Int?) throws(Rejected) -> ExerciseDraft {
         guard i.options.isEmpty else {
-            return .failure("a \(kind.wireName) question has no options; leave options out")
+            throw ("a \(kind.wireName) question has no options; leave options out")
         }
         func trim(_ s: String?) -> String { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         var answer: [String] = []
@@ -325,19 +314,19 @@ public enum ExerciseImport {
         var user: ExerciseResponse?
         if kind == .fill {
             guard let list = i.blanks, !list.isEmpty else {
-                return .failure("a fill question needs blanks: one entry per blank in order, e.g. [{\"answer\": \"2\"}, {\"answer\": \"$\\\\frac{1}{2}$\"}]; leave answer out if unknown")
+                throw ("a fill question needs blanks: one entry per blank in order, e.g. [{\"answer\": \"2\"}, {\"answer\": \"$\\\\frac{1}{2}$\"}]; leave answer out if unknown")
             }
-            guard list.count <= maxBlanks else { return .failure("at most \(maxBlanks) blanks") }
+            guard list.count <= maxBlanks else { throw ("at most \(maxBlanks) blanks") }
             guard trim(i.answer).isEmpty else {
-                return .failure("for a fill question put each blank's answer in blanks[].answer, not in answer")
+                throw ("for a fill question put each blank's answer in blanks[].answer, not in answer")
             }
             guard trim(i.userAnswer).isEmpty else {
-                return .failure("for a fill question put what the user wrote in user_blanks (one string per blank)")
+                throw ("for a fill question put what the user wrote in user_blanks (one string per blank)")
             }
             let given = list.map { trim($0.answer) }
             let known = given.filter { !$0.isEmpty }.count
             guard known == 0 || known == list.count else {
-                return .failure("give an answer for every blank or for none (\(known) of \(list.count) given)")
+                throw ("give an answer for every blank or for none (\(known) of \(list.count) given)")
             }
             blanks = list.count
             if known > 0 {
@@ -347,7 +336,7 @@ public enum ExerciseImport {
                 }
                 accept = extra.contains { !$0.isEmpty } ? extra : nil
             } else if list.contains(where: { !$0.accept.isEmpty }) {
-                return .failure("blanks[].accept needs blanks[].answer")
+                throw ("blanks[].accept needs blanks[].answer")
             }
             if let ub = i.userBlanks {
                 let t = ub.map { trim($0) }
@@ -355,87 +344,35 @@ public enum ExerciseImport {
                     user = ExerciseResponse()          // 全空 = 撤掉
                 } else {
                     guard t.count == list.count else {
-                        return .failure("user_blanks has \(t.count) entries but the question has \(list.count) blanks")
+                        throw ("user_blanks has \(t.count) entries but the question has \(list.count) blanks")
                     }
                     user = ExerciseResponse(blanks: t)
                 }
             }
         } else {
-            if i.blanks != nil { return .failure("blanks are only for fill questions") }
-            if i.userBlanks != nil { return .failure("user_blanks is only for fill questions; use user_answer") }
+            if i.blanks != nil { throw ("blanks are only for fill questions") }
+            if i.userBlanks != nil { throw ("user_blanks is only for fill questions; use user_answer") }
             let a = trim(i.answer)
             if !a.isEmpty { answer = [a] }
             if let raw = i.userAnswer { user = ExerciseResponse(text: trim(raw)) }   // 空 = 撤掉
         }
-        let source: String?
-        switch answerSource(i, hasAnswer: !answer.isEmpty) {
-        case .failure(let why): return .failure(why)
-        case .success(let s): source = s
-        }
-        let region: [Double]?
-        switch validRegion(i.region) {
-        case .failure(let why): return .failure(why)
-        case .success(let r): region = r
-        }
-        let next: [[Double]]?
-        switch validNext(i.nextRegions, region: region) {
-        case .failure(let why): return .failure(why)
-        case .success(let n): next = n
-        }
-        let skip: [Int]?
-        switch validSkip(i.skipPages, region: region, next: next) {
-        case .failure(let why): return .failure(why)
-        case .success(let k): skip = k
-        }
+        let source = try answerSource(i, hasAnswer: !answer.isEmpty)
+        let (region, next, skip) = try ExerciseRegion.validate(region: i.region, next: i.nextRegions, skip: i.skipPages,
+                                                               page: i.page, pageCount: pageCount)
         let payload = ExercisePayload(stem: stem, options: [], answer: answer, answerSource: source,
                                       explanation: cleanExplanation(i.explanation), region: region, figure: figure,
                                       blanks: blanks, accept: accept, nextRegions: next, skipPages: skip)
-        return .success(ExerciseDraft(page: i.page, seq: seq, kind: kind, number: trim(i.number), section: trim(i.section),
+        return (ExerciseDraft(page: i.page, seq: seq, kind: kind, number: trim(i.number), section: trim(i.section),
                                       payload: payload, chapter: i.chapter.map(ExerciseChapter.clean),
                                       userResponse: user, tags: i.tags.map(ExerciseTag.clean)))
     }
 
-    private static func answerSource(_ i: ExerciseInput, hasAnswer: Bool) -> Result<String?, Rejected> {
-        guard hasAnswer else { return .success(nil) }
+    private static func answerSource(_ i: ExerciseInput, hasAnswer: Bool) throws(Rejected) -> String? {
+        guard hasAnswer else { return (nil) }
         guard let s = i.answerSource, let src = ExerciseAnswerSource(rawValue: s.lowercased()) else {
-            return .failure("answer_source is required with answer: \"book\" if the answer is printed in the document, \"agent\" if you worked it out")
+            throw ("answer_source is required with answer: \"book\" if the answer is printed in the document, \"agent\" if you worked it out")
         }
-        return .success(src.rawValue)
-    }
-
-    private static func validRegion(_ r: [Double]?) -> Result<[Double]?, Rejected> {
-        guard let r else { return .success(nil) }
-        guard ExerciseRegion.isValid(r) else {
-            return .failure("region must be [x, y, w, h] with values 0–1 (top-left origin) and w, h > 0")
-        }
-        return .success(r)
-    }
-
-    /// 跨页的题后面几页的框（`EXERCISE-PLAN.md §26`）。空数组 = 不跨页。越没越过最后一页由调用方查（这里不知道页数）。
-    private static func validNext(_ n: [[Double]]?, region: [Double]?) -> Result<[[Double]]?, Rejected> {
-        guard let n, !n.isEmpty else { return .success(nil) }
-        guard region != nil else {
-            return .failure("next_regions needs region: the box around the part of the question on its own page")
-        }
-        guard n.count <= ExerciseRegion.maxNextPages else {
-            return .failure("next_regions covers at most \(ExerciseRegion.maxNextPages) following pages")
-        }
-        guard n.allSatisfy(ExerciseRegion.isValid) else {
-            return .failure("each box in next_regions must be [x, y, w, h] with values 0–1 (top-left origin) and w, h > 0")
-        }
-        return .success(n)
-    }
-
-    /// 不进原题图的页（§30）：偏移 0 = 起始页，至多到最后一个 `next_regions`；不能全跳过。空数组 = 每页都显示。
-    private static func validSkip(_ k: [Int]?, region: [Double]?, next: [[Double]]?) -> Result<[Int]?, Rejected> {
-        guard let k, !k.isEmpty else { return .success(nil) }
-        guard region != nil else { return .failure("skip_pages needs region") }
-        let pages = 1 + (next?.count ?? 0)
-        guard k.allSatisfy({ $0 >= 0 && $0 < pages }) else {
-            return .failure("skip_pages entries are offsets from page: 0 = the question's own page, 1…\(pages - 1) = the pages in next_regions")
-        }
-        guard Set(k).count < pages else { return .failure("skip_pages cannot skip every page") }
-        return .success(ExerciseRegion.cleanSkip(k, pages: pages))
+        return (src.rawValue)
     }
 
     private static func cleanExplanation(_ s: String?) -> String? {

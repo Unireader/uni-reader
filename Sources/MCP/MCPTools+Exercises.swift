@@ -372,13 +372,8 @@ extension MCPTools {
                     input.nextRegions = nil
                     input.figure = false
                 }
-                var r = ExerciseImport.validate(input, seq: i)
-                // 跨页的题后面几页不能越过最后一页（`validate` 不知道页数）
-                if case .success(let d) = r, let t, let page,
-                   ExerciseRegion.runsPastEnd(page: page, next: d.payload.nextRegions, pageCount: t.pageCount) {
-                    r = .failure(ExerciseImport.Rejected(stringLiteral: "next_regions runs past the last page (the document has \(t.pageCount) pages)"))
-                }
-                items.append(r)
+                // 给了页数顺带查跨页的题越没越过最后一页
+                items.append(ExerciseImport.validate(input, seq: i, pageCount: t?.pageCount))
             }
             // 章节没给的按页码从 PDF 自带目录里查（`EXERCISE-PLAN.md §2.3`）；文件不在 / 没目录 → 空。
             // 不分章节的书（用户移除过分级 / 第一次导入时选了不分）保持不分，除非这次明说 `chapters: "toc"`（§14）。
