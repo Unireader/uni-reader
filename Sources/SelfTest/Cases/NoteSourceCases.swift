@@ -45,3 +45,41 @@ enum NoteSourceCases {
     }
 }
 #endif
+
+#if DEBUG
+/// 侧栏「重命名…」联动改链接（`MARKDOWN-NOTES-PLAN.md §22` 清单 210、211，原写「待用户实测」）：走侧栏同一个入口 `NoteRelink.renameFromUI`。
+/// 别的笔记里的链接换成新名字，`#小节`、竖线后的别名不动；引用它的那篇正开着、刚打的字没存：链接换了、字还在；开着它的标签跟过去。
+@MainActor
+enum NoteRenameCases {
+    static func renameRelinks(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let ws = x.ws, tag = String(UUID().uuidString.prefix(4))
+        let target = try ws.createNote(title: "自测改名目标\(tag)")
+        let onDisk = try ws.createNote(title: "自测改名盘上\(tag)")
+        let open = try ws.createNote(title: "自测改名开着\(tag)")
+        try ws.saveNoteBody(onDisk, text: "见 [[自测改名目标\(tag)#小节|别名]] 与 [[自测改名目标\(tag)]]")
+        try ws.saveNoteBody(open, text: "原来的一行")
+        guard let cT = delegate.spawnTab(after: x.c.tabs, select: false), let cO = delegate.spawnTab(after: x.c.tabs, select: true) else {
+            throw SelfTestFailure("开不了标签")
+        }
+        defer { x.dismiss(cT); x.dismiss(cO); x.c.tabs.focusWindow() }
+        cT.tabs.tab.openMarkdown(target)
+        cO.tabs.tab.openMarkdown(open)
+        var editors: [MarkdownDocView] = []
+        _ = await x.wait(3) { editors = cO.window.map(MarkdownDocView.selfTestEditors) ?? []; return !editors.isEmpty }
+        guard let ed = editors.first else { throw SelfTestFailure("编辑区没出来") }
+        ed.text = "原来的一行\n刚打的 [[自测改名目标\(tag)]] 还没存"     // 新加的链接只在编辑区里、盘上没有
+
+        let newName = "自测改名新名\(tag)"
+        let newRef = try NoteRelink.renameFromUI(target, to: newName, in: ws, window: x.c.window)
+        _ = await x.wait(5) { ws.noteBody(onDisk)?.contains(newName) == true && ed.currentText.contains(newName) }
+        x.check(ws.noteBody(onDisk) == "见 [[\(newName)#小节|别名]] 与 [[\(newName)]]",
+                "盘上那篇：链接换成新名字，#小节与别名不动（\(ws.noteBody(onDisk) ?? "-")）")
+        x.check(ed.currentText == "原来的一行\n刚打的 [[\(newName)]] 还没存", "开着那篇：只在编辑区里的链接也换了、刚打的字还在")
+        x.check(ws.noteBody(open) == ed.currentText, "开着那篇改完写了盘，编辑区与盘上一致（之后的自动保存不会盖回旧名字）")
+        x.check(cT.tabs.tab.noteRef == newRef && newRef.title == newName, "开着它的标签跟到新名字")
+        for r in [newRef, onDisk, open] { if let u = ws.noteURL(r) { try? FileManager.default.trashItem(at: u, resultingItemURL: nil) } }
+        ws.refreshNotes()
+    }
+}
+#endif
