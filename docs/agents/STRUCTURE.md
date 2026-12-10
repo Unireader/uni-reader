@@ -795,6 +795,7 @@
 | `Sources/SelfTest/Cases/StoreCases.swift` | 落库用例：写库失败补写、离线副本推送 / 合并、打开时整理笔迹、备份与还原。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/TabCases.swift` | 别的标签上的用例：画板、Markdown 笔记、MCP「现在开着什么」、标签换内容。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/TabChromeCases.swift` | 标签之间的界面状态：切标签侧栏 / Inspector 跟着上一个摆、平板跟过去；三个标签「管理备份」只弹一张表。 | NATIVE-TABS-PLAN.md §10.5.1 | 自测 `tabChrome`、`closeFrontTab`、`snipMenu` |
+| `Sources/SelfTest/Cases/TOCReviewCases.swift` | 自建目录：加项 / 改名 / 升降级 / 删除放回，开着的那篇跟着变；切 PDF 自带目录再切回。 | TOC-REVIEW-PLAN.md §5.1 | 自测 `customTOC` |
 | `Sources/SelfTest/Cases/WebDocCases.swift` | 网页课件的数据：页面存的数据进库、重开读得回；改名 / 换首页 / 重新导入数据还在；Agent 改课件标签当场刷新、Agent 写的数据页面读得到；显示与接线（图片 / 样式表、Range、浏览器服务、回首页）。 | WEB-DOC-PLAN.md §8.1 | 自测 `webDocData`、`webDocShow` |
 
 ### `Sources/SelfTest/Probes/`

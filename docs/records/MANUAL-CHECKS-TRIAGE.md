@@ -32,8 +32,8 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 5.1-1 | 无目录扫描书：右键加目录项，Inspector 看层级 / 改名 / 升降级 / 删除；删的能在「最近删除」放回 | B | 树还原、层级、回收站计数已由模块测试 `TOCReviewTests` 覆盖；缺界面接线：自测调 `WorkspaceManager+TOCReview.swift` 的加项 / 改名 / 升降级 / 删除，查 `DocSession.toc` 形状与 Inspector 目录页的行（需加一个读行的 selfTest 接口），再从回收站放回查行回来。入口 `Sources/App/WorkspaceManager+TOCReview.swift`、`DocSession.applyTOC()` |
-| 5.1-2 | 「复制 PDF 目录来修改」→ 改几项 → 切「显示 PDF 自带目录」再切回 | B | 复制逻辑已由 `TOCReviewTests`「从 PDF 目录复制 / 默认层级」覆盖；缺切换：自测来回设 `tocShowsPDF`，查 `session.toc` 在 `pdfTOC` 与自建之间换、加新条目后自动切回自建 |
+| 5.1-1 | 无目录扫描书：右键加目录项，Inspector 看层级 / 改名 / 升降级 / 删除；删的能在「最近删除」放回 | A | 自测 `customTOC`（2026-12-10）：加三项、改名、升降级（TOCReviewActions）、删除后从最近删除放回，开着那篇的 session.toc 层级每步都对（Inspector 目录页的行未单独读） |
+| 5.1-2 | 「复制 PDF 目录来修改」→ 改几项 → 切「显示 PDF 自带目录」再切回 | A | 自测 `customTOC`（2026-12-10）：切「显示 PDF 自带目录」显示自带的、切回自建原样还在（复制逻辑另有模块测试；自测 PDF 没有自带目录） |
 | 5.1-3 | 让 Agent 调 `set_toc` 写入；`get_document` 读回是自建目录 | A | 自测 `mcpContent`（2026-12-10）：set_toc 写入、get_document 读回自建目录（层级对）；页码越界报错不改 |
 | 5.1-4 | 回顾点：同标签加几个、页边紫钉、「看完」后期号变、Inspector 按标签 / 期号 / 全工作区筛选、点别的书的条目能打开并跳到位置 | B | 期号推进与筛选规则：`TOCReviewTests`（「看完后推 3 期：2 → 5」「筛选：标签 + 期号」）；页上有回顾点那枚钉：自测 `overlayPins`。缺：「看完」后钉与 Inspector 行的期号、回顾分区三种筛选出的行、点别的书条目后经 `AppDelegate.show` 开书且页码对 |
 | 5.1-5 | 开着服务器同步：另一台 Mac 看到自建目录与回顾点 | D | 两台设备（单机可退一步用 `spike/server-client-test.sh` 端到端查 kind 7/8 行往返，但现在没有专门断言） |
