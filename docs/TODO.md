@@ -9,74 +9,21 @@
 > 「交接速览归档」一节，原文未改。用户同日裁决**所有「待验证」条目一律移除**（「目前没有什么问题，有问题会说的」），
 > 本文件从此**不挂验收类条目**——落地即算完，真出了问题按 bug 记进「已知欠账」。
 
-- **Markdown 引擎换成自家的 markdown-engine-native（2026-12-02，现钉 v0.37.0：v0.5.1 修了有属性的笔记上面多出一个只有「+」的空属性栏；v0.6.0 加了脚注、引用式链接、行内 / 整段 HTML 的显示；v0.7.0 加了按标题折叠（⌘⌥[ / ⌘⌥]、标题左边的 ▾），修了回车后光标不动；v0.8.x 粘贴网页内容转 Markdown、粘贴 / 拖入图片——图片存笔记所在源根的 `attachments/`、正文写 `![[文件名]]`；v0.9.0 #标签、%%注释%%、下一行写 === / --- 的标题（文字下一行紧跟 `---` 从分隔线变成二级标题；2026-12-02 扫过四个工作区 `Notes/` 274 篇，没有这种写法），标签点击 `onTagClick` 没接；v0.10.1 单独一行的 `![[笔记]]` 展开显示那篇笔记——用户定只在整页笔记 / 笔记小窗里接（四个工作区里原有 0 处这种写法），Agent 回复 / 批注里照旧是链接；v0.11.0 中英文自动间距——设置 › 阅读 › Markdown「中英文之间自动留空」，默认开，所有 Markdown 视图生效；v0.12.0 宽表格横向滚动、跨行高亮不再叠色；v0.13.0 整理 Tab 缩进列表的接口（App 不接，用户只让把「思修/00. 重点帽子」离线整理了一次）；v0.15.0 比页面宽的块公式也裁在页面里、横向滚动；v0.16.0 中文按词典分词：双击、⌥← / ⌥→、⌥⌫ 按词走，引擎多了约 2.4 MB 词典数据，用户定保留；v0.17～v0.22 是安卓版的改动，macOS 显示与接口不变；v0.23.0 引擎的查找改成按显示出来的字找——用户定 UniReader 的笔记查找（工具栏搜索框）也改用它，`MarkdownDocView.setSearchQuery`；v0.23.1 / v0.24.0 只加了安卓用的接口，macOS 不变；v0.25.0 嵌入框和整段 HTML 里的链接能点、`<details>` 默认收起可点开、`align="center"` 居中、脚注按引用顺序编号 1、2、3，接口不变——UniReader 的链接按名字找、不按路径换算，嵌入框里的链接不用另算；没接 `onFoldChange`；v0.26.0 点图片看大图（整页笔记 / 笔记小窗：可编辑时 ⌘ 点、只读时单击，用引擎自带的 `MDImageViewer` 窗口，没接 `onImageClick`；PDF 上的笔记卡片不吃鼠标、点不开；Agent 回复 / 习题 / 日程没给图片加载器，本来就不显示图片），GIF 会动；v0.27.0 加画背景的回调 `onDrawBackground`（笔记阅读背景用，`MARKDOWN-NOTES-PLAN.md §27`），嵌入框里的字能选中复制、打开那篇改成点框顶上的笔记名；v0.27.1 编辑视图认滚动视图的内边距，整页笔记的正文能滚到工具栏下面，`MARKDOWN-NOTES-PLAN.md §28`；v0.28.0 段落里打字只重新解析那一段，长笔记打字快很多，接口和显示不变——2026-12-03 拿四个工作区最长的 30 篇笔记随机打字 / 退格 720 次，和整篇重新解析逐条比绘制命令全部一致；v0.29.0 SVG 图片按矢量显示，另有按文件名在笔记库里找文件的 `MDVault`——不接：图片找不到时 `NoteMarkdownLinks.noteImages` 的 `resolve` 已经按名字问工作区索引 `wiki.fileURL(for:)`，它覆盖所有笔记源；v0.31.0 竖线表格合并单元格——只写 `<` 并入左格、只写 `^` 并入上格，编辑区右键「向右合并 / 向下合并 / 拆分单元格」，App 不用改；2026-12-03 扫过工作区 `Notes/` 276 篇，没有原本只写 `<` / `^` 的格子；v0.32.0 加了把每个 `![[…]]` 都当图片的开关 `wikiEmbedsAreImages`（默认关，UniReader 不开）和只重取某几张图的 `MDImageLoader.reload`，修了只有表头和分隔行的表格按 Tab / 回车把新行插到表头下面；v0.32.1 修了长文字折行的格子抢走同一行别的格子的点击；v0.33.0 修了行首回车两次后中间那行空行进不去，加了换正文 / 代码字体的 C 接口（`md_fonts_register` / `md_theme_set_family`，UniReader 不接），公式里的汉字先在正文字体里找——2026-12-04 升到 v0.33.0：Debug 编译通过，六个界面 spike 全过；v0.34～v0.36.3 接口只加了从右往左排版的默认方向（`setDefaultRightToLeft`，UniReader 不接），v0.36.3 修了 ⟹ ⟸ ⟺ ⟶ 这类符号画成方框（字体族末尾自动接 Apple Symbols 等符号字体）——2026-12-07 升到 v0.36.3：`check.sh` 全过；v0.37.0 自定义块重新量高度（`MDCustomBlockContext.remeasure()`，视图保留），给 grapher / anim 块的折叠用（`GRAPHER-BLOCK-PLAN.md §8`）——2026-12-07 升到 v0.37.0）**：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
-  显示与编辑全部换掉，原来的 `swift-markdown-engine` fork、RaTeX Swift 包、HighlighterSwift 都去掉了。引擎以 Swift 包 `MarkdownEngineNative`
-  本地路径引用（`scripts/build-mdcore.sh` 检出钉住的 tag + 编预编译库，**编译前先跑**），UniReader 的接法见 `docs/agents/BUILD-DETAILS.md`
-  「markdown-engine-native」、坑见 `docs/agents/PITFALLS.md`「换引擎之后」。引擎由用户另开的会话 `markdown-engine-native-db` 维护，缺什么直接发消息给它。
-  离屏样张 `Tests/UniReaderTests/SampleSheetsTests.swift`（`testMarkdownEngineLooks`）；五个界面测试（AgentFlatRow / AgentToolOutput / AgentUserBubble / ExerciseNote /
-  ExerciseFreeAnswer，2026-12-05 迁进界面测试 `scripts/uitest.sh`）全过；只测旧引擎的 9 个 spike（latex-* / markdown-relayout-cost / table-edit-menu / note-link-complete /
-  agent-table-link）已删。
-  frontmatter 用引擎画的属性面板（2026-12-02 用户定），原来整页笔记顶上的「属性」栏 `NotePropertiesView` 已删；
-  它有的收起 / 展开（状态沿用原来的全局键 `noteProperties.expanded`）、「+」加一项（没有 frontmatter 时显示空栏）、每行删除、就地改值
-  引擎 v0.5.0 起都有，`MarkdownDocView` 已接上。
-- **侧栏（2026-12-02）**：① 标签切到前台 / 换了内容时自动定位到它（展开分组 / 目录、选中、滚到可见；设置 › 通用 › 侧边栏可关，默认开；
-  手动入口照旧是「视图 › 在侧栏中定位当前标签」⇧⌘J）。② 用户报「时不时」行叠在一起、中间空一大块：当时怀疑是点三角的动画途中整棵重建。
-  2026-12-09 清理方案第 68 项起侧栏按段增量更新（整棵重建只剩刚建好那一次），推迟重建、核对行位置 + 整棵重建兜底、`[SIDEBAR]` 打点都删了；
-  用户再碰到时按根因查（先录屏 + 留现场，别再加「检测到就重建」）。
-- **主观题作答改成所见即所得 + 没交的作答存在本机（2026-12-09，`EXERCISE-PLAN.md §35`）**：作答框换成 Markdown 引擎编辑区（⌘Return 提交、Esc 交还焦点）；
-  填空 / 主观题没交的作答写进本机 `Application Support/UniReader/ExerciseDrafts/`，退出重开还在，不进库、不同步。模块测试 `ExerciseDraftStoreTests`、界面测试 `ExerciseFreeAnswerTests` 已过，手感待用户实测（§35.4）。
-- **习题笔记改成所见即所得、写入即保存（2026-12-02，`EXERCISE-PLAN.md §12.1`）**：练习页判完后的「笔记」直接是 Markdown 引擎编辑区，
-  去掉添加 / 编辑 / 完成按钮，停手 0.8 秒自动存；离屏测试 `Tests/UniReaderTests/ExerciseNoteTests.swift` 24 项。
-- **⌘P 照 Spotlight 重做（2026-12-02，`QUICK-OPEN-PLAN.md §8`）**：用户报「匹配的太乱了，搜书名结果只有 toc」——原因是目录项 / 单道题靠第二行里的书名就算中、
-  书名里的书名号括号挡住匹配、所有结果混成一列。现在结果按类别分组（最佳匹配 / PDF / 笔记 / 画板 / 习题 / 目录 / 正文），输入框右边四枚范围按钮（⌘1–⌘4：文件名 / 正文 / 目录 / 习题），
-  输入里认 `kind:pdf`、`name:…`；新增正文搜索（全工作区搜索索引）。匹配测试 模块测试 `QuickOpenMatchTests`（原 `spike/quick-open-match-test.swift`） 75 项。
-- **文档整理（2026-12-01）**：已被取代的方案移到 `docs/archive/`（`MAC-TABS-PLAN.md`、`APPKIT-WINDOW-PLAN.md`、`SCRATCHPAD-ANDROID-HANDOFF.md`、`superpowers/`）；
-  各方案文档文首有「现状摘要」；完成归档拆成 `docs/history/2026-07.md` ~ `2026-12.md`。标签现为系统窗口标签（`NATIVE-TABS-PLAN.md`），不再是自建标签栏。
-- 构建 / 结构 / 红线 / 文档地图见 `AGENTS.md`。两端（Mac / 安卓两模式）+ 服务器与它自带的网页的跨端契约 = `PROTOCOL.md`
-  + 工作区 SQLite schema（现 v29，`Sources/Store/`；v28 / v29 都不改表，只为新旧版本不混着同步，见 `EXERCISE-PLAN.md §33.2`、`REQUIREMENTS.md §8` v29 一段）。
-- **默认图层按文档区分**（schema v29，2026-11-24，`REQUIREMENTS.md §8`）：🔴 Mac、安卓、服务器要一起发布（服务器要求版本号相同，没换服务器之前新版 App 推不上去）。
-- **习题可以不关联 PDF + 分组**（`EXERCISE-PLAN.md §33`，2026-11-16）：已随服务器 v0.7.0 / Mac v0.3.32 / 安卓 0.3.23 发布。🔴 发布时 Mac、安卓、服务器要一起发
-  （版本号 v28，服务器要求两边相同）；安卓那几处库操作没跑插桩测试，实测清单在 §33.8。
-- 已落地的大块（细节按日期查 `history/<年-月>.md`，专题看 `AGENTS.md` 文档地图列的方案文档）：阅读区 v2 纯 SwiftUI 页图流 /
-  多窗口 + 多标签页 / 工作区 `.unrd` 包 + 离线镜像双向同步 / 二进制协议 + UDP / 平板采集页 + 安卓两模式 /
-  多图层笔迹 + 自由框选（光晕、手柄缩放）+ 撤销与剪贴板 + 按页窗口装载 / 草稿纸四端 / PDF 画板模式三端 /
-  文字笔记（三种展开、类型、Markdown 气泡）+ 高亮 + 书签 + 图片笔记 / AI 面板 S1~S5（吸附 / 内置模式）/ 参考窗 /
-  快捷键可改 / OCR + 水印过滤 + 单字框选择 / MCP 服务三批。
-- **整体优化路线图**（2026-07-25 起，原文归档在 `history/2026-07.md` ~ `history/2026-09.md`）：① 二进制协议 ✅ ② UDP ✅ ③ 安卓模式1 独立版 ✅
-  （`ANDROID-STANDALONE-PLAN.md`）④ 安卓模式2 输入板 ✅（`ANDROID-MODE2-PLAN.md`）⑤ Rust 笔迹核心 ❌
-  用户 2026-09-07 放弃（见「刻意没做」）。
-- **MCP 服务**（`MCP-PLAN.md`，2026-09-13 三批合入 `main`，合并提交 `7a79546`）：批 1b（stdio 桥接）/ 1c（新版协议）视需要再做。
-- **`unireader://` 链接 + Obsidian**（`URL-SCHEME-PLAN.md`，2026-09-14）：从 Obsidian / Agent 清单点回 App 的某页某条笔记；
-  MCP 的文档 / 批注 / 位置 DTO 都带 `link`。**导出不做进 App**，Agent 按 `skills/unireader-obsidian-export/SKILL.md` 做。
-- **Agent 面板（ACP）**（`ACP-AGENT-PLAN.md`，2026-09-18 第一批 A1）：把本机 `kimi acp` 当子进程拉起，App 只做界面，
-  能力走 MCP；客户端 = 自家 fork `Unireader/swift-acp`；会话不落库（网页版「咨询 AI」2026-12-06 已删，`archive/AI-PLAN.md`）。A2~A4 见「接下来」第 6 条。
-- **界面整体改写为 AppKit**（`APPKIT-REWRITE-PLAN.md`，2026-09-19）：含阅读区，已合并进 `main`；SwiftUI 只剩红线②列的两处。
+> **2026-12-10 整理**（清理方案第 84 项）：本节原先逐条写的已完成记录挪进 `history/2026-12.md`「TODO 交接速览挪出的已完成记录」，原文未改；
+> 各条留下的「待用户实测」清单登记在 `MANUAL-CHECKS.md`。本节只留接手时要知道的现状。
 
-- **网页（静态 HTML 课件）**（`WEB-DOC-PLAN.md`，2026-11-19）：Mac + 离线镜像 / 服务器同步 + 安卓模式1 + 两端 Agent 工具（含删除）已写完、**待用户实测**（清单 §8.1，安卓 §9；
-  安卓插桩测试与平板端到端没跑）。模式2 平板上不显示网页标签。
-  两张新表 `web_doc` / `web_kv` 加在已发布的 v28 上、不升版本号（旧版各端同步时跳过不认识的表，§2）；服务器换了这一版网页才在设备间同步。
-  2026-11-20 修：大工作区升级后补拉总被「打开前限时」取消、网页一直是空的（mac-mini 上 301），Mac 改成开着时再补一次（§4），**待用户在 mac-mini 上实测**。
-- **安卓手机小屏 + 书库页去掉**（`ANDROID-STANDALONE-PLAN.md §17 / §17.1`，2026-11-20）：下载弹层能取消 / 转后台、
-  窄屏标签栏改「当前那篇 + 标签数」+ 卡片总览（带缩略图）、抽屉书库拆成文档 / 画板 / 笔记 / 网页二级页签（文档分组能收起）；
-  同日书库页整个去掉（打开工作区直接进阅读界面，原书库页的操作搬进抽屉「书库 → 文档」表头与长按，「+」补上网页 / 笔记 / 添加 PDF）。
-  已编译，**待用户在手机上实测**（§11.1 第 63、64 条）。
-
-- **同目录共用一个标签**（2026-11-21 用户定）：设置 ›通用，PDF / 习题 / 笔记各一个开关，默认开。侧栏单击打开时，同一分组（PDF）/ 同一文件夹（笔记）/ 习题整段，
-  共用一个标签、互相替换；⌘ 单击或右键「在新标签页中打开」开独立标签（`TabsModel.openShared`，共用标记 `DocTabModel.shareKey` 随标签存档（v2 记录的 `shared` 字段，存的是标签键），
-  冷启动照样还原；老存档没有该字段就按目录推：每个目录第一个标签算共用）。取代了原来习题专属的「公用标签 / 错题本另算一个 / 单独开」那套（即 `EXERCISE-PLAN.md §4.1` 的旧规则；`exerciseSeparate` 已删，存档里旧的 `exs:` 记录按普通习题标签恢复）。
-  🔴 副作用：⌘ 单击在侧栏不再是「加入多选」（Shift 仍可连选）。**待用户实测。**
-
-- **系统窗口标签整体收口**（`NATIVE-TABS-PLAN.md §10`，2026-11-29 用户：「希望能够达到苹果的设计标准」）：`WorkspaceWindows`（一个工作区的全部标签）、
-  `ReaderTabGroups`（观察系统标签组的选中变化驱动切标签）、`TabsModel` 收成一个标签、Agent 按工作区记、菜单改响应者链（⇧⌘W 关整组）。
-  编译通过，用户初步实测正常（卡顿减少；菜单无重复、⇧⌘W 关整组、关最前面的标签不跳），清单 §10.5.1 其余几条待逐条确认。
-  （遗留的阅读区快照种子 `readerSeedPending` / `readerSnapshot` 已随清理方案第 56 项删掉。）
-
-- **分步演示：查找树套件 `bst` / `avl` / `rbt`**（`ANIM-BLOCK-PLAN.md §16`，2026-11-30 用户：「AVL 树等树的动画，特别是涉及旋转的，要比较详细」「还有红黑树」）：
-  引擎新增三种树动作（`label T[x]` 结点小字、`color T[x] red|black` 红黑颜色、`splice T x` 只删一个结点）+ 三个套件；Mac + 安卓模式1 一起做，
-  spike 458 项（含 360 组随机推演查性质）、跨端向量 210 组、安卓 `AnimVectorsTest` / `AnimLayoutTest` 过，Debug 包编译通过，**待用户实测**观感（清单 §16.4）。
-
-- **自建目录 + 回顾点**（`TOC-REVIEW-PLAN.md`，2026-11-26）：Mac + MCP 已写、编译通过、spike 40 项全过，**待用户实测**（清单 §5.1）。
-  存 note kind=7 / 8，不升 schema。安卓模式1 同日补上（§6，编译 + 单测过，**待平板实测**）；网页阅读器、全工作区搜索还不认（§7）。
+- 构建 / 结构 / 红线 / 文档地图见 `AGENTS.md`；全部自动检查一条命令 `bash scripts/check.sh`。两端（Mac / 安卓两模式）+ 服务器与它自带的网页的跨端契约 = `PROTOCOL.md`
+  + 工作区 SQLite schema（现 v29，`Packages/UniReaderKit/Sources/UniStore/`；v28 / v29 都不改表，只为新旧版本不混着同步，见 `EXERCISE-PLAN.md §33.2`、`REQUIREMENTS.md §8` v29 一段）。
+- **Markdown 引擎是自家的 markdown-engine-native**（2026-12-02 起；版本钉在 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`，现 v0.37.2）：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
+  显示与编辑都用它。接法见 `docs/agents/BUILD-DETAILS.md`「markdown-engine-native」，坑见 `docs/agents/PITFALLS.md`。引擎由用户另开的会话 `markdown-engine-native-db` 维护，
+  缺接口、行为不对先发消息给它（逐版升级记录在 `history/2026-12.md`）。
+- **默认图层按文档区分**（schema v29，2026-11-24，`REQUIREMENTS.md §8`）：🔴 Mac、安卓、服务器要一起发布（服务器要求版本号相同；服务器最新正式版 `server-v0.8.0` 早于 v29，没换服务器之前新版 App 推不上去）。
+- **清理方案**（`CLEANUP-PLAN.md`，2026-12-05 起）：第 78 项（页图出图，红线 ⑧）等用户确认方案；进度看该文件「进度总表」。
+- 已落地的大块（细节按日期查 `history/<年-月>.md`，专题看 `AGENTS.md` 文档地图列的方案文档）：阅读区 AppKit 页图流（`APPKIT-REWRITE-PLAN.md`，SwiftUI 只剩设置窗）/
+  系统窗口标签（`NATIVE-TABS-PLAN.md`）/ 工作区 `.unrd` 包 + 离线镜像双向同步 + 连接服务器 / 二进制协议 + UDP / 安卓两模式 /
+  多图层笔迹 + 自由框选 + 撤销与剪贴板 + 按页窗口装载 / 草稿纸 / 画板 / PDF 画板模式 /
+  文字笔记 + 高亮 + 书签 + 图片笔记 / 参考窗 / 快捷键可改 / OCR + 水印过滤 / 扫描页对齐 /
+  MCP 服务（`MCP-PLAN.md`）/ `unireader://` 链接（`URL-SCHEME-PLAN.md`）/ Agent 面板（ACP，`ACP-AGENT-PLAN.md`）/ 习题 / 日程 / 网页课件 / 自建目录与回顾点 / 全工作区搜索。
 
 ## 📝 下次发布日志要写的（发布时并进 `release-notes/v<版本>.md`，写完删掉这几条）
 
@@ -94,11 +41,12 @@
    但建库 / 回收站的插桩测试要接平板跑（接的是 iQOO 主力机时别跑：跑完会卸载 App、清数据）：
    `cd android && ./gradlew connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=com.xvan.unireader.local.WorkspaceCreateTest`，`TrashTest` 同理
    （🔴 那个 `leaveApksInstalledAfterRun=true` 不能省：不带的话测完会卸载 App、清空平板上 App 的本机数据）。
+   ⚠️ `WorkspaceCreateTest` 自 schema v18 起就有已知失败的用例（与这两版无关），跑之前先看失败的是不是那几条。
    安卓的改动已推送（安卓仓库 `9d901df`；`cae44d0` 是之前就改好的 Gradle 9.8.0 / JDK 27，单独一次提交），打成 0.3.19（`30f3b45`，tag `2026-11-13-1`）。
 
-0c. **安卓公式也换 RaTeX**（用户 2026-12-02 定：Mac 先换、安卓后续）：安卓现在是 Markwon 的 ext-latex（JLaTeXMath），
-   不认 `\xlongequal` 等；RaTeX 的 Release 里有 `ratex-android-release.aar`（JNI + Canvas）。换掉后 Mac 与安卓显示一致，
-   给 Agent 的公式规则（`MCPGuidance.math`（原 `MCPTools.mathWriting`））里「别写 `\xlongequal`」那句也可以删。Mac 侧做法与回归见 `docs/agents/BUILD-DETAILS.md`「RaTeX」。
+0c. **安卓公式与 Mac 显示一致**（用户 2026-12-02 定：Mac 先换、安卓后续）：Mac 现在的公式由 markdown-engine-native 排（引擎里带 RaTeX），
+   安卓仍是 Markwon 的 ext-latex（JLaTeXMath），不认 `\xlongequal` 等。安卓换成同一个引擎（它 v0.17～v0.22 已有安卓版）后两端显示一致，
+   给 Agent 的公式规则（`MCPGuidance.math`）里「别写 `\xlongequal`」那句也可以删。动手前先问引擎会话 `markdown-engine-native-db` 安卓怎么接。
 
 0d. **日程平板界面**（`SCHEDULE-PLAN.md §9`）：今天的待办、打勾；重复事项、到点提醒、所有工作区合在一起看都还没做。
 
@@ -133,14 +81,7 @@
    - **NAS 上的服务器要换新版才同步 `agent_context` 这张表**（`ACP-AGENT-PLAN.md §12.1`；服务器代码不用改，只是要发一版、换上去——等用户点头再发）；
    - 安卓 Markdown 笔记页底边没让开手势条（习题页已让）。
 
-6b. **每道题一张草稿纸**（用户 2026-11-14 定，Mac + 平板模式2，`EXERCISE-PLAN.md §29`）：已写，**待用户实测**（清单 194–200 在 §29.5）；模式1 同日补上。
-
-6c. **原题区域：只显示后面某页 / 缩放框选 / 严格按框**（用户 2026-11-14，Mac + 安卓模式1，`EXERCISE-PLAN.md §30`）：已写，**待用户实测**（清单 201–205 在 §30.1）；安卓 F4 自己框的时候照这版做（每页「不显示这一页」写 `skip_pages`）。
-
-6d. **安卓模式2 阅读 Markdown 笔记**（用户 2026-11-14 定，只读，`MARKDOWN-NOTES-PLAN.md §21`，新消息 `mdNote` 0x63）：已写，**待用户实测**（清单 206–209）。
-
-6e. **Markdown 引用目录「转为导入…」**（用户 2026-11-18，只做 Mac 界面，`MARKDOWN-NOTES-PLAN.md §4.3`）：已写、编译通过，**待用户实测**（实测步骤在 §4.3 末尾）。
-   点 `[[链接]]` 不跳转、不同步滚动，要做再扩协议。
+6d′. **安卓模式2 读 Markdown 笔记的尾巴**（`MARKDOWN-NOTES-PLAN.md §21`）：点 `[[链接]]` 不跳转、不同步滚动，要做再扩协议。
 
 8. **安卓模式1 与 macOS 版功能对齐**（2026-09-26 用户定：「模式1 作为独立功能需要达到所有能和 macOS 版本一样的功能，
    部分无法实现的则跳过」）。同日用户撤销了「安卓不改表结构」的规定（schema 仍是两端共同的契约，见 `android/AGENTS.md`）。
@@ -182,9 +123,8 @@
     S0 ~ S4、局域网发现、启动页、Linux 版、笔记文件同步、网页阅读器 W1~W3 + 服务器出图都已落地；2026-11-10 收尾一轮见方案 §13.13
     （删得太多先问、冲突报告、退出时推送、开着的画板 / 练习页实时更新、开着的 PDF 被改内容、安卓笔记文件同步与启动页三个入口）。**还差**：
     - Mac 客户端：移动硬盘副本（S5）；移动硬盘上的工作区上传后要在本机另建缓存（SSD 不接时本机没有副本）。
-    - **2026-12-01 已写、待用户实测**：① Mac「下载为本地工作区…」+ 书库每本书「下载 / 保持离线 / 移除本机文件…」（`SERVER-MODE-PLAN.md §13.15`，实测步骤在那节）；
-      ② 安卓模式1 引用目录镜像（`NotesMirror/`，只读）+ 引用源列表 `note_sources` 跟着同步（老缓存第一次同步以服务器为准）+ 同步冲突报告（`MARKDOWN-NOTES-PLAN.md §26`，冲突报告见 `android/docs/agents/STRUCTURE.md`）。
-      ③ 安卓检查更新（启动页自动弹窗、版本号旁「检查更新」、「去下载」跳浏览器、「跳过这个版本」）；**下次发安卓版**附件名保持 `UniReader-android-<版本>.apk`，说明中英两段用 `<!-- lang:zh -->` / `<!-- lang:en -->` 标记（`android/AGENTS.md`）。
+    - 安卓：「下载为本地工作区」「保持离线 / 移除本机文件」还没有（Mac 2026-12-01 已做，`SERVER-MODE-PLAN.md §13.15`）。
+    - **下次发安卓版**：附件名保持 `UniReader-android-<版本>.apk`，说明中英两段用 `<!-- lang:zh -->` / `<!-- lang:en -->` 标记（`android/AGENTS.md`）。
     - 网页：接 `wait` 长轮询（现在是 `head` 轮询）；看不到 Markdown 笔记。
     - 别处删了正在看的书不会自己关；草稿纸内容不实时更新。
 
@@ -234,10 +174,6 @@
     缩放时重建，每帧三倍的只有活体层那一笔——**理论上不该卡，但没在平板上实测过**。
     写字发涩就先看这里；退路是给活体层单独走一道（`PENCIL_PASSES` 取第一个 pass）。
 
-- **`Packages/UniReaderKit/Tests/UniStoreTests/MirrorApplyTests.swift` 里「上次打开取较晚的那个」一条一直不过**（2026-09-13 发现，会随日期翻车）：
-  它把 2026-09-05 写死当「较晚」，而 `findOrCreate` 盖的是今天，日期一过就失败。改成相对时间。
-  （2026-12-01 核对：`Packages/UniReaderKit/Tests/UniStoreTests/MirrorApplyTests.swift` 第 108、138 行仍写死 `2026-09-05`，今天起这一条必然失败，未修）
-
 - **Markdown 笔记的几处留白**（`MARKDOWN-NOTES-PLAN.md §7`，2026-09-20 刻意不做）：
   `[[名字#小节]]` 的锚点只解析到文档级；删除笔记会断链（改名 / 挪目录 2026-11-17 起联动改链接，`MARKDOWN-NOTES-PLAN.md §22`；安卓的改名还没跟上）；
   离线镜像不合并 md 正文、引用源根本不同步。
@@ -264,7 +200,7 @@
   只做前一件就会把 Mac 不认识的 `mode=4` 发过去。
 
 - **路线图 ⑤ Rust 笔迹核心：放弃**（2026-07-30 搁置 → 2026-09-07 用户正式放弃）。
-  `INK-CORE-UNIFY-PLAN.md` 保留作存档，不实施；两个卡口问题（笔宽缩放语义 / 要不要引入 Rust）
+  原方案文档 `INK-CORE-UNIFY-PLAN.md` 已不在仓库里（git 历史可查），不实施；两个卡口问题（笔宽缩放语义 / 要不要引入 Rust）
   随之作废。它要解决的观感分叉已由 `spike/ink-cross/` 对比工具接手并修掉两条（2026-09-07）。
 
 ### 性能欠账（🔴 用户 2026-09-07：**先记录，不做**）
@@ -294,7 +230,7 @@
 
   | 读数 | 现在 | 改成 |
   |---|---|---|
-  | **派发 ~7.5ms** | `ContentView` 的 `.onChange(of: session.strokes)` 让 SwiftUI 比整个 `[InkStroke]` 数组 | 加 `session.inkVersion: Int`，每次改笔迹自增，`onChange` 盯这个 Int |
+  | **派发 ~7.5ms** | 当时（SwiftUI 版）`ContentView` 的 `.onChange(of: session.strokes)` 比整个 `[InkStroke]` 数组；2026-09 改写成 AppKit 后这条路径已不存在，动手前按现在的代码重新量 | — |
   | **对账 ~4ms** | `persistInk` 扫全表做整值比较 + `Dictionary(uniqueKeysWithValues:)` 重建整张快照 | 脏集合驱动：追加时只有新那条是脏的，字典增量更新 |
 
   现场数据（Mac，默认关）：
@@ -326,7 +262,7 @@
   顶到 `basePixelCap`，单页标称 50MB，量级完全不同，真要动之前得按真实窗口重测一遍。
 
 - **`PRAGMA synchronous=NORMAL`（用户定，未动）**（2026-09-10 打开耗时排查时提出）：WAL 下只在 checkpoint 时 fsync，
-  app 崩溃不丢、掉电/直接拔盘可能丢最近几笔。「最后一次为准」的四类小写（进度 / 打开集 / 最近打开 / 路径有效性）
+  app 崩溃不丢、掉电/直接拔盘可能丢最近几笔。「最后一次为准」的几类小写（进度 / 最近打开 / 路径有效性；「打开集」清理方案第 58 项已删）
   已经挪进 `WorkspaceManager.bookkeeping` 串行后台队列，主线程上没有这笔 fsync 账了，所以这条现在只是耐久性取舍，
   不擅自改。
 

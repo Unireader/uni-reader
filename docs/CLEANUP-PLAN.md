@@ -250,7 +250,7 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 81 | 各文档「待用户实测」清单逐条改成自动测试；只剩观感的登记进 `docs/MANUAL-CHECKS.md` | ⬜ |
 | 82 | `REQUIREMENTS.md §9` 需求清单与验证（决策 19：全收；决策 11：长按切笔写 1 秒） | ⬜ |
 | 83 | `PITFALLS.md` 整理 | ⬜ |
-| 84 | `TODO.md` 整理 | ⬜ |
+| 84 | `TODO.md` 整理 | ✅ 本项提交（「当前状态速览」里做完的 18 条与已修的 `MirrorApplyTests` 写死日期那条原文挪进 `history/2026-12.md`，速览只留接手要知道的现状；写法过期的改写：引擎版本以 `MDCORE_TAG` 为准、schema 路径改到 `UniStore`、0c 安卓公式改说「换同一个引擎」（原指向已不存在的 BUILD-DETAILS「RaTeX」）、`INK-CORE-UNIFY-PLAN.md` 已不在仓库、性能欠账里 SwiftUI 时代的派发那行注明路径已不存在、「打开集」已删；6b～6e 与第 10 条里「已写、待用户实测」的清单挪去 `MANUAL-CHECKS.md`（第 81 项）；0b 注明 `WorkspaceCreateTest` 自 v18 起已知失败；`HISTORY.md` 条目数按实际改对（12 月 10 条）；`CLEANUP-NOTES.md` 原文挪到 `records/`，原处一行指路） |
 | 85 | `STRUCTURE.md` 补全（含「包与模块」一节、按目录的文件清单） | ⬜ |
 | 86 | 代码注释走样 | ⬜ |
 | 87 | 交叉引用、方案文档现状摘要、`AGENTS.md`、`server/AGENTS.md` | ⬜ |
