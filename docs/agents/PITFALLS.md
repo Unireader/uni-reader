@@ -33,6 +33,8 @@ GLASS 浮层外壳、CURSOR 光标区域、STORE 工作区库、TEST 测试里�
   （2026-12-10 自测 `mirrorReadOnly` 查出：服务器镜像笔记照样能打字，存盘时才报只读）。`MarkdownDocView` 已改成建完再设。
 - `P-MD-08` **切走标签时子窗口不会跟着藏**：`[[` / `@` 候选列表（`AgentMentionPopup`，挂成阅读窗口的子窗口）在切标签后 `isVisible` 仍为真
   （2026-12-10 自测 `linkComplete` 查出）。现在由 `ReaderTabGroups.selectionChanged` 对切走的那扇调 `AgentMentionPopup.hideAll(in:)`；新挂子窗口的浮层照此办理。
+- `P-MD-09` **`setFrameAutosaveName` 一设就把当时的位置存成记忆**：窗口建出来就设的话，之后「有没有记忆」（`setFrameUsingName`）永远为真，
+  第一次弹出的摆法走不到（2026-12-10 自测 `refWindowFirstPlacement` 查出参考窗首次弹到屏幕原点）。先摆好、再设记忆名。
 
 ## App / 窗口生命周期
 

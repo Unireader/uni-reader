@@ -317,7 +317,7 @@
 | §9-c | 小窗快滚时正文渲染有没有被挤（§7 的风险） | B | 自测开参考覆盖层，对 `RefPageStreamView` 连续滚动 N 帧，同时让主阅读区翻页，量主阅读区新页出图到位耗时 / 排队数，与不开小窗时对比设线。入口 `Sources/Reader/Ref/RefPageStreamView.swift`、`App/RefWindowModel.swift`、出图引擎的认领（`setWanted`） |
 | §9-d | 平板上笔会不会误触小窗 | D | 平板 |
 | §11.3-a | 独立窗口在阅读窗全屏时会不会跟进 space | D | 要真全屏 space；自测能查的只有 `collectionBehavior` 含 `.fullScreenAuxiliary`、App 在前台时层级 `.floating` |
-| §11.3-b | 首次弹出的落点 | B | 自测清掉 frame autosave `RefWindow`，以 `window` 形态打开，查参考窗 frame 落在阅读窗右下角内侧、尺寸 = 覆盖层记的尺寸。入口 `Sources/Window/RefWindowController.swift` |
+| §11.3-b | 首次弹出的落点 | A | 自测 `refWindowFirstPlacement`（2026-12-10）：清掉位置记忆后以独立窗口形态打开，落在阅读窗右下角内侧各 24 点、尺寸 = 覆盖层的尺寸；挪开关掉再开回到挪过的地方（查出并修了：原来首次弹到屏幕原点） |
 | §11.3-c | 紧凑工具栏里标题 + 页码 + 五枚按钮在小窗宽度下的排法 | C | 观感（「不重叠」可以度量，但工具栏溢出由系统处理） |
 | §11.3-d | ⌘+滚轮在两种形态间切换后都还好使 | B | 自测 覆盖层 → 窗口 → 覆盖层 来回切，每次直接调页流的缩放入口（合成滚轮事件不可靠）查放大倍率变了；同时查渲染认领登记表只有当前页流一份（§11.3 坑 1、2） |
 | §12-a | 安卓：小窗默认大小、拖动与捏合手感、笔会不会误触 | D | 安卓真机 |

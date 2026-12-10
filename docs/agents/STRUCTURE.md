@@ -790,6 +790,7 @@
 | `Sources/SelfTest/Cases/PanelCases.swift` | 窗口与面板用例：Inspector、拖窗口、缩略图、习题侧栏、全工作区搜索、批量导入。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/QuickOpenCases.swift` | ⌘P 快速打开：面板位置与开合、打开到弹出它的标签、两千道题时的弹出耗时与缓存。 | QUICK-OPEN-PLAN.md §5、§6.5、§9 | 自测 `quickOpen`、`quickOpenBrowse` |
 | `Sources/SelfTest/Cases/ReaderCases.swift` | 阅读区用例：贴片、标记层与拖选、⌘+滚轮缩放、文档内查找、命中闪烁、高亮撤销、冒烟。 | SELFTEST.md | — |
+| `Sources/SelfTest/Cases/RefWindowCases.swift` | 参考窗独立窗口第一次弹出的落点与尺寸。 | REF-WINDOW-PLAN.md §11 | 自测 `refWindowFirstPlacement` |
 | `Sources/SelfTest/Cases/RequirementCases.swift` | `REQUIREMENTS.md §9` 里原先没有任何验证、成本低的几条。 | REQUIREMENTS.md §9 | — |
 | `Sources/SelfTest/Cases/ScheduleCases.swift` | 日程页接线：停在今天、换月、添加框回车光标留着、双击格子、打勾落库、拖到别的格子。 | SCHEDULE-PLAN.md §10 | 自测 `scheduleTab` |
 | `Sources/SelfTest/Cases/SearchFallbackCases.swift` | 语义搜索用不了时退回关键词：本机模型不在 / 接口连不上，照样搜得到、说明原因。 | SEARCH-PLAN.md §8 | 自测 `searchFallback` |

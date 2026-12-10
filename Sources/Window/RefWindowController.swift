@@ -63,7 +63,8 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
         win.colorSpace = .sRGB
         // 阅读窗全屏时它得能进那个 space，否则一开小窗系统就切回桌面去显示它。
         win.collectionBehavior.insert(.fullScreenAuxiliary)
-        win.setFrameAutosaveName(Self.frameName)
+        // 位置记忆名在 `show` 里第一次摆好之后才设：在这里设的话系统当场把此刻的位置（屏幕原点）存成记忆，
+        // `show` 里「有没有记忆」永远为真，第一次弹出的摆法从来走不到（2026-12-10 自测 `refWindowFirstPlacement` 查出）
         win.level = NSApp.isActive ? .floating : .normal
         super.init(window: win)
 
@@ -112,6 +113,8 @@ final class RefWindowController: NSWindowController, NSWindowDelegate, NSToolbar
                 win.center()
             }
         }
+        // 摆好之后再挂位置记忆（之后用户拖动 / 改大小由系统记）
+        if win.frameAutosaveName.isEmpty { win.setFrameAutosaveName(Self.frameName) }
         follow(host)
         hiddenWithHost = false
         AppFront.show(win)
