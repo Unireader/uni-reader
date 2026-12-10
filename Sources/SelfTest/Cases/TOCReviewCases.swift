@@ -56,3 +56,52 @@ enum TOCReviewCases {
     }
 }
 #endif
+
+#if DEBUG
+/// 回顾点（`TOC-REVIEW-PLAN.md §5.1` 第 4 条，原写「待用户实测」）：同一标签加几个 → 开着的那篇页边有它们；「看完」后期号后推；
+/// Inspector 回顾分区按标签 / 期号 / 全工作区筛出的条目对；点别的书的条目 → 那本书开出来、停在那一页。
+@MainActor
+enum ReviewCases {
+    static func reviews(_ x: SelfTestContext) async throws {
+        let ws = x.ws, s = x.s, ins = x.c.selfTestInspector, tag = "自测回顾" + String(UUID().uuidString.prefix(4))
+        let dir = x.out.appendingPathComponent("data/reviews", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let other = dir.appendingPathComponent("回顾另一本-\(UUID().uuidString.prefix(4)).pdf")
+        try Fixtures.makeTextPDF(at: other, pages: 20)
+        let otherDoc = try await ws.importPDF(at: other).document
+        let marks = [3, 7, 11].map { ReviewMark(documentId: x.docId, page: $0, frac: 0.2, tag: tag) }
+        let far = ReviewMark(documentId: otherDoc.id, page: 12, frac: 0.5, tag: tag, period: 2)
+        try ws.saveReviewMarks(marks + [far])
+        let filter0 = InspectorViewController.reviewFilter, step0 = ReviewMark.advanceStep
+        let initial = Set((AppDelegate.shared?.readerWindowControllers ?? []).map(ObjectIdentifier.init))
+        defer {
+            InspectorViewController.reviewFilter = filter0
+            ReviewMark.advanceStep = step0
+            _ = try? ws.deleteReviewMarks(marks + [far])
+            for c in AppDelegate.shared?.readerWindowControllers ?? [] where !initial.contains(ObjectIdentifier(c)) { x.dismiss(c) }
+            x.c.tabs.focusWindow()
+        }
+        _ = await x.wait(2) { s.reviewMarks.filter { $0.tag == tag }.count == 3 }
+        x.check(s.reviewMarks.filter { $0.tag == tag }.map(\.page).sorted() == [3, 7, 11], "同一标签加三个：开着的那篇页边有它们")
+
+        ReviewMark.advanceStep = 3
+        TOCReviewActions.advanceReview(marks[0], ws, window: nil)
+        _ = await x.wait(2) { s.reviewMarks.first { $0.id == marks[0].id }?.period == 4 }
+        x.check(s.reviewMarks.first { $0.id == marks[0].id }?.period == 4, "「看完」：期号 1 → 4（后推 3 期）")
+
+        func shown(_ f: ReviewFilter) -> [ReviewMark] {
+            InspectorViewController.reviewFilter = f
+            ins.allReviewsCache = nil
+            return ins.reviewSource().filter(f.matches)
+        }
+        x.check(shown(ReviewFilter(tag: tag)).count == 3, "筛选：当前文档 + 这个标签 → 3 条")
+        x.check(shown(ReviewFilter(wholeWorkspace: true, tag: tag)).count == 4, "筛选：全工作区 + 这个标签 → 4 条（含另一本）")
+        x.check(Set(shown(ReviewFilter(wholeWorkspace: true, tag: tag, period: 2)).map(\.id)) == [far.id], "筛选：第 2 期 → 只有另一本那条")
+
+        ins.selfTestOpenReview(far)
+        _ = await x.wait(4) { ws.readers.all.contains { $0.tabs.tab.docID == otherDoc.id && $0.tabs.tab.session.currentPageIndex == 12 } }
+        x.check(ws.readers.all.contains { $0.tabs.tab.docID == otherDoc.id && $0.tabs.tab.session.currentPageIndex == 12 },
+                "点另一本的条目：那本书开出来、停在第 13 页")
+    }
+}
+#endif

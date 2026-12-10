@@ -265,3 +265,10 @@ extension InspectorViewController {
         return card
     }
 }
+
+#if DEBUG
+extension InspectorViewController {
+    /// 自测：点回顾分区里的一张卡片（同鼠标点的那条路）。
+    func selfTestOpenReview(_ m: ReviewMark) { openReview(m) }
+}
+#endif
