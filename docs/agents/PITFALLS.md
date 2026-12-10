@@ -31,10 +31,6 @@ GLASS 浮层外壳、CURSOR 光标区域、STORE 工作区库、TEST 测试里�
   同样的字出现在公式 / 链接地址里时，旧数据里的「第几处」可能对不上一格。
 - `P-MD-07` 🔴 **只读要在建出编辑区之后设**：`MarkdownEditorView.init(engine:)` 会调 `engine.setEditable(true)`，先设的 `setEditable(false)` 被盖掉
   （2026-12-10 自测 `mirrorReadOnly` 查出：服务器镜像笔记照样能打字，存盘时才报只读）。`MarkdownDocView` 已改成建完再设。
-- `P-MD-08` **切走标签时子窗口不会跟着藏**：`[[` / `@` 候选列表（`AgentMentionPopup`，挂成阅读窗口的子窗口）在切标签后 `isVisible` 仍为真
-  （2026-12-10 自测 `linkComplete` 查出）。现在由 `ReaderTabGroups.selectionChanged` 对切走的那扇调 `AgentMentionPopup.hideAll(in:)`；新挂子窗口的浮层照此办理。
-- `P-MD-09` **`setFrameAutosaveName` 一设就把当时的位置存成记忆**：窗口建出来就设的话，之后「有没有记忆」（`setFrameUsingName`）永远为真，
-  第一次弹出的摆法走不到（2026-12-10 自测 `refWindowFirstPlacement` 查出参考窗首次弹到屏幕原点）。先摆好、再设记忆名。
 
 ## App / 窗口生命周期
 
@@ -71,6 +67,10 @@ GLASS 浮层外壳、CURSOR 光标区域、STORE 工作区库、TEST 测试里�
 - `P-WIN-11` 「文件已变化」弹窗点完还一直弹（2026-10-11 用户报）：SwiftUI 版的 `.alert(isPresented:)` 关掉时 Binding 自动把
   `hashMismatch` 置空，AppKit 重写改成 `syncAlerts` 里手弹 `NSAlert` 后**没人清**它 → 每次同步看见它还在就再弹。
   模型上「待确认」类状态（`hashMismatch` / `scanAlignConfirm` …）在处理函数**第一行**清掉，早于任何会触发同步的改动。
+- `P-WIN-12` **切走标签时子窗口不会跟着藏**：`[[` / `@` 候选列表（`AgentMentionPopup`，挂成阅读窗口的子窗口）在切标签后 `isVisible` 仍为真
+  （2026-12-10 自测 `linkComplete` 查出）。现在由 `ReaderTabGroups.selectionChanged` 对切走的那扇调 `AgentMentionPopup.hideAll(in:)`；新挂子窗口的浮层照此办理。
+- `P-WIN-13` **`setFrameAutosaveName` 一设就把当时的位置存成记忆**：窗口建出来就设的话，之后「有没有记忆」（`setFrameUsingName`）永远为真，
+  第一次弹出的摆法走不到（2026-12-10 自测 `refWindowFirstPlacement` 查出参考窗首次弹到屏幕原点）。先摆好、再设记忆名。
 
 ## 设置页（SwiftUI）
 
