@@ -55,5 +55,21 @@ enum ScheduleCases {
         v.selfTestDrop([item.id], on: day3)
         x.check(ws.scheduleItem(id: item.id)?.day == day3, "拖到别的格子：挪到那天（\(ws.scheduleItem(id: item.id)?.day ?? "-")）")
     }
+
+    /// 175 的侧栏那一半：今天的一件打勾 → 侧栏「日程」行尾「已完成/共」当场跟着变（读屏幕上那个格子，不新建）。
+    static func scheduleSidebar(_ x: SelfTestContext) async throws {
+        guard let sb = x.c.selfTestSidebar else { throw SelfTestFailure("侧栏不在") }
+        let ws = x.ws, today = ScheduleDay.today()
+        let added = try ws.addScheduleItems([.init(title: "自测侧栏计数", day: today)], planId: "", agent: "")
+        defer { try? ws.trashSchedule(planIds: [], itemIds: added.map(\.id)) }
+        func todayCounts() -> (Int, Int) { let it = ws.scheduleItems(from: today, to: today); return (it.filter(\.isDone).count, it.count) }
+        await x.sleep(0.4)
+        var (done, total) = todayCounts()
+        x.check(sb.selfTestScheduleRowCount == "\(done)/\(total)", "侧栏「日程」行尾：今天的已完成 / 共（\(sb.selfTestScheduleRowCount ?? "-")）")
+        try ws.setScheduleDone(ids: added.map(\.id), done: true)
+        (done, total) = todayCounts()
+        _ = await x.wait(2) { sb.selfTestScheduleRowCount == "\(done)/\(total)" }
+        x.check(sb.selfTestScheduleRowCount == "\(done)/\(total)", "打勾后侧栏那一行当场跟着变（\(sb.selfTestScheduleRowCount ?? "-")，应为 \(done)/\(total)）")
+    }
 }
 #endif

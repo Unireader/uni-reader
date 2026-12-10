@@ -96,6 +96,13 @@ extension SidebarViewController {
         return (count.stringValue, count.toolTip)
     }
 
+    /// 「日程」那一行屏幕上此刻显示的行尾数（读已经摆在屏幕上的格子，不新建——看它有没有跟着刷新）；没有这一行 → nil。
+    var selfTestScheduleRowCount: String? {
+        guard let r = (0..<outline.numberOfRows).first(where: { if case .schedule = (outline.item(atRow: $0) as? SidebarNode)?.kind { return true }; return false }),
+              let cell = outline.view(atColumn: 0, row: r, makeIfNecessary: false) else { return nil }
+        return cell.subviews.compactMap { $0 as? NSTextField }.last?.stringValue
+    }
+
     /// 侧栏滚到哪了（裁剪视图的原点 y）；滚到某处。
     var selfTestScrollY: CGFloat { outline.enclosingScrollView?.contentView.bounds.origin.y ?? 0 }
     func selfTestScroll(toY y: CGFloat) {
