@@ -969,7 +969,7 @@
 
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
-| `Sources/Window/Markdown/MarkdownDocView.swift` | 一篇 Markdown 笔记在阅读窗格里的样子：整篇编辑区（引擎包 `MarkdownEditorView`），正文以文件为真源，自动保存三条（停手 0.8 秒 / 视图离开窗口 / App 退出）。 | MARKDOWN-NOTES-PLAN.md §5 | `UniReaderTests/MarkdownSaveFailureTests`、自测 `mdEmbed`、自测 `sharedTabKeepsUnsaved` |
+| `Sources/Window/Markdown/MarkdownDocView.swift` | 一篇 Markdown 笔记在阅读窗格里的样子：整篇编辑区（引擎包 `MarkdownEditorView`），正文以文件为真源，自动保存三条（停手 0.8 秒 / 视图离开窗口 / App 退出）。 | MARKDOWN-NOTES-PLAN.md §5 | `UniReaderTests/MarkdownSaveFailureTests`、自测 `mdEmbed`、自测 `sharedTabKeepsUnsaved`、`UniReaderTests/MarkdownTableTests` |
 | `Sources/Window/Markdown/NoteLinkCompleter.swift` | 输入 `[[` 时的候选列表（`MARKDOWN-NOTES-PLAN.md §12`；2026-11-12 扩到书 / 书页 / 批注 / 笔记段落，`KNOWLEDGE-LINKS-PLAN.md §3`）。 | MARKDOWN-NOTES-PLAN.md §12；KNOWLEDGE-LINKS-PLAN.md §3 | — |
 | `Sources/Window/Markdown/NoteRelink.swift` | 笔记改名 / 挪目录之后，联动改别的笔记里指向它的 `[[…]]`（用户 2026-11-17 定，推翻原红线 9 的「改名不改别人的正文」）。 | MARKDOWN-NOTES-PLAN.md | — |
 | `Sources/Window/Markdown/NoteWindowController.swift` | Markdown 笔记小窗（用户 2026-09-24「方便编辑笔记，类似参考窗口那样」）：一扇独立的小窗口，里面就是整篇笔记的编辑区（`MarkdownDocView`，不带它自己那行标题——窗口标题栏已经写着了）。 | MARKDOWN-NOTES-PLAN.md | — |
