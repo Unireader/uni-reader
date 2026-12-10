@@ -794,6 +794,7 @@
 | `Sources/SelfTest/Cases/ScheduleCases.swift` | 日程页接线：停在今天、换月、添加框回车光标留着、双击格子、打勾落库、拖到别的格子。 | SCHEDULE-PLAN.md §10 | 自测 `scheduleTab` |
 | `Sources/SelfTest/Cases/SearchFallbackCases.swift` | 语义搜索用不了时退回关键词：本机模型不在 / 接口连不上，照样搜得到、说明原因。 | SEARCH-PLAN.md §8 | 自测 `searchFallback` |
 | `Sources/SelfTest/Cases/StoreCases.swift` | 落库用例：写库失败补写、离线副本推送 / 合并、打开时整理笔迹、备份与还原。 | SELFTEST.md | — |
+| `Sources/SelfTest/Cases/SidebarClickCases.swift` | 侧栏 ⌘ 单击只选这一行、另开独立标签（合成鼠标事件投进事件队列）。 | NATIVE-TABS-PLAN.md §10 | 自测 `commandClick` |
 | `Sources/SelfTest/Cases/SidebarExerciseCases.swift` | 侧栏习题行：行尾已做 / 共与悬停、错题本只有题数；滚下去后导题停在原处。 | EXERCISE-PLAN.md §16 | 自测 `exerciseRows` |
 | `Sources/SelfTest/Cases/TabCases.swift` | 别的标签上的用例：画板、Markdown 笔记、MCP「现在开着什么」、标签换内容。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/TabChromeCases.swift` | 标签之间的界面状态：切标签侧栏 / Inspector 跟着上一个摆、平板跟过去；三个标签「管理备份」只弹一张表。 | NATIVE-TABS-PLAN.md §10.5.1 | 自测 `tabChrome`、`closeFrontTab`、`snipMenu` |

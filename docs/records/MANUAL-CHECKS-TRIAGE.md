@@ -327,7 +327,7 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 同目录共用-⌘单击 | 侧栏 ⌘ 单击不再是「加入多选」、改为开独立标签；Shift 仍可连选 | B | 自测 `sharedTabKeepsUnsaved` 覆盖的是「共用标签有没存上的正文时另开」，没碰修饰键。测法：给侧栏 outline 合成带 `.command` 的 mouseDown / mouseUp（合成鼠标事件可用），查 `selectedRowIndexes == [那一行]`、另开了一个独立标签（共用标签内容不变）；再合成 Shift 单击查选中扩成一段。入口 `Window/Sidebar/SidebarViewController.swift` `rowClicked()` |
+| 同目录共用-⌘单击 | 侧栏 ⌘ 单击不再是「加入多选」、改为开独立标签；Shift 仍可连选 | A | 自测 `commandClick`（2026-12-10）：合成 ⌘ 单击投进事件队列，侧栏只选那一行（不加进多选）、另开独立标签、共用标签不变；Shift 连选未测（App 不在前台时非 key 窗口吞掉普通 / Shift 单击，测试窗口又不当 key） |
 
 ---
 
