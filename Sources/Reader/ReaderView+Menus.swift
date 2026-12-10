@@ -188,19 +188,6 @@ extension ReaderView {
     }
 }
 
-/// 给一组按钮挂闭包（弹出气泡里的按钮用；随气泡一起释放）。
-final class ButtonActions: NSObject {
-    static var key: UInt8 = 0
-    private var handlers: [ObjectIdentifier: () -> Void] = [:]
-
-    func bind(_ b: NSButton, _ h: @escaping () -> Void) {
-        handlers[ObjectIdentifier(b)] = h
-        b.target = self
-        b.action = #selector(fire(_:))
-    }
-
-    @objc private func fire(_ sender: NSButton) { handlers[ObjectIdentifier(sender)]?() }
-}
 
 /// 高亮操作气泡的内容。换色 / 换画法即时生效（就地改那条高亮），气泡不关；转笔记 / 删除后关。
 final class HighlightPopoverController: NSViewController, NSPopoverDelegate {

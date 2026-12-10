@@ -47,7 +47,6 @@ final class MakeMirrorController: StackPanelController, NSTableViewDataSource, N
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var inner: CGFloat { width - inset * 2 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -330,7 +329,6 @@ final class MirrorSyncController: StackPanelController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var inner: CGFloat { width - inset * 2 }
 
     private func callout(_ s: String, color: NSColor = .labelColor) -> NSTextField {
         let t = NSTextField(wrappingLabelWithString: s)

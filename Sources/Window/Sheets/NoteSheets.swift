@@ -113,81 +113,6 @@ final class MarkdownEditorHost: NSView {
     }
 }
 
-// MARK: - 小工具
-
-/// 弹窗里的几样通用小控件。
-enum SheetKit {
-    static func headline(_ s: String) -> NSTextField {
-        let t = NSTextField(labelWithString: s)
-        t.font = .preferredFont(forTextStyle: .headline)
-        return t
-    }
-
-    static func secondary(_ s: String) -> NSTextField {
-        let t = NSTextField(labelWithString: s)
-        t.font = .preferredFont(forTextStyle: .callout)
-        t.textColor = .labelColor   // sheet 是材质底：次一级靠字号，别用次要色（红线 ④，决策 8）
-        return t
-    }
-
-    static func spacer() -> NSView {
-        let v = NSView()
-        v.setContentHuggingPriority(.init(1), for: .horizontal)
-        return v
-    }
-
-    static func hrow(_ views: [NSView], width: CGFloat, spacing: CGFloat = 8) -> NSStackView {
-        let r = NSStackView(views: views)
-        r.spacing = spacing
-        r.translatesAutoresizingMaskIntoConstraints = false
-        r.widthAnchor.constraint(equalToConstant: width).isActive = true
-        return r
-    }
-
-    static func fixed(_ v: NSView, width: CGFloat? = nil, height: CGFloat? = nil) -> NSView {
-        v.translatesAutoresizingMaskIntoConstraints = false
-        if let width { v.widthAnchor.constraint(equalToConstant: width).isActive = true }
-        if let height { v.heightAnchor.constraint(equalToConstant: height).isActive = true }
-        return v
-    }
-
-    /// 「展开方式」三选一（点开 / 悬停 / 始终）。
-    static func displayControl(_ d: NoteDisplay) -> NSSegmentedControl {
-        let c = NSSegmentedControl(labels: [L("On tap"), L("On hover"), L("Always")], trackingMode: .selectOne,
-                                   target: nil, action: nil)
-        c.selectedSegment = [NoteDisplay.tap, .hover, .always].firstIndex(of: d) ?? 0
-        return c
-    }
-
-    static func display(of c: NSSegmentedControl) -> NoteDisplay {
-        [NoteDisplay.tap, .hover, .always][max(0, min(2, c.selectedSegment))]
-    }
-
-    /// 底部按钮：取消（Esc）+ 主按钮（⌘↩，强调色）。
-    static func cancelButton(_ target: AnyObject, _ action: Selector) -> NSButton {
-        let b = NSButton(title: L("Cancel"), target: target, action: action)
-        b.keyEquivalent = "\u{1b}"
-        return b
-    }
-
-    static func primaryButton(_ title: String, _ target: AnyObject, _ action: Selector) -> NSButton {
-        let b = NSButton(title: title, target: target, action: action)
-        b.keyEquivalent = "\r"
-        b.keyEquivalentModifierMask = .command
-        b.bezelColor = .controlAccentColor
-        return b
-    }
-
-    /// 实心色点图（弹出菜单项的图标用）。
-    static func dot(_ color: NSColor, size: CGFloat = 10) -> NSImage {
-        NSImage(size: NSSize(width: size, height: size), flipped: false) { r in
-            color.setFill()
-            NSBezierPath(ovalIn: r).fill()
-            return true
-        }
-    }
-}
-
 // MARK: - 批注编辑器
 
 /// 文字注解编辑器（新建 / 编辑复用）：被注解的原文（只读引文）+ Markdown 编辑区 + 类型选择（含「管理类型…」）
@@ -230,7 +155,6 @@ final class NoteEditorController: StackPanelController {
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
     private var current: NoteType { NoteType.resolve(typeId, in: cfg.noteTypes) }
-    private var inner: CGFloat { width - inset * 2 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -406,7 +330,6 @@ final class NoteTypeManagerController: StackPanelController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var inner: CGFloat { width - inset * 2 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -508,7 +431,6 @@ final class NoteTypeEditController: StackPanelController, NSTextFieldDelegate {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var inner: CGFloat { width - inset * 2 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -612,7 +534,6 @@ final class ImageNoteEditorController: StackPanelController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var inner: CGFloat { width - inset * 2 }
 
     override func viewDidLoad() {
         super.viewDidLoad()

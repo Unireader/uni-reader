@@ -31,7 +31,6 @@ final class AgentMemoriesSheetController: StackPanelController, NSTableViewDataS
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var inner: CGFloat { width - inset * 2 }
 
     override func viewDidLoad() {
         super.viewDidLoad()

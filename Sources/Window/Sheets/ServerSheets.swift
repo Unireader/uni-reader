@@ -28,7 +28,6 @@ final class OpenFromServerController: StackPanelController, NSTableViewDataSourc
     init() { super.init(width: 440, inset: 20) }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var inner: CGFloat { width - inset * 2 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -218,7 +217,6 @@ final class UploadToServerController: StackPanelController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var inner: CGFloat { width - inset * 2 }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -349,7 +347,6 @@ final class DownloadAsLocalController: StackPanelController {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
-    private var inner: CGFloat { width - inset * 2 }
     private var name: String { destination.deletingPathExtension().lastPathComponent }
 
     override func viewDidLoad() {

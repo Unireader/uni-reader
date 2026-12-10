@@ -1684,18 +1684,6 @@ final class InspectorCard: NSView {
     override func menu(for event: NSEvent) -> NSMenu? { menuProvider?() }
 }
 
-/// 带闭包的按钮。
-final class ClosureButton: NSButton {
-    private let handler: () -> Void
-    init(action: @escaping () -> Void) {
-        handler = action
-        super.init(frame: .zero)
-        target = self
-        self.action = #selector(fire)
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
-    @objc private func fire() { handler() }
-}
 
 /// flipped 的竖排栈（放在滚动视图里从顶上往下排）。
 final class FlippedStackView: NSStackView {

@@ -526,17 +526,3 @@ final class ImageBubbleNSView: ReaderCardView {
     }
 }
 
-// MARK: - 带闭包的菜单项（阅读区右键菜单、卡片菜单共用）
-
-final class ClosureMenuItem: NSMenuItem {
-    private let handler: () -> Void
-
-    init(_ title: String, action handler: @escaping () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(fire), keyEquivalent: "")
-        target = self
-    }
-    required init(coder: NSCoder) { fatalError("init(coder:) 不支持") }
-
-    @objc private func fire() { handler() }
-}
