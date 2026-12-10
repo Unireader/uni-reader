@@ -106,47 +106,167 @@ public enum PageNo {
 /// 工具入参的读取器：类型不对就是 `MCPInvalidParams`（-32602），而不是悄悄当作没传。
 public struct MCPArgs {
     public let raw: MCPObject
-    public init(_ raw: MCPObject) { self.raw = raw }
+    /// 这份参数在整个入参里的位置（嵌套对象 / 数组元素用，如 `exercises[2].`），报错时接在键名前面。顶层为空。
+    public let path: String
+    public init(_ raw: MCPObject, path: String = "") { self.raw = raw; self.path = path }
+
+    /// 报错里的参数名：带路径。
+    public func name(_ key: String) -> String { path + key }
+
+    private func value(_ key: String) -> Any? {
+        guard let v = raw[key], !(v is NSNull) else { return nil }
+        return v
+    }
+    private static func isBool(_ v: Any) -> Bool { (v as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false }
 
     public func string(_ key: String) throws -> String? {
-        guard let v = raw[key], !(v is NSNull) else { return nil }
-        guard let s = v as? String else { throw MCPInvalidParams("argument '\(key)' must be a string") }
+        guard let v = value(key) else { return nil }
+        guard let s = v as? String else { throw MCPInvalidParams("argument '\(name(key))' must be a string") }
         return s
     }
 
     public func requiredString(_ key: String) throws -> String {
-        guard let s = try string(key), !s.isEmpty else { throw MCPInvalidParams("argument '\(key)' is required") }
+        guard let s = try string(key), !s.isEmpty else { throw MCPInvalidParams("argument '\(name(key))' is required") }
         return s
     }
 
     public func int(_ key: String) throws -> Int? {
-        guard let v = raw[key], !(v is NSNull) else { return nil }
+        guard let v = value(key) else { return nil }
         // JSON 的 true/false 解出来也是 NSNumber，按类型 id 挡掉，别把 `true` 当成 1 页。
-        if let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() {
+        if let n = v as? NSNumber, !Self.isBool(n) {
             let d = n.doubleValue
-            guard d == d.rounded(), abs(d) < 1e12 else { throw MCPInvalidParams("argument '\(key)' must be an integer") }
+            guard d == d.rounded(), abs(d) < 1e12 else { throw MCPInvalidParams("argument '\(name(key))' must be an integer") }
             return n.intValue
         }
         if let s = v as? String, let i = Int(s) { return i }   // 有些客户端把数字当字符串发
-        throw MCPInvalidParams("argument '\(key)' must be an integer")
+        throw MCPInvalidParams("argument '\(name(key))' must be an integer")
+    }
+
+    /// 小数（`frac` 这类）：数字或数字字符串（`"0.5"`）都收；布尔、非数字报错（原来 `as? NSNumber` 把 `"0.5"` 静默当 0、`true` 当 1，P0-24）。
+    public func double(_ key: String) throws -> Double? {
+        guard let v = value(key) else { return nil }
+        if let n = v as? NSNumber, !Self.isBool(n), n.doubleValue.isFinite { return n.doubleValue }
+        if let s = v as? String, let d = Double(s.trimmingCharacters(in: .whitespaces)), d.isFinite { return d }
+        throw MCPInvalidParams("argument '\(name(key))' must be a number")
     }
 
     public func bool(_ key: String, default def: Bool) throws -> Bool {
-        guard let v = raw[key], !(v is NSNull) else { return def }
-        if let n = v as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue }
+        guard let v = value(key) else { return def }
+        if let n = v as? NSNumber, Self.isBool(n) { return n.boolValue }
         if let s = v as? String {
             if s == "true" { return true }
             if s == "false" { return false }
         }
-        throw MCPInvalidParams("argument '\(key)' must be a boolean")
+        throw MCPInvalidParams("argument '\(name(key))' must be a boolean")
     }
 
     /// 页范围：整数或字符串都收（`12` / `"3-7"`）。
     public func pages(_ key: String) throws -> String? {
-        guard let v = raw[key], !(v is NSNull) else { return nil }
-        if let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { return String(n.intValue) }
+        guard let v = value(key) else { return nil }
+        if let n = v as? NSNumber, !Self.isBool(n) { return String(n.intValue) }
         if let s = v as? String { return s }
-        throw MCPInvalidParams("argument '\(key)' must be a page number or a range like \"3-7\"")
+        throw MCPInvalidParams("argument '\(name(key))' must be a page number or a range like \"3-7\"")
+    }
+
+    /// 字符串数组：混进别的类型报错（带下标，如 `exercises[2].tags[1]`），不再静默丢掉。`nonEmpty` = 空数组也报错。
+    public func strings(_ key: String, nonEmpty: Bool = false) throws -> [String]? {
+        guard let v = value(key) else { return nil }
+        guard let list = v as? [Any] else { throw MCPInvalidParams("argument '\(name(key))' must be an array of strings") }
+        if nonEmpty, list.isEmpty { throw MCPInvalidParams("argument '\(name(key))' must be a non-empty array") }
+        return try list.enumerated().map { i, x in
+            guard let s = x as? String else { throw MCPInvalidParams("argument '\(name(key))[\(i)]' must be a string") }
+            return s
+        }
+    }
+
+    /// 一个对象参数（读它里面的键用返回的 `MCPArgs`，报错带路径）。
+    public func object(_ key: String) throws -> MCPArgs? {
+        guard let v = value(key) else { return nil }
+        guard let o = v as? MCPObject else { throw MCPInvalidParams("argument '\(name(key))' must be an object") }
+        return MCPArgs(o, path: name(key) + ".")
+    }
+
+    /// 对象数组（每一项的报错带下标）。`nonEmpty` = 空数组也报错。
+    public func objects(_ key: String, nonEmpty: Bool = false) throws -> [MCPArgs]? {
+        guard let v = value(key) else { return nil }
+        guard let list = v as? [Any] else { throw MCPInvalidParams("argument '\(name(key))' must be an array of objects") }
+        if nonEmpty, list.isEmpty { throw MCPInvalidParams("argument '\(name(key))' must be a non-empty array") }
+        return try list.enumerated().map { i, x in
+            guard let o = x as? MCPObject else { throw MCPInvalidParams("argument '\(name(key))[\(i)]' must be an object") }
+            return MCPArgs(o, path: "\(name(key))[\(i)].")
+        }
+    }
+
+    /// 页内归一化矩形 `[x, y, w, h]`（左上原点）：四个数，`unit` 时都在 0…1、宽高 > 0。
+    public func rect(_ key: String, unit: Bool = true) throws -> [Double]? {
+        guard let v = value(key) else { return nil }
+        guard let list = v as? [Any], list.count == 4 else {
+            throw MCPInvalidParams("argument '\(name(key))' must be [x, y, w, h]")
+        }
+        let r = try list.enumerated().map { i, x -> Double in
+            guard let n = x as? NSNumber, !Self.isBool(n), n.doubleValue.isFinite else {
+                throw MCPInvalidParams("argument '\(name(key))[\(i)]' must be a number")
+            }
+            return n.doubleValue
+        }
+        if unit, !(r.allSatisfy { $0 >= 0 && $0 <= 1 } && r[2] > 0 && r[3] > 0) {
+            throw MCPInvalidParams("argument '\(name(key))' must be [x, y, w, h] with values 0–1 (top-left origin) and w, h > 0")
+        }
+        return r
+    }
+
+    /// 取值限定在几个字符串里的参数（不分大小写）；不认识的报错并列出能用的值。
+    public func enumValue<E: RawRepresentable & CaseIterable>(_ key: String, _ type: E.Type) throws -> E? where E.RawValue == String {
+        guard let s = try string(key) else { return nil }
+        let t = s.trimmingCharacters(in: .whitespaces).lowercased()
+        if let e = E.allCases.first(where: { $0.rawValue.lowercased() == t }) { return e }
+        let names = E.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ", ")
+        throw MCPInvalidParams("argument '\(name(key))' must be one of \(names)")
+    }
+}
+
+/// 「完整 id 或至少 8 位前缀、唯一才算」（Agent 常抄 id 的前 8 位）：全工具共用一份规则（清理方案 T8 / MS B3，原来 12 份各有出入）。
+/// 先 trim、不分大小写；完整 id 优先；前缀至少 `minPrefix` 位且只命中一条才算；整批里找不到 / 不唯一的**一起**报出来。
+public enum MCPIDLookup {
+    public static let minPrefix = 8
+
+    public static func resolve<T>(_ raws: [String], in items: [T], id: (T) -> String, noun: String) throws -> [T] {
+        var out: [T] = [], missing: [String] = [], ambiguous: [String] = []
+        for raw in raws {
+            switch match(raw, in: items, id: id) {
+            case .one(let t): out.append(t)
+            case .none: missing.append(raw)
+            case .many: ambiguous.append(raw)
+            }
+        }
+        var why: [String] = []
+        if !missing.isEmpty { why.append("no \(noun) with id " + missing.map { "'\($0)'" }.joined(separator: ", ")) }
+        if !ambiguous.isEmpty {
+            why.append("more than one \(noun) starts with " + ambiguous.map { "'\($0)'" }.joined(separator: ", ") + "; give the full id")
+        }
+        guard why.isEmpty else { throw MCPToolError(why.joined(separator: "; ")) }
+        return out
+    }
+
+    public static func resolve<T>(_ raw: String, in items: [T], id: (T) -> String, noun: String) throws -> T {
+        try resolve([raw], in: items, id: id, noun: noun)[0]
+    }
+
+    /// 一条 id 的匹配结果：唯一命中 / 没有 / 前缀命中好几条。
+    public enum Match<T> {
+        case one(T), none, many
+        public var value: T? { if case .one(let t) = self { return t }; return nil }
+        public var isNone: Bool { if case .none = self { return true }; return false }
+    }
+
+    /// 一条 id 在 `items` 里按上面的规则找（几个工作区挨个找、逐条收集问题的调用方用它，报错文字各自写）。
+    public static func match<T>(_ raw: String, in items: [T], id: (T) -> String) -> Match<T> {
+        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return .none }
+        if let exact = items.first(where: { id($0).lowercased() == key }) { return .one(exact) }
+        guard key.count >= minPrefix else { return .none }
+        let hits = items.filter { id($0).lowercased().hasPrefix(key) }
+        return hits.count == 1 ? .one(hits[0]) : (hits.isEmpty ? .none : .many)
     }
 }
 

@@ -52,10 +52,9 @@ extension MCPFacade {
         let now = Date.now
         for (i, u) in updates.enumerated() {
             let label = updates.count > 1 ? "updates[\(i)] " : ""
-            let key = u.id.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            let hits = key.count >= 8 ? allIDs.filter { $0.uuidString.hasPrefix(key) } : []
-            guard hits.count == 1, let id = hits.first else {
-                problems.append("\(label)id '\(u.id)' " + (hits.isEmpty ? "not found (take ids from list_annotations)" : "matches several annotations; pass the full id"))
+            let hit = MCPIDLookup.match(u.id, in: allIDs, id: \.uuidString)
+            guard let id = hit.value else {
+                problems.append("\(label)id '\(u.id)' " + (hit.isNone ? "not found (take ids from list_annotations)" : "matches several annotations; pass the full id"))
                 continue
             }
             guard !changed.contains(where: { $0.id == id }) else { problems.append("\(label)id '\(u.id)' appears twice"); continue }

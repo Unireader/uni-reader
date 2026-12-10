@@ -112,13 +112,11 @@ extension MCPTools {
             ]),
             tier: .write
         ) { ctx, args in
-            guard let list = args.raw["items"] as? [Any], !list.isEmpty else { throw MCPInvalidParams("items is required") }
+            let list = try args.objects("items", nonEmpty: true) ?? []
+            guard !list.isEmpty else { throw MCPInvalidParams("argument 'items' is required") }
             guard list.count <= 300 else { throw MCPInvalidParams("at most 300 items per call") }
-            let drafts = try list.enumerated().map { i, raw -> WorkspaceManager.ScheduleDraft in
-                guard let o = raw as? [String: Any] else { throw MCPInvalidParams("items[\(i)] must be an object") }
-                return try scheduleDraft(o, index: i)
-            }
-            let plan = args.raw["plan"] as? [String: Any]
+            let drafts = try list.enumerated().map { i, o in try scheduleDraft(o.raw, index: i) }
+            let plan = try args.object("plan")?.raw
             let planId = try args.string("plan_id")
             if plan != nil, planId?.isEmpty == false { throw MCPInvalidParams("give plan or plan_id, not both") }
             let wsPath = try args.string("workspace")
@@ -184,8 +182,8 @@ extension MCPTools {
             ]),
             tier: .write
         ) { _, args in
-            let items = (args.raw["items"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
-            let plans = (args.raw["plans"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+            let items = try args.objects("items")?.map(\.raw) ?? []
+            let plans = try args.objects("plans")?.map(\.raw) ?? []
             guard !items.isEmpty || !plans.isEmpty else { throw MCPInvalidParams("give items or plans") }
             guard items.count <= 300 else { throw MCPInvalidParams("at most 300 items per call") }
             let wsPath = try args.string("workspace")
@@ -213,8 +211,8 @@ extension MCPTools {
             ]),
             tier: .delete
         ) { _, args in
-            let items = (args.raw["item_ids"] as? [Any] ?? []).compactMap { $0 as? String }
-            let plans = (args.raw["plan_ids"] as? [Any] ?? []).compactMap { $0 as? String }
+            let items = try args.strings("item_ids") ?? []
+            let plans = try args.strings("plan_ids") ?? []
             guard !items.isEmpty || !plans.isEmpty else { throw MCPInvalidParams("give item_ids or plan_ids") }
             let wsPath = try args.string("workspace")
             let r = try await MainActor.run {
@@ -435,7 +433,7 @@ extension MCPFacade {
     private func resolveScheduleItem(_ id: String, in ws: WorkspaceManager) throws -> LibScheduleItem {
         let key = id.trimmingCharacters(in: .whitespaces)
         if let m = ws.scheduleItem(id: key) ?? ws.scheduleItem(id: key.uppercased()) { return m }
-        let hits = key.count >= 8 ? ws.scheduleItems(idPrefix: key) : []
+        let hits = key.count >= MCPIDLookup.minPrefix ? ws.scheduleItems(idPrefix: key) : []   // 按前缀查库（日程条目多，不整表读出来）
         guard hits.count == 1 else {
             throw MCPToolError(hits.isEmpty ? "no schedule item with id \(id); call list_schedule"
                                             : "id \(id) matches several items; give the full id")
@@ -446,10 +444,10 @@ extension MCPFacade {
     private func resolvePlan(_ id: String, in ws: WorkspaceManager) throws -> LibSchedulePlan {
         let key = id.trimmingCharacters(in: .whitespaces)
         if let p = ws.schedulePlan(id: key) ?? ws.schedulePlan(id: key.uppercased()) { return p }
-        let hits = key.count >= 8 ? ws.schedulePlans.filter { $0.id.uppercased().hasPrefix(key.uppercased()) } : []
-        guard hits.count == 1 else {
-            throw MCPToolError(hits.isEmpty ? "no plan with id \(id); call list_schedule" : "id \(id) matches several plans; give the full id")
+        let hit = MCPIDLookup.match(key, in: ws.schedulePlans, id: \.id)
+        guard let p = hit.value else {
+            throw MCPToolError(hit.isNone ? "no plan with id \(id); call list_schedule" : "id \(id) matches several plans; give the full id")
         }
-        return hits[0]
+        return p
     }
 }

@@ -946,11 +946,11 @@ final class MCPFacade {
 
         var picked: [Item] = [], missing: [String] = [], ambiguous: [String] = []
         for r in raw {
-            let key = r.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            let hits = key.count >= 8 ? all.filter { $0.id.uuidString.hasPrefix(key) } : []
-            if hits.isEmpty { missing.append(r) }
-            else if hits.count > 1 { ambiguous.append(r) }
-            else if !picked.contains(where: { $0.id == hits[0].id }) { picked.append(hits[0]) }
+            switch MCPIDLookup.match(r, in: all, id: { $0.id.uuidString }) {
+            case .none: missing.append(r)
+            case .many: ambiguous.append(r)
+            case .one(let it): if !picked.contains(where: { $0.id == it.id }) { picked.append(it) }
+            }
         }
         if !missing.isEmpty {
             throw MCPToolError("not found in “\(t.title)”: \(missing.joined(separator: ", ")). Take ids from list_annotations; only highlights, text notes, bookmarks and image notes can be deleted. Nothing was deleted.")

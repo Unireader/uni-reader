@@ -423,15 +423,16 @@ extension MCPFacade {
         for ws in candidates {
             let all = ws.exercises(in: .all)
             var hits: [Exercise] = []
+            var missing: [String] = []
             for raw in ids {
-                let key = raw.trimmingCharacters(in: .whitespaces).uppercased()
-                let found = key.count >= 8 ? all.filter { $0.id.uppercased().hasPrefix(key) } : []
-                if found.count == 1 { hits.append(found[0]) }
-                else if found.count > 1 { throw MCPInvalidParams("id '\(raw)' is ambiguous; pass the full id") }
+                switch MCPIDLookup.match(raw, in: all, id: \.id) {
+                case .one(let e): hits.append(e)
+                case .many: throw MCPInvalidParams("id '\(raw)' is ambiguous; pass the full id")
+                case .none: missing.append(raw)
+                }
             }
             if hits.isEmpty { continue }
-            guard hits.count == ids.count else {
-                let missing = ids.filter { raw in !hits.contains { $0.id.uppercased().hasPrefix(raw.uppercased()) } }
+            guard missing.isEmpty else {
                 throw MCPToolError("exercise(s) not found: \(missing.joined(separator: ", ")); call list_exercises")
             }
             return (ws, hits)
@@ -666,7 +667,7 @@ extension MCPFacade {
             var hits: [LibExerciseAttempt] = []
             for raw in ids {
                 let key = raw.trimmingCharacters(in: .whitespaces)
-                guard key.count >= 8 else { continue }
+                guard key.count >= MCPIDLookup.minPrefix else { continue }   // 按前缀查库（作答记录多，不整表读出来）
                 let found = ws.exerciseAttemptPage(prefix: key, limit: 2).rows
                 if found.count == 1 { hits.append(found[0]) }
                 else if found.count > 1 { throw MCPInvalidParams("attempt id '\(raw)' is ambiguous; pass the full id") }

@@ -357,13 +357,7 @@ extension MCPTools {
     }
 
     /// `region` 参数：`[x, y, w, h]`（页内归一化，左上原点）；没给 = nil。
-    static func regionArg(_ args: MCPArgs) throws -> CGRect? {
-        guard let v = args.raw["region"], !(v is NSNull) else { return nil }
-        guard let a = v as? [NSNumber], a.count == 4 else { throw MCPInvalidParams("region must be [x, y, w, h] with numbers 0…1") }
-        let r = CGRect(x: a[0].doubleValue, y: a[1].doubleValue, width: a[2].doubleValue, height: a[3].doubleValue)
-        guard r.width > 0, r.height > 0 else { throw MCPInvalidParams("region width and height must be > 0") }
-        return r
-    }
+    static func regionArg(_ args: MCPArgs) throws -> CGRect? { try rectArg(args, "region") }
 
     static func readPages() -> MCPTool {
         MCPTool(

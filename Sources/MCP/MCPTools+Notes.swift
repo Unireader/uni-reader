@@ -7,13 +7,7 @@ import UniCore
 extension MCPTools {
     /// 归一化矩形参数 `[x, y, w, h]`（0…1，左上原点）。
     static func rectArg(_ args: MCPArgs, _ key: String) throws -> CGRect? {
-        guard let v = args.raw[key], !(v is NSNull) else { return nil }
-        guard let a = v as? [NSNumber], a.count == 4 else { throw MCPInvalidParams("argument '\(key)' must be [x, y, w, h] with values 0…1") }
-        let d = a.map(\.doubleValue)
-        guard d.allSatisfy({ $0 >= 0 && $0 <= 1 }), d[2] > 0, d[3] > 0 else {
-            throw MCPInvalidParams("argument '\(key)' must be [x, y, w, h] with values 0…1 and positive size")
-        }
-        return CGRect(x: d[0], y: d[1], width: d[2], height: d[3])
+        try args.rect(key).map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
     }
 
     static var writeTargetProperties: [String: MCPObject] {
@@ -39,7 +33,7 @@ extension MCPTools {
             tier: .write
         ) { _, args in
             let page = try args.int("page") ?? 1
-            let frac = (args.raw["frac"] as? NSNumber)?.doubleValue ?? 0
+            let frac = try args.double("frac") ?? 0
             let title = try args.requiredString("title")
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             let r = try await MainActor.run {
@@ -155,7 +149,7 @@ extension MCPTools {
             title: "Delete annotations",
             description: "Delete highlights, text notes, bookmarks or image notes from one document by id. Take the ids from list_annotations (the full id, or the 8-character prefix shown in its text output). Everything deleted in one call goes to UniReader's Recently Deleted as one item the user can put back; if any id is not found, nothing is deleted. Handwriting, documents and Markdown notes cannot be deleted with this tool.",
             inputSchema: MCPSchema.object(writeTargetProperties.merging([
-                "ids": MCPSchema.array(of: MCPSchema.string("annotation id"), "Ids to delete (at most \(maxDeleteIds))"),
+                "ids": MCPSchema.array(of: MCPSchema.string("annotation id"), "Ids to delete (at most \(maxBatchIds))"),
             ]) { a, _ in a }, required: ["ids"]),
             outputSchema: MCPSchema.object([
                 "document_id": MCPSchema.string("document"), "count": MCPSchema.integer("how many were deleted"),
@@ -168,14 +162,9 @@ extension MCPTools {
             ]),
             tier: .delete
         ) { _, args in
-            guard let list = args.raw["ids"] as? [Any], !list.isEmpty else {
-                throw MCPInvalidParams("ids must be a non-empty array of strings")
-            }
-            let ids = try list.map { v -> String in
-                guard let s = v as? String else { throw MCPInvalidParams("ids must be strings") }
-                return s
-            }
-            guard ids.count <= maxDeleteIds else { throw MCPInvalidParams("at most \(maxDeleteIds) ids per call") }
+            let ids = try args.strings("ids", nonEmpty: true) ?? []
+            guard !ids.isEmpty else { throw MCPInvalidParams("argument 'ids' is required") }
+            guard ids.count <= maxBatchIds else { throw MCPInvalidParams("at most \(maxBatchIds) ids per call") }
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             let r = try await MainActor.run {
                 let t = try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath)
@@ -190,7 +179,8 @@ extension MCPTools {
         }
     }
 
-    static let maxDeleteIds = 200
+    /// 一次删 / 改批注、删 / 清习题最多几条（MS D13：原来叫 maxDeleteIds，改批注也借用）。
+    static let maxBatchIds = 200
 
     static func updateDocument() -> MCPTool {
         MCPTool(
@@ -213,12 +203,7 @@ extension MCPTools {
         ) { _, args in
             var ids: [String] = []
             if let one = try args.string("document_id"), !one.isEmpty { ids.append(one) }
-            if let many = args.raw["document_ids"] as? [Any] {
-                for v in many {
-                    guard let s = v as? String else { throw MCPInvalidParams("document_ids must be strings") }
-                    if !ids.contains(s) { ids.append(s) }
-                }
-            }
+            for s in try args.strings("document_ids") ?? [] where !ids.contains(s) { ids.append(s) }
             let title = try args.string("title"), group = try args.string("group"), ws = try args.string("workspace")
             guard title != nil || group != nil else { throw MCPInvalidParams("pass title, group, or both") }
             let r = try await MainActor.run {
@@ -250,7 +235,7 @@ extension MCPTools {
             title: "Change annotations",
             description: "Change existing annotations of one document in place, keeping their ids and links: a text note's text, color, style, type or display; a highlight's color or style; a bookmark's title; an image note's caption or display. Take ids from list_annotations. All changes in one call apply together; if any id is unknown or a field does not fit that kind, nothing is changed. Position, quote and handwriting cannot be changed (delete and re-add instead). Change annotations only when the user asks.",
             inputSchema: MCPSchema.object(writeTargetProperties.merging([
-                "updates": MCPSchema.array(of: item, "Changes to apply (at most \(maxDeleteIds)); fields left out stay as they are"),
+                "updates": MCPSchema.array(of: item, "Changes to apply (at most \(maxBatchIds)); fields left out stay as they are"),
             ]) { a, _ in a }, required: ["updates"]),
             outputSchema: MCPSchema.object([
                 "document_id": MCPSchema.string("document"), "count": MCPSchema.integer("annotations changed"),
@@ -266,13 +251,12 @@ extension MCPTools {
             ]),
             tier: .write
         ) { _, args in
-            guard let list = args.raw["updates"] as? [MCPObject], !list.isEmpty else {
-                throw MCPInvalidParams("updates must be a non-empty array of objects")
-            }
-            guard list.count <= maxDeleteIds else { throw MCPInvalidParams("at most \(maxDeleteIds) updates per call") }
+            let list = try args.objects("updates", nonEmpty: true) ?? []
+            guard !list.isEmpty else { throw MCPInvalidParams("argument 'updates' is required") }
+            guard list.count <= maxBatchIds else { throw MCPInvalidParams("at most \(maxBatchIds) updates per call") }
             var updates: [MCPFacade.AnnotationUpdate] = []
             for (i, raw) in list.enumerated() {
-                let a = MCPArgs(raw)
+                let a = raw
                 let at = list.count > 1 ? "updates[\(i)]: " : ""
                 var u = MCPFacade.AnnotationUpdate(id: try a.requiredString("id"))
                 u.text = try a.string("text")
@@ -295,8 +279,8 @@ extension MCPTools {
                     }
                     u.style = style
                 }
-                if raw.keys.contains("type") {
-                    u.typeName = .some(raw["type"] is NSNull ? nil : try a.string("type"))
+                if a.raw.keys.contains("type") {   // 给了 null = 清掉种类，和没给不一样
+                    u.typeName = .some(a.raw["type"] is NSNull ? nil : try a.string("type"))
                 }
                 if let d = try a.string("display") {
                     guard let display = NoteDisplay(rawValue: d) else { throw MCPInvalidParams("\(at)display must be tap, hover or always") }

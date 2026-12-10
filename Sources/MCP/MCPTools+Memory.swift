@@ -100,8 +100,8 @@ extension MCPTools {
             ]),
             tier: .delete
         ) { _, args in
-            guard let list = args.raw["ids"] as? [Any], !list.isEmpty else { throw MCPInvalidParams("ids is required") }
-            let ids = list.compactMap { $0 as? String }
+            let ids = try args.strings("ids", nonEmpty: true) ?? []
+            guard !ids.isEmpty else { throw MCPInvalidParams("argument 'ids' is required") }
             let wsPath = try args.string("workspace")
             let r = try await MainActor.run { try MCPFacade.shared.deleteMemories(ids: ids, workspacePath: wsPath) }
             return MCPToolResult(text: "Moved \(r["deleted"] ?? 0) memory(ies) to the Trash.", structured: r)
@@ -249,12 +249,11 @@ extension MCPFacade {
     /// 完整 id，或至少 8 个字符的前缀（唯一才算）。
     private func resolveMemory(_ id: String, in ws: WorkspaceManager) throws -> LibAgentMemory {
         if let m = ws.agentMemory(id: id) { return m }
-        let key = id.uppercased()
-        let hits = key.count >= 8 ? ws.agentMemories.filter { $0.id.uppercased().hasPrefix(key) } : []
-        guard hits.count == 1 else {
-            throw MCPToolError(hits.isEmpty ? "no memory with id \(id); call list_memories"
-                                            : "id \(id) matches several memories; give the full id")
+        let hit = MCPIDLookup.match(id, in: ws.agentMemories, id: \.id)
+        guard let m = hit.value else {
+            throw MCPToolError(hit.isNone ? "no memory with id \(id); call list_memories"
+                                          : "id \(id) matches several memories; give the full id")
         }
-        return hits[0]
+        return m
     }
 }

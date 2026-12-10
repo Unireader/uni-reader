@@ -63,15 +63,11 @@ extension MCPTools {
             tier: .read
         ) { _, args in
             let query = try args.requiredString("query")
-            var kinds = Set<String>()
-            if let list = args.raw["kinds"] as? [Any] {
-                for v in list {
-                    guard let k = v as? String, searchKinds.contains(k) else { throw MCPInvalidParams("kinds must be among \(searchKinds.joined(separator: ", "))") }
-                    kinds.insert(k)
-                }
+            let kinds = Set(try args.strings("kinds") ?? [])
+            if let bad = kinds.first(where: { !searchKinds.contains($0) }) {
+                throw MCPInvalidParams("argument 'kinds' has '\(bad)'; use \(searchKinds.joined(separator: ", "))")
             }
-            var owners = Set<String>()
-            if let list = args.raw["document_ids"] as? [Any] { for v in list { if let s = v as? String, !s.isEmpty { owners.insert(s) } } }
+            let owners = Set((try args.strings("document_ids") ?? []).filter { !$0.isEmpty })
             let noteSource = try args.string("note_source"), noteFolderRaw = try args.string("note_folder") ?? ""
             let noteFolder = noteFolderRaw.split(separator: "/").map(String.init).filter { !$0.isEmpty }.joined(separator: "/")
             let modeArg = try args.string("mode") ?? "auto"
@@ -106,7 +102,8 @@ extension MCPTools {
                                ?? "Semantic search is off (UniReader Settings › Agent › Search), so this was a keyword search.")
                 mode = "keyword"
             }
-            let kw = await index.keyword(query, filter: filter, limit: mode == "semantic" ? 0 : want * 3)
+            // 语义模式不跑关键词这一路（只在语义一条都没有时退回关键词，见下）
+            var kw = await index.keyword(query, filter: filter, limit: mode == "semantic" ? 0 : want * 3)
             var hits: [SearchIndex.Hit]
             if mode == "keyword" {
                 hits = Array(kw.hits.prefix(want))
@@ -119,7 +116,12 @@ extension MCPTools {
                     notices.append("Semantic search failed (\(error.localizedDescription)); keyword results only.")
                 }
                 if vectors == 0 { notices.append("No text has been embedded for semantic search yet; it is being prepared in the background.") }
-                hits = mode == "semantic" && !sem.isEmpty ? Array(sem.prefix(want)) : SearchIndex.fuse(keyword: kw.hits, semantic: sem, limit: want, keywordWeight: kw.relaxed ? 0.5 : 1)
+                if mode == "semantic", !sem.isEmpty {
+                    hits = Array(sem.prefix(want))
+                } else {
+                    if mode == "semantic" { kw = await index.keyword(query, filter: filter, limit: want * 3) }
+                    hits = SearchIndex.fuse(keyword: kw.hits, semantic: sem, limit: want, keywordWeight: kw.relaxed ? 0.5 : 1)
+                }
             }
             if folderOnly {
                 hits = hits.filter { h in

@@ -41,16 +41,16 @@ extension MCPTools {
             ]),
             tier: .write
         ) { _, args in
-            guard let list = args.raw["entries"] as? [MCPObject] else { throw MCPInvalidParams("entries must be an array of objects") }
+            guard let list = try args.objects("entries") else { throw MCPInvalidParams("argument 'entries' is required") }
             guard list.count <= maxTOCEntries else { throw MCPInvalidParams("at most \(maxTOCEntries) entries per call") }
             var raw: [(title: String, page: Int, y: Double, level: Int)] = []
             for (i, o) in list.enumerated() {
-                let a = MCPArgs(o)
+                let a = o
                 let at = "entries[\(i)]: "
                 let title = (try a.string("title") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !title.isEmpty else { throw MCPInvalidParams("\(at)title must not be empty") }
                 guard let page = try a.int("page"), page >= 1 else { throw MCPInvalidParams("\(at)page must be ≥ 1") }
-                let y = (o["y"] as? NSNumber)?.doubleValue ?? 0
+                let y = try a.double("y") ?? 0
                 guard y >= 0, y <= 1 else { throw MCPInvalidParams("\(at)y must be between 0 and 1") }
                 let level = try a.int("level") ?? 1
                 guard level >= 1, level <= CustomTOCItem.maxLevel + 1 else {
@@ -134,14 +134,15 @@ extension MCPTools {
             ]),
             tier: .write
         ) { _, args in
-            guard let list = args.raw["items"] as? [MCPObject], !list.isEmpty else { throw MCPInvalidParams("items must be a non-empty array of objects") }
+            let list = try args.objects("items", nonEmpty: true) ?? []
+            guard !list.isEmpty else { throw MCPInvalidParams("argument 'items' is required") }
             guard list.count <= maxReviewItems else { throw MCPInvalidParams("at most \(maxReviewItems) items per call") }
             var items: [(page: Int, y: Double, tag: String, remark: String, period: Int)] = []
             for (i, o) in list.enumerated() {
-                let a = MCPArgs(o)
+                let a = o
                 let at = "items[\(i)]: "
                 guard let page = try a.int("page"), page >= 1 else { throw MCPInvalidParams("\(at)page must be ≥ 1") }
-                let y = (o["y"] as? NSNumber)?.doubleValue ?? 0
+                let y = try a.double("y") ?? 0
                 guard y >= 0, y <= 1 else { throw MCPInvalidParams("\(at)y must be between 0 and 1") }
                 let tag = ReviewMark.cleanTag(try a.string("tag") ?? "")
                 guard !tag.isEmpty else { throw MCPInvalidParams("\(at)tag must not be empty") }
@@ -180,11 +181,12 @@ extension MCPTools {
             ]),
             tier: .write
         ) { _, args in
-            guard let list = args.raw["updates"] as? [MCPObject], !list.isEmpty else { throw MCPInvalidParams("updates must be a non-empty array of objects") }
+            let list = try args.objects("updates", nonEmpty: true) ?? []
+            guard !list.isEmpty else { throw MCPInvalidParams("argument 'updates' is required") }
             guard list.count <= maxReviewItems else { throw MCPInvalidParams("at most \(maxReviewItems) updates per call") }
             var ups: [MCPFacade.ReviewUpdate] = []
             for (i, o) in list.enumerated() {
-                let a = MCPArgs(o)
+                let a = o
                 let at = "updates[\(i)]: "
                 var u = MCPFacade.ReviewUpdate(id: try a.requiredString("id"))
                 if let t = try a.string("tag") {
@@ -214,7 +216,8 @@ extension MCPTools {
             outputSchema: MCPSchema.object(["count": MCPSchema.integer("points deleted")]),
             tier: .delete
         ) { _, args in
-            guard let ids = args.raw["ids"] as? [String], !ids.isEmpty else { throw MCPInvalidParams("ids must be a non-empty array of strings") }
+            let ids = try args.strings("ids", nonEmpty: true) ?? []
+            guard !ids.isEmpty else { throw MCPInvalidParams("argument 'ids' is required") }
             guard ids.count <= maxReviewItems else { throw MCPInvalidParams("at most \(maxReviewItems) ids per call") }
             let wsPath = try args.string("workspace")
             let r = try await MainActor.run { try MCPFacade.shared.deleteReviews(workspacePath: wsPath, ids: ids) }
@@ -327,11 +330,11 @@ extension MCPFacade {
         let all = ws.allReviewMarks()
         var out: [ReviewMark] = [], missing: [String] = [], ambiguous: [String] = []
         for r in raw {
-            let key = r.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            let hits = key.count >= 8 ? all.filter { $0.id.uuidString.hasPrefix(key) } : []
-            if hits.isEmpty { missing.append(r) }
-            else if hits.count > 1 { ambiguous.append(r) }
-            else { out.append(hits[0]) }
+            switch MCPIDLookup.match(r, in: all, id: { $0.id.uuidString }) {
+            case .none: missing.append(r)
+            case .many: ambiguous.append(r)
+            case .one(let m): out.append(m)
+            }
         }
         if !missing.isEmpty { throw MCPToolError("review points not found: \(missing.joined(separator: ", ")). Take ids from list_reviews. Nothing was \(verb).") }
         if !ambiguous.isEmpty { throw MCPToolError("these id prefixes match more than one review point: \(ambiguous.joined(separator: ", ")); pass the full ids. Nothing was \(verb).") }

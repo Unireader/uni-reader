@@ -90,6 +90,8 @@ import Testing
         }
         var r = await kw("矛盾的普遍性")
         check(r.hits.first?.kind == "pdf" && r.hits.first?.owner == "D1" && r.hits.first?.page == 0, "跨行的整句搜得中（三字以上走全文索引）")
+        r = await kw("矛盾的普遍性", limit: 0)
+        check(r.hits.isEmpty && r.candidates == 0 && !r.terms.isEmpty, "limit 0 = 不要关键词结果：一条不给、候选也不查，词照给（语义模式用，P0-24）")
         r = await kw("中值")
         check(r.hits.map(\.owner) == ["D2"], "两个字的词走 LIKE（得到 \(r.hits.map(\.owner))）")
         r = await kw("rank MATRIX")

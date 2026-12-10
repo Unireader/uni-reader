@@ -21,7 +21,7 @@ public struct ExerciseChapterNode: Equatable {
 
 /// 导入时新题的章节怎么定（`import_exercises` 的 `chapters`，`EXERCISE-PLAN.md §14`）。
 /// Agent 第一次往一本书里导题时问过用户、按用户选的传；以后不传，按这本书现在的样子（`ExerciseChapter.usesTOC`）。
-public enum ExerciseChapterMode: String {
+public enum ExerciseChapterMode: String, CaseIterable {
     /// 按页码从 PDF 自带目录里定（原来的做法）。
     case toc
     /// 不分章节：没明确给 `chapter` 的题一律不设（线上写 `"none"`；Swift 里别叫 `none`，会和 `Optional.none` 混）。

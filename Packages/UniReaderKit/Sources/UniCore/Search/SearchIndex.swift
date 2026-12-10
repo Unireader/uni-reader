@@ -581,7 +581,8 @@ public actor SearchIndex {
     /// 关键词搜索。`all` = 所有词都要出现；没有结果且不止一个词时自动退回「任一词」（`relaxed` = true）。
     public func keyword(_ query: String, filter: Filter, limit: Int, candidateCap: Int = 4000) -> (hits: [Hit], terms: [String], relaxed: Bool, candidates: Int) {
         let terms = SearchText.terms(query)
-        guard !terms.isEmpty else { return ([], [], false, 0) }
+        // limit ≤ 0 = 不要关键词结果：候选查询也不跑（原来照查最多 4000 行、`dedupe` 还漏出 1 条，P0-24）
+        guard !terms.isEmpty, limit > 0 else { return ([], terms, false, 0) }
         var rows = candidates(terms: terms, all: true, filter: filter, cap: candidateCap)
         var relaxed = false
         if rows.isEmpty, terms.count > 1 {

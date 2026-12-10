@@ -33,8 +33,8 @@ extension MCPTools {
             ]),
             tier: .delete
         ) { _, args in
-            guard let list = args.raw["web_ids"] as? [Any], !list.isEmpty else { throw MCPInvalidParams("web_ids is required") }
-            let ids = list.compactMap { $0 as? String }
+            let ids = try args.strings("web_ids", nonEmpty: true) ?? []
+            guard !ids.isEmpty else { throw MCPInvalidParams("argument 'web_ids' is required") }
             let wsPath = try args.string("workspace")
             let r = try await MainActor.run { try MCPFacade.shared.deleteWebPages(ids, workspacePath: wsPath) }
             let names = r["deleted"] as? [String] ?? []
@@ -151,7 +151,7 @@ extension MCPTools {
             let wsPath = try args.string("workspace")
             let edits = try Self.webEdits(args.raw["edits"])
             let files = try Self.webFiles(args.raw["files"])
-            let deletes = (args.raw["delete"] as? [Any])?.compactMap { $0 as? String } ?? []
+            let deletes = try args.strings("delete") ?? []
             let title = try args.string("title")
             let entry = try args.string("start_page")
             let r = try await MainActor.run {
@@ -254,7 +254,7 @@ extension MCPTools {
             tier: .read
         ) { _, args in
             guard let id = try args.string("web_id") else { throw MCPInvalidParams("web_id is required") }
-            let keys = (args.raw["keys"] as? [Any])?.compactMap { $0 as? String }
+            let keys = try args.strings("keys")
             let wsPath = try args.string("workspace")
             let r = try await MainActor.run { try MCPFacade.shared.readWebPageData(id, keys: keys, workspacePath: wsPath) }
             return MCPToolResult(text: MCPJSON.string(r["data"] ?? [:], pretty: true), structured: r)
@@ -280,13 +280,13 @@ extension MCPTools {
         ) { _, args in
             guard let id = try args.string("web_id") else { throw MCPInvalidParams("web_id is required") }
             var set: [String: String] = [:]
-            if let obj = args.raw["set"] as? [String: Any] {
+            if let obj = try args.object("set")?.raw {
                 for (k, v) in obj {
                     let data = try JSONSerialization.data(withJSONObject: v, options: [.fragmentsAllowed, .sortedKeys])
                     set[k] = String(decoding: data, as: UTF8.self)
                 }
             }
-            let remove = (args.raw["remove"] as? [Any])?.compactMap { $0 as? String } ?? []
+            let remove = try args.strings("remove") ?? []
             let wsPath = try args.string("workspace")
             let r = try await MainActor.run {
                 try MCPFacade.shared.writeWebPageData(id, set: set, remove: remove, workspacePath: wsPath)
@@ -339,11 +339,7 @@ extension MCPFacade {
     func resolveWebPage(_ raw: String, in ws: WorkspaceManager) throws -> LibWebDoc {
         let key = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let all = ws.webDocs
-        if let w = all.first(where: { $0.id.caseInsensitiveCompare(key) == .orderedSame }) { return w }
-        if key.count >= 8 {
-            let hits = all.filter { $0.id.uppercased().hasPrefix(key.uppercased()) }
-            if hits.count == 1 { return hits[0] }
-        }
+        if let w = MCPIDLookup.match(key, in: all, id: \.id).value { return w }
         let byTitle = all.filter { $0.title == key }
         if byTitle.count == 1 { return byTitle[0] }
         if byTitle.count > 1 { throw MCPToolError("Several web pages are titled “\(key)”; use the id (list_web_pages).") }

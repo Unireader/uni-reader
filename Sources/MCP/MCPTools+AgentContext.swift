@@ -154,12 +154,11 @@ extension MCPFacade {
     /// 完整 id，或至少 8 个字符的前缀（唯一才算）。
     private func resolveAgentContext(_ id: String, in ws: WorkspaceManager) throws -> LibAgentContext {
         if let c = ws.agentContext(id: id) { return c }
-        let key = id.uppercased()
-        let hits = key.count >= 8 ? ws.agentContexts.filter { $0.id.uppercased().hasPrefix(key) } : []
-        guard hits.count == 1 else {
-            throw MCPToolError(hits.isEmpty ? "no agent context with id \(id); call list_agent_contexts"
+        let hit = MCPIDLookup.match(id, in: ws.agentContexts, id: \.id)
+        guard let c = hit.value else {
+            throw MCPToolError(hit.isNone ? "no agent context with id \(id); call list_agent_contexts"
                                             : "id \(id) matches several agent contexts; give the full id")
         }
-        return hits[0]
+        return c
     }
 }

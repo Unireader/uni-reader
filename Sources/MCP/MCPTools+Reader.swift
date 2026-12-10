@@ -114,8 +114,7 @@ extension MCPTools {
         ) { ctx, args in
             if ctx.fromInAppAgent, !AgentFollow.enabled { return MCPToolResult(text: AgentFollow.declined, structured: [:]) }
             let page = try args.int("page") ?? 1
-            let frac: Double
-            if let f = args.raw["frac"] as? NSNumber { frac = f.doubleValue } else { frac = 0 }
+            let frac = try args.double("frac") ?? 0
             let sessionId = try args.string("session_id")
             let documentId = try args.string("document_id")
             let windowId = try args.string("window_id")
@@ -181,8 +180,7 @@ extension MCPTools {
             let documentId = try args.string("document_id")
             let wsPath = try args.string("workspace")
             var kinds = Set(annotationKinds)
-            if let raw = args.raw["kinds"] {
-                guard let list = raw as? [String] else { throw MCPInvalidParams("kinds must be an array of strings") }
+            if let list = try args.strings("kinds") {
                 let bad = list.filter { !annotationKinds.contains($0) }
                 if !bad.isEmpty { throw MCPInvalidParams("unknown kinds: \(bad.joined(separator: ", ")); valid: \(annotationKinds.joined(separator: ", "))") }
                 kinds = Set(list)

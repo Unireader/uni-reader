@@ -149,80 +149,58 @@ extension MCPTools {
         }
     }
 
+    // 下面几个读嵌套参数（`exercises[3].region` 这类）：一律交给 `MCPArgs` 的读取器，报错带路径、规则与顶层参数一样
+    // （清理方案 T8 / MS B4：原来这里自己写了一套，`optionsArg` 遇到数字静默变 nil，P0-24 / G12）。
+    private static func field(_ v: Any?, _ name: String, at path: String) -> MCPArgs {
+        MCPArgs(v.map { [name: $0] } ?? [:], path: path.isEmpty || path == "arguments" ? "" : path + ".")
+    }
+
     private static func stringsArg(_ v: Any?, _ name: String, at path: String) throws -> [String]? {
-        guard let v, !(v is NSNull) else { return nil }
-        guard let a = v as? [Any], a.allSatisfy({ $0 is String }) else {
-            throw MCPInvalidParams("\(path).\(name) must be an array of strings")
-        }
-        return a.compactMap { $0 as? String }
+        try field(v, name, at: path).strings(name)
     }
 
     /// 选项数组 `[{key, text}]` → 元组（类型不对就是 `MCPInvalidParams`）。
     private static func optionsArg(_ v: Any?, at path: String) throws -> [(key: String?, text: String?)]? {
-        guard let v, !(v is NSNull) else { return nil }
-        guard let list = v as? [Any] else { throw MCPInvalidParams("\(path).options must be an array of {key, text}") }
-        return try list.map { o in
-            guard let d = o as? [String: Any] else { throw MCPInvalidParams("\(path).options must be an array of {key, text}") }
-            return (key: d["key"] as? String, text: d["text"] as? String)
-        }
+        try field(v, "options", at: path).objects("options")?.map { o in (key: try o.string("key"), text: try o.string("text")) }
     }
 
+    /// 章节路径（上级在前）。
     private static func chapterArg(_ v: Any?, at path: String) throws -> [String]? {
-        guard let v, !(v is NSNull) else { return nil }
-        guard let a = v as? [Any], a.allSatisfy({ $0 is String }) else {
-            throw MCPInvalidParams("\(path).chapter must be an array of strings (top level first)")
-        }
-        return a.compactMap { $0 as? String }
+        try field(v, "chapter", at: path).strings("chapter")
     }
 
-    /// `import_exercises` 的 `chapters`（`EXERCISE-PLAN.md §14`）：`"toc"` / `"none"`；没给 = nil（按这本书现在的样子）。
-    private static func chapterModeArg(_ v: Any?) throws -> ExerciseChapterMode? {
-        guard let v, !(v is NSNull) else { return nil }
-        guard let s = v as? String, let m = ExerciseChapterMode(rawValue: s) else {
-            throw MCPInvalidParams("chapters must be \"toc\" or \"none\"")
-        }
-        return m
-    }
-
+    /// 原题框 `[x, y, w, h]`：只查是四个数，合不合格（0…1、宽高）交给 `ExerciseRegion.validate`（`[]` = 去掉框，也要放行）。
     private static func regionArg(_ v: Any?, at path: String) throws -> [Double]? {
         guard let v, !(v is NSNull) else { return nil }
-        guard let a = v as? [NSNumber] else { throw MCPInvalidParams("\(path).region must be [x, y, w, h]") }
-        return a.map(\.doubleValue)
+        guard let list = v as? [Any] else { throw MCPInvalidParams("argument '\(path).region' must be [x, y, w, h]") }
+        if list.isEmpty { return [] }
+        return try field(v, "region", at: path).rect("region", unit: false)
     }
 
     /// `next_regions`：`[[x, y, w, h], …]`（跨页的题后面每页一个框，`EXERCISE-PLAN.md §26`）。框本身合不合格交给 `validate`。
     private static func nextRegionsArg(_ v: Any?, at path: String) throws -> [[Double]]? {
         guard let v, !(v is NSNull) else { return nil }
-        guard let list = v as? [Any] else { throw MCPInvalidParams("\(path).next_regions must be an array of [x, y, w, h] boxes") }
-        return try list.map { b in
-            guard let a = b as? [NSNumber] else {
-                throw MCPInvalidParams("\(path).next_regions must be an array of [x, y, w, h] boxes, one per following page")
-            }
-            return a.map(\.doubleValue)
+        guard let list = v as? [Any] else { throw MCPInvalidParams("argument '\(path).next_regions' must be an array of [x, y, w, h] boxes") }
+        return try list.enumerated().map { i, b in
+            try field(b, "next_regions[\(i)]", at: path).rect("next_regions[\(i)]", unit: false) ?? []
         }
     }
 
     /// `skip_pages`：整数数组（偏移，0 = 题目所在页，`EXERCISE-PLAN.md §30`）。范围交给 `validate`。
     private static func skipPagesArg(_ v: Any?, at path: String) throws -> [Int]? {
         guard let v, !(v is NSNull) else { return nil }
-        guard let a = v as? [NSNumber], a.allSatisfy({ Double($0.intValue) == $0.doubleValue }) else {
-            throw MCPInvalidParams("\(path).skip_pages must be an array of whole numbers (offsets from page)")
+        guard let a = v as? [Any] else { throw MCPInvalidParams("argument '\(path).skip_pages' must be an array of whole numbers") }
+        return try a.indices.map { i in
+            try field(a[i], "skip_pages[\(i)]", at: path).int("skip_pages[\(i)]") ?? 0
         }
-        return a.map(\.intValue)
     }
 
     private static func stringField(_ d: [String: Any], _ k: String, at path: String) throws -> String? {
-        guard let v = d[k], !(v is NSNull) else { return nil }
-        guard let s = v as? String else { throw MCPInvalidParams("\(path).\(k) must be a string") }
-        return s
+        try field(d[k], k, at: path).string(k)
     }
 
     private static func boolField(_ d: [String: Any], _ k: String, at path: String) throws -> Bool? {
-        guard let v = d[k], !(v is NSNull) else { return nil }
-        guard let n = v as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() else {
-            throw MCPInvalidParams("\(path).\(k) must be a boolean")
-        }
-        return n.boolValue
+        try d[k] == nil || d[k] is NSNull ? nil : field(d[k], k, at: path).bool(k, default: false)
     }
 
     static func importExercisesTool() -> MCPTool {
@@ -295,14 +273,14 @@ extension MCPTools {
             ]),
             tier: .write
         ) { ctx, args in
-            guard let list = args.raw["exercises"] as? [Any], !list.isEmpty else {
-                throw MCPInvalidParams("exercises must be a non-empty array")
+            guard let list = args.raw["exercises"] as? [Any], !list.isEmpty else {   // 每一项在下面逐条校验、坏的退回（不整批报错），所以这里只取原始数组
+                throw MCPInvalidParams("argument 'exercises' must be a non-empty array")
             }
             guard list.count <= maxImportExercises else {
                 throw MCPInvalidParams("at most \(maxImportExercises) exercises per call; split the rest into another call")
             }
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
-            let mode = try chapterModeArg(args.raw["chapters"])
+            let mode = try args.enumValue("chapters", ExerciseChapterMode.self)
             // 文章（阅读理解 / 完形填空）：先逐篇校验，坏的那篇让指向它的题退回
             var passages: [String: Result<ExercisePassage, ExerciseImport.Rejected>] = [:]
             if let raw = args.raw["passages"], !(raw is NSNull) {
@@ -457,9 +435,9 @@ extension MCPTools {
             guard ["all", "mistakes", "starred"].contains(filter) else { throw MCPInvalidParams("filter must be all, mistakes or starred") }
             let offset = max(0, try args.int("offset") ?? 0)
             let limit = min(200, max(1, try args.int("limit") ?? 50))
-            let chapter = try chapterArg(args.raw["chapter"], at: "arguments")
+            let chapter = try args.strings("chapter")
             let tag = try args.string("tag")
-            let ids = try stringsArg(args.raw["exercise_ids"], "exercise_ids", at: "arguments")
+            let ids = try args.strings("exercise_ids")
             let group = try args.string("group")
             let r = try await MainActor.run {
                 try MCPFacade.shared.listExercises(documentId: docId, workspacePath: wsPath, allDocuments: all,
@@ -578,7 +556,7 @@ extension MCPTools {
             description: "Delete saved exercises by id, together with their practice history. They go to UniReader's Recently Deleted as one item the user can put back; if any id is not found, nothing is deleted.",
             inputSchema: MCPSchema.object([
                 "workspace": MCPSchema.string("Workspace .unrd path, only when the ids could be in several open workspaces."),
-                "ids": MCPSchema.array(of: MCPSchema.string("exercise id (full, or its first 8 characters)"), "Ids to delete (at most \(maxDeleteIds))"),
+                "ids": MCPSchema.array(of: MCPSchema.string("exercise id (full, or its first 8 characters)"), "Ids to delete (at most \(maxBatchIds))"),
             ], required: ["ids"]),
             outputSchema: MCPSchema.object([
                 "count": MCPSchema.integer("how many were deleted"),
@@ -586,12 +564,9 @@ extension MCPTools {
             ]),
             tier: .delete
         ) { _, args in
-            guard let list = args.raw["ids"] as? [Any], !list.isEmpty else { throw MCPInvalidParams("ids must be a non-empty array of strings") }
-            let ids = try list.map { v -> String in
-                guard let s = v as? String else { throw MCPInvalidParams("ids must be strings") }
-                return s
-            }
-            guard ids.count <= maxDeleteIds else { throw MCPInvalidParams("at most \(maxDeleteIds) ids per call") }
+            let ids = try args.strings("ids", nonEmpty: true) ?? []
+            guard !ids.isEmpty else { throw MCPInvalidParams("argument 'ids' is required") }
+            guard ids.count <= maxBatchIds else { throw MCPInvalidParams("at most \(maxBatchIds) ids per call") }
             let wsPath = try args.string("workspace")
             let r = try await MainActor.run { try MCPFacade.shared.deleteExercises(ids, workspacePath: wsPath) }
             return MCPToolResult(text: "Deleted \(r["count"] ?? 0) exercise(s); they are in Recently Deleted.", structured: r)
@@ -605,7 +580,7 @@ extension MCPTools {
             title: "Clear practice records",
             description: "Clear the user's practice records (their answers given in UniReader) for some exercises, so the questions count as not done again — only when the user asks (清除 / 清空 / 重置做题记录). Answers imported from the document (user_answer from import_exercises) stay; the mistakes list is updated to match the answers left. The questions themselves, their stars, notes and tags are not touched. Choose the questions either by exercise_ids, or in bulk the same way as list_exercises: document_id (one book), group (questions not tied to a PDF), all_documents (whole workspace), narrowed by filter, chapter, tag and pages. Questions with no practice record are skipped. Everything cleared goes to Recently Deleted as one item the user can put back. Use dry_run first to see how many questions would be cleared and tell the user before clearing a large batch.",
             inputSchema: MCPSchema.object(writeTargetProperties.merging([
-                "exercise_ids": MCPSchema.array(of: MCPSchema.string("exercise id (full, or its first 8 characters)"), "Only these exercises (at most \(maxDeleteIds)); document_id, all_documents, group, pages, filter, chapter and tag are then ignored. If any id is not found, nothing is cleared."),
+                "exercise_ids": MCPSchema.array(of: MCPSchema.string("exercise id (full, or its first 8 characters)"), "Only these exercises (at most \(maxBatchIds)); document_id, all_documents, group, pages, filter, chapter and tag are then ignored. If any id is not found, nothing is cleared."),
                 "all_documents": MCPSchema.boolean("Every question in the workspace (questions not tied to a PDF included)", default: false),
                 "group": MCPSchema.string("Only the questions not tied to a PDF in this group (a name from list_exercises groups); \"\" = the ones in no group; chapter is a path inside the group"),
                 "pages": MCPSchema.pageSpec,
@@ -630,10 +605,10 @@ extension MCPTools {
             let pages = try args.pages("pages")
             let filter = try args.string("filter") ?? "all"
             guard ["all", "mistakes", "starred"].contains(filter) else { throw MCPInvalidParams("filter must be all, mistakes or starred") }
-            let chapter = try chapterArg(args.raw["chapter"], at: "arguments")
+            let chapter = try args.strings("chapter")
             let tag = try args.string("tag")
-            let ids = try stringsArg(args.raw["exercise_ids"], "exercise_ids", at: "arguments")
-            if let ids, ids.count > maxDeleteIds { throw MCPInvalidParams("at most \(maxDeleteIds) exercise_ids per call") }
+            let ids = try args.strings("exercise_ids")
+            if let ids, ids.count > maxBatchIds { throw MCPInvalidParams("at most \(maxBatchIds) exercise_ids per call") }
             let group = try args.string("group")
             let dry = try args.bool("dry_run", default: false)
             let r = try await MainActor.run {
@@ -699,7 +674,7 @@ extension MCPTools {
             tier: .read
         ) { _, args in
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
-            let ids = try stringsArg(args.raw["exercise_ids"], "exercise_ids", at: "arguments")
+            let ids = try args.strings("exercise_ids")
             let open = try args.bool("ungraded_only", default: false)
             let offset = max(0, try args.int("offset") ?? 0)
             let limit = min(100, max(1, try args.int("limit") ?? 20))
@@ -743,7 +718,7 @@ extension MCPTools {
         ) { ctx, args in
             let id = try args.string("exercise_id")
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
-            let chapter = try chapterArg(args.raw["chapter"], at: "arguments")
+            let chapter = try args.strings("chapter")
             let list = try args.string("list") ?? "all"
             guard ["all", "mistakes", "starred"].contains(list) else { throw MCPInvalidParams("list must be all, mistakes or starred") }
             let filter = try args.string("filter"), tag = try args.string("tag")

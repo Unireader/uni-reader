@@ -18,11 +18,12 @@ extension MCPFacade {
             }
             return (c.workspace, b)
         }
-        let key = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         for ws in candidates {
-            let hits = key.count >= 8 ? ws.boards.filter { $0.id.uuidString.hasPrefix(key) } : []
-            if hits.count == 1 { return (ws, hits[0]) }
-            if hits.count > 1 { throw MCPToolError("board id prefix '\(raw)' matches several boards; pass the full id") }
+            switch MCPIDLookup.match(raw, in: ws.boards, id: { $0.id.uuidString }) {
+            case .one(let b): return (ws, b)
+            case .many: throw MCPToolError("board id prefix '\(raw)' matches several boards; pass the full id")
+            case .none: continue
+            }
         }
         throw MCPToolError("board '\(raw)' not found; call list_boards")
     }

@@ -51,15 +51,13 @@ extension MCPFacade {
             }
         }
         if let annotationId, !annotationId.isEmpty {
-            let key = annotationId.trimmingCharacters(in: .whitespaces).uppercased()
             let pages: [(UUID, Int)] = notes.map { ($0.id, $0.page) } + images.map { ($0.id, $0.page) }
                 + highlights.map { ($0.id, $0.page) } + bookmarks.map { ($0.id, $0.page) }
-            let hits = key.count >= 8 ? pages.filter { $0.0.uuidString.hasPrefix(key) } : []
-            guard hits.count == 1 else {
-                throw MCPToolError(hits.isEmpty ? "annotation '\(annotationId)' not found in “\(t.title)”; take ids from list_annotations"
-                                                : "annotation id prefix '\(annotationId)' matches several; pass the full id")
+            let hit = MCPIDLookup.match(annotationId, in: pages, id: { $0.0.uuidString })
+            guard let (id, pg) = hit.value else {
+                throw MCPToolError(hit.isNone ? "annotation '\(annotationId)' not found in “\(t.title)”; take ids from list_annotations"
+                                              : "annotation id prefix '\(annotationId)' matches several; pass the full id")
             }
-            let (id, pg) = hits[0]
             return LinksFocus(ws: ws, focus: .annotation(documentId: d, id: id.uuidString, page: pg),
                               outgoing: out { $1 == id }, pageAnnotations: [])
         }

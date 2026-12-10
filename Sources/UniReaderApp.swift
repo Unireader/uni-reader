@@ -152,16 +152,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 习题没交的作答存在本机（`EXERCISE-PLAN.md §35`）；界面测试宿主走不到这里，草稿只在内存里
         ExerciseDraftStore.directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("UniReader/ExerciseDrafts", isDirectory: true)
+        // MCP 工具目录装配一次（只是登记，不开端口；自测也要用它经工具表真调工具）
+        MCPTools.registerAll(into: appModel.mcp)
         #if DEBUG
-        // 自测：不开平板服务 / MCP / 自动更新（端口与用户开着的那个冲突），不恢复窗口，直接跑（`docs/SELFTEST.md`）
+        // 自测：不开平板服务 / MCP 服务 / 自动更新（端口与用户开着的那个冲突），不恢复窗口，直接跑（`docs/SELFTEST.md`）
         if SelfTest.isActive {
             SelfTest.start(app: appModel)
             return
         }
         #endif
         if UserDefaults.standard.bool(forKey: "autoStartServer") { appModel.server.start() }
-        // MCP 服务：工具目录装配一次；「启动时开启」照平板服务的先例。
-        MCPTools.registerAll(into: appModel.mcp)
+        // MCP 服务：「启动时开启」照平板服务的先例。
         if UserDefaults.standard.bool(forKey: MCPServer.autoStartKey) { appModel.mcp.start() }
         // Sparkle：首次访问 `.shared` 触发 controller 启动，之后整个进程生命周期里都活着；
         // 是否自动检查/检查间隔由 Sparkle 自己按 defaults 排，这里不用手动触发一次检查。
