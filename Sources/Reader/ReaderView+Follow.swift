@@ -130,14 +130,14 @@ extension ReaderView {
         session.$strokes
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                Probe.time(.inkRefresh) { self?.refreshInk() }   // 自测：会话笔迹变了 → 整页层刷新花多少
+                Probe.time(.inkRefresh) { self?.syncInk(.strokes) }   // 自测：会话笔迹变了 → 整页层刷新花多少
                 self?.refreshCanvasMargin()
             }
             .store(in: &bag)
         session.$liveStroke
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.refreshLive()
+                self?.syncInk(.live)
                 self?.growCanvasForLive()
             }
             .store(in: &bag)
