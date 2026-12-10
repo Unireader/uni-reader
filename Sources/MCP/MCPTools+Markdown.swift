@@ -512,7 +512,6 @@ extension MCPTools {
         ) { ctx, args in
             let noteRef = try args.requiredString("note_ref"), ws = try args.string("workspace")
             let activate = try args.bool("activate", default: true)
-            if ctx.fromInAppAgent, !AgentFollow.enabled { return MCPToolResult(text: AgentFollow.declined) }
             let o = try await MainActor.run { try MCPFacade.shared.openMarkdown(noteRef: noteRef, workspacePath: ws, activate: activate) }
             return MCPToolResult(text: "Opened “\(o["title"] ?? "")” · note_ref \(o["ref"] ?? "")", structured: o)
         }

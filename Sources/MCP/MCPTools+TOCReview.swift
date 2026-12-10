@@ -60,7 +60,7 @@ extension MCPTools {
             }
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             let r = try await MainActor.run {
-                let t = try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath)
+                let t = try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath)
                 return try MCPFacade.shared.setTOC(t, entries: raw)
             }
             let n = r["count"] as? Int ?? 0
@@ -152,7 +152,7 @@ extension MCPTools {
             }
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             let r = try await MainActor.run {
-                let t = try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath)
+                let t = try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath)
                 return try MCPFacade.shared.addReviews(t, items: items)
             }
             return MCPToolResult(text: "Added \(r["count"] ?? 0) review point(s).", structured: r)
@@ -247,7 +247,7 @@ extension MCPFacade {
         return ws.customTOC(documentId: documentId)
     }
 
-    func setTOC(_ t: WriteTarget, entries: [(title: String, page: Int, y: Double, level: Int)]) throws -> MCPObject {
+    func setTOC(_ t: AnnotationTarget, entries: [(title: String, page: Int, y: Double, level: Int)]) throws -> MCPObject {
         var items: [CustomTOCItem] = []
         for (i, e) in entries.enumerated() {
             guard e.page <= t.pageCount else {
@@ -264,10 +264,7 @@ extension MCPFacade {
     }
 
     private func reviewWorkspace(_ path: String?) throws -> WorkspaceManager {
-        if let path, !path.isEmpty { return try manager(workspacePath: path) }
-        if let k = keyController { return k.workspace }
-        if let m = WorkspaceRegistry.shared.openManagers.first { return m }
-        throw MCPToolError("no workspace is open; call open_workspace first")
+        try manager(workspacePath: path)   // 同别的工具：没给 = key 窗口那个（原来没有窗口时退到第一个开着的，规则不一样）
     }
 
     private func reviewDTO(_ ws: WorkspaceManager, _ m: ReviewMark) -> MCPObject {
@@ -304,7 +301,7 @@ extension MCPFacade {
         return (["count": all.count, "tags": tags, "reviews": all.map { reviewDTO(ws, $0) }], lines.joined(separator: "\n"))
     }
 
-    func addReviews(_ t: WriteTarget, items: [(page: Int, y: Double, tag: String, remark: String, period: Int)]) throws -> MCPObject {
+    func addReviews(_ t: AnnotationTarget, items: [(page: Int, y: Double, tag: String, remark: String, period: Int)]) throws -> MCPObject {
         var marks: [ReviewMark] = []
         for (i, it) in items.enumerated() {
             guard it.page <= t.pageCount else {

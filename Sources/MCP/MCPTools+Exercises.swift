@@ -299,9 +299,9 @@ extension MCPTools {
                 guard group.count <= ExerciseImport.maxGroupName else { throw MCPInvalidParams("group name is too long (at most \(ExerciseImport.maxGroupName) characters)") }
                 guard docId?.isEmpty != false else { throw MCPInvalidParams("pass document_id or group, not both") }
             }
-            var target: MCPFacade.WriteTarget?
+            var target: MCPFacade.AnnotationTarget?
             if group == nil {
-                target = try await MainActor.run { try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath) }
+                target = try await MainActor.run { try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath) }
             }
             let t = target
             var items: [Result<ExerciseDraft, ExerciseImport.Rejected>] = []
@@ -726,9 +726,6 @@ extension MCPTools {
             let view = try args.string("view")
             if let view, !["practice", "list"].contains(view) { throw MCPInvalidParams("view must be practice or list") }
             let activate = try args.bool("activate", default: true)
-            if ctx.fromInAppAgent, !AgentFollow.enabled {
-                return MCPToolResult(text: AgentFollow.declined, structured: [:])
-            }
             let r = try await MainActor.run {
                 try MCPFacade.shared.openExercises(exerciseId: id, documentId: docId, chapter: chapter, list: list, view: view,
                                                    filter: filter, tag: tag, group: group, workspacePath: wsPath, activate: activate)

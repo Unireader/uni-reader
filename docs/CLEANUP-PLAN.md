@@ -204,7 +204,8 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 71.5 | 练习页拆排版、正文先量后摆；`StaticMarkdownView`（WF 二·C.1、D.5-D.7、B.8，一·E6） | ✅ `882fb32`（界面测试 `testOneLayoutPassSettles`） |
 | 71.6 | 平板习题列表一项的线格式抽成 `ExerciseWire.entry`（AS F16）+ 文档 | ✅ 本项提交（`ExerciseWireTests`：flags 各位、shown 1/2/3、correct 0/1/2、填空 / 主观题不发答案与书上作答） |
 | 72 | T8 MCP（含 P0-24；`open_schedule` 改 `.navigate`，决策 14） | 🔶 进行中 |
-| 72.1 | `MCPArgs` 补读取器、id 前缀解析一份（MS B3 / B4 / D13，P0-24 的 G5 / G6 / G12） | ✅ 本项提交（`MCPArgs` 加 `double / strings / object / objects / rect / enumValue`，报错带路径；`MCPIDLookup` 一份规则、12 处改用；工具里 `args.raw` 直读从 44 处减到只剩逐条退回的导入 / 改题 / 网页编辑三类解析器；语义模式不再跑关键词候选查询；`maxDeleteIds` 改名 `maxBatchIds`；MCP 工具目录在自测里也装配；模块测试 `MCPArgsTests`、`SearchTests` 加一条，自测 `mcpArgs`） |
+| 72.1 | `MCPArgs` 补读取器、id 前缀解析一份（MS B3 / B4 / D13，P0-24 的 G5 / G6 / G12） | ✅ `952e506`（`MCPArgs` 加 `double / strings / object / objects / rect / enumValue`，报错带路径；`MCPIDLookup` 一份规则、12 处改用；工具里 `args.raw` 直读从 44 处减到只剩逐条退回的导入 / 改题 / 网页编辑三类解析器；语义模式不再跑关键词候选查询；`maxDeleteIds` 改名 `maxBatchIds`；MCP 工具目录在自测里也装配；模块测试 `MCPArgsTests`、`SearchTests` 加一条，自测 `mcpArgs`） |
+| 72.2 | 「跟随 Agent」统一拦、`open_schedule` 改导航级（决策 14）、工作区解析一份（MS D1 / D2 / B2 / G8 / G11） | ✅ 本项提交（`MCPCatalog.call` 对 `.navigate` 统一拦，`open_document` 标 `handlesFollow` 自己判断，`create_web_page` 的 `open` 也照开关；`open_web_page` 加 `activate`；`MCPFacade.workspace(containing:explicit:)` / `candidateWorkspaces` 一条规则，7 处 + 习题 / 画板的候选顺序改用；`WriteTarget` 改名 `AnnotationTarget`；模块测试 `MCPCatalogFollowTests`，自测 `mcpArgs` 加三条） |
 | 73 | T11 Markdown 文本扫描只有一份规则 | ⬜ |
 | 74 | T12 OCR 与页面文字只有一份规则 | ⬜ |
 | 75 | T9 设置项的键与默认值只定义一次 | ⬜ |

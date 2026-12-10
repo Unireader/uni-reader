@@ -237,7 +237,7 @@ extension MCPTools {
                 "session_id": MCPSchema.string("tab / session id"),
                 "day": MCPSchema.string("the day shown"),
             ]),
-            tier: .write
+            tier: .navigate   // 只显示、不改数据（决策 14：原来 .write，写入开关关着就打不开、写完还跑公式检查）
         ) { _, args in
             let wsPath = try args.string("workspace")
             let r = try await MainActor.run {

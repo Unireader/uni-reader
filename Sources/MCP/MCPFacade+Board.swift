@@ -8,9 +8,7 @@ extension MCPFacade {
     /// 画板 id（完整 UUID 或 `list_boards` 文字里那 8 位前缀）→ 它所在的工作区与画板。
     /// 工作区：显式给的 > key 窗口的 > 哪个开着的工作区有它。
     func boardTarget(_ raw: String?, workspacePath: String?) throws -> (WorkspaceManager, BoardNote) {
-        let candidates: [WorkspaceManager]
-        if let p = workspacePath, !p.isEmpty { candidates = [try manager(workspacePath: p)] }
-        else { candidates = ([keyController?.workspace].compactMap { $0 } + WorkspaceRegistry.shared.openManagers) }
+        let candidates = try candidateWorkspaces(explicit: workspacePath)
         guard let raw, !raw.isEmpty else {
             // 没给 = key 窗口正开着的那块
             guard let c = keyController, let id = c.tabs.tab.boardID, let b = c.workspace.board(id: id) else {

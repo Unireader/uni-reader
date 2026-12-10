@@ -57,11 +57,7 @@ extension MCPFacade {
         let ws: WorkspaceManager
         var document: (id: String, title: String)?
         if let id = documentId?.trimmingCharacters(in: .whitespaces), !id.isEmpty {
-            // 找文档所在的工作区：同 `writeTarget`（给了 workspace 就要它，否则 key 窗口那个，再否则开着的哪个有它）
-            if let p = workspacePath, !p.isEmpty { ws = try manager(workspacePath: p) }
-            else if let key = keyController, key.workspace.document(id: id) != nil { ws = key.workspace }
-            else if let m = WorkspaceRegistry.shared.openManagers.first(where: { $0.document(id: id) != nil }) { ws = m }
-            else { throw MCPToolError("document '\(id)' not found in any open workspace; call list_documents") }
+            ws = try workspace(containing: [id], explicit: workspacePath)
             guard let doc = ws.document(id: id) else {
                 throw MCPToolError("document '\(id)' not found in workspace '\(ws.name)'; call list_documents")
             }

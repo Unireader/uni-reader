@@ -183,7 +183,7 @@ extension MCPTools {
                 "files": MCPSchema.integer("number of files"),
             ]),
             tier: .write
-        ) { _, args in
+        ) { ctx, args in
             let wsPath = try args.string("workspace")
             let title = try args.string("title")
             let entry = try args.string("start_page")
@@ -205,8 +205,9 @@ extension MCPTools {
                     try MCPFacade.shared.createWebPage(title: title ?? "", files: files, entry: entry, workspacePath: wsPath)
                 }
             }
-            if open, let id = r["id"] as? String {
-                _ = try await MainActor.run { try MCPFacade.shared.openWebPage(id, path: nil, workspacePath: wsPath) }
+            // 建好顺带打开 = 导航：「跟随 Agent」关着就只建不开（同 create_markdown 的 open）
+            if open, !(ctx.fromInAppAgent && !AgentFollow.enabled), let id = r["id"] as? String {
+                _ = try await MainActor.run { try MCPFacade.shared.openWebPage(id, path: nil, workspacePath: wsPath, activate: true) }
             }
             return MCPToolResult(text: "Created the web page “\(r["title"] ?? "")” (id \(r["id"] ?? ""), \(r["files"] ?? 0) files).",
                                  structured: r)
@@ -222,6 +223,7 @@ extension MCPTools {
                 "workspace": wsArg,
                 "web_id": webIdArg,
                 "path": MCPSchema.string("page to show (relative path; default = where the user left it, or the start page)"),
+                "activate": MCPSchema.boolean("Bring UniReader to the front", default: true),
             ], required: ["web_id"]),
             outputSchema: MCPSchema.object([
                 "id": MCPSchema.string("web page id"),
@@ -232,7 +234,8 @@ extension MCPTools {
             guard let id = try args.string("web_id") else { throw MCPInvalidParams("web_id is required") }
             let path = try args.string("path")
             let wsPath = try args.string("workspace")
-            let r = try await MainActor.run { try MCPFacade.shared.openWebPage(id, path: path, workspacePath: wsPath) }
+            let activate = try args.bool("activate", default: true)
+            let r = try await MainActor.run { try MCPFacade.shared.openWebPage(id, path: path, workspacePath: wsPath, activate: activate) }
             return MCPToolResult(text: "Showing “\(r["title"] ?? "")”.", structured: r)
         }
     }
@@ -447,7 +450,7 @@ extension MCPFacade {
         }
     }
 
-    func openWebPage(_ raw: String, path: String?, workspacePath: String?) throws -> MCPObject {
+    func openWebPage(_ raw: String, path: String?, workspacePath: String?, activate: Bool) throws -> MCPObject {
         let ws = try manager(workspacePath: workspacePath)
         let w = try resolveWebPage(raw, in: ws)
         if let path, !path.isEmpty {
@@ -456,7 +459,7 @@ extension MCPFacade {
             }
         }
         guard let delegate = AppDelegate.shared else { throw MCPToolError("app is not ready") }
-        try delegate.showWebPage(w.id, path: path, in: ws, activate: true)
+        try delegate.showWebPage(w.id, path: path, in: ws, activate: activate)
         return ["id": w.id, "title": w.title]
     }
 

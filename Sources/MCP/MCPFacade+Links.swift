@@ -35,7 +35,7 @@ extension MCPFacade {
                               outgoing: KnowledgeGraph.outgoing(text: text, from: .note(ref), KnowledgeGraph.context(ws)),
                               pageAnnotations: [])
         }
-        let t = try writeTarget(documentId: documentId, workspacePath: workspacePath)
+        let t = try annotationTarget(documentId: documentId, workspacePath: workspacePath)
         let ws = t.ws, d = t.id
         let ctx = KnowledgeGraph.context(ws)
         // 批注：开着用标签里的（真源），没开读库

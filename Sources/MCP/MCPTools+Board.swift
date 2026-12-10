@@ -99,7 +99,6 @@ extension MCPTools {
         ) { ctx, args in
             let raw = try args.requiredString("board_id"), ws = try args.string("workspace")
             let activate = try args.bool("activate", default: true)
-            if ctx.fromInAppAgent, !AgentFollow.enabled { return MCPToolResult(text: AgentFollow.declined) }
             let o = try await MainActor.run { try MCPFacade.shared.openBoard(raw, workspacePath: ws, activate: activate) }
             return MCPToolResult(text: "Opened board “\(o["title"] ?? "")”", structured: o)
         }

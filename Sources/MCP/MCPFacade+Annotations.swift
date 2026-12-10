@@ -34,7 +34,7 @@ extension MCPFacade {
         }
     }
 
-    func updateAnnotations(_ t: WriteTarget, updates: [AnnotationUpdate]) throws -> MCPObject {
+    func updateAnnotations(_ t: AnnotationTarget, updates: [AnnotationUpdate]) throws -> MCPObject {
         guard !updates.isEmpty else { throw MCPInvalidParams("updates must not be empty") }
         let tabs = t.ws.readers.tabs.filter { $0.docID == t.id }
         tabs.forEach { $0.flushPersist() }
@@ -168,13 +168,7 @@ extension MCPFacade {
     /// 2026-11-12 用户推翻方案 §7.13「不做改文档名」。
     func updateDocuments(ids: [String], title: String?, group: String?, workspacePath: String?) throws -> MCPObject {
         guard !ids.isEmpty else { throw MCPInvalidParams("pass document_id or document_ids") }
-        let ws: WorkspaceManager
-        if let p = workspacePath, !p.isEmpty { ws = try manager(workspacePath: p) }
-        else if let key = keyController, ids.allSatisfy({ key.workspace.document(id: $0) != nil }) { ws = key.workspace }
-        else if let m = WorkspaceRegistry.shared.openManagers.first(where: { m in ids.allSatisfy { m.document(id: $0) != nil } }) { ws = m }
-        else { throw MCPToolError("documents not found in any open workspace: \(ids.joined(separator: ", ")); call list_documents") }
-        let missing = ids.filter { ws.document(id: $0) == nil }
-        guard missing.isEmpty else { throw MCPToolError("not in workspace “\(ws.name)”: \(missing.joined(separator: ", ")). Nothing was changed.") }
+        let ws = try workspace(containing: ids, explicit: workspacePath)
         var newTitle: String?
         if let title {
             let t = title.trimmingCharacters(in: .whitespacesAndNewlines)

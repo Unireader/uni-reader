@@ -37,7 +37,7 @@ extension MCPTools {
             let title = try args.requiredString("title")
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             let r = try await MainActor.run {
-                let t = try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath)
+                let t = try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath)
                 return try MCPFacade.shared.addBookmark(t, page: page, frac: frac, title: title)
             }
             return MCPToolResult(text: "Added bookmark “\(title)” at page \(page) · id \(r["id"] ?? "")", structured: r)
@@ -73,7 +73,7 @@ extension MCPTools {
             guard let display = NoteDisplay(rawValue: displayRaw) else { throw MCPInvalidParams("display must be tap, hover or always") }
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
 
-            let t = try await MainActor.run { try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath) }
+            let t = try await MainActor.run { try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath) }
             var rects: [CGRect]? = nil
             if !quote.isEmpty {
                 guard let path = t.path else { throw MCPToolError("the document's file is missing, so the quote cannot be located; pass rect or omit quote") }
@@ -129,7 +129,7 @@ extension MCPTools {
                 throw MCPInvalidParams("style must be one of \(styles.joined(separator: ", "))")
             }
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
-            let t = try await MainActor.run { try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath) }
+            let t = try await MainActor.run { try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath) }
             guard let path = t.path else { throw MCPToolError("the document's file is missing, so the passage cannot be located") }
             let idx = try PageNo.index(page, pageCount: t.pageCount)
             guard let rects = try await DocReader.shared.locate(path: path, store: t.ws.store, contentHash: t.contentHash, index: idx, quote: quote, align: t.align) else {
@@ -167,7 +167,7 @@ extension MCPTools {
             guard ids.count <= maxBatchIds else { throw MCPInvalidParams("at most \(maxBatchIds) ids per call") }
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             let r = try await MainActor.run {
-                let t = try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath)
+                let t = try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath)
                 return try MCPFacade.shared.deleteAnnotations(t, ids: ids)
             }
             let n = r["count"] as? Int ?? 0
@@ -290,7 +290,7 @@ extension MCPTools {
             }
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             let r = try await MainActor.run {
-                let t = try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath)
+                let t = try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath)
                 return try MCPFacade.shared.updateAnnotations(t, updates: updates)
             }
             let lines = ((r["updated"] as? [MCPObject]) ?? []).map {

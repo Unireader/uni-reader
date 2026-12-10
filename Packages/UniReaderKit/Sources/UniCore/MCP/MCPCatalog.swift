@@ -132,6 +132,9 @@ public struct MCPTool {
     public var inputSchema: MCPObject
     public var outputSchema: MCPObject? = nil
     public var tier: MCPToolTier
+    /// 导航级工具默认由 `MCPCatalog.call` 统一照「跟随 Agent」拦；导航之外还有副作用的（`open_document` 带 `path` 时的导入）
+    /// 设 true，自己判断（只拦显示、副作用照做）。
+    public var handlesFollow = false
     public var handler: MCPToolHandler
 
     /// `tools/list` 里的一项。
@@ -149,6 +152,7 @@ public struct MCPTool {
         inputSchema: MCPObject,
         outputSchema: MCPObject? = nil,
         tier: MCPToolTier,
+        handlesFollow: Bool = false,
         handler: @escaping MCPToolHandler
     ) {
         self.name = name
@@ -157,6 +161,7 @@ public struct MCPTool {
         self.inputSchema = inputSchema
         self.outputSchema = outputSchema
         self.tier = tier
+        self.handlesFollow = handlesFollow
         self.handler = handler
     }
 }
@@ -220,6 +225,8 @@ public final class MCPCatalog {
     /// 写入类工具（`.write`）成功之后的检查：拿这次的入参，返回要接在结果后面的提示（nil = 没问题）。
     /// App 里装的是公式检查（`LatexCheck`：写进去的公式排不出来就提示 Agent 改，2026-11-17）；测试里不装。
     public var afterWrite: ((MCPObject) async -> String?)?
+    /// 「跟随 Agent」此刻开没开（默认读 `AgentFollow.enabled`；测试换成固定值）。
+    public var followEnabled: () -> Bool = { AgentFollow.enabled }
 
     public init() {}
 
@@ -241,6 +248,10 @@ public final class MCPCatalog {
         try Self.checkRequired(tool.inputSchema, arguments)
         if tool.tier.writes, !context.writesEnabled {
             return MCPToolResult.failure("writes are disabled in UniReader › Settings › Agent; ask the user to enable them").json()
+        }
+        // 「跟随 Agent」关着：App 内置 Agent 的导航一律不动阅读区，回话形状统一（清理方案 T8 / MS D1：原来每个工具自己判断、有的没判断）
+        if tool.tier == .navigate, !tool.handlesFollow, context.fromInAppAgent, !followEnabled() {
+            return MCPToolResult(text: AgentFollow.declined, structured: [:]).json()
         }
         do {
             var result = try await tool.handler(context, MCPArgs(arguments))

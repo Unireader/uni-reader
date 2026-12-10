@@ -50,7 +50,8 @@ extension MCPTools {
                 "link": MCPSchema.string("unireader:// link to the document at this page"),
                 "imported": MCPSchema.boolean("a new library entry was created"),
             ]),
-            tier: .navigate
+            tier: .navigate,
+            handlesFollow: true   // 带 path 时先导入（写入），「跟随 Agent」关着也照做，只是不显示
         ) { ctx, args in
             var id = try args.string("document_id") ?? ""
             let path = try args.string("path") ?? ""
@@ -156,7 +157,7 @@ extension MCPTools {
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             var pages: [Int]? = nil
             if let spec = try args.pages("pages") {
-                let count = try await MainActor.run { try MCPFacade.shared.writeTarget(documentId: docId, workspacePath: wsPath).pageCount }
+                let count = try await MainActor.run { try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath).pageCount }
                 pages = try PageNo.parse(spec, pageCount: count, limit: Int.max)
             }
             let r = try await MainActor.run { try MCPFacade.shared.runOCR(documentId: docId, workspacePath: wsPath, pages: pages) }

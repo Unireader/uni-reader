@@ -59,7 +59,7 @@ extension MCPFacade {
     // MARK: - 导入
 
     /// 一批题写进一篇文档。`items[i]` 是第 i 道题：已校验好的 draft（页码已换成 0 起），或退回的原因。
-    func importExercises(_ t: WriteTarget, items: [Result<ExerciseDraft, ExerciseImport.Rejected>],
+    func importExercises(_ t: AnnotationTarget, items: [Result<ExerciseDraft, ExerciseImport.Rejected>],
                          client: String, passages: [ExercisePassage] = []) throws -> MCPObject {
         var o = try importExercises(ws: t.ws, documentId: t.id, group: "", items: items, client: client, passages: passages)
         o["document_id"] = t.id
@@ -153,7 +153,7 @@ extension MCPFacade {
             ws = try manager(workspacePath: workspacePath)
             scope = .all
         } else {
-            let t = try writeTarget(documentId: documentId, workspacePath: workspacePath)
+            let t = try annotationTarget(documentId: documentId, workspacePath: workspacePath)
             ws = t.ws
             scope = .document(t.id)
             title = t.title
@@ -330,7 +330,7 @@ extension MCPFacade {
             ws = w
             target = found.first
         } else if let documentId, !documentId.isEmpty {
-            ws = try writeTarget(documentId: documentId, workspacePath: workspacePath).ws
+            ws = try annotationTarget(documentId: documentId, workspacePath: workspacePath).ws
         } else {
             ws = try manager(workspacePath: workspacePath)
         }
@@ -407,10 +407,9 @@ extension MCPFacade {
 
     // MARK: - 改 / 删
 
-    /// 按 id（完整或 8 位以上前缀）在工作区里认题。给了工作区就只在它里面找，否则在所有开着的工作区里找。
+    /// 按 id（完整或 8 位以上前缀）在工作区里认题。给了工作区就只在它里面找，否则 key 窗口的先找、再找其余开着的（`candidateWorkspaces`）。
     private func resolveExercises(_ ids: [String], workspacePath: String?) throws -> (WorkspaceManager, [Exercise]) {
-        let candidates: [WorkspaceManager] = (workspacePath?.isEmpty == false)
-            ? [try manager(workspacePath: workspacePath)] : WorkspaceRegistry.shared.openManagers
+        let candidates = try candidateWorkspaces(explicit: workspacePath)
         // 给的都是完整 id（平常都是）：按 id 逐道取，别为了认几道题把整个工作区的题全读出来解码一遍
         // （2026-11-10 采样：Agent 一道一道改题时，每次调用都在主线程上读全库）。有一道没取到再走下面的前缀匹配。
         let keys = ids.map { $0.trimmingCharacters(in: .whitespaces).uppercased() }
@@ -596,7 +595,7 @@ extension MCPFacade {
             ws = w
             page = w.exerciseAttemptPage(exerciseIds: found.map(\.id), ungradedOnly: ungradedOnly, offset: offset, limit: limit)
         } else if documentId?.isEmpty == false {
-            let t = try writeTarget(documentId: documentId, workspacePath: workspacePath)
+            let t = try annotationTarget(documentId: documentId, workspacePath: workspacePath)
             ws = t.ws
             page = t.ws.exerciseAttemptPage(documentId: t.id, ungradedOnly: ungradedOnly, offset: offset, limit: limit)
         } else {
@@ -659,10 +658,9 @@ extension MCPFacade {
         }
     }
 
-    /// 按 id（完整或 8 位以上前缀）认作答。给了工作区就只在它里面找，否则在所有开着的工作区里找。
+    /// 按 id（完整或 8 位以上前缀）认作答。给了工作区就只在它里面找，否则 key 窗口的先找、再找其余开着的（`candidateWorkspaces`）。
     private func resolveAttempts(_ ids: [String], workspacePath: String?) throws -> (WorkspaceManager, [LibExerciseAttempt]) {
-        let candidates: [WorkspaceManager] = (workspacePath?.isEmpty == false)
-            ? [try manager(workspacePath: workspacePath)] : WorkspaceRegistry.shared.openManagers
+        let candidates = try candidateWorkspaces(explicit: workspacePath)
         for ws in candidates {
             var hits: [LibExerciseAttempt] = []
             for raw in ids {

@@ -112,7 +112,6 @@ extension MCPTools {
             ]),
             tier: .navigate
         ) { ctx, args in
-            if ctx.fromInAppAgent, !AgentFollow.enabled { return MCPToolResult(text: AgentFollow.declined, structured: [:]) }
             let page = try args.int("page") ?? 1
             let frac = try args.double("frac") ?? 0
             let sessionId = try args.string("session_id")

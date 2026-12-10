@@ -42,6 +42,42 @@ final class MCPFacade {
         return c.workspace
     }
 
+    /// 按 id 找东西时挨个看的工作区：给了 `workspace` 就只它；否则 key 窗口的在前，再是其余开着的（不重复）。
+    func candidateWorkspaces(explicit workspacePath: String?) throws -> [WorkspaceManager] {
+        if let p = workspacePath, !p.isEmpty { return [try manager(workspacePath: p)] }
+        var out = [keyController?.workspace].compactMap { $0 }
+        for m in WorkspaceRegistry.shared.openManagers where !out.contains(where: { $0 === m }) { out.append(m) }
+        return out
+    }
+
+    /// 这几篇文档在哪个工作区（全部工具同一条规则，清理方案 T8 / MS B2：原来 7 份、候选顺序各不相同）：
+    /// 显式给的 > key 窗口里都有的 > 任一开着的都有的；显式给了但不全在里面也报错（列出缺的）。
+    func workspace(containing ids: [String], explicit workspacePath: String?) throws -> WorkspaceManager {
+        let all = try candidateWorkspaces(explicit: workspacePath)
+        if let ws = all.first(where: { m in ids.allSatisfy { m.document(id: $0) != nil } }) { return ws }
+        if let p = workspacePath, !p.isEmpty, let ws = all.first {
+            let missing = ids.filter { ws.document(id: $0) == nil }
+            throw MCPToolError("not in workspace “\(ws.name)”: \(missing.joined(separator: ", ")); call list_documents")
+        }
+        throw MCPToolError((ids.count == 1 ? "document '\(ids[0])' not" : "documents \(ids.joined(separator: ", ")) not")
+                           + " found in any open workspace; call list_documents")
+    }
+
+    /// 一篇文档与它所在的工作区。
+    func document(_ id: String, explicit workspacePath: String?) throws -> (WorkspaceManager, LibDocument) {
+        let ws = try workspace(containing: [id], explicit: workspacePath)
+        guard let doc = ws.document(id: id) else { throw MCPToolError("document '\(id)' not found; call list_documents") }
+        return (ws, doc)
+    }
+
+    /// 没给 `document_id` 时 = key 窗口正开着的那篇。
+    func documentIdOrActive(_ documentId: String?) throws -> String {
+        if let documentId, !documentId.isEmpty { return documentId }
+        guard let key = keyController else { throw MCPToolError("no reader window is open; pass document_id") }
+        guard let d = key.tabs.tab.docID else { throw MCPToolError("the key window has no document open; pass document_id") }
+        return d
+    }
+
     // MARK: - DTO
 
     func workspaceDTO(_ ws: WorkspaceManager) -> MCPObject {
@@ -463,18 +499,8 @@ final class MCPFacade {
 
     func openDocument(documentId: String, workspacePath: String?, windowId: String?, page: Int?, activate: Bool) throws -> MCPObject {
         // 工作区：显式给的 > 指定窗口的 > 哪个开着的工作区有这篇 > key 窗口的
-        var ws: WorkspaceManager
-        if let windowId {
-            ws = try controller(windowId: windowId).workspace
-        } else if let workspacePath, !workspacePath.isEmpty {
-            ws = try manager(workspacePath: workspacePath)
-        } else if let key = keyController, key.workspace.document(id: documentId) != nil {
-            ws = key.workspace
-        } else if let m = WorkspaceRegistry.shared.openManagers.first(where: { $0.document(id: documentId) != nil }) {
-            ws = m
-        } else {
-            ws = try manager(workspacePath: nil)
-        }
+        let ws = windowId != nil ? try controller(windowId: windowId!).workspace
+                                 : try workspace(containing: [documentId], explicit: workspacePath)
         guard let doc = ws.document(id: documentId) else {
             throw MCPToolError("document '\(documentId)' not found in workspace '\(ws.name)'; call list_documents")
         }
@@ -536,15 +562,7 @@ final class MCPFacade {
         let id: String
         if let documentId, !documentId.isEmpty {
             id = documentId
-            if let workspacePath, !workspacePath.isEmpty {
-                ws = try manager(workspacePath: workspacePath)
-            } else if let key = keyController, key.workspace.document(id: id) != nil {
-                ws = key.workspace
-            } else if let m = WorkspaceRegistry.shared.openManagers.first(where: { $0.document(id: id) != nil }) {
-                ws = m
-            } else {
-                throw MCPToolError("document '\(id)' not found in any open workspace; call list_documents")
-            }
+            ws = try workspace(containing: [id], explicit: workspacePath)
         } else {
             guard let key = keyController else { throw MCPToolError("no reader window is open; pass document_id or path") }
             guard let d = key.tabs.tab.docID else {
@@ -710,19 +728,8 @@ final class MCPFacade {
     /// 文档开着 → 读 `DocSession` 的数组（内存真源，含节流中未落库的改动）；没开 → 读库。
     func annotations(documentId: String?, workspacePath: String?, kinds: Set<String>, pages: Set<Int>?) throws -> (json: MCPObject, text: String) {
         // 不走 `resolveTarget`：批注不需要文件在——文件丢了的文档照样有笔记
-        let id: String
-        if let documentId, !documentId.isEmpty { id = documentId }
-        else {
-            guard let key = keyController else { throw MCPToolError("no reader window is open; pass document_id") }
-            guard let d = key.tabs.tab.docID else { throw MCPToolError("the key window has no document open; pass document_id") }
-            id = d
-        }
-        let ws: WorkspaceManager
-        if let p = workspacePath, !p.isEmpty { ws = try manager(workspacePath: p) }
-        else if let key = keyController, key.workspace.document(id: id) != nil { ws = key.workspace }
-        else if let m = WorkspaceRegistry.shared.openManagers.first(where: { $0.document(id: id) != nil }) { ws = m }
-        else { throw MCPToolError("document '\(id)' not found in any open workspace; call list_documents") }
-        guard let doc = ws.document(id: id) else { throw MCPToolError("document '\(id)' not found in workspace '\(ws.name)'") }
+        let id = try documentIdOrActive(documentId)
+        let (ws, doc) = try document(id, explicit: workspacePath)
         let s = sessionsShowing(id).first?.session
         func inPages(_ p: Int) -> Bool { pages?.contains(p) ?? true }
 
@@ -816,9 +823,9 @@ final class MCPFacade {
 
     // MARK: - 写入（批 3，方案 §9.3）
 
-    /// 一次写入的目标：文档在哪个工作区、开没开（🔴 开着就只许改 `DocSession` 的数组——直接写库会被对账当成
-    /// 「内存里没有的行」删掉；没开才走 `WorkspaceManager.save*`）。
-    struct WriteTarget {
+    /// 批注读写的目标：文档在哪个工作区、开没开（🔴 写：开着就只许改 `DocSession` 的数组——直接写库会被对账当成
+    /// 「内存里没有的行」删掉；没开才走 `WorkspaceManager.save*`）。原名 `WriteTarget`，只读的 `links` 也用它，2026-12-10 改名（MS G11）。
+    struct AnnotationTarget {
         var id: String
         var title: String
         var ws: WorkspaceManager
@@ -831,31 +838,20 @@ final class MCPFacade {
         var align: ScanAlignTable? = nil
     }
 
-    func writeTarget(documentId: String?, workspacePath: String?) throws -> WriteTarget {
-        let id: String
-        if let documentId, !documentId.isEmpty { id = documentId }
-        else {
-            guard let key = keyController else { throw MCPToolError("no reader window is open; pass document_id") }
-            guard let d = key.tabs.tab.docID else { throw MCPToolError("the key window has no document open; pass document_id") }
-            id = d
-        }
-        let ws: WorkspaceManager
-        if let p = workspacePath, !p.isEmpty { ws = try manager(workspacePath: p) }
-        else if let key = keyController, key.workspace.document(id: id) != nil { ws = key.workspace }
-        else if let m = WorkspaceRegistry.shared.openManagers.first(where: { $0.document(id: id) != nil }) { ws = m }
-        else { throw MCPToolError("document '\(id)' not found in any open workspace; call list_documents") }
-        guard let doc = ws.document(id: id) else { throw MCPToolError("document '\(id)' not found in workspace '\(ws.name)'") }
+    func annotationTarget(documentId: String?, workspacePath: String?) throws -> AnnotationTarget {
+        let id = try documentIdOrActive(documentId)
+        let (ws, doc) = try document(id, explicit: workspacePath)
         let session = sessionsShowing(id).first?.session
         let f = ws.fileInfo(documentId: id)
         let hash = session?.contentHash.isEmpty == false ? session!.contentHash : f.hash
         let pageCount = session?.pdf?.pageCount ?? doc.pageCount
-        return WriteTarget(id: id, title: doc.title, ws: ws, session: session,
+        return AnnotationTarget(id: id, title: doc.title, ws: ws, session: session,
                            pageCount: pageCount,
                            path: f.exists ? f.path : nil, contentHash: hash,
                            align: session.map { $0.scanAlign } ?? ws.scanAlign(contentHash: hash, pageCount: pageCount))
     }
 
-    func addBookmark(_ t: WriteTarget, page: Int, frac: Double, title: String) throws -> MCPObject {
+    func addBookmark(_ t: AnnotationTarget, page: Int, frac: Double, title: String) throws -> MCPObject {
         guard Bookmark.validTitle(title) else { throw MCPInvalidParams("title must not be empty") }
         let idx = try PageNo.index(page, pageCount: t.pageCount)
         let f = min(max(frac, 0), 1)
@@ -871,7 +867,7 @@ final class MCPFacade {
                 "via": t.session == nil ? "library" : "session"]
     }
 
-    func addNote(_ t: WriteTarget, page: Int, text: String, quote: String, rects: [CGRect]?, anchorRect: CGRect?,
+    func addNote(_ t: AnnotationTarget, page: Int, text: String, quote: String, rects: [CGRect]?, anchorRect: CGRect?,
                  typeName: String?, display: NoteDisplay, client: String) throws -> MCPObject {
         let idx = try PageNo.index(page, pageCount: t.pageCount)
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -910,7 +906,7 @@ final class MCPFacade {
                 "type": typeId == nil ? NSNull() : (typeName ?? ""), "via": t.session == nil ? "library" : "session"]
     }
 
-    func addHighlight(_ t: WriteTarget, page: Int, quote: String, rects: [CGRect], color: InkColor, colorName: String,
+    func addHighlight(_ t: AnnotationTarget, page: Int, quote: String, rects: [CGRect], color: InkColor, colorName: String,
                       style: HighlightStyle) throws -> MCPObject {
         let idx = try PageNo.index(page, pageCount: t.pageCount)
         guard !rects.isEmpty else { throw MCPToolError("quote not found on page \(page)") }
@@ -928,7 +924,7 @@ final class MCPFacade {
     /// 🔴 开着的标签先 `flushPersist()`：刚建的批注可能还排在异步对账里没进库，不补齐就归档不到。
     /// 删时**每个**显示这篇的标签都要从数组里拿掉（只删库的话，还拿着它的标签一改它就又写回去了），
     /// 按工作区筛——离线镜像里文档 id 相同。最后再按 id 直接删一遍库行（幂等），兜住没有标签拿着的那些。
-    func deleteAnnotations(_ t: WriteTarget, ids raw: [String]) throws -> MCPObject {
+    func deleteAnnotations(_ t: AnnotationTarget, ids raw: [String]) throws -> MCPObject {
         guard let store = t.ws.store else { throw MCPToolError("the workspace is not open") }
         let tabs = t.ws.readers.tabs.filter { $0.docID == t.id }
         tabs.forEach { $0.flushPersist() }
@@ -1023,7 +1019,7 @@ final class MCPFacade {
     }
 
     func runOCR(documentId: String?, workspacePath: String?, pages: [Int]?) throws -> MCPObject {
-        let t = try writeTarget(documentId: documentId, workspacePath: workspacePath)
+        let t = try annotationTarget(documentId: documentId, workspacePath: workspacePath)
         guard let s = t.session, s.pdf != nil else {
             throw MCPToolError("document must be open in a tab to run OCR; call open_document first")
         }

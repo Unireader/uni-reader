@@ -47,6 +47,25 @@ enum MCPCases {
                 "search 的 kinds 混数字：报 kinds[1]")
         x.check(await invalid("goto", ["document_id": x.docId, "page": 1, "frac": "half"]) == "argument 'frac' must be a number",
                 "goto 的 frac 不是数：报参数错误")
+
+        // 「跟随 Agent」关着：内置 Agent 的导航一律不动（MCPCatalog 统一拦），外部客户端照常
+        let agentCtx = MCPCallContext(clientName: "selftest-agent", clientVersion: "", writesEnabled: true, fromInAppAgent: true)
+        catalog.followEnabled = { false }
+        defer { catalog.followEnabled = { AgentFollow.enabled } }
+        let declined = try await catalog.call(name: "goto", arguments: ["document_id": x.docId, "page": 3, "workspace": wsPath], context: agentCtx)
+        await x.sleep(0.2)
+        let keys = Set(((declined["structuredContent"] as? MCPObject) ?? [:]).keys)
+        x.check(((declined["content"] as? [MCPObject])?.first?["text"] as? String) == AgentFollow.declined && keys == [MCPToolResult.messageKey],
+                "跟随关着：内置 Agent 的 goto 没走到处理函数（结果里没有 session_id）、回话说明没动")
+        catalog.followEnabled = { AgentFollow.enabled }
+
+        // open_schedule 是导航级：写入开关关着也打得开（决策 14）
+        let readOnly = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: false)
+        let sched = try await catalog.call(name: "open_schedule", arguments: ["workspace": wsPath], context: readOnly)
+        x.check(failed(sched) == nil, "写入关着也能 open_schedule" + (failed(sched).map { "：\($0)" } ?? ""))
+        let sid = (sched["structuredContent"] as? MCPObject)?["session_id"] as? String
+        if let c = AppDelegate.shared?.readerWindowControllers.first(where: { $0.tabs.tab.id.uuidString == sid }), c !== x.c { x.dismiss(c) }
+        x.check(x.c.tabs.tab.content == .pdf(documentID: x.docId), "日程开在别的标签里，PDF 那个标签没被换掉")
     }
 }
 #endif

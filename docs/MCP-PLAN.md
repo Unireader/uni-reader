@@ -17,7 +17,7 @@
 - 协议版本：实际接受 `2025-11-25` / `2025-06-18` / `2025-03-26` 三个（`MCPVersions.supported`）；只回单个 JSON，不做 SSE；`resources/*` 已实现；**批 1b（stdio 桥接）、批 1c（2026-07-28 新版协议 `server/discover`）都没做**（§1、§4.1）。
 - 会话：不认识的会话 id 一律接纳（不再回 404），监听器失败自动重开，≤ 500 字的 text 抄进结构化结果的 `message` 键（§25）。所有接口模式认得本机全部 IP（§23）。
 - 工具分级 `MCPToolTier`：read / navigate / write / delete；write 与 delete 受写入开关管，delete 先进回收站、标 `destructiveHint`（§9、§21）。
-- 内置 Agent 面板调 `goto` / `open_document` 时带请求头 `x-unireader-agent`，「跟随 Agent」关着就不动阅读区（`AgentFollow`）。
+- 内置 Agent 面板调导航级工具时带请求头 `x-unireader-agent`，「跟随 Agent」关着就不动阅读区（`AgentFollow`）：2026-12-10 起由 `MCPCatalog.call` 对全部 `.navigate` 工具统一拦（`open_workspace` / `open_web_page` / `open_schedule` 原先没拦）；`open_document` 带 `path` 要先导入，标了 `handlesFollow` 自己判断。
 - 红线（§14）：默认只绑回环；写入分「文档开没开」两条路（开着只改 `DocSession` 数组，直接写库会被对账删掉，§9.3）；每次调用有上限（40 页 / 200k 字符 / 一张页图 / 4 MB 请求体）。第 9 条「不提供删除类工具」已推翻（§21）。
 
 **当前全部 MCP 工具（代码里注册 76 个，按 `MCPTools.registerAll` 的批分组；括号是文档里讲它的节）**

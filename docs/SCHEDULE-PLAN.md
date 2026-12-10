@@ -147,7 +147,7 @@ Inspector 顶部分段多一页「今天」（`checklist` 图标，不挑标签�
 - `update_schedule_items`（`.write`）：只改给了的字段——挪日子（空 = 不排日期）、改时间（空 = 不定时）、改标题 / 说明 / 时长、打勾 / 取消、写结果、换计划；
   `plans` 改计划名字 / 目标。一项不对整批不动。
 - `delete_schedule`（`.delete`）：事项、或整份计划连同名下事项，先进回收站。
-- `open_schedule`（`.write`）：给用户打开日程，去某一天 / 选中某一件。
+- `open_schedule`（`.navigate`，2026-12-10 起；原先 `.write`，清理方案决策 14）：给用户打开日程，去某一天 / 选中某一件。
 - id 都认完整的或 8 位以上前缀。`instructions` 里加了日程与统计两句。`workspace_stats` 的 `schedule` 一块给计数（见 §38）。
 
 ## 7. Agent 上下文
