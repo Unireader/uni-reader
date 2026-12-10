@@ -2,7 +2,7 @@
 import AppKit
 import UniCore
 
-/// 侧栏 ⌘ 单击（`TODO.md`「同目录共用一个标签」那条，原写「待用户实测」；分拣见 `records/MANUAL-CHECKS-TRIAGE.md`）：
+/// 侧栏 ⌘ 单击（「同目录共用一个标签」那条，已完成事项见 `history/2026-12.md`，原写「待用户实测」；分拣见 `records/MANUAL-CHECKS-TRIAGE.md`）：
 /// ⌘ 单击一篇笔记不是「加进多选」，而是只选它、另开一个独立标签（共用的那个标签内容不变）。
 /// ⌘ 单击合成后投进事件队列，由系统照常派给侧栏。Shift 连选没测：App 不在前台时没成为 key 的窗口上普通 / Shift 单击
 /// 只用来激活窗口、不往下派，测试窗口又不当 key（`AppFront`）。
