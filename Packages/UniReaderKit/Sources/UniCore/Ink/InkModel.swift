@@ -151,16 +151,21 @@ extension InkStroke {
     /// 一个 `kind ==` 就筛干净，不必每条都去 payload 里翻有没有 `padId`。
     public static let scratchNoteKind = NoteKind.scratchInk
 
-    /// 归一化点的包围盒（0~1 页面坐标），作 `note` 的 anchor；空笔画为 .zero。
-    var normalizedBounds: CGRect {
-        guard let first = points.first else { return .zero }
+    /// 点集的外框（页内归一化或画布点，四周各放出 `padding`）；空笔画返回 nil。
+    /// 全 App 只有这一份（原来五份，余量各写各的，清理方案 T7）：要线宽余量的传 `padding`。
+    public func bounds(padding: Double = 0) -> CGRect? {
+        guard let first = points.first else { return nil }
         var minX = first.x, maxX = first.x, minY = first.y, maxY = first.y
         for p in points {
             minX = Swift.min(minX, p.x); maxX = Swift.max(maxX, p.x)
             minY = Swift.min(minY, p.y); maxY = Swift.max(maxY, p.y)
         }
-        return CGRect(x: CGFloat(minX), y: CGFloat(minY), width: CGFloat(maxX - minX), height: CGFloat(maxY - minY))
+        return CGRect(x: Double(minX) - padding, y: Double(minY) - padding,
+                      width: Double(maxX - minX) + padding * 2, height: Double(maxY - minY) + padding * 2)
     }
+
+    /// 作 `note` 的 anchor：页内归一化外框，空笔画为 `.zero`。
+    var normalizedBounds: CGRect { bounds() ?? .zero }
 
     /// 写库专用：同 `toNote`，但 JSON 里的点集直接编成 `[]`（点只存二进制列）。
     /// `LibraryStore.upsertNote` 写库前本来就会把 JSON 点摘成 `[]`（`inkPayloadForWrite`），字节一样；

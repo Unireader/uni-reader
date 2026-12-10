@@ -106,7 +106,7 @@ public enum InkClipboard {
     /// **线宽不换算**：页内笔迹的 `width` 本来就是「显示点」这个绝对量、与页面大小无关，
     /// 画布点也是绝对量，两边同一个数就是同一个粗细（同橡皮 `eraserRefWidth` 那条换算的口径）。
     public static func scaled(_ strokes: [InkStroke], toCanvas: Bool, aspect: Double) -> [InkStroke] {
-        let a = aspect > 0 ? aspect : 1.4142            // 拿不到页面尺寸时按 A4 兜底（同 pageRect）
+        let a = aspect > 0 ? aspect : PageAspect.fallback   // 拿不到页面尺寸时按 A4 兜底（同 pageRect）
         let w = ScratchPad.pageRefWidth
         let sx = toCanvas ? w : 1 / w
         let sy = toCanvas ? w * a : 1 / (w * a)

@@ -7,26 +7,7 @@ import UniCore
 /// 每次滚动事件跑一遍也只是几十个 frame 赋值。
 extension ReaderView {
 
-    // MARK: 图钉落位（与 SwiftUI 版 `PageCellView.markerPos` / `imageMarkerPos` 同一套数，屏幕点）
-
-    /// 文字批注图钉：选区批注落在末端右侧（不遮文字起点）；点批注（无行框）落在锚点处。钳在页内。
-    /// 选区批注的图钉被手动拖过（`TextNote.pin`）→ 就在那儿。
-    static func notePinCenter(_ n: TextNote, size: CGSize) -> CGPoint {
-        if !n.rects.isEmpty, let p = n.pin {
-            return CGPoint(x: min(max(p.x * size.width, 12), size.width - 12), y: min(max(p.y * size.height, 10), size.height - 10))
-        }
-        let x = n.rects.isEmpty ? n.anchor.minX * size.width : n.anchor.maxX * size.width + 9
-        let y = n.rects.isEmpty ? n.anchor.minY * size.height : n.anchor.minY * size.height + 7
-        return CGPoint(x: min(max(x, 12), size.width - 12), y: min(max(y, 10), size.height - 10))
-    }
-
-    /// 图片笔记图钉：PDF 节选（有框）落在框右上角外侧；导入（点锚）落在锚点处。
-    static func imagePinCenter(_ n: ImageNote, size: CGSize) -> CGPoint {
-        let boxed = n.anchor.width > 0 || n.anchor.height > 0
-        let x = boxed ? n.anchor.maxX * size.width + 9 : n.anchor.minX * size.width
-        let y = boxed ? n.anchor.minY * size.height + 7 : n.anchor.minY * size.height
-        return CGPoint(x: min(max(x, 12), size.width - 12), y: min(max(y, 10), size.height - 10))
-    }
+    // MARK: 图钉落位（屏幕点；规则与边距常数在 `PinGeometry`）
 
     /// 本页两种气泡共用的尺寸口径（设置里的四个数，默认固定尺寸 12pt / 120…280）。
     func bubbleMetrics(pageWidth: CGFloat) -> NoteBubble.Metrics {
@@ -38,21 +19,15 @@ extension ReaderView {
         return NoteBubble.metrics(pageWidth: pageWidth, followsZoom: follows, fontSize: fs, minWidth: minW, maxWidth: maxW)
     }
 
-    /// 这条笔记此刻要不要画气泡（空正文没有可展开的东西）。
-    func bubbleVisible(_ n: TextNote) -> Bool {
-        guard !n.text.isEmpty else { return false }
-        switch n.display {
-        case .always: return true
-        case .tap: return expandedNotes.contains(n.id)
-        case .hover: return hoveredNote == n.id
-        }
-    }
+    /// 这条笔记此刻要不要画气泡：按它的展开方式（常显 / 点开 / 悬停）。文字笔记空正文没有可展开的东西。
+    func bubbleVisible(_ n: TextNote) -> Bool { !n.text.isEmpty && bubbleVisible(id: n.id, display: n.display) }
+    func imageBubbleVisible(_ n: ImageNote) -> Bool { bubbleVisible(id: n.id, display: n.display) }
 
-    func imageBubbleVisible(_ n: ImageNote) -> Bool {
-        switch n.display {
+    private func bubbleVisible(id: UUID, display: NoteDisplay) -> Bool {
+        switch display {
         case .always: return true
-        case .tap: return expandedNotes.contains(n.id)
-        case .hover: return hoveredNote == n.id
+        case .tap: return expandedNotes.contains(id)
+        case .hover: return hoveredNote == id
         }
     }
 
@@ -87,7 +62,7 @@ extension ReaderView {
                 if zooming || !inRange, let pin = overlay.pins[key] {
                     let pr = displayPageRect(n.page)
                     wantPins.insert(key)
-                    let c = Self.notePinCenter(n, size: pr.size)
+                    let c = PinGeometry.note(n, size: pr.size)
                     place(pin, center: c, in: pr)
                     if let b = overlay.noteBubbles[n.id], bubbleVisible(n) {
                         wantNotes.insert(n.id)
@@ -102,7 +77,7 @@ extension ReaderView {
                 let t = NoteType.resolve(n.typeId, in: types)
                 let pin = pinView(key)
                 pin.kind = .note(symbol: typed ? t.icon : "note.text", color: typed ? t.nsColor : ReaderMarkColors.noteMarker)
-                place(pin, center: Self.notePinCenter(n, size: pr.size), in: pr)
+                place(pin, center: PinGeometry.note(n, size: pr.size), in: pr)
                 pin.setToolTip(source: [n.display == .hover ? "h" : "", n.text, n.quote]) {
                     n.display == .hover && !n.text.isEmpty ? nil : (n.text.isEmpty ? n.quote : NoteMarkdown.plain(n.text))
                 }
@@ -123,7 +98,7 @@ extension ReaderView {
                     b.onCommit = { [weak self] card, zone in self?.commitCard(id, card: card, zone: zone) }
                     b.onReset = { [weak self] in self?.commitCard(id, card: nil, zone: nil) }
                     b.update(text: n.text, documentId: n.id.uuidString, metrics: m, pageRect: pr,
-                             pin: Self.notePinCenter(n, size: pr.size), card: n.card,
+                             pin: PinGeometry.note(n, size: pr.size), card: n.card,
                              interactive: interactive && n.display != .hover, hasEdit: n.display != .hover)
                 }
             }
@@ -133,7 +108,7 @@ extension ReaderView {
                 if zooming || !inRange, let pin = overlay.pins[key] {   // 同上：缩放中 / 出了实化范围的只挪位置
                     let pr = displayPageRect(n.page)
                     wantPins.insert(key)
-                    let c = Self.imagePinCenter(n, size: pr.size)
+                    let c = PinGeometry.image(n, size: pr.size)
                     place(pin, center: c, in: pr)
                     if let b = overlay.imageBubbles[n.id], imageBubbleVisible(n) {
                         wantImages.insert(n.id)
@@ -146,7 +121,7 @@ extension ReaderView {
                 wantPins.insert(key)
                 let pin = pinView(key)
                 pin.kind = .image
-                place(pin, center: Self.imagePinCenter(n, size: pr.size), in: pr)
+                place(pin, center: PinGeometry.image(n, size: pr.size), in: pr)
                 pin.setToolTip(source: [n.display == .hover ? "h" : "", n.caption, n.sourceLabel]) {
                     n.display == .hover ? nil : (n.caption.isEmpty ? n.sourceLabel : NoteMarkdown.plain(n.caption))
                 }
@@ -166,7 +141,7 @@ extension ReaderView {
                     b.onCommit = { [weak self] card, zone in self?.commitCard(id, card: card, zone: zone) }
                     b.onReset = { [weak self] in self?.commitCard(id, card: nil, zone: nil) }
                     b.update(note: n, info: workspace.imageInfo(sha256: n.image), metrics: bubbleMetrics(pageWidth: pr.width),
-                             pageRect: pr, pin: Self.imagePinCenter(n, size: pr.size), interactive: interactive)
+                             pageRect: pr, pin: PinGeometry.image(n, size: pr.size), interactive: interactive)
                 }
             }
             for (i, p) in session.scratchPads.enumerated() where range.contains(p.anchorPage) {
@@ -175,9 +150,7 @@ extension ReaderView {
                 wantPins.insert(key)
                 let pin = pinView(key)
                 pin.kind = .scratch
-                let c = CGPoint(x: min(max(p.anchorX * pr.width, 12), pr.width - 12),
-                                y: min(max(p.anchorY * pr.height, 10), pr.height - 10))
-                place(pin, center: c, in: pr)
+                place(pin, center: PinGeometry.point(nx: p.anchorX, ny: p.anchorY, size: pr.size), in: pr)
                 let tip = p.displayName(index: i)
                 if pin.toolTip != tip { pin.toolTip = tip }   // 滚动时每帧都走到这里：设 toolTip 会重建提示区，没变就别动
                 let id = p.id, ny = p.anchorY, page = p.anchorPage
@@ -221,12 +194,10 @@ extension ReaderView {
                 let pin = pinView(key)
                 pin.kind = .review
                 let size = ReaderPinView.scratchSize
-                let slotKey = "\(m.page)|\(Int((m.frac * 200).rounded()))"
+                let slotKey = PinGeometry.reviewSlotKey(page: m.page, frac: m.frac)
                 let slot = reviewSlots[slotKey, default: 0]
                 reviewSlots[slotKey] = slot + 1
-                let y = m.frac * pr.height + CGFloat(slot) * (size.height + 2)
-                let c = CGPoint(x: size.width / 2 + 4, y: min(max(y, size.height / 2 + 2), pr.height - size.height / 2 - 2))
-                place(pin, center: c, in: pr)
+                place(pin, center: PinGeometry.review(frac: m.frac, slot: slot, pin: size, size: pr.size), in: pr)
                 let tip = m.remark.isEmpty ? "\(m.tag) · \(String(format: L("Period %d"), m.period))"
                     : "\(m.tag) · \(String(format: L("Period %d"), m.period))\n\(m.remark)"
                 if pin.toolTip != tip { pin.toolTip = tip }

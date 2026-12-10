@@ -384,7 +384,7 @@ final class AppModel: ObservableObject {
                 let color = InkColor.parse(pen?["color"] as? String)
                 let w = (pen?["w"] as? NSNumber)?.doubleValue ?? 8
                 let type = PenBrushType(rawValue: pen?["t"] as? String ?? "") ?? .ballpoint
-                let pts = points(obj["pts"])
+                let pts = InkWire.points(obj["pts"])
                 // 直线（尺子）笔：整笔只有「起点 + 当前终点」两点，move 来的点是**替换终点**而不是追加
                 // （吸附在平板侧做完，Mac 收到的已是吸附后的终点）。见 PROTOCOL.md §4.3 ink begin flags。
                 padInkLine = (obj["line"] as? Bool) ?? false
@@ -392,7 +392,7 @@ final class AppModel: ObservableObject {
                 inkBegin(page: page, color: color, width: w, type: type, points: pts)
                 beginLongPressWatch(page: page, first: pts.first)
             } else if phase == "move" {
-                let pts = points(obj["pts"])
+                let pts = InkWire.points(obj["pts"])
                 if inRadial { updateRadial(pts.last) }
                 else if padInkLine { inkLineTo(pts.last); checkLongPressMovement(pts.last) }
                 else { inkAppend(pts); checkLongPressMovement(pts.last) }
@@ -402,16 +402,16 @@ final class AppModel: ObservableObject {
         case "erase":
             if obj["phase"] as? String == "move" {
                 let page = (obj["page"] as? NSNumber)?.intValue ?? s.currentPageIndex
-                inkErase(points(obj["pts"]), page: page)
+                inkErase(InkWire.points(obj["pts"]), page: page)
             }
         case "probe":
             // 擦除/翻页模式下的平行探针流：不落墨，只驱动长按检测/环形盘（pad 本地擦除/平移照跑）。
             let phase = obj["phase"] as? String ?? ""
             if phase == "begin" {
                 let page = (obj["page"] as? NSNumber)?.intValue ?? s.currentPageIndex
-                beginLongPressWatch(page: page, first: points(obj["pts"]).first)
+                beginLongPressWatch(page: page, first: InkWire.points(obj["pts"]).first)
             } else if phase == "move" {
-                let pts = points(obj["pts"])
+                let pts = InkWire.points(obj["pts"])
                 if inRadial { updateRadial(pts.last) } else { checkLongPressMovement(pts.last) }
             } else if phase == "end" {
                 endInkOrRadial()
@@ -493,119 +493,43 @@ final class AppModel: ObservableObject {
 
     // MARK: - 平板发起的框选移动/缩放（0x47 lassoMove / 0x4A lassoScale）
 
-    /// 平板本地框选/拖动/缩放只是乐观预览（同 `eraseHit` 先例，命中算法客户端复刻一份）；真正的命中判定
-    /// 与数据变更在这里用真源重做一遍——与 Mac 本机 `ReaderSurface+Lasso` 同一套算法（2026-08-17 起：
-    /// 有多边形尾部按多边形命中——笔迹任一点/注解 anchor 中心落多边形内，`InkEdit.pointInPolygon`；
-    /// 无尾部按矩形命中，兼容老客户端），只是这里没有 ghost 阶段：选区与位移/缩放一起送达，
-    /// 一次性判定 + 变更 + 持久化 + 镜像回所有客户端。
+    /// 平板本地的框选 / 拖动 / 缩放只是乐观预览；真正的命中与改数据在这里用真源重做一遍，
+    /// 与 Mac 本机框选调的是同一份（`LassoRegion` 判命中、`DocSession.moveInk` / `scaleInk` 改数据，清理方案 T7）。
+    /// 这里没有预览阶段：选区与位移 / 缩放一起送达，一次性判定 + 改动 + 回一份镜像。
+    /// 🔴 x 区间按画板模式放宽、位移先整体夹住（2026-08-30 用户报「平板上框选移动把笔迹压缩了」）——都在 `moveInk` 里。
     private func applyLassoMove(_ obj: [String: Any], to s: DocSession) {
         let page = (obj["page"] as? NSNumber)?.intValue ?? s.currentPageIndex
-        let rawDx = (obj["dx"] as? NSNumber)?.doubleValue ?? 0
-        let rawDy = (obj["dy"] as? NSNumber)?.doubleValue ?? 0
-        guard rawDx != 0 || rawDy != 0 else { return }
-        lassoApply(obj, to: s, page: page, label: "Move", kind: .move) { changed in
-            // 🔴 两处都不能省（用户 2026-08-30 报「平板上框选移动把笔迹压缩了」）：
-            //  ① `xRange` 要按画板模式放宽——不传就是默认页内 `0...1`，页边笔迹一移动就被
-            //     逐点摁回页边（平板这条路径比 Mac 本机那条更糟：那边至少还是当前那档软边界）；
-            //  ② 位移先经 `fitTranslation` 整体夹住再平移 = **刚性**，撞上边界也只是停住、不变形。
-            let xr = CanvasMargin.xRange(margin: s.canvasMode ? CanvasMargin.limit : 0)
-            let (dx, dy) = InkEdit.fitTranslation(
-                dx: rawDx, dy: rawDy,
-                inkBounds: InkEdit.bounds(changed.strokes.map { s.strokes[$0] }), xRange: xr,
-                noteBounds: changed.notes.reduce(CGRect.null) { $0.union(s.textNotes[$1].anchor) })
-            guard dx != 0 || dy != 0 else { return }
-            // 打点（touch ~/Library/Logs/UniReader-pad.log 开）：这条一行就能判「压缩」出在哪一侧——
-            // 夹后位移与原始位移差很多 = 撞了边界；x 区间是 0...1 = 画板没开到 Mac 这边。
-            DiagLog.pad("框选移动 page=\(page) 命中 笔迹=\(changed.strokes.count) 注解=\(changed.notes.count) "
-                       + "d=(\(String(format: "%.4f", rawDx)),\(String(format: "%.4f", rawDy)))"
-                       + "→(\(String(format: "%.4f", dx)),\(String(format: "%.4f", dy))) "
-                       + "canvas=\(s.canvasMode) x区间=\(String(format: "%.1f…%.1f", xr.lowerBound, xr.upperBound)) "
-                       + "margin=\(String(format: "%.2f", s.canvasMarginLive))")
-            for i in s.strokes.indices where s.strokes[i].page == page && changed.strokes.contains(i) {
-                s.strokes[i] = InkEdit.translated(s.strokes[i], dx: dx, dy: dy, xRange: xr)
-            }
-            for i in s.textNotes.indices where s.textNotes[i].page == page && changed.notes.contains(i) {
-                s.textNotes[i] = InkEdit.translated(s.textNotes[i], dx: dx, dy: dy)
-            }
-        }
+        let dx = (obj["dx"] as? NSNumber)?.doubleValue ?? 0
+        let dy = (obj["dy"] as? NSNumber)?.doubleValue ?? 0
+        guard dx != 0 || dy != 0 else { return }
+        let hit = padLassoHits(obj, in: s, page: page)
+        let moved = s.moveInk(page: page, strokeIDs: hit.strokes, noteIDs: hit.notes, dx: dx, dy: dy)
+        // 打点（touch ~/Library/Logs/UniReader-pad.log 开）：夹后位移与原始位移差很多 = 撞了边界；x 区间是 0...1 = 画板没开到 Mac 这边。
+        DiagLog.pad("框选移动 page=\(page) 命中 笔迹=\(hit.strokes.count) 注解=\(hit.notes.count) "
+                   + "d=(\(String(format: "%.4f", dx)),\(String(format: "%.4f", dy)))"
+                   + "→(\(String(format: "%.4f", moved?.dx ?? 0)),\(String(format: "%.4f", moved?.dy ?? 0))) "
+                   + "canvas=\(s.canvasMode) x区间=\(String(format: "%.1f…%.1f", s.inkEditXRange.lowerBound, s.inkEditXRange.upperBound))")
+        // 零命中 / 没动也要回传：平板提交后进入乐观预览、等两份镜像到齐才清，不回它只能等 1 秒超时弹回（2026-08-18 用户报闪）
+        replyPadMirror(s)
     }
 
-    /// 框选缩放提交（0x4A）：复判命中后 `InkEdit.scaled`（点集绕锚点按轴缩放 + clamp、线宽 ×√(sx·sy)、
-    /// 注解 anchor/rects 同缩放），持久化 + 镜像，与 move 同一套机制。
+    /// 框选缩放提交（0x4A）：复判命中后绕锚点按轴缩放（`DocSession.scaleInk`），与 move 同一套。
     private func applyLassoScale(_ obj: [String: Any], to s: DocSession) {
         let page = (obj["page"] as? NSNumber)?.intValue ?? s.currentPageIndex
-        let a = SIMD2((obj["ax"] as? NSNumber)?.doubleValue ?? 0,
-                      (obj["ay"] as? NSNumber)?.doubleValue ?? 0)
+        let a = SIMD2((obj["ax"] as? NSNumber)?.doubleValue ?? 0, (obj["ay"] as? NSNumber)?.doubleValue ?? 0)
         let sx = (obj["sx"] as? NSNumber)?.doubleValue ?? 1
         let sy = (obj["sy"] as? NSNumber)?.doubleValue ?? 1
         guard sx > 0, sy > 0, sx != 1 || sy != 1 else { return }
-        lassoApply(obj, to: s, page: page, label: "Resize", kind: .scale) { changed in
-            // xRange 同 applyLassoMove：不放宽的话画板模式下页边笔迹一缩放就被摁回页内
-            let xr = CanvasMargin.xRange(margin: s.canvasMode ? CanvasMargin.limit : 0)
-            for i in s.strokes.indices where s.strokes[i].page == page && changed.strokes.contains(i) {
-                s.strokes[i] = InkEdit.scaled(s.strokes[i], anchor: a, sx: sx, sy: sy, xRange: xr)
-            }
-            for i in s.textNotes.indices where s.textNotes[i].page == page && changed.notes.contains(i) {
-                s.textNotes[i] = InkEdit.scaled(s.textNotes[i], anchor: a, sx: sx, sy: sy)
-            }
-        }
-    }
-
-    /// lassoMove/lassoScale 共用：按消息里的选区（多边形尾部优先，否则 x0..y1 矩形）在真源上复判命中
-    /// （只过滤可见图层；规则与 `ReaderSurface+Lasso.finishLassoSelect` 严格一致），命中下标交给
-    /// `mutate` 做平移/缩放；有实际变更才广播镜像（落库由 ContentView 值快照对账自动做）。
-    /// 按消息里的选区在**真源**上复判命中，返回命中的下标集（`lassoApply` 与剪贴板 copy/cut 共用）。
-    /// 选区：多边形尾部（≥3 点）优先；否则 `x0..y1` 矩形（兼容老客户端）。
-    /// 规则与 Mac 本机 `ReaderSurface+Lasso.finishLassoSelect` 严格一致——笔迹任一点落多边形内、
-    /// 注解 anchor 中心落多边形内，且只认可见图层。
-    private func lassoHits(_ obj: [String: Any], in s: DocSession, page: Int)
-    -> (strokes: Set<Int>, notes: Set<Int>) {
-        s.inkEnsureLoaded?(page)   // 笔迹按页窗口装载：这一页不在内存里就先同步补读，否则命中的是空集
-        var poly: [SIMD2<Double>]?
-        if let flat = obj["poly"] as? [Any], flat.count >= 6 {
-            let vals = flat.map { ($0 as? NSNumber)?.doubleValue ?? 0 }
-            poly = stride(from: 0, to: vals.count - vals.count % 2, by: 2).map { SIMD2(vals[$0], vals[$0 + 1]) }
-        }
-        let x0 = (obj["x0"] as? NSNumber)?.doubleValue ?? 0
-        let y0 = (obj["y0"] as? NSNumber)?.doubleValue ?? 0
-        let x1 = (obj["x1"] as? NSNumber)?.doubleValue ?? 0
-        let y1 = (obj["y1"] as? NSNumber)?.doubleValue ?? 0
-        let rect = CGRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0))
-        func strokeHit(_ p: InkPoint) -> Bool {
-            if let poly { return InkEdit.pointInPolygon(SIMD2(p.dx, p.dy), polygon: poly) }
-            return rect.contains(CGPoint(x: p.dx, y: p.dy))
-        }
-        func noteHit(_ n: TextNote) -> Bool {
-            if let poly { return InkEdit.pointInPolygon(SIMD2(n.anchor.midX, n.anchor.midY), polygon: poly) }
-            return rect.intersects(n.anchor) || rect.contains(CGPoint(x: n.anchor.midX, y: n.anchor.midY))
-        }
-        let vis = s.visibleLayerIDs
-        var hitS = Set<Int>(), hitN = Set<Int>()
-        for i in s.strokes.indices where s.strokes[i].page == page && vis.contains(s.strokes[i].layerId) {
-            if s.strokes[i].points.contains(where: strokeHit) { hitS.insert(i) }
-        }
-        for i in s.textNotes.indices where s.textNotes[i].page == page {
-            if noteHit(s.textNotes[i]) { hitN.insert(i) }
-        }
-        return (hitS, hitN)
-    }
-
-    private func lassoApply(_ obj: [String: Any], to s: DocSession, page: Int,
-                            label: String, kind: InkPatch.Kind,
-                            mutate: (_ changed: (strokes: Set<Int>, notes: Set<Int>)) -> Void) {
-        let (hitS, hitN) = lassoHits(obj, in: s, page: page)
-        guard !hitS.isEmpty || !hitN.isEmpty else {
-            // 零命中也要回传未变镜像：客户端提交后进入乐观预览并等回传（web/安卓都是「两条镜像
-            // 到齐才清预览」），不回传它只能等 1s 超时弹回——慢网络下肉眼可见闪烁（2026-08-18 用户报）。
-            replyPadMirror(s)
-            return
-        }
-        s.inkEdit(label, kind: kind) { mutate((hitS, hitN)) }   // 撤销记账（平板发起的这条路径同样可撤）
-        // 页边软边界得跟上：笔画**数**没变，阅读区那个 `onChange(of: strokes.count)` 不会触发
-        // （Mac 本机框选是在 commitLassoMove 里显式补的一次，平板这条路径当初漏了）。
-        // 不补的后果不是「压缩」而是「看不见」：笔迹被挪到当前内容宽之外，两端都画在可视区外面。
-        s.inkMovedRev &+= 1
+        let hit = padLassoHits(obj, in: s, page: page)
+        s.scaleInk(page: page, strokeIDs: hit.strokes, noteIDs: hit.notes, anchor: a, sx: sx, sy: sy)
         replyPadMirror(s)
+    }
+
+    /// 按消息里的选区（`LassoRegion`：多边形尾部优先，否则 `x0..y1` 矩形）在**真源**上复判命中，不信任平板的本地判定。
+    /// 框选移动 / 缩放与剪贴板 copy / cut 共用。
+    private func padLassoHits(_ obj: [String: Any], in s: DocSession, page: Int) -> (strokes: Set<UUID>, notes: Set<UUID>) {
+        s.inkEnsureLoaded?(page)   // 笔迹按页窗口装载：这一页不在内存里就先同步补读，否则命中的是空集
+        return s.inkHits(LassoRegion(obj), page: page)
     }
 
     // MARK: - 平板发起的撤销/重做（0x4F undo）与剪贴板（0x51 clip）
@@ -613,7 +537,7 @@ final class AppModel: ObservableObject {
     /// 平板按了撤销/重做。**栈只有 Mac 一份**，平板不做乐观预览（`PROTOCOL.md §4.1`）：
     /// 撤/重做哪一条栈按「此刻开着哪张画布」选，与 Mac 上 ⌘Z 的语义逐字一致。
     private func applyUndo(_ obj: [String: Any], to s: DocSession) {
-        let redo = (obj["redo"] as? Bool) ?? ((obj["redo"] as? NSNumber)?.boolValue ?? false)
+        let redo = InkWire.flag(obj, "redo")
         if s.openPadID != nil { undoScratch(in: s, redo: redo) } else { undoInk(in: s, redo: redo); replyPadMirror(s) }
         DiagLog.pad("平板\(redo ? "重做" : "撤销")：\(s.openPadID != nil ? "草稿纸" : "页内")")
     }
@@ -621,27 +545,21 @@ final class AppModel: ObservableObject {
     /// 平板发起的剪切/复制/粘贴。剪贴板是 **Mac 的系统剪贴板**，线上不传数据（`PROTOCOL.md §4.1`）
     /// —— 于是平板复制的东西能在 Mac 上粘、也能粘进另一篇文档。
     ///
-    /// copy/cut 的命中同样**用真源复判**（`lassoHits`，与 `lassoMove` 同一套），不信任平板的本地判定。
+    /// copy/cut 的命中同样**用真源复判**（`padLassoHits`，与 `lassoMove` 同一套），不信任平板的本地判定。
     private func applyClip(_ obj: [String: Any], to s: DocSession) {
         let op = obj["op"] as? String ?? "copy"
         let page = (obj["page"] as? NSNumber)?.intValue ?? s.currentPageIndex
         if op == "paste" { applyClipPaste(obj, to: s, page: page); return }
 
         // 草稿纸开着时到不了这里：`handleScratchInput` 先把 clip 截走，按画布坐标处理（`applyScratchClip`）。
-        let (hitS, hitN) = lassoHits(obj, in: s, page: page)
-        guard !hitS.isEmpty || !hitN.isEmpty else { DiagLog.pad("平板 clip \(op)：零命中"); return }
-        let strokes = hitS.map { s.strokes[$0] }
-        let notes = hitN.map { s.textNotes[$0] }
-        InkClipboard.write(strokes: strokes, notes: notes, space: .page,
-                           aspect: pageAspect(of: s, page: page))
+        let hit = padLassoHits(obj, in: s, page: page)
+        let strokes = s.strokes.filter { hit.strokes.contains($0.id) }
+        let notes = s.textNotes.filter { hit.notes.contains($0.id) }
+        guard !strokes.isEmpty || !notes.isEmpty else { DiagLog.pad("平板 clip \(op)：零命中"); return }
+        InkClipboard.write(strokes: strokes, notes: notes, space: .page, aspect: s.pageAspect(page))
         DiagLog.pad("平板 clip \(op)：笔迹 \(strokes.count) 注解 \(notes.count)")
         guard op == "cut" else { return }
-        let goneS = Set(strokes.map(\.id)), goneN = Set(notes.map(\.id))
-        s.inkEdit("Delete", kind: .delete) {
-            s.strokes.removeAll { goneS.contains($0.id) }
-            s.textNotes.removeAll { goneN.contains($0.id) }
-        }
-        s.inkMovedRev &+= 1
+        s.deleteInk(page: page, strokeIDs: hit.strokes, noteIDs: hit.notes)
         replyPadMirror(s)
     }
 
@@ -653,11 +571,10 @@ final class AppModel: ObservableObject {
         let nx = (obj["nx"] as? NSNumber)?.doubleValue ?? 0.5
         let ny = (obj["ny"] as? NSNumber)?.doubleValue ?? 0.5
         // 纸上的粘贴不走这里（`applyScratchClip`，落点是平板视口正中的画布坐标）
-        let xr = CanvasMargin.xRange(margin: s.canvasMode ? CanvasMargin.limit : 0)
         let out = InkPaste.place(
             strokes: clip.strokes, notes: clip.notes, space: clip.space,
-            page: page, center: CGPoint(x: nx, y: ny), targetAspect: pageAspect(of: s, page: page),
-            xRange: xr, layers: Set(s.inkLayers.map(\.id)),
+            page: page, center: CGPoint(x: nx, y: ny), targetAspect: s.pageAspect(page),
+            xRange: s.inkEditXRange, layers: Set(s.inkLayers.map(\.id)),
             fallbackLayer: s.activeLayerID ?? InkLayer.defaultID,
             types: Set(s.noteTypes.map(\.id)))
         guard !out.strokes.isEmpty || !out.notes.isEmpty else { return }
@@ -666,16 +583,7 @@ final class AppModel: ObservableObject {
             s.textNotes.append(contentsOf: out.notes)
         }
         DiagLog.pad("平板 clip paste：页 \(page) 落 \(out.strokes.count) 笔 \(out.notes.count) 注解")
-        s.inkMovedRev &+= 1   // 可能粘到了页边更远处，软边界要跟上（同 lassoApply）
         replyPadMirror(s)
-    }
-
-    /// 某页的显示纵横比（页高/页宽，CropBox 优先 + rotation，与页内笔迹同一个口径）。
-    /// 阅读区那份在视图里（`ReaderSurface.pageAspect`），这里是模型侧的同款——平板路径够不着视图。
-    private func pageAspect(of s: DocSession, page: Int) -> Double {
-        guard let p = s.pdf?.page(at: page) else { return 1.4142 }
-        let size = PageBitmap.displaySize(p, align: s.pageAlign(page))
-        return size.width > 0 ? Double(size.height / size.width) : 1.4142
     }
 
     // MARK: - 平板自由文字笔记（kind=0 点注解）
@@ -891,9 +799,7 @@ final class AppModel: ObservableObject {
     }
 
     private func currentPageAspect(page: Int) -> Double {
-        guard let pdf = padSession?.pdf, page >= 0, page < pdf.pageCount, let pg = pdf.page(at: page) else { return 1 }
-        let b = padSession?.pageAlign(page)?.alignedSize ?? pg.bounds(for: PageBitmap.effectiveBox(pg)).size
-        return b.width > 0 ? Double(b.height / b.width) : 1
+        padSession?.pageAspect(page) ?? PageAspect.fallback
     }
 
     /// 应用一次选笔（画布悬浮工具条点插槽 / 平板 PageDown 上报，殊途同归）。选笔即回到笔记模式
@@ -1015,23 +921,15 @@ final class AppModel: ObservableObject {
     /// （平板已按 45° 吸附算好终点；一批里只有最后一个点是当前终点，中间的是过程点，丢弃）。
     /// 与 `localInkDragGesture` 的 ⇧ 尺子分支同语义。
     ///
-    /// 压感取**这一笔的峰值**、两端同值（`linePressure`）：两点直线的线宽只由终点压感决定，
+    /// 压感取**这一笔的峰值**、两端同值（`InkEdit.lineTo`）：两点直线的线宽只由终点压感决定，
     /// 而终点每帧被整个替换掉——抬笔前最后一个采样的压感几乎为 0，整条线于是在抬笔那一刻
     /// 缩成头发丝（用户报）。平板侧同规则先算一遍（本地即时回显要对得上），这里再取一次
     /// max 是幂等的，顺带兜住不带这条规则的旧采集页。
     func inkLineTo(_ p: InkPoint?, in session: DocSession? = nil) {
-        guard let p, let s = session ?? padSession, var st = s.liveStroke,
-              let a = st.points.first else { return }
-        let z = AppModel.linePressure(st.points, p)
-        st.points = [InkPoint(a.x, a.y, z), InkPoint(p.x, p.y, z)]; s.liveStroke = st
+        guard let p, let s = session ?? padSession, var st = s.liveStroke, let pts = InkEdit.lineTo(st.points, p) else { return }
+        st.points = pts
+        s.liveStroke = st
         s.hover = HoverPoint(page: st.page, nx: p.dx, ny: p.dy)
-    }
-    /// 尺子笔的恒定压感 = 起点、上一个终点、这个新终点里的最大值（见 `inkLineTo`）。
-    /// 页内与草稿纸两条链路共用一份，别各写各的。
-    static func linePressure(_ points: [InkPoint], _ p: InkPoint) -> Float {
-        var z = p.z
-        for q in points.prefix(2) { z = max(z, q.z) }
-        return z
     }
     func inkEnd(in session: DocSession? = nil) {
         guard let s = session ?? padSession, let st = s.liveStroke else { return }
@@ -1069,11 +967,9 @@ final class AppModel: ObservableObject {
 
     // MARK: - 撤销 / 重做（页内笔迹 + 文字注解 / 草稿纸笔迹）
 
-    /// 撤销或重做一步**页内**编辑。落库与平板镜像都由 `DocTabModel` 的订阅完成，这里只补数组变更本身表达不了的事：
-    /// 给阅读区一个「有笔迹原地动过」的信号（页边软边界要跟上，笔画数不变时那个 `onChange(of: strokes.count)` 不会响）。
+    /// 撤销或重做一步**页内**编辑。落库、平板镜像、页边软边界都跟着数组的订阅走。
     func undoInk(in s: DocSession, redo: Bool) {
-        guard s.applyInkUndo(redo: redo) else { return }
-        s.inkMovedRev &+= 1
+        s.applyInkUndo(redo: redo)
     }
 
     /// 撤销或重做一步**草稿纸**编辑（同上，镜像走草稿纸那条）。
@@ -1089,7 +985,7 @@ final class AppModel: ObservableObject {
         guard server.hasClients, let s = padSession else { padStrokesSent = nil; return }
         let t0 = CFAbsoluteTimeGetCurrent()
         let visible = padVisibleStrokes(s)
-        let list = strokeDicts(visible)
+        let list = InkWire.dicts(visible, withPage: true)
         server.broadcast(["type": "strokes", "list": list])
         padStrokesSent = MirrorSent(session: s.id, value: visible)
         // 全量镜像的建帧成本（`DiagLog.pad`，默认关）：擦除时每收一批点就走一遍这里，
@@ -1118,7 +1014,7 @@ final class AppModel: ObservableObject {
         if let m = padStrokesSent, m.session == s.id, now.count >= m.value.count,
            now.prefix(m.value.count).elementsEqual(m.value) {
             if now.count > m.value.count {
-                server.broadcast(["type": "strokesAppend", "list": strokeDicts(Array(now[m.value.count...]))])
+                server.broadcast(["type": "strokesAppend", "list": InkWire.dicts(Array(now[m.value.count...]), withPage: true)])
                 padStrokesSent = MirrorSent(session: s.id, value: now)
             }
         } else {
@@ -1135,14 +1031,6 @@ final class AppModel: ObservableObject {
         guard s.id == padSession?.id else { return }
         broadcastStrokes()
         broadcastNotes()
-    }
-
-    private func strokeDicts(_ strokes: [InkStroke]) -> [[String: Any]] {
-        strokes.map { st in
-            ["page": st.page,
-             "pen": ["color": st.color.cssRGBA, "w": st.width, "t": st.type.rawValue],
-             "pts": st.points.map { [$0.x, $0.y, $0.z] }]
-        }
     }
 
     /// 把平板当前会话的图层表（名字/颜色/可见性）+ 当前作画图层推给平板（同 `broadcastPens` 套路）。
@@ -1213,63 +1101,16 @@ final class AppModel: ObservableObject {
         padMarksSent = MirrorSent(session: s.id, value: PadMarksState(s))
     }
 
-    private func points(_ any: Any?) -> [InkPoint] {
-        guard let raw = any as? [[NSNumber]] else { return [] }
-        return raw.map { p in
-            InkPoint(p.count > 0 ? p[0].floatValue : 0,
-                     p.count > 1 ? p[1].floatValue : 0,
-                     p.count > 2 ? p[2].floatValue : 0.5)
-        }
-    }
-
-    /// 擦除分派（半径都是 `eraserRadius`，页内归一化）：
-    /// - 整笔（`.stroke`）：任一点命中即删整条（旧 eraseNear 的 removeAll 语义）；
-    /// - 局部（`.partial`）：逐笔用 `InkEdit.splitStroke` 切段替换——剔除命中点，连续未命中段各成新笔画
-    ///   （空 = 整笔消除）；新 id 被 persistInk 对账识别为「旧删新增」，持久化零改动。
+    /// 页内擦除（半径 `eraserRadius`，页内归一化；整笔 / 局部两种模式与草稿纸同一份 `InkEdit.erase`）：
+    /// 只擦这一页、可见图层（隐藏的图层不该被误擦）；擦除点的 z 槽位按 `splitStroke` 约定改装页号（跨页不串）。
     /// 返回**这一批到底擦掉了东西没有**。没擦到就一个字节都不写回 `s.strokes`——那次赋值本身
     /// （`@Published`）就是一次全窗视图树重算 + 一次全表对账，调用方还会据此决定发不发全量镜像。
     @discardableResult
     private func eraseNear(_ s: DocSession, _ es: [InkPoint], page: Int) -> Bool {
-        guard !es.isEmpty else { return false }
-        let r2 = Float(eraserRadius * eraserRadius)
-        let vis = s.visibleLayerIDs   // 橡皮只影响可见图层：隐藏的图层不该被误擦
-        if eraserMode == .stroke {
-            let before = s.strokes.count
-            var kept: [InkStroke] = []
-            kept.reserveCapacity(before)
-            for st in s.strokes {
-                var hit = false
-                if st.page == page, vis.contains(st.layerId) {
-                    outer: for sp in st.points {
-                        for e in es {
-                            let dx = sp.x - e.x, dy = sp.y - e.y
-                            if dx * dx + dy * dy <= r2 { hit = true; break outer }
-                        }
-                    }
-                }
-                if !hit { kept.append(st) }
-            }
-            guard kept.count != before else { return false }
-            s.strokes = kept
-            return true
-        }
-        // 擦除点无压感，z 槽位按 `InkEdit.splitStroke` 约定改装页号（跨页不串）。
+        let vis = s.visibleLayerIDs
         let eps = es.map { InkPoint($0.x, $0.y, Float(page)) }
-        var out: [InkStroke] = []
-        out.reserveCapacity(s.strokes.count)
-        var changed = false
-        for st in s.strokes {
-            if st.page == page, vis.contains(st.layerId) {
-                let parts = InkEdit.splitStroke(st, erasePts: eps, r: eraserRadius)
-                // 「原样一条、点数不变」＝这一笔没被碰到。切了段（parts 变多/变空）或剔了点
-                // （点数变少）才算改过 —— 逐点比值没必要，splitStroke 只会删点不会改点。
-                if parts.count != 1 || parts[0].points.count != st.points.count { changed = true }
-                out.append(contentsOf: parts)
-            } else {
-                out.append(st)
-            }
-        }
-        guard changed else { return false }
+        guard let out = InkEdit.erase(s.strokes, points: eps, radius: eraserRadius, wholeStroke: eraserMode == .stroke,
+                                      include: { $0.page == page && vis.contains($0.layerId) }) else { return false }
         s.strokes = out
         return true
     }
@@ -1498,10 +1339,8 @@ final class AppModel: ObservableObject {
     /// 即：纯浪费。故整段删除，兜底路由改为同样走 `pageProvider`（见 `LANServer.route`）。
     func push() {
         guard server.hasClients, let s = padSession, let pdf = s.pdf,
-              let page = pdf.page(at: s.currentPageIndex) else { return }
+              let b = s.pageSize(s.currentPageIndex) else { return }
         padRender.setPad(pdf: pdf, key: s.displayKey, align: s.scanAlign)   // 方案 B：更新按页渲染源
-        // 开着扫描页对齐：页面尺寸是对齐后的（`SCAN-ALIGN-PLAN.md §4`）
-        let b = s.pageAlign(s.currentPageIndex)?.alignedSize ?? page.bounds(for: PageBitmap.effectiveBox(page)).size
         server.setPage(index: s.currentPageIndex,
                        count: pdf.pageCount,
                        width: Double(b.width),
@@ -1549,13 +1388,10 @@ final class AppModel: ObservableObject {
         let key = s.displayKey
         if !force && key == pushedLayoutKey { return }
         pushedLayoutKey = key
-        var pages: [[Double]] = []
-        pages.reserveCapacity(pdf.pageCount)
-        for i in 0..<pdf.pageCount {
-            // 开着扫描页对齐：对齐后的页面尺寸（参数表里现成，不碰 PDF）
-            let b = s.pageAlign(i)?.alignedSize
-                ?? pdf.page(at: i).map { $0.bounds(for: PageBitmap.effectiveBox($0)).size } ?? .zero
-            pages.append([Double(b.width), Double(b.height)])
+        // 每页显示尺寸（含旋转换边、扫描页对齐，`DocSession.pageSize`）
+        let pages: [[Double]] = (0..<pdf.pageCount).map { i in
+            let b = s.pageSize(i) ?? .zero
+            return [Double(b.width), Double(b.height)]
         }
         // docId / v = 显示身份（`SCAN-ALIGN-PLAN.md §4`）：没开对齐就是内容哈希，与从前逐字节相同；
         // 开着时带戳，平板页图缓存按 `v` 换键，目录 / 书签的核对也用同一个值。

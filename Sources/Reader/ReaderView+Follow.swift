@@ -130,10 +130,6 @@ extension ReaderView {
                 self?.refreshCanvasMargin()
             }
             .store(in: &bag)
-        session.$inkMovedRev
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.refreshCanvasMargin() }
-            .store(in: &bag)
         session.$liveStroke
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in

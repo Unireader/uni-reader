@@ -2,6 +2,7 @@ import AppKit
 import PDFKit
 import XCTest
 @testable import UniReader
+import UniCore
 
 /// 旋转页出图回归（`PageBitmap.render` / `renderTile`）：PDF 页带 `/Rotate` 0 / 90 / 180 / 270 时，整页图与贴片的方向要和
 /// 系统缩略图（`PDFPage.thumbnail`，PDFKit 自己处理旋转）一致。合成一页四角四种颜色（左下红、右下绿、左上蓝、右上黄），比四角。
@@ -9,6 +10,10 @@ import XCTest
 /// 显示尺寸换边 + 贴片平移」已落进 `PageBitmap`；现在直接测真出图。对应 `TODO.md` 遗留「旋转页没用真实旋转 PDF 验证」的出图那一半。）
 final class RotatedPageRenderTests: XCTestCase {
     private func makePage(rotation: Int) throws -> PDFPage {
+        try XCTUnwrap(makeDoc(rotation: rotation).page(at: 0))
+    }
+
+    private func makeDoc(rotation: Int) throws -> PDFDocument {
         let data = NSMutableData()
         var box = CGRect(x: 0, y: 0, width: 400, height: 300)
         let ctx = try XCTUnwrap(CGContext(consumer: try XCTUnwrap(CGDataConsumer(data: data as CFMutableData)), mediaBox: &box, nil))
@@ -21,9 +26,9 @@ final class RotatedPageRenderTests: XCTestCase {
         fill(CGRect(x: 0, y: 300 - s, width: s, height: s), CGColor(red: 0, green: 0, blue: 1, alpha: 1))
         fill(CGRect(x: 400 - s, y: 300 - s, width: s, height: s), CGColor(red: 1, green: 1, blue: 0, alpha: 1))
         ctx.endPDFPage(); ctx.closePDF()
-        let page = try XCTUnwrap(PDFDocument(data: data as Data)?.page(at: 0))
-        page.rotation = rotation
-        return page
+        let doc = try XCTUnwrap(PDFDocument(data: data as Data))
+        try XCTUnwrap(doc.page(at: 0)).rotation = rotation
+        return doc
     }
 
     /// 图四角（内缩 12%）的颜色名：[左上, 右上, 左下, 右下]（位图视觉方位）。
@@ -68,6 +73,20 @@ final class RotatedPageRenderTests: XCTestCase {
                                                          scale: 1, align: nil))
             XCTAssertEqual(corners(tl)[0], expect[0], "rot=\(rot)：左上 1/4 贴片的左上角 = 整页左上角")
             XCTAssertEqual(corners(br)[3], expect[3], "rot=\(rot)：右下 1/4 贴片的右下角 = 整页右下角")
+        }
+    }
+
+    /// P0-25：平板 `layout`、长按判定、粘贴折算用的页尺寸（`DocSession.pageSize` / `pageAspect`）按旋转换边。
+    /// 原来 `AppModel` 里三处手写 `bounds(for: effectiveBox)`，旋转 90° 的页在平板上宽高对调。
+    @MainActor func testSessionPageSizeFollowsRotation() throws {
+        for rot in [0, 90, 180, 270] {
+            let s = DocSession()
+            s.pdf = try makeDoc(rotation: rot)
+            let size = try XCTUnwrap(s.pageSize(0))
+            XCTAssertEqual(size, rot % 180 == 0 ? CGSize(width: 400, height: 300) : CGSize(width: 300, height: 400), "rot=\(rot)")
+            XCTAssertEqual(s.pageAspect(0), Double(size.height / size.width), accuracy: 1e-9)
+            XCTAssertNil(s.pageSize(1), "没有这一页")
+            XCTAssertEqual(s.pageAspect(1), PageAspect.fallback, "拿不到按 A4")
         }
     }
 }

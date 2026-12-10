@@ -30,9 +30,9 @@ extension AppModel {
                                 color: InkColor.parse(pen?["color"] as? String),
                                 width: (pen?["w"] as? NSNumber)?.doubleValue ?? 8,
                                 type: PenBrushType(rawValue: pen?["t"] as? String ?? "") ?? .ballpoint,
-                                points: scratchPoints(obj["pts"]))
+                                points: InkWire.points(obj["pts"]))
             } else if phase == "move" {
-                let pts = scratchPoints(obj["pts"])
+                let pts = InkWire.points(obj["pts"])
                 if padInkLine { scratchInkLineTo(pts.last, in: s) } else { scratchInkAppend(pts, in: s) }
             } else if phase == "end" {
                 scratchInkEnd(in: s)
@@ -40,7 +40,7 @@ extension AppModel {
             return true
         case "erase":
             if obj["phase"] as? String == "move" {
-                padScratchErase.move(scratchPoints(obj["pts"]), on: s)
+                padScratchErase.move(InkWire.points(obj["pts"]), on: s)
             } else if obj["phase"] as? String == "end" {
                 padScratchErase.end()   // 里面先把攒着的点擦掉
             }
@@ -74,8 +74,7 @@ extension AppModel {
         if handleScratchInput(obj, to: s) { return }
         switch type {
         case "undo":
-            let redo = (obj["redo"] as? Bool) ?? ((obj["redo"] as? NSNumber)?.boolValue ?? false)
-            undoScratch(in: s, redo: redo)
+            undoScratch(in: s, redo: InkWire.flag(obj, "redo"))
         case "scratchPaper": applyScratchPaper(obj, to: s)
         case "boardViewport": applyBoardViewport(obj, to: s)
         default: break
@@ -84,46 +83,17 @@ extension AppModel {
 
     // MARK: - 平板上行：纸上的框选移动 / 缩放与剪贴板（画布坐标）
 
-    /// 按消息里的选区在真源上复判命中：纸上这张的笔迹，任一点落在多边形内（无多边形尾部时退回 x0..y1 矩形）。
-    /// 与 Mac 本机 `ScratchPadNSView.finishLassoSelect` 的笔迹那一半同一口径；平板上的框选只作用于笔迹，不碰图片。
-    private func scratchLassoHits(_ obj: [String: Any], in s: DocSession, pad: UUID) -> [Int] {
-        var poly: [SIMD2<Double>]?
-        if let flat = obj["poly"] as? [Any], flat.count >= 6 {
-            let v = flat.map { ($0 as? NSNumber)?.doubleValue ?? 0 }
-            poly = stride(from: 0, to: v.count - v.count % 2, by: 2).map { SIMD2(v[$0], v[$0 + 1]) }
-        }
-        let x0 = (obj["x0"] as? NSNumber)?.doubleValue ?? 0, y0 = (obj["y0"] as? NSNumber)?.doubleValue ?? 0
-        let x1 = (obj["x1"] as? NSNumber)?.doubleValue ?? 0, y1 = (obj["y1"] as? NSNumber)?.doubleValue ?? 0
-        let rect = CGRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0))
-        func hit(_ p: InkPoint) -> Bool {
-            if let poly { return InkEdit.pointInPolygon(SIMD2(p.dx, p.dy), polygon: poly) }
-            return rect.contains(CGPoint(x: p.dx, y: p.dy))
-        }
-        return s.scratchStrokes.indices.filter { i in
-            s.scratchStrokes[i].padId == pad && s.scratchStrokes[i].points.contains(where: hit)
-        }
-    }
-
-    /// `lassoMove` / `lassoScale` 落在纸上：复判命中 → 平移 / 缩放（`InkEdit.canvasTranslated/canvasScaled`，
-    /// 与 Mac 本机框选同一份）→ 进撤销栈 → 广播。**零命中也回传镜像**：平板提交后在等回推结算本地预览。
+    /// `lassoMove` / `lassoScale` 落在纸上：按消息里的选区（画布坐标，`LassoRegion`）在真源上复判命中 →
+    /// 平移 / 缩放（`DocSession.moveScratch` / `scaleScratch`，与 Mac 本机纸上框选同一份）→ 进撤销栈 → 广播。
+    /// 平板上的框选只作用于笔迹，不碰图片。**零命中也回传镜像**：平板提交后在等回推结算本地预览。
     private func applyScratchLasso(_ obj: [String: Any], in s: DocSession, pad: UUID) {
         let isScale = obj["type"] as? String == "lassoScale"
-        let hits = scratchLassoHits(obj, in: s, pad: pad)
+        let hits = s.scratchHits(LassoRegion(obj), pad: pad)
+        func d(_ k: String, _ v: Double) -> Double { (obj[k] as? NSNumber)?.doubleValue ?? v }
         if isScale {
-            let a = SIMD2((obj["ax"] as? NSNumber)?.doubleValue ?? 0, (obj["ay"] as? NSNumber)?.doubleValue ?? 0)
-            let sx = (obj["sx"] as? NSNumber)?.doubleValue ?? 1, sy = (obj["sy"] as? NSNumber)?.doubleValue ?? 1
-            if !hits.isEmpty, sx > 0, sy > 0, sx != 1 || sy != 1 {
-                s.scratchEdit("Resize", kind: .scale) {
-                    for i in hits { s.scratchStrokes[i] = InkEdit.canvasScaled(s.scratchStrokes[i], anchor: a, sx: sx, sy: sy) }
-                }
-            }
+            s.scaleScratch(ids: hits, anchor: SIMD2(d("ax", 0), d("ay", 0)), sx: d("sx", 1), sy: d("sy", 1))
         } else {
-            let dx = (obj["dx"] as? NSNumber)?.doubleValue ?? 0, dy = (obj["dy"] as? NSNumber)?.doubleValue ?? 0
-            if !hits.isEmpty, dx != 0 || dy != 0 {
-                s.scratchEdit("Move", kind: .move) {
-                    for i in hits { s.scratchStrokes[i] = InkEdit.canvasTranslated(s.scratchStrokes[i], dx: dx, dy: dy) }
-                }
-            }
+            s.moveScratch(ids: hits, dx: d("dx", 0), dy: d("dy", 0))
         }
         DiagLog.pad("纸上框选\(isScale ? "缩放" : "移动") 命中 \(hits.count) 条")
         broadcastScratchStrokes()
@@ -144,29 +114,18 @@ extension AppModel {
             broadcastScratchStrokes()
             return
         }
-        let hits = scratchLassoHits(obj, in: s, pad: pad)
+        let hits = s.scratchHits(LassoRegion(obj), pad: pad)
         guard !hits.isEmpty else {
             DiagLog.pad("平板 clip \(op)：纸上零命中")
             if op == "cut" { broadcastScratchStrokes() }   // 平板剪切时已乐观删掉，零命中要把它们送回去
             return
         }
-        let picked = hits.map { s.scratchStrokes[$0] }
+        let picked = s.scratchStrokes.filter { hits.contains($0.id) }
         InkClipboard.write(strokes: picked, space: .canvas)
         DiagLog.pad("平板 clip \(op)：纸上 \(picked.count) 条")
         guard op == "cut" else { return }
-        let gone = Set(picked.map(\.id))
-        s.scratchEdit("Delete", kind: .delete) { s.scratchStrokes.removeAll { gone.contains($0.id) } }
+        s.deleteScratch(ids: hits)
         broadcastScratchStrokes()
-    }
-
-    /// 线上点集 → 画布坐标点（与页内的 `points(_:)` 同结构，只是不再是 0~1）。
-    private func scratchPoints(_ any: Any?) -> [InkPoint] {
-        guard let raw = any as? [[NSNumber]] else { return [] }
-        return raw.map { p in
-            InkPoint(p.count > 0 ? p[0].floatValue : 0,
-                     p.count > 1 ? p[1].floatValue : 0,
-                     p.count > 2 ? p[2].floatValue : 0.5)
-        }
     }
 
     // MARK: - 落墨 API（平板上行与 Mac 本机落墨共用，同 `inkBegin` 一族的分工）
@@ -186,9 +145,8 @@ extension AppModel {
     /// 直线（尺子）笔：整笔恒为「起点 → 当前终点」两点，新点替换终点（同 `inkLineTo`，
     /// 压感同样取这一笔的峰值、两端同值——理由见那里）。
     func scratchInkLineTo(_ p: InkPoint?, in s: DocSession) {
-        guard let p, var st = s.scratchLive, let a = st.points.first else { return }
-        let z = AppModel.linePressure(st.points, p)
-        st.points = [InkPoint(a.x, a.y, z), InkPoint(p.x, p.y, z)]
+        guard let p, var st = s.scratchLive, let pts = InkEdit.lineTo(st.points, p) else { return }
+        st.points = pts
         s.scratchLive = st
     }
 
@@ -216,52 +174,13 @@ extension AppModel {
                              strokesBefore: before, strokesAfter: s.scratchStrokes)
     }
 
+    /// 整笔 / 局部两种模式与页内同一份（`InkEdit.erase`，带外框预筛）；`splitStroke` 的 z 槽位区分页，草稿纸只有一张画布 → 恒填 0。
+    /// 没擦到就不写回 `@Published`（下游的落库对账、出图对账、平板镜像整块画板会白过一遍）。
     private func eraseScratchNear(_ pts: [InkPoint], in s: DocSession) {
-        guard let padId = s.openPadID, !pts.isEmpty else { return }
-        let r = eraserRadius * ScratchPad.eraserRefWidth
-        let r2 = Float(r * r)
-        // 预筛：擦除点的外框四周各放出 r。一个点都不在框里的笔迹不可能被擦到，整条原样留下，
-        // 不用拿它的每个点去跟每个擦除点算距离（画板近万条、擦除只碰到几条）
-        let rf = Float(r)
-        var lo = SIMD2<Float>(.greatestFiniteMagnitude, .greatestFiniteMagnitude)
-        var hi = -lo
-        for e in pts { lo = pointwiseMin(lo, SIMD2(e.x, e.y)); hi = pointwiseMax(hi, SIMD2(e.x, e.y)) }
-        let x0 = lo.x - rf, y0 = lo.y - rf, x1 = hi.x + rf, y1 = hi.y + rf
-        func near(_ st: InkStroke) -> Bool {
-            st.points.withUnsafeBufferPointer { b in
-                for p in b where p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 { return true }
-                return false
-            }
-        }
-        if eraserMode == .stroke {
-            let kept = s.scratchStrokes.filter { st in
-                guard st.padId == padId, near(st) else { return true }
-                for sp in st.points {
-                    for e in pts {
-                        let dx = sp.x - e.x, dy = sp.y - e.y
-                        if dx * dx + dy * dy <= r2 { return false }
-                    }
-                }
-                return true
-            }
-            // 没擦到就别写 @Published（免得空刷一帧）。🔴 别在 `s.scratchStrokes` 上就地 `removeAll`：
-            // 那样不管删没删都会发一次变化，下游（落库对账、出图对账、平板镜像）整块画板白过一遍
-            guard kept.count != s.scratchStrokes.count else { return }
-            s.scratchStrokes = kept
-            return
-        }
-        // 局部擦除：`splitStroke` 用 z 槽位区分「不同页不串」，草稿纸只有一张画布 → 恒填 0。
+        guard let padId = s.openPadID else { return }
         let eps = pts.map { InkPoint($0.x, $0.y, 0) }
-        var out: [InkStroke] = []
-        out.reserveCapacity(s.scratchStrokes.count)
-        var changed = false
-        for st in s.scratchStrokes {
-            guard st.padId == padId, near(st) else { out.append(st); continue }
-            let parts = InkEdit.splitStroke(st, erasePts: eps, r: r)
-            if parts.count != 1 || parts.first != st { changed = true }
-            out.append(contentsOf: parts)
-        }
-        guard changed else { return }
+        guard let out = InkEdit.erase(s.scratchStrokes, points: eps, radius: eraserRadius * ScratchPad.eraserRefWidth,
+                                      wholeStroke: eraserMode == .stroke, include: { $0.padId == padId }) else { return }
         s.scratchStrokes = out
     }
 
@@ -400,13 +319,6 @@ extension AppModel {
         return (max(0, p - r)...min(n - 1, p + r), p)
     }
 
-    private func scratchDicts(_ strokes: [InkStroke]) -> [[String: Any]] {
-        strokes.map { st in
-            ["pen": ["color": st.color.cssRGBA, "w": st.width, "t": st.type.rawValue],
-             "pts": st.points.map { [$0.x, $0.y, $0.z] }]
-        }
-    }
-
     /// **当前打开的那张纸**上的全部笔迹（画布坐标）。没开纸就发空表——平板据此清掉本地残留。
     /// 与 `broadcastStrokes` 同款全量镜像语义（Mac 唯一真源，平板不落库），`ackRel` 由
     /// `LANServer.rawSend` 按收件人补（平板靠它分辨中途快照，见 PROTOCOL.md §4.2）。
@@ -424,7 +336,7 @@ extension AppModel {
         let sent = window.map { w in all.filter { w.pages.contains(s.boardPageIndex(of: $0)) } } ?? all
         scratchMirror = ScratchMirror(sessionID: s.id, padID: s.openPadID, all: all,
                                       window: window?.pages, center: window?.center ?? 0)
-        server.broadcast(["type": "scratchStrokes", "list": scratchDicts(sent)])
+        server.broadcast(["type": "scratchStrokes", "list": InkWire.dicts(sent, withPage: false)])
     }
 
     /// 草稿纸 / 画板笔迹变了（`DocTabModel` 的订阅）：原有的一条没动、只在末尾多了几条 → 只发新增的
@@ -439,7 +351,7 @@ extension AppModel {
            all.count > m.all.count, all.prefix(m.all.count).elementsEqual(m.all) {
             let added = Array(all[m.all.count...])
             scratchMirror?.all = all
-            server.broadcast(["type": "scratchStrokesAppend", "list": scratchDicts(added)])
+            server.broadcast(["type": "scratchStrokesAppend", "list": InkWire.dicts(added, withPage: false)])
             return
         }
         // 跟平板手上那份一模一样：平板发起的框选 / 粘贴 / 撤销已经当场回过一份全量（平板等它清预览，同 `replyPadMirror`），这是同一处改动迟到的订阅，

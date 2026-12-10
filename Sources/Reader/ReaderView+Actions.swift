@@ -193,18 +193,17 @@ extension ReaderView {
         }
     }
 
-    /// 选区批注：拖的是图钉本身（中心钳在页内，同 `notePinCenter` 的边距）。返回它的页与此刻的图钉中心（页内屏幕点）。
+    /// 选区批注：拖的是图钉本身（中心钳在页内，`PinGeometry` 的边距）。返回它的页与此刻的图钉中心（页内屏幕点）。
     private func selectionPin(id: UUID) -> (index: Int, pageRect: CGRect, center: CGPoint)? {
         guard let i = session.textNotes.firstIndex(where: { $0.id == id }), !session.textNotes[i].rects.isEmpty else { return nil }
         let pr = displayPageRect(session.textNotes[i].page)
-        return (i, pr, Self.notePinCenter(session.textNotes[i], size: pr.size))
+        return (i, pr, PinGeometry.note(session.textNotes[i], size: pr.size))
     }
 
     /// 图钉拖动位移（屏幕点）夹到锚点不出本页。
     func clampPinDrag(_ id: UUID, _ t: CGSize) -> CGSize {
         if let s = selectionPin(id: id) {
-            return CGSize(width: min(max(t.width, 12 - s.center.x), s.pageRect.width - 12 - s.center.x),
-                          height: min(max(t.height, 10 - s.center.y), s.pageRect.height - 10 - s.center.y))
+            return PinGeometry.clampDrag(t, center: s.center, size: s.pageRect.size)
         }
         guard let a = pinAnchor(id: id) else { return t }
         let pr = displayPageRect(a.page)

@@ -180,10 +180,8 @@ extension ReaderView {
             return .ink(start: (n0.page, Double(n0.nx), Double(n0.ny)), erase: erase)
         case .lasso:
             var mode = LassoDragMode.select
-            if let sel = lassoSelection, let box = lassoDisplayBox(sel) {
-                if let h = lassoHandleHit(at: t.startDisplay, box: box) { mode = .scale(h) }
-                else if box.insetBy(dx: -8, dy: -8).contains(t.startDisplay) { mode = .move }
-            }
+            if let sel = lassoSelection, let box = lassoDisplayBox(sel),
+               let m = LassoGeometry.beginMode(at: t.startDisplay, box: box) { mode = m }
             if mode == .select {
                 lassoSelection = nil
                 lassoPath = [t.startDoc]

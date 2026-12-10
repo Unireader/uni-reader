@@ -88,7 +88,7 @@ final class ScratchPadNSView: NSView {
     private var lassoPath: [CGPoint]?
     private var lassoSel: (ids: Set<UUID>, bounds: CGRect)?
     private var lassoGhost: CGSize = .zero
-    private var lassoScale: (sx: CGFloat, sy: CGFloat, handle: LassoHandle)?
+    private var lassoScale: LassoScale?
 
     private var bag = Set<AnyCancellable>()
     private var trackingArea: NSTrackingArea?
@@ -152,12 +152,7 @@ final class ScratchPadNSView: NSView {
         UserDefaults.standard.bool(forKey: "nightMode") ? NSColor(white: 0.06, alpha: 1) : .windowBackgroundColor
     }
 
-    private var pageAspect: Double {
-        guard let p = pad, let page = session.pdf?.page(at: p.anchorPage) else { return 1.4142 }
-        let s = PageBitmap.displaySize(page, align: session.pageAlign(p.anchorPage))
-        return s.width > 0 ? Double(s.height / s.width) : 1.4142
-    }
-    private var pageCanvasRect: CGRect { pad?.pageRect(aspect: pageAspect) ?? .zero }
+    private var pageCanvasRect: CGRect { pad.map { $0.pageRect(aspect: session.pageAspect($0.anchorPage)) } ?? .zero }
     private var showsPage: Bool {
         guard let p = pad else { return false }
         return p.showPage && session.pdf?.page(at: p.anchorPage) != nil
@@ -491,7 +486,7 @@ final class ScratchPadNSView: NSView {
 
     @objc private func followTick() {
         if let p = follower.step(now: CACurrentMediaTime()), paged {
-            vp.origin.y = CGFloat(p * session.boardLayout.stride) - anchorLine / vp.zoom
+            vp.origin.y = CGFloat(session.boardLayout.viewportY(position: p, zoom: Double(vp.zoom), anchorLine: Double(anchorLine)))
             clampViewport()
             followDriving = true
             viewportChanged()
@@ -511,11 +506,8 @@ final class ScratchPadNSView: NSView {
     /// 记下此刻的同步位置；是本机自己动的（不是在跟平板）就广播给平板。
     /// 位置 = 锚线落在画布的 y，折成「第几页 + 在这一页（页高 + 页缝）里的比例」，页与页之间连续。
     private func reportBoardScroll() {
-        let l = session.boardLayout
-        guard l.count > 0, didPlace, vp.zoom > 0 else { return }
-        let p = Double(vp.origin.y + anchorLine / vp.zoom) / l.stride
-        let page = min(max(Int(floor(p)), 0), l.count - 1)
-        let a = (page: page, frac: p - Double(page))
+        guard didPlace, let a = session.boardLayout.anchor(viewportY: Double(vp.origin.y), zoom: Double(vp.zoom),
+                                                           anchorLine: Double(anchorLine)) else { return }
         session.boardScrollAnchor = a
         app.boardAnchorLine = anchorLine   // 标签没激活时 AppModel 换算平板位置要用
         app.boardAnchorMoved(session)      // 滚出平板那份笔迹的几页了就换一份
@@ -963,44 +955,28 @@ extension ScratchPadNSView {
     }
 }
 
-// MARK: - 框选（画布坐标、无 0…1 夹取；缩放线宽 ×√(sx·sy) 夹 0.5…40，与页内 `InkEdit.scaled` 同语义）
+// MARK: - 框选（画布坐标、不夹；屏幕几何在 `LassoGeometry`，改数据走 `DocSession.moveScratch` 一族，与平板纸上框选同一份）
 
 extension ScratchPadNSView {
-    private func strokeBounds(_ st: InkStroke) -> CGRect {
-        var lo = SIMD2<Double>(.infinity, .infinity), hi = SIMD2<Double>(-.infinity, -.infinity)
-        for p in st.points {
-            lo = SIMD2(min(lo.x, p.dx), min(lo.y, p.dy))
-            hi = SIMD2(max(hi.x, p.dx), max(hi.y, p.dy))
-        }
-        return CGRect(x: lo.x, y: lo.y, width: hi.x - lo.x, height: hi.y - lo.y)
-    }
-
-    /// 选中集显示框（视图坐标）：画布包围盒映到视口，外扩 6pt、最小 16pt（极薄笔迹也有得抓）。
+    /// 选中集显示框（视图坐标）：画布外框映到视口再交给 `LassoGeometry`。
     private func displayBox(_ b: CGRect) -> CGRect {
         let z = vp.zoom
-        let r = CGRect(x: (b.minX - vp.origin.x) * z, y: (b.minY - vp.origin.y) * z, width: b.width * z, height: b.height * z)
-        let box = r.insetBy(dx: -6, dy: -6)
-        let w = max(box.width, 16), h = max(box.height, 16)
-        return CGRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h)
+        return LassoGeometry.displayBox(content: CGRect(x: (b.minX - vp.origin.x) * z, y: (b.minY - vp.origin.y) * z,
+                                                        width: b.width * z, height: b.height * z))
     }
 
     private func ghostPoint(_ p: CGPoint, in box: CGRect) -> CGPoint {
-        if let gs = lassoScale {
-            let a = gs.handle.opposite.point(in: box)
-            return CGPoint(x: a.x + (p.x - a.x) * gs.sx, y: a.y + (p.y - a.y) * gs.sy)
-        }
-        return CGPoint(x: p.x + lassoGhost.width, y: p.y + lassoGhost.height)
+        LassoGeometry.ghostPoint(p, box: box, offset: lassoGhost, scale: lassoScale)
     }
 
-    /// 起点一次性判定：手柄（10pt）= 缩放；框内（含 8pt 余量）= 移动；否则 = 重新框选（顺带清掉旧选中）。
+    /// 选中的笔迹与图此刻的画布外框（一样不剩 → `.null`）。
+    private func selectionBounds(_ ids: Set<UUID>) -> CGRect {
+        images.filter { ids.contains($0.id) }.reduce(InkEdit.bounds(strokes.filter { ids.contains($0.id) })) { $0.union($1.rect) }
+    }
+
+    /// 起点一次性判定：手柄 = 缩放；框内（含余量）= 移动；点在一张图上 = 选中它并移动；否则 = 重新框选（顺带清掉旧选中）。
     fileprivate func lassoBeginMode(at p: CGPoint) -> LassoDragMode {
-        if let sel = lassoSel {
-            let box = displayBox(sel.bounds)
-            if let h = LassoHandle.allCases.first(where: { let q = $0.point(in: box); return hypot(p.x - q.x, p.y - q.y) <= 10 }) {
-                return .scale(h)
-            }
-            if box.insetBy(dx: -8, dy: -8).contains(p) { return .move }
-        }
+        if let sel = lassoSel, let m = LassoGeometry.beginMode(at: p, box: displayBox(sel.bounds)) { return m }
         // 点在一张图上 = 直接选中它并拖动（不必先圈一圈）
         if let im = image(atView: p) {
             lassoSel = ([im.id], im.rect)
@@ -1016,40 +992,16 @@ extension ScratchPadNSView {
     fileprivate func lassoDragged(_ mode: LassoDragMode, to p: CGPoint, shift: Bool) {
         switch mode {
         case .select:
-            if let last = lassoPath?.last, hypot(p.x - last.x, p.y - last.y) >= 3 { lassoPath?.append(p) }
+            if let last = lassoPath?.last, LassoGeometry.shouldAppend(p, after: last) { lassoPath?.append(p) }
         case .move:
             lassoGhost = CGSize(width: p.x - dragStartView.x, height: p.y - dragStartView.y)
         case .scale(let handle):
-            updateScaleGhost(handle: handle, to: p, shift: shift)
-        }
-        refreshLasso()
-    }
-
-    /// 角手柄等比（⇧ 放开两轴）、边中点单轴，夹 0.05…20。
-    private func updateScaleGhost(handle: LassoHandle, to p: CGPoint, shift: Bool) {
-        guard let sel = lassoSel else { return }
-        let box = displayBox(sel.bounds)
-        let anchor = handle.opposite.point(in: box), start = handle.point(in: box)
-        let dX = start.x - anchor.x, dY = start.y - anchor.y
-        var sx: CGFloat = 1, sy: CGFloat = 1
-        switch handle {
-        case .t, .b:
-            guard abs(dY) > 1 else { return }
-            sy = (p.y - anchor.y) / dY
-        case .l, .r:
-            guard abs(dX) > 1 else { return }
-            sx = (p.x - anchor.x) / dX
-        case .tl, .tr, .bl, .br:
-            guard abs(dX) > 1, abs(dY) > 1 else { return }
-            sx = (p.x - anchor.x) / dX
-            sy = (p.y - anchor.y) / dY
-            if !shift {
-                let s = abs(sx - 1) >= abs(sy - 1) ? sx : sy
-                sx = s; sy = s
+            if let sel = lassoSel,
+               let s = LassoGeometry.scale(handle: handle, box: displayBox(sel.bounds), current: p, freeAspect: shift) {
+                lassoScale = s
             }
         }
-        func cl(_ s: CGFloat) -> CGFloat { min(20, max(0.05, s)) }
-        lassoScale = (cl(sx), cl(sy), handle)
+        refreshLasso()
     }
 
     /// 松手一次性提交（移动 / 缩放）或结算选中（框选）：数据在拖动全程不动。
@@ -1069,23 +1021,19 @@ extension ScratchPadNSView {
     private func finishLassoSelect(path: [CGPoint]) {
         guard path.count >= 3 else { return }
         let poly = path.map { p -> SIMD2<Double> in let c = vp.toCanvas(p); return SIMD2(Double(c.x), Double(c.y)) }
-        var ids = Set<UUID>()
-        var bbox = CGRect.null
-        for st in strokes where st.points.contains(where: { InkEdit.pointInPolygon(SIMD2($0.dx, $0.dy), polygon: poly) }) {
-            ids.insert(st.id)
-            bbox = bbox.union(strokeBounds(st))
-        }
+        let region = LassoRegion(polygon: poly)
+        var ids = session.scratchHits(region, pad: padID)
         // 图：四角或中心有一个落在圈里，或圈的某一点落在图里，就算选中
         for im in images {
             let r = im.rect
             let probes = [CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.maxY),
                           CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.midX, y: r.midY)]
-            let hit = probes.contains { InkEdit.pointInPolygon(SIMD2(Double($0.x), Double($0.y)), polygon: poly) }
+            let hit = probes.contains { region.contains(SIMD2(Double($0.x), Double($0.y))) }
                 || poly.contains { r.contains(CGPoint(x: $0.x, y: $0.y)) }
-            if hit { ids.insert(im.id); bbox = bbox.union(r) }
+            if hit { ids.insert(im.id) }
         }
         guard !ids.isEmpty else { return }
-        lassoSel = (ids, bbox)
+        lassoSel = (ids, selectionBounds(ids))
     }
 
     /// 视图坐标下最上面那张图（后加的叠在上面，所以倒着找）。
@@ -1094,73 +1042,23 @@ extension ScratchPadNSView {
         return images.last { $0.rect.contains(c) }
     }
 
-    /// 图的移动 / 缩放（与笔迹同一个变换：矩形的两个对角各自变换，再取包围盒）。
-    private func transformed(_ r: CGRect, _ f: (CGPoint) -> CGPoint) -> CGRect {
-        let a = f(CGPoint(x: r.minX, y: r.minY)), b = f(CGPoint(x: r.maxX, y: r.maxY))
-        return CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
-    }
-
-    // 画布上的平移 / 缩放与平板框选（`AppModel+Scratch` 的 lassoMove / lassoScale）同一份算法
-    private func shifted(_ s: InkStroke, dx: Double, dy: Double) -> InkStroke {
-        InkEdit.canvasTranslated(s, dx: dx, dy: dy)
-    }
-
-    private func scaled(_ s: InkStroke, anchor a: SIMD2<Double>, sx: Double, sy: Double) -> InkStroke {
-        InkEdit.canvasScaled(s, anchor: a, sx: sx, sy: sy)
-    }
-
     private func commitLassoMove(_ t: CGSize) {
         guard let sel = lassoSel else { return }
-        let dx = Double(t.width / vp.zoom), dy = Double(t.height / vp.zoom)
-        guard dx != 0 || dy != 0 else { return }
-        var changed = false
-        session.scratchEdit("Move", kind: .move) {
-            for i in session.scratchStrokes.indices where sel.ids.contains(session.scratchStrokes[i].id) {
-                session.scratchStrokes[i] = shifted(session.scratchStrokes[i], dx: dx, dy: dy)
-                changed = true
-            }
-            if standalone {
-                var arr = session.boardImages
-                for i in arr.indices where sel.ids.contains(arr[i].id) {
-                    arr[i].rect = arr[i].rect.offsetBy(dx: dx, dy: dy)
-                    arr[i].updatedAt = .now
-                    changed = true
-                }
-                if arr != session.boardImages { session.boardImages = arr }
-            }
-        }
-        lassoSel = changed ? (sel.ids, sel.bounds.offsetBy(dx: dx, dy: dy)) : nil
+        session.moveScratch(ids: sel.ids, dx: Double(t.width / vp.zoom), dy: Double(t.height / vp.zoom))
+        settleSelection(sel.ids)
     }
 
-    private func commitLassoScale(_ gs: (sx: CGFloat, sy: CGFloat, handle: LassoHandle)) {
+    private func commitLassoScale(_ gs: LassoScale) {
         guard let sel = lassoSel else { return }
-        let sx = Double(gs.sx), sy = Double(gs.sy)
-        guard sx != 1 || sy != 1 else { return }
         let ac = vp.toCanvas(gs.handle.opposite.point(in: displayBox(sel.bounds)))
-        let a = SIMD2(Double(ac.x), Double(ac.y))
-        var changed = false
-        session.scratchEdit("Resize", kind: .scale) {
-            for i in session.scratchStrokes.indices where sel.ids.contains(session.scratchStrokes[i].id) {
-                session.scratchStrokes[i] = scaled(session.scratchStrokes[i], anchor: a, sx: sx, sy: sy)
-                changed = true
-            }
-            if standalone {
-                var arr = session.boardImages
-                for i in arr.indices where sel.ids.contains(arr[i].id) {
-                    arr[i].rect = transformed(arr[i].rect) {
-                        CGPoint(x: a.x + (Double($0.x) - a.x) * sx, y: a.y + (Double($0.y) - a.y) * sy)
-                    }
-                    arr[i].updatedAt = .now
-                    changed = true
-                }
-                if arr != session.boardImages { session.boardImages = arr }
-            }
-        }
-        guard changed else { lassoSel = nil; return }
-        let b = sel.bounds
-        let x1 = a.x + (Double(b.minX) - a.x) * sx, x2 = a.x + (Double(b.maxX) - a.x) * sx
-        let y1 = a.y + (Double(b.minY) - a.y) * sy, y2 = a.y + (Double(b.maxY) - a.y) * sy
-        lassoSel = (sel.ids, CGRect(x: min(x1, x2), y: min(y1, y2), width: abs(x2 - x1), height: abs(y2 - y1)))
+        session.scaleScratch(ids: sel.ids, anchor: SIMD2(Double(ac.x), Double(ac.y)), sx: Double(gs.sx), sy: Double(gs.sy))
+        settleSelection(sel.ids)
+    }
+
+    /// 提交后选中框换成选中项此刻的外框；一样都不剩了就放弃选中。
+    private func settleSelection(_ ids: Set<UUID>) {
+        let b = selectionBounds(ids)
+        lassoSel = b.isNull ? nil : (ids, b)
     }
 
     // MARK: 剪切 / 复制 / 粘贴 / 删除 / 撤销（与阅读区共用 `InkClipboard`，跨空间由它折算坐标）
@@ -1189,46 +1087,27 @@ extension ScratchPadNSView {
     }
 
     /// 粘贴到纸上：落点 = 指针处（没有指针就落视口正中）；从页里抄来的先按源页纵横比折成画布点。粘完即选中 + 切到框选。
+    /// 摆放数学与平板纸上粘贴同一份（`InkPaste.placeOnCanvas`）。
     func pasteInk() {
         guard let clip = InkClipboard.read(), !clip.strokes.isEmpty else {
             if standalone { pasteImage() }   // 画板上 ⌘V 一张图 = 放一张图
             return
         }
-        let src = clip.space == .page ? InkClipboard.scaled(clip.strokes, toCanvas: true, aspect: clip.aspect) : clip.strokes
-        var box = CGRect.null
-        for st in src { box = box.union(strokeBounds(st)) }
-        guard !box.isNull else { return }
-        let target = vp.toCanvas(cursor ?? CGPoint(x: bounds.midX, y: bounds.midY))
-        let dx = Double(target.x - box.midX), dy = Double(target.y - box.midY)
-        var ids = Set<UUID>()
-        var placed = CGRect.null
-        session.scratchEdit("Paste", kind: .paste) {
-            for st0 in src {
-                var st = shifted(st0, dx: dx, dy: dy)
-                st.padId = padID
-                st.page = 0
-                session.scratchStrokes.append(st)
-                ids.insert(st.id)
-                placed = placed.union(strokeBounds(st))
-            }
-        }
-        guard !ids.isEmpty else { return }
+        let out = InkPaste.placeOnCanvas(strokes: clip.strokes, space: clip.space, sourceAspect: clip.aspect, pad: padID,
+                                         center: vp.toCanvas(cursor ?? CGPoint(x: bounds.midX, y: bounds.midY)))
+        guard !out.isEmpty else { return }
+        session.scratchEdit("Paste", kind: .paste) { session.scratchStrokes.append(contentsOf: out) }
         app.pointerTool = .lasso
-        lassoSel = (ids, placed)
+        let ids = Set(out.map(\.id))
+        lassoSel = (ids, selectionBounds(ids))
         refreshLasso()
     }
 
     func deleteLassoSelection() {
         guard let sel = lassoSel else { return }
-        session.scratchEdit("Delete", kind: .delete) {
-            session.scratchStrokes.removeAll { sel.ids.contains($0.id) }
-            if standalone, session.boardImages.contains(where: { sel.ids.contains($0.id) }) {
-                session.boardImages.removeAll { sel.ids.contains($0.id) }
-            }
-        }
+        session.deleteScratch(ids: sel.ids)
         clearLassoSelection()
     }
-
     func undoStep(redo: Bool) {
         clearLassoSelection()
         app.undoScratch(in: session, redo: redo)
@@ -1252,10 +1131,7 @@ extension ScratchPadNSView {
             let z = vp.zoom, o = vp.origin
             lassoLayer.halo = strokes.filter { sel.ids.contains($0.id) }.map { st in
                 let pts = st.points.map { ghostPoint(CGPoint(x: (CGFloat($0.x) - o.x) * z, y: (CGFloat($0.y) - o.y) * z), in: box) }
-                let w = st.points.count == 1
-                    ? CGFloat(st.type.strokeWidth(pressure: st.points[0].dz, base: st.width)) * z + 5
-                    : CGFloat(st.width) * z + 5
-                return (pts, w)
+                return (pts, LassoGeometry.haloWidth(st, inkScale: z))
             } + images.filter { sel.ids.contains($0.id) }.map { im in
                 // 图的光晕 = 沿图边的一圈（同样跟着 ghost 变换）
                 let r = im.rect
@@ -1263,11 +1139,9 @@ extension ScratchPadNSView {
                                CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY), CGPoint(x: r.minX, y: r.minY)]
                 return (corners.map { ghostPoint(CGPoint(x: ($0.x - o.x) * z, y: ($0.y - o.y) * z), in: box) }, CGFloat(4))
             }
-            let pts = LassoHandle.allCases.map { ghostPoint($0.point(in: box), in: box) }
-            let lo = pts.reduce(pts[0]) { CGPoint(x: min($0.x, $1.x), y: min($0.y, $1.y)) }
-            let hi = pts.reduce(pts[0]) { CGPoint(x: max($0.x, $1.x), y: max($0.y, $1.y)) }
-            lassoLayer.box = CGRect(x: lo.x, y: lo.y, width: hi.x - lo.x, height: hi.y - lo.y)
-            lassoLayer.handles = pts
+            let g = LassoGeometry.ghostHandles(box: box, offset: lassoGhost, scale: lassoScale)
+            lassoLayer.box = g.frame
+            lassoLayer.handles = g.handles
         } else {
             lassoLayer.halo = []
             lassoLayer.box = nil

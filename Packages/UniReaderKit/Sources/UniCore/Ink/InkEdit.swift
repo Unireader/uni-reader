@@ -2,11 +2,10 @@ import CoreGraphics
 import Foundation
 
 /// 笔迹编辑纯函数集（无 UI 依赖，测试 `InkEditTests`）。
-/// 覆盖：尺子 45° 吸附（③）、局部擦除切段（②）、框选平移（④）、框选缩放（⑤）、自由框选多边形命中（⑥）。
+/// 覆盖：尺子 45° 吸附（③）、擦除与局部切段（②）、框选平移（④）、框选缩放（⑤）、自由框选多边形命中（⑥）。
+/// 选中项整批怎么改见 `InkSelection`，屏幕上的框选几何见 `LassoGeometry`。
 ///
-/// ⚠️ `splitStroke` 与网页端 `web/src/lib/render.ts` 的切段实现是**同一算法两份实现**
-/// （②接入时移植），改一边必须同步另一边，否则平板乐观擦除与 Mac 真源对不上——
-/// 仿 `PenPreset.swift` ↔ `web/src/lib/shared.ts` 公式同步的既有惯例。
+/// ⚠️ 安卓模式 1（`LocalCanvasView` / `ScratchCanvas`）的本地预览与擦除是同一套算法的 Kotlin 版，改规则两端一起改。
 public enum InkEdit {
 
     /// 尺子吸附：start→current 的角度距最近的 45° 倍数 ≤ thresholdDeg 时贴合到该倍数
@@ -35,7 +34,7 @@ public enum InkEdit {
     /// - 坐标系无关：只认「距离 ≤ r」，页内归一化与草稿纸画布坐标都能用，调用方保证 r 与点同单位。
     /// - 一个点都没命中时原样返回 `[s]`（id 不变），调用方替换后持久化对账为零变化。
     /// - 新 id 正好被 persistInk 值快照对账识别为「旧 id 删 + 新 id 增」。
-    public static func splitStroke(_ s: InkStroke, erasePts: [InkPoint], r: Double) -> [InkStroke] {
+    static func splitStroke(_ s: InkStroke, erasePts: [InkPoint], r: Double) -> [InkStroke] {
         let r2 = Float(r * r)   // 命中判定在 Float 里比（点就是 Float），半径转一次
         func hit(_ p: InkPoint) -> Bool {
             for e in erasePts where Int(e.z) == s.page {
@@ -62,19 +61,64 @@ public enum InkEdit {
         return anyHit ? out : [s]
     }
 
-    /// 点集的归一化包围盒（画板模式下 x 可越出 `0...1`）。空集/空笔画返回 `.null`
+    /// 点集的包围盒（页内归一化或画布点；画板模式下 x 可越出 `0...1`）。空集 / 空笔画返回 `.null`
     /// （`CGRect.null` 与任何 rect 求并都是对方，可直接 `union` 串起来）。
-    /// 初值取首个点而非页角：整条笔画都在页外时按页角起算会把盒子硬撑到页边。
     public static func bounds(_ strokes: [InkStroke]) -> CGRect {
-        var lo = SIMD2(Double.infinity, Double.infinity), hi = SIMD2(-Double.infinity, -Double.infinity)
-        for st in strokes {
-            for p in st.points {
-                lo = SIMD2(min(lo.x, p.dx), min(lo.y, p.dy))
-                hi = SIMD2(max(hi.x, p.dx), max(hi.y, p.dy))
+        strokes.reduce(CGRect.null) { $0.union($1.bounds() ?? .null) }
+    }
+
+    /// 擦除（页内与草稿纸 / 画板共用，清理方案 T7）：`include` 挑出可擦的笔迹（同页、可见图层、这张纸…），
+    /// 其余原样留下。
+    /// - 整笔（`wholeStroke`）：任一点距任一擦除点 ≤ `radius` 即删整条；
+    /// - 局部：`splitStroke` 切段（擦除点的 z 槽位是页号，页内传页号、画布传 0）。
+    /// 先按擦除点外框四周各放出 `radius` 预筛：一个点都不在框里的笔迹不可能被擦到，不逐点算距离
+    /// （画板近万条、擦除只碰到几条）。**一条都没擦到返回 nil**——调用方据此不写回 `@Published`、不发镜像。
+    public static func erase(_ strokes: [InkStroke], points es: [InkPoint], radius r: Double,
+                             wholeStroke: Bool, include: (InkStroke) -> Bool) -> [InkStroke]? {
+        guard !es.isEmpty else { return nil }
+        let rf = Float(r), r2 = rf * rf
+        var lo = SIMD2<Float>(.greatestFiniteMagnitude, .greatestFiniteMagnitude), hi = -lo
+        for e in es { lo = pointwiseMin(lo, SIMD2(e.x, e.y)); hi = pointwiseMax(hi, SIMD2(e.x, e.y)) }
+        let x0 = lo.x - rf, y0 = lo.y - rf, x1 = hi.x + rf, y1 = hi.y + rf
+        func near(_ st: InkStroke) -> Bool {
+            st.points.withUnsafeBufferPointer { b in
+                for p in b where p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1 { return true }
+                return false
             }
         }
-        guard lo.x <= hi.x else { return .null }
-        return CGRect(x: lo.x, y: lo.y, width: hi.x - lo.x, height: hi.y - lo.y)
+        var out: [InkStroke] = []
+        out.reserveCapacity(strokes.count)
+        var changed = false
+        for st in strokes {
+            guard include(st), near(st) else { out.append(st); continue }
+            if wholeStroke {
+                let hit = st.points.contains { sp in
+                    es.contains { e in let dx = sp.x - e.x, dy = sp.y - e.y; return dx * dx + dy * dy <= r2 }
+                }
+                if hit { changed = true } else { out.append(st) }
+            } else {
+                let parts = splitStroke(st, erasePts: es, r: r)
+                // 「原样一条、点数不变」= 没碰到；splitStroke 只删点不改点，比点数就够
+                if parts.count != 1 || parts[0].points.count != st.points.count { changed = true }
+                out.append(contentsOf: parts)
+            }
+        }
+        return changed ? out : nil
+    }
+
+    /// 尺子（直线）笔的下一帧点集：恒为「起点 → 新终点」两点，压感取这一笔的峰值、两端同值
+    /// （起点、上一个终点、新终点里的最大值；终点每帧整个替换，抬笔前最后一个采样压感几乎为 0，
+    /// 不取峰值整条线会在抬笔那一刻缩成头发丝）。页内与草稿纸两条链路共用。空笔画返回 nil。
+    public static func lineTo(_ points: [InkPoint], _ p: InkPoint) -> [InkPoint]? {
+        guard let a = points.first else { return nil }
+        var z = p.z
+        for q in points.prefix(2) { z = max(z, q.z) }
+        return [InkPoint(a.x, a.y, z), InkPoint(p.x, p.y, z)]
+    }
+
+    /// 缩放后的线宽：按几何平均 `√(sx·sy)` 同比（放大不变细、缩小不变粗），夹 0.5…40。
+    static func scaledWidth(_ w: Double, sx: Double, sy: Double) -> Double {
+        min(40, max(0.5, w * (sx * sy).squareRoot()))
     }
 
     /// 刚性平移的**位移夹取**：把 `(dx, dy)` 整体夹进「选中集不越界」的范围，调用方随后原样平移每个点。
@@ -86,7 +130,7 @@ public enum InkEdit {
     /// 笔迹按 `xRange` 定界、文字注解按页内 `0...1` 定界（注解不出页），两者取交集；
     /// `.null`（无此类选中项）不参与。选中集本身比可写区间还宽这种退化情形不夹
     /// （保形优先，逐点 clamp 兜底）。y 两者同为页内 `0...1`。
-    public static func fitTranslation(dx: Double, dy: Double, inkBounds: CGRect,
+    static func fitTranslation(dx: Double, dy: Double, inkBounds: CGRect,
                                xRange: ClosedRange<Double> = 0...1,
                                noteBounds: CGRect = .null) -> (dx: Double, dy: Double) {
         var loX = -Double.greatestFiniteMagnitude, hiX = Double.greatestFiniteMagnitude
@@ -130,7 +174,7 @@ public enum InkEdit {
     }
 
     /// 归一化 rect 平移：min/max 角各 +(dx, dy) 并 clamp 到 0...1（贴页边时宽度收缩，不越界）。
-    public static func translatedRect(_ r: CGRect, dx: Double, dy: Double) -> CGRect {
+    static func translatedRect(_ r: CGRect, dx: Double, dy: Double) -> CGRect {
         func cl(_ v: Double) -> Double { min(1, max(0, v)) }
         let x1 = cl(Double(r.minX) + dx), x2 = cl(Double(r.maxX) + dx)
         let y1 = cl(Double(r.minY) + dy), y2 = cl(Double(r.maxY) + dy)
@@ -151,22 +195,22 @@ public enum InkEdit {
         t.points = s.points.map { p in
             InkPoint(clx(a.x + (p.dx - a.x) * sx), cl(a.y + (p.dy - a.y) * sy), p.dz)
         }
-        t.width = min(40, max(0.5, s.width * (sx * sy).squareRoot()))
+        t.width = scaledWidth(s.width, sx: sx, sy: sy)
         return t
     }
 
     /// 草稿纸 / 画板上的平移（**画布坐标**，可负无界 → 不夹）。Mac 本机框选与平板框选（`lassoMove`）共用。
-    public static func canvasTranslated(_ s: InkStroke, dx: Double, dy: Double) -> InkStroke {
+    static func canvasTranslated(_ s: InkStroke, dx: Double, dy: Double) -> InkStroke {
         var t = s
         t.points = s.points.map { InkPoint($0.dx + dx, $0.dy + dy, $0.dz) }
         return t
     }
 
     /// 草稿纸 / 画板上的缩放（画布坐标不夹；线宽规则同 `scaled`）。安卓 `ScratchCanvas` 的本地预览是同一份算法。
-    public static func canvasScaled(_ s: InkStroke, anchor a: SIMD2<Double>, sx: Double, sy: Double) -> InkStroke {
+    static func canvasScaled(_ s: InkStroke, anchor a: SIMD2<Double>, sx: Double, sy: Double) -> InkStroke {
         var t = s
         t.points = s.points.map { InkPoint(a.x + ($0.dx - a.x) * sx, a.y + ($0.dy - a.y) * sy, $0.dz) }
-        t.width = min(40, max(0.5, s.width * (sx * sy).squareRoot()))
+        t.width = scaledWidth(s.width, sx: sx, sy: sy)
         return t
     }
 
@@ -183,7 +227,7 @@ public enum InkEdit {
     }
 
     /// 归一化 rect 缩放：min/max 角各绕 anchor 按轴缩放并 clamp 到 0...1。
-    public static func scaledRect(_ r: CGRect, anchor a: SIMD2<Double>, sx: Double, sy: Double) -> CGRect {
+    static func scaledRect(_ r: CGRect, anchor a: SIMD2<Double>, sx: Double, sy: Double) -> CGRect {
         func cl(_ v: Double) -> Double { min(1, max(0, v)) }
         let x1 = cl(a.x + (Double(r.minX) - a.x) * sx), x2 = cl(a.x + (Double(r.maxX) - a.x) * sx)
         let y1 = cl(a.y + (Double(r.minY) - a.y) * sy), y2 = cl(a.y + (Double(r.maxY) - a.y) * sy)
@@ -192,7 +236,7 @@ public enum InkEdit {
 
     /// 点在不规则多边形内（⑥ 自由框选命中）：射线法（向右水平射线计奇偶交点）。
     /// 多边形无需闭合（首末点自动连边）；< 3 个点恒 false；恰在边界上的点判内（框线擦到也算选中，手感宽）。
-    public static func pointInPolygon(_ p: SIMD2<Double>, polygon poly: [SIMD2<Double>]) -> Bool {
+    static func pointInPolygon(_ p: SIMD2<Double>, polygon poly: [SIMD2<Double>]) -> Bool {
         guard poly.count >= 3 else { return false }
         var inside = false
         var j = poly.count - 1

@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import CryptoKit
+import UniCore
 
 /// 扫描页对齐（`SCAN-ALIGN-PLAN.md`）的纯逻辑：每页变换、参数表编解码、像素测量、定中心。
 /// 不碰 PDFKit / AppKit，界面测试 `ScanAlignTests`（原 spike） 直接编译本文件。
@@ -115,7 +116,7 @@ struct ScanAlignTable: Equatable {
 
     /// `PageLayout` 要的每页高（文档单位 = 参考宽 `refWidth` 下的 pt）：对齐后页宽统一是 `width`。
     func heights(refWidth: Double) -> [Double] {
-        pages.map { width > 0 ? $0.sh / width * refWidth : refWidth * 1.4 }
+        pages.map { width > 0 ? $0.sh / width * refWidth : refWidth * PageAspect.fallback }
     }
 
     /// 由参数建表（Mac 测量完用）。数字格式固定，便于人工比对。

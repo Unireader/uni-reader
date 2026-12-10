@@ -87,7 +87,7 @@ public struct ScratchPad: Identifiable, Equatable {
     /// 于是「打开纸 = 回画布原点」正好把当初创建它的那一处摆在视口正中。
     public func pageRect(aspect: Double) -> CGRect {
         let w = Self.pageRefWidth
-        let h = w * (aspect > 0 ? aspect : 1.4142)   // 拿不到页面尺寸时按 A4 兜底
+        let h = w * (aspect > 0 ? aspect : PageAspect.fallback)
         return CGRect(x: -anchorX * w, y: -anchorY * h, width: w, height: h)
     }
 
@@ -210,20 +210,10 @@ public enum ScratchBounds {
         return ink.union(page)
     }
 
-    /// 纯笔迹包围盒（不含页面底图）。
+    /// 纯笔迹包围盒（不含页面底图）；没有点 → nil。
     private static func inkBounds(_ strokes: [InkStroke]) -> CGRect? {
-        var minX = Double.greatestFiniteMagnitude, minY = Double.greatestFiniteMagnitude
-        var maxX = -Double.greatestFiniteMagnitude, maxY = -Double.greatestFiniteMagnitude
-        var any = false
-        for st in strokes {
-            for p in st.points {
-                any = true
-                minX = Swift.min(minX, p.dx); maxX = Swift.max(maxX, p.dx)
-                minY = Swift.min(minY, p.dy); maxY = Swift.max(maxY, p.dy)
-            }
-        }
-        guard any else { return nil }
-        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        let r = InkEdit.bounds(strokes)
+        return r.isNull ? nil : r
     }
 
     /// 「适应内容」：把包围盒（含 `padding` 边距）装进视口；内容为空则回原点居中。

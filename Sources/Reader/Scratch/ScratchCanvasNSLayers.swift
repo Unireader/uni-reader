@@ -91,16 +91,8 @@ final class ScratchInkCALayer: QuietLayer {
         }
     }
 
-    static func bounds(_ st: InkStroke) -> CGRect? {
-        guard !st.points.isEmpty else { return nil }
-        var lo = SIMD2<Double>(.infinity, .infinity), hi = SIMD2<Double>(-.infinity, -.infinity)
-        for p in st.points {
-            lo = SIMD2(min(lo.x, p.dx), min(lo.y, p.dy))
-            hi = SIMD2(max(hi.x, p.dx), max(hi.y, p.dy))
-        }
-        let pad = st.width * 2
-        return CGRect(x: lo.x - pad, y: lo.y - pad, width: hi.x - lo.x + pad * 2, height: hi.y - lo.y + pad * 2)
-    }
+    /// 一笔占的画布区域：点集外框四周放出两倍线宽（笔锋、压感加粗都在里面）。
+    static func bounds(_ st: InkStroke) -> CGRect? { st.bounds(padding: st.width * 2) }
 }
 
 // MARK: - 页面底图（v10）

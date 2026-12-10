@@ -63,7 +63,8 @@ extension DocSession {
         return r
     }
 
-    /// 撤销/重做一步**页内**编辑。返回是否真的动了数据（调用方据此决定要不要广播镜像）。
+    /// 撤销/重做一步**页内**编辑。返回是否真的动了数据。
+    @discardableResult
     func applyInkUndo(redo: Bool) -> Bool {
         guard let patch = inkUndo.pop(redo: redo) else { return false }
         inkUndo.whileApplying {

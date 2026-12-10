@@ -207,6 +207,27 @@ public struct BoardLayout: Equatable {
         guard count > 0 else { return 0 }
         return min(max(0, Int((y / stride).rounded(.down))), count - 1)
     }
+
+    // MARK: 同步位置（`BOARD-NOTE-PLAN.md §12`，与平板滚动同步）
+
+    /// 同步位置 = 锚线（视图顶往下 `anchorLine` 屏幕点，安卓 `ScratchCanvas.PAGED_TOP` 同口径）落在画布的 y，
+    /// 折成「第几页 + 在这一页（页高 + 页缝）里的比例」，页与页之间连续。页号夹在 `[0, count-1]`，
+    /// 夹过的部分留在比例里（首页之上为负、末页之下超过 1），往返不丢。没有页或缩放 ≤ 0 → nil。
+    public func anchor(viewportY: Double, zoom: Double, anchorLine: Double) -> (page: Int, frac: Double)? {
+        guard count > 0, zoom > 0 else { return nil }
+        let p = (viewportY + anchorLine / zoom) / stride
+        let page = min(max(Int(p.rounded(.down)), 0), count - 1)
+        return (page, p - Double(page))
+    }
+
+    /// `anchor(viewportY:…)` 的逆：要让同步位置 `position`（页号 + 比例，连续值）落在锚线上，视口顶该在画布哪个 y。
+    public func viewportY(position: Double, zoom: Double, anchorLine: Double) -> Double {
+        position * stride - anchorLine / max(zoom, 0.0001)
+    }
+
+    public func viewportY(page: Int, frac: Double, zoom: Double, anchorLine: Double) -> Double {
+        viewportY(position: Double(page) + frac, zoom: zoom, anchorLine: anchorLine)
+    }
 }
 
 /// 背景模板的几何（**三端契约**，`BOARD-NOTE-PLAN.md §9.3`）：全部是页内画布点、与页面大小无关的固定间距。

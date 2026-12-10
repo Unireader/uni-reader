@@ -119,7 +119,7 @@ final class ReaderView: NSView {
     var lassoSelection: LassoSelection? { didSet { updateLassoOverlay() } }
     var lassoPath: [CGPoint]?
     var lassoGhostOffset: CGSize = .zero
-    var lassoGhostScale: (sx: CGFloat, sy: CGFloat, handle: LassoHandle)?
+    var lassoGhostScale: LassoScale?
     /// ⌘+拖框选文字的虚线框（文档坐标）与合并用的逐页命中（见 `+TextSelect`）。
     var boxSelectDrag: (start: CGPoint, current: CGPoint)?
     var boxSelectPages: [Int: [BoxSelectItem]] = [:]

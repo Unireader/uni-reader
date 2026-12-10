@@ -115,6 +115,14 @@ final class DocSession: ObservableObject, Identifiable {
     var scanAlign: ScanAlignTable?
     /// 第 i 页的对齐参数（没开 / 越界 → nil）。所有 `PageBitmap` / `PageGeometry` 调用都从这里取。
     func pageAlign(_ page: Int) -> PageAlign? { scanAlign?.page(page) }
+    /// 第 i 页的显示尺寸（pt）：CropBox 优先、含旋转换边；开着扫描页对齐就是对齐后的那张。没有这一页 → nil。
+    /// 平板 `layout`、长按判定、粘贴折算、草稿纸页底图都按它（P0-25：原来三处手写 `bounds(for:)`、漏了旋转）。
+    func pageSize(_ i: Int) -> CGSize? {
+        guard let pdf, i >= 0, i < pdf.pageCount, let page = pdf.page(at: i) else { return nil }
+        return PageBitmap.displaySize(page, align: pageAlign(i))
+    }
+    /// 第 i 页的显示纵横比（页高 / 页宽）；拿不到按 A4（`PageAspect.fallback`）。
+    func pageAspect(_ i: Int) -> Double { pageSize(i).map(PageAspect.of) ?? PageAspect.fallback }
     /// 显示身份：页图缓存键（内存 + 磁盘）、阅读区 `.id`、平板 `layout.v` 都用它（方案 §3.1）。
     /// 没开对齐 = `contentHash`，行为与对齐功能出现之前逐字节相同。
     var displayKey: String { ScanAlignTable.displayKey(contentHash: contentHash, table: scanAlign) }
@@ -189,11 +197,6 @@ final class DocSession: ObservableObject, Identifiable {
     /// 只有开了 `DiagLog.pad` 才会被读，平时零成本。
     var lastInkEndAt: CFAbsoluteTime = 0
 
-    /// 「有笔迹被原地挪动/缩放过」的计数器（平板发起的框选提交，`AppModel.lassoApply` 递增）。
-    /// 阅读区靠它补一次 `refreshCanvasMargin()`——那边的触发器是 `strokes.count`（数组整体比较是
-    /// 每帧 O(总点数)，红线），而框选移动**不改笔画数**，只能另给一个便宜的信号。
-    @Published var inkMovedRev: Int = 0
-
     // 实时手写：已完成笔画 + 正在书写的一笔。
     @Published var strokes: [InkStroke] = [] { didSet { inkRev &+= 1 } }
     /// 正在写的这一笔：每个笔点都写，所以用 `@Quiet`（不惊动整扇窗口，见 `Quiet`）。
@@ -204,7 +207,7 @@ final class DocSession: ObservableObject, Identifiable {
 
     /// 笔迹/图层的修改序号：[strokes] 或 [inkLayers] 每被写一次就 +1，给
     /// [visibleStrokesByPage] 的记忆化当键。**只数次数、不比内容**——比数组内容正是那条
-    /// 「每帧 O(总点数)」的红线（同 `inkMovedRev` 存在的理由）。改笔色/改线宽/切图层可见性
+    /// 「每帧 O(总点数)」的红线。改笔色/改线宽/切图层可见性
     /// 都是对数组本身赋值，一样会命中 `didSet`，所以这个键是完备的。
     private(set) var inkRev: UInt64 = 0
     /// [visibleStrokesByPage] 的单槽记忆（同一 `inkRev` + 同一 `range` 直接复用）。

@@ -38,11 +38,8 @@ extension ReaderView {
     /// 某页在覆盖层里的矩形（屏幕点）。
     func displayPageRect(_ i: Int) -> CGRect { displayRect(ofDoc: pageFrame(i)) }
 
-    /// 页的显示纵横比（页高 / 页宽）：⇧ 尺子按「看上去」的角度吸附要用它把 y 折成与 x 同尺度。
-    func pageAspect(page: Int) -> Double {
-        guard let layout = pageLayout, layout.heights.indices.contains(page), fitBasis > 0 else { return 1 }
-        return Double(layout.heights[page] * ds / fitBasis)
-    }
+    /// 页的显示纵横比（页高 / 页宽）：⇧ 尺子按「看上去」的角度吸附、复制粘贴折算都用它（`DocSession.pageAspect`）。
+    func pageAspect(page: Int) -> Double { session.pageAspect(page) }
 
     /// 页内归一化矩形 → 屏幕点矩形。
     func displayRect(page: Int, norm r: CGRect) -> CGRect {

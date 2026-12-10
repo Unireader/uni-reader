@@ -47,9 +47,7 @@ extension AppModel {
         let l = s.boardLayout
         guard s.isPagedBoard, s.boardView == nil, l.count > 0, let id = s.board?.id, let store = s.store,
               let row = (try? store.board(id: id.uuidString)) ?? nil, row.viewportZoom > 0 else { return nil }
-        let p = (row.viewportY + Double(boardAnchorLine) / row.viewportZoom) / l.stride
-        let page = min(max(Int(floor(p)), 0), l.count - 1)
-        let a = (page: page, frac: p - Double(page))
+        let a = l.anchor(viewportY: row.viewportY, zoom: row.viewportZoom, anchorLine: Double(boardAnchorLine))
         s.boardScrollAnchor = a
         return a
     }
@@ -77,9 +75,9 @@ extension AppModel {
             guard let self, let s, s.boardView == nil, s.isPagedBoard, let id = s.board?.id,
                   let a = s.boardScrollAnchor, let store = s.store,
                   let row = (try? store.board(id: id.uuidString)) ?? nil, row.viewportZoom > 0 else { return }
-            let z = row.viewportZoom
-            let y = (Double(a.page) + a.frac) * s.boardLayout.stride - Double(self.boardAnchorLine) / z
-            try? store.saveBoardViewport(id: id.uuidString, x: row.viewportX, y: y, zoom: z)
+            let y = s.boardLayout.viewportY(page: a.page, frac: a.frac, zoom: row.viewportZoom,
+                                            anchorLine: Double(self.boardAnchorLine))
+            try? store.saveBoardViewport(id: id.uuidString, x: row.viewportX, y: y, zoom: row.viewportZoom)
         }
         detachedBoardSave = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
