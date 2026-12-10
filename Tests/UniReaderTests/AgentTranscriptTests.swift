@@ -203,6 +203,39 @@ final class AgentTranscriptTests: XCTestCase {
         XCTAssertEqual(offsetNow(), pinned.offset, accuracy: 0.5, "🔴 上面那条变高 450 后，钉住的条目位置仍不动")
     }
 
+    /// 切标签时 Agent 对话的滚动位置照上一个标签摆（`NATIVE-TABS-PLAN.md` §9.6 第 b 条 / §10.5.1 第 1 条，原写「待用户实测」）：
+    /// 两个标签各一份对话视图、同一段对话。上一个翻到中间 → 下一个照它摆，视口最上面是同一条、离顶一样远（还没建视图的往前补到它）；
+    /// 上一个贴着底 → 下一个也回底。
+    @MainActor func testScrollPositionCarriesOverToAnotherTab() throws {
+        let f = Factory()
+        let items = (0..<30).map { _ in heavy() }
+        for it in items { f.heights[it.id] = 150 }
+        let a = makeTranscript(f, size: NSSize(width: 300, height: 400)), b = makeTranscript(f, size: NSSize(width: 300, height: 400))
+        for t in [a, b] { t.update(items: items, loading: false, running: false) }
+        spin()
+        a.loadEarlier(); a.loadEarlier()
+        a.layoutSubtreeIfNeeded()
+        a.contentView.scroll(to: NSPoint(x: 0, y: 230))
+        let pos = a.scrollPosition
+        XCTAssertFalse(pos.stickBottom, "前提：上一个标签翻在中间")
+        let topA = try XCTUnwrap(pos.anchorItem)
+        XCTAssertFalse(b.view(for: topA) != nil && b.arrangedViews.contains { $0 === b.view(for: topA) }, "前提：下一个标签还没建那一条的视图")
+        b.apply(pos)
+        b.layoutSubtreeIfNeeded()
+        let vb = try XCTUnwrap(b.view(for: topA), "照着摆：往前补到了那一条")
+        XCTAssertEqual(vb.frame.minY - b.contentView.bounds.minY, pos.offset, accuracy: 0.5, "照着摆：那一条离视口顶一样远")
+        XCTAssertEqual(b.scrollPosition.anchorItem, topA, "下一个标签视口最上面是同一条")
+
+        a.apply(AgentTranscriptView.ScrollPosition(stickBottom: true, anchorItem: nil, offset: 0))
+        spin()
+        XCTAssertTrue(a.scrollPosition.stickBottom, "前提：上一个标签贴着底")
+        b.apply(a.scrollPosition)
+        spin()
+        b.layoutSubtreeIfNeeded()
+        XCTAssertTrue(b.scrollPosition.stickBottom, "上一个贴底：下一个也回底")
+        XCTAssertGreaterThanOrEqual(b.contentView.bounds.maxY, (b.documentView?.frame.height ?? 0) - 1, "真的滚到了底")
+    }
+
     // MARK: 9. 贴着底往下说：顶上摘视图
 
     @MainActor func testTrimsTheTopWhileStuckToTheBottom() {

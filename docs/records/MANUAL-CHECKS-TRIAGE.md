@@ -53,7 +53,7 @@
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
 | §9.6-a | Agent 输入框草稿跨标签对齐（各标签同一份草稿；别的标签改了，眼前这扇当场跟上） | A | 界面测试 `AgentComposerDraftTests`（2026-12-10）：同一份对话两扇并排的输入框，一扇打字另一扇当场跟上、记进共用草稿；对面组字中不覆盖、上屏后后写的为准；看不见的那份不刷、adoptDraft（切过去）时装上；新开的接着草稿 |
-| §9.6-b | Agent 对话滚动位置跨标签对齐 | B | 已被 §10 改成切标签时从上一个标签抄（`ChromeSnapshot.agentScroll`），测法并入 §10.5.1-1 |
+| §9.6-b | Agent 对话滚动位置跨标签对齐 | A | 界面测试 `AgentTranscriptTests.testScrollPositionCarriesOverToAnotherTab`（2026-12-10）：上一个标签翻在中间，下一个照它摆（往前补到那一条、离视口顶一样远、最上面是同一条）；上一个贴底下一个也回底。切标签时抄位置的接线（`ChromeSnapshot.agentScroll` → `adoptAgentScroll`）未在这里测 |
 | §10.5.1-1 | 切标签：侧栏开合 / 宽度 / 展开 / 滚动、Inspector 开合 / 宽度 / 当前页、Agent 滚动位置都跟着上一个标签 | A | 自测 `tabChrome`（2026-12-10）：切标签后侧栏收合、Inspector 开合 / 页签 / 宽度跟上一个标签一样（侧栏宽度与滚动、Agent 滚动位置未单独测） |
 | §10.5.1-2 | 关掉最前面的标签：接着显示的相邻标签照被关的那个摆 | A | 自测 `closeFrontTab`（2026-12-10）：改了侧栏 / Inspector 的那个标签 performClose，接替的相邻标签侧栏收合、Inspector 开合 / 页签 / 宽度一样 |
 | §10.5.1-3 | 冷启动恢复多个标签：第一次点后台标签界面当场建出、窗口尺寸不变、不闪 | B | 自测 `tabsRestore`（恢复内容与顺序）、`tabsKeepFrame`（另开 / 关标签不变尺寸）只覆盖一部分；缺：恢复后后台标签还没建界面，选中它时在 `selectedWindow` KVO 回调里 `isViewLoaded` 已为真（上屏前建好）、frame 不变。闪不闪的观感那一小半是 C |
