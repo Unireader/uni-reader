@@ -88,7 +88,7 @@ extension ServerSyncCoordinator {
     func tick(_ m: WorkspaceManager, _ s: Session) async {
         guard let store = m.store, !s.pushing, !s.pulling else { return }
         let now = Date()
-        if now.timeIntervalSince(s.vectorCheckedAt) >= Self.vectorCheckInterval, s.vectors == nil, now >= s.vectorsRetryAt {
+        if now.timeIntervalSince(s.vectorCheckedAt) >= Self.currentVectorCheckInterval, s.vectors == nil, now >= s.vectorsRetryAt {
             s.vectorCheckedAt = now
             s.vectors = Task { [weak self, weak m, weak s] in
                 if let self, let m, let s { await self.uploadVectors(m, s) }
@@ -105,6 +105,13 @@ extension ServerSyncCoordinator {
 
     /// 多久看一次索引的向量变没变（只查一条 COUNT，便宜）；变了才对账上传。
     static let vectorCheckInterval: TimeInterval = 60
+#if DEBUG
+    /// 自测用：不为 nil 时按这个间隔查（等不起一分钟）。
+    static var selfTestVectorCheckInterval: TimeInterval?
+    static var currentVectorCheckInterval: TimeInterval { selfTestVectorCheckInterval ?? vectorCheckInterval }
+#else
+    static var currentVectorCheckInterval: TimeInterval { vectorCheckInterval }
+#endif
     /// 服务器太旧时隔多久再试（2026-11-16：App 先开、服务器后升级，原先整个会话都不再试，得重开工作区）。
     static let vectorRetryUnsupported: TimeInterval = 600
 

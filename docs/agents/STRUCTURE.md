@@ -795,7 +795,7 @@
 | `Sources/SelfTest/Cases/RequirementCases.swift` | `REQUIREMENTS.md §9` 里原先没有任何验证、成本低的几条。 | REQUIREMENTS.md §9 | — |
 | `Sources/SelfTest/Cases/ScheduleCases.swift` | 日程页接线：停在今天、换月、添加框回车光标留着、双击格子、打勾落库、拖到别的格子。 | SCHEDULE-PLAN.md §10 | 自测 `scheduleTab`、`scheduleSidebar`、`scheduleDelete`、`scheduleEditor`、`inspectorToday`、`scheduleStrike`、`scheduleBack` |
 | `Sources/SelfTest/Cases/SearchFallbackCases.swift` | 语义搜索用不了时退回关键词：本机模型不在 / 接口连不上，照样搜得到、说明原因。 | SEARCH-PLAN.md §8 | 自测 `searchFallback`、`searchBuilding` |
-| `Sources/SelfTest/Cases/ServerOfflineCases.swift` | 服务器工作区里书的本机文件：移除 / 再下载、保持离线马上下与重开续下、开着的书与服务器连不上时不许移除（对着 selftest.sh 起的临时服务器）。 | SERVER-MODE-PLAN.md | 自测 `serverOffline` |
+| `Sources/SelfTest/Cases/ServerOfflineCases.swift` | 服务器工作区里书的本机文件：移除 / 再下载、保持离线马上下与重开续下、开着的书与服务器连不上时不许移除（对着 selftest.sh 起的临时服务器）。 | SERVER-MODE-PLAN.md | 自测 `serverOffline`、`serverVectors` |
 | `Sources/SelfTest/Cases/StoreCases.swift` | 落库用例：写库失败补写、离线副本推送 / 合并、打开时整理笔迹、备份与还原。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/SidebarClickCases.swift` | 侧栏 ⌘ 单击只选这一行、另开独立标签（合成鼠标事件投进事件队列）。 | NATIVE-TABS-PLAN.md §10 | 自测 `commandClick`、`keyboardOpen` |
 | `Sources/SelfTest/Cases/SidebarDragCases.swift` | 侧栏拖拽排序：书库分组换位置 / 多选 / 跨组放不下、笔记目录只在笔记间换、画板、习题顶层（假拖放信息喂侧栏自己的 validateDrop / acceptDrop）。 | SIDEBAR-DRAG-PLAN.md | 自测 `sidebarDrag` |

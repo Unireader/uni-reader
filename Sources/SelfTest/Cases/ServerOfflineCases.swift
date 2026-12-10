@@ -8,7 +8,7 @@ import UniStore
 /// - 6「移除本机文件…」：文件删了、记成只在服务器上、行尾变成下载图标；再「从服务器下载」能下回来、标记清掉；
 /// - 5「保持离线」：勾上后要马上下的就是没下的那本、记进偏好；重开时（`prefetchSmallPDFs`）保持离线的照下；
 /// - 7 正开着的书不许移除、文件还在；服务器连不上时移除报错、文件还在。
-/// 令牌只记在内存里（`ServerAccounts.selfTestTokens`），不碰钥匙串。
+/// 令牌只记在内存里（`SelfTest.configure` 设 `ServerAccounts.selfTestTokens`），不碰钥匙串。
 @MainActor
 enum ServerOfflineCases {
     static func serverOffline(_ x: SelfTestContext) async throws {
@@ -19,9 +19,8 @@ enum ServerOfflineCases {
         }
         guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
         let coord = ServerSyncCoordinator.shared
-        ServerAccounts.selfTestTokens = [:]
-        let account = try await ServerAccounts.shared.add(address: url, code: code, deviceName: "自测")
-        defer { ServerAccounts.shared.remove(account.id); ServerAccounts.selfTestTokens = nil }
+        let account = try await ServerAccounts.shared.add(address: url, code: code, deviceName: "自测")   // 令牌只记内存（`SelfTest.configure`）
+        defer { ServerAccounts.shared.remove(account.id) }
 
         // 另建一个本地工作区：放两本书（拷进工作区），传上服务器
         let tag = String(UUID().uuidString.prefix(4))
@@ -82,6 +81,50 @@ enum ServerOfflineCases {
         var offline: Error?
         do { try await coord.removeLocalFile(m, documentId: ids[1]) } catch { offline = error }
         x.check(offline != nil && file(ids[1]) != nil, "服务器连不上：移除报错（\(offline.map { "\($0)".prefix(50) } ?? "没报错")）、文件还在")
+    }
+
+    /// `SEMANTIC-SYNC-PLAN.md`「Mac 上传」：服务器工作区开着时，索引里本机模型的块向量变了，Mac 定时检查看到就真的传到服务器
+    /// （日志 `[SYNC-VEC] … 上传 N，服务器 M`）。按设计只传本机模型（`local|…`）的向量（安卓用同一个模型）；自测副本里没有本机模型，
+    /// 由索引的 Debug 接缝 `selfTestFakeLocalVectors` 给每个块写一条本机标签的向量代替。定时检查的间隔临时调成 1 秒（平时 60 秒）。
+    static func serverVectors(_ x: SelfTestContext) async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let url = env["UNIREADER_SELFTEST_SERVER"], let code = env["UNIREADER_SELFTEST_PAIRING"] else {
+            x.metric("跳过：没有临时服务器（selftest.sh 没起成）")
+            return
+        }
+        let coord = ServerSyncCoordinator.shared
+        defer { ServerSyncCoordinator.selfTestVectorCheckInterval = nil }
+        let account = try await ServerAccounts.shared.add(address: url, code: code, deviceName: "自测向量")   // 令牌只记内存
+        defer { ServerAccounts.shared.remove(account.id) }
+        let tag = String(UUID().uuidString.prefix(4))
+        let folder = x.out.appendingPathComponent("data/server-vec-\(tag).\(WorkspaceManager.packageExtension)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let m = try WorkspaceRegistry.shared.acquire(folder: folder)
+        defer { coord.stopSession(folder); WorkspaceRegistry.shared.release(m) }
+        let note = try m.createNote(title: "向量自测\(tag)")
+        try m.saveNoteBody(note, text: "这一篇讲二叉树的遍历：先序、中序、后序。\n\n还有一段讲图的广度优先搜索。")
+        _ = try await coord.upload(m, to: account) { _, _ in }
+        x.check(m.isServerWorkspace, "传上临时服务器：成了服务器工作区")
+
+        // 关键词搜一次：把索引建起来（块有了）；再给每块写一条本机模型标签的向量
+        let ctx = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true)
+        _ = try await x.app.mcp.catalog.call(name: "search", arguments: ["workspace": folder.path, "query": "二叉树", "mode": "keyword", "wait": 30], context: ctx)
+        guard let index = SearchService.index(for: m) else { throw SelfTestFailure("这个工作区没有搜索索引") }
+        let n = try await index.selfTestFakeLocalVectors(dim: 8)
+        x.check(n > 0, "索引里有 \(n) 块、各写了一条本机模型的向量")
+
+        let log = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/UniReader-ws.log")
+        let before = (try? Data(contentsOf: log))?.count ?? 0
+        ServerSyncCoordinator.selfTestVectorCheckInterval = 1
+        func uploadedLine() -> String? {
+            guard let all = try? Data(contentsOf: log), all.count > before else { return nil }
+            return String(decoding: all.dropFirst(before), as: UTF8.self).split(separator: "\n")
+                .last { $0.contains("[SYNC-VEC]") && $0.contains(folder.lastPathComponent) }.map(String.init)
+        }
+        _ = await x.wait(15) { uploadedLine() != nil }
+        let line = uploadedLine() ?? ""
+        x.check(line.contains("上传 \(n)") || (line.contains("上传") && !line.contains("失败")),
+                "定时检查看到向量变了：传到服务器（\(line.components(separatedBy: "[SYNC-VEC]").last?.trimmingCharacters(in: .whitespaces).prefix(70) ?? "")）")
     }
 }
 #endif

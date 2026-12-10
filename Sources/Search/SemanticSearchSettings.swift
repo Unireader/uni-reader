@@ -35,12 +35,25 @@ enum SemanticSearchSettings {
 
     /// 在线接口的密钥（本体在钥匙串；设置页经这里读写，AM B.9：原来视图里直接写钥匙串）。空串 = 删掉。
     static var apiKey: String {
-        get { Keychain.read(keychainAccount) ?? "" }
+        get {
+#if DEBUG
+            if let k = selfTestAPIKey { return k }
+#endif
+            return Keychain.read(keychainAccount) ?? ""
+        }
         set {
+#if DEBUG
+            if selfTestAPIKey != nil { selfTestAPIKey = newValue; return }
+#endif
             let t = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
             if t.isEmpty { Keychain.delete(keychainAccount) } else { Keychain.write(keychainAccount, t) }
         }
     }
+
+#if DEBUG
+    /// 自测用：不为 nil 时密钥只用这里的（不碰钥匙串——自测副本的钥匙串是用户真的那个，里面的密钥不能发给自测起的假接口）。
+    nonisolated(unsafe) static var selfTestAPIKey: String?
+#endif
 
     /// 开着却用不了的原因（本机模型还没下载）；能用 / 关着 = nil。MCP 回话与设置页说明用。
     static var unavailableReason: String? {

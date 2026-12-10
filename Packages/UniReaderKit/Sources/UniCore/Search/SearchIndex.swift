@@ -423,6 +423,22 @@ public actor SearchIndex {
         return VectorExport(model: model, dim: dim, entries: entries, complete: vectorsComplete)
     }
 
+#if DEBUG
+    /// 自测用（App 的自测 `serverVectors`）：给每个块写一条「本机模型」标签的假向量（由块号算出、`dim` 维），
+    /// 模拟本机模型算完的样子——自测副本里没有本机模型（要另下上 GB）。返回写了几条。
+    public func selfTestFakeLocalVectors(dim: Int) throws -> Int {
+        let ids = ((try? db.query("SELECT id FROM chunk")) ?? []).compactMap { $0["id"] as? Int64 }
+        try db.transaction {
+            for id in ids {
+                let v = (0..<dim).map { k in Float((id &* 31 &+ Int64(k)) % 97) / 97 - 0.5 }
+                try db.run("INSERT OR REPLACE INTO vec(chunk_id, model, v) VALUES (?,?,?)",
+                           [.int(id), .text("local|selftest"), .blob(VectorMath.quantize(v))])
+            }
+        }
+        return ids.count
+    }
+#endif
+
     /// 向量用的模型（库里存的那个；没有 = nil）。
     public var vectorModel: String? { (try? db.query("SELECT model FROM vec LIMIT 1"))?.first?["model"] as? String }
 
