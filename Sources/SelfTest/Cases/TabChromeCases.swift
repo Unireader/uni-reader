@@ -112,5 +112,45 @@ enum TabChromeCases {
         _ = target.validateMenuItem(item)
         x.check(x.app.pointerTool == .textSelect && item.state == .off, "再按一下：回到选文字、勾去掉")
     }
+
+    /// NATIVE-TABS §10.5.1 第 5 条（菜单那一半）：「显示 / 隐藏侧边栏」「显示 / 隐藏检查器」的标题跟着状态变；
+    /// 只对 PDF 有意义的项（到第几页、加书签、画板模式）在笔记标签里变灰，「重命名笔记」只在笔记标签里能点。
+    /// 走窗口自己的 `validateMenuItem`（主菜单那几项落到 key 窗口这一扇判断）。
+    static func menuValidation(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let c = x.c, sidebar0 = c.sidebarItem.isCollapsed
+        func item(_ a: Selector, in w: ReaderWindowController? = nil) -> (enabled: Bool, title: String) {
+            let it = NSMenuItem(title: "", action: a, keyEquivalent: "")
+            let ok = (w ?? c).validateMenuItem(it)
+            return (ok, it.title)
+        }
+        defer { c.sidebarItem.isCollapsed = sidebar0 }
+        c.sidebarItem.isCollapsed = false
+        x.check(item(#selector(ReaderWindowController.toggleSidebarPane(_:))).title == L("Hide Sidebar"), "侧栏开着：菜单写「隐藏侧边栏」")
+        c.sidebarItem.isCollapsed = true
+        x.check(item(#selector(ReaderWindowController.toggleSidebarPane(_:))).title == L("Show Sidebar"), "侧栏收着：菜单写「显示侧边栏」")
+        c.setInspector(open: true)
+        x.check(item(#selector(ReaderWindowController.toggleInspectorPane(_:))).title == L("Hide Inspector"), "检查器开着：菜单写「隐藏检查器」")
+        c.setInspector(open: false)
+        x.check(item(#selector(ReaderWindowController.toggleInspectorPane(_:))).title == L("Show Inspector"), "检查器收着：菜单写「显示检查器」")
+        await x.resetInspector()
+
+        let pdfOnly = [#selector(ReaderWindowController.goToPage(_:)), #selector(ReaderWindowController.addBookmarkHere(_:)),
+                       #selector(ReaderWindowController.toggleCanvasMode(_:))]
+        x.check(pdfOnly.allSatisfy { item($0).enabled }, "PDF 标签：到第几页 / 加书签 / 画板模式能点")
+        x.check(!item(#selector(ReaderWindowController.renameCurrentNote(_:))).enabled, "PDF 标签：「重命名笔记」灰")
+        let ref = try x.ws.createNote(title: "自测菜单\(UUID().uuidString.prefix(4))")
+        let (nc, _) = try delegate.show(.markdown(ref), in: x.ws, window: c, activate: false)
+        defer {
+            if nc !== c { x.dismiss(nc) } else if c.tabs.tab.docID != x.docId { c.tabs.tab.select(x.docId) }
+            if let u = x.ws.noteURL(ref) { try? FileManager.default.trashItem(at: u, resultingItemURL: nil) }
+            x.ws.refreshNotes()
+            c.tabs.focusWindow()
+        }
+        _ = await x.wait(3) { nc.tabs.tab.noteRef == ref }
+        x.check(nc.tabs.tab.noteRef == ref, "前提：笔记开在了一个标签里")
+        x.check(pdfOnly.allSatisfy { !item($0, in: nc).enabled }, "笔记标签：到第几页 / 加书签 / 画板模式变灰")
+        x.check(item(#selector(ReaderWindowController.renameCurrentNote(_:)), in: nc).enabled, "笔记标签：「重命名笔记」能点")
+    }
 }
 #endif
