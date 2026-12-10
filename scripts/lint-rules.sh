@@ -104,12 +104,12 @@ rule paddle-literal "别比 \"paddle\" 字面量，问 OCRBackend.current（AGEN
 # OCR 文字一律消费 ocrVisibleRuns（已滤水印块），ocrRuns 只给落库（AGENTS.md「OCR」）。
 # 白名单：DocSession 自己（读写缓存）；自测 leaveContent 核对缓存有没有清空
 rule ocr-runs "消费 OCR 文字用 DocSession.ocrVisibleRuns(page:)，别直接读 ocrRuns（AGENTS.md「OCR」）" '\.ocrRuns\b' Sources -- \
-    Sources/App/DocSession.swift Sources/SelfTest/Cases/TabCases.swift
+    Sources/App/DocSession.swift Sources/App/DocSession+OCR.swift Sources/SelfTest/Cases/TabCases.swift
 
 # 测试里别写死结构版本号（P0-0 改成 == LibraryStore.schemaVersion）
 rule owc-send "别从外面戳别的对象的 objectWillChange.send()：工作区用 stateChanged()，一次性命令直接调拥有者（AGENTS.md「变化通知」，清理方案 66.5）" \
     '[A-Za-z0-9_)\]]\.objectWillChange\.send\(\)' Sources -- \
-    Sources/App/DocSession.swift `# 闭包里的 self.objectWillChange（OCR 水印掩码变了）` \
+    Sources/App/DocSession+OCR.swift `# 闭包里的 self.objectWillChange（OCR 水印掩码变了）` \
     Sources/MCP/MCPServer.swift `# 闭包里的 self.objectWillChange（本机地址列表变了）`
 
 rule id-prefix "通知名 / 队列名 / 拖放类型等标识一律 tech.xvanturing.unireader. 前缀（AGENTS.md「项目包名」，清理方案 66.11）" \

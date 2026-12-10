@@ -486,100 +486,11 @@ final class DocSession: ObservableObject, Identifiable {
     @Published var searchMatches: [TextMatch] = []
     @Published var currentMatchIndex: Int?
     @Published var isSearching = false
-    private var searchTask: Task<Void, Never>?
+    var searchTask: Task<Void, Never>?
     /// 搜索语料（独立的 `PDFDocument` + 全书 OCR 文字与索引），只在 `TextSearch.queue` 上用。
     /// 搜索框清空 / 换文档 / OCR 状态重置就丢——内存和文件句柄只在搜索期间占着。
-    private var searchCorpus: TextSearch.Corpus?
-    private var searchToken: TextSearch.Token?
-
-    /// 输入防抖（250ms）触发搜索；由 UI 层在 `searchQuery` 变化时调用。
-    func scheduleSearch() {
-        let q = searchQuery
-        searchTask?.cancel()
-        searchToken?.cancel()   // 上一轮的结果反正要作废，排在队列里的别再跑
-        searchTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            guard !Task.isCancelled else { return }
-            await self?.performSearch(q)
-        }
-    }
-
-    private func performSearch(_ query: String) async {
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        searchToken?.cancel()
-        guard let pdf, !q.isEmpty else {
-            searchMatches = []; currentMatchIndex = nil; isSearching = false
-            searchCorpus = nil
-            return
-        }
-        isSearching = true
-        if let c = searchCorpus, c.contentHash == contentHash, c.pdfID == ObjectIdentifier(pdf) {} else {
-            searchCorpus = TextSearch.Corpus(pdf: pdf, contentHash: contentHash)
-        }
-        guard let corpus = searchCorpus else { return }
-        let token = TextSearch.Token()
-        searchToken = token
-        // OCR 开着 → 库里整本书的 OCR 文字也搜（内存里的 `ocrRuns` 只是最近翻过的页，拿它补刚识别完、
-        // 语料读库之后才落库的页）；没开就只搜 PDF 自带文字。
-        let ocr: TextSearch.OCRInput? = ocrEnabled
-            ? TextSearch.OCRInput(store: contentHash.isEmpty ? nil : store, provider: OCRBackend.current.providerID,
-                                  loaded: ocrRuns, profile: wmProfile, ignoreWatermark: ocrIgnoreWatermark)
-            : nil
-        let found = await corpus.search(TextSearch.Request(query: q, align: scanAlign, ocr: ocr), token: token)
-        // 过期结果丢弃：搜索期间用户又改了词，只认最新一次。
-        guard let matches = found, !token.isCancelled,
-              searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) == q else { return }
-        searchMatches = matches
-        isSearching = false
-        // 新一轮搜索的首个跳转目标不是文档里排最前的那个，是离当前阅读位置最近的那个
-        // （用户 2026-09-17 拍板：正在看第 300 页时搜索，不该先跳回第 1 页）。
-        if matches.isEmpty { currentMatchIndex = nil } else { jumpToMatch(nearestMatchIndex(in: matches)) }
-    }
-
-    /// `matches` 里离当前阅读位置（`currentMark`）最近的下标，按文档纵向距离（page+frac）算，
-    /// 前后不分方向——就是「哪个离我最近」。
-    private func nearestMatchIndex(in matches: [TextMatch]) -> Int {
-        let cur = Double(currentMark.page) + currentMark.frac
-        var best = 0
-        var bestDist = Double.greatestFiniteMagnitude
-        for (i, m) in matches.enumerated() {
-            let dist = abs(Double(m.page) + m.frac - cur)
-            if dist < bestDist { bestDist = dist; best = i }
-        }
-        return best
-    }
-
-    func clearSearch() {
-        searchTask?.cancel()
-        searchToken?.cancel()
-        searchCorpus = nil
-        searchQuery = ""
-        searchMatches = []
-        currentMatchIndex = nil
-        isSearching = false
-    }
-
-    func nextMatch() { advanceMatch(by: 1) }
-    func prevMatch() { advanceMatch(by: -1) }
-    /// 搜索结果浮窗里点了某一条。
-    func selectMatch(_ index: Int) { jumpToMatch(index) }
-
-    private func advanceMatch(by delta: Int) {
-        guard !searchMatches.isEmpty else { return }
-        let n = searchMatches.count
-        let cur = currentMatchIndex ?? -1
-        jumpToMatch(((cur + delta) % n + n) % n)
-    }
-
-    private func jumpToMatch(_ index: Int) {
-        guard searchMatches.indices.contains(index) else { return }
-        currentMatchIndex = index
-        let m = searchMatches[index]
-        // 记历史：同一个搜索词的连续「下一个」会就地更新那一条，不会刷屏（`JumpHistory` 规则 ③）。
-        jump(page: m.page, frac: m.frac, kind: .search,
-             label: searchQuery.trimmingCharacters(in: .whitespacesAndNewlines), origin: "search")
-    }
-
+    var searchCorpus: TextSearch.Corpus?
+    var searchToken: TextSearch.Token?
     // MARK: OCR（T3，PP-OCRv6：云端 Paddle API 或本机 OCR 服务，二选一，见 `OCRBackend`）
     // ——逐页按需 + 手动全量；结果=准确文本层，选择/复制/搜索改用它。
     // 数据流：可见页 → 查 ocr_page 缓存(命中即用) → miss 则渲页图上传引擎 → 回填缓存 → ocrRuns 刷新。
@@ -591,266 +502,41 @@ final class DocSession: ObservableObject, Identifiable {
     @Published var ocrRuns: [Int: [TextRun]] = [:] {
         didSet { invalidateOCRDerived() }                  // 行变了 → 分组/水印/可见行缓存全作废（懒重算）
     }
-    private var ocrGroupCache: [Int: [Int]] = [:]         // 页 → 分组 id（列/块聚类，与**可见**行同序）
-    /// 某页 OCR 行的列/块分组（`OCRFlow.columnGroups`），带缓存——拖选/渲染多次访问不重复跑并查集。
-    /// ⚠️ 基于**可见行**（已滤水印）算，下标与 `ocrVisibleRuns(page:)` 一一对应。
-    func ocrGroups(page: Int) -> [Int] {
-        if let c = ocrGroupCache[page] { return c }
-        guard let runs = ocrVisibleRuns(page: page) else { return [] }
-        let g = OCRFlow.columnGroups(runs)
-        ocrGroupCache[page] = g
-        return g
-    }
-
+    var ocrGroupCache: [Int: [Int]] = [:]         // 页 → 分组 id（列/块聚类，与**可见**行同序）
     // MARK: 水印块忽略（`OCRWatermark`）——扫描件的平铺水印会被 OCR 认成一堆大字块，混进正文选择
 
     /// 忽略平铺水印块（默认开，OCR 面板可关）。关掉 = 拿到全部识别行（含水印）。
     @Published var ocrIgnoreWatermark = true {
         didSet { invalidateOCRDerived() }
     }
-    private var ocrMaskCache: [Int: [Bool]] = [:]         // 页 → 水印掩码（与该页原始行同序）
-    private var ocrVisibleCache: [Int: [TextRun]] = [:]   // 页 → 已滤水印的行（拖选每个事件都要，别重复过滤）
-    private var wmProfile = OCRWatermark.Profile()        // 全书水印指纹（跨页统计）
-    private var wmProfilePages = 0                        // 建指纹时的样本页数（用于决定何时重建）
-
-    /// 该页**可见**的 OCR 行：滤掉被判为水印的块。选择/复制/分组/调试上色都用它。
-    /// 返回 nil = 该页没有可用文本层（与老的 `ocrRuns[page]` 空判语义一致）。
-    func ocrVisibleRuns(page: Int) -> [TextRun]? {
-        guard let runs = ocrRuns[page], !runs.isEmpty else { return nil }
-        guard ocrIgnoreWatermark else { return runs }
-        if let c = ocrVisibleCache[page] { return c.isEmpty ? nil : c }
-        let m = ocrMask(page: page, runs: runs)
-        let kept = zip(runs, m).compactMap { $1 ? nil : $0 }
-        ocrVisibleCache[page] = kept
-        return kept.isEmpty ? nil : kept
-    }
-
-    /// 清掉一切由 `ocrRuns` + 指纹派生的缓存（可见行 / 掩码 / 分组）。三者必须一起清——
-    /// 分组下标是按可见行算的，只清一半就会出现「分组指到别的行」。
-    private func invalidateOCRDerived() {
-        ocrVisibleCache = [:]; ocrMaskCache = [:]; ocrGroupCache = [:]
-    }
-
-    /// 该页被判为水印的行（只给调试上色看；正常路径不消费）。
-    func ocrWatermarkRuns(page: Int) -> [TextRun] {
-        guard ocrIgnoreWatermark, let runs = ocrRuns[page], !runs.isEmpty else { return [] }
-        let m = ocrMask(page: page, runs: runs)
-        return zip(runs, m).compactMap { $1 ? $0 : nil }
-    }
-
-    private func ocrMask(page: Int, runs: [TextRun]) -> [Bool] {
-        if let c = ocrMaskCache[page] { return c }
-        let m = OCRWatermark.mask(runs: runs, profile: wmProfile)
-        ocrMaskCache[page] = m
-        return m
-    }
-
-    /// 重建水印指纹：**一次性把库里这本书已缓存的全部 OCR 页读出来**做跨页统计。
-    /// 为什么不用 `ocrRuns`：阅读区是逐页懒加载的，翻开第一页时手上只有 1 页，跨页重复根本无从谈起；
-    /// 而库里往往整本都已经跑完（本文档打开时自动启用 OCR 就是凭这个）。
-    /// 读库 + 解码 JSON 都放后台（一本 340 页的书约 3MB；2026-09-10 账本 `OCR 28ms` 全是主线程读这几 MB blob），
-    /// 回主线程才落 `wmProfile`。`SQLiteDB` 一条语句一把锁，后台用主线程那条连接是既有做法。
-    private func rebuildWatermarkProfile() {
-        guard let store, !contentHash.isEmpty else { return }
-        let hash = contentHash
-        Task.detached(priority: .utility) { [weak self] in
-            let pages = OCRPagePayload.decodeAll(store: store, contentHash: hash, provider: OCRBackend.current.providerID)
-            guard !pages.isEmpty else { return }
-            let profile = OCRWatermark.buildProfile(pages)
-            let sampled = pages.count
-            await MainActor.run {
-                // 换文档后旧任务回来：内容 hash 变了就整个丢弃（同 startNetworkOCR 的守卫）。
-                guard let self, self.contentHash == hash else { return }
-                self.wmProfilePages = sampled
-                self.wmProfile = profile
-                self.invalidateOCRDerived()
-                self.objectWillChange.send()   // 掩码变了 → 选择/上色要按新的可见行重画
-            }
-        }
-    }
+    var ocrMaskCache: [Int: [Bool]] = [:]         // 页 → 水印掩码（与该页原始行同序）
+    var ocrVisibleCache: [Int: [TextRun]] = [:]   // 页 → 已滤水印的行（拖选每个事件都要，别重复过滤）
+    var wmProfile = OCRWatermark.Profile()        // 全书水印指纹（跨页统计）
+    var wmProfilePages = 0                        // 建指纹时的样本页数（用于决定何时重建）
     @Published var showOCRBlocks = false                  // 调试/demo：把 OCR 识别块按块上色画出来（量化排版/选择）
     @Published var ocrBlockGrouped = false                // 调试上色模式：false=每块独立色 / true=可选分组同色（列/块聚类）
     @Published var ocrActivePages: Set<Int> = []          // 正在网络识别的页
     @Published var ocrLastError: String?
-    @Published private var ocrQueue: [Int] = []           // 待识别队列（@Published 让面板进度实时刷新）
-    private var ocrInFlight = 0
-    private let ocrMaxConcurrent = 3
+    @Published var ocrQueue: [Int] = []           // 待识别队列（@Published 让面板进度实时刷新）
+    var ocrInFlight = 0
+    let ocrMaxConcurrent = 3
     /// 供 OCR 缓存读写（App 级 `WorkspaceManager.store`，由 `ContentView.loadSelected` 注入）。仅主线程访问。
     var store: LibraryStore?
     /// OCR 页图渲染用串行队列。
-    private static let ocrRenderQueue = DispatchQueue(label: "tech.xvanturing.unireader.ocr-render", qos: .userInitiated)
+    static let ocrRenderQueue = DispatchQueue(label: "tech.xvanturing.unireader.ocr-render", qos: .userInitiated)
     /// OCR 渲染专用的**独立 `PDFDocument` 实例**（懒建，换文档时由 `reloadOCRState` 置空）。
     /// ⚠️ 理由同 `PadRenderService.setPad`（2026-07-27 实测）：`PDFDocument`/`PDFPage` 不是线程安全的，
     /// 而 OCR 渲染跑在 `ocrRenderQueue`、Mac 阅读区渲染跑在 `PageRenderEngine` 的串行队列——
     /// 共用 `self.pdf` 就是两个后台队列并发操作同一份 PDFKit 内部状态（平板那条管线因此白过屏）。
-    private var ocrRenderPDF: PDFDocument?
+    var ocrRenderPDF: PDFDocument?
     /// 在途的网络 OCR 任务（页 → task）。留着句柄只为**关窗时能取消**：任务闭包捕获着
     /// `ocrRenderPDF`，不取消的话那份 PDF 会一直吊到网络请求自己结束（见 `teardown`）。
-    private var ocrTasks: [Int: Task<Void, Never>] = [:]
-
-    /// 取 OCR 渲染用的文档实例（懒建独立副本；拿不到 URL 时退回共用）。仅主线程调用。
-    private func ocrRenderDocument() -> PDFDocument? {
-        if let d = ocrRenderPDF { return d }
-        guard let pdf else { return nil }
-        let d = pdf.documentURL.flatMap { PDFDocument(url: $0) } ?? pdf
-        ocrRenderPDF = d
-        return d
-    }
-
+    var ocrTasks: [Int: Task<Void, Never>] = [:]
     /// 库里这本书（当前引擎）已识别的页数。`ocrRuns` 只含已读进内存的页（重启后按可见页懒加载），
     /// 面板进度要按库里的数算，否则全量识别完重启后显示成「3 of 14」。
-    @Published private(set) var ocrStoredCount = 0
-    var ocrDoneCount: Int { max(ocrRuns.count, ocrStoredCount) }
-    var ocrTotalPages: Int { pdf?.pageCount ?? 0 }
-    var ocrPendingCount: Int { ocrQueue.count + ocrActivePages.count }
-    var ocrRunning: Bool { ocrPendingCount > 0 }
-
-    /// 换文档时重置 OCR 状态；若该内容已有缓存则自动启用（缓存直接复用，无需重跑）。
-    func reloadOCRState() {
-        for t in ocrTasks.values { t.cancel() }   // 在途任务捕获着旧 ocrRenderPDF，不取消就放不掉那份文件
-        ocrTasks = [:]
-        ocrQueue = []; ocrInFlight = 0; ocrActivePages = []; ocrRuns = [:]; ocrLastError = nil
-        ocrCacheLoading = []   // 在途的后台缓存读回来按 contentHash 核对，对不上就丢
-        ocrEnabled = false
-        ocrRenderPDF = nil   // 换文档 → 丢弃旧的 OCR 渲染副本，下次用时按新 pdf 懒建
-        searchCorpus = nil   // 搜索语料里存着上一份 / 上一个引擎的全书 OCR 文字，下次搜索重读
-        invalidateOCRDerived(); wmProfile = OCRWatermark.Profile(); wmProfilePages = 0
-        ocrStoredCount = 0
-        guard let store, !contentHash.isEmpty else { return }
-        if let c = try? store.ocrPageCount(contentHash: contentHash, provider: OCRBackend.current.providerID), c > 0 {
-            ocrStoredCount = c
-            ocrEnabled = true
-            rebuildWatermarkProfile()   // 库里已有整本的识别结果 → 第一页就能按跨页统计滤水印
-        }
-    }
-
-    /// 用户在 OCR 面板里开关。开 → 立刻处理当前页（reader 的可见窗口会补齐其余）。
-    func setOCREnabled(_ on: Bool) {
-        ocrEnabled = on
-        if on { enqueueOCR([currentPageIndex]) }
-    }
-
-    /// 手动「识别全部页」：全量入队（缓存命中的秒回，其余排队跑）。
-    func ocrAllPages() {
-        ocrEnabled = true
-        enqueueOCR(Array(0..<ocrTotalPages))
-    }
-
-    /// 入队若干页：已识别/在跑/在队的跳过；缓存命中直接应用（不占网络槽）；缺失且已配置 key 才排队跑网络。
-    ///
-    /// 🔴 **缓存读在后台，一批一次写 `ocrRuns`**（2026-09-10 第三批账本：有 OCR 缓存的那本冷开后首帧
-    /// 到 `下一拍` 之间主线程连着忙 350ms、阅读区 body 跑了 7 次，没缓存的那本只要 50ms——这条原来在
-    /// `updateRealized` 里**同步**读每页几十 KB 的 blob（外置盘、冷缓存）再逐页写 @Published，
-    /// 一页一次整窗重算）。读完回主线程按 contentHash 核对，一次合并写入。
-    func enqueueOCR(_ pages: [Int]) {
-        guard ocrEnabled else { return }
-        let want = pages.filter { p in
-            p >= 0 && p < ocrTotalPages && ocrRuns[p] == nil && !ocrActivePages.contains(p)
-                && !ocrQueue.contains(p) && !ocrCacheLoading.contains(p)
-        }
-        guard !want.isEmpty else { pumpOCR(); return }
-        ocrCacheLoading.formUnion(want)
-        guard let store else { ocrCacheLoading.subtract(want); return }
-        let hash = contentHash
-        let provider = OCRBackend.current.providerID   // 一次入队问一次引擎，别每页各读各的
-        Task.detached(priority: .userInitiated) { [weak self] in
-            var found: [Int: [TextRun]] = [:]
-            let dec = JSONDecoder()
-            for p in want {
-                if let row = try? store.ocrPage(contentHash: hash, page: p, provider: provider),
-                   let payload = try? dec.decode(OCRPagePayload.self, from: row.payload) {
-                    found[p] = payload.runs
-                }
-            }
-            await MainActor.run { [weak self] in
-                guard let self, self.contentHash == hash else { return }
-                self.ocrCacheLoading.subtract(want)
-                guard self.ocrEnabled else { return }
-                if !found.isEmpty {
-                    var runs = self.ocrRuns
-                    for (p, r) in found where runs[p] == nil { runs[p] = r }
-                    self.ocrRuns = runs      // 一次写 = 一次整窗重算，而不是一页一次
-                    self.openTrace?.mark("OCR缓存到位", "\(found.count)页 后台")
-                }
-                if OCRBackend.current.isReady {
-                    for p in want where found[p] == nil && self.ocrRuns[p] == nil
-                        && !self.ocrActivePages.contains(p) && !self.ocrQueue.contains(p) {
-                        self.ocrQueue.append(p)
-                    }
-                }
-                self.pumpOCR()
-            }
-        }
-    }
+    @Published var ocrStoredCount = 0   // 只由 `DocSession+OCR` 改
     /// 正在后台读缓存的页（别重复读）。换文档 `reloadOCRState` 清空。
-    private var ocrCacheLoading = Set<Int>()
-
-    private func pumpOCR() {
-        while ocrInFlight < ocrMaxConcurrent, !ocrQueue.isEmpty {
-            startNetworkOCR(ocrQueue.removeFirst())
-        }
-    }
-
-    private func startNetworkOCR(_ page: Int) {
-        guard let pdf = ocrRenderDocument(), let config = OCRBackend.current.config else { return }
-        let hash = contentHash
-        // 开着扫描页对齐：识别对齐后的页面，行框天然落在「页面坐标」上（切换开关时这份内容的 OCR 结果会清掉重跑）
-        let align = pageAlign(page)
-        ocrActivePages.insert(page)
-        ocrInFlight += 1
-        ocrTasks[page] = Task { [weak self] in
-            let img = await Self.renderPageForOCR(pdf: pdf, page: page, align: align)
-            var runs: [TextRun]?
-            var err: String?
-            if let img {
-                do { runs = try await PaddleOCR.recognize(image: img, config: config) }
-                catch { err = error.localizedDescription }
-            }
-            let imgW = img.map { Double($0.width) } ?? 0
-            let imgH = img.map { Double($0.height) } ?? 0
-            await MainActor.run {
-                guard let self else { return }
-                // 换文档后旧任务回来：内容 hash 变了就整个丢弃——此时新文档的计数器已被 reloadOCRState 归零，
-                // 绝不能再动它（否则 ocrInFlight 被减成负、并发失控）。
-                guard self.contentHash == hash else { return }
-                self.ocrInFlight -= 1
-                self.ocrActivePages.remove(page)
-                self.ocrTasks.removeValue(forKey: page)
-                if let runs {
-                    self.ocrRuns[page] = runs
-                    self.saveCachedOCR(page: page, runs: runs, imgW: imgW, imgH: imgH, provider: config.providerID)
-                } else if let err {
-                    self.ocrLastError = err
-                }
-                self.pumpOCR()
-            }
-        }
-    }
-
-    private static func renderPageForOCR(pdf: PDFDocument, page: Int, align: PageAlign?,
-                                         pixelWidth: Int = 2400) async -> CGImage? {
-        await withCheckedContinuation { cont in
-            ocrRenderQueue.async {
-                cont.resume(returning: pdf.page(at: page).flatMap {
-                    PageBitmap.render(page: $0, pixelWidth: pixelWidth, align: align)
-                })
-            }
-        }
-    }
-
-
-    private func saveCachedOCR(page: Int, runs: [TextRun], imgW: Double, imgH: Double, provider: String) {
-        guard let store,
-              let data = try? JSONEncoder().encode(OCRPagePayload(w: imgW, h: imgH, runs: runs)) else { return }
-        try? store.upsertOCRPage(OCRPage(contentHash: contentHash, page: page,
-                                         provider: provider, payload: data,
-                                         lang: nil, createdAt: Date()))
-        if let c = try? store.ocrPageCount(contentHash: contentHash, provider: provider) { ocrStoredCount = c }
-        // 边跑边识别的新书：每多攒够一批页就重建一次水印指纹（样本越多越准；
-        // 样本不足时 `OCRWatermark.mask` 只靠同页伙伴那条判据兜着）。
-        if ocrRuns.count >= wmProfilePages + OCRWatermark.minRepeatPages { rebuildWatermarkProfile() }
-    }
-
+    var ocrCacheLoading = Set<Int>()
     // MARK: - 关窗收尾
 
     /// 关窗时**立刻**放掉本会话持有的一切文件引用：两份 `PDFDocument`（阅读区的 + OCR 渲染副本）、
