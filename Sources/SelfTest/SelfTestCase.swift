@@ -122,6 +122,7 @@ struct SelfTestCase {
         .init(key: "bigBoardOpen", title: "1640 条 / 16.8 万点的画板：解码与打开耗时有上限", run: BoardPageCases.bigBoardOpen),
         .init(key: "searchBuilding", title: "索引没建完时搜：说明还在建、块数只涨、建完说明消失", run: SearchFallbackCases.searchBuilding),
         .init(key: "serverOffline", title: "服务器工作区：移除本机文件 / 再下载、保持离线马上下与重开续下、开着的书与连不上时不许移除", run: ServerOfflineCases.serverOffline),
+        .init(key: "scheduleBack", title: "从别的标签按返回（⌘[）回到日程标签", run: ScheduleCases.scheduleBack),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

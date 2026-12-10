@@ -304,7 +304,7 @@
 | 181 | 「请 Agent 安排…」：输入框出现那句话；Agent 先看进度再写计划 | D | 真 Agent 行为（输入框出现那句话可做 B） |
 | 182 | 「请 Agent 调整这份计划…」：只挪 / 改没做完的 | D | 真 Agent 行为 |
 | 183 | Agent 问练了多少题 / 读到哪：用 `workspace_stats` | D | 真 Agent 行为（`workspace_stats` 本身由 `WorkspaceStatsTests` 与 `readSchemas` 覆盖） |
-| 184 | 关 App 再开：日程标签还在、停在上次那天；⌘[ 能从别的标签回到日程 | B | 日程标签恢复且是停在的那个：自测 `tabsRestore`（「停在的那个（日程）装进了这个标签」）；缺「停在上次那一天」与跨标签「返回」到日程（`WorkspaceWindows` 的返回历史）。2026-12-10 补充：写自测时发现疑点——切标签时 `tabWillShow` 先以 `recordHistory: false` 把 `front` 设成新标签，随后 `windowDidBecomeKey` 的 `cameToFront` 因 `front` 已相同直接返回，若系统先发 `selectedWindow` 的 KVO 再发 didBecomeKey，点标签切换就不记返回历史、⌘[ 回不到上一个标签。两者先后没能在不抢前台的前提下验证，待用户确认后再改 |
+| 184 | 关 App 再开：日程标签还在、停在上次那天；⌘[ 能从别的标签回到日程 | B | 日程标签恢复且是停在的那个：自测 `tabsRestore`（「停在的那个（日程）装进了这个标签」）；缺「停在上次那一天」与跨标签「返回」到日程（`WorkspaceWindows` 的返回历史）。2026-12-10 补充：写自测时发现疑点——切标签时 `tabWillShow` 先以 `recordHistory: false` 把 `front` 设成新标签，随后 `windowDidBecomeKey` 的 `cameToFront` 因 `front` 已相同直接返回，若系统先发 `selectedWindow` 的 KVO 再发 didBecomeKey，点标签切换就不记返回历史、⌘[ 回不到上一个标签。两者先后没能在不抢前台的前提下验证，待用户确认后再改。2026-12-10 再补：自测 `scheduleBack` 按 `cameToFront` 注释里实测的顺序（先 key 后选中）查返回历史，⌘[ 回到日程 ✅；同一条自测里只记不判地跑反过来的顺序（先选中后 key），从空历史开始时**不记**、按返回不动——疑点成立与否只看真机顺序，待用户确认。「停在上次那一天」查下来**没实现**：标签存档里日程只存 `.schedule`、不带哪天，恢复出来是今天；要补得改 `TabContent.storageKey` 的存档格式（🔴 改了旧存档认不出），待用户定 |
 | 185 | 两台设备连同一服务器：一边打勾 / 排计划，另一边自己刷新 | D | 两台设备（指纹 / 同步表已由 `ScheduleTests`「离线镜像指纹与表结构一致」与 `MirrorFpTests` 覆盖） |
 | 186 | 深色模式下月历、列表、详情都看得清 | C | 颜色看不看得清 |
 

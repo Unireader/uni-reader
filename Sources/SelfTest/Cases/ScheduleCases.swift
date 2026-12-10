@@ -217,5 +217,49 @@ enum ScheduleCases {
         _ = await x.wait(2) { !struck() && monthDone() == false }
         x.check(!struck() && monthDone() == false, "取消打勾：列表与月历都回来")
     }
+
+    /// 184 的「⌘[ 能从别的标签回到日程」：日程标签和 PDF 标签之间切过去再按返回，回到日程那个标签。
+    /// 切标签按 `WorkspaceWindows.cameToFront` 注释里实测的顺序替系统发：先成为 key（`windowDidBecomeKey`，这一路记返回历史），
+    /// 再是组里的选中变化（`tabWillShow`）。自测副本不在前台、系统不发 key，用完收回。
+    static func scheduleBack(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared, let win = x.c.window, let group = win.tabGroup else { throw SelfTestFailure("没有标签组") }
+        guard let c2 = delegate.spawnTab(after: x.c.tabs, select: false) else { throw SelfTestFailure("开不了标签") }
+        defer {
+            for c in [x.c, c2] { c.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: c.window)) }
+            group.selectedWindow = win
+            x.dismiss(c2)
+            x.c.tabs.focusWindow()
+        }
+        c2.tabs.tab.openSchedule()
+        func userSwitch(to c: ReaderWindowController) async {
+            for o in [x.c, c2] where o !== c { o.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: o.window)) }
+            c.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: c.window))
+            group.selectedWindow = c.window
+            await x.sleep(0.3)
+        }
+        await userSwitch(to: x.c)
+        await userSwitch(to: c2)
+        x.check(group.selectedWindow === c2.window && c2.tabs.tab.content == .schedule, "前提：切到日程标签")
+        await userSwitch(to: x.c)
+        x.check(x.c.tabs.canGoBack, "切回 PDF 标签：返回历史里记着日程")
+        x.c.tabs.goBack()
+        _ = await x.wait(2) { group.selectedWindow === c2.window }
+        x.check(group.selectedWindow === c2.window && x.ws.readers.front === c2, "⌘[（返回）：回到日程那个标签")
+
+        // 只记不判：倘若系统反过来——先发选中变化、再成为 key——返回历史记不记（`MANUAL-CHECKS-TRIAGE` 日程 184 的疑点，等用户在真机上确认顺序）
+        await userSwitch(to: x.c)
+        x.c.tabs.navHistory.remove { _ in true }   // 从空历史开始，免得前面记的那笔混进来
+        let before = x.c.tabs.canGoBack
+        for o in [x.c, c2] { o.windowDidResignKey(Notification(name: NSWindow.didResignKeyNotification, object: o.window)) }
+        group.selectedWindow = c2.window
+        c2.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: c2.window))
+        await x.sleep(0.3)
+        group.selectedWindow = win
+        x.c.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification, object: win))
+        await x.sleep(0.3)
+        x.c.tabs.goBack()
+        await x.sleep(0.3)
+        x.metric("反过来的顺序（先选中、后成为 key）：返回前 canGoBack=\(before)，按返回后停在\(group.selectedWindow === c2.window ? "日程（记上了）" : "PDF 没动（没记上）")")
+    }
 }
 #endif
