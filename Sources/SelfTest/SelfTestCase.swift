@@ -101,6 +101,7 @@ struct SelfTestCase {
         .init(key: "exerciseTabs", title: "习题标签（存档恢复还停在原题；移除章节时开着那一章换成整本书；没目录时按目录分章节弹说明）", run: ExerciseGroupCases.exerciseTabs),
         .init(key: "exerciseRows", title: "侧栏习题行（行尾已做 / 共与悬停、错题本只有题数；滚下去后导题停在原处）", run: SidebarExerciseCases.exerciseRows),
         .init(key: "mcpResources", title: "MCP 资源（列出开着的书；读页面文字、页面图；认不出的 URI 报找不到）", run: MCPResourceCases.resources),
+        .init(key: "boardOpenAndPull", title: "分页画板打开按页宽适配停第 1 页顶、工具条页码；上拉超过一段加一页（沿用背景、一次手势只加一页）", run: BoardPageCases.boardOpenAndPull),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

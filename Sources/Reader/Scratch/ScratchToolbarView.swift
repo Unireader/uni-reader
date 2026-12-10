@@ -292,3 +292,10 @@ final class PaperPickerView: NSView {
         if let hit = colorSwatches.first(where: { $0.1.frame.insetBy(dx: -3, dy: -3).contains(p) }) { onColor(hit.0) }
     }
 }
+
+#if DEBUG
+extension ScratchToolbarView {
+    /// 自测：工具条上「第 i / N 页」那几个字（隐藏着 = nil）。
+    var selfTestPageLabel: String? { pageLabel.isHidden ? nil : pageLabel.stringValue }
+}
+#endif

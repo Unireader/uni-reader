@@ -75,5 +75,38 @@ enum BoardPageCases {
                 "重开：页数、背景、页面大小都是改过的")
         x.check(atHome(ids[1], page: 1) && atHome(ids[2], page: 2) && local(ids[0]) == nil, "重开：笔迹在原来那页的原来位置，删掉的那条没回来")
     }
+
+    /// 分页画板打开与上拉加页（`BOARD-NOTE-PLAN.md §9` a、b，原写「待用户实测」）：没存过视口的分页画板打开 → 按页宽适配、停在第 1 页顶、
+    /// 工具条写「1 / N」；滚到底后继续上拉超过一段 → 末尾加一页、背景沿用最后一页，一次手势只加一页。
+    /// 上拉直接喂画板视图的上拉计数（`notePull`，滚轮 / 拖动都走它；合成滚轮不可靠）。
+    static func boardOpenAndPull(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
+        let board = try x.ws.createBoard(title: "自测-分页打开",
+                                         spec: .init(paged: (size: CGSize(width: 500, height: 700), template: .grid, count: 3)))
+        guard let c = delegate.spawnTab(after: x.c.tabs, select: true) else { throw SelfTestFailure("开不了标签") }
+        defer { x.dismiss(c); x.c.tabs.focusWindow() }
+        c.tabs.tab.openBoard(board.id)
+        let s = c.tabs.tab.session
+        var view: ScratchPadNSView?
+        _ = await x.wait(4) { view = s.boardView as? ScratchPadNSView; return view.map { $0.bounds.width > 1 && s.boardScrollAnchor != nil } ?? false }
+        guard let v = view else { throw SelfTestFailure("画板视图没出来") }
+        await x.sleep(0.3)
+        let want = v.pageTop(0)
+        let fit = min(max((v.bounds.width - 48) / 500, ScratchViewport.zoomMin), 2)
+        x.check(abs(v.vp.zoom - fit) < 0.01 && abs(v.vp.origin.y - want.origin.y) < 1,
+                "打开：按页宽适配（缩放 \(String(format: "%.3f", v.vp.zoom))，应为 \(String(format: "%.3f", fit))）、停在第 1 页顶")
+        x.check(v.bar.selfTestPageLabel == String(format: L("Page %d of %d"), 1, 3),
+                "工具条写第 1 / 3 页（\(v.bar.selfTestPageLabel ?? "无")）")
+
+        v.notePull(60, ended: false)
+        x.check(s.boardPages.count == 3, "上拉一小段：不加页")
+        v.notePull(60, ended: false)
+        x.check(s.boardPages.count == 4 && s.boardPages.last?.template == .grid, "上拉超过一段：末尾加一页、背景沿用最后一页（方格）")
+        v.notePull(200, ended: false)
+        x.check(s.boardPages.count == 4, "同一次手势里接着拉：不再加")
+        v.notePull(0, ended: true)
+        v.notePull(120, ended: false)
+        x.check(s.boardPages.count == 5, "松手后再拉一次：又加一页")
+    }
 }
 #endif
