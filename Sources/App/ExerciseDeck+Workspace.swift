@@ -1,9 +1,12 @@
+import Combine
 import Foundation
 import UniCore
 
 /// 工作区给 `ExerciseDeck`（在 `UniCore`）用的那几样（清理方案 §2.3 第 5 条）。其余方法 `WorkspaceManager` 本来就有、签名一致。
 extension WorkspaceManager: ExerciseWorkspace {
     var exerciseDeckKey: String { store?.workspaceId ?? folder?.path ?? "" }
+    /// `exerciseRevision` 每加一次发一次（`@Published` 在改值前发，那时库已经写完）。
+    var exerciseChanges: AnyPublisher<Void, Never> { $exerciseRevision.dropFirst().map { _ in () }.eraseToAnyPublisher() }
 }
 
 /// 练习页 / 列表改题目本身（标签、收藏、错题本、笔记、高亮、原题区域）：直接写工作区，库变了 `exerciseRevision` 会让开着的标签刷新。

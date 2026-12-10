@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniCore
 
 /// 练习：一次一题（`EXERCISE-PLAN.md §4.2`）。
@@ -69,6 +70,7 @@ final class ExercisePracticeView: NSView {
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")
     /// 填空 / 主观题的作答区（选择题时藏起来）。
     private let freeView = ExerciseFreeAnswerView()
+    private var deckWatch = Set<AnyCancellable>()
     /// 自己判：还没判时「答对了 / 答错了」，判过了「改判为…」。
     private let rightButton = NSButton()
     private let wrongButton = NSButton()
@@ -191,6 +193,11 @@ final class ExercisePracticeView: NSView {
         for v in [passageScroll, passageLine] as [NSView] { v.isHidden = true; addSubview(v) }
         stemView.selectionMenu = { [weak self] r, at in self?.markMenu(field: ExerciseMark.stem, view: self?.stemView, r, at) ?? [] }
         passageView.selectionMenu = { [weak self] r, at in self?.markMenu(field: ExerciseMark.passage, view: self?.passageView, r, at) ?? [] }
+        // 这一组变了（谁改的都一样：本机、平板、Agent、库里刷新）→ 露着就重画；藏着的（列表模式）切回来时再画
+        deck.changes.sink { [weak self] _ in
+            guard let self, !self.isHidden else { return }
+            self.show()
+        }.store(in: &deckWatch)
         show()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
@@ -482,7 +489,7 @@ final class ExercisePracticeView: NSView {
     }
 
     private func setMarks(_ id: String, _ marks: [ExerciseMark]) {
-        report { try deck.setMarks(id: id, marks) }   // 库变了 → 标签视图 reload → show() → 高亮跟着换
+        report { try deck.setMarks(id: id, marks) }   // 库变了 → 题组自己刷 → show() → 高亮跟着换
         takeFocus()
     }
 
@@ -591,7 +598,7 @@ final class ExercisePracticeView: NSView {
 
     private func judgeCurrent(_ correct: Bool) {
         guard let e = deck.current else { return }
-        report { try deck.judge(e, correct: correct) }   // 判错进错题本；库变了 → 标签视图 reload → show()
+        report { try deck.judge(e, correct: correct) }   // 判错进错题本；库变了 → 题组自己刷 → show()
         refreshState()
     }
 
@@ -665,7 +672,7 @@ final class ExercisePracticeView: NSView {
 
     @objc private func toggleStar() {
         guard let e = deck.current else { return }
-        deck.setStarred(e, !e.starred)   // 库变了 → `exerciseRevision` → 标签视图 reload → show()
+        deck.setStarred(e, !e.starred)   // 库变了 → 题组自己刷 → `changes` → show()
     }
 
     @objc private func editTags() {
@@ -698,8 +705,7 @@ final class ExercisePracticeView: NSView {
     func go(_ i: Int) {
         guard deck.items.indices.contains(i), i != deck.index else { return }
         autoNextToken = nil
-        deck.index = i
-        show()
+        deck.go(to: i)   // → `changes` → `show()`
     }
 
     // MARK: - 答对自动下一题

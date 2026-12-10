@@ -245,7 +245,7 @@ extension MCPFacade {
     /// 习题标签此刻的样子：哪一组、练习还是列表、筛选、第几题，当前这道题（同 `list_exercises` 一道题的样子）
     /// 加上屏幕上显示的作答（`on_screen`，带 `attempt_id` 好直接批改），列表里选中了哪几道。
     func exerciseTabState(_ ws: WorkspaceManager, scope: ExerciseScope) -> MCPObject {
-        let d = ExerciseDeck.shared(scope: scope, workspace: ws, reload: false)
+        let d = ExerciseDeck.shared(scope: scope, workspace: ws)
         let s = d.sessionSummary
         var o: MCPObject = [
             "group": ws.exerciseScopeTitle(scope), "scope": Self.scopeDTO(scope),
@@ -577,8 +577,7 @@ extension MCPFacade {
         do { try ws.clearExerciseAttempts(ids: ordered) } catch {
             throw MCPToolError("could not move the practice records to Recently Deleted, so nothing was cleared: \(error.localizedDescription)")
         }
-        ExerciseDeck.forgetAnswers(ids: ordered, workspace: ws)
-        return o
+        return o   // 开着这几道的题组刷的时候自己对账，去掉这一轮已清的作答
     }
 
     /// `clear_exercise_records` 结果里最多列几个 id（数照实给）。

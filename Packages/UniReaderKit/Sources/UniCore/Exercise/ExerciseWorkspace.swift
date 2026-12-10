@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import UniStore
 
@@ -24,4 +25,6 @@ public protocol ExerciseWorkspace: AnyObject {
                                elapsedMs: Int) throws -> String
     /// 判一次作答；`feedback` nil = 评语不动。返回 false = 没有这条作答。
     func judgeExerciseAttempt(id: String, correct: Bool, by: String, feedback: String?) throws -> Bool
+    /// 库里的习题或作答变了（导入、改题、收藏、进出错题本、删、清记录）：每变一次发一次，发的时候库已经写完。
+    var exerciseChanges: AnyPublisher<Void, Never> { get }
 }

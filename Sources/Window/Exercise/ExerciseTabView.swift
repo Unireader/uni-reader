@@ -117,51 +117,19 @@ final class ExerciseTabView: NSView {
         list.agentWindow = { [weak self] in self?.agentWindow() }
         list.onPractice = { [weak self] i in
             guard let self else { return }
-            self.deck.index = i
+            self.deck.go(to: i)
             self.setMode(.practice)
-            self.practice.show()
         }
         list.onRedo = { [weak self] ids, row in self?.redo(ids, from: row) }
         applyMode()
-        list.reload()
 
-        // 库里的习题变了（Agent 导入 / 补答案、收藏、移出错题本、删）→ 快照就地刷新
-        // 连着变（Agent 一道一道导 / 改题，每次都要把这组题和作答统计整个重读）时 0.3 秒里只刷一次：
-        // 第一下马上刷（自己点收藏这类要当场见效），这段时间里后面再来的并成最后一次。
-        workspace.$exerciseRevision
-            .dropFirst()
-            .throttle(for: .milliseconds(300), scheduler: RunLoop.main, latest: true)
-            .sink { [weak self] _ in
+        // 这一组变了（本机、平板、Agent、库里刷新都一样，`ExerciseDeck.changes`）：练习页 / 列表各自订着重画，
+        // 这里只管顶栏，和 Agent / 平板把练习 / 列表也换了的情况。Agent 带过来的不抢键盘焦点（用户多半正在 Agent 输入框里打字）。
+        deck.changes
+            .sink { [weak self] ev in
                 guard let self else { return }
-                self.deck.reload()
-                self.practice.show()
-                self.list.reload()
-                self.syncHeader()
-            }
-            .store(in: &bag)
-
-        // 平板开着同一组题（`EXERCISE-PLAN.md §10.4`）：平板那边答了 / 翻了 / 重做了 / 换了筛选，这边跟着重画。
-        // Mac 本机的改动这边自己已经画过了，不重复。
-        ExerciseDeck.changed
-            .filter { [weak self] in $0.origin == .pad && $0.deck === self?.deck }
-            .sink { [weak self] _ in
-                guard let self else { return }
-                self.practice.show()
-                self.list.reload()
-                self.syncHeader()
-            }
-            .store(in: &bag)
-
-        // Agent / 链接把用户带到这一组的某一道（`ExerciseDeck.present`，`EXERCISE-PLAN.md §27`）：可能连练习 / 列表也换了。
-        // 不抢键盘焦点——用户多半正在 Agent 输入框里打字。
-        ExerciseDeck.changed
-            .filter { [weak self] in $0.origin == .agent && $0.deck === self?.deck }
-            .sink { [weak self] _ in
-                guard let self else { return }
-                if self.modeControl.selectedSegment != self.deck.mode.rawValue { self.applyMode(focus: false) }
-                self.practice.show()
-                self.list.reload()
-                self.syncHeader()
+                if self.modeControl.selectedSegment != self.deck.mode.rawValue { self.applyMode(focus: ev.origin != .agent) }
+                else { self.syncHeader() }
             }
             .store(in: &bag)
     }
@@ -213,9 +181,6 @@ final class ExerciseTabView: NSView {
     @objc private func tagPicked() {
         let i = tagPopup.indexOfSelectedItem
         deck.setTagFilter(i >= 2 ? tagPopup.titleOfSelectedItem : nil)
-        practice.show()
-        list.reload()
-        syncHeader()
     }
 
     @objc private func redoAll() {
@@ -230,32 +195,26 @@ final class ExerciseTabView: NSView {
 
     @objc private func lastWrongToggled() {
         deck.setFilter(lastWrongButton.state == .on ? .lastWrong : .all)
-        if deck.filter == .lastWrong { restartPractice(); return }   // 开 = 重做一轮：到练习页，从第一道练起
-        practice.show()
-        list.reload()
-        syncHeader()
+        if deck.filter == .lastWrong { restartPractice() }   // 开 = 重做一轮：到练习页，从第一道练起
     }
 
     /// 重做一轮之后（`deck.index` 已挪到第一道）：切到练习页、从头计时重画。
     private func restartPractice() {
         setMode(.practice)
         practice.restart()
-        list.reload()
-        syncHeader()
     }
 
     /// 重做这几道题，切到练习页、从第 `row` 题开始。
     private func redo(_ ids: [String], from row: Int) {
-        deck.redo(ids)
-        deck.index = min(row, max(0, deck.items.count - 1))
+        deck.perform(by: .mac) {   // 一次操作只发一次变化
+            deck.redo(ids)
+            deck.go(to: min(row, max(0, deck.items.count - 1)))
+        }
         restartPractice()
     }
 
     @objc private func unansweredToggled() {
         deck.setFilter(unansweredButton.state == .on ? .unanswered : .all)
-        practice.show()
-        list.reload()
-        syncHeader()
     }
 
     @objc private func modeChanged() {
@@ -273,7 +232,8 @@ final class ExerciseTabView: NSView {
         scratchButton.isHidden = deck.mode != .practice
         if deck.mode != .practice { setScratchShown(false) }
         list.isHidden = deck.mode != .list
-        if deck.mode == .list { list.reload() } else if focus { practice.takeFocus() }
+        // 藏着的那页不跟着刷（`changes` 只刷露着的），切过来时画一遍
+        if deck.mode == .list { list.reload() } else { practice.show(); if focus { practice.takeFocus() } }
         syncHeader()
     }
 

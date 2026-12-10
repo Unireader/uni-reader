@@ -36,7 +36,9 @@ final class AppModel: ObservableObject {
     /// 画板标签没激活时，平板滚动位置的节流写库（`AppModel+Board.scheduleDetachedBoardSave`）。
     var detachedBoardSave: DispatchWorkItem?
     /// 习题的平板同步（`AppModel+Exercise`，`EXERCISE-PLAN.md §10.4`）：平板此刻开着哪一组（`exOpen`），nil = 不在习题上。
-    var padExercise: PadExerciseSub?
+    var padExercise: PadExerciseSub? { didSet { watchPadDeck() } }
+    /// 平板开着的那组题的变化订阅（`watchPadDeck`）。
+    var padDeckWatch: AnyCancellable?
     /// 平板 Markdown 阅读（`AppModel+MarkdownPad`，`PROTOCOL.md §4.10`）：上次发出去的那份（笔记 key + 正文 + 图），
     /// 内容没变的存盘 / 文件事件不重发；图片 sha 按文件路径缓存（修改时间 + 大小没变就不重算）。
     var padMarkdownSent = ""
@@ -340,7 +342,7 @@ final class AppModel: ObservableObject {
         server.docMetaProvider = { id in render.refDocMeta(id) }
         server.imageProvider = { sha in render.imageFile(sha: sha) }
         server.exerciseImageProvider = { id, width in render.exerciseImage(id: id, pixelWidth: width) }
-        // 习题的平板同步：盯 `ExerciseDeck.changed` 与各工作区的习题变化（`AppModel+Exercise`）
+        // 习题的平板同步：盯平板开着那组的 `changes`（`watchPadDeck`）与各工作区的习题变化（`AppModel+Exercise`）
         DispatchQueue.main.async { [weak self] in self?.startExerciseSync() }
 
         // 方案 B：平板本地滚动 → 落为平板当前会话的锚点（origin=pad），驱动 Mac PDFView 跟随。

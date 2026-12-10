@@ -136,7 +136,7 @@ final class AgentPanelModel: ObservableObject {
 
     /// 习题标签：哪一组、第几题、答没答（`EXERCISE-PLAN.md §27`）。用标签自己那份进度（不刷新，只读）。
     private static func exerciseTab(_ scope: ExerciseScope, in ws: WorkspaceManager) -> AgentReaderContext.ExerciseTab {
-        let d = ExerciseDeck.shared(scope: scope, workspace: ws, reload: false)
+        let d = ExerciseDeck.shared(scope: scope, workspace: ws)
         var t = AgentReaderContext.ExerciseTab(group: ws.exerciseScopeTitle(scope), list: d.mode == .list,
                                                position: d.index + 1, count: d.items.count)
         if d.mode == .list { t.selected = d.selectedIds.count }

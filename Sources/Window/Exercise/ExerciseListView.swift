@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniCore
 
 /// 列表：一行一题（`EXERCISE-PLAN.md §4.2`）。双击 = 从这一题开始练；右键：重做（可多选）/ 收藏 / 移出错题本 /
@@ -78,7 +79,13 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
         scroll.autohidesScrollers = true   // 「总是显示滚动条」时，不够一屏也别画一条
         scroll.automaticallyAdjustsContentInsets = false
         addSubview(scroll)
+        // 这一组变了 → 露着就重画（练习模式下藏着，切过来时 `ExerciseTabView.applyMode` 再画）
+        deck.changes.sink { [weak self] _ in
+            guard let self, !self.isHidden else { return }
+            self.reload()
+        }.store(in: &deckWatch)
     }
+    private var deckWatch = Set<AnyCancellable>()
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
     override func layout() {

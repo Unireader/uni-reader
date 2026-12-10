@@ -101,7 +101,7 @@ import Testing
         #expect(all.drafts["s1"] == nil && starred.drafts["s1"] == nil, "交卷后草稿清掉")
 
         all.drafts["s2"] = ExerciseResponse(text: "x")
-        all.index = 1
+        all.go(to: 1)
         all.retry()
         #expect(all.drafts["s2"] == nil, "再做一次：草稿清掉（同原来的内存版）")
     }

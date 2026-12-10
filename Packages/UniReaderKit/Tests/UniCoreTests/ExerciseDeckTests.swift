@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import UniCore
@@ -18,6 +19,8 @@ import Testing
         var attempts: [LibExerciseAttempt] = []
         var failRecord = false
         struct Refused: Error {}
+        let changed = PassthroughSubject<Void, Never>()
+        var exerciseChanges: AnyPublisher<Void, Never> { changed.eraseToAnyPublisher() }
 
         func exerciseAttemptStats() -> [String: ExerciseAttemptStats] { stats }
         func exerciseAttemptStats(ids: [String]) -> [String: ExerciseAttemptStats] { stats.filter { ids.contains($0.key) } }
@@ -91,7 +94,7 @@ import Testing
         #expect(deck.stats[a.id]?.attempts == 1, "统计按库重读那一道")
         #expect(deck.sessionSummary.done == 1 && deck.sessionSummary.correct == 1)
 
-        deck.index = 1
+        deck.go(to: 1)
         ws.failRecord = true
         let b = try #require(deck.current)
         #expect(throws: FakeWorkspace.Refused.self) { try deck.submit(["B"], elapsedMs: 5) }
@@ -138,8 +141,53 @@ import Testing
 
         try deck.submit(["A"], elapsedMs: 10)
         ws.stats = [:]                                  // 记录在库里清掉了
-        ExerciseDeck.forgetAnswers(ids: [a.id], workspace: ws)
+        ws.attempts = []
+        deck.reload()                                   // 库变了，题组自己刷（清记录不用调用方另外通知）
         #expect(deck.answer(for: a) == nil, "清掉记录：这一轮的作答也不再显示")
+    }
+
+    /// 点了「再做一次」、没再答就清了记录：不用再藏以前那次了，书上的作答还在的显示那条。
+    @Test func clearedRecordsLiftTheRedoMark() throws {
+        let ws = try workspace(["a"])
+        defer { ExerciseDeck.forget(workspace: ws) }
+        var st = ExerciseAttemptStats()
+        st.attempts = 2; st.lastId = "x"; st.lastAnswer = "B"; st.lastCorrect = false
+        st.markedAnswer = "A"; st.markedCorrect = true; st.markedId = "book"
+        ws.stats = ["a": st]
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        let a = try #require(deck.current)
+        deck.redo([a.id])
+        #expect(deck.answer(for: a) == nil)
+        st.attempts = 1; st.lastId = nil; st.lastAnswer = nil; st.lastCorrect = nil   // 在 App 里做的记录清掉了，书上的还在
+        ws.stats = ["a": st]
+        deck.reload()
+        #expect(deck.answer(for: a)?.earlier == .book, "书上的作答显示回来")
+    }
+
+    /// 一次操作只发一次变化，来源照实给（标签视图不分来源一律重画，平板同步只看改了什么）。
+    @Test func oneChangePerOperation() throws {
+        let ws = try workspace(["a", "b", "c"])
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        var got: [(ExerciseDeck.Origin, ExerciseDeck.Change)] = []
+        let sub = deck.changes.sink { got.append(($0.origin, $0.change)) }
+        defer { sub.cancel() }
+        deck.go(to: 1, by: .pad)
+        #expect(got.count == 1 && got[0].0 == .pad && got[0].1 == .index)
+        deck.go(to: 1, by: .pad)
+        #expect(got.count == 1, "没换题不发")
+        got = []
+        deck.present(exerciseId: "c", mode: .list, filter: .unanswered, tag: "")
+        #expect(got.count == 1 && got[0].0 == .agent && got[0].1 == .content, "Agent 带过来：筛选、标签、停哪道、换列表并成一次")
+        got = []
+        deck.perform(by: .pad) {
+            deck.redo(["a"], by: .mac)
+            deck.go(to: 0, by: .mac)
+        }
+        #expect(got.count == 1 && got[0].0 == .pad && got[0].1 == .content, "perform 里的几步并成一次，来源按 perform 的")
+        got = []
+        deck.reload()                                     // 库变了时题组自己调（订 `exerciseChanges`，节流在主循环上，自测 `exercise` 覆盖）
+        #expect(got.count == 1 && got[0].0 == .library)
     }
 
     @Test func closingTheWorkspaceLetsItsDecksGo() throws {

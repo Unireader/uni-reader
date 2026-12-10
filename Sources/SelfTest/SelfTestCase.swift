@@ -61,6 +61,7 @@ struct SelfTestCase {
         .init(key: "registryWindows", title: "工作区登记表问 readers 有没有窗口；关掉其中一扇不提前关库", run: TabCases.registryWindows),
         .init(key: "editMenu", title: "编辑菜单与单键走响应者链（撤销 / 重做、按键、文字框拿焦点、草稿纸开着时落到对的地方）", run: EditMenuCases.editMenu),
         .init(key: "padMirror", title: "平板镜像（录下发给平板的每一帧，拼出平板手上那份，每步核对与 Mac 一致）", run: PadMirrorCases.padMirror),
+        .init(key: "padExercise", title: "平板上的习题（开一组、翻题、作答、重做、Mac 翻题、库里变了：两边那份一致，一次操作只推一份）", run: PadMirrorCases.padExercise),
         .init(key: "leaveContent", title: "标签换走（改开笔记 / 文件找不到）时不留上一篇的内容哈希与 OCR 文字", run: TabCases.leaveContent),
         .init(key: "highlightUndo", title: "高亮进撤销栈（铺 / 改色 / 改画法 / 删都撤得回、重做得了，库里的行跟着变）", run: ReaderCases.highlightUndo),
         .init(key: "sharedTabKeepsUnsaved", title: "共用标签里的笔记没存上时，点同目录的另一篇另开标签（编辑区不拆、正文不丢）", run: TabCases.sharedTabKeepsUnsaved),

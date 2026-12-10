@@ -40,10 +40,6 @@ extension AppModel {
     // MARK: - 订阅（App 启动时接一次）
 
     func startExerciseSync() {
-        // 一组题变了（谁答的、谁翻的、重做、换筛选、库里刷新）→ 平板开着的正是它就推过去
-        ExerciseDeck.changed
-            .sink { [weak self] ev in self?.exerciseDeckChanged(ev.deck, change: ev.change) }
-            .store(in: &exerciseSyncBag)
         // 某个工作区的习题内容变了（导入 / 收藏 / 进出错题本 / 删 / 删书）→ 抽屉分组、平板开着的那组都要重发
         // 做过几道变了（答了一道新题）→ 抽屉的「已做 / 共」重发（`exGroups` 尾部 done）
         WorkspaceEvents.all
@@ -83,7 +79,15 @@ extension AppModel {
 
     private func padDeck() -> ExerciseDeck? {
         guard let sub = padExercise, let ws = sub.workspace else { return nil }
-        return ExerciseDeck.shared(scope: sub.scope, workspace: ws, reload: false)
+        return ExerciseDeck.shared(scope: sub.scope, workspace: ws)
+    }
+
+    /// 平板开着的那组换了：改订它的变化（谁答的、谁翻的、重做、换筛选、库里刷新 → 推给平板）。`AppModel.padExercise` 的 didSet 调。
+    func watchPadDeck() {
+        padDeckWatch = padDeck()?.changes.sink { [weak self] ev in
+            guard let self, let d = self.padDeck() else { return }
+            self.exerciseDeckChanged(d, change: ev.change)
+        }
     }
 
     private func exerciseDeckChanged(_ d: ExerciseDeck, change: ExerciseDeck.Change) {
@@ -105,7 +109,7 @@ extension AppModel {
             closePadExercises()   // 那本书删了：平板据空的 `exDeck` 关掉习题页
             return
         }
-        padDeck()?.reload()   // → `changed(.content)` → 排一次推送
+        // 平板开着的那组自己订库变化、刷完发 `changes` → 排一次推送
     }
 
     /// 平板开着的那组没法再开了（工作区关了 / 范围键不认识 / 那本书删了）：发一份空的，平板关掉自己的习题页。
@@ -129,7 +133,7 @@ extension AppModel {
         exerciseDeckPushScheduled = false
         guard server.hasClients, let sub = padExercise else { return }
         guard let ws = sub.workspace else { closePadExercises(); return }
-        let d = ExerciseDeck.shared(scope: sub.scope, workspace: ws, reload: false)
+        let d = ExerciseDeck.shared(scope: sub.scope, workspace: ws)
         var list: [[String: Any]] = []
         list.reserveCapacity(d.items.count)
         var images: [String: ExerciseImageSource] = [:]
@@ -220,7 +224,6 @@ extension AppModel {
             return
         }
         padExercise = PadExerciseSub(workspace: ws, scope: scope)
-        _ = ExerciseDeck.shared(scope: scope, workspace: ws)   // 同 Mac 标签打开时：取的时候刷一遍
         scheduleExerciseDeckPush()
         syncPadExerciseScratch(force: true)
     }
@@ -231,7 +234,7 @@ extension AppModel {
     func syncPadExerciseScratch(force: Bool = false) {
         var want: (id: String, ws: WorkspaceManager)?
         if let sub = padExercise, let ws = sub.workspace {
-            let d = ExerciseDeck.shared(scope: sub.scope, workspace: ws, reload: false)
+            let d = ExerciseDeck.shared(scope: sub.scope, workspace: ws)
             if d.items.indices.contains(d.index) { want = (d.items[d.index].id, ws) }
         }
         let same = padExerciseScratch?.host.exerciseId == want?.id
@@ -253,7 +256,7 @@ extension AppModel {
     private func applyExIndex(_ obj: [String: Any]) {
         guard let d = padDeck(), obj["scope"] as? String == d.scope.key,
               let i = (obj["index"] as? NSNumber)?.intValue, d.items.indices.contains(i) else { return }
-        d.asPad { d.index = i }
+        d.go(to: i, by: .pad)
     }
 
     /// 平板的操作（`PROTOCOL.md §4.9` 的 act 表）。做完由 `changed` / `exercisesDidChange` 推回全量。
@@ -269,7 +272,7 @@ extension AppModel {
             guard e?.kind.isChoice == true, let keys = ExerciseImport.parseAnswer(obj["arg"] as? String ?? ""),
                   !keys.isEmpty else { return }
             // 平板交的卷没记进库：在 Mac 的窗口上说原因（Mac 是真源）
-            do { try d.asPad { _ = try d.submit(Set(keys), elapsedMs: max(0, num), id: id) } } catch { Alerts.report(error, in: nil) }
+            do { try d.submit(Set(keys), elapsedMs: max(0, num), id: id, by: .pad) } catch { Alerts.report(error, in: nil) }
         case 1:   // 收藏 / 取消
             guard let e else { return }
             d.setStarred(e, num != 0)
@@ -279,13 +282,13 @@ extension AppModel {
         case 3:   // 重做这几道，从第 num 题练起
             let ids = (obj["ids"] as? [String] ?? []).filter { i in d.items.contains { $0.id == i } }
             guard !ids.isEmpty else { return }
-            d.asPad {
+            d.perform(by: .pad) {
                 d.redo(ids)
-                d.index = min(max(0, num), max(0, d.items.count - 1))
+                d.go(to: min(max(0, num), max(0, d.items.count - 1)))
             }
         case 4:   // 筛选（认 0 / 1 / 4；老平板发来的 2 错题 / 3 收藏已不用，丢掉。安卓 2026-11-10 起会发 4「重做上次做错的」，重挑一轮 = 先 0 再 4）
             guard let f = ExerciseFilter(rawValue: num) else { return }
-            d.asPad { d.setFilter(f) }
+            d.setFilter(f, by: .pad)
         case 5:   // 到 PDF 原页：Mac 打开那篇、跳过去，并把平板锁到那个标签
             guard let e, let tab = AppDelegate.shared?.showExerciseSource(e, in: ws) else { return }
             selectPadDoc(tab.session.id.uuidString)

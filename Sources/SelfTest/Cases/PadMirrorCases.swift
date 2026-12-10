@@ -171,5 +171,63 @@ enum PadMirrorCases {
         app.server.recorder = nil
         await x.removeInk(addedSince: inkBefore)
     }
+
+    /// 平板上的习题（模式2，`PROTOCOL.md §4.9`）：平板开一组、翻题、作答、重做，Mac 那份题组跟着变；Mac 这边翻题、库里变了，
+    /// 平板收到对应的帧。每一步核对发了几份全量（`exDeck`）/ 几条翻题（`exIndex`）——一次操作只推一份（清理方案 T13）。
+    static func padExercise(_ x: SelfTestContext) async throws {
+        let app = x.app
+        let pinned0 = app.padSelectedSessionID
+        var frames: [[String: Any]] = []
+        app.padSelectedSessionID = x.pdfTab.id
+        app.server.recorder = { frames.append($0) }
+        let drafts = (0..<3).map { i in
+            ExerciseDraft(page: 20 + i, seq: i, kind: .single, number: "P\(i + 1)", section: "平板自测",
+                          payload: ExercisePayload(stem: "平板自测题 \(i + 1)",
+                                                   options: [ExerciseOption(key: "A", text: "甲"), ExerciseOption(key: "B", text: "乙")],
+                                                   answer: ["A"], answerSource: "book"))
+        }
+        let writes = try x.ws.importExercises(documentId: x.docId, drafts, source: "selftest-pad")
+        let ids = writes.map(\.id)
+        defer {
+            app.server.recorder = nil
+            app.server.onMessage?(["type": "exOpen", "scope": ""])
+            app.padSelectedSessionID = pinned0
+            try? x.ws.trashExercises(ids: ids)
+        }
+        func send(_ o: [String: Any]) { app.server.onMessage?(o) }
+        func count(_ type: String) -> Int { frames.filter { $0["type"] as? String == type }.count }
+        /// 做一步，等落定，数这一步发了几份 `exDeck`、几条 `exIndex`。
+        func step(_ what: String, deck want: Int, index wantIndex: Int? = nil, _ action: () throws -> Void) async rethrows {
+            let d0 = count("exDeck"), i0 = count("exIndex")
+            try action()
+            await x.sleep(0.5)   // 推送排在下一拍；库变了题组 0.3 秒里刷一次
+            let d = count("exDeck") - d0, i = count("exIndex") - i0
+            x.check(d == want && (wantIndex.map { $0 == i } ?? true),
+                    "\(what)：全量 \(d) 份（应为 \(want)）、翻题 \(i) 条" + (wantIndex.map { "（应为 \($0)）" } ?? ""))
+        }
+        let scope = ExerciseScope.document(x.docId)
+        await step("平板开这本书的习题", deck: 1) { send(["type": "exOpen", "scope": scope.key]) }
+        let deck = ExerciseDeck.shared(scope: scope, workspace: x.ws)
+        let last = frames.last { $0["type"] as? String == "exDeck" }
+        let listed = (last?["list"] as? [[String: Any]])?.compactMap { $0["id"] as? String } ?? []
+        x.check(Set(ids).isSubset(of: Set(listed)), "全量里有刚导入的 3 道（\(listed.count) 道）")
+        guard let i1 = deck.items.firstIndex(where: { $0.id == ids[0] }) else { x.check(false, "题组里找不到刚导入的题"); return }
+        await step("平板翻到第二道自测题", deck: 0, index: 1) { send(["type": "exIndex", "scope": scope.key, "index": i1 + 1]) }
+        x.check(deck.index == i1 + 1, "Mac 那份跟着翻（\(deck.index)，应为 \(i1 + 1)）")
+        await step("Mac 这边翻回第一道", deck: 0, index: 1) { deck.go(to: i1) }
+        await step("平板交卷（选 A）", deck: 1) {
+            send(["type": "exAct", "scope": scope.key, "act": 0, "id": ids[1], "arg": "A", "num": 1200])
+        }
+        x.check(deck.items.first { $0.id == ids[1] }.flatMap { deck.answer(for: $0)?.correct } == true, "Mac 那份记下这道答对了")
+        await step("平板重做这道、从第一道自测题练起（两步并成一次）", deck: 1) {
+            send(["type": "exAct", "scope": scope.key, "act": 3, "ids": [ids[1]], "num": i1])
+        }
+        x.check(deck.index == i1 && deck.items.first { $0.id == ids[1] }.flatMap { deck.answer(for: $0) } == nil,
+                "重做之后停在第一道自测题、那道的作答不显示了")
+        await step("Mac 收藏一道（库变了，平板那份重发）", deck: 1) { x.ws.setExerciseStarred(id: ids[2], true) }
+        let starred = (frames.last { $0["type"] as? String == "exDeck" }?["list"] as? [[String: Any]])?
+            .first { $0["id"] as? String == ids[2] }?["flags"] as? Int
+        x.check(starred.map { $0 & 1 == 1 } ?? false, "重发的全量里那道带上收藏")
+    }
 }
 #endif

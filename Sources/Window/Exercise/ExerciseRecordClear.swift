@@ -26,11 +26,8 @@ enum ExerciseRecordClear {
         a.addButton(withTitle: L("Cancel"))
         let finish: (NSApplication.ModalResponse) -> Void = { resp in
             guard resp == .alertFirstButtonReturn else { return }
-            do { try workspace.clearExerciseAttempts(ids: todo) } catch {
-                Alerts.report(error, in: window)
-                return
-            }
-            ExerciseDeck.forgetAnswers(ids: todo, workspace: workspace)
+            // 开着这几道的题组刷的时候自己对账，去掉这一轮已清的作答（`ExerciseDeck.reload`）
+            do { try workspace.clearExerciseAttempts(ids: todo) } catch { Alerts.report(error, in: window) }
         }
         if let window { a.beginSheetModal(for: window, completionHandler: finish) } else { finish(a.runModal()) }
     }

@@ -11,7 +11,9 @@ import UniStore
 /// 所以这份按「工作区 + 范围」存在 `shared` 里，App 活着期间一直在。
 ///
 /// 平板（模式2，`EXERCISE-PLAN.md §10.4`）开同一组题用的也是**这一份**：两边开着同一组时作答 / 第几题 / 筛选
-/// 天然同步。每次变化发 `changed`——平板同步据它推给平板，平板发来的改动由开着这份的 Mac 标签据它重画。
+/// 天然同步。每做一次操作发一次 `changes`（谁改的、改了什么）——开着这份的标签一律重画，平板同步据它推给平板。
+/// 库里的习题变了由这份自己订（`ExerciseWorkspace.exerciseChanges`，0.3 秒里并成一次）、自己刷，
+/// 清掉的做题记录也在刷的时候对账去掉（清理方案 T13：原来标签视图替它刷、平板同步再替它刷，清记录还要调用方记得 `forgetAnswers`）。
 ///
 /// 2026-12-06 从 App 的 `Window/Exercise/` 挪进 `UniCore`（清理方案 §2.3 第 5 条：App / MCP / Agent 都用它）；
 /// 对工作区只认 `ExerciseWorkspace` 那几样，模块测试 `ExerciseDeckTests` 给假的工作区。
@@ -19,23 +21,37 @@ import UniStore
 public final class ExerciseDeck {
     public enum Mode: Int { case practice = 0, list = 1 }
 
-    /// 谁改的：Mac 本机（练习页 / 列表）、平板（`AppModel+Exercise`），还是 Agent / 链接把用户带到某一道题
-    /// （`present`，`EXERCISE-PLAN.md §27`）。
-    public enum Origin { case mac, pad, agent }
+    /// 谁改的：Mac 本机（练习页 / 列表）、平板（`AppModel+Exercise`）、Agent / 链接把用户带到某一道题
+    /// （`present`，`EXERCISE-PLAN.md §27`），还是库里变了（`reload`）。标签据它决定要不要抢键盘焦点。
+    public enum Origin { case mac, pad, agent, library }
     /// 改了什么：只换了第几题（平板那边只发 `exIndex`），还是别的（重发整份 `exDeck`）。
     public enum Change { case index, content }
-    /// 这一份变了。Mac 本机的改动，标签视图自己已经画过了（订阅方按 `origin` 挑着处理）。
-    public static let changed = PassthroughSubject<(deck: ExerciseDeck, origin: Origin, change: Change), Never>()
-    private var origin: Origin = .mac
+    /// 这一份变了：一次操作发一次（`perform` 里做的几步并成一次，改了内容的算 `.content`）。
+    public let changes = PassthroughSubject<(origin: Origin, change: Change), Never>()
 
-    /// 以平板的名义改：`body` 里的每一次变化都标成 `.pad`。
-    public func asPad(_ body: () throws -> Void) rethrows {
-        origin = .pad
-        defer { origin = .mac }
+    /// 正在 `perform` 里：攒着，结束时发一次。`change` nil = 还什么都没变。
+    private var batch: (origin: Origin, change: Change?)?
+
+    /// 几步算一次操作（平板「重做这几道、从第 n 道练起」这种）：里面每一步的变化并成一次通知，来源记成 `origin`。
+    public func perform(by origin: Origin, _ body: () throws -> Void) rethrows {
+        if batch != nil { try body(); return }
+        batch = (origin, nil)
+        defer {
+            let b = batch
+            batch = nil
+            if let c = b?.change { changes.send((origin, c)) }
+        }
         try body()
     }
 
-    private func notify(_ c: Change) { Self.changed.send((self, origin, c)) }
+    private func notify(_ c: Change, by origin: Origin) {
+        if let b = batch {
+            batch = (b.origin, b.change == .content || c == .content ? .content : .index)
+            return
+        }
+        changes.send((origin, c))
+    }
+    private var bag = Set<AnyCancellable>()
 
     /// 一道题显示的作答：写了什么、对不对（nil = 还没判：题目没答案没法判，或填空 / 主观题等自己判 / Agent 判）。
     /// 这一轮答的优先；这一轮没答、以前做过的，显示以前那次（用户 2026-10-11 定：做过的题直接显示上次结果）。
@@ -58,15 +74,16 @@ public final class ExerciseDeck {
     public private(set) var items: [Exercise] = []
     public private(set) var stats: [String: ExerciseAttemptStats] = [:]
     public var mode: Mode = .practice
-    public var index = 0 { didSet { if index != oldValue { notify(.index) } } }
+    /// 第几题（换题用 `go(to:by:)`）。
+    public private(set) var index = 0
     /// 列表里选中的那几道（列表视图选中变了就写这里；`get_current_view` 告诉 Agent 用户选了哪几道）。
     public var selectedIds: [String] = []
     public private(set) var answers: [String: Answer] = [:]
     /// 填空 / 主观题还没交的输入（按题记）：翻到别的题再翻回来、切标签再切回来、退出 App 再打开，写了一半的不丢。
     /// 一个工作区共用一份、存在本机（`ExerciseDraftStore`，`EXERCISE-PLAN.md §35`）。
     public let drafts: ExerciseDraftStore
-    /// 这一轮点过「再做一次」的题：以前的作答不再显示，等重新答。
-    private var redoing: Set<String> = []
+    /// 这一轮点过「再做一次」的题：以前的作答不再显示，等重新答。值 = 点的时候最近那次作答的 id（清记录对账用）。
+    private var redoing: [String: String?] = [:]
     /// 顶上的两个开关（「只看没做过」/「重做上次做错的」，至多开一个）。换了就按它重取一份快照（`setFilter`）。
     public private(set) var filter: ExerciseFilter = .all
     /// 只看带这个标签的题（nil = 不限）。和上面的开关一起生效；平板不管它，只看到筛完的题。
@@ -85,15 +102,14 @@ public final class ExerciseDeck {
 
     private static var decks: [String: ExerciseDeck] = [:]
 
-    /// 这个工作区、这个范围的那一份（没有就建）。拿到时顺手刷新一遍（`reload: false` = 不刷，平板同步每次推送前取它用）。
+    /// 这个工作区、这个范围的那一份（没有就建）。只取不刷：库变了这份自己会刷。
     /// `entering: true` = 用户这次是「进来」（侧栏点开 / 换到这一组、Agent 打开）：上一轮留着的、已出了范围的题
     /// （移出错题本 / 取消收藏 / 改了章节）这时才去掉（`EXERCISE-PLAN.md §4.2`「下次进来才不在」）。
     /// 这一份在 App 开着期间一直留在 `decks` 里，不在进来时去掉就要等退出重开——错题本行写 3、点进来却是 7 道。
-    public static func shared(scope: ExerciseScope, workspace: any ExerciseWorkspace, reload: Bool = true,
-                       entering: Bool = false) -> ExerciseDeck {
+    public static func shared(scope: ExerciseScope, workspace: any ExerciseWorkspace, entering: Bool = false) -> ExerciseDeck {
         let key = Self.key(workspace, scope)
         if let d = decks[key], d.workspace === workspace {
-            if reload { d.reload(dropOutOfScope: entering) }
+            if entering { d.reload(dropOutOfScope: true) }
             return d
         }
         let d = ExerciseDeck(scope: scope, workspace: workspace)
@@ -128,6 +144,19 @@ public final class ExerciseDeck {
         items = scopeItems.filter(passes)
         // 每次启动后第一次打开这一组：接着上次做的往下（App 开着期间切回来停在原来那题，这份一直在 `decks` 里）
         index = Exercise.resumeIndex(items, stats: stats)
+        // 库里的习题变了（Agent 导入 / 补答案、收藏、移出错题本、删、清记录）→ 就地刷新。连着变（Agent 一道一道导）时
+        // 0.3 秒里只刷一次：第一下马上刷（自己点收藏要当场见效），这段时间里后面再来的并成最后一次。
+        workspace.exerciseChanges
+            .throttle(for: .milliseconds(300), scheduler: RunLoop.main, latest: true)
+            .sink { [weak self] in self?.reload() }
+            .store(in: &bag)
+    }
+
+    /// 换到第 `i` 题（不在范围里的不理）。
+    public func go(to i: Int, by origin: Origin = .mac) {
+        guard items.indices.contains(i), i != index else { return }
+        index = i
+        notify(.index, by: origin)
     }
 
     public var current: Exercise? { items.indices.contains(index) ? items[index] : nil }
@@ -135,23 +164,24 @@ public final class ExerciseDeck {
     /// 把用户带到这一组的某处（Agent `open_exercises` / `unireader://open?ex=`，`EXERCISE-PLAN.md §27`）：
     /// 换筛选（`filter`）/ 标签（`tag`：nil = 不动，空串 = 不按标签筛）、停在某一道（`exerciseId`）、切练习 / 列表（`mode`）。
     /// 要停的那道在这一组里、却被筛选挡住了 → 先把筛选和标签都去掉。返回停没停到（这一组里没有这道 = false）。
-    /// 整个过程算 Agent 改的：开着的标签据 `changed` 的 `.agent` 重画（不抢键盘焦点）。
+    /// 整个过程算 Agent 改的、只发一次：开着的标签据 `.agent` 重画（不抢键盘焦点）。
     @discardableResult
     public func present(exerciseId: String?, mode m: Mode?, filter f: ExerciseFilter?, tag: String?) -> Bool {
-        origin = .agent
-        defer { origin = .mac; notify(.content) }
-        if let tag { setTagFilter(tag.isEmpty ? nil : tag) }
-        if let f { setFilter(f) }
         var found = true
-        if let id = exerciseId {
-            if !items.contains(where: { $0.id == id }), scopeItems.contains(where: { $0.id == id }) {
-                filter = .all
-                tagFilter = nil
-                resnapshot()
+        perform(by: .agent) {
+            if let tag { setTagFilter(tag.isEmpty ? nil : tag) }
+            if let f { setFilter(f) }
+            if let id = exerciseId {
+                if !items.contains(where: { $0.id == id }), scopeItems.contains(where: { $0.id == id }) {
+                    filter = .all
+                    tagFilter = nil
+                    resnapshot()
+                }
+                if let i = items.firstIndex(where: { $0.id == id }) { index = i } else { found = false }
             }
-            if let i = items.firstIndex(where: { $0.id == id }) { index = i } else { found = false }
+            if let m { mode = m }
+            notify(.content, by: .agent)
         }
-        if let m { mode = m }
         return found
     }
 
@@ -160,37 +190,40 @@ public final class ExerciseDeck {
     }
 
     /// 换标签筛选：按新条件重取一份快照，尽量停在原来那道题上。
-    public func setTagFilter(_ t: String?) {
+    public func setTagFilter(_ t: String?, by origin: Origin = .mac) {
         guard t != tagFilter, workspace != nil else { return }
         tagFilter = t
-        let curId = current?.id
-        resnapshot()
-        index = curId.flatMap { id in items.firstIndex { $0.id == id } } ?? 0
-        notify(.content)
+        resnapshotKeepingCurrent()
+        notify(.content, by: origin)
     }
 
     /// 换筛选：按新条件重取一份快照，尽量停在原来那道题上。这一轮答过什么不丢。
     /// 换成「重做上次做错的」= 开始重做一轮（`startLastWrongRound`）。
-    public func setFilter(_ f: ExerciseFilter) {
+    public func setFilter(_ f: ExerciseFilter, by origin: Origin = .mac) {
         guard f != filter, f != .unanswered || offersUnansweredFilter, workspace != nil else { return }
         filter = f
-        if f == .lastWrong { startLastWrongRound(); return }
-        let curId = current?.id
-        resnapshot()
-        index = curId.flatMap { id in items.firstIndex { $0.id == id } } ?? 0
-        notify(.content)
+        if f == .lastWrong { startLastWrongRound(by: origin); return }
+        resnapshotKeepingCurrent()
+        notify(.content, by: origin)
     }
 
     /// 重做上次做错的（用户 2026-10-27 要的）：按**此刻**的统计重挑一遍上次做错的题，这一轮在它们上答过的清掉，
     /// 从第一道练起。以前的作答在这个开关下一律不显示（`answer(for:)`），所以挑出来的都等着重新作答。
     /// 这一轮答对的照旧留在眼前（不会突然消失），下次再挑就不在了——「做对一次就不用再做」。
     /// 开着这个开关时点「全部重做」也走这里（再挑一遍），而不是把这一轮答对的也拉回来重做。
-    public func startLastWrongRound() {
+    public func startLastWrongRound(by origin: Origin = .mac) {
         guard filter == .lastWrong, workspace != nil else { return }
         resnapshot()
         for e in items { answers[e.id] = nil }
         index = 0
-        notify(.content)
+        notify(.content, by: origin)
+    }
+
+    /// 重取快照，尽量停在原来那道题上（不在了回到第 0 道）。
+    private func resnapshotKeepingCurrent() {
+        let curId = current?.id
+        resnapshot()
+        index = curId.flatMap { id in items.firstIndex { $0.id == id } } ?? 0
     }
 
     /// 按现在的筛选重取统计和快照。
@@ -226,16 +259,26 @@ public final class ExerciseDeck {
         if let curId, let i = items.firstIndex(where: { $0.id == curId }) { index = i }
         index = min(index, max(0, items.count - 1))
         refreshRoundVerdicts(ws)
-        notify(.content)
+        // 点「再做一次」时那次作答已经清掉了（清记录）：不用再藏着以前的了，书上的作答还在的显示那条
+        for (id, last) in redoing where last != nil && stats[id]?.lastId == nil { redoing[id] = nil }
+        notify(.content, by: .library)
     }
 
     /// 这一轮答过的题按库里的对错刷一遍：Agent 批改了 / 答案补上重判了，眼前这一轮的结果跟着变。
+    /// 库里已经没有的那条（做题记录清掉了，`ExerciseRecordClear` / MCP `clear_exercise_attempts`）：这一轮的作答、
+    /// 没交的输入、「再做一次」的标记一并去掉，回到「没做过」（书上的作答还在的显示那条）。
     private func refreshRoundVerdicts(_ ws: any ExerciseWorkspace) {
         let ids = answers.values.compactMap(\.attemptId)
         guard !ids.isEmpty else { return }
         let rows = Dictionary(ws.exerciseAttempts(ids: ids).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for (k, a) in answers {
-            guard let id = a.attemptId, let r = rows[id] else { continue }
+            guard let id = a.attemptId else { continue }
+            guard let r = rows[id] else {
+                answers[k] = nil
+                drafts[k] = nil
+                redoing[k] = nil
+                continue
+            }
             answers[k]?.correct = r.correct
             answers[k]?.judgedBy = r.judgedBy
         }
@@ -246,7 +289,7 @@ public final class ExerciseDeck {
     public func answer(for e: Exercise) -> Answer? {
         if let a = answers[e.id] { return a }
         // 「重做上次做错的」：这一组都是要重做的题，以前那次不显示
-        guard !redoing.contains(e.id), filter != .lastWrong else { return nil }
+        guard redoing[e.id] == nil, filter != .lastWrong else { return nil }
         if e.kind.isChoice {
             guard let p = e.earlierAnswer(stats[e.id]) else { return nil }
             // 那次作答的 id：练习页据它取演算的手写（选择题也能带手写，2026-11-10）
@@ -259,8 +302,8 @@ public final class ExerciseDeck {
 
     /// 交卷（选择题）：见下面那个。平板只交选择题（`exAct` 0）。
     @discardableResult
-    public func submit(_ chosen: Set<String>, elapsedMs: Int, id: String? = nil) throws -> Answer? {
-        try submit(ExerciseResponse(keys: chosen), elapsedMs: elapsedMs, id: id)
+    public func submit(_ chosen: Set<String>, elapsedMs: Int, id: String? = nil, by origin: Origin = .mac) throws -> Answer? {
+        try submit(ExerciseResponse(keys: chosen), elapsedMs: elapsedMs, id: id, by: origin)
     }
 
     /// 交卷：判题、记一次作答（答错进错题本由库那边同一个事务做）。`id` = 交哪一道（平板交的是它屏幕上那道，
@@ -268,7 +311,7 @@ public final class ExerciseDeck {
     /// 填空能程序判对的直接判（`Exercise.autoJudge`），其余的、主观题记成「还没判」等自己判或 Agent 判。
     /// 作答没记进库就抛错，这一份也不当作答过（不然显示成做过、重开就没了）。
     @discardableResult
-    public func submit(_ r: ExerciseResponse, elapsedMs: Int, id: String? = nil) throws -> Answer? {
+    public func submit(_ r: ExerciseResponse, elapsedMs: Int, id: String? = nil, by origin: Origin = .mac) throws -> Answer? {
         let target = id.map { i in items.first { $0.id == i } } ?? current
         guard let e = target, !r.isEmpty(e.kind), let ws = workspace else { return nil }
         let correct = e.autoJudge(r)
@@ -277,7 +320,7 @@ public final class ExerciseDeck {
         answers[e.id] = a
         drafts[e.id] = nil
         refreshStats(e.id, ws)
-        notify(.content)
+        notify(.content, by: origin)
         return a
     }
 
@@ -300,7 +343,7 @@ public final class ExerciseDeck {
             answers[e.id]?.judgedBy = ExerciseJudge.bySelf
         }
         refreshStats(e.id, ws)   // 显示的是以前那次时，对错在统计里
-        notify(.content)
+        notify(.content, by: .mac)
     }
 
     /// 刚交卷 / 判过的这道题：统计按库重读（与整表汇总同一份 SQL，清理方案 64.4；原来交卷后在这里手工累加，
@@ -318,29 +361,13 @@ public final class ExerciseDeck {
     /// 批量重做（用户 2026-10-11 要的：列表多选右键 / 顶栏「全部重做」）：同「再做一次」，一次几道。
     /// 重练错题 = 在错题本（或它底下某本书 / 某一章）里点「全部重做」。
     /// 只管这一轮（App 开着期间），退出重开后做过的题照旧显示上次结果。
-    public func redo(_ ids: [String]) {
+    public func redo(_ ids: [String], by origin: Origin = .mac) {
         for id in ids {
             answers[id] = nil
             drafts[id] = nil
-            redoing.insert(id)
+            redoing[id] = .some(stats[id]?.lastId)
         }
-        notify(.content)
-    }
-
-    /// 做题记录清掉了（`ExerciseRecordClear`）：这个工作区每一份里这几道题这一轮的作答也不再显示，
-    /// 回到「没做过」（书上的作答还在的显示那条）。库那边已改过，`exerciseRevision` 会让开着的标签 reload。
-    public static func forgetAnswers(ids: [String], workspace: any ExerciseWorkspace) {
-        let set = Set(ids)
-        for d in decks.values where d.workspace === workspace {
-            var hit = false
-            for id in set where d.answers[id] != nil || d.redoing.contains(id) {
-                d.answers[id] = nil
-                d.drafts[id] = nil
-                d.redoing.remove(id)
-                hit = true
-            }
-            if hit { d.reload() }
-        }
+        notify(.content, by: origin)
     }
 
     /// 这一组里有没有正显示着作答的题（「全部重做」能不能点）。

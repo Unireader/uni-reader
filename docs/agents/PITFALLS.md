@@ -254,6 +254,10 @@
   新侧栏行加了种类：在 `SidebarTree` 里加 case、身份与所属段，再在侧栏订它的数据。书行的标记（保持离线 / 服务器关联）变了发
   `WorkspaceEvent.documentMarksChanged`（`WorkspaceManager.documentMarksChanged()`），别只调 `stateChanged()`。
   自测 `sidebarSegments` 每步核对和整棵重建的树逐行一致（`selfTestMismatch`）。
+- **习题题组（`ExerciseDeck`）的变化只有一条路**（清理方案 T13，2026-12-10）：每份题组自己一个 `changes`，一次操作发一次（几步算一次的包在
+  `perform(by:)` 里），来源（本机 / 平板 / Agent / 库）作参数传进改动方法，不是共享的可变开关；练习页、列表各自订着、露着才重画，
+  按钮动作后别再手动 `show()` / `reload()`。库里的习题变了题组自己订（`ExerciseWorkspace.exerciseChanges`）、自己刷，`shared` 只取不刷；
+  清掉的做题记录在刷的时候按作答 id 对账去掉，清记录的入口不用另外通知。自测 `padExercise` 数平板每步收到几份全量。
 - `ImageThumbCache.image(url:maxPixel:)` 未命中时**只发起后台解码、当场返回 nil**，解好了靠 `objectWillChange` 通知。
   只取一次不订阅 = 永远停在占位图标上（AppKit 改写后 Inspector 图片条目就这样，2026-10-13 用户报；现由 `InspectorImageThumb` 自己订阅）。
   新加缩略图消费方照气泡 / 编辑器 / `InspectorImageThumb` 的写法订阅。
