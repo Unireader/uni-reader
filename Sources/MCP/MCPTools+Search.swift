@@ -145,7 +145,14 @@ extension MCPTools {
         let vectors = await index.vectorCount
         var mode = modeArg
         var notices: [String] = []
-        if mode == "auto" { mode = (embedder != nil && vectors > 0) ? "hybrid" : "keyword" }
+        if mode == "auto" {
+            // 开着语义搜索却用不上（本机模型没下载）：照样退回关键词，但要说原因（`SEARCH-PLAN.md §8`「MCP 回话与设置页说明原因」；
+            // 原来 auto 在这里先变成 keyword、下面那句就不说了，2026-12-10 自测 `searchFallback` 查出）。没开语义搜索不说
+            if embedder == nil, let why = SemanticSearchSettings.unavailableReason {
+                notices.append("Semantic search is on but \(why), so this was a keyword search.")
+            }
+            mode = (embedder != nil && vectors > 0) ? "hybrid" : "keyword"
+        }
         if mode != "keyword", embedder == nil {
             notices.append(SemanticSearchSettings.unavailableReason.map { "Semantic search is on but \($0), so this was a keyword search." }
                            ?? "Semantic search is off (UniReader Settings › Agent › Search), so this was a keyword search.")
