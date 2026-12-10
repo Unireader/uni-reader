@@ -25,7 +25,11 @@ bash scripts/selftest.sh --seed 12345     # 随机的那部分用这个种子（
   App 里再守一道：带了自测参数但包名不以 `.selftest` 结尾就直接退出（`SelfTest.configure`）。
 - **临时家目录**：`open --env CFFIXED_USER_HOME=…`，工作区 / 缓存 / 日志都落在那里（App 里取路径都走 `NSHomeDirectory()`）。
 - **不开服务**：自测启动不开平板局域网服务、MCP、自动更新，也不恢复上次的窗口（端口和用户开着的那个冲突）。
-- 🔴 **要起服务的测试一律用测试端口**（2026-12-06 清理方案第 52 项：`udp-client-test.js` 原来让 harness 用正式端口 8770~8772，用户开着 UniReader 时 harness 起不来、node 端连上的是用户的 App，往它发了鉴权和 UDP 包）：UDP harness 18770~18772、MCP 界面测试 18773、临时服务器 18790、假 OCR 服务 8790，都只连本机回环；起服务的一方先确认自己真的起来了再让对面发包。`LANServer` 的端口为此可在构造时传入（默认值是正式端口）。
+- 🔴 **要起服务的测试一律用测试端口**（2026-12-06 清理方案第 52 项：`udp-client-test.js` 原来让 harness 用正式端口 8770~8772，用户开着 UniReader 时 harness 起不来、node 端连上的是用户的 App，往它发了鉴权和 UDP 包）：UDP harness 18770~18772、MCP 界面测试 18773、临时服务器 18790（端到端脚本）/ 18791（自测）、假 OCR 服务 8790，都只连本机回环；起服务的一方先确认自己真的起来了再让对面发包。`LANServer` 的端口为此可在构造时传入（默认值是正式端口）。
+- **连服务器的用例（键以 `server` 开头）对着临时服务器**（2026-12-10）：`selftest.sh` 跑全部或 `--only` 里有 `server…` 时编 `server/`、
+  起一台只听 `127.0.0.1:18791`、数据目录在这次输出目录里（`server-data/`、日志 `server.log`）的临时服务器，地址和配对码经环境变量交给副本，
+  跑完关掉；编不出 / 起不来那几项报「跳过」。配对拿到的令牌只记在内存里（Debug 包的 `ServerAccounts.selfTestTokens`）——
+  🔴 自测副本的家目录是临时的，**钥匙串却是用户真的那个**，测试里别往钥匙串写。
 - **不抢前台、窗口压在最后面**（用户 2026-12-10 定）：App 里把 App / 窗口拿到前面一律走 `AppFront`（`Sources/App/AppFront.swift`，lint `front-only-here` 查），自测副本与界面测试宿主里不激活 App、窗口放在比普通窗口低一层（照常上屏、照常画，始终在用户所有窗口后面）；自测「全程检查」数整轮激活次数与不在最后面那层的窗口（都应为 0），界面测试 `AppFrontTests` 查宿主。测试代码里自己建的窗口也用 `AppFront.orderFront`。
 - **不动鼠标**：`open -g` 启动；模拟输入直接调 App 内部接口——平板笔迹走 `AppModel.inkBegin / inkAppend / inkEnd`
   （和平板消息同一段代码），拖选把合成的 `NSEvent` 直接交给 `ReaderView.readerMouseDown / Dragged / Up`，不进系统事件队列，光标不动。

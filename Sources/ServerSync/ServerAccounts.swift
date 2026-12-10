@@ -59,14 +59,14 @@ final class ServerAccounts: ObservableObject {
         let a = ServerAccount(id: UUID().uuidString, url: base.absoluteString,
                               deviceId: paired.deviceId, deviceName: deviceName,
                               serverId: paired.serverId, serverName: paired.serverName)
-        Keychain.write(Self.tokenKey(a.id), paired.token)
+        writeToken(a.id, paired.token)
         all.append(a)
         save()
         return a
     }
 
     func remove(_ id: String) {
-        Keychain.delete(Self.tokenKey(id))
+        deleteToken(id)
         all.removeAll { $0.id == id }
         save()
     }
@@ -93,7 +93,7 @@ final class ServerAccounts: ObservableObject {
     }
 
     func client(_ a: ServerAccount) -> ServerClient? {
-        guard let base = URL(string: a.url), let token = Keychain.read(Self.tokenKey(a.id)) else { return nil }
+        guard let base = URL(string: a.url), let token = readToken(a.id) else { return nil }
         return ServerClient(baseURL: base, token: token, deviceName: a.deviceName)
     }
 
@@ -111,6 +111,32 @@ final class ServerAccounts: ObservableObject {
     }
 
     private static func tokenKey(_ id: String) -> String { "server-token-\(id)" }
+
+#if DEBUG
+    /// 自测用：不为 nil 时令牌只记在这里（内存），不碰钥匙串——自测副本的家目录是临时的，钥匙串却是用户真的那个。
+    static var selfTestTokens: [String: String]?
+#endif
+
+    private func readToken(_ id: String) -> String? {
+#if DEBUG
+        if let t = Self.selfTestTokens { return t[id] }
+#endif
+        return Keychain.read(Self.tokenKey(id))
+    }
+
+    private func writeToken(_ id: String, _ token: String) {
+#if DEBUG
+        if Self.selfTestTokens != nil { Self.selfTestTokens?[id] = token; return }
+#endif
+        Keychain.write(Self.tokenKey(id), token)
+    }
+
+    private func deleteToken(_ id: String) {
+#if DEBUG
+        if Self.selfTestTokens != nil { Self.selfTestTokens?[id] = nil; return }
+#endif
+        Keychain.delete(Self.tokenKey(id))
+    }
 
     private func save() {
         if let data = try? JSONEncoder().encode(all) { UserDefaults.standard.set(data, forKey: key) }

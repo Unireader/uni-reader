@@ -82,8 +82,25 @@ ARGS=(-UniReaderSelfTest "$OUT" -SelfTestLabel "$LABEL")
 [ -n "$ONLY" ] && ARGS+=(-SelfTestOnly "$ONLY")
 [ -n "$SEED" ] && ARGS+=(-SelfTestSeed "$SEED")
 
+# 连服务器的用例（键以 server 开头）要一台临时服务器：只听本机 127.0.0.1:18791，数据目录在这次的输出目录里，跑完就关。
+# 编不出 / 起不来就不给地址，那几项自己报「跳过」（同端到端 spike/server-client-test.sh 的起法，端口错开）。
+SERVER_PID=""
+ENVS=(--env "CFFIXED_USER_HOME=$OUT/home")
+if [ -z "$ONLY" ] || printf '%s' ",$ONLY" | grep -q ',server'; then
+    if (cd server && swift build --disable-automatic-resolution --product unireader-server > "$OUT/server-build.log" 2>&1); then
+        SBIN="$(cd server && swift build --disable-automatic-resolution --show-bin-path)/unireader-server"
+        "$SBIN" serve --data "$OUT/server-data" --host 127.0.0.1 --port 18791 --no-discovery > "$OUT/server.log" 2>&1 &
+        SERVER_PID=$!
+        for _ in $(seq 1 40); do curl -s -o /dev/null "http://127.0.0.1:18791/v1/info" && break; sleep 0.25; done
+        SCODE=$("$SBIN" pairing-code --data "$OUT/server-data" 2>/dev/null)
+        [ -n "$SCODE" ] && ENVS+=(--env "UNIREADER_SELFTEST_SERVER=http://127.0.0.1:18791" --env "UNIREADER_SELFTEST_PAIRING=$SCODE")
+    else
+        echo "临时服务器编不出来（全文 $OUT/server-build.log），连服务器的用例跳过"
+    fi
+fi
+
 echo "启动自测副本（后台，不抢前台）…输出在 ${OUT}"
-open -g -n --env "CFFIXED_USER_HOME=$OUT/home" "$COPY" --args "${ARGS[@]}"
+open -g -n "${ENVS[@]}" "$COPY" --args "${ARGS[@]}"
 
 # 等它写 done（App 里自带看门狗：7 分钟超时 / 内存超 4GB 就自己退出；这里再多等一会儿兜底）
 i=0
@@ -97,5 +114,6 @@ echo "结论：${VERDICT}（全部输出在 ${OUT}）"
 
 # 收拾：还没退出就结束它；LaunchServices 里注销副本
 pkill -f "$COPY/Contents/MacOS/" 2>/dev/null
+[ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$COPY" >/dev/null 2>&1
 [ "$VERDICT" = PASS ]
