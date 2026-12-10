@@ -2,7 +2,7 @@
 // 人为注入丢包/乱序，验证 Mac 侧帧序、NACK 重传补齐、flushStale 兜底、UNREL 最新胜。
 // 运行（项目根目录，零依赖）：
 //   node spike/udp-client-test.js
-// （内部自动编译 spike/udp-harness.swift + 真 LANServer/WireCodec/UDPTransport 与 UniCore 的 UDPReorder / DiagLog；
+// （内部自动编译 spike/udp-harness.swift + 真 LANServer/WireCodec/UDPTransport 与 UniCore 的 UDPReorder / DiagLog / PageSlotRules / RenderKey；
 //   node < 22 无全局 WebSocket 时会自动带 --experimental-websocket 重启自身。）
 "use strict";
 const { spawnSync, spawn } = require("child_process");
@@ -35,6 +35,8 @@ function buildHarness() {
   require("fs").mkdirSync(MOD, { recursive: true });
   const m = spawnSync("swiftc", ["-parse-as-library", "-wmo", "-emit-module", "-emit-object", "-module-name", "UniCore",
     "Packages/UniReaderKit/Sources/UniCore/LAN/UDPReorder.swift", "Packages/UniReaderKit/Sources/UniCore/Support/DiagLog.swift",
+    // LANServer 的页宽阶梯取自 PageWidthPolicy.ladder（清理方案第 78 项），它所在的文件还用到 RenderKey
+    "Packages/UniReaderKit/Sources/UniCore/Reader/PageSlotRules.swift", "Packages/UniReaderKit/Sources/UniCore/Reader/RenderKey.swift",
     "-emit-module-path", MOD + "/UniCore.swiftmodule", "-o", MOD + "/UniCore.o"], { stdio: "inherit" });
   if (m.status !== 0) { console.log("✗ UniCore 小模块编译失败"); process.exit(1); }
   const srcs = [
