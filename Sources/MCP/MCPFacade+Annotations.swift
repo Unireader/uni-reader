@@ -37,15 +37,23 @@ extension MCPFacade {
         }
     }
 
+    /// 这次要改的四种标注（键 = id），先从快照里取、改完再整批写。
+    private struct AnnotationEdits {
+        var notes: [UUID: TextNote]
+        var highlights: [UUID: Highlight]
+        var bookmarks: [UUID: Bookmark]
+        var images: [UUID: ImageNote]
+        var allIDs: [UUID] { Array(notes.keys) + Array(highlights.keys) + Array(bookmarks.keys) + Array(images.keys) }
+    }
+
     func updateAnnotations(_ t: AnnotationTarget, updates: [AnnotationUpdate]) throws -> MCPObject {
         guard !updates.isEmpty else { throw MCPInvalidParams("updates must not be empty") }
         let tabs = t.ws.readers.tabs.filter { $0.docID == t.id }
         let snap = annotationSnapshot(t)   // 先结清再以库为准（开着时与标签里的一致）
-        var notes = Dictionary(snap.notes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var highlights = Dictionary(snap.highlights.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var bookmarks = Dictionary(snap.bookmarks.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        var images = Dictionary(snap.images.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let allIDs = Array(notes.keys) + Array(highlights.keys) + Array(bookmarks.keys) + Array(images.keys)
+        func byID<T: Identifiable>(_ xs: [T]) -> [T.ID: T] { Dictionary(xs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
+        var e = AnnotationEdits(notes: byID(snap.notes), highlights: byID(snap.highlights),
+                                bookmarks: byID(snap.bookmarks), images: byID(snap.images))
+        let allIDs = e.allIDs
         let types = t.session?.noteTypes ?? t.ws.noteTypes()
 
         var problems: [String] = []
@@ -59,106 +67,125 @@ extension MCPFacade {
                 continue
             }
             guard !changed.contains(where: { $0.id == id }) else { problems.append("\(label)id '\(u.id)' appears twice"); continue }
-            func reject(_ kind: String, _ allowed: [String]) -> Bool {
-                let bad = u.touchedFields.filter { !allowed.contains($0) }
-                if u.touchedFields.isEmpty { problems.append("\(label)nothing to change for \(kind) \(u.id)"); return true }
-                if !bad.isEmpty {
-                    problems.append("\(label)a \(kind) has no \(bad.joined(separator: "/")) (it can change \(allowed.joined(separator: ", ")))")
-                    return true
-                }
-                return false
-            }
-            if var n = notes[id] {
-                guard !reject("text note", ["text", "color", "style", "type", "display"]) else { continue }
-                if let text = u.text {
-                    if n.quote.isEmpty, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        problems.append("\(label)a note without a quote needs text"); continue
-                    }
-                    n.text = text
-                }
-                if let c = u.color { n.color = c }
-                if let s = u.style { n.style = s }
-                if let d = u.display { n.display = d }
-                if let tn = u.typeName {
-                    if let name = tn, !name.isEmpty {
-                        guard let ty = types.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
-                            problems.append("\(label)note type '\(name)' does not exist; available: " + types.map(\.name).joined(separator: ", "))
-                            continue
-                        }
-                        n.typeId = ty.id
-                    } else {
-                        n.typeId = nil
-                    }
-                }
-                n.updatedAt = now
-                notes[id] = n
-                changed.append((id, "note", n.page, u.touchedFields))
-            } else if var h = highlights[id] {
-                guard !reject("highlight", ["color", "style"]) else { continue }
-                if let c = u.color {
-                    guard let c else { problems.append("\(label)a highlight needs a color; it cannot be cleared"); continue }
-                    h.color = c
-                }
-                if let s = u.style { h.style = s }
-                h.updatedAt = now
-                highlights[id] = h
-                changed.append((id, "highlight", h.page, u.touchedFields))
-            } else if var b = bookmarks[id] {
-                guard !reject("bookmark", ["title"]) else { continue }
-                if let title = u.title {
-                    guard Bookmark.validTitle(title) else { problems.append("\(label)a bookmark title must not be empty"); continue }
-                    b.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                b.updatedAt = now
-                bookmarks[id] = b
-                changed.append((id, "bookmark", b.page, u.touchedFields))
-            } else if var m = images[id] {
+            let result: (kind: String, page: Int)?
+            let problem: String?
+            if var n = e.notes[id] {
+                problem = Self.fieldProblem(u, "text note", ["text", "color", "style", "type", "display"], label)
+                    ?? Self.apply(u, to: &n, types: types, label: label)
+                n.updatedAt = now; e.notes[id] = n; result = ("note", n.page)
+            } else if var h = e.highlights[id] {
+                problem = Self.fieldProblem(u, "highlight", ["color", "style"], label) ?? Self.apply(u, to: &h, label: label)
+                h.updatedAt = now; e.highlights[id] = h; result = ("highlight", h.page)
+            } else if var b = e.bookmarks[id] {
+                problem = Self.fieldProblem(u, "bookmark", ["title"], label) ?? Self.apply(u, to: &b, label: label)
+                b.updatedAt = now; e.bookmarks[id] = b; result = ("bookmark", b.page)
+            } else if var m = e.images[id] {
                 // 图片笔记的「说明」就是它的文字（`text` 或 `title` 都认）
-                guard !reject("image note", ["text", "title", "display"]) else { continue }
-                if let c = u.text ?? u.title { m.caption = c }
-                if let d = u.display { m.display = d }
-                m.updatedAt = now
-                images[id] = m
-                changed.append((id, "image_note", m.page, u.touchedFields))
+                problem = Self.fieldProblem(u, "image note", ["text", "title", "display"], label)
+                if problem == nil {
+                    if let c = u.text ?? u.title { m.caption = c }
+                    if let d = u.display { m.display = d }
+                }
+                m.updatedAt = now; e.images[id] = m; result = ("image_note", m.page)
+            } else {
+                problem = nil; result = nil
             }
+            if let problem { problems.append(problem); continue }
+            if let result { changed.append((id, result.kind, result.page, u.touchedFields)) }
         }
         if !problems.isEmpty {
             throw MCPToolError(problems.joined(separator: "; ") + ". Nothing was changed.")
         }
-
-        let ids = Set(changed.map(\.id))
-        if tabs.isEmpty {
-            for c in changed {
-                switch c.kind {
-                case "note": if let n = notes[c.id] { try t.ws.saveTextNote(documentId: t.id, n) }
-                case "highlight": if let h = highlights[c.id] { try t.ws.saveHighlight(documentId: t.id, h) }
-                case "bookmark": if let b = bookmarks[c.id] { try t.ws.saveBookmark(documentId: t.id, b) }
-                default: if let m = images[c.id] { try t.ws.saveImageNote(documentId: t.id, m) }
-                }
-            }
-        } else {
-            for tab in tabs {
-                let s = tab.session
-                if s.textNotes.contains(where: { ids.contains($0.id) }) || s.imageNotes.contains(where: { ids.contains($0.id) })
-                    || s.highlights.contains(where: { ids.contains($0.id) }) {
-                    s.inkEdit("Note", kind: .note) {   // 同界面编辑笔记 / 高亮：进撤销栈
-                        for i in s.textNotes.indices { if let n = notes[s.textNotes[i].id], ids.contains(n.id) { s.textNotes[i] = n } }
-                        for i in s.imageNotes.indices { if let m = images[s.imageNotes[i].id], ids.contains(m.id) { s.imageNotes[i] = m } }
-                        for i in s.highlights.indices { if let h = highlights[s.highlights[i].id], ids.contains(h.id) { s.highlights[i] = h } }
-                    }
-                }
-                for i in s.bookmarks.indices { if let b = bookmarks[s.bookmarks[i].id], ids.contains(b.id) { s.bookmarks[i] = b } }
-                tab.flushPersist()   // 同步落库，应答时库里已经是新的
-            }
-        }
+        try writeAnnotationEdits(e, changed: changed.map { ($0.id, $0.kind) }, t: t, tabs: tabs)
         return ["document_id": t.id, "count": changed.count,
                 "updated": changed.map { c -> MCPObject in
                     var o: MCPObject = ["id": c.id.uuidString, "kind": c.kind, "page": PageNo.external(c.page), "fields": c.fields,
                                         "link": link(t.ws, doc: t.id, page: PageNo.external(c.page), note: c.id)]
-                    if c.kind == "bookmark", let b = bookmarks[c.id] { o["title"] = b.title }
+                    if c.kind == "bookmark", let b = e.bookmarks[c.id] { o["title"] = b.title }
                     return o
                 },
                 "via": tabs.isEmpty ? "library" : "session"]
+    }
+
+    /// 这条改动里有这种标注没有的字段 / 什么都没改 → 原因；否则 nil。
+    private static func fieldProblem(_ u: AnnotationUpdate, _ kind: String, _ allowed: [String], _ label: String) -> String? {
+        if u.touchedFields.isEmpty { return "\(label)nothing to change for \(kind) \(u.id)" }
+        let bad = u.touchedFields.filter { !allowed.contains($0) }
+        guard bad.isEmpty else { return "\(label)a \(kind) has no \(bad.joined(separator: "/")) (it can change \(allowed.joined(separator: ", ")))" }
+        return nil
+    }
+
+    /// 文字批注：正文（没引文的不能改空）、颜色、画法、类型（按名字找，不分大小写；空 = 去掉类型）、显示方式。
+    private static func apply(_ u: AnnotationUpdate, to n: inout TextNote, types: [NoteType], label: String) -> String? {
+        if let text = u.text {
+            if n.quote.isEmpty, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return "\(label)a note without a quote needs text"
+            }
+            n.text = text
+        }
+        if let c = u.color { n.color = c }
+        if let s = u.style { n.style = s }
+        if let d = u.display { n.display = d }
+        if let tn = u.typeName {
+            if let name = tn, !name.isEmpty {
+                guard let ty = types.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
+                    return "\(label)note type '\(name)' does not exist; available: " + types.map(\.name).joined(separator: ", ")
+                }
+                n.typeId = ty.id
+            } else {
+                n.typeId = nil
+            }
+        }
+        return nil
+    }
+
+    /// 高亮：颜色（不能清掉）、画法。
+    private static func apply(_ u: AnnotationUpdate, to h: inout Highlight, label: String) -> String? {
+        if let c = u.color {
+            guard let c else { return "\(label)a highlight needs a color; it cannot be cleared" }
+            h.color = c
+        }
+        if let s = u.style { h.style = s }
+        return nil
+    }
+
+    /// 书签：名字（不能为空，去掉首尾空白）。
+    private static func apply(_ u: AnnotationUpdate, to b: inout Bookmark, label: String) -> String? {
+        if let title = u.title {
+            guard Bookmark.validTitle(title) else { return "\(label)a bookmark title must not be empty" }
+            b.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return nil
+    }
+
+    /// 写回：没开着就直接写库；开着就写进各个标签的会话（笔记 / 高亮进撤销栈，同界面编辑），再同步落库。
+    private func writeAnnotationEdits(_ e: AnnotationEdits, changed: [(id: UUID, kind: String)], t: AnnotationTarget,
+                                      tabs: [DocTabModel]) throws {
+        let ids = Set(changed.map(\.id))
+        if tabs.isEmpty {
+            for c in changed {
+                switch c.kind {
+                case "note": if let n = e.notes[c.id] { try t.ws.saveTextNote(documentId: t.id, n) }
+                case "highlight": if let h = e.highlights[c.id] { try t.ws.saveHighlight(documentId: t.id, h) }
+                case "bookmark": if let b = e.bookmarks[c.id] { try t.ws.saveBookmark(documentId: t.id, b) }
+                default: if let m = e.images[c.id] { try t.ws.saveImageNote(documentId: t.id, m) }
+                }
+            }
+            return
+        }
+        for tab in tabs {
+            let s = tab.session
+            if s.textNotes.contains(where: { ids.contains($0.id) }) || s.imageNotes.contains(where: { ids.contains($0.id) })
+                || s.highlights.contains(where: { ids.contains($0.id) }) {
+                s.inkEdit("Note", kind: .note) {   // 同界面编辑笔记 / 高亮：进撤销栈
+                    for i in s.textNotes.indices { if let n = e.notes[s.textNotes[i].id], ids.contains(n.id) { s.textNotes[i] = n } }
+                    for i in s.imageNotes.indices { if let m = e.images[s.imageNotes[i].id], ids.contains(m.id) { s.imageNotes[i] = m } }
+                    for i in s.highlights.indices { if let h = e.highlights[s.highlights[i].id], ids.contains(h.id) { s.highlights[i] = h } }
+                }
+            }
+            for i in s.bookmarks.indices { if let b = e.bookmarks[s.bookmarks[i].id], ids.contains(b.id) { s.bookmarks[i] = b } }
+            tab.flushPersist()   // 同步落库，应答时库里已经是新的
+        }
     }
 }
 

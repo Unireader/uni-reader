@@ -8,17 +8,8 @@ extension AppModel {
     // MARK: - 手写路由
 
     func handleInk(_ obj: [String: Any]) {
-        // 平板几何上报（环形盘的像素判定要用）：与文档会话无关，放在 padSession 判空之前。
-        if obj["type"] as? String == "padGeom" {
-            padPageWidth = max(0, (obj["pageW"] as? NSNumber)?.doubleValue ?? 0)
-            return
-        }
-        // 平板改笔宽/橡皮尺寸：设备级状态（不挂文档会话），同样放判空之前。
-        if obj["type"] as? String == "penset" { applyPenSet(obj); return }
-        if let t = obj["type"] as? String, ["eraser", "lock", "relInk"].contains(t) {
-            applyPadTools(obj)
-            return
-        }
+        // 设备级状态（平板几何、笔宽 / 橡皮、锁定）：与文档会话无关，放在 padSession 判空之前。
+        if handleDeviceMessage(obj) { return }
         // 习题（`AppModel+Exercise`）：只认工作区，不挂被跟随会话的文档；也别让草稿纸那道拦截碰到它们
         if handleExerciseMessage(obj) { return }
         // 平板在习题页上：纸上的东西只落到眼前这道题的草稿纸（`EXERCISE-PLAN.md §29`）；那道题的纸还没就位就丢
@@ -30,7 +21,29 @@ extension AppModel {
         // 草稿纸打开时，笔只能落在草稿纸上（功能定义，用户要求）：`ink`/`erase`/`probe` 整条拦下改走
         // 画布坐标那套（见 `AppModel+Scratch`）。线格式没改——Mac 是「哪张纸开着」的唯一真源。
         if handleScratchInput(obj, to: s) { return }
+        let type = obj["type"] as? String ?? ""
+        if handleStream(type, obj, to: s) || handleLayerRequest(type, obj, to: s) { return }
+        routePadRequest(type, obj, to: s)
+    }
+
+    /// 平板几何上报（环形盘的像素判定要用）、改笔宽 / 橡皮尺寸、锁定 / 相对粗细：设备级状态，不挂文档会话。
+    private func handleDeviceMessage(_ obj: [String: Any]) -> Bool {
         switch obj["type"] as? String {
+        case "padGeom":
+            padPageWidth = max(0, (obj["pageW"] as? NSNumber)?.doubleValue ?? 0)
+        case "penset":
+            applyPenSet(obj)
+        case "eraser", "lock", "relInk":
+            applyPadTools(obj)
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// 实时流：落墨、擦除、探针（擦除 / 翻页模式下只驱动长按与环形盘）、悬停。
+    private func handleStream(_ type: String, _ obj: [String: Any], to s: DocSession) -> Bool {
+        switch type {
         case "ink":
             let phase = obj["phase"] as? String ?? ""
             if phase == "begin" {
@@ -80,15 +93,16 @@ extension AppModel {
                 let ny = (obj["ny"] as? NSNumber)?.doubleValue ?? 0
                 s.hover = HoverPoint(page: page, nx: nx, ny: ny)
             }
-        case "mode":
-            if let m = obj["mode"] as? String { padMode = m }
-        // 平板请求切画板模式（C→S 只有 on 有意义）：交给那个标签，与工具栏按钮同一条路径（改会话 + 逐文档落库）
-        case "canvas":
-            if let on = obj["on"] as? Bool { applyPadCanvas(on, session: s) }
-        case "pen":
-            if let i = (obj["index"] as? NSNumber)?.intValue { padPenIndex = i }
-        // 多层笔迹：平板只发「请求」，图层的增删改全部由 Mac 判定；应用后 s.inkLayers/activeLayerID
-        // 的 @Published 变化被 ContentView 的 onChange 捕获→落库+broadcastLayers，权威状态自动回推。
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// 多层笔迹：平板只发「请求」，图层的增删改全部由 Mac 判定；应用后 s.inkLayers/activeLayerID
+    /// 的 @Published 变化被订阅捕获→落库+broadcastLayers，权威状态自动回推。
+    private func handleLayerRequest(_ type: String, _ obj: [String: Any], to s: DocSession) -> Bool {
+        switch type {
         case "layerSelect":
             if let i = (obj["index"] as? NSNumber)?.intValue, s.inkLayers.indices.contains(i) {
                 s.activeLayerID = s.inkLayers[i].id
@@ -101,6 +115,22 @@ extension AppModel {
             let layer = InkLayer.next(after: s.inkLayers)
             s.inkLayers.append(layer)
             s.activeLayerID = layer.id
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// 其余请求：模式 / 画板模式 / 选笔、文字笔记、书签、框选、撤销与剪贴板、草稿纸、画板笔记——各交给对应的 `apply…`。
+    private func routePadRequest(_ type: String, _ obj: [String: Any], to s: DocSession) {
+        switch type {
+        case "mode":
+            if let m = obj["mode"] as? String { padMode = m }
+        // 平板请求切画板模式（C→S 只有 on 有意义）：交给那个标签，与工具栏按钮同一条路径（改会话 + 逐文档落库）
+        case "canvas":
+            if let on = obj["on"] as? Bool { applyPadCanvas(on, session: s) }
+        case "pen":
+            if let i = (obj["index"] as? NSNumber)?.intValue { padPenIndex = i }
         case "textNote":
             applyTextNote(obj, to: s)
         case "bookmarkEdit":

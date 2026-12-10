@@ -35,6 +35,48 @@ enum MCPCases {
         try x.ws.trashExercises(ids: ids)
     }
 
+    /// 清理方案 80.11 把 `MCPFacade.updateAnnotations` 拆成按种类的几个函数：改法、校验、整批不改照旧。
+    static func updateAnnotations(_ x: SelfTestContext) async throws {
+        let catalog = x.app.mcp.catalog
+        let ctx = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true)
+        let wsPath = x.ws.folder?.path ?? ""
+        let s = x.s
+        let note = TextNote(page: 1, anchor: CGRect(x: 0.2, y: 0.2, width: 0.1, height: 0.02), quote: "", text: "原文", rects: [])
+        let hl = Highlight(page: 1, anchor: CGRect(x: 0.1, y: 0.5, width: 0.3, height: 0.02), quote: "高亮",
+                           rects: [CGRect(x: 0.1, y: 0.5, width: 0.3, height: 0.02)], color: Highlight.palette[0].color)
+        s.textNotes.append(note)
+        s.addHighlights([hl])
+        let bm = s.addBookmark(page: 1, frac: 0.2, title: "旧书签")
+        defer {
+            s.textNotes.removeAll { $0.id == note.id }
+            s.highlights.removeAll { $0.id == hl.id }
+            if let bm { s.deleteBookmark(id: bm.id) }
+        }
+        x.pdfTab.flushPersist()
+        func call(_ updates: [MCPObject]) async throws -> MCPObject {
+            try await catalog.call(name: "update_annotations",
+                                   arguments: ["document_id": x.docId, "workspace": wsPath, "updates": updates], context: ctx)
+        }
+        func errorText(_ r: MCPObject) -> String? {
+            r["isError"] as? Bool == true ? ((r["content"] as? [MCPObject])?.first?["text"] as? String) : nil
+        }
+        // 一条不合规（高亮没有书名）：整批不改
+        let bad = try await call([["id": note.id.uuidString, "text": "不该写进去"], ["id": hl.id.uuidString, "title": "x"]])
+        x.check(errorText(bad)?.contains("a highlight has no title") == true && s.textNotes.first { $0.id == note.id }?.text == "原文",
+                "有一条不合规：报原因、整批不改（\(errorText(bad) ?? "没报错")）")
+        let r = try await call([["id": note.id.uuidString, "text": "新正文"],
+                                ["id": String(hl.id.uuidString.prefix(8)), "style": "underline"],
+                                ["id": bm?.id.uuidString ?? "-", "title": "  新书签  "]])
+        let got = (r["structuredContent"] as? MCPObject) ?? [:]
+        x.check(got["count"] as? Int == 3 && got["via"] as? String == "session", "三条都改了、走开着的标签（\(got["count"] ?? "-") / \(got["via"] ?? "-")）")
+        x.check(s.textNotes.first { $0.id == note.id }?.text == "新正文"
+                && s.highlights.first { $0.id == hl.id }?.style == .underline
+                && s.bookmarks.first { $0.id == bm?.id }?.title == "新书签",
+                "会话里：批注正文、高亮画法、书签名（去掉首尾空白）都换了")
+        let dup = try await call([["id": note.id.uuidString, "text": "a"], ["id": note.id.uuidString, "text": "b"]])
+        x.check(errorText(dup)?.contains("appears twice") == true, "同一条给两次：报重复（\(errorText(dup) ?? "没报错")）")
+    }
+
     static func args(_ x: SelfTestContext) async throws {
         let catalog = x.app.mcp.catalog
         let ctx = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true)

@@ -50,6 +50,7 @@ struct SelfTestCase {
         .init(key: "mdEmbed", title: "Markdown 自动保存（只有嵌了存的那篇的笔记才重画嵌入）", run: TabCases.markdownEmbed),
         .init(key: "mcpSchemas", title: "MCP「现在开着什么」（每种标签的 get_state / get_current_view 都符合声明的结构；Agent 认得出是什么标签）", run: TabCases.mcpSchemas),
         .init(key: "mcpImport", title: "MCP 导入习题（逐题校验：缺页码、指向不存在的文章的退回，其余照存；分组导入没有页码）", run: MCPCases.importExercises),
+        .init(key: "mcpUpdateAnnotations", title: "MCP 改标注（批注正文 / 高亮画法 / 书签名一次改完进会话；有一条不合规就整批不改）", run: MCPCases.updateAnnotations),
         .init(key: "mcpArgs", title: "MCP 工具的入参（小数收字符串、数组混类型报错带下标、id 前 8 位不分大小写、整批找不到就不删）", run: MCPCases.args),
         .init(key: "mcpReadSchemas", title: "MCP 全部只读工具真调一遍，返回都符合声明的结构（Kimi 严格校验，多一个键整次失败）", run: MCPCases.readSchemas),
         .init(key: "tabsKeepFrame", title: "另开 / 关掉标签（PDF 那扇窗口不挪、不变大小）", run: TabCases.tabsKeepFrame),
