@@ -327,3 +327,13 @@ final class RefPageStreamView: NSView {
         PageHoldings.shared.report(h, client: clientID)
     }
 }
+
+#if DEBUG
+extension RefPageStreamView {
+    /// 自测：⌘+滚轮那一下（直接走页流自己的缩放入口；合成滚轮事件不可靠）与眼下的放大倍率。
+    func selfTestCommandWheel(_ factor: CGFloat) -> Bool {
+        commandWheel(factor, at: NSPoint(x: scrollView.bounds.midX, y: scrollView.bounds.midY))
+    }
+    var selfTestMagnification: CGFloat { scrollView.magnification }
+}
+#endif

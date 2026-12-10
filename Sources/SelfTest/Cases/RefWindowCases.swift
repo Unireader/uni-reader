@@ -42,5 +42,43 @@ enum RefWindowCases {
         let again = x.c.refWindowController?.window?.frame ?? .zero
         x.check(abs(again.minX - moved.minX) < 1 && abs(again.minY - moved.minY) < 1, "再打开：回到上次挪到的地方（按位置记忆）")
     }
+
+    /// §11.3 第 d 条：覆盖层 → 独立窗口 → 覆盖层来回切，每种形态下 ⌘+滚轮都还能缩放；渲染认领登记表里只有眼下这种形态的一份页流
+    /// （§11.3 坑 1、2：切回覆盖层时把新页流的认领一起没收、或旧窗口的认领没交还）。
+    static func refZoomSwitch(_ x: SelfTestContext) async throws {
+        let model = x.c.refWindow, mode0 = model.mode, zoom0 = model.viewZoom
+        defer {
+            if model.isOpen { model.close() }
+            model.setMode(mode0)
+            model.viewZoom = zoom0
+        }
+        if model.isOpen { model.close() }
+        model.viewZoom = 1
+        func streams(_ w: NSWindow?) -> [RefPageStreamView] {
+            func walk(_ v: NSView) -> [RefPageStreamView] { ((v as? RefPageStreamView).map { [$0] } ?? []) + v.subviews.flatMap(walk) }
+            return w?.contentView.map(walk) ?? []
+        }
+        func current() -> RefPageStreamView? {
+            model.mode == .window ? streams(x.c.refWindowController?.window).first : streams(x.c.window).first
+        }
+        model.setMode(.overlay)
+        x.c.toggleReference()
+        model.load(documentId: x.docId, workspace: x.ws)   // 装上自测那本书（不然没有排版，缩放入口不接）
+        _ = await x.wait(4) { model.layout != nil }
+        for (step, mode) in [("覆盖层", RefWindowMode.overlay), ("切到独立窗口", .window), ("切回覆盖层", .overlay)] {
+            if model.mode != mode { model.setMode(mode) }
+            _ = await x.wait(4) { current() != nil && model.layout != nil }
+            await x.sleep(0.4)
+            guard let v = current() else { x.check(false, "\(step)：页流没出来"); continue }
+            let z0 = v.selfTestMagnification
+            let handled = v.selfTestCommandWheel(1.3)
+            await x.sleep(0.3)
+            x.check(handled && v.selfTestMagnification > z0 + 0.05, "\(step)：⌘+滚轮能缩放（\(String(format: "%.2f", z0)) → \(String(format: "%.2f", v.selfTestMagnification))）")
+            let hosts = model.renderClients.values.map(\.host)
+            x.check(hosts.count == 1 && hosts.first == (mode == .window ? .window : .overlay),
+                    "\(step)：渲染认领只有眼下这一份页流（\(hosts)）")
+            _ = v.selfTestCommandWheel(1 / 1.3)
+        }
+    }
 }
 #endif
