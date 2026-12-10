@@ -48,7 +48,7 @@ extension MCPFacade {
         for t in ws.readers.tabs where t.boardID == b.id { t.flushPersist() }
         let pages = ws.boardPages(id: b.id)
         let (strokes, images) = ws.boardContents(id: b.id, pages: pages)
-        let imgs = images.map { ($0.rect, ws.imageInfo(sha256: $0.image)?.url) }
+        func files(_ list: [BoardImage]) -> [(CGRect, URL?)] { list.map { ($0.rect, ws.imageInfo(sha256: $0.image)?.url) } }
         if pages.isEmpty {
             if let page, page != 1 { throw MCPInvalidParams("“\(b.displayName)” is an infinite board without pages; omit page") }
             guard let box = ScratchBounds.contentBounds(strokes, images: images) else {
@@ -56,16 +56,18 @@ extension MCPFacade {
             }
             let widest = strokes.map { CGFloat($0.width) }.max() ?? 0
             let area = box.insetBy(dx: -(24 + widest), dy: -(24 + widest))
-            return (MCPBoardRender.Input(paper: b.bg, area: area, template: nil, strokes: strokes, images: imgs), b, 0, nil)
+            return (MCPBoardRender.Input(paper: b.bg, area: area, template: nil, strokes: strokes, images: files(images)), b, 0, nil)
         }
         let p = page ?? 1
         guard (1...pages.count).contains(p) else { throw MCPInvalidParams("page must be 1…\(pages.count)") }
         let layout = BoardLayout(pages: pages)
         let rect = layout.rect(p - 1)
         let shape = BoardTemplateGeometry.shape(pages[p - 1].template, width: Double(rect.width), height: Double(rect.height))
-        // 起笔在这一页的笔画（同画布的归属规则），出界的部分照画、被页面边裁掉
-        let mine = strokes.filter { st in st.points.first.map { layout.index(forY: Double($0.y)) == p - 1 } ?? false }
-        return (MCPBoardRender.Input(paper: b.bg, area: rect, template: (shape, rect.origin), strokes: mine, images: imgs),
+        // 归这一页的笔画（同画布的归属规则 `BoardLayout.pageIndex`），出界的部分照画、被页面边裁掉；
+        // 图片只画和这一页有交叠的（原来不筛、每页都把全部图片画一遍再靠裁切，MS G9；按交叠而不按归属，跨页那张两页都露出一截，同画布）
+        let mine = strokes.filter { !$0.points.isEmpty && layout.pageIndex(of: $0) == p - 1 }
+        let pics = images.filter { $0.rect.intersects(rect) }
+        return (MCPBoardRender.Input(paper: b.bg, area: rect, template: (shape, rect.origin), strokes: mine, images: files(pics)),
                 b, pages.count, p)
     }
 

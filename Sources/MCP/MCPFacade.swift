@@ -726,10 +726,12 @@ final class MCPFacade {
     // MARK: - list_annotations（批 2）
 
     /// 文档开着 → 读 `DocSession` 的数组（内存真源，含节流中未落库的改动）；没开 → 读库。
-    func annotations(documentId: String?, workspacePath: String?, kinds: Set<String>, pages: Set<Int>?) throws -> (json: MCPObject, text: String) {
+    /// `pages`：页范围原文（`"3-7"`），按这本书的页数解析、筛选不限页数（原来按假的 10 万页解析，写错的页码静默接受，MS D7）。
+    func annotations(documentId: String?, workspacePath: String?, kinds: Set<String>, pages pageSpec: String?) throws -> (json: MCPObject, text: String) {
         // 不走 `resolveTarget`：批注不需要文件在——文件丢了的文档照样有笔记
         let id = try documentIdOrActive(documentId)
         let (ws, doc) = try document(id, explicit: workspacePath)
+        let pages = try pageSpec.map { Set(try PageNo.parse($0, pageCount: max(doc.pageCount, 1), limit: Int.max)) }
         let s = sessionsShowing(id).first?.session
         func inPages(_ p: Int) -> Bool { pages?.contains(p) ?? true }
 

@@ -30,8 +30,19 @@ final class DocReader {
     private var ocrBooks: [String: OCRBook] = [:]
     private let maxOCRBooks = 2
 
-    /// 判「这一页有没有原生文本」的门槛。
+    /// 判「这一页有没有原生文本 / OCR 算不算认出了东西」的门槛。
     static let nativeMinChars = 8
+
+    /// 一页给 Agent 看哪份文字（`read_pages` 的 auto 与搜索索引同一条规则，清理方案 T8 / MS G7：原来两套，
+    /// OCR 只认出页眉几个字时 `read_pages` 给那几个字、索引里却是 PDF 自带文字，按搜索命中去读会对不上）：
+    /// OCR 认出了东西（≥ 门槛）就用 OCR（2026-10-03 用户拍板 OCR 优先，引文要能在 OCR 行里定位）；
+    /// 否则 PDF 自带文字（有就用）；都没有再退回 OCR 那几个字。
+    nonisolated static func pick(ocr: String?, native: String) -> (source: String, text: String)? {
+        if let o = ocr, o.count >= nativeMinChars { return ("ocr", o) }
+        if !native.isEmpty { return ("native", native) }
+        if let o = ocr, !o.isEmpty { return ("ocr", o) }
+        return nil
+    }
 
     // MARK: - 队列
 

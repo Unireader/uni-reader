@@ -9,46 +9,6 @@ import UniStore
 extension MCPFacade {
 
     /// `update_exercises` 的一条：只有给了的字段才改（nil = 不动）。`answer` / `explanation` 给空串 = 清掉。
-    struct ExercisePatch {
-        var id: String
-        var type: String?
-        var number: String?
-        var section: String?
-        var stem: String?
-        var options: [(key: String?, text: String?)]?
-        var answer: String?
-        var answerSource: String?
-        var explanation: String?
-        /// 原题框（`[]` = 去掉框，看原题回到整页；`EXERCISE-PLAN.md §25`）。
-        var region: [Double]?
-        var figure: Bool?
-        /// 章节路径（`[]` = 清掉）。
-        var chapter: [String]?
-        /// 书上的作答（"" = 撤掉）。选择题是选项字母，主观题是转写的文字。
-        var userAnswer: String?
-        /// 填空题的空（整组替换）。
-        var blanks: [(answer: String?, accept: [String])]? = nil
-        /// 填空题书上的作答（全空 = 撤掉）。
-        var userBlanks: [String]? = nil
-        /// 题目笔记（整段替换，"" = 删掉；v22，`EXERCISE-PLAN.md §12`）。用户状态，只在用户要求时写。
-        var note: String? = nil
-        /// 收藏 / 取消收藏（`EXERCISE-PLAN.md §15`）。用户状态，只在用户要求时改。错题本不开放给 Agent（拍板 ③：只能用户手动移出）。
-        var starred: Bool? = nil
-        /// 题目标签（v24）：整组替换，`[]` = 清掉。nil = 不动。
-        var tags: [String]? = nil
-        /// 跨页的题后面几页的框（整组替换，`[]` = 不跨页了；`EXERCISE-PLAN.md §26`）。nil = 不动；去掉 `region` 时一并去掉。
-        var nextRegions: [[Double]]? = nil
-        /// 不进原题图的页（偏移，整组替换，`[]` = 每页都显示；§30）。nil = 不动（改了 `next_regions` 时只留还在范围里的）。
-        var skipPages: [Int]? = nil
-        /// 文章（`.some(nil)` = 拿出文章；nil = 不动；`EXERCISE-PLAN.md §32`）。改了正文 / 标题，同一篇文档里同一篇文章的题跟着改。
-        var passage: ExercisePassage?? = nil
-        /// 完形填空：填哪一空。
-        var blank: String? = nil
-        /// 分组（`EXERCISE-PLAN.md §33`）。不关联 PDF 的题 = 挪到这个分组（"" = 拿出分组）；
-        /// 关联着 PDF 的题 = 解除关联、放进这个分组（不能是空串）。nil = 不动。
-        var group: String? = nil
-    }
-
     /// `grade_exercise_attempts` 的一条。
     struct ExerciseGrade {
         var attemptId: String
@@ -444,93 +404,27 @@ extension MCPFacade {
         let (ws, found) = try resolveExercises(patches.map(\.id), workspacePath: workspacePath)
         var next: [(exercise: Exercise, userMark: ExerciseResponse?)] = []
         for (p, e) in zip(patches, found) {
-            var i = ExerciseImport.input(from: e)
-            if let v = p.chapter { i.chapter = v }
-            i.userAnswer = p.userAnswer
-            i.userBlanks = p.userBlanks
-            if let v = p.type {
-                i.type = v   // 不认识的题型交给 validate 退回
-                // 换了一类题（选择 ↔ 填空 ↔ 主观）：原来的选项 / 空 / 答案都不适用了，没另给的就丢掉。
-                // 单选 ↔ 多选是同一类，答案字母照用。
-                func family(_ k: ExerciseKind) -> Int { k.isChoice ? 0 : k.rawValue }
-                if let k = ExerciseKind(wire: v), family(k) != family(e.kind) {
-                    if p.options == nil { i.options = [] }
-                    if p.blanks == nil { i.blanks = nil }
-                    if p.answer == nil { i.answer = nil }
-                    if p.answer == nil, p.blanks == nil { i.answerSource = nil }
-                }
-            }
-            if let v = p.number { i.number = v }
-            if let v = p.section { i.section = v }
-            if let v = p.stem { i.stem = v }
-            if let v = p.options { i.options = v }
-            if let v = p.region {
-                i.region = v.isEmpty ? nil : v   // [] = 去掉框（同 chapter / tags 的 [] 清空）
-                if v.isEmpty, p.nextRegions == nil { i.nextRegions = nil }   // 起始页的框没了，后面几页的也不留
-            }
-            if let v = p.nextRegions { i.nextRegions = v.isEmpty ? nil : v }
-            if let v = p.skipPages {
-                i.skipPages = v.isEmpty ? nil : v
-            } else if i.region == nil {
-                i.skipPages = nil
-            } else if p.nextRegions != nil {
-                i.skipPages = ExerciseRegion.cleanSkip(i.skipPages, pages: 1 + (i.nextRegions?.count ?? 0))
-            }
-            if let v = p.figure { i.figure = v }
-            if let v = p.explanation { i.explanation = v }
-            if let v = p.passage { i.passage = v; if v == nil { i.blank = nil } }
-            if let v = p.blank { i.blank = v }
-            if let b = p.blanks {
-                i.blanks = b
-                // 同 answer：换了空的答案就得重新说清来源
-                i.answerSource = b.contains { !($0.answer ?? "").trimmingCharacters(in: .whitespaces).isEmpty } ? p.answerSource : nil
-            }
-            if let a = p.answer {
-                i.answer = a
-                // 换了答案就得重新说清来源：沿用旧的 `book` 会把 Agent 解出来的答案冒充成书上印的
-                i.answerSource = a.trimmingCharacters(in: .whitespaces).isEmpty ? nil : p.answerSource
-            } else if p.blanks == nil, let s = p.answerSource {
-                i.answerSource = s
-            }
-            switch ExerciseImport.validate(i, seq: e.seq, pageCount: e.documentId.flatMap { ws.document(id: $0)?.pageCount }) {
-            case .failure(let why):
-                throw MCPInvalidParams("exercise \(e.id.prefix(8)): \(why.reason); nothing was changed")
-            case .success(let d):
-                var n = e
-                n.kind = d.kind; n.number = d.number; n.section = d.section; n.payload = d.payload
-                n.chapter = d.chapter ?? e.chapter
-                // 分组（§33）：对外 `chapter` 是分组里面的小节，分组名另给；库里分组名是章节路径的第一级
-                let sub = p.chapter.map(ExerciseChapter.clean)
-                let g = p.group?.trimmingCharacters(in: .whitespacesAndNewlines)
-                if e.documentId == nil {
-                    let name = g ?? e.group ?? ""
-                    n.chapter = Exercise.loosePath(group: name, sub: sub ?? e.chapterInGroup)
-                } else if let g {
-                    // 关联着 PDF 的题给了分组 = 解除关联：页码、原题框去掉，原来的章节接在分组名后面
-                    guard !g.isEmpty else {
-                        throw MCPInvalidParams("exercise \(e.id.prefix(8)): group cannot be empty for a question that belongs to a PDF; nothing was changed")
-                    }
-                    var moved = n
-                    moved.chapter = sub ?? e.chapter
-                    n = moved.detached(group: g)
-                }
-                if let v = p.note { n.note = v.trimmingCharacters(in: .whitespacesAndNewlines) }
-                if let v = p.starred { n.starred = v }
-                if let v = p.tags { n.tags = ExerciseTag.clean(v) }
-                next.append((n, d.userMark))
+            do {
+                let (n, mark) = try p.apply(to: e, pageCount: e.documentId.flatMap { ws.document(id: $0)?.pageCount })
+                next.append((n, mark))
+            } catch {
+                throw MCPInvalidParams("exercise \(e.id.prefix(8)): \(error.reason); nothing was changed")
             }
         }
         for (e, u) in next { try ws.saveExercise(e, userMark: u) }
         // 改了文章正文 / 标题：同一篇文档里同一篇文章的题跟着改
-        var changedPassages: [String: [ExercisePassage]] = [:]
+        // 文章归谁：关联 PDF 的题按文档，不关联的按分组（MS D6：原来拼成一个字符串、靠前缀字符拆回来）
+        enum PassageOwner: Hashable { case document(String), group(String) }
+        var changedPassages: [PassageOwner: [ExercisePassage]] = [:]
         for (p, (e, _)) in zip(patches, next) {
             guard case .some(.some(let ps)) = p.passage else { continue }
-            // 不关联 PDF 的题按分组认文章（键前面加一个文档 id 里不会有的字符，和文档 id 分开）
-            changedPassages[e.documentId ?? "\u{1}" + (e.group ?? ""), default: []].append(ps)
+            changedPassages[e.documentId.map(PassageOwner.document) ?? .group(e.group ?? ""), default: []].append(ps)
         }
-        for (key, list) in changedPassages {
-            if key.hasPrefix("\u{1}") { try ws.syncPassages(documentId: nil, group: String(key.dropFirst()), list) }
-            else { try ws.syncPassages(documentId: key, list) }
+        for (owner, list) in changedPassages {
+            switch owner {
+            case .document(let id): try ws.syncPassages(documentId: id, list)
+            case .group(let g): try ws.syncPassages(documentId: nil, group: g, list)
+            }
         }
         let stats = ws.exerciseAttemptStats()
         return ["count": next.count, "exercises": next.map { exerciseDTO(ws, $0.exercise, stats: stats[$0.exercise.id]) }]

@@ -184,13 +184,9 @@ extension MCPTools {
                 if !bad.isEmpty { throw MCPInvalidParams("unknown kinds: \(bad.joined(separator: ", ")); valid: \(annotationKinds.joined(separator: ", "))") }
                 kinds = Set(list)
             }
-            var pageSet: Set<Int>? = nil
-            if let spec = try args.pages("pages") {
-                // 筛选不限页数；上限用 10 万页兜住乱写的范围
-                pageSet = Set(try PageNo.parse(spec, pageCount: 100_000, limit: Int.max))
-            }
+            let pages = try args.pages("pages")   // 按这本书的真实页数解析（facade 里认出文档之后），超出的页码报错
             let (json, text) = try await MainActor.run {
-                try MCPFacade.shared.annotations(documentId: documentId, workspacePath: wsPath, kinds: kinds, pages: pageSet)
+                try MCPFacade.shared.annotations(documentId: documentId, workspacePath: wsPath, kinds: kinds, pages: pages)
             }
             return MCPToolResult(text: text, structured: json)
         }

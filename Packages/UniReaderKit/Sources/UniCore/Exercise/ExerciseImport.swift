@@ -422,3 +422,20 @@ public enum ExerciseImport {
         }
     }
 }
+
+extension ExerciseImport {
+    /// 导入时给没写章节的题按页码从 PDF 目录里补章节（`EXERCISE-PLAN.md §2.3 / §14`；清理方案 T8 / MS D9 从 MCP 层挪来）。
+    /// 这本书现在不分章节（用户移除过分级、或第一次导入时选了不分）就保持不分，除非 `mode == .toc`；返回的 `keptFlat` = 因此没补。
+    /// 自己写了章节的、退回的、没有页码的题原样不动。
+    public static func assignChapters(_ items: [Result<ExerciseDraft, Rejected>], toc: [ExerciseChapterNode],
+                                      existing: [(page: Int?, chapter: [String])],
+                                      mode: ExerciseChapterMode?) -> (items: [Result<ExerciseDraft, Rejected>], keptFlat: Bool) {
+        guard !toc.isEmpty, mode != .flat else { return (items, false) }
+        guard ExerciseChapter.usesTOC(mode, existing: existing, toc: toc) else { return (items, true) }
+        return (items.map { r in
+            guard case .success(var d) = r, d.chapter == nil, let p = d.page else { return r }
+            d.autoChapter = ExerciseChapter.path(page: p, in: toc)
+            return .success(d)
+        }, false)
+    }
+}

@@ -10,13 +10,9 @@ import UniCore
 /// 于是落库时它们「没变」，一行都不重写（库里存的是页内坐标，本来就没变；离线镜像也不会满屏「改过」）。
 extension DocSession {
 
-    /// 一条笔迹归哪一页：按第一个点（`§9.1`）。
-    func boardPageIndex(of st: InkStroke) -> Int {
-        boardLayout.index(forY: st.points.first.map { $0.dy } ?? 0)
-    }
-    func boardPageIndex(of im: BoardImage) -> Int {
-        boardLayout.index(forY: Double(im.rect.minY))
-    }
+    /// 一条笔迹 / 一张图片归哪一页（规则在 `BoardLayout.pageIndex`）。
+    func boardPageIndex(of st: InkStroke) -> Int { boardLayout.pageIndex(of: st) }
+    func boardPageIndex(of im: BoardImage) -> Int { boardLayout.pageIndex(of: im) }
     /// 落库用：某条目所在页的 id 与画布左上角（不是分页画板 → nil）。
     func boardPageRef(index i: Int) -> (id: UUID, origin: CGPoint)? {
         guard isPagedBoard, boardPages.indices.contains(i) else { return nil }

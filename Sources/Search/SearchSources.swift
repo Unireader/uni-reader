@@ -139,19 +139,20 @@ enum SearchSources {
 
     // MARK: - 各类内容 → 块（都在索引的线程上跑）
 
-    /// 每页：OCR 文字优先（滤过水印，与 `read_pages` 同一套），没 OCR 的页用 PDF 自带文字。
+    /// 每页给哪份文字：`DocReader.pick`（与 `read_pages` 的 auto 同一条规则；OCR 已滤水印）。
     nonisolated static func pdfChunks(store: LibraryStore, id: String, title: String, hash: String, path: String?,
                                       pageCount: Int) async -> [SearchIndex.Chunk] {
         guard pageCount > 0 else { return [] }
         let all = Array(0..<pageCount)
         var texts = await DocReader.shared.ocrTexts(store: store, contentHash: hash, pages: all)
-        let missing = all.filter { (texts[$0]?.count ?? 0) < 8 }
+        // OCR 没认出东西的页才去读 PDF（`pick` 在这些页上可能改用 PDF 自带文字）
+        let missing = all.filter { (texts[$0]?.count ?? 0) < DocReader.nativeMinChars }
         // 没 OCR 的页取 PDF 自带文字。每 40 页一批：读 PDF 的队列与 `read_pages` / `render_page` 共用，别让建索引一口气占住几十秒
         if let path {
             for start in stride(from: 0, to: missing.count, by: 40) {
                 let batch = Array(missing[start..<min(start + 40, missing.count)])
                 guard let native = try? await DocReader.shared.nativeTexts(path: path, pages: batch) else { break }
-                for p in native where !p.native.isEmpty { texts[p.index] = p.native }
+                for p in native { texts[p.index] = DocReader.pick(ocr: texts[p.index], native: p.native)?.text }
             }
         }
         var out: [SearchIndex.Chunk] = []

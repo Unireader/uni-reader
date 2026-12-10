@@ -101,7 +101,7 @@ public enum ExerciseChapter {
 
     /// 导入的这一批里没明确给章节的题，要不要按目录自动定（`import_exercises` 的 `chapters`）：
     /// 说了就听说的；没说就看这本书现在的样子——不分章节的书（`bookIsFlat`）保持不分，其余照旧按目录。
-    public static func usesTOC(_ mode: ExerciseChapterMode?, existing: [(page: Int?, chapter: [String])],
+    static func usesTOC(_ mode: ExerciseChapterMode?, existing: [(page: Int?, chapter: [String])],
                         toc: [ExerciseChapterNode]) -> Bool {
         switch mode {
         case .toc?: return true

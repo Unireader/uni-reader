@@ -417,9 +417,11 @@ extension MCPTools {
             for p in native {
                 var source = "none"
                 var body = ""
-                if let o = ocr[p.index] { source = "ocr"; body = o }
-                else if prefer != "ocr", p.native.count >= DocReader.nativeMinChars { source = "native"; body = p.native }
-                else if prefer == "native", !p.native.isEmpty { source = "native"; body = p.native }
+                switch prefer {
+                case "ocr": if let o = ocr[p.index] { source = "ocr"; body = o }
+                case "native": if !p.native.isEmpty { source = "native"; body = p.native }
+                default: if let (s, t) = DocReader.pick(ocr: ocr[p.index], native: p.native) { source = s; body = t }
+                }
                 let external = PageNo.external(p.index)
                 var cut = false
                 if used + body.count > maxChars {

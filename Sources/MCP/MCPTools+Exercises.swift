@@ -363,15 +363,7 @@ extension MCPTools {
                     let existing = await MainActor.run {
                         t.ws.exercises(in: .document(t.id)).map { (page: $0.page, chapter: $0.chapter) }
                     }
-                    if ExerciseChapter.usesTOC(mode, existing: existing, toc: toc) {
-                        items = items.map { r in
-                            guard case .success(var d) = r, let p = d.page else { return r }
-                            d.autoChapter = ExerciseChapter.path(page: p, in: toc)
-                            return .success(d)
-                        }
-                    } else {
-                        keptFlat = true
-                    }
+                    (items, keptFlat) = ExerciseImport.assignChapters(items, toc: toc, existing: existing, mode: mode)
                 }
             }
             let client = ctx.clientName
@@ -510,11 +502,11 @@ extension MCPTools {
                 throw MCPInvalidParams("updates must be a non-empty array")
             }
             guard list.count <= maxImportExercises else { throw MCPInvalidParams("at most \(maxImportExercises) updates per call") }
-            let patches = try list.enumerated().map { i, raw -> MCPFacade.ExercisePatch in
+            let patches = try list.enumerated().map { i, raw -> ExercisePatch in
                 let path = "updates[\(i)]"
                 guard let d = raw as? [String: Any] else { throw MCPInvalidParams("\(path) must be an object") }
                 guard let id = try stringField(d, "id", at: path), !id.isEmpty else { throw MCPInvalidParams("\(path).id is required") }
-                return MCPFacade.ExercisePatch(
+                return ExercisePatch(
                     id: id, type: try stringField(d, "type", at: path), number: try stringField(d, "number", at: path),
                     section: try stringField(d, "section", at: path), stem: try stringField(d, "stem", at: path),
                     options: try optionsArg(d["options"], at: path), answer: try stringField(d, "answer", at: path),

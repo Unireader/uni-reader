@@ -203,6 +203,11 @@ public struct BoardLayout: Equatable {
         count > 0 ? CGRect(x: -width / 2, y: 0, width: width, height: Double(count) * stride - Self.gap) : nil
     }
     /// 画布 y 落在哪一页：页间空隙归上面那页，首页之上 / 末页之下夹到首 / 末页。
+    /// 一条笔迹归哪一页：按第一个点（`BOARD-NOTE-PLAN.md §9.1`）。画布、落库、MCP 出图同一条规则（清理方案 T8 / MS B16，原来两份）。
+    public func pageIndex(of st: InkStroke) -> Int { index(forY: st.points.first?.dy ?? 0) }
+    /// 一张图片归哪一页：按左上角。
+    public func pageIndex(of im: BoardImage) -> Int { index(forY: Double(im.rect.minY)) }
+
     public func index(forY y: Double) -> Int {
         guard count > 0 else { return 0 }
         return min(max(0, Int((y / stride).rounded(.down))), count - 1)
