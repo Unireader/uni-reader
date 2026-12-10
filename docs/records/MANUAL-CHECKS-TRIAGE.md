@@ -91,7 +91,7 @@
 |---|---|---|---|
 | 9.2-1 | 让 Agent 识别选择题 → 侧栏出现习题段、题数对 | D | 要真 Agent 识别；导入后侧栏出现、题数对已由自测 `exercise`（「侧栏出现习题段」）与 `mcpImport` 覆盖 |
 | 9.2-2 | 公式、多行题干、带图的题显示正常；`region` 框得准 | C | 显示观感；框得准不准取决于 Agent |
-| 9.2-3 | 单选点即判、多选提交、A~H / Return / ← → 键盘、判完标记 / 解析 /「Agent 推算」提示 | B | 判题与记库：模块测试 `ExerciseDeckTests.submittingRecordsTheAttemptAndShowsTheResult`；缺键盘：界面测试给 `ExercisePracticeView` 发 keyDown（A、Return、→），查 `deck.index` 与 `deck.answer(for:)` |
+| 9.2-3 | 单选点即判、多选提交、A~H / Return / ← → 键盘、判完标记 / 解析 /「Agent 推算」提示 | A | 界面测试 `ExercisePracticeTests.testKeyboardPicksSubmitsAndMoves`（2026-12-10）：单选按字母当场判、多选按字母只选 Return 提交、判完 Return 下一题、← → 换题（判完标记 / 解析 / Agent 推算提示的显示未单独测） |
 | 9.2-4 | 答错进错题本 +1、移出 -1、答对不自动移出 | A | 模块测试 `ExerciseTests`「错题本规则（答错进，只能手动出）」；自测 `exercise`「答错 1 道：错题本下出现这本书」 |
 | 9.2-5 | 收藏、列表页双击 / 右键、删除后回收站能放回 | B | 回收站：`ExerciseTests`「回收站：删几道题」；缺列表交互：界面测试对 `ExerciseListView` 双击一行查 `deck.mode == .practice` 且停在那道、右键菜单项齐全 |
 | 9.2-6 | 切别的标签再回来停原题；退出重开习题标签还在 | A | 自测 `exerciseTabs`（2026-12-10）：习题标签进标签存档，收掉后恢复出来还是那一组、停在原题（真退出重开 App 未测） |

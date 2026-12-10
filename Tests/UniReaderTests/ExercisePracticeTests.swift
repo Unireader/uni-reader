@@ -143,6 +143,49 @@ final class ExercisePracticeTests: XCTestCase {
         XCTAssertEqual(deck.index, 3, "最后一题答对：不翻")
     }
 
+    /// 练习页的键盘（`EXERCISE-PLAN.md` §9.2 第 3 条，原写「待用户实测」）：单选按字母键当场判；多选按字母只选不判、Return 提交；
+    /// 判完 Return 下一题；← → 上一题 / 下一题。按键用合成事件直接交给练习页。
+    @MainActor func testKeyboardPicksSubmitsAndMoves() throws {
+        let spaces = TestWorkspaces()
+        defer { spaces.cleanUp() }
+        let ws = try spaces.make()
+        let single = ExercisePayload(stem: "选 B", options: [.init(key: "A", text: "甲"), .init(key: "B", text: "乙")], answer: ["B"], answerSource: "book")
+        let multi = ExercisePayload(stem: "选 AC", options: [.init(key: "A", text: "甲"), .init(key: "B", text: "乙"), .init(key: "C", text: "丙")],
+                                    answer: ["A", "C"], answerSource: "book")
+        _ = try ws.importExercises(documentId: nil, [
+            ExerciseDraft(seq: 0, kind: .single, number: "1", section: "", payload: single),
+            ExerciseDraft(seq: 1, kind: .multiple, number: "2", section: "", payload: multi),
+            ExerciseDraft(seq: 2, kind: .single, number: "3", section: "", payload: single),
+        ], source: "test")
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let before = ExercisePracticeView.autoNext
+        defer { ExercisePracticeView.autoNext = before }
+        ExercisePracticeView.autoNext = false
+        let v = ExercisePracticeView(deck: deck, workspace: ws)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.contentView = v
+        defer { win.contentView = nil }
+        v.show()
+        func key(_ code: UInt16, _ ch: String) {
+            v.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: win.windowNumber,
+                                             context: nil, characters: ch, charactersIgnoringModifiers: ch, isARepeat: false, keyCode: code)!)
+        }
+
+        key(11, "b")
+        XCTAssertEqual(deck.answer(for: deck.items[0])?.correct, true, "单选按 B：当场判、判对")
+        key(36, "\r")
+        XCTAssertEqual(deck.index, 1, "判完按 Return：下一题")
+        key(0, "a"); key(8, "c")
+        XCTAssertNil(deck.answer(for: deck.items[1]), "多选按字母：只选不判")
+        key(36, "\r")
+        XCTAssertEqual(deck.answer(for: deck.items[1])?.correct, true, "多选按 Return：提交、判对")
+        key(124, "\u{F703}")
+        XCTAssertEqual(deck.index, 2, "→ 下一题")
+        key(123, "\u{F702}"); key(123, "\u{F702}")
+        XCTAssertEqual(deck.index, 0, "← ← 回到第一题")
+    }
+
     @MainActor func testAutoNextWhenRight() throws {
         let spaces = TestWorkspaces()
         defer { spaces.cleanUp() }
