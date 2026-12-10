@@ -4,7 +4,7 @@ import XCTest
 @testable import UniReader
 
 /// Markdown 笔记里的表格（`MARKDOWN-NOTES-PLAN.md` §18 第 160 条、§19 第 161 条、§24，原写「待用户实测」；按新引擎重核）。
-/// 第 159 条「拖选进表格整张表被选中」新引擎是另一套规矩（选区停在指针那一格的字上），待定，见 `records/MANUAL-CHECKS-TRIAGE.md`。
+/// 第 159 条按新引擎的规矩改了清单（用户 2026-12-10 定）：拖选进表格，选区停在指针那一格的字上，底色就画在选中的字上、不错位。
 /// 直接用引擎包的公开接口量：排版（`layout(width:)`）、文字所在的矩形（`rangeRects`）、点上去是哪个字 / 哪个链接、鼠标拖选后的选区。
 /// 纯观感（颜色、圆角、动画）不在这里。
 @MainActor
@@ -17,6 +17,11 @@ final class MarkdownTableTests: XCTestCase {
         return e
     }
     private func range(_ e: MDEngine, _ s: String) -> NSRange { (e.source as NSString).range(of: s) }
+    /// `s` 在 `after` 后面第一次出现的位置。
+    private func range(_ e: MDEngine, _ s: String, after: String) -> NSRange {
+        let src = e.source as NSString, a = src.range(of: after)
+        return src.range(of: s, options: [], range: NSRange(location: a.location, length: src.length - a.location))
+    }
     private func mid(_ r: CGRect) -> CGPoint { CGPoint(x: r.midX, y: r.midY) }
 
     /// 160：长笔记拖窗口宽度跟手（每次改宽重排的耗时）、停手后的文档高度 = 直接按那个宽度打开的高度（滚动条长度就对）。
@@ -68,6 +73,42 @@ final class MarkdownTableTests: XCTestCase {
             let wiki = try XCTUnwrap(e.rangeRects(range(e, "某篇笔记")).first)
             let hit = e.link(at: mid(wiki))
             XCTAssertTrue(hit?.kind == .wiki && hit?.target == "某篇笔记", "\(editable ? "编辑区" : "只读")：格子里的 [[笔记]] 认得出（\(String(describing: hit))）")
+        }
+    }
+
+    /// 159（用户 2026-12-10 定按新引擎的规矩）：从上面那段往下拖进表格 / 从表格下面往上拖，选区停在指针那一格的字上——
+    /// 选区的一头是起点那段的字、另一头正好是指针下那一格里的那个字；底色矩形就是选中那些字的矩形（不出现半张表那样错位的块）。
+    func testDragIntoTableStopsAtTheCellCharacterUnderThePointer() throws {
+        let text = "上面一段文字。\n\n| 甲 | 乙 |\n|---|---|\n| 一二三 | 四五六 |\n\n下面一段文字。\n"
+        for editable in [true, false] {
+            let what = editable ? "编辑区" : "只读"
+            let e = engine(text, width: 500, editable: editable)
+            let start = try XCTUnwrap(e.rangeRects(range(e, "上面")).first)
+            let cell = range(e, "二")
+            let target = try XCTUnwrap(e.rangeRects(cell).first)
+            e.mouseDown(CGPoint(x: start.minX + 1, y: start.midY), clicks: 1, shift: false)
+            e.mouseDragged(CGPoint(x: target.maxX - 1, y: target.midY))
+            let sel = e.selectedRange
+            XCTAssertEqual(sel.location, range(e, "上面").location, "\(what)：往下拖，选区从起点那个字开始（\(sel)）")
+            let end = NSMaxRange(sel)
+            XCTAssertTrue(end == cell.location || end == NSMaxRange(cell), "\(what)：往下拖，选区停在指针下那一格的「二」前后（终点 \(end)，「二」在 \(cell.location)）")
+            XCTAssertLessThan(end, NSMaxRange(range(e, "四五六")), "\(what)：没把整张表选进来")
+            // 底色：表格那一段被选中的字的矩形都在「一二三」那一格里，不越到别的格子
+            let tableSel = NSIntersectionRange(sel, NSRange(location: range(e, "| 甲").location, length: NSMaxRange(range(e, "四五六 |")) - range(e, "| 甲").location))
+            let cellBox = try XCTUnwrap(e.rangeRects(range(e, "一二三")).first)
+            let headBox = try XCTUnwrap(e.rangeRects(range(e, "甲")).first)
+            for r in e.rangeRects(tableSel) where r.midY > headBox.maxY {
+                XCTAssertTrue(r.minX >= cellBox.minX - 2 && r.maxX <= cellBox.maxX + 2, "\(what)：表格里的底色只在选中的字上（\(r)，格子 \(cellBox)）")
+            }
+
+            // 从表格下面往上拖进表格：选区一头在下面那段，另一头在指针下那格的字
+            let below = try XCTUnwrap(e.rangeRects(range(e, "文字。\n", after: "下面")).last)
+            e.mouseDown(CGPoint(x: below.maxX - 1, y: below.midY), clicks: 1, shift: false)
+            let up = try XCTUnwrap(e.rangeRects(range(e, "五")).first)
+            e.mouseDragged(CGPoint(x: up.minX + 1, y: up.midY))
+            let s2 = e.selectedRange, five = range(e, "五")
+            XCTAssertTrue(s2.location == five.location || s2.location == NSMaxRange(five), "\(what)：往上拖，选区停在指针下那格的「五」前后（\(s2)，「五」在 \(five.location)）")
+            XCTAssertGreaterThan(s2.location, range(e, "甲").location, "\(what)：往上拖也没把整张表选进来")
         }
     }
 }
