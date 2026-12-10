@@ -134,6 +134,57 @@ final class FoldableBlockViewTests: XCTestCase {
         XCTAssertFalse(reopened.last?.collapsed ?? true, "别的块不受影响")
     }
 
+    /// ```anim 块放进笔记（`ANIM-BLOCK-PLAN.md §7` A1-1、A1-3，原写「待用户实测」）：实时视图正好摆在引擎给块排的位置上（不错位），
+    /// 滚动之后、上面加了几行字之后还对得上；光标进到块的源码范围里再出来，块照引擎现行的规矩不露源码、视图不重建、位置不动。
+    @MainActor func testAnimBlockSitsWhereTheEngineLaysItOut() throws {
+        let note = String(repeating: "上面一段字。\n\n", count: 30) + "```anim\ntitle 冒泡\narray A = 3 1 2\n```\n\n" + String(repeating: "下面一段字。\n\n", count: 30)
+        let engine = MDEngine(dark: false, baseSize: 15)
+        let editor = MarkdownEditorView(engine: engine)
+        editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true, host: editor)
+        let scroll = editor.makeScrollView()
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        defer { win.close() }
+        win.contentView = scroll
+        editor.setText(note)
+        func spin(until done: () -> Bool) {
+            for _ in 0..<300 where !done() { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        }
+        func view() -> FoldableBlockView? { editor.subviews.compactMap { $0 as? FoldableBlockView }.first }
+        func aligned() -> Bool {
+            guard let v = view(), let f = engine.customFrames().first else { return false }
+            return abs(v.frame.minX - f.rect.minX) < 0.5 && abs(v.frame.minY - f.rect.minY) < 0.5
+                && abs(v.frame.width - f.rect.width) < 0.5 && abs(v.frame.height - f.rect.height) < 0.5
+        }
+        spin { view() != nil && (view()?.frame.height ?? 0) > FoldableBlockView.headerHeight + 30 && aligned() }
+        XCTAssertNotNil(view(), "块上摆了实时视图")
+        XCTAssertTrue(aligned(), "实时视图正好在引擎给块排的位置（视图 \(view()?.frame ?? .zero)，引擎 \(engine.customFrames().first?.rect ?? .zero)）")
+
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: (view()?.frame.minY ?? 0) - 100))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        spin { aligned() }
+        XCTAssertTrue(aligned(), "滚到块那儿之后：还对得上")
+
+        let top0 = view()?.frame.minY ?? 0
+        editor.select(NSRange(location: 0, length: 0))
+        editor.insertText("新加的一行字。\n\n新加的第二行。\n\n", replacementRange: NSRange(location: 0, length: 0))
+        spin { (view()?.frame.minY ?? 0) > top0 + 10 && aligned() }
+        XCTAssertGreaterThan(view()?.frame.minY ?? 0, top0 + 10, "上面加了两段：块往下挪")
+        XCTAssertTrue(aligned(), "上面加字之后：视图跟着引擎的新位置")
+
+        // A1-3：光标进到块的源码范围里 / 再出来。引擎现行的规矩：自定义块不因光标露出源码（改源码走块自己的编辑入口），
+        // 进去时块照样是那个视图、位置不动；出来也一样
+        let src = (editor.text as NSString).range(of: "array A")   // 引擎的选区按 UTF-16 算
+        XCTAssertNotEqual(src.location, NSNotFound)
+        let before = view()
+        editor.select(NSRange(location: src.location + 2, length: 0))
+        spin { aligned() }
+        XCTAssertTrue(view() === before && aligned(), "光标进到块里：还是那个视图、位置对（引擎块数 \(engine.customFrames().count)）")
+        editor.select(NSRange(location: 0, length: 0))
+        spin { aligned() }
+        XCTAssertTrue(view() === before && aligned(), "光标出来：还是那个视图、位置对，没有重建")
+    }
+
     func testTitles() {
         XCTAssertEqual(NoteBlockTitle.title(language: "anim", source: "title 冒泡排序一趟\narray A = 3 1 2"), "冒泡排序一趟")
         XCTAssertEqual(NoteBlockTitle.title(language: "anim", source: "array A = 3 1 2"), L("Step-by-step animation"))
