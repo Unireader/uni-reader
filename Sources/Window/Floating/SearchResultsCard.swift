@@ -33,7 +33,7 @@ final class SearchResultsCard: NSObject, NSTableViewDataSource, NSTableViewDeleg
     private let table = NSTableView()
     private let scroll = NSScrollView()
     private let emptyLabel = NSTextField(labelWithString: "")
-    private let titleLabel = NSTextField(labelWithString: "")
+    private let titleLabel = FloatingCardView.titleLabel(truncating: .byTruncatingTail)
     private let countLabel = NSTextField(labelWithString: "")
     private var sessionBag = Set<AnyCancellable>()
     private var lastContainer: CGSize = .zero
@@ -85,10 +85,6 @@ final class SearchResultsCard: NSObject, NSTableViewDataSource, NSTableViewDeleg
         let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 11, weight: .regular)
         icon.contentTintColor = .labelColor
-        titleLabel.font = .preferredFont(forTextStyle: .callout)
-        titleLabel.textColor = .labelColor
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         let prev = CardIconButton("chevron.up", L("Previous Match")) { [weak self] in self?.session?.prevMatch() }
@@ -189,25 +185,12 @@ final class SearchResultsCard: NSObject, NSTableViewDataSource, NSTableViewDeleg
         if show {
             placeDefault(in: lastContainer)
             card.place(in: lastContainer)
-            card.alphaValue = 0
-            card.isHidden = false
+            FloatingCardView.fade(card, show: true)
             if let s = session, let i = s.currentMatchIndex, rowOfMatch.indices.contains(i) {
                 table.scrollRowToVisible(rowOfMatch[i])
             }
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.16
-                card.animator().alphaValue = 1
-            }
         } else {
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.16
-                card.animator().alphaValue = 0
-            }, completionHandler: { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, !self.shouldShow else { return }
-                    self.card.isHidden = true
-                }
-            })
+            FloatingCardView.fade(card, show: false) { [weak self] in !(self?.shouldShow ?? false) }
         }
     }
 

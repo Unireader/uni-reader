@@ -20,7 +20,7 @@ final class RefCard: NSObject {
     var suppressed = false { didSet { if oldValue != suppressed { sync() } } }
 
     private var stream: RefPageStreamView?
-    private let titleLabel = NSTextField(labelWithString: "")
+    private let titleLabel = FloatingCardView.titleLabel(truncating: .byTruncatingMiddle)
     private let pageLabel = NSTextField(labelWithString: "")
     private var tocButton: CardIconButton!
     private var mainButton: CardIconButton!
@@ -57,11 +57,6 @@ final class RefCard: NSObject {
         let picker = CardIconButton("book", L("Pick a document to reference")) { [weak self] in self?.showDocMenu() }
         pickerButton = picker
         tocButton = CardIconButton("list.bullet", L("Contents")) { [weak self] in self?.toggleTOC() }
-        titleLabel.font = .preferredFont(forTextStyle: .callout)
-        titleLabel.textColor = .labelColor
-        titleLabel.lineBreakMode = .byTruncatingMiddle
-        titleLabel.setContentCompressionResistancePriority(.init(1), for: .horizontal)
-        titleLabel.setContentHuggingPriority(.init(1), for: .horizontal)
         pageLabel.font = .monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .regular)
         pageLabel.textColor = .labelColor
         pageLabel.setContentHuggingPriority(.required, for: .horizontal)
@@ -135,17 +130,7 @@ final class RefCard: NSObject {
     }
 
     private func fade(_ v: NSView, in show: Bool) {
-        if show {
-            v.alphaValue = 0
-            v.isHidden = false
-        }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.16
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            v.animator().alphaValue = show ? 1 : 0
-        }, completionHandler: {
-            MainActor.assumeIsolated { if !show, v.alphaValue < 0.01 { v.isHidden = true } }
-        })
+        FloatingCardView.fade(v, show: show) { v.alphaValue < 0.01 }
     }
 
     /// 气泡与面板同一份摆位（夹在容器内），外边距 16。

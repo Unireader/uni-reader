@@ -57,6 +57,33 @@ final class FloatingCardView: NSView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
 
+    /// 显隐：淡入 / 淡出 0.16 秒（三张卡片与参考窗气泡共用，清理方案 T14：原来各写一遍）。
+    /// 淡出结束时再问一次 `stillHidden`——期间又要显示了就别藏（快速开关时不闪没）。
+    static func fade(_ v: NSView, show: Bool, stillHidden: @escaping () -> Bool = { true }) {
+        if show {
+            v.alphaValue = 0
+            v.isHidden = false
+        }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.16
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            v.animator().alphaValue = show ? 1 : 0
+        }, completionHandler: {
+            MainActor.assumeIsolated { if !show, stillHidden() { v.isHidden = true } }
+        })
+    }
+
+    /// 标题条上的标题字：材质底上一律 `labelColor`（红线 ④），太长就截断、先让出地方给按钮。
+    static func titleLabel(truncating mode: NSLineBreakMode) -> NSTextField {
+        let t = NSTextField(labelWithString: "")
+        t.font = .preferredFont(forTextStyle: .callout)
+        t.textColor = .labelColor
+        t.lineBreakMode = mode
+        t.setContentCompressionResistancePriority(.init(1), for: .horizontal)
+        t.setContentHuggingPriority(.init(1), for: .horizontal)
+        return t
+    }
+
     /// 在容器里摆好（容器每次布局都调）：按当前容器夹出显示的尺寸与摆位，不改 `geometry`。
     func place(in container: CGSize) {
         self.container = container

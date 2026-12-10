@@ -166,23 +166,13 @@ final class JumpHistoryCard: NSObject, NSTableViewDataSource, NSTableViewDelegat
             panel.placeDefault(in: lastContainer)
             card.geometry = panel.cardGeometry
             card.place(in: lastContainer)
-            card.alphaValue = 0
-            card.isHidden = false
+            FloatingCardView.fade(card, show: true)
             reload()
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.16
-                card.animator().alphaValue = 1
-            }
         } else {
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.16
-                card.animator().alphaValue = 0
-            }, completionHandler: { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, !(self.panel.isOpen && !self.suppressed) else { return }
-                    self.card.isHidden = true
-                }
-            })
+            FloatingCardView.fade(card, show: false) { [weak self] in
+                guard let self else { return true }
+                return !(self.panel.isOpen && !self.suppressed)
+            }
         }
     }
 
