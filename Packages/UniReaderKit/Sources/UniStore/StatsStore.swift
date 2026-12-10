@@ -401,6 +401,16 @@ public enum StatsStore {
         var out = Exercises()
         let w = doc == nil ? "" : " WHERE e.document_id=?"
         let a = docArgs(doc)
+        try exerciseCounts(db, into: &out, where: w, args: a)
+        // 按文档 / 章节只数关联了 PDF 的题
+        let docW = doc == nil ? " WHERE e.document_id IS NOT NULL" : w
+        try exerciseDocumentGroups(db, into: &out, where: docW, args: a, limit: limit)
+        try exerciseTagGroups(db, into: &out, doc: doc, where: w, args: a, limit: limit)
+        return out
+    }
+
+    /// 按题型的条数（总数 / 收藏 / 错题本 / 有笔记 / 没标签）与最近一次作答的对错、作答总数、待批改。
+    private static func exerciseCounts(_ db: SQLiteDB, into out: inout Exercises, where w: String, args a: [SQLiteDB.Value]) throws {
         // 按题型：总数 / 收藏 / 错题本 / 有笔记 / 没标签（空串、`[]`、不是合法 JSON 的都算没标签，同下面按标签那条）
         for (kind, n, s, wr, note, untagged) in try db.query("""
         SELECT e.kind, COUNT(*), SUM(e.starred), SUM(e.wrong), SUM(e.note <> ''),
@@ -432,8 +442,12 @@ public enum StatsStore {
         """, a, 2)
         out.attempts = att[0]; out.awaitingGrading = att[1]
 
+    }
+
+    /// 按文档（题多的在前）与按章节（同侧栏章节树）分组，各取前 `limit` 组，记下省掉了几组。
+    private static func exerciseDocumentGroups(_ db: SQLiteDB, into out: inout Exercises, where docW: String,
+                                               args a: [SQLiteDB.Value], limit: Int) throws {
         // 按文档（题多的在前）
-        let docW = doc == nil ? " WHERE e.document_id IS NOT NULL" : w
         out.byDocument = try db.query("""
         SELECT e.document_id, COALESCE(d.title, ''), COUNT(*), SUM(\(answered)), SUM(e.wrong), SUM(e.starred)
         FROM exercise e LEFT JOIN document d ON d.id = e.document_id\(docW)
@@ -461,6 +475,11 @@ public enum StatsStore {
         """, a, 1)[0]
         out.byChapterOmitted = max(0, chapterGroups - out.byChapter.count)
 
+    }
+
+    /// 按标签分组，取前 `limit` 组。
+    private static func exerciseTagGroups(_ db: SQLiteDB, into out: inout Exercises, doc: String?, where w: String,
+                                          args a: [SQLiteDB.Value], limit: Int) throws {
         // 按标签：tags 是 JSON 字符串数组，json_each 摊开后按不分大小写分组（同 `ExerciseTag` 的去重口径）。
         // 不是合法数组的行当没标签（json_each 遇到坏 JSON 会让整条查询报错）。
         let tagW = (doc == nil ? " WHERE" : w + " AND") + " e.tags <> ''"
@@ -478,7 +497,6 @@ public enum StatsStore {
         }
         let tagGroups = try ints(db, "SELECT COUNT(DISTINCT lower(j.value)) \(tagged)", a, 1)[0]
         out.byTagOmitted = max(0, tagGroups - out.byTag.count)
-        return out
     }
 
     // MARK: - 练习（按天）

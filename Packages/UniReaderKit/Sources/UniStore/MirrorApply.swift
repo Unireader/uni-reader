@@ -197,60 +197,77 @@ public enum MirrorApply {
                 if table == "exercise", let doc = row["document_id"] as? String, !live.contains(doc) {
                     row["document_id"] = NSNull()
                 }
-                if table != "document", table != "meta", let doc = row["document_id"] as? String,
-                   !live.contains(doc) {
-                    result.orphansSkipped += 1
-                    continue
+                switch skipReason(db, table: table, row: row, rowId: c.rowId,
+                                  live: (live, liveBoards, liveExercises)) {
+                case .orphan?: result.orphansSkipped += 1; continue
+                case .pathClash?: result.pathClashesSkipped += 1; continue
+                case .hashClash?: result.hashClashesSkipped += 1; continue
+                case nil: break
                 }
-                // 画板条目同理：一边删了整篇画板、另一边又在上面写了几笔 → 那几笔跳过并计数（外键会让整次同步失败）
-                if table == "board_item" || table == "board_page", let b = row["board_id"] as? String, !liveBoards.contains(b) {
-                    result.orphansSkipped += 1
-                    continue
-                }
-                // 作答同理：一边删了这道题（或它那本书）、另一边又做了它 → 那几次作答跳过并计数
-                if table == "exercise_attempt", let x = row["exercise_id"] as? String, !liveExercises.contains(x) {
-                    result.orphansSkipped += 1
-                    continue
-                }
-                // `variant.content_hash` 是 UNIQUE：同一份 PDF 在两份镜像上各自入过库时，
-                // 两边的 variant **id 不同、hash 相同**，硬插就是
-                // `UNIQUE constraint failed` → 整个事务回滚 → **整次同步失败**，
-                // 而且抛给用户的是一句看不懂的 SQLite 报错（2026-08-31 多镜像用例实测到）。
-                // 跳过并计数：那一行本来就是冗余的（同 hash 即同内容）。
-                // ⚠️ 它**不会自动收敛** —— 下次干跑还会把它算成待写。这是刻意的：
-                // 「这两本是不是同一本书」是用户的语义判断，书库里有现成的「关联为同一文档」，
-                // 同步这一步不该替他决定。报告里会明说该怎么处理。
-                // `md_doc.rel_path` 同理是 UNIQUE：两边各自把同一个 vault 导进来时，
-                // **id 不同、路径相同**，硬插同样是整次同步失败。跳过并计数——
-                // 那两行确实是两篇独立的笔记（各自被各自的 `[[…]]` 指着），不能自动合并。
-                if table == "md_doc", let rel = row["rel_path"] as? String {
-                    let clash = (try? db.query("SELECT id FROM md_doc WHERE rel_path=? AND id<>?",
-                                               [.text(rel), .text(c.rowId)])) ?? []
-                    if !clash.isEmpty {
-                        result.pathClashesSkipped += 1
-                        continue
-                    }
-                }
-                if table == "variant", let hash = row["content_hash"] as? String {
-                    let clash = (try? db.query("SELECT id FROM variant WHERE content_hash=? AND id<>?",
-                                               [.text(hash), .text(c.rowId)])) ?? []
-                    if !clash.isEmpty {
-                        result.hashClashesSkipped += 1
-                        continue
-                    }
-                }
-                let use = cols.filter { row.index(forKey: $0) != nil }
-                guard !use.isEmpty else { continue }
-                let ph = SQLiteDB.placeholders(use.count)
-                let sets = use.filter { $0 != spec.key }
-                    .map { "\($0)=excluded.\($0)" }.joined(separator: ",")
-                let sql = "INSERT INTO \(table)(\(use.joined(separator: ","))) VALUES(\(ph)) "
-                    + "ON CONFLICT(\(spec.key)) DO UPDATE SET \(sets.isEmpty ? "\(spec.key)=excluded.\(spec.key)" : sets)"
-                try db.run(sql, use.map { SQLiteDB.Value(any: row[$0]) })
+                guard try upsert(db, table: table, key: spec.key, columns: cols, row: row) else { continue }
                 if side == .source { result.sourceUpserts += 1 } else { result.mirrorUpserts += 1 }
             }
         }
         return changes.count
+    }
+
+    /// 这一行为什么不写。
+    private enum Skip { case orphan, pathClash, hashClash }
+
+    /// 指向的文档 / 画板 / 题已经不在（孤儿：外键会让整次同步失败），或撞了 UNIQUE（路径 / 内容 hash）→ 跳过的原因；能写 → nil。
+    private static func skipReason(_ db: SQLiteDB, table: String, row: [String: Any], rowId: String,
+                           live: (documents: Set<String>, boards: Set<String>, exercises: Set<String>)) -> Skip? {
+        if table != "document", table != "meta", let doc = row["document_id"] as? String,
+           !live.documents.contains(doc) {
+            return .orphan
+        }
+        // 画板条目同理：一边删了整篇画板、另一边又在上面写了几笔 → 那几笔跳过并计数（外键会让整次同步失败）
+        if table == "board_item" || table == "board_page", let b = row["board_id"] as? String, !live.boards.contains(b) {
+            return .orphan
+        }
+        // 作答同理：一边删了这道题（或它那本书）、另一边又做了它 → 那几次作答跳过并计数
+        if table == "exercise_attempt", let x = row["exercise_id"] as? String, !live.exercises.contains(x) {
+            return .orphan
+        }
+        // `variant.content_hash` 是 UNIQUE：同一份 PDF 在两份镜像上各自入过库时，
+        // 两边的 variant **id 不同、hash 相同**，硬插就是
+        // `UNIQUE constraint failed` → 整个事务回滚 → **整次同步失败**，
+        // 而且抛给用户的是一句看不懂的 SQLite 报错（2026-08-31 多镜像用例实测到）。
+        // 跳过并计数：那一行本来就是冗余的（同 hash 即同内容）。
+        // ⚠️ 它**不会自动收敛** —— 下次干跑还会把它算成待写。这是刻意的：
+        // 「这两本是不是同一本书」是用户的语义判断，书库里有现成的「关联为同一文档」，
+        // 同步这一步不该替他决定。报告里会明说该怎么处理。
+        // `md_doc.rel_path` 同理是 UNIQUE：两边各自把同一个 vault 导进来时，
+        // **id 不同、路径相同**，硬插同样是整次同步失败。跳过并计数——
+        // 那两行确实是两篇独立的笔记（各自被各自的 `[[…]]` 指着），不能自动合并。
+        if table == "md_doc", let rel = row["rel_path"] as? String {
+            let clash = (try? db.query("SELECT id FROM md_doc WHERE rel_path=? AND id<>?",
+                                       [.text(rel), .text(rowId)])) ?? []
+            if !clash.isEmpty {
+                return .pathClash
+            }
+        }
+        if table == "variant", let hash = row["content_hash"] as? String {
+            let clash = (try? db.query("SELECT id FROM variant WHERE content_hash=? AND id<>?",
+                                       [.text(hash), .text(rowId)])) ?? []
+            if !clash.isEmpty {
+                return .hashClash
+            }
+        }
+        return nil
+    }
+
+    /// `INSERT … ON CONFLICT(key) DO UPDATE`，只写这张表有的列。行里一列可写的都没有 → false（没写）。
+    private static func upsert(_ db: SQLiteDB, table: String, key: String, columns cols: [String], row: [String: Any]) throws -> Bool {
+        let use = cols.filter { row.index(forKey: $0) != nil }
+        guard !use.isEmpty else { return false }
+        let ph = SQLiteDB.placeholders(use.count)
+        let sets = use.filter { $0 != key }
+            .map { "\($0)=excluded.\($0)" }.joined(separator: ",")
+        let sql = "INSERT INTO \(table)(\(use.joined(separator: ","))) VALUES(\(ph)) "
+            + "ON CONFLICT(\(key)) DO UPDATE SET \(sets.isEmpty ? "\(key)=excluded.\(key)" : sets)"
+        try db.run(sql, use.map { SQLiteDB.Value(any: row[$0]) })
+        return true
     }
 
     /// `document.last_opened_at`：不进指纹，两端一律取较晚的那个（方案 §4）。
@@ -420,13 +437,30 @@ public enum MirrorApply {
             sourceFolder: sourceFolder, sourceStore: sourceStore,
             resolveMirror: resolveMirror, resolveSource: resolveSource)
 
-        // ④.5 OCR 缓存双向补齐（同样在事务外、幂等可重入，见 `fillOCR`）
+        // ④.5～④.7 OCR 缓存 / 图片本体 / 网页文件 / 扫描页对齐参数双向补齐（事务外、幂等可重入）
+        try fillDerived(plan: plan, mirrorFolder: mirrorFolder, mirrorStore: mirrorStore,
+                        sourceFolder: sourceFolder, sourceStore: sourceStore, result: &r, progress: progress)
+
+        // ⑤ 两侧都成功了才重算基线 —— 这一步之前任何失败都靠"下次再跑一遍"自愈（见类型注释）
+        progress?(.resettingBaseline, 0.9)
+        try mirrorStore.rebuildSyncBase()
+
+        // ⑥ 记账：镜像记同步时间，源盘的借出记录更新 lastSyncedAt
+        try recordSync(mirrorStore: mirrorStore, sourceStore: sourceStore)
+        progress?(.done, 1)
+        return r
+    }
+
+    /// 行合并完之后补齐跟着行走的东西：OCR 缓存（见 `fillOCR`）、图片本体（补完两侧各对账一遍待删除状态——
+    /// 笔记行刚合并过，「这张图在这一侧还有没有引用」此刻才有答案）、网页文件（`WEB-DOC-PLAN.md §4`）、
+    /// 扫描页对齐参数（整行按 updated_at 取新）。
+    private static func fillDerived(plan: MirrorDiff.Plan, mirrorFolder: URL, mirrorStore: LibraryStore,
+                                    sourceFolder: URL, sourceStore: LibraryStore, result r: inout Result,
+                                    progress: ((Step, Double) -> Void)?) throws {
         progress?(.fillingOCR, 0.85)
         r.ocrFilledToSource = try fillOCR(from: mirrorStore, to: sourceStore, keys: plan.ocrToSource)
         r.ocrFilledToMirror = try fillOCR(from: sourceStore, to: mirrorStore, keys: plan.ocrToMirror)
 
-        // ④.6 图片本体双向补齐（同上），然后两侧各对账一遍待删除状态：
-        // 笔记行刚在 ②③ 里合并过，「这张图在这一侧还有没有引用」此刻才有答案。
         progress?(.fillingImages, 0.88)
         r.imagesFilledToSource = try fillImages(from: mirrorStore, fromFolder: mirrorFolder,
                                                 to: sourceStore, toFolder: sourceFolder, keys: plan.imagesToSource)
@@ -435,19 +469,15 @@ public enum MirrorApply {
         try sourceStore.reconcileImageOrphans()
         try mirrorStore.reconcileImageOrphans()
 
-        // ④.65 网页文件（`WEB-DOC-PLAN.md §4`）：行刚合并完，各边按自己的清单向另一边要缺的文件
         r.webFilesFilled = fillWebFiles(fromFolder: mirrorFolder, to: sourceStore, toFolder: sourceFolder)
             + fillWebFiles(fromFolder: sourceFolder, to: mirrorStore, toFolder: mirrorFolder)
 
-        // ④.7 扫描页对齐参数（整行按 updated_at 取新，同样事务外、幂等）
         r.alignToSource = try fillAlign(from: mirrorStore, to: sourceStore, keys: plan.alignToSource)
         r.alignToMirror = try fillAlign(from: sourceStore, to: mirrorStore, keys: plan.alignToMirror)
+    }
 
-        // ⑤ 两侧都成功了才重算基线 —— 这一步之前任何失败都靠"下次再跑一遍"自愈（见类型注释）
-        progress?(.resettingBaseline, 0.9)
-        try mirrorStore.rebuildSyncBase()
-
-        // ⑥ 记账：镜像记同步时间，源盘的借出记录更新 lastSyncedAt
+    /// 镜像记同步时间，源盘的借出记录更新 lastSyncedAt 与笔记数。
+    private static func recordSync(mirrorStore: LibraryStore, sourceStore: LibraryStore) throws {
         let now = ISO.string(.now)
         try mirrorStore.setMeta(MirrorStore.metaMirrorLastSyncedAt, now)
         if let mirrorId = mirrorStore.meta(MirrorStore.metaMirrorId) {
@@ -459,7 +489,5 @@ public enum MirrorApply {
                                         MirrorStore.encodeCheckouts(MirrorStore.upsertCheckout(list, c)))
             }
         }
-        progress?(.done, 1)
-        return r
     }
 }
