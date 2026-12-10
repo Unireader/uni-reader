@@ -19,7 +19,7 @@ final class AgentChat: ObservableObject {
     }
 
     let cwd: URL
-    /// 现取「用户在看什么」。宿主决定来源：内置面板 = 它所在的阅读窗口；浮窗 = 最近的 key 阅读窗口。
+    /// 现取「用户在看什么」：这个工作区眼下在用的那个标签（`AgentPanelModel` 装上，`WorkspaceWindows.preferred`）。
     var contextProvider: () -> AgentReaderContext? = { nil }
     /// 输入框 `@` 的候选（这扇窗口工作区里的 PDF + Markdown 笔记，最近打开的在前）。弹出候选时取一次。
     var mentionProvider: () -> [AgentMention] = { [] }
@@ -703,7 +703,7 @@ final class AgentChat: ObservableObject {
         return error.localizedDescription
     }
 
-    /// 历史菜单里一条会话的显示文字：标题 · 更新时间（内置面板的 SwiftUI 菜单与浮窗工具栏的 NSMenu 共用）。
+    /// 历史菜单里一条会话的显示文字：标题 · 更新时间（Agent 页的历史菜单 `AgentMenus` 用）。
     static func sessionLabel(_ s: SessionInfo) -> String {
         let t = AgentTranscript.stripHidden(s.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let title = t.isEmpty ? L("Untitled Chat") : String(t.prefix(40))

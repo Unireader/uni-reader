@@ -9,9 +9,9 @@ import UniCore
 /// 定义只有一句话：**一个浮在阅读区上的、只读的、可自由滚动的 PDF 显示窗，打开时定位到那本书的阅读进度。**
 /// 没有笔迹、没有批注、没有选择、没有选笔盘（用户 2026-08-30：「小窗没有任何附加功能」）。
 ///
-/// 🔴 **一扇窗口一份**（`ContentView` 的 `@StateObject`，而 `ContentView` 是每窗口一个实例）。
+/// 🔴 **一扇窗口一份**（`ReaderWindowController.refWindow`）。
 /// 按会话 id 分的话「切标签 = 换宿主」，小窗会被重建；按窗口分才有「切到另一个标签，参考还摆在
-/// 旁边」——正是对照场景要的（同 AI 内置面板按 `windowID` 分宿主的拍板）。
+/// 旁边」——正是对照场景要的。
 ///
 /// 🔴 **一份也不落库、一个字节不上线**：开着没有 / 摆在哪 / 多大 / 开的哪本 / 滚到哪，
 /// 全是本端私有视口状态。因此这个功能不碰 `PROTOCOL.md` 也不碰 schema。
@@ -48,7 +48,7 @@ final class RefWindowModel: ObservableObject {
     }
 
     /// 换形态（覆盖层顶栏的「弹出为独立窗口」/ 独立窗口工具栏的「改为窗口内置」）。
-    /// 只改这一个值：覆盖层由 `ReaderPane` 按它显隐，独立窗口由 `ReaderWindowController` 按它开合，
+    /// 只改这一个值：覆盖层由 `ReaderPaneController` 按它显隐，独立窗口由 `ReaderWindowController` 按它开合，
     /// model 是唯一真源，两边都不各自记一份。
     func setMode(_ m: RefWindowMode) {
         guard m != mode else { return }
@@ -57,7 +57,7 @@ final class RefWindowModel: ObservableObject {
     }
 
     /// 页流回报的「当前页」（视口上三分之一处那一页，同主阅读区口径）。
-    /// 放 model 而不是壳视图的 `@State`：独立窗口的标题栏（AppKit）也要显示它。
+    /// 放 model 而不是覆盖层视图自己身上：独立窗口的标题栏也要显示它。
     /// 只在页号真变了才写——滚动每帧都回报，但不是每帧都翻页，不会变成逐帧发布。
     @Published private(set) var currentPage = 0
 
@@ -85,9 +85,9 @@ final class RefWindowModel: ObservableObject {
     /// 每次 `load` 递增。页流据此重做一次「回到进度」的定位——同一本书再点一次「回到进度」也能回去。
     @Published private(set) var seedRev = 0
 
-    // MARK: 视口记忆（**必须放在 model 里，不能放页流的 `@State`**）
+    // MARK: 视口记忆（**必须放在 model 里，不能放页流视图自己身上**）
     //
-    // 折叠成气泡时面板整个从视图树里消失 → 页流被销毁、`@State` 全部归零。位置若记在页流里，
+    // 折叠成气泡时面板整个从视图树里消失 → 页流视图被销毁（`RefCard.sync`）、身上的状态全部归零。位置若记在页流里，
     // 展开后就会被当成「首次打开」重新定位到进度，而方案 §6 要的是两级语义：
     // **折叠→展开保持滚动位置；关闭→重开才回到进度**。
     //
@@ -100,11 +100,11 @@ final class RefWindowModel: ObservableObject {
     /// 已经按第几版 `seedRev` 定位过了。`-1` = 还没定位（下次一定回到进度）。
     var seededRev = -1
 
-    /// 正在替本 model 向 `PageRenderEngine` 声明 wanted 的页流（键 = `RefScratch.clientID`，
-    /// 值 = 它挂在哪种形态下 + 收尾闭包，**闭包只捕获 `RefScratch`、不捕获视图**，同 `DocSession.renderClients`）。
+    /// 正在替本 model 向 `PageRenderEngine` 声明 wanted 的页流（键 = `RefPageStreamView.clientID`，
+    /// 值 = 它挂在哪种形态下 + 收尾闭包，同 `DocSession.renderClients`）。
     ///
-    /// 🔴 **认领 id 按页流实例分，不按 model 分**：切换形态那一拍，旧页流的 `onDisappear` 与新页流的
-    /// `onAppear` 谁先谁后没有保证（一个由 SwiftUI 提交，一个由 AppKit 上屏）。共用一个 id 的话，
+    /// 🔴 **认领 id 按页流实例分，不按 model 分**：切换形态那一拍，旧页流摘下与新页流挂上
+    /// 谁先谁后没有保证（SwiftUI 时期一个由 SwiftUI 提交、一个由 AppKit 上屏，是这样定下来的）。共用一个 id 的话，
     /// 旧的收尾会把新的认领一并清空——引擎把入队超 1s 无人认领的请求直接丢弃，表现就是
     /// 新窗口停在占位图，滚一下才出图。
     var renderClients: [String: (host: RefViewHost, cleanup: () -> Void)] = [:]
@@ -209,7 +209,7 @@ final class RefWindowModel: ObservableObject {
     /// 让 LRU 自然淘汰即可——反复开关小窗时还能直接命中。
     private func releaseRenderClaim() { releaseViews { _ in true } }
 
-    /// 只交还某一种形态下的页流认领。独立窗口关掉时由 `RefWindowController` 调（AppKit 直接销毁
+    /// 只交还某一种形态下的页流认领。独立窗口关掉时由 `RefWindowController` 调（兜底：SwiftUI 时期 AppKit 直接销毁
     /// hosting 视图，页流的 `onDisappear` 来不来没保证）；**不能一锅端**——切回覆盖层那一刻
     /// 覆盖层的页流多半已经登记进来了，清掉它等于把它的滚轮监视器与 wanted 一起没收。
     func releaseViews(host: RefViewHost) { releaseViews { $0 == host } }

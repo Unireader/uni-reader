@@ -108,7 +108,7 @@ extension DocTabModel {
     /// 恢复阅读进度：缩放倍率 + 定页 + 精确滚到页内比例（restore 锚点，阅读区会跟随）。返回摆到的页。
     private func restoreProgress(documentId id: String, title: String, pageCount: Int, trace: OpenTrace?) -> Int {
         let p = trace.phase("进度") { workspace.progress(documentId: id) }
-        session.restoreZoom = CGFloat(p.zoom)      // 首帧定基准后由 PageStreamView 套用
+        session.restoreZoom = CGFloat(p.zoom)      // 首帧定基准后由 `ReaderView` 套用
         session.readZoom = CGFloat(p.zoom)
         session.restoreHFrac = CGFloat(p.hfrac)    // 横向滚动比例（缩放态/画板模式才非 0）
         session.readHFrac = p.hfrac

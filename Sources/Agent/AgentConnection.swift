@@ -3,7 +3,7 @@ import ACPModel
 import Foundation
 
 /// 一个 ACP Agent 子进程（`ACP-AGENT-PLAN.md`）。**一个工作目录一个进程**，同目录下的几个对话
-/// （浮窗那一份 + 各阅读窗口内置面板各一份）共用它，各自是 Agent 里的一个 session。
+/// （Inspector「Agent」页里各工作区的对话）共用它，各自是 Agent 里的一个 session。
 /// 设置里换了 Agent 后，同目录下可以暂时有新旧两个进程（`launch` 不同），旧的那个最后一段对话走了就关。
 ///
 /// 工作目录 = 工作区 `.unrd` 包**所在的目录**（包的上一级，用户 2026-09-18 定），所以同一目录下的

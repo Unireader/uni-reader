@@ -8,7 +8,7 @@ import UniStore
 /// 以及归这一层认领的菜单命令（夜间 / 画板 / 跳转 / 书签 / 扫描页对齐）。
 ///
 /// 阅读区**铺满整个窗格**（伸到侧栏 / Inspector 的玻璃与工具栏底下，Preview 式）；浮在上面的部件
-/// 摆在安全区里（让开侧栏、工具栏与右侧内置 AI 面板）。
+/// 摆在安全区里（让开侧栏与工具栏）。
 @MainActor
 final class ReaderPaneController: NSViewController {
     let tabs: TabsModel
@@ -471,7 +471,7 @@ final class ReaderPaneController: NSViewController {
 
     // MARK: 布局
 
-    /// 浮层摆在安全区里（让开侧栏 / 工具栏 / 右侧内置 AI 面板）；阅读区与空白提示铺满。
+    /// 浮层摆在安全区里（让开侧栏 / 工具栏）；阅读区与空白提示铺满。
     /// 工具栏盖住窗格顶部多高。直接按窗口的 `contentLayoutRect`（工具栏以下的可用区）算，不单靠 `safeAreaInsets`：
     /// 分栏中间这一格的安全区顶边并不总是带上工具栏高度（AI 面板顶到工具栏底下、按钮点不着，2026-09-19 用户报）。
     private var toolbarInset: CGFloat {

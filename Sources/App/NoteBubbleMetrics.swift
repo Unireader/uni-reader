@@ -1,15 +1,15 @@
 import AppKit
 import UniCore
 
-// MARK: - 笔记展开气泡的尺寸口径（文字笔记 / 图片笔记共用；从原 SwiftUI `NoteBubbleView` / `ImageNoteViews` 搬出，数值未改）
+// MARK: - 笔记展开气泡的尺寸口径（文字笔记 / 图片笔记共用；从原 SwiftUI 版的笔记气泡视图搬出，数值未改）
 
 /// 两种口径（用户 2026-09-13 定）：
 ///  · **固定尺寸**（默认）：宽 / 字号 / 内边距全是屏幕点，页面缩放时气泡纹丝不动，正文一律 12pt。
 ///  · **跟页缩放**（设置 → 阅读 →「笔记气泡跟随页面缩放」打开）：全部尺寸是**页宽的比例**，缩放页面时
-///    气泡跟着一起缩——比例常数是**三端契约**：Mac `NoteBubble` / web `render.ts BUB` / 安卓 `NoteBubbleGeom`
-///    各实现一份，改任一个必须同步另外两个。折行由各端自己的排版引擎做；**比例常数不许各写各的**。
+///    气泡跟着一起缩——比例常数是**跨端契约**：Mac `NoteBubble` / 安卓 `NoteBubbleGeom`
+///    各实现一份，改一个必须同步另一个（已删的平板网页采集页原先也有一份）。折行由各端自己的排版引擎做；**比例常数不许各写各的**。
 enum NoteBubble {
-    // 跟页缩放模式的比例（三端契约）
+    // 跟页缩放模式的比例（跨端契约）
     static let widthRatio: CGFloat = 0.30      // 气泡宽 ÷ 页宽
     static let fontRatio: CGFloat = 0.017      // 正文字号 ÷ 页宽
     static let lineHeightRatio: CGFloat = 1.25 // 行高 ÷ 字号

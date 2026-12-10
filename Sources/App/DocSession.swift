@@ -7,9 +7,10 @@ import UniStore
 
 /// 高频状态专用（每个笔点 / 悬停点都写一次）：和 `@Published` 一样能 `$名字` 订阅，但**不发 `objectWillChange`**。
 ///
-/// 🔴 为什么要有它（2026-12-05 性能排查）：会话的 `objectWillChange` 经 `DocTabModel` → `TabsModel` 一路转发，
+/// 🔴 为什么要有它（2026-12-05 性能排查）：当时会话的 `objectWillChange` 经 `DocTabModel` → `TabsModel` 一路转发，
 /// 挂在上面的有阅读窗格整体刷新、窗口标题、侧栏选中、Inspector、工具栏浮窗——平板写字时每个笔点（约 125Hz）
-/// 都把它们全跑一遍。用到这几个值的只有阅读区 / 草稿纸各自订阅 `$名字` 的那几处，别处不需要被惊动。
+/// 都把它们全跑一遍。清理方案 T3 起不再转发，但窗口标题（`ReaderWindowController.bindTitle`）和工具栏浮窗仍直接订会话的
+/// `objectWillChange`，所以每个笔点都写的值照旧用它（`PITFALLS.md` P-PAD-03，自测 `ink` 数刷新次数）。用到这几个值的只有阅读区 / 草稿纸各自订阅 `$名字` 的那几处，别处不需要被惊动。
 /// 与 `@Published` 的差别：值**存好之后**才发（`@Published` 在存之前发）；订阅方一律跳一拍再读会话，两者等价。
 @propertyWrapper
 struct Quiet<Value> {
@@ -89,20 +90,20 @@ final class DocSession: ObservableObject, Identifiable {
     /// 参考窗取图 / 定位要的索引（id → 路径 / 哈希 / 标题 / 进度），工作区缓存着、书库变了才重建。
     var libraryRefIndex: [String: RefDocInfo] { workspace?.cachedRefDocIndex ?? [:] }
 
-    /// 阅读区当前缩放倍率（相对 fit-width，1=贴合宽度）。ContentView 读来存进度。
-    /// ⚠️ **只许在缩放稳定后（settleRender）写一次，严禁每帧回报**（2026-07-29 掉帧根因）：
+    /// 阅读区当前缩放倍率（相对 fit-width，1=贴合宽度）。`DocTabModel` 订它来存进度。
+    /// ⚠️ **只许在缩放稳定后（settleRender）写一次，严禁每帧回报**（2026-07-29 掉帧根因，当时界面还是 SwiftUI）：
     /// 这是个 `@Published`，每写一次就向所有订阅 `DocSession` 的视图广播一遍 `objectWillChange`
-    /// ——ContentView、Inspector、侧栏、缩略图列表、笔架全在订阅。缩放动画逐帧写它，等于每帧把整个
+    /// ——当时窗口根视图、Inspector、侧栏、缩略图列表、笔架全在订阅。缩放动画逐帧写它，等于每帧把整个
     /// 窗口的视图树重算一遍，阅读区自己那点渲染优化再怎么做都补不回来。相邻的 `readHFrac` 正是
     /// 为同一个理由被刻意排除在 `@Published` 之外。
-    /// 仍保留 `@Published`：ContentView 靠它的 `onChange` 触发进度落库，稳定后一次的频率完全够用。
+    /// 仍保留 `@Published`：`DocTabModel.bindReadingPosition` 订它触发进度落库，稳定后一次的频率完全够用。
     @Published var readZoom: CGFloat = 1
-    /// 待恢复的缩放倍率（loadSelected 从库读入，PageStreamView 首帧定基准后一次性套用）。非 @Published。
+    /// 待恢复的缩放倍率（`DocTabModel.load` 从库读入，`ReaderView` 首帧定基准后一次性套用）。非 @Published。
     var restoreZoom: CGFloat = 1
-    /// 阅读区当前横向滚动比例（offsetX / pageW）。PageStreamView 每帧写、存进度时读。
+    /// 阅读区当前横向滚动比例（offsetX / pageW）。`ReaderView` 每帧写、存进度时读。
     /// **非 @Published**——每帧刷新，若发布会导致每帧重渲。
     var readHFrac: Double = 0
-    /// 待恢复的横向滚动比例（loadSelected 读入，PageStreamView 首帧定位后一次性套用）。
+    /// 待恢复的横向滚动比例（`DocTabModel.load` 读入，`ReaderView` 首帧定位后一次性套用）。
     var restoreHFrac: CGFloat = 0
 
     /// 页面布局缓存（`PageLayout(doc:)` 要遍历全部页取尺寸，切标签重建时不该重算）。
@@ -126,10 +127,10 @@ final class DocSession: ObservableObject, Identifiable {
     /// 显示身份：页图缓存键（内存 + 磁盘）、阅读区 `.id`、平板 `layout.v` 都用它（方案 §3.1）。
     /// 没开对齐 = `contentHash`，行为与对齐功能出现之前逐字节相同。
     var displayKey: String { ScanAlignTable.displayKey(contentHash: contentHash, table: scanAlign) }
-    /// 正在替本会话向 `PageRenderEngine` 声明 wanted 的阅读区（键 = `Scratch.clientID`，值 = 它的
-    /// 收尾闭包，**只捕获 `Scratch`、不捕获视图**）。`teardown` 要先替它们把 wanted 清空、放掉
+    /// 正在替本会话向 `PageRenderEngine` 声明 wanted 的阅读区（键 = `ReaderView.clientID`，值 = 它的
+    /// 收尾闭包，弱引用视图，`ReaderView.releaseRetainers`）。`teardown` 要先替它们把 wanted 清空、放掉
     /// NSEvent 监视器与防抖闭包，再 `purge`——引擎靠「还有没有窗口声明要这份文档的键」判断能不能清，
-    /// 而关窗时 `teardown` 跑在阅读区 `onDisappear` **之前**（AppKit 直接销毁 hosting 视图，后者来不来
+    /// 而关窗时 `teardown` 跑在阅读区自己收尾**之前**（SwiftUI 时期是 AppKit 直接销毁 hosting 视图、`onDisappear` 来不来
     /// 没有保证），自己的 wanted 还挂着就会把自己当成「别的窗口还在看」而跳过——2026-09-10 实测：
     /// 关掉全部工作区，缓存里 18 张页图一张没清；监视器不放，视图拷贝连着页图也永远活着。
     var renderClients: [String: () -> Void] = [:]
@@ -138,7 +139,7 @@ final class DocSession: ObservableObject, Identifiable {
     /// 画板模式（v12，逐文档记）：页面两侧的空白也是可书写区，横向按笔迹软边界生长。
     /// 页边笔迹仍是**页内笔迹**（note kind=2、归属那一页），只是归一化 x 越出 0~1 —— 见 `CanvasMargin`。
     @Published var canvasMode = false
-    /// 当前每侧页边宽度（页宽的倍数）。阅读区（`ReaderSurface.applyCanvasMargin`）是唯一写入方，
+    /// 当前每侧页边宽度（页宽的倍数）。阅读区（`ReaderView.applyCanvasMargin`）是唯一写入方，
     /// `AppModel.broadcastCanvas` 读它推给平板。**非 @Published**——同 `readHFrac`，避免跳档时
     /// 把整窗视图树重算一遍（它只是给广播看的一个数，界面自己有 `canvasMarginState`）。
     var canvasMarginLive: Double = CanvasMargin.step
@@ -191,9 +192,9 @@ final class DocSession: ObservableObject, Identifiable {
     let inkUndo = InkUndoStack()
     let scratchUndo = InkUndoStack()
 
-    /// 上一次收笔的时刻（`AppModel.inkEnd` 写，`ContentView.persistInk` 读）。**非 @Published**——
-    /// 纯诊断用：它与 `persistInk` 开跑那一刻的差 = 「SwiftUI 从 `strokes` 变到把 onChange 派下来」
-    /// 花了多久（含它对整个 `[InkStroke]` 数组做的相等性比较，那是 O(笔迹数 × 点数)）。
+    /// 上一次收笔的时刻（`AppModel.inkEnd` 写，`DocTabModel.persistInk` 读）。**非 @Published**——
+    /// 纯诊断用：它与 `persistInk` 开跑那一刻的差 = 从 `strokes` 变到 `DocTabModel` 的订阅派下来
+    /// 花了多久（见 `DocTabModel+Persistence.swift` 里那段「派发 / 对账」的说明）。
     /// 只有开了 `DiagLog.pad` 才会被读，平时零成本。
     var lastInkEndAt: CFAbsoluteTime = 0
 
@@ -226,8 +227,8 @@ final class DocSession: ObservableObject, Identifiable {
     /// （2026-07-29 按钮缩放掉帧的成因之一）。批量版把它压回一次 O(笔迹数)。
     func visibleStrokesByPage(in range: ClosedRange<Int>) -> [Int: [InkStroke]] {
         guard !strokes.isEmpty else { return [:] }
-        // 记忆化（键 = `inkRev` + `range`，见 [inkRev]）：本函数在**每次 body 求值**时都被
-        // `PageBuckets.init` 调一遍，而滚动/缩放期间 body 一秒要跑几十次、笔迹却基本不动。
+        // 记忆化（键 = `inkRev` + `range`，见 [inkRev]）：阅读区每次刷新笔迹层都要调它（`ReaderView`；
+        // SwiftUI 时期是每次 body 求值都调），滚动/缩放期间一秒要跑几十次、笔迹却基本不动。
         // 2026-09-05 采样实测它占主线程 126ms/8s（全窗每帧重建那条链修好后仍是白扫）。
         if let c = strokeBuckets, c.rev == inkRev, c.range == range { return c.out }
         let order = Dictionary(uniqueKeysWithValues: inkLayers.enumerated().map { ($1.id, $0) })
@@ -327,7 +328,7 @@ final class DocSession: ObservableObject, Identifiable {
     }
 
     // 文字注解（note kind=0）。运行时驻留于此，阅读区(渲染标记)与 Inspector(列表) 共读；
-    // 由 ContentView `.onChange` 增量对账落库（新增/编辑 upsert、删除 delete），与手写笔迹同套路。
+    // 由 `DocTabModel` 订阅它增量对账落库（新增/编辑 upsert、删除 delete），与手写笔迹同套路。
     @Published var textNotes: [TextNote] = []
     /// 已落库的文字注解快照（id → 值），用于增量对账（检测新增/内容变更/删除），非 @Published。
     var persistedTextNotes = PersistedList<TextNote>()
@@ -337,12 +338,12 @@ final class DocSession: ObservableObject, Identifiable {
     let revealNote = PendingEvent<UUID>()
 
     // 笔记类型（工作区级，meta JSON 持久化）。阅读区（图钉/编辑器）与 Inspector（标识/筛选）共读；
-    // 由 ReaderSurface.saveNoteTypes 增删改并整体落库；「通用」为内置兜底，不在此数组。
+    // 由 `ReaderView.saveNoteTypes` 增删改并整体落库；「通用」为内置兜底，不在此数组。
     @Published var noteTypes: [NoteType] = []
     /// Inspector 笔记列表筛选：.all 全部 / .only(nil) 通用 / .only(id) 指定类型。仅内存，重启复位。
     @Published var noteTypeFilter: NoteTypeFilter = .all
 
-    // 文字高亮（note kind=3）。同上套路：阅读区铺色 + Inspector 列表，ContentView `.onChange` 增量对账。
+    // 文字高亮（note kind=3）。同上套路：阅读区铺色 + Inspector 列表，`DocTabModel` 订阅它增量对账。
     @Published var highlights: [Highlight] = []
     /// 已落库的高亮快照（id → 值），增量对账用，非 @Published。
     var persistedHighlights = PersistedList<Highlight>()
@@ -383,9 +384,9 @@ final class DocSession: ObservableObject, Identifiable {
     // 滚动锚点（跨视口同步）。
     //
     // 🔴 **这条绝不能是 `@Published`**（2026-09-05 `sample` 实测定位，触控板滚动掉帧的根因）。
-    // 本机滚动时 `ReaderSurface.maybeEmit` 每帧（120Hz 节流）写它一次，而 `DocTabModel.bind`
+    // 本机滚动时 `ReaderView.maybeEmit` 每帧（120Hz 节流）写它一次，而 `DocTabModel.bind`
     // 把本会话的 `objectWillChange` 转发给自己、`TabsModel` 再转发一层 → **每帧把整扇窗标脏**：
-    // 侧栏 `List` 全量重建（每行还各查一次 SQLite + stat，见 `SidebarView.row`）、
+    // 侧栏 `List` 全量重建（每行还各查一次 SQLite + stat；当时侧栏还是 SwiftUI 的 `List`）、
     // 工具栏重跑一遍 AutoLayout、窗口标题重刷。8 秒采样里 `CA::Transaction::commit` 独占主线程
     // 2571ms（= 忙碌时间的 80%），而同期页图渲染队列只有 85ms —— 卡的从来不是渲染。
     // 与 `readZoom` 上那条注释是同一个病，这里是**滚动路径**上没修的那一半。
@@ -395,7 +396,7 @@ final class DocSession: ObservableObject, Identifiable {
     private(set) var scrollAnchor: ScrollAnchor?
 
     /// **非本机**滚动产生的锚点（平板 `"pad"` / 恢复 `"restore"` / 跳转 `"toc"` …）。
-    /// 阅读区只观察这一条（`PageStreamView` 的 `onChange`）；`origin == "mac"` 不写这里，
+    /// 阅读区只观察这一条（`ReaderView` 订它）；`origin == "mac"` 不写这里，
     /// 所以本机滚动一帧都不会惊动视图树。理由见上面 [scrollAnchor] 的红线。
     @Published private(set) var foreignAnchor: ScrollAnchor?
 
@@ -436,7 +437,7 @@ final class DocSession: ObservableObject, Identifiable {
     @Published var jumps = JumpHistory()
 
     /// 阅读区当前文字选区的镜像（MCP `get_current_view` 给 Agent 看「用户选中了什么」）。
-    /// 选区本体在 `ReaderSurface` 的 `@State` 里，模型层拿不到；阅读区在选区变化时写这里一次。
+    /// 选区本体在 `ReaderView` 自己身上（视图状态），模型层拿不到；阅读区在选区变化时写这里一次。
     /// **普通属性、不 `@Published`**：拖选期间每个鼠标事件都在改它，进视图树就是每次拖动重算整窗
     /// （`readZoom` 那条红线的同款）。换文档时 `DocTabModel.load` 清空。
     var currentSelection: TextSelection?
@@ -520,7 +521,7 @@ final class DocSession: ObservableObject, Identifiable {
     @Published var ocrQueue: [Int] = []           // 待识别队列（@Published 让面板进度实时刷新）
     var ocrInFlight = 0
     let ocrMaxConcurrent = 3
-    /// 供 OCR 缓存读写（App 级 `WorkspaceManager.store`，由 `ContentView.loadSelected` 注入）。仅主线程访问。
+    /// 供 OCR 缓存读写（App 级 `WorkspaceManager.store`，由 `DocTabModel.load` 注入）。仅主线程访问。
     var store: LibraryStore?
     /// OCR 页图渲染用串行队列。
     static let ocrRenderQueue = DispatchQueue(label: "tech.xvanturing.unireader.ocr-render", qos: .userInitiated)
@@ -542,12 +543,12 @@ final class DocSession: ObservableObject, Identifiable {
     /// 关窗时**立刻**放掉本会话持有的一切文件引用：两份 `PDFDocument`（阅读区的 + OCR 渲染副本）、
     /// 库连接引用、在途的网络 OCR 任务（它们捕获着 OCR 那份 PDF）。
     ///
-    /// ⚠️ 为什么要显式做、而不是等这个 `DocSession` 自己析构：它的强引用在 `ContentView` 的
-    /// `@StateObject` 里，SwiftUI 关窗后何时释放没有保证；只要 `PDFDocument` 活着，那本 PDF 的文件
+    /// ⚠️ 为什么要显式做、而不是等这个 `DocSession` 自己析构：它的强引用挂在 `DocTabModel` 上，
+    /// 关窗后这一串对象何时释放没有保证；只要 `PDFDocument` 活着，那本 PDF 的文件
     /// 就一直被打开着，工作区所在的**可移动硬盘弹不出去**（用户 2026-08-05 报）。
     ///
     /// ⚠️ **严禁在这里清 `strokes` / `inkLayers` / `textNotes` / `highlights` / `scratchPads` /
-    /// `scratchStrokes`**：它们的落库是 `ContentView` 里的 `onChange` 增量对账，清空 = 对账认定
+    /// `scratchStrokes`**：它们的落库是 `DocTabModel` 里订阅它们的增量对账，清空 = 对账认定
     /// 「用户删光了」→ 把整篇笔记从库里删掉。本方法只碰**文件引用**，不碰任何会被对账看到的数据。
     func teardown() {
         clearSearch()
@@ -555,7 +556,7 @@ final class DocSession: ObservableObject, Identifiable {
         ocrTasks = [:]
         ocrQueue = []
         ocrRenderPDF = nil
-        // 这份文档的页图缓存整批清掉（`docKey` 就是 contentHash，见 `ContentView` 传给阅读区那处）。
+        // 这份文档的页图缓存整批清掉（`docKey` 就是 contentHash，见 `ReaderPaneController` 建 `ReaderView` 那处）。
         // 不清的话关窗/换文档后那几百 MB 会一直挂到被别的文档慢慢挤掉——引擎内部会先确认
         // 没有别的窗口还在看同一份文档，多窗口场景不会误伤。**必须赶在 contentHash 清空之前。**
         // 先把本会话自己的阅读区从「还在看」的名单里摘掉（理由见 `renderClients`），否则清不动。
@@ -574,8 +575,8 @@ final class DocSession: ObservableObject, Identifiable {
         reviewMarks = []
         weak var probe = pdf
         pdf = nil
-        // 诊断：`pdf` 置 nil 后这份文档理应立刻销毁；若 SwiftUI 视图树还吊着它（阅读区/缩略图列表
-        // 是按值传进去的），文件就还开着 —— 静默失效最难查，留个可开关的观察窗口（见 `DiagLog.ws`）。
+        // 诊断：`pdf` 置 nil 后这份文档理应立刻销毁；若还有视图吊着它（SwiftUI 时期阅读区 / 缩略图列表
+        // 是按值拿到它的），文件就还开着 —— 静默失效最难查，留个可开关的观察窗口（见 `DiagLog.ws`）。
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             if probe != nil { DiagLog.ws("teardown：⚠️ PDFDocument 仍存活（文件未关闭）\(self?.title ?? "")") }
         }

@@ -672,7 +672,7 @@ final class PenEditorView: NSView {
                                          b: Double(ns.blueComponent) * 255, a: Double(ns.alphaComponent))
     }
 
-    /// 粗细收敛到两位小数：裸滑块会产出超长小数，既落盘又广播到平板（采集页状态胶囊会直接显示它）。
+    /// 粗细收敛到两位小数：裸滑块会产出超长小数，既落盘又广播到平板（当初的网页采集页状态胶囊会直接显示它）。
     @objc private func widthChanged() {
         guard app.pens.indices.contains(index) else { return }
         app.pens[index].width = (slider.doubleValue * 100).rounded() / 100

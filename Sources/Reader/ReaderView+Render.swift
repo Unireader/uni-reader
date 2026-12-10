@@ -4,7 +4,7 @@ import PDFKit
 import QuartzCore
 
 /// 出图调度（硬指标 1/2：后台出图 + 预缓存；纪律：白纸占位、只替换不清空）。
-/// 与 SwiftUI 版 `ReaderSurface+Render` 同一套规则，逐条移植；差别只在「写图」变成给图层赋 `contents`。
+/// 规则沿用原 SwiftUI 版（2026-09 改写成 AppKit）；差别只在「写图」变成给图层赋 `contents`。
 extension ReaderView {
 
     // MARK: 写图

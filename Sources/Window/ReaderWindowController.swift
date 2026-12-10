@@ -20,10 +20,10 @@ final class WindowChrome {
 ///
 /// 它持有本窗口的 `WorkspaceManager`（同路径共享同一实例这条红线不变，仍走
 /// `WorkspaceRegistry.acquire`）与 `TabsModel`，并负责：窗口生命周期、三段分栏、工具栏、
-/// 菜单命令的认领、以及原先散在 `ContentView` 里的那批**窗口级动作**（开 PDF / 选工作区 / 重定位…）。
+/// 菜单命令的认领、以及原先散在 SwiftUI 窗口根视图里的那批**窗口级动作**（开 PDF / 选工作区 / 重定位…）。
 ///
-/// 🔴 `RootView` 那套「本窗口属于哪个工作区」的判定整体搬到了 `AppDelegate.openReaderWindow`——
-/// 那里是同步的，不再有「body 求值 vs onAppear」的时序问题，`isStrayWindow` 连同它的四条判据
+/// 🔴 原 SwiftUI 版那套「本窗口属于哪个工作区」的判定整体搬到了 `AppDelegate.openReaderWindow`——
+/// 那里是同步的，不再有「body 求值 vs onAppear」的时序问题，原先认「凭空多出来的窗口」的四条判据
 /// 一起删掉了（窗口只在我们调用时才建，没有凭空多出来的）。
 @MainActor
 final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate {
@@ -99,7 +99,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         // 标题栏之下——2026-09-01 用户报的「侧边栏不是 macOS 新版本的（没顶到窗口顶部）」。
         // 现代侧栏（Finder/Mail 那样一路延伸到顶、标题栏浮在它上面）要三件齐备：这条 styleMask、
         // `NSSplitViewItem(sidebarWithViewController:)`（下面）、以及工具栏里的
-        // `.sidebarTrackingSeparator`。内容的安全区由 AppKit 自动下推，SwiftUI 那边照旧遵守。
+        // `.sidebarTrackingSeparator`。内容的安全区由 AppKit 自动下推。
         let win = ReaderNSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
                            styleMask: [.titled, .closable, .miniaturizable, .resizable,
                                        .fullSizeContentView],
@@ -110,8 +110,9 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         win.tabbingIdentifier = "UniReader.reader." + (workspace.folder?.standardizedFileURL.path ?? "")
         win.minSize = NSSize(width: 720, height: 480)
         // 🔴 **窗口后备存储用 sRGB，与页图（`PageBitmap`：sRGB + BGRX）同一个色彩空间**（2026-09-13 实测定）。
-        // 默认值是所在显示器的 ICC（Color LCD / 外接屏各自一套）：一不相等，SwiftUI 显示每张页图都要经
-        // `_SwiftUIProxyImage prepare → CA::Render::create_image_by_rendering` 用 CG 整张**重画一遍做色彩转换**——
+        // 默认值是所在显示器的 ICC（Color LCD / 外接屏各自一套）：一不相等，每张页图上屏都要被 CA
+        // 用 CG 整张**重画一遍做色彩转换**（当时实测在 SwiftUI 版上，栈是 `_SwiftUIProxyImage prepare → CA::Render::create_image_by_rendering`；
+        // 改成 AppKit 图层后同理，红线⑤）——
         // 一张 2800px 页图除了我们的 mmap 缓冲，还多出 CA 副本 41.7MB + CG 给源图挂的转换缓存 43.7MB
         //（purgeable zone、非 volatile、不随页图释放，攒到 CG 自己的上限才丢）。平板驱动阅读区跟随时
         // 页图进出频繁，10 秒就攒出 600MB（用户报「连接设备后内存飙升」，`malloc_history` 抓到的栈）。
@@ -293,7 +294,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 两侧栏的最小宽度（pt）。用户 2026-09-03 定：原来的 200/240 太窄，信息页里
     /// 「Title / Last Opened」这类左键右值的行挤成两截。
     ///
-    /// 用 `minimumThickness` 而不是给 SwiftUI 内容加 `.frame(minWidth:)`：这一处同时管住
+    /// 用 `minimumThickness` 而不是给某一页的内容加最小宽度约束：这一处同时管住
     /// **初始宽度**（AppKit 展开一栏至少给到最小厚度）和**拖动下限**，而且四个页签
     /// （信息/目录/笔记/AI）一视同仁——挂在某个页签的内容上就只有那一页撑得开。
     ///
@@ -360,14 +361,14 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 没来这一行 = 又有谁攥着它；来了但 `TabsModel 释放` 没来 = 窗口对象图里还有环（见 `TabsModel.window`）。
     deinit { DiagLog.ws("ReaderWindowController 释放") }
 
-    /// 三段分栏：侧栏 / 阅读区 / Inspector，各装一个 `NSHostingController`。
+    /// 三段分栏：侧栏 / 阅读区 / Inspector，三段都是 AppKit 视图控制器。
     ///
     /// 🔴 用 `NSSplitViewController` 而不是继续套 `NavigationSplitView`：后者会往
     /// `window.toolbar` 里塞侧栏按钮和搜索框，等于又来抢工具栏——那正是这次迁移要根除的
     /// （方案 §2）。侧栏/Inspector 用系统的 `sidebarWithViewController` /
     /// `inspectorWithViewController`，观感与折叠动画都是系统的，不自绘。
     private func buildPanes() {
-        // 侧栏：AppKit（`APPKIT-REWRITE-PLAN.md` 第 4 步，替代 SwiftUI `SidebarView`）
+        // 侧栏：AppKit（`APPKIT-REWRITE-PLAN.md` 第 4 步，替代原 SwiftUI 版侧栏）
         let sidebar = SidebarViewController(tabs: tabs, workspace: workspace)
         sidebar.onOpenRecent = { [weak self] in self?.openRecentWorkspace($0) }
         sidebar.onDropFiles = { [weak self] in self?.ingest(urls: $0) }
@@ -379,7 +380,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             self?.openInNativeTab(docId: docId)   // 一律新开一个系统标签（原来是另开一扇窗口）
         }
 
-        // 阅读窗格：AppKit（`APPKIT-REWRITE-PLAN.md` 第 3 步，替代 SwiftUI `ReaderPane`）
+        // 阅读窗格：AppKit（`APPKIT-REWRITE-PLAN.md` 第 3 步，替代原 SwiftUI 版阅读窗格）
         let content = ReaderPaneController(tabs: tabs, chrome: chrome, refWindow: refWindow, jumpPanel: jumpPanel,
                                            app: app, workspace: workspace)
         content.onRelocate = { [weak self] doc in self?.relocate(doc) }
@@ -387,18 +388,11 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         content.onBeginSearch = { [weak self] in self?.searchItem?.beginSearchInteraction() }
         readerPane = content
 
-        // Inspector：AppKit（第 4 步，替代 SwiftUI `InspectorView`）
+        // Inspector：AppKit（第 4 步，替代原 SwiftUI 版 Inspector）
         let inspector = InspectorViewController(tabs: tabs, workspace: workspace)
         inspector.onTabChange = { [weak self] in self?.refreshToolbarStates() }
         inspector.onNoteCommand = { [weak self] cmd, id in self?.readerPane?.readerView?.perform(cmd, note: id) }
         inspectorVC = inspector
-
-        // 🔴 **三段都要关掉尺寸传播**：`NSHostingController` 默认把 SwiftUI 内容的 fitting size
-        // 报成 `preferredContentSize`，AppKit 于是拿它去调整窗口——2026-09-01 用户实测的两个症状
-        // 都是它：⌘T 开一个空标签（内容只有一个 `ContentUnavailableView`）整扇窗当场缩成一小块；
-        // autosave 存下来的窗口尺寸也会被这一下覆盖，看起来就是「窗口大小没恢复」。
-        // 窗口尺寸该由 autosave 和用户拖动决定，内容只负责填满给它的地方。
-        // （三个 hosting controller 的泛型参数各不相同，装不进同一个数组，只能逐个设。）
 
         sidebarItem = NSSplitViewItem(sidebarWithViewController: sidebar)
         sidebarItem.allowsFullHeightLayout = true   // 侧栏一路铺到标题栏后面（默认就是 true，写明意图）
@@ -573,7 +567,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
 
     func windowDidResignKey(_ notification: Notification) { chrome.isKeyWindow = false }
 
-    /// 关窗结清。次序与迁移前的 `ContentView.onDisappear` **完全一致**（那套次序有讲究，
+    /// 关窗结清。次序与迁移前 SwiftUI 根视图的 `onDisappear` **完全一致**（那套次序有讲究，
     /// 全在 `DocTabModel.close()` 里写着）——只是触发点从 SwiftUI 的生命周期换成了
     /// AppKit 的 `windowWillClose`，而后者每扇窗口只发一次、就是关闭那一刻。
     /// 有没存上的笔记（存盘失败过）先问一句，别关窗就丢字（清理方案 P0-7）。
@@ -653,7 +647,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
         DispatchQueue.main.async { QuickOpenController.shared.show(for: c) }
     }
 
-    // MARK: - 窗口级动作（原先散在 ContentView 里）
+    // MARK: - 窗口级动作（原先散在 SwiftUI 窗口根视图里）
 
     func openPDF() {
         let panel = NSOpenPanel()

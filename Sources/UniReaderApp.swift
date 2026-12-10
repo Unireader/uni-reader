@@ -7,13 +7,13 @@ import UniCore
 /// 且旧进程即便未被及时回收也会被这里清掉。正式发布如需「第二次打开只激活已有窗口」再切 first-wins。
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    /// 全局取用点（菜单动作、`ReaderPane` 里的「在新窗口打开」都要开窗）。
+    /// 全局取用点（菜单动作、侧栏右键「在新窗口打开」都要开窗）。
     /// 迁移前这些事走 SwiftUI 的 `openWindow` environment action，只有视图够得着；
     /// 现在窗口是我们建的，直接找 delegate 即可。
     static private(set) var shared: AppDelegate?
 
     /// App 级单例。迁移前是 `UniReaderApp` 的 `@StateObject`，现在归 delegate 持有，
-    /// 由各窗口 `.environmentObject(app)` 注入 SwiftUI 内容树。
+    /// 各窗口控制器建视图时传进去（设置窗的 SwiftUI 表单用 `.environmentObject(app)` 注入）。
     let appModel = AppModel()
     /// 主菜单 / Dock 菜单动作的接收者（带着 `appModel`，建的时候注入，清理方案 P0-26）。
     private(set) lazy var menuActions = MenuActions(app: appModel)
@@ -27,12 +27,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// 是否正在退出（cmd+q / 被单实例守卫接管）。用于区分「退出关窗」vs「cmd+w 单独关窗」：
     /// 退出时**不改**各工作区的标签记录（`TabsModel.persist` 不写，下次启动原样恢复所有窗口）；cmd+w 关窗才重存。
-    /// `applicationShouldTerminate` 在各窗口 `onDisappear` **之前**触发，故此标志对关窗回调可见。
+    /// `applicationShouldTerminate` 先置位、再逐扇结清窗口（`ReaderWindowController.shutdown`），故此标志对关窗回调可见。
     static var isTerminating = false
 
     /// 冷启动时被双击/拖入的 .unrd 路径（视图树尚未就绪、通知无人接收时兜底）。
-    /// 由 `RootView.resolve` 消费——冷启动时**不能**在 onAppear 那一刻消费（那时事件还没投递到，
-    /// 见 `RootView` 里的时序说明），得等 `didFinishLaunching` 那一轮。
+    /// 由 `applicationDidFinishLaunching` 经 `consumePendingWorkspace` 消费——**不能**更早：冷启动时
+    /// open 文档事件在 `didFinishLaunching` 之前才投递到（原 SwiftUI 版在窗口出现时消费，那时事件还没到）。
     static var pendingWorkspacePath: String?
 
     /// 冷启动时被 `unireader://` 链接拉起的那一下（同 `pendingWorkspacePath` 的理由：此刻窗口不该建，
@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// （同一路径 1s 内只投一次），免得将来两条都被调用时把工作区切两遍。
     /// 统一投递：热启动**直接开窗**，冷启动才缓冲（那时 delegate 还没走完启动，窗口不该现在建）。
     ///
-    /// 🔴 迁移前这里必须「置缓冲 + 发通知」，再由某个 `RootView` 抢着认领——因为窗口是 SwiftUI 建的，
+    /// 🔴 迁移前这里必须「置缓冲 + 发通知」，再由某扇窗口的 SwiftUI 根视图抢着认领——因为窗口是 SwiftUI 建的，
     /// app 级代码够不着 `openWindow`。那套机制附带两个踩过的坑（只剩错误态窗口时请求被静默丢弃、
     /// 冷启动 `isKeyWindow` 全为假导致谁都不认领），现在一并作废：窗口由我们直接建。
     static func deliverWorkspace(_ path: String) {
@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for other in others { other.terminate() }   // 优雅退出：旧实例走正常关窗流程（存进度）并释放端口
     }
 
-    /// 首个窗口该显示什么，要等到这里才能决定 —— 见 `ContentView.decideInitialContent`。
+    /// 首个窗口该显示什么，要等到这里才能决定 —— 见 `ReaderWindowController.decideInitialContent`。
     /// AppKit 保证「双击文档启动」的 open 事件在本回调**之前**投递，故此刻 `pendingWorkspacePath`
     /// 必然已经就位（若确实是双击启动）。
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -145,7 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if TestHost.isHosting { return }
         #endif
         MainMenu.install(actions: menuActions)
-        // app 级初始化（迁移前挂在 ContentView.onAppear，那是「每开一扇窗跑一遍」的将就做法）。
+        // app 级初始化（迁移前挂在 SwiftUI 窗口根视图的 onAppear，那是「每开一扇窗跑一遍」的将就做法）。
         PageRenderEngine.shared.setCacheLimitMB(
             UserDefaults.standard.object(forKey: PageRenderEngine.cacheLimitKey) as? Int ?? PageRenderEngine.cacheLimitDefaultMB)
         // 习题没交的作答存在本机（`EXERCISE-PLAN.md §35`）；界面测试宿主走不到这里，草稿只在内存里
@@ -389,10 +389,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 盘要走了：开着它上面工作区的窗口不能死卡在那儿。
     /// **有离线副本就切过去，没有就把那扇窗关掉。**
     ///
-    /// 次序有讲究：**先把副本的窗口开出来，再关旧的**。副本走
-    /// `deliverWorkspace` → 通知 → key 窗口的 `ContentView` 路由，而屏幕上一个
-    /// `ContentView` 都没有时那个请求会被静默丢弃（2026-07-29 实测过的老账）——
-    /// 先关旧窗就可能把唯一的订阅者关掉。
+    /// 次序沿用迁移前的：**先把副本的窗口开出来，再关旧的**。当初的理由是副本请求要靠 key 窗口的
+    /// SwiftUI 根视图路由，屏幕上一扇都没有时请求会被静默丢弃（2026-07-29 实测过的老账）；
+    /// 窗口改由 `AppDelegate` 直接建之后 `deliverWorkspace` 直接开窗，这条理由已不成立。
     @MainActor
     private static func handleUnmount(_ note: Notification) {
         guard let vol = note.userInfo?[NSWorkspace.volumeURLUserInfoKey] as? URL else { return }

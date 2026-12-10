@@ -94,7 +94,7 @@ public final class SQLiteDB: @unchecked Sendable {
 
     /// **显式**关闭连接（幂等）。关闭后所有读写抛 `.closed`（与真的读写失败分开，调用方据此决定要不要报给用户）。
     ///
-    /// ⚠️ 光有 `deinit` 不够：这个连接的释放最终挂在 SwiftUI 的 `@State` 上，关窗后何时释放没有保证；
+    /// ⚠️ 光有 `deinit` 不够：这个连接的释放最终挂在窗口那一串对象上，关窗后何时释放没有保证；
     /// 而只要 `library.sqlite` 的 fd 还开着，工作区所在的**可移动硬盘就弹不出去**（Finder 报
     /// 「磁盘正在使用中」），用户只能退出整个 app 才能弹。谁来调见 `WorkspaceRegistry.maybeTeardown`。
     public func close() {

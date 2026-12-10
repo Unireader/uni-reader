@@ -148,7 +148,7 @@ public enum InkEdit {
 
     /// 平移：点集 +(dx, dy)，x/y 各 clamp 到 0...1（压感不动，id 不变）。
     /// `xRange` 默认 `0...1` = 三端同款的「不出本页」；Mac 的画板模式（v12）传放宽后的页边区间
-    /// （`CanvasMargin.xRange`），让页边笔迹能在页外平移。默认值不变 → web/安卓两份实现无需同步。
+    /// （`CanvasMargin.xRange`），让页边笔迹能在页外平移。默认值不变 → 安卓那份实现无需同步。
     /// ⚠️ 逐点 clamp：**整团平移必须先过 `fitTranslation` 夹位移**，否则撞边界就压扁（见上）。
     public static func translated(_ s: InkStroke, dx: Double, dy: Double,
                            xRange: ClosedRange<Double> = 0...1) -> InkStroke {

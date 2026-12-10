@@ -2,7 +2,7 @@ import AppKit
 import UniCore
 
 /// 环形选笔盘（平板长按呼出，页锚定于笔尖处；纯显示，扇区判定由 Mac 按笔位算好放进 `RadialState.highlight`）。
-/// 形制、半径、角度、配色全部同 SwiftUI 版 `RadialMenuView`（布局契约 `RadialLayout`，平板 `capture.html` 画同一个盘）。
+/// 形制、半径、角度、配色沿用原 SwiftUI 版（布局契约 `RadialLayout`，安卓 `PadConst.RD` 画同一个盘）。
 /// 盘底 = 深色的系统玻璃（原来是深色 HUD 材质；边和阴影由系统画，决策 9）+ 很淡的压暗，对比度靠各图标自带的色片。
 final class RadialMenuNSView: NSView {
     private let base = GlassShell()

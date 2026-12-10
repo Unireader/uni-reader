@@ -8,7 +8,7 @@ import Foundation
 public enum PageSnip {
     /// 一次框选的归一化结果。
     ///
-    /// **跨页允许**：截图是像素，不受笔迹那条「仅页内」的语义约束（对比 `ReaderSurface+Lasso`
+    /// **跨页允许**：截图是像素，不受笔迹那条「仅页内」的语义约束（对比阅读区框选笔迹 `ReaderView+Lasso`
     /// 把跨页点 clamp 回锚点页）。框住一段跨页的推导正是常见用法。
     ///
     /// x 方向所有页共用一组 `[x0, x1]`：阅读区是 fit-width 连续布局，各页显示宽度相同，
@@ -45,7 +45,7 @@ public enum PageSnip {
 
     /// 两个框选端点 → 规范化 `Region`（往上拖 / 往左拖同样成立）。
     ///
-    /// 端点由 `ReaderSurface.containerPointToPageNorm` 给出，它已经把 nx/ny clamp 到 0~1，
+    /// 端点由阅读区的 `ReaderView.pageNorm(atDoc:)` 给出，它已经把 nx/ny clamp 到 0~1，
     /// 所以落在页间空隙或页两侧留白的点会贴到最近的页边——正是想要的「框到页边为止」。
     public static func region(from a: (page: Int, nx: Double, ny: Double),
                        to b: (page: Int, nx: Double, ny: Double)) -> Region {

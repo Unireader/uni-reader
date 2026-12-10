@@ -53,8 +53,8 @@ public enum RadialLayout {
         (0..<max(0, penCount)).map { RadialItem.pen($0) } + [.erase, .page, .scratchAdd, .textNote]
     }
 
-    // 盘的屏幕尺度。Mac 用 pt、平板用 CSS px，取同一组数值 → 两端看到的是同一个盘。
-    // capture.html 的 `RD` 常量必须与此一致。
+    // 盘的屏幕尺度。Mac 用 pt、平板用 dp，取同一组数值 → 两端看到的是同一个盘。
+    // 安卓 `PadConst.RD` 的常量必须与此一致。
     public static let hubRadius: CGFloat = 46      // 中心 hub = 取消区
     public static let innerRadius: CGFloat = 54    // 扇区内缘
     public static let outerRadius: CGFloat = 134   // 扇区外缘

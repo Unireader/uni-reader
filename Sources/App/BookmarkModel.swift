@@ -6,7 +6,7 @@ import UniStore
 /// 一条**书签**（规格见 `REQUIREMENTS.md §1.9`）：挂在「某页某处」的、带名字的定位记录，
 /// 只用来「回到这里」。它不是笔记——没有正文、不铺色、不参与框选/图层/擦除，也不改 PDF 原文。
 ///
-/// 显示上它与 PDF 自带目录**合并在同一棵树**里（`TOCListView`）：按页号挂进所在的一级目录组，
+/// 显示上它与 PDF 自带目录**合并在同一棵树**里（`TOCOutlineView`）：按页号挂进所在的一级目录组，
 /// 没组可挂就平铺在树顶。目录是书自带的、只读的；书签是自己加的、可增删改的。
 ///
 /// 落 `note` 表 `kind=5`（挂逻辑文档，全版本共用）。**表结构一个字没改**，于是增量对账、
@@ -89,7 +89,7 @@ extension Bookmark {
 // MARK: - 会话上的增删改
 
 /// 三个动作都只改 `session.bookmarks`，落库交给 `DocTabModel` 的增量对账（同高亮/注解的惯例）。
-/// **列表恒有序**：每次写完重排一次，`TOCListView` 的合并算法据此可以一趟扫完。
+/// **列表恒有序**：每次写完重排一次，目录树（`TOCOutlineView`）的合并算法据此可以一趟扫完。
 extension DocSession {
     /// 新建。名字为空白一律不落（「必填」这条判据只在这里守一次，UI 的禁用只是提前反馈）。
     @discardableResult
@@ -134,7 +134,7 @@ extension DocSession {
     }
 
     /// 命名框上那行落点回显：「所在章节 · 第 N 页」（没有目录/没命中章节就只有页码）。
-    /// 它是**提示**不是默认值——名字必填这条由 `BookmarkNameSheet` 的确定键守着。
+    /// 它是**提示**不是默认值——名字必填这条由 `BookmarkNameSheetController` 的确定键守着。
     private func bookmarkHint(page: Int) -> String {
         let pageText = String(format: L("Page %d"), page + 1)
         let chapter = TOCEntry.chapterLabel(for: page, in: toc)

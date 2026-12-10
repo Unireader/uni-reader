@@ -29,7 +29,7 @@ enum NoteMarkdown {
     }
 
     /// 量高度用：与 `attributed` 同一份内容，但把行内样式落成 `NSFont` 特征（粗/斜/等宽），
-    /// TextKit 量出来的才是 SwiftUI 画出来的那个高度（粗体略宽，差一个字就差一行）。
+    /// TextKit 量出来的才是显示出来的那个高度（粗体略宽，差一个字就差一行）。
     static func nsAttributed(_ source: String, font: NSFont, lineSpacing: CGFloat) -> NSAttributedString {
         let a = attributed(source)
         let para = NSMutableParagraphStyle()

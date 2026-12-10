@@ -231,7 +231,7 @@ class ReaderCardView: NSView {
 
 // MARK: - 文字笔记气泡
 
-/// 一条文字笔记展开后的气泡（排版规则同 SwiftUI 版 `NoteBubbleView`，数全从 `NoteBubble` 来）。
+/// 一条文字笔记展开后的气泡（排版规则沿用原 SwiftUI 版，数全从 `NoteBubble` 来）。
 final class NoteBubbleNSView: ReaderCardView {
     /// 本工作区的 `[[…]]` 解析与附件图片（`MARKDOWN-NOTES-PLAN.md §3`）：气泡里的 wiki 链接要显示成当前状态、点得动。
     /// 建视图时由阅读区设一次（正文视图第一次排版时取用）。
@@ -369,7 +369,7 @@ final class NoteBubbleNSView: ReaderCardView {
 
 // MARK: - 图片笔记气泡
 
-/// 图片笔记展开后的气泡：缩略图 + 说明（排版同 SwiftUI 版 `ImageBubbleView`，尺寸口径 `ImageBubble.size`）。
+/// 图片笔记展开后的气泡：缩略图 + 说明（排版沿用原 SwiftUI 版，尺寸口径 `ImageBubble.size`）。
 /// 没有铅笔；单击缩略图看原图；右键「查看原图 / 编辑… / 删除」。`onView == nil` = 悬停预览（不挂菜单、不能拖）。
 final class ImageBubbleNSView: ReaderCardView {
     /// 同 `NoteBubbleNSView.wiki`。

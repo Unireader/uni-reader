@@ -291,7 +291,7 @@ extension AppModel {
     }
 
     // 供 WS、模拟窗口与本机落墨共用的落墨 API。`in session` 缺省 = 平板当前会话（handleInk 既有调用点
-    // 不传，行为不变）；本机落墨传当前窗口自己的 session——写进 session.strokes 后 ContentView 对账
+    // 不传，行为不变）；本机落墨传当前窗口自己的 session——写进 session.strokes 后 `DocTabModel` 对账
     // 自动落库，若恰是 padSession 则广播自动镜像到平板，零额外工作。
     func inkBegin(in session: DocSession? = nil, page: Int, color: InkColor, width: Double, type: PenBrushType = .ballpoint, points: [InkPoint]) {
         guard let s = session ?? padSession else { return }
@@ -311,7 +311,7 @@ extension AppModel {
     /// 压感取**这一笔的峰值**、两端同值（`InkEdit.lineTo`）：两点直线的线宽只由终点压感决定，
     /// 而终点每帧被整个替换掉——抬笔前最后一个采样的压感几乎为 0，整条线于是在抬笔那一刻
     /// 缩成头发丝（用户报）。平板侧同规则先算一遍（本地即时回显要对得上），这里再取一次
-    /// max 是幂等的，顺带兜住不带这条规则的旧采集页。
+    /// max 是幂等的，顺带兜住不带这条规则的旧版平板端。
     func inkLineTo(_ p: InkPoint?, in session: DocSession? = nil) {
         guard let p, let s = session ?? padSession, var st = s.liveStroke, let pts = InkEdit.lineTo(st.points, p) else { return }
         st.points = pts
@@ -326,7 +326,7 @@ extension AppModel {
         // 最热的那条路径（每一笔都跑，见下面那几行的收笔计时）；纯追加自己就知道差在哪，直接记。
         s.inkUndo.recordAdded(label: "Draw", kind: .draw, strokes: [st])
         // 镜像不在这里发：`session.strokes` 的订阅和平板那份比，纯追加只发这一条（`syncPadMirror`）
-        // 收笔那一刻记时（诊断用，见 `DocSession.lastInkEndAt` / `ContentView.persistInk`）
+        // 收笔那一刻记时（诊断用，见 `DocSession.lastInkEndAt` / `DocTabModel.persistInk`）
         s.lastInkEndAt = CFAbsoluteTimeGetCurrent()
         DiagLog.pad("收笔 广播 \(DiagLog.ms(s.lastInkEndAt - t0))（本笔 \(st.points.count) 点）")
     }

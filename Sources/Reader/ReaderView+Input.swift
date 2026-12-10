@@ -292,7 +292,7 @@ extension ReaderView {
     // MARK: 单键工具 / Esc / ⌫
 
     /// 单键工具切换（e 橡皮 / b 书写 / v 翻页 / l 框选 / i 本机笔 / t 文字；有选中文字时 h / ⇧H / ⌥H / n；1–9 选笔）、
-    /// 框选选中集的 Esc（放弃）/ ⌫（删除）。文本框焦点与内置 AI 面板的网页焦点一律放行。
+    /// 框选选中集的 Esc（放弃）/ ⌫（删除）。文本框焦点（含 Markdown 编辑区、网页）一律放行（`NSWindow.typingHasFocus`）。
     // MARK: 拖放（图片 = 图片笔记；其余交给窗口层入库）
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }

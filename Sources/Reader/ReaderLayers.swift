@@ -251,7 +251,8 @@ final class PageLayerGroup: QuietLayer {
         for l in [paper, image, tile, marks, activeMatch, selection, ink, live] { addSublayer(l) }
         image.contentsGravity = .resize
         tile.contentsGravity = .resize
-        // 缩小时用三线性 + mipmap 避免密集文字页出现噪点（同 SwiftUI 版不许用 `.low` 那条教训）
+        // 缩小时用三线性 + mipmap 避免密集文字页出现噪点：最近邻式采样（SwiftUI 版的 `.low`）在缩小的文字页上
+        // 出密集噪点，页面尺寸一变噪点图案跟着变，看起来就是整页在闪（2026-08-29 用户报，`history/2026-08.md`）
         image.minificationFilter = .trilinear
         image.magnificationFilter = .linear
         tile.minificationFilter = .trilinear

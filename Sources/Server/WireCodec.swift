@@ -1,6 +1,6 @@
 import Foundation
 
-/// 二进制线格式编解码器（契约见 `PROTOCOL.md`；逐字节镜像 `Sources/Resources/wire.js`）。
+/// 二进制线格式编解码器（契约见 `PROTOCOL.md`；安卓 `WireCodec.kt` 与测试用的 `spike/wire.js` 逐字节一致）。
 ///
 /// 设计：**换序列化器、不换对象模型**。上层（`AppModel`/`handleInk`/各 `broadcast*`）仍在
 /// `[String: Any]` 上工作，`WireCodec` 只是 `JSONSerialization` 的替身——
@@ -109,7 +109,7 @@ enum WireCodec {
     static func modeName(_ c: UInt8) -> String { Int(c) < modes.count ? modes[Int(c)] : "note" }
     static func phaseCode(_ p: String) -> UInt8 { p == "begin" ? phaseBegin : (p == "end" ? phaseEnd : phaseMove) }
 
-    /// `"rgba(24,90,210,0.95)"` → (r,g,b,a)；与 wire.js 的 `parseColor` 同规则。
+    /// `"rgba(24,90,210,0.95)"` → (r,g,b,a)；与 `spike/wire.js` 的 `parseColor` 同规则。
     static func parseColor(_ css: String) -> (UInt8, UInt8, UInt8, Float) {
         guard let open = css.firstIndex(of: "("), let close = css.firstIndex(of: ")"), open < close else {
             return (0, 0, 0, 1)

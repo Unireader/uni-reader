@@ -9,7 +9,7 @@ struct ClientInfo: Identifiable, Equatable {
 }
 
 /// 局域网手写服务：
-/// - HTTP 监听（httpPort）分发采集页与当前页 PNG。
+/// - HTTP 监听（httpPort）按页号出页图 PNG 与几样只读数据（网页采集页 2026-10-30 已删，`GET /` 只回停用说明）。
 /// - WebSocket 监听（wsPort，走系统 `NWProtocolWebSocket` 自动分帧）传实时消息。
 /// - 平板连上后首条消息须为 `{"type":"auth","token":...}`，token 不符即断开。
 /// 页面状态（当前页 PNG / 页码 / 版本）统一在 `queue` 上读写。
@@ -48,7 +48,7 @@ final class LANServer: ObservableObject {
     /// 鉴权那份是 [authToken]——两份同值，分开是因为读它们的线程不同（见 [resetToken]）。
     @Published private(set) var token: String
 
-    /// 鉴权用的那份，**只在服务 queue 上读写**（HTTP 路由拼采集页、WS `auth` 比对）。
+    /// 鉴权用的那份，**只在服务 queue 上读写**（WS `auth` 比对）。
     private var authToken: String
 
     /// 默认端口（平板按这几个连）。测试另给一组（`spike/udp-client-test.js` 用 18770~18772），免得连到用户正开着的 App。
@@ -207,7 +207,7 @@ final class LANServer: ObservableObject {
         if wasRunning { DispatchQueue.main.async { self.start() } }
     }
 
-    // MARK: - 页面推送（由 ContentView 在主线程调用）
+    // MARK: - 页面推送（由 `AppModel.push` 在主线程调用）
 
     /// 设置当前页元信息并广播给所有平板（**只有标量，页图由平板按 `/page.png?i=N` 自取**——
     /// 调用方不得在主线程为此渲染页图，理由见 `AppModel.push`）。
@@ -295,7 +295,7 @@ final class LANServer: ObservableObject {
         }
     }
 
-    /// 在 queue 上调用（读 pagePNG / 调 pageProvider）。`target` 含 query。
+    /// 在 queue 上调用（调 pageProvider）。`target` 含 query。
     private func route(_ target: String) -> (String, String, Data) {
         let (path, query) = LANServer.splitQuery(target)
         switch path {

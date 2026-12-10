@@ -4,14 +4,14 @@ import Quartz
 import UniCore
 import UniStore
 
-/// 侧栏（AppKit 版，替代 SwiftUI `SidebarView`，行为逐条同原版）：
+/// 侧栏（AppKit 版，2026-09 替代原 SwiftUI 版侧栏）：
 ///  · 当前工作区的文档列表，`NSOutlineView` 源列表样式；有分组时按分组分段（未分组在前）；
 ///  · 多选（⌘ / ⇧ 点）；恰选一篇时打开它（已开着就切过去，没开就新建标签）；
 ///  · 服务器工作区里没下载的书：右键「从服务器下载」，行尾显示进度（`DocRowCell`）；
 ///  · 右键：在新窗口打开 / 上移下移（同一分组段内、多选整批）/ 移到分组 / 在 Finder 显示 / 移出或拷进工作区 /
 ///    关联为同一文档 / 删除；分组段头右键：改名 / 删除分组；
-///  · **行级拖拽一概没有**（2026-09-03 用户否决三版拖拽排序，理由与踩坑记在 SwiftUI 版注释里）；
-///    只接受从 Finder 拖 PDF 进来；
+///  · 同一组里拖拽换位置，只用系统标准拖放与侧栏列表默认的插入线（`+Drag`，`SIDEBAR-DRAG-PLAN.md`，2026-10-31）；
+///    2026-09-03 SwiftUI 侧栏上自绘的三版拖拽排序都被用户否决，别重走；另接受从 Finder 拖 PDF 进来；
 ///  · 顶部一条离线副本提示（源盘插回 / 副本有东西没合回），只提示不打断。
 @MainActor
 final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {

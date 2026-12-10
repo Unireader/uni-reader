@@ -275,7 +275,7 @@ extension AppModel {
 
     /// 平板放置/编辑/删除一条自由文字笔记：upsert 按 id 更新或新建（零尺寸 anchor=落点、无 quote/rects
     /// 的点注解）；delete 或空文本 upsert 按 id 删除（对齐 Mac 端丢弃空点注解的语义）。
-    /// 落进 `padSession.textNotes` 后由 ContentView 的对账机制自动落库 + 回传 notes 镜像，无需显式调用。
+    /// 落进 `padSession.textNotes` 后由 `DocTabModel` 的对账自动落库 + 回传 notes 镜像，无需显式调用。
     private func applyTextNote(_ obj: [String: Any], to s: DocSession) {
         guard let idStr = obj["id"] as? String, let uuid = UUID(uuidString: idStr) else { return }
         let text = obj["text"] as? String ?? ""

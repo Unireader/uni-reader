@@ -41,7 +41,7 @@ enum Pairing {
         SHA256.hash(data: Data(token.utf8)).prefix(4).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// 由配对 URL 生成二维码图片，供平板扫码打开采集页。
+    /// 由配对 URL 生成二维码图片，供平板上的 UniReader 扫码取地址与配对码。
     static func qrImage(from string: String, scale: CGFloat = 10) -> NSImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(string.utf8)

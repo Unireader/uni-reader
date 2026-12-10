@@ -2,7 +2,7 @@ import AppKit
 import PDFKit
 import UniCore
 
-/// 文字选择（逻辑同 SwiftUI 版 `ReaderSurface+Selection` / `+BoxSelect`，逐条移植）：
+/// 文字选择（做法沿用原 SwiftUI 版，2026-09 改写成 AppKit）：
 ///  · 原生页走 PDFKit 原生选择引擎（`selection(from:at:to:at:)`，可视阅读顺序 / 跨页 / CJK 都交给它）；
 ///  · OCR 页走行级文本层，行内字符级定位（`OCRTextSelect`），同页按分组感知约束（所见即所选）；
 ///  · ⌘+拖 = 框选文字（永远叠加；再框到已选中的部分按设置合并或反选）；双击选词 / 行；⌘A 全选当前页。

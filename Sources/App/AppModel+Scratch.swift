@@ -154,7 +154,7 @@ extension AppModel {
         guard let st = s.scratchLive else { return }
         s.scratchLive = nil
         guard st.points.count >= 1 else { return }
-        s.scratchStrokes.append(st)   // @Published → ContentView 对账落库 + 广播
+        s.scratchStrokes.append(st)   // @Published → `DocTabModel` 对账落库 + 广播
         s.scratchUndo.recordAdded(label: "Draw", kind: .draw, strokes: [st])   // 同 `inkEnd`：纯追加免 diff
     }
 
@@ -187,7 +187,7 @@ extension AppModel {
     // MARK: - 平板上行：开/关/新建草稿纸
 
     /// 平板请求打开第 `index` 张（-1 = 关闭）。Mac 是真源：应用后 `openPadID` 的 @Published 变化
-    /// 会被 ContentView 的 onChange 捕获 → 回推 `scratchpads` + `scratchStrokes`，两端自然一致。
+    /// 会被 `DocTabModel` 的订阅接住 → 回推 `scratchpads` + `scratchStrokes`，两端自然一致。
     func applyScratchOpen(_ obj: [String: Any], to s: DocSession) {
         guard !s.isBoard else { return }   // 画板那张纸永远开着（`BOARD-NOTE-PLAN.md §4.1`）
         let idx = (obj["index"] as? NSNumber)?.intValue ?? -1
@@ -200,7 +200,7 @@ extension AppModel {
     }
 
     /// 平板请求改第 index 张纸的纸样（底色 + 底纹）。Mac 是真源：改完 `scratchPads` 的 @Published
-    /// 变化被 ContentView 的 onChange 捕获 → 落库 + 回推 `scratchpads`，两端自然一致。
+    /// 变化被 `DocTabModel` 的订阅接住 → 落库 + 回推 `scratchpads`，两端自然一致。
     func applyScratchPaper(_ obj: [String: Any], to s: DocSession) {
         guard let i = (obj["index"] as? NSNumber)?.intValue, s.scratchPads.indices.contains(i) else { return }
         let bg = InkColor.parse(obj["bg"] as? String)
@@ -212,8 +212,8 @@ extension AppModel {
     }
 
     /// 平板请求把第 index 张纸的图钉锚点挪到**同页内** (nx, ny)（页不变，页内归一化 0~1，越界钳位）。
-    /// 与 `applyScratchPaper` 同套路：改完 `scratchPads` 的 @Published 变化被 ContentView 的 onChange
-    /// 捕获 → 落库 + 回推 `scratchpads`；本机 UI 的图钉位置同一条链路自动刷新（无需显式通知）。
+    /// 与 `applyScratchPaper` 同套路：改完 `scratchPads` 的 @Published 变化被 `DocTabModel` 的订阅
+    /// 接住 → 落库 + 回推 `scratchpads`；本机 UI 的图钉位置同一条链路自动刷新（无需显式通知）。
     func applyScratchMove(_ obj: [String: Any], to s: DocSession) {
         guard !s.isBoard, let i = (obj["index"] as? NSNumber)?.intValue, s.scratchPads.indices.contains(i) else { return }
         let nx = min(max(0, (obj["nx"] as? NSNumber)?.doubleValue ?? 0.5), 1)
@@ -225,7 +225,7 @@ extension AppModel {
     }
 
     /// 平板请求开/关第 index 张纸的**页面底图**（把它锚定的那一页垫在纸下面）。
-    /// 与 `applyScratchPaper` 同套路：只改真源，落库 + 回推由 ContentView 的 onChange 接手。
+    /// 与 `applyScratchPaper` 同套路：只改真源，落库 + 回推由 `DocTabModel` 的订阅接手。
     func applyScratchPageShow(_ obj: [String: Any], to s: DocSession) {
         guard !s.isBoard, let i = (obj["index"] as? NSNumber)?.intValue, s.scratchPads.indices.contains(i) else { return }
         let show = (obj["show"] as? Bool) ?? ((obj["show"] as? NSNumber)?.boolValue ?? false)

@@ -2,8 +2,8 @@ import AppKit
 import UniCore
 import UniStore
 
-/// 阅读区里的「动作」：批注 / 高亮 / 图片笔记 / 书签 / 草稿纸 / 复制链接 / 卡片与图钉提交 / 问 AI（逻辑同 SwiftUI 版
-/// `ReaderSurface+Selection` / `+ImageNote` 各处，逐条移植）。
+/// 阅读区里的「动作」：批注 / 高亮 / 图片笔记 / 书签 / 草稿纸 / 复制链接 / 卡片与图钉提交 / 问 AI
+/// （做法沿用原 SwiftUI 版，2026-09 改写成 AppKit）。
 ///
 /// 三个编辑弹窗（批注编辑器、图片笔记编辑器、看大图）见 `Window/Sheets/NoteSheets.swift`，以 sheet 弹出。
 extension ReaderView {

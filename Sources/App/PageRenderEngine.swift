@@ -10,7 +10,7 @@ final class PageRenderEngine {
     static let shared = PageRenderEngine()
 
     /// 要渲的页：现成的 `PDFPage`，或「文档 + 页号」到渲染队列上再取。
-    /// 后者是给阅读区的整页基图用的（`ReaderSurface.kickBaseRenders`）：`pdf.page(at:)` 第一次碰某页要解析
+    /// 后者是给阅读区的整页基图用的（`ReaderView.kickBaseRenders`）：`pdf.page(at:)` 第一次碰某页要解析
     /// 页对象，PDF 在冷的外置盘上一页 ~20ms，三页就是账本里 `实化 +63 → 首批页图 +127` 那 64ms 主线程。
     enum PageSource {
         case page(PDFPage)
@@ -241,7 +241,7 @@ final class PageRenderEngine {
     /// 清掉某文档**除 `keep` 之外**所有基图宽度的页图（贴片整批丢，切回来重出很快）。
     ///
     /// 用途：**标签切到后台**。切走时不能像关窗那样整篇清掉（那正是「切回来要重渲一整屏」的
-    /// 加载感来源，见 `ReaderSurface.releaseRenderCache`），但也不能原样全留着——缩放每停一档就
+    /// 加载感来源，见 `ReaderView.releaseRenderCache`），但也不能原样全留着——缩放每停一档就
     /// 攒下一整套页图（`recentBaseWidths` 最多 4 档），三个标签各攒几档，内存就是几百 MB 地涨
     /// （2026-08-29 实测：3 个标签用了一阵子后 footprint 1617MB、峰值 1919MB）。
     /// 折中：只留**当前正在用的那一档**——切回来靠它零加载，其余档位重新缩放时本来也要重渲。

@@ -4,7 +4,7 @@ import PDFKit
 import QuartzCore
 import UniCore
 
-/// AppKit 版阅读区（`APPKIT-REWRITE-PLAN.md` §3，替代 SwiftUI 的 `PageStreamView` / `ReaderSurface`）。
+/// AppKit 版阅读区（`APPKIT-REWRITE-PLAN.md` §3，2026-09 替代原 SwiftUI 版阅读区）。
 ///
 /// 结构：`ReaderScrollView` → `ReaderClipView` → `ReaderDocumentView`（flipped）→ 每页一组 `PageLayerGroup`。
 ///
@@ -302,7 +302,7 @@ final class ReaderView: NSView {
     /// 正常时 clip 是 `1183×890`；日志里有几帧它自己又 tile 了，所以时有时无）。
     /// 只在**确实叠上了**时叫一次 `tile()`：
     /// 🔴 覆盖式滚动条本来就浮在内容上（叠着是对的），也**不能**对它叫 `tile()`——会把布局搅乱
-    /// （滑块变成一小块方块卡在角上，见 `AGENTS.md`），所以先按样式挡掉。
+    /// （滑块变成一小块方块卡在角上，见 `PITFALLS.md` P-SCROLL-01），所以先按样式挡掉。
     private func retileIfScrollersOverlapContent() {
         guard scrollView.scrollerStyle == .legacy else { return }
         let content = clipView.frame
@@ -464,7 +464,10 @@ final class ReaderView: NSView {
         var range = layout.pageRange(fromDocY: (b.minY - buffer) / d, toDocY: (b.maxY + buffer) / d)
         let zooming = isZooming
         if zooming {
-            // 缩放中只扩不缩（带上界），刚还在屏幕上的页别被拆掉又重建（同 SwiftUI 版的两条教训）
+            // 缩放中只扩不缩，但带上界（两个方向的坑都踩过，2026-08-29）：
+            //  ① 会收缩 → 刚还在屏幕上的页当场拆掉，下一帧视口晃回来又重建，用户看到的就是缩放时页面闪烁；
+            //  ② 无上界 → 缩小时锚点缩放让偏移大幅移动，并集一路涨到 74 页，每帧都在给看不见的页干活（当时 36fps）。
+            // 所以合并结果超过「当前视口窗口 + 8 页」就放弃合并、直接跟随视口——只在真跑远了才收一次。
             let merged = min(range.lowerBound, realized.lowerBound)...max(range.upperBound, realized.upperBound)
             if merged.count <= range.count + 8 { range = merged }
         } else {
@@ -651,7 +654,7 @@ final class ReaderView: NSView {
 
     // MARK: 宽度变化（硬指标 3/4：不闪、不跳）
 
-    /// 宽度变了（窗口 / AI 面板）。拖窗口期间冻结（结束时 `viewDidEndLiveResize` 一次处理）；
+    /// 宽度变了（窗口 / 侧栏 / Inspector）。拖窗口期间冻结（结束时 `viewDidEndLiveResize` 一次处理）；
     /// 其余变化稳定 0.2s 后处理；刚出现的 1.5s 内（窗口帧恢复、分栏落位）不防抖，直接到位。
     func scheduleRefit() {
         guard didSetup else { return }
@@ -731,7 +734,9 @@ final class ReaderView: NSView {
 }
 
 /// 命令式缩放动画的状态（⌘± / 工具栏 / ⌘0 / 1:1）：**log 空间匀速直线**，0.18s，连点只换目标不重置速度。
-/// 🔴 不许加缓动（用户 2026-09-02 定：「就线性的就好了，不要弹性」，来龙去脉见 SwiftUI 版 `ZoomAnim` 注释）。
+/// 🔴 不许加缓动（用户 2026-09-02 定：「就线性的就好了，不要弹性」）。来龙去脉：定长 smoothstep（连点会跳）
+/// → 指数趋近（尾巴太长，一步 1.25× 要 750ms 才收敛）→ 临界阻尼弹簧 → 匀速直线。匀速的好处在于连点不跳：
+/// 没有「起步阶段」，改目标只换斜率；带缓动的版本每次改目标都等于把速度归零重来一次，所以一跳一跳。
 struct ZoomAnimState {
     var from: CGFloat
     var target: CGFloat

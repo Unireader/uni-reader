@@ -138,7 +138,7 @@ final class AgentChatNSView: NSView {
         // 尺寸连着变（拖分隔条 / 拖窗口）：**照常摆位**，露在视口里的回复正文当场跟着重排（`StaticMarkdownView` 自己管：
         // 视口外的停手再排），停手后 `finishResize` 再把没排的补齐、对一次滚动条。
         // 2026-09-21 用户定过「拖拽过程中不更新 UI」（当时逐帧把每条回复整篇重排，很卡）；2026-11-12 用户要「拖的时候也重排」，
-        // 正文改成按段显示（各段只重新折行，`AgentMarkdownBlocksView.swift`）、只排看得见的，于是改回边拖边排。
+        // 正文改成按段显示、只排看得见的，于是改回边拖边排（2026-12-02 换引擎后由引擎包的 `StaticMarkdownView` 接手）。
         var resizing = false
         if bounds.size != lastLaidOutSize {
             let now = Date()

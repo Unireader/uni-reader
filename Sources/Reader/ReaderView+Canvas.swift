@@ -2,7 +2,7 @@ import AppKit
 import QuartzCore
 import UniCore
 
-/// 画板模式：页边软边界的生长与补偿（v12，逻辑同 SwiftUI 版 `ReaderSurface+Canvas`）。
+/// 画板模式：页边软边界的生长与补偿（v12；做法沿用原 SwiftUI 版，2026-09 改写成 AppKit）。
 /// 文档宽 = 页宽 × (1 + 2 × 页边)，页在文档里右移页边那么多；改页边时同一次提交补一次横向滚动，
 /// 页面在屏幕上纹丝不动（落笔中跳档）或摆回视口正中（开关切换）。
 extension ReaderView {

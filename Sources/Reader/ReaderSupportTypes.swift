@@ -1,8 +1,7 @@
 import AppKit
 import UniCore
 
-// 阅读区的几样纯数据类型（从原 SwiftUI `PageStreamSupport` / `ReaderSurface+BoxSelect` /
-// `NoteEditorSheet` / `AIWebArea` 里搬出来，内容未改）。编辑菜单的落点见 `EditSurface`。
+// 阅读区的几样纯数据类型（2026-09 从原 SwiftUI 版各视图文件里搬出来，内容未改）。编辑菜单的落点见 `EditSurface`。
 
 /// Inspector 里点一条笔记的「编辑 / 查看」：交给同一扇窗口的阅读区弹 sheet（`ReaderWindowController` 接上，
 /// 清理方案 66.3；原来发全局通知、每扇窗口的阅读区各自比会话 id 认领）。

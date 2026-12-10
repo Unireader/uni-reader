@@ -28,7 +28,7 @@ final class ReaderPinView: NSView {
     static let noteSize = CGSize(width: 18, height: 18)
     static let scratchSize = CGSize(width: 16, height: 16)
     static let ribbonSize = CGSize(width: 26, height: 15)
-    /// 图钉半径（气泡避让用，= SwiftUI 版 `PageCellView.pinRadius`）。
+    /// 图钉半径（气泡避让用，数值沿用原 SwiftUI 版）。
     static let pinRadius: CGFloat = 9
 
     static func size(for kind: Kind) -> CGSize {

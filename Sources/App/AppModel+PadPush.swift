@@ -12,9 +12,10 @@ extension AppModel {
     /// 且在主线程**。旧实现在这里同步跑 `PageRenderer.png(maxWidth: 1600)` = PDFKit 渲染整页 →
     /// NSImage → TIFF（~13MB 未压缩）→ 重解码 → PNG deflate，大扫描件单次上百毫秒，还要和
     /// `PageRenderEngine` 的后台队列抢 PDFDocument 锁 → 连续翻页每跨一页卡顿一下（关掉平板服务即消失）。
-    /// 而那张图只存进 `LANServer.pagePNG` 给「无 `?i=` 的旧采集页」兜底，现役两端（web `render.ts`、
-    /// 安卓 `PageFetcher.kt`）一律走 `/page.png?i=N` → `pageProvider` → `renderPage`（服务 queue + NSCache）。
-    /// 即：纯浪费。故整段删除，兜底路由改为同样走 `pageProvider`（见 `LANServer.route`）。
+    /// 而那张图只存进 `LANServer.pagePNG` 给「无 `?i=` 的旧采集页」兜底，当时的平板端
+    /// 一律走 `/page.png?i=N` → `pageProvider` → `renderPage`（服务 queue + NSCache）。
+    /// 即：纯浪费。故整段删除；采集页 2026-10-30 删掉后，缺参数的请求直接回 400（见 `LANServer.route`），
+    /// 现在的平板端只有安卓（`PageFetcher.kt`）。
     func push() {
         guard server.hasClients, let s = padSession, let pdf = s.pdf,
               let b = s.pageSize(s.currentPageIndex) else { return }

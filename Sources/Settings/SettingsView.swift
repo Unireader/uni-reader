@@ -60,7 +60,7 @@ struct SettingsView: View {
     @State private var ocrLocalStatus: String?
     @State private var ocrLocalChecking = false
     /// 页图缓存上限（MB，= 真实占用；计费系数见 `PageRenderEngine.copiesPerImage`）。
-    /// ⚠️ 默认值与 `ContentView` 启动时那句 `?? 256` **必须一致**，改一处要改两处。
+    /// ⚠️ 默认值与启动时那句（`AppDelegate.applicationDidFinishLaunching`）**必须一致**：两处都用 `PageRenderEngine.cacheLimitDefaultMB`。
     @AppStorage(PageRenderEngine.cacheLimitKey) private var renderCacheMB = PageRenderEngine.cacheLimitDefaultMB
     // 扫描页增强参数（`ScanEnhanceParams`，键与默认值以那边为准）。阅读区听 UserDefaults 变化、防抖后按新参数出图。
     @AppStorage(ScanEnhanceParams.Key.denoise) private var enhDenoise = ScanEnhanceParams.defaults.denoise
@@ -69,7 +69,7 @@ struct SettingsView: View {
     @AppStorage(ScanEnhanceParams.Key.sharpen) private var enhSharpen = ScanEnhanceParams.defaults.sharpen
     @AppStorage(ScanEnhanceParams.Key.grayscale) private var enhGrayscale = ScanEnhanceParams.defaults.grayscale
     @AppStorage(ScanEnhanceParams.Key.supersample) private var enhSupersample = ScanEnhanceParams.defaults.supersample
-    /// 笔记气泡跟不跟页缩放（默认关 = 固定尺寸；阅读区 `ReaderSurface` 读同一个键）。
+    /// 笔记气泡跟不跟页缩放（默认关 = 固定尺寸；阅读区 `ReaderView+Overlay` 读同一个键）。
     @AppStorage(NoteBubble.followsZoomKey) private var bubbleFollowsZoom = false
     /// 气泡正文字号 / 编辑框字号（阅读区与 `MarkdownNoteEditor` 各读自己那个键）。
     @AppStorage(NoteBubble.fontSizeKey) private var bubbleFontSize = Int(NoteBubble.fixedFont)
@@ -83,10 +83,10 @@ struct SettingsView: View {
     /// 笔记阅读背景（`MarkdownLook.readingTintKey` / `readingPatternKey`，整页笔记和笔记小窗听 UserDefaults 变化当场换）。
     @AppStorage(MarkdownLook.readingTintKey) private var readingTint = false
     @AppStorage(MarkdownLook.readingPatternKey) private var readingPattern = MarkdownLook.ReadingPattern.none.rawValue
-    /// 搜索切换命中时是否播放高亮闪烁动画（阅读区 `ReaderSurface` 读同一个键）。
+    /// 搜索切换命中时是否播放高亮闪烁动画（阅读区 `ReaderView+Follow` 读同一个键）。
     @AppStorage(ReaderView.matchPulseKey) private var matchPulseEnabled = ReaderView.matchPulseDefault
     /// 框选文字再框到已选中区域时：true=合并（保留原有，只新增没框过的部分）、false=反选（重叠部分
-    /// 互相取消，同 Finder 图标视图 ⌘+拖惯例）。阅读区 `ReaderSurface+BoxSelect` 读同一个键。
+    /// 互相取消，同 Finder 图标视图 ⌘+拖惯例）。阅读区 `ReaderView+TextSelect` 读同一个键。
     @AppStorage(ReaderView.boxSelectMergeKey) private var boxSelectOverlapMerge = ReaderView.boxSelectMergeDefault
     /// 备份与回收站三项（`BACKUP-PLAN.md`）。**键名与 `BackupService.enabled` /
     /// `BackupService.intervalHours` / `WorkspaceManager.trashRetention` 的 getter 一一对应**，
@@ -223,7 +223,7 @@ struct SettingsView: View {
                 Text(L("Turning it off hides the Agent toolbar button and menu item, and ⌥-drag screenshots are no longer offered to it. A running agent is closed."))
             }
 
-            // 工具栏的显隐/排序改走**系统那套**（`.toolbar(id: "reader")`，见 `ContentView.toolbarContent`），
+            // 工具栏的显隐/排序改走**系统那套**（`NSToolbar` 自带的自定义，见 `ReaderWindowController+Toolbar`），
             // 这里只留一句指路——设置页再放一份开关就是两套状态打架。
             Section {
                 Text(L("Right-click the toolbar in a reading window and choose “Customize Toolbar…” to add, remove or rearrange buttons."))

@@ -101,7 +101,7 @@ public struct InkPageSummary: Identifiable, Equatable {
     public var colors: [InkColor]
     public var id: Int { page }
 
-    /// `json_extract` 要解每行 payload：几千行几十毫秒，**放后台调**（`InspectorView` 的 `.task`）。
+    /// `json_extract` 要解每行 payload：几千行几十毫秒，**放后台调**（`InspectorViewController.loadInkSummaries`）。
     public static func load(store: LibraryStore?, documentId: String?) -> [InkPageSummary] {
         guard let store, let documentId, let rows = try? store.inkPageSummaries(documentId: documentId) else { return [] }
         return rows.map { r in

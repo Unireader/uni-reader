@@ -252,7 +252,7 @@ P0-24 随 T8（✅ 72.1 / 72.3）、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段
 | 83 | `PITFALLS.md` 整理 | ✅ 本项提交（旧引擎整节 24 条原样挪到 `records/PITFALLS.md`（引用已删 spike 的标上删除提交号）；浮动标签栏删掉；`isTerminating` 按代码改对（⌘Q 不关窗，由 `applicationShouldTerminate` 逐扇结清）；Tahoe 工具栏改写成 `NSToolbar` 现状；Agent 面板「按段显示」改成每条正文一个只读视图；`tile()` 补上唯一例外、`.gap` 写明适用范围；变化通知规矩（T3）替掉「高频状态别挂 `@Published`」；工作区库口径与 `AGENTS.md` / `SQLite.swift` 一致；67 条加 `P-<模块>-<序号>` 编号，lint 查着的注规则名；`AGENTS.md` 速记跟着改；`history/2026-11.md` 一处指向挪走的条目改到 `records/`） |
 | 84 | `TODO.md` 整理 | ✅ 本项提交（「当前状态速览」里做完的 18 条与已修的 `MirrorApplyTests` 写死日期那条原文挪进 `history/2026-12.md`，速览只留接手要知道的现状；写法过期的改写：引擎版本以 `MDCORE_TAG` 为准、schema 路径改到 `UniStore`、0c 安卓公式改说「换同一个引擎」（原指向已不存在的 BUILD-DETAILS「RaTeX」）、`INK-CORE-UNIFY-PLAN.md` 已不在仓库、性能欠账里 SwiftUI 时代的派发那行注明路径已不存在、「打开集」已删；6b～6e 与第 10 条里「已写、待用户实测」的清单挪去 `MANUAL-CHECKS.md`（第 81 项）；0b 注明 `WorkspaceCreateTest` 自 v18 起已知失败；`HISTORY.md` 条目数按实际改对（12 月 10 条）；`CLEANUP-NOTES.md` 原文挪到 `records/`，原处一行指路） |
 | 85 | `STRUCTURE.md` 补全（含「包与模块」一节、按目录的文件清单） | ⬜ |
-| 86 | 代码注释走样 | ⬜ |
+| 86 | 代码注释走样 | ✅ 本项提交（59 个文件约 160 处，只动注释（去掉注释后与上一版逐字相同，脚本核对）：指向已删 SwiftUI 类型（`ContentView` / `PageStreamView` / `ReaderSurface` / `RootView` / `SidebarView` 等）的现状描述改成现行 AppKit 类型，纯历史的留一句来历；「见 SwiftUI 版注释」理由丢了的 5 处从 `cc55dbd^` 找回原理由写回本地（实化范围只扩不缩有上界、缩放动画的演进、⌘0 途中按 1:1、图层不用 `.low`、侧栏拖放）；把已删 `web/` 采集页当对端的改指安卓 / `server/web` / `spike/wire.js`，「三端」改「跨端」；旧引擎接口的说法改成 markdown-engine-native 的现状；`Quiet` 注释按 T3 改对；已不存在的类型名清单交给第 88 项的检查） |
 | 87 | 交叉引用、方案文档现状摘要、`AGENTS.md`、`server/AGENTS.md` | ⬜ |
 | 88 | `scripts/check-docs.sh` | ⬜ |
 

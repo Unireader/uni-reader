@@ -294,7 +294,7 @@ final class WorkspaceManager: ObservableObject {
     /// **彻底放手这个工作区**：关掉 SQLite 连接并置空 `store`，之后所有读写自动退化成 no-op。
     /// 由 `WorkspaceRegistry.maybeTeardown` 在「本工作区已无窗口 + 关窗时的最后一次写库已落地」时调用。
     ///
-    /// ⚠️ **不能只依赖 `deinit`**：实例的强引用在 `RootView` 的 `@State` 里，SwiftUI 关窗后何时释放
+    /// ⚠️ **不能只依赖 `deinit`**：实例的强引用在各阅读窗口（`ReaderWindowController.workspace`）上，关窗后何时释放
     /// 它没有保证；只要 `library.sqlite` 的 fd 还开着，工作区所在的**可移动硬盘就弹不出去**
     /// （用户 2026-08-05 报：必须退出整个 app 才能弹）。所以关闭必须是一个显式动作，而不是 ARC 的副产品。
     func teardown() {
@@ -427,8 +427,8 @@ final class WorkspaceManager: ObservableObject {
 
     /// 「这篇文档在本机有没有可打开的文件」的**缓存**（见 [hasLocalFile]）。
     ///
-    /// 🔴 算它要**查一次库 + 对每个候选路径 stat 一次**，所以绝不能在 view body 里现算
-    /// （2026-09-05 采样：`SidebarView.row` 每帧各跑一遍，连带 SQLite 89ms/8s）。
+    /// 🔴 算它要**查一次库 + 对每个候选路径 stat 一次**，所以绝不能在每行显示时现算
+    /// （2026-09-05 采样：当时 SwiftUI 侧栏每帧给每行各跑一遍，连带 SQLite 89ms/8s）。
     /// 这里存结果，视图只读字典。
     @Published private(set) var localFileFlags: [String: Bool] = [:]
 

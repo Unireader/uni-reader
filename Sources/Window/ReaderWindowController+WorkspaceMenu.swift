@@ -11,9 +11,9 @@ import UniSyncClient
 extension ReaderWindowController {
     // MARK: 工作区菜单
     //
-    // 迁移前这是 `SidebarView` 里一条 SwiftUI `.toolbar`（装进 hosting controller 后整块失效）。
+    // 迁移前这是 SwiftUI 侧栏里一条 `.toolbar`（装进 hosting controller 后整块失效）。
     // 「打开 / 新建 / 最近」窗口层自己就能做；「重命名 / 离线副本 / 同步」要弹的是侧栏那边的
-    // sheet，发通知过去（见 `SidebarView` 里接住的那四条）。
+    // sheet，直接调本窗口的侧栏（`sidebarVC`）。
 
     func workspaceMenu() -> NSMenu {
         let m = NSMenu()

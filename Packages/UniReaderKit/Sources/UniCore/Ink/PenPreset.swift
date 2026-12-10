@@ -1,8 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// 笔头类型：真正不同的笔触渲染效果（不只是换个颜色/名字）。公式细节见 `PageStreamView.drawStroke`
-/// 与 `capture.html` 的 `strokeWidthFor`（两边必须保持一致，否则 pad 本地实时反馈跟 Mac 同步后画面对不上）。
+/// 笔头类型：真正不同的笔触渲染效果（不只是换个颜色/名字）。画法见 Mac `InkRenderCG.drawStroke`；
+/// 安卓 `PadConst.strokeWidthFor`、服务器网页 `server/web/src/lib/inkmath.ts` 各有一份同公式
+/// （几边必须保持一致，否则平板本地实时反馈跟 Mac 同步后画面对不上）。
 public enum PenBrushType: String, Codable, CaseIterable {
     case ballpoint   // 圆珠笔：默认，压感响应适中（= 原来唯一的行为）
     case fountain    // 钢笔：压感响应更夸张，细笔画更细、重压更粗
@@ -28,7 +29,7 @@ public enum PenBrushType: String, Codable, CaseIterable {
     }
 
     /// 笔宽公式（`p`=压感 0~1，`w`=预设粗细）。marker 恒定不吃压感；fountain 压感响应更夸张；
-    /// pencil 响应弱一些。`PageStreamView.drawStroke` 用；capture.html 的 `strokeWidthFor` 是同一套公式的 JS 版。
+    /// pencil 响应弱一些。`InkRenderCG` 用；安卓 `PadConst.strokeWidthFor`、网页 `inkmath.ts` 的 `strokeWidth` 是同一套公式。
     public func strokeWidth(pressure p: Double, base w: Double) -> Double {
         switch self {
         case .ballpoint: return 0.6 + p * w
@@ -64,9 +65,9 @@ public enum PenBrushType: String, Codable, CaseIterable {
     public static let pencilWobbleFreq: Double = 0.025
 }
 
-/// 笔触差异化的**共享数学**——Mac 阅读区（SwiftUI GraphicsContext）与 capture.html（Canvas 2D）各写一份画法，
+/// 笔触差异化的**共享数学**——Mac（`InkRenderCG`，CoreGraphics）、安卓、服务器网页各写一份画法，
 /// 但线宽/锥度/铅笔多道/抖动/垂线这些参数与算法唯一出处在这里 + `PenBrushType`。
-/// capture.html 有一份等价 JS 版（真平板本地反馈），改这里要同步那边。
+/// 安卓（平板本地反馈）与 `server/web/src/lib/inkmath.ts` 各有一份等价实现，改这里要同步那两边。
 public enum InkRender {
     /// GLSL 风 hash → [-1,1]，种子用**归一化**坐标（缩放无关；铅笔纹理重绘不抖）。
     public static func jitter(_ x: Double, _ y: Double) -> Double {
@@ -83,7 +84,7 @@ public enum InkRender {
 }
 
 /// 一支收藏笔：名字 + 颜色（含透明度）+ 粗细 + 笔头类型。
-/// 画布悬浮工具条（`PenToolbar.swift`）实时增删改，非固定系统设置；采集页（平板）PageDown 仍能在列表里
+/// 画布悬浮笔架（`PenRackNSView`）实时增删改，非固定系统设置；平板 PageDown 仍能在列表里
 /// 循环、但列表内容由 Mac 推送同步（见 `AppModel.broadcastPens`），不再是启动时注入后就固定不变。
 /// 橡皮是独立「擦除」模式，不进笔列表。
 public struct PenPreset: Identifiable, Equatable, Codable {
@@ -111,7 +112,7 @@ public struct PenPreset: Identifiable, Equatable, Codable {
     }
 }
 
-/// 笔预设的持久化（本机 UserDefaults · JSON）。设置页编辑、采集页消费。
+/// 笔预设的持久化（本机 UserDefaults · JSON）。笔架编辑，推给平板用。
 public enum PenPresets {
     public static let key = "penPresets"
 

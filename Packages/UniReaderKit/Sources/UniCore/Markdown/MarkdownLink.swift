@@ -6,13 +6,12 @@ import Foundation
 /// 第一批那套「导入时把 `[[名字]]` 补成 `[[名字|<id>]]`」整段删除，连带别名 / 锚点的降级、
 /// 图片名的内容寻址改写也一并删掉。**导入 = 纯复制**。
 ///
-/// 于是链接改成按**名字**解析（`NoteIndex`）。笔记改名 / 挪目录时指向它的链接原本就断（用户 2026-09-20 接受）；
+/// 于是链接改成按**名字**解析（`NoteIndex`）。笔记改名 / 挪目录时指向它的链接起初就让它断（用户 2026-09-20 接受）；
 /// 2026-11-17 用户改为**改名时联动改链接**（`NoteIndex.relinked` / `NoteRelink`，只换目标名那一段），除此之外仍不改正文。
 ///
-/// 好消息是引擎**不会自己往文件里加 id**：`WikiLinkService.makeStorageState` 只把文件里本来就有的
-/// `|id` 原样写回去（那个 id 取自 `.wikiLinkID` 属性，而该属性是从**存储文本的竖线后缀**解析出来的，
-/// 不是问 resolver 要的）。文件里是 `[[名字]]`，编辑存盘之后还是 `[[名字]]`；`resolve()` 只决定
-/// 这个链接画成可点还是断链。
+/// Markdown 引擎（markdown-engine-native）编辑的就是原文，**不会自己往文件里加 id**：文件里是 `[[名字]]`，
+/// 编辑存盘之后还是 `[[名字]]`；引擎排版时拿去问宿主的 `resolveWiki`（App 侧 `WorkspaceWikiIndex.wikiInfo`）
+/// 只决定这个链接画成可点还是断链。
 ///
 /// 只依赖 Foundation，`Packages/UniReaderKit/Tests/UniCoreTests/MarkdownLinkTests.swift` 直接编它。
 public enum MarkdownLink {
@@ -75,7 +74,7 @@ public enum MarkdownLink {
 
     // MARK: - 语法零件
 
-    /// `[[…]]` / `![[…]]`。内层不许含 `[`、`]` 与换行（与引擎的 `storagePattern` 同口径）。
+    /// `[[…]]` / `![[…]]`。内层不许含 `[`、`]` 与换行（沿用旧 Markdown 引擎的口径）。
     static let wikiRegex = try! NSRegularExpression(pattern: #"!?\[\[([^\[\]\r\n]*)\]\]"#)
     /// `[文字](目标)` / `![文字](目标)`。目标不含空白与右括号（带空格的目标要写成 `<…>`，这里不碰）。
     static let inlineLinkRegex = try! NSRegularExpression(pattern: #"!?\[([^\[\]\r\n]*)\]\(([^()\s]*)\)"#)
@@ -83,8 +82,8 @@ public enum MarkdownLink {
     /// 把 `[[…]]` 里写的那一串收拾成**目标名**：去别名段、去锚点、去 Markdown 转义。
     ///
     /// 🔴 **表格里的竖线是转义的**（2026-09-20 用户的 vault 实测）：Obsidian 在表格单元格里写
-    /// `[[名字\|别名]]`，不转义的话 `|` 会把表格列切断。而引擎的解析正则 `[^\|\]…]*` 在**第一个**
-    /// 竖线处就切，不管前面有没有反斜杠——于是它交给 `resolve(displayName:)` 的名字尾巴上挂着一个 `\`，
+    /// `[[名字\|别名]]`，不转义的话 `|` 会把表格列切断。而引擎取目标（markdown-engine-native 的 `wiki_target`）在**第一个**
+    /// 竖线处就切，不管前面有没有反斜杠——于是它交给 `resolveWiki` 的名字尾巴上挂着一个 `\`，
     /// 怎么都查不中。同理它也**不去掉 `#锚点`**。所以这道收拾必须放在解析入口（`NoteIndex.note(for:)`），
     /// 只在 `WikiParts` 里做是不够的——引擎那条路根本不经过它。
     public static func linkTarget(_ raw: String) -> String {

@@ -4,7 +4,7 @@ import PDFKit
 /// 页坐标几何：PDFKit 原生页空间（`PageBitmap.effectiveBox` 局部——CropBox 优先、退化时退回 MediaBox，
 /// **左下原点，未旋转**）与显示归一化坐标（0~1，**左上原点**，含 rotation 的显示朝向，与
 /// `PageLayout`/`InkStroke` 同约定）之间的双向换算。
-/// 文字搜索高亮（`TextSearch`）和文字选择（`PageStreamView`）都复用同一套变换，保证同一套坐标真相。
+/// 文字搜索高亮（`TextSearch`）和文字选择（`ReaderView+TextSelect`）都复用同一套变换，保证同一套坐标真相。
 ///
 /// ⚠️ 假设 `characterBounds`/`PDFSelection.bounds(for:)`/`selectionFromPoint:toPoint:` 均按**未旋转**
 /// 局部坐标进出——rotation=0（绝大多数文档）按恒等变换必然正确；90/180/270 分支四角/点映射手推验证，
@@ -57,7 +57,7 @@ enum PageGeometry {
     }
 
     /// 一处 `PDFSelection` → 逐页的显示归一化行框（`selectionsByLine` 按行拆，各行框 rotation-aware 归一化）。
-    /// 文字选择高亮与搜索命中高亮共用同款画法（`PageCellView.fillNorm`）。
+    /// 文字选择高亮与搜索命中高亮共用同款画法（阅读区页图层的选区层与 `PageMarksLayer`）。
     /// `align` = 页号 → 扫描页对齐参数（没开返回 nil）：开着时行框再过一道对齐变换（四角包围盒）。
     static func normalizedLineRects(of selection: PDFSelection, in pdf: PDFDocument,
                                     align: (Int) -> PageAlign?) -> [Int: [CGRect]] {

@@ -10,7 +10,7 @@ import UniStore
 /// 同工作区的其余标签在 `WorkspaceManager.readers`（`WorkspaceWindows`）里，「已开着就切过去」「新开一个」都经它找。
 /// 「空窗口」表现为「一个没装文档的标签」。（名字沿用自建底部标签栏时期，那时一扇窗口装几个标签，`archive/MAC-TABS-PLAN.md`。）
 ///
-/// 🔴 **工作区仍是窗口级**：切工作区 = 换窗口（`RootView` 的既有纪律），标签不跨工作区
+/// 🔴 **工作区仍是窗口级**：切工作区 = 换窗口（SwiftUI 时期就定下的纪律），标签不跨工作区
 /// ——那要同时挂多份库连接，与「同一个库只许一个连接」的红线顶着来（同安卓端 §13 的拍板）。
 @MainActor
 final class TabsModel {
@@ -35,15 +35,13 @@ final class TabsModel {
     /// 转发标签的变更（标签又转发着它会话的变更：会话 → 标签 → 本对象 → 窗口里的各部件）。
     private var bag = Set<AnyCancellable>()
     private var closed = false
-    /// 本窗口的 NSWindow（`WindowAccessor` 拿到就交过来）。**新建标签时要立刻替它登记**——
-    /// 各处按会话 id 反查窗口（AI 浮窗吸附、⌘W 兜底关窗、「双击已打开的工作区 → 激活那扇窗」），
-    /// 只在 `onWindow` 那一下登记的话，之后新开的标签一律查不到。
+    /// 本窗口的 NSWindow（`ReaderWindowController` 建窗时经 `noteWindowObject` 交过来）。
+    /// 标签组排序 / 选中、未存笔记的检查都按它找窗口。
     ///
     /// 🔴 **必须是 `weak`**（2026-09-10 实测定位，「关掉全部工作区内存仍 1GB」的根因）：
-    /// NSWindow → contentViewController → 三个 `NSHostingController` → 根视图 `ReaderPane(tabs:)`
-    /// 强持有本对象，这里再强持有窗口就是一个环。窗口关了、controller 也放手了，整扇窗的对象图
-    /// （NSWindow / 分栏 / 116 个 hosting 视图 / 阅读区 `@State` 里的页图字典 / 会话 / PDF 文档）
-    /// 一个都不释放——`heap` 数出 4 扇早已关闭的窗口原封不动地活着。
+    /// NSWindow → contentViewController（分栏）→ 侧栏 / 阅读窗格 / Inspector 三个控制器都强持有本对象，
+    /// 这里再强持有窗口就是一个环。窗口关了、controller 也放手了，整扇窗的对象图一个都不释放——
+    /// 当时（SwiftUI 版，三段是 hosting 视图）`heap` 数出 4 扇早已关闭的窗口连同页图、会话、PDF 文档原封不动地活着。
     private weak var window: NSWindow?
 
     /// 关窗后整扇窗的对象图是否真的释放了，看这一行有没有来（`touch ~/Library/Logs/UniReader-ws.log`）。
@@ -410,7 +408,7 @@ final class TabsModel {
     }
 
     /// 冷启动恢复本工作区上次开着的那组标签。**每个工作区只做一次**，由
-    /// `WorkspaceRegistry.claimRestore` 把关（`ContentView.decideInitialContent`）。
+    /// `WorkspaceRegistry.claimRestore` 把关（`ReaderWindowController.decideInitialContent`）。
     ///
     /// 上限 `max`：从前是「本窗口开第一篇 + 最多再开 4 扇窗口」，现在全在一扇窗口里，
     /// 同样要有个数，否则「最近打开」很长时冷启动要一口气装载十几篇 PDF。

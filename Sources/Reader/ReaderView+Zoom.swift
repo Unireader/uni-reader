@@ -144,7 +144,9 @@ extension ReaderView {
             a.from = zoom
             a.progress = 0
             a.target = z1
-            a.fitAfter = fitAfter   // 新命令整个接管（含 nil），见 SwiftUI 版那条 ⌘0 途中按 1:1 的坑
+            // 新命令整个接管（含 nil）：只在非 nil 时覆盖的话，「⌘0 动画途中按 1:1」会留着 ⌘0 的 fitAfter，
+            // 到位后重定基准、倍率归 1，把 1:1 的结果当场吃掉
+            a.fitAfter = fitAfter
             zoomAnim = a
             return
         }

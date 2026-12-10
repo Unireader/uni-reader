@@ -9,7 +9,7 @@ enum PointerTool: String {
     case textSelect
     case ink
     case lasso
-    /// 框选截图：拖一个矩形 → 按页重渲染 → 塞进 AI 面板当前对话（见 `ReaderSurface+Snip`）。
+    /// 框选截图：拖一个矩形 → 按页重渲染 → 问 Agent / 复制图片 / 存为图片笔记（见 `ReaderView+Snip`）。
     /// 常驻用这个；临时截一块直接按住 ⌥ 拖即可，不必切工具。
     case snip
 }
@@ -78,7 +78,7 @@ final class AppModel: ObservableObject {
     private var pushedTOCKey = ""
 
     /// 平板当前工具状态镜像（设备级，跟文档无关）：驱动 Mac 阅读区悬浮笔工具条。
-    /// "note" | "erase" | "page"，与 capture.html 的 MODES.key 同值。
+    /// "note" | "erase" | "page"，与线格式里 `mode` 的取值同名（`PROTOCOL.md §4`，安卓端同值）。
     @Published var padMode: String = "note"
     /// 当前笔在 `pens` 里的下标。
     @Published var padPenIndex: Int = 0
@@ -458,7 +458,7 @@ final class AppModel: ObservableObject {
         AppDelegate.shared?.readerWindowControllers.first { $0.tabs.owns(id) }
     }
 
-    /// 某会话换了文档（`ContentView.loadSelected` 之后）：标题/书库 open 标记/目录全会变。
+    /// 某会话换了文档（`DocTabModel.load` 之后）：标题/书库 open 标记/目录全会变。
     /// 平板发起的 `openDoc` 也在这里收尾——新窗口装的正是它要的文档，就把平板锁过去。
     func sessionDocumentChanged(_ s: DocSession) {
         if let want = pendingPadFollowDocId, s.documentId == want {

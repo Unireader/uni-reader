@@ -4,7 +4,7 @@ import UniCore
 
 /// 跳转历史浮窗的**摆位与开关**（本端记忆：`UserDefaults`，不落库、不上线）。
 ///
-/// 🔴 **一扇窗口一份**（`ContentView` 的 `@StateObject`），与参考窗同样的理由：按会话 id 分的话
+/// 🔴 **一扇窗口一份**（`ReaderWindowController.jumpPanel`），与参考窗同样的理由：按会话 id 分的话
 /// 「切标签 = 换宿主」，浮窗会被重建、位置丢失；按窗口分才有「切到另一个标签，历史窗还摆在原处」。
 ///
 /// 历史**数据**本身不在这里——它按文档分，挂在 `DocSession.jumps` 上（见 `JumpHistory`），

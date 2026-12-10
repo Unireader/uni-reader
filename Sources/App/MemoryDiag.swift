@@ -118,8 +118,8 @@ struct PageHolding {
 
 /// 视图层持有量台账（键 = 持有者的 clientID，与渲染引擎的 wanted 隔离键同一个）。
 ///
-/// 每个持有者在自己的 body 求值里回报一次（`ReaderSurface.contentBody` / `RefPageStream.content` /
-/// `ThumbnailListView.keep`），视图消失时 `remove`。总量一变就转告 `PageRenderEngine`，
+/// 每个持有者攥着的页图一变就回报一次（`ReaderView.reportHoldings` / `RefPageStreamView.reportHoldings` /
+/// `ThumbnailListNSView.keep`），视图消失时 `remove`。总量一变就转告 `PageRenderEngine`，
 /// 缓存据此让出额度——「上限 512MB」从此约束的是**页位图总量**（视图挂载 + 缓存），不再只是缓存。
 final class PageHoldings {
     static let shared = PageHoldings()

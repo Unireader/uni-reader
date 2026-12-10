@@ -52,8 +52,7 @@ public struct JumpMark: Identifiable, Equatable {
 /// 一篇文档的跳转历史（浏览器式：一条线性轨迹 + 一个游标）。
 ///
 /// **纯值类型**，作为 `DocSession` 的 `@Published` 属性存放：改一下就自动通知视图
-/// （工具栏返回按钮的禁用态、浮窗列表都靠它），不必再嵌一层 `ObservableObject` 手工转发
-/// （`DocSession → DocTabModel → TabsModel → ContentView` 那条转发链已经现成）。
+/// （跳转历史浮窗 `JumpHistoryCard` 直接订 `DocSession.$jumps`），不必再嵌一层 `ObservableObject` 手工转发。
 ///
 /// 🔴 **一份也不落库**（同参考窗的视口状态）：它描述的是「这次阅读的来路」，关掉就该忘掉；
 /// 也**一个字节不上线**——平板下发的跳转会在 Mac 这边记一条，但历史本身不镜像回去，

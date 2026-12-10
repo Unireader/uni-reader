@@ -4,7 +4,7 @@ import UniCore
 
 /// 一页的**标记层**（在页图之上、笔迹之下）：文字高亮、文字批注的标记、搜索命中、OCR 调试块。
 /// 当前选区不在这里（2026-12-05 起是 `PageLayerGroup.selection` 那层矢量图层：拖选时每个鼠标事件都在变，别为它重画整页位图）。
-/// 画法与 SwiftUI 版 `PageCellView` 各层逐项一致（铺色 / 画线 / 画框三种画法、命中圆角 4pt、选区圆角 2pt……）。
+/// 画法沿用原 SwiftUI 版逐项不变（铺色 / 画线 / 画框三种画法、命中圆角 4pt、选区圆角 2pt……）。
 ///
 /// 图层在**文档坐标**里（页宽 = fit 宽），滚动视图缩放时整体拉伸；那些「固定屏幕点」的量（外扩 1pt、线宽 1.5pt）
 /// 用 `pt`（= 1 / 缩放倍率，一个屏幕点折成多少文档单位）换算，缩放停下后按新倍率重画一次。
@@ -151,14 +151,14 @@ final class PageMarksLayer: QuietLayer {
 }
 
 extension NoteType {
-    /// 类型色（AppKit）。SwiftUI 那份 `uiColor` 在第 8 步随 SwiftUI 视图一起删。
+    /// 类型色（AppKit）。
     var nsColor: NSColor {
         let c = NoteType.paletteRGB(colorKey)
         return NSColor(srgbRed: c.r / 255, green: c.g / 255, blue: c.b / 255, alpha: 1)
     }
 }
 
-/// 页面标记的配色常量（与 SwiftUI 版 `PageCellView` 同值）。
+/// 页面标记的配色常量（数值沿用原 SwiftUI 版）。
 enum ReaderMarkColors {
     /// 通用笔记的标记基色（暖黄）与铺色透明度。
     static let noteBase = NSColor(srgbRed: 1, green: 0.82, blue: 0.15, alpha: 1)

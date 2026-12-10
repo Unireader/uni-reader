@@ -2,7 +2,7 @@ import AppKit
 import UniCore
 
 /// 右键菜单与两个弹出气泡（高亮操作 / 书签），全部系统控件（`NSMenu` / `NSPopover` / `NSSegmentedControl` / `NSButton`）。
-/// 菜单项与顺序同 SwiftUI 版 `readerContextMenu`。
+/// 菜单项与顺序沿用原 SwiftUI 版的右键菜单。
 extension ReaderView {
 
     // MARK: 右键菜单

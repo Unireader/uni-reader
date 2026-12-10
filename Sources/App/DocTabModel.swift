@@ -7,16 +7,16 @@ import UniSync
 
 /// **一个标签页的完整状态与落库**（多标签方案见 `archive/MAC-TABS-PLAN.md`）。
 ///
-/// 这些代码原本散在 `ContentView` 里，靠十几条 `.onChange` 驱动。搬到这里的理由只有一条，
+/// 这些代码原本散在 SwiftUI 窗口根视图里，靠十几条 `.onChange` 驱动。搬到这里的理由只有一条，
 /// 但它是硬的：
 ///
 /// 🔴 **落库不能押在视图生命周期上。** 多标签之后「一个标签 = 今天的一个窗口」，而后台标签
 /// **没有视图在跑**——平板往后台标签写一笔、AI 面板绑到后台标签，若落库仍挂在
-/// `ContentView.onChange` 上就会静默丢数据。本类的订阅在 `init` 里建、在 `close()` 里断，
+/// 视图的 `.onChange` 上就会静默丢数据。本类的订阅在 `init` 里建、在 `close()` 里断，
 /// 与「这个标签当前可不可见」完全无关。
 ///
-/// （本项目已被视图生命周期坑过两次——「零尺寸视图 SwiftUI 根本不创建」`RootView.WindowCloser`
-/// 与「`onDisappear` 在窗口建立过程中空放一次」`WindowLifecycle`——所以也没走「给每个标签挂一个
+/// （本项目已被视图生命周期坑过两次——关窗用的零尺寸隐形视图「SwiftUI 根本不创建」，
+/// 与「`onDisappear` 在窗口建立过程中空放一次」——所以也没走「给每个标签挂一个
 /// 隐形视图替它跑 onChange」那条捷径。前者随 2026-09-01 的 AppKit 窗口层迁移一并删除，
 /// 教训仍然成立：**别把落库押在视图生命周期上**。）
 ///
@@ -169,7 +169,7 @@ final class DocTabModel: ObservableObject, Identifiable {
         bind()
     }
 
-    // MARK: - 订阅（替代原先 ContentView 的十几条 .onChange）
+    // MARK: - 订阅（替代原先 SwiftUI 窗口根视图的十几条 .onChange）
 
     /// 把一条 `@Published` 接成「与 SwiftUI `onChange` 等价」的订阅。
     ///
@@ -421,7 +421,7 @@ final class DocTabModel: ObservableObject, Identifiable {
 
     // MARK: - 选中加载
 
-    /// 切到另一篇文档（原 `ContentView.onChange(of: selectedDocID)` 那一整块）。
+    /// 切到另一篇文档（原 SwiftUI 版里 `.onChange(of: selectedDocID)` 那一整块）。
     func select(_ id: String?) {
         guard content != id.map({ .pdf(documentID: $0) }) else { return }
         scheduleFocus.clear()

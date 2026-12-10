@@ -41,9 +41,9 @@ final class WorkspaceRegistry: ObservableObject {
 
     /// 已实例化的工作区（标准化路径 → manager）。
     ///
-    /// ⚠️ **弱持有**：强引用在窗口那边（`RootView` 的 `@State`），池只登记「这条路径现在归谁」。
-    /// 早先是强引用 + 引用计数归零就摘掉条目，但那时旧实例**还活着**（SwiftUI 关窗后 `@State` 的
-    /// 释放是延后的，`ContentView` 的尾随进度补存也还能写库），这段空窗里同路径再 `acquire` 就会给
+    /// ⚠️ **弱持有**：强引用在窗口那边（`ReaderWindowController.workspace`），池只登记「这条路径现在归谁」。
+    /// 早先（SwiftUI 版）是强引用 + 引用计数归零就摘掉条目，但那时旧实例**还活着**（SwiftUI 关窗后 `@State` 的
+    /// 释放是延后的，窗口根视图的尾随进度补存也还能写库），这段空窗里同路径再 `acquire` 就会给
     /// 同一个库开出第二个 `LibraryStore` —— 正是本类型开头那条红线禁止的状态。改成弱引用后，
     /// 「同路径同实例」只取决于旧实例是否还活着，不再取决于引用计数的时序。
     ///
@@ -133,7 +133,7 @@ final class WorkspaceRegistry: ObservableObject {
     ///
     /// 这里**不校验**目标是不是真实工作区，因为它同时承担「首次启动在默认位置建库」。
     /// 「是不是真实工作区」由所有**用户手势**入口在此之前用 `WorkspaceManager.validate` 判掉：
-    /// 热启动走 `ContentView.routeToWorkspace`，冷启动双击与显式指定走 `RootView.resolve` 的 strict 分支。
+    /// 指定了路径的开窗走 `AppDelegate.makeReaderWindow` 里的 strict 校验，路由走 `route(to:strict:)`。
     /// 唯一不校验的来源是「上次/默认工作区」这条兜底。
     func acquire(folder: URL) throws -> WorkspaceManager {
         let k = Self.key(folder)
@@ -164,7 +164,7 @@ final class WorkspaceRegistry: ObservableObject {
     }
 
     /// 窗口放手：最后一个窗口关掉后（且该窗口的写库已落地），`maybeTeardown` 显式关掉 SQLite 连接
-    /// 并摘掉池条目 —— **不等 manager 自己析构**：那个时机挂在 SwiftUI 的 `@State` 上，没有保证，
+    /// 并摘掉池条目 —— **不等 manager 自己析构**：那个时机挂在窗口那一串对象的释放上，没有保证，
     /// 而连接一天不关，工作区所在的可移动硬盘就一天弹不出去。
     /// 退出前把每个工作区排队中的元数据小写（进度/打开集，`WorkspaceManager.bookkeeping`）同步落地。
     /// `teardown()` 自己也会排空，但退出路径不保证每个 manager 都走到 teardown，这里兜底。
@@ -272,8 +272,8 @@ final class WorkspaceRegistry: ObservableObject {
     /// `strict` = 严格校验（必须是含 `library.sqlite` 的真实工作区，不静默建空库）；校验失败抛错，
     /// 由调用方决定怎么提示（各窗口自己的 alert）。
     ///
-    /// ⚠️ **这件事是 app 级的，不能挂在某个窗口的 `ContentView` 上**（2026-07-29 实测踩到）：
-    /// 屏幕上只剩一个「打不开工作区」的错误态窗口时，那个窗口根本没有 `ContentView`，于是全 app
+    /// ⚠️ **这件事是 app 级的，不能挂在某个窗口的视图上**（2026-07-29 实测踩到，当时还是 SwiftUI 窗口）：
+    /// 屏幕上只剩一个「打不开工作区」的错误态窗口时，那个窗口根本没有正常的根视图，于是全 app
     /// 没有任何订阅者，双击请求被**静默丢弃**、`pendingWorkspacePath` 还留着陈旧值。
     /// 🔴 2026-09-01 窗口层迁到 AppKit 后，`openWindow` 那个参数没了——开窗归
     /// `AppDelegate.openReaderWindow`，app 级代码直接够得着。上面那条「只剩错误态窗口时请求被
@@ -324,7 +324,7 @@ final class WorkspaceRegistry: ObservableObject {
     /// 🔴 连接必须**同步**关（不能等窗口拆完）：只要 `library.sqlite` 的 fd 还开着，
     /// Finder 就报「磁盘正在使用中」——这正是 `WorkspaceManager.teardown()` 那条注释里
     /// 用户 2026-08-05 报过的「必须退出整个 app 才能弹盘」。PDF 的文件句柄挂在窗口的
-    /// 视图状态上，随窗口关闭走既有的那条结清链路（`ContentView.onDisappear`）。
+    /// 会话上，随窗口关闭走既有的那条结清链路（`ReaderWindowController.shutdown` → `DocSession.teardown`）。
     func evacuate(_ folder: URL) {
         let k = Self.key(folder)
         evacuated.insert(k)   // 这是 App 替用户关的窗：别当成「用户关了最后一扇窗」清掉它的标签（`AppDelegate.forget`）
@@ -345,8 +345,8 @@ final class WorkspaceRegistry: ObservableObject {
     }
 
     /// 认领「恢复上次打开的整组文档」这件事：每个工作区在本次运行内**只做一次**，首个认领者返回 true。
-    /// ⚠️ 没有这道闸会连锁开窗：`restoreSession` 自己就会 `openWindow`，而每个新窗口的 ContentView
-    /// 又会跑一次 restore。以前靠 App 级的 `didRestoreInitial` 挡着（全 app 只恢复一次），改成
+    /// ⚠️ 没有这道闸会连锁开窗：恢复一组标签自己就要开窗，而每个新窗口建好时
+    /// 又会跑一次恢复（`ReaderWindowController.decideInitialContent`）。以前靠 App 级的 `didRestoreInitial` 挡着（全 app 只恢复一次），改成
     /// 多工作区后那个标志失效了 —— 得按工作区各挡各的。⌘N 开的第二个窗口也会被这里挡下
     /// （它要的是一个空窗口，不是再恢复一遍）。
     func claimRestore(_ folder: URL) -> Bool {

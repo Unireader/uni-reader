@@ -230,8 +230,8 @@ public final class NoteFolder {
 /// 「名字 → 笔记」的解析索引（`[[…]]` 按**名字**解析，方案 §3 改版）。
 ///
 /// 🔴 2026-09-20 用户定：**文件里的 `[[…]]` 一个字都不许改**，所以不能靠写进文件的 id。
-/// 代价是 Obsidian 本来的代价：**笔记改名 / 挪目录，指向它的链接就断**——用户明确接受
-/// （「哪怕不兼容也不要改」）。
+/// 起初的代价是 Obsidian 本来的代价：笔记改名 / 挪目录，指向它的链接就断（用户当时接受）；
+/// 2026-11-17 起改名 / 挪目录时联动改指向它的链接（`NoteIndex.relinked` / `NoteRelink`，只换目标名那一段）。
 public struct NoteIndex {
     private var exact: [String: NoteRef] = [:]
     private var folded: [String: NoteRef] = [:]
@@ -354,7 +354,7 @@ public struct NoteIndex {
     ///
     /// **先按原样查一次**：名字里本来就带 `#` 或 `|` 的笔记（`C#入门` 这种）不该被收拾掉。
     /// 查不中再用 `MarkdownLink.linkTarget` 去掉别名段 / 锚点 / 转义之后重来一遍——
-    /// 引擎交给 `resolve(displayName:)` 的就是没收拾过的原串（见那个函数的注释）。
+    /// 引擎交给 `resolveWiki` 的就是没收拾过的原串（见 `MarkdownLink.linkTarget` 的注释）。
     public func note(for key: String) -> NoteRef? {
         let raw = Self.normalize(key)
         guard !raw.isEmpty else { return nil }
