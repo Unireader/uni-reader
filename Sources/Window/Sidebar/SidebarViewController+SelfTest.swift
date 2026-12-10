@@ -1,0 +1,67 @@
+import AppKit
+import Combine
+import Quartz
+import UniCore
+import UniStore
+
+
+#if DEBUG
+// MARK: - 自测用的访问口（`Sources/SelfTest/`，只在 Debug 包里有）
+extension SidebarViewController {
+    /// 按段更新后的样子对不对：①节点树和按工作区现在的数据整棵重建的一样（身份、顺序、显示）；
+    /// ②大纲视图逐行显示的就是节点树按展开状态摊开的那一串，每个节点的子节点数也对得上。对 = nil，不对 = 第一处不同。
+    func selfTestMismatch() -> String? {
+        applyDirty()
+        func compare(_ ns: [SidebarNode], _ vs: [SidebarTree.Node], _ path: String) -> String? {
+            guard ns.map(\.id) == vs.map(\.id) else { return "\(path) 底下：屏幕上 \(ns.map(\.id)) ≠ 重建 \(vs.map(\.id))" }
+            for (n, v) in zip(ns, vs) {
+                guard n.kind.looksSame(as: v.kind) else { return "\(n.id) 显示的不是最新的" }
+                if let m = compare(n.children, v.children, n.id) { return m }
+            }
+            return nil
+        }
+        if let m = compare(roots, SidebarTree.Segment.allCases.flatMap(build), "顶层") { return m }
+        var shown: [SidebarNode] = []
+        func walk(_ ns: [SidebarNode]) -> String? {
+            for n in ns {
+                shown.append(n)
+                if outline.numberOfChildren(ofItem: n) != n.children.count {
+                    return "\(n.id)：大纲视图记着 \(outline.numberOfChildren(ofItem: n)) 个子节点，实际 \(n.children.count) 个"
+                }
+                if outline.isItemExpanded(n), let m = walk(n.children) { return m }
+            }
+            return nil
+        }
+        if let m = walk(roots) { return m }
+        guard outline.numberOfRows == shown.count else { return "大纲视图 \(outline.numberOfRows) 行，节点树摊开 \(shown.count) 行" }
+        for (row, n) in shown.enumerated() where outline.item(atRow: row) as? SidebarNode !== n {
+            return "第 \(row) 行显示的不是 \(n.id)"
+        }
+        return nil
+    }
+
+    /// 此刻选中的行（选中键）。
+    var selfTestSelected: Set<String> { selectedRowIDs() }
+
+    /// 某个节点此刻是否展开着（按身份找，第一处）。
+    func selfTestExpanded(_ id: String) -> Bool? {
+        func find(_ ns: [SidebarNode]) -> SidebarNode? {
+            for n in ns { if n.id == id { return n }; if let f = find(n.children) { return f } }
+            return nil
+        }
+        return find(roots).map(outline.isItemExpanded)
+    }
+
+    /// 习题段里某一行（`ExerciseScope.rowID`）此刻显示的「已做」；没这一行 → nil。
+    func selfTestExerciseDone(rowID: String) -> Int?? {
+        func find(_ nodes: [SidebarNode]) -> Int?? {
+            for n in nodes {
+                if case .exercise(let scope, _, _, let done) = n.kind, scope.rowID == rowID { return .some(done) }
+                if let r = find(n.children) { return r }
+            }
+            return nil
+        }
+        return find(roots)
+    }
+}
+#endif
