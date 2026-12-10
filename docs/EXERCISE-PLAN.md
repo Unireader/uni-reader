@@ -26,6 +26,11 @@
 
 ## 现状摘要（2026-12-01 对照代码核对）
 
+> **2026-12-10 代码结构（清理方案 T13，行为不变）**：模型在 `UniCore/Exercise/` 按职责分文件（`ExerciseModel` / `ExerciseResponse` / `ExerciseImport` /
+> `ExerciseSummary` / `ExerciseChapter` / `ExerciseGroupNode` / `ExerciseScope` / `Exercise+Display` / `ExerciseWire`）；范围 `ExerciseScope` 是
+> 「清单（全部 / 错题本 / 收藏）× 位置（不限 / 书 / 章）」两维，范围键字符串不变；原题框规则只在 `ExerciseRegion.validate`；
+> 题组 `ExerciseDeck` 每次操作发一次 `changes`、库变了自己刷、清掉的记录自己对账；平板列表一项的线格式在 `ExerciseWire.entry`。
+
 习题 = 工作区里一条结构化记录（题干 + 选项 + 答案 + 解析 + 出处）。**识别不在 App 里**：Agent 看 PDF 页面后经 MCP 写入，App 负责练习、判题、错题本、收藏、回原题（§1）。
 
 **数据（跨端契约；当前库版本 v29，习题相关的版本是 v20 / v21 / v22 / v24 / v27 / v28）**
@@ -533,7 +538,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 - **MCP**：`list_exercises` 每道题多 `note`（没写就不带这个键）；`update_exercises` 可以给 `note`（整段替换，空串 = 删掉），
   说明里写明**只在用户要求时写**（`MCPGuidance.server`（原 `MCPServer.instructions`）、Agent 面板上下文串、`skills/unireader-exercise-import/SKILL.md` 同）。
   `import_exercises` 不收它。写入经 `WorkspaceManager.saveExercise`：笔记变了另调 `setExerciseNote`。
-- 它和 PDF 上的文字笔记（批注，`note` 表）是两回事：界面上叫「笔记」，英文键用 `Add a Note` / `Edit Note` / `My Note`
+- 它和 PDF 上的文字笔记（批注，`note` 表）是两回事：界面上叫「笔记」，练习页那一块的标题英文键是 `Notes`
   （`Add Note` / `Note` 已被批注占用、中文是「添加批注」「批注」）。
 
 ### 12.2 重做上次做错的
@@ -738,7 +743,7 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 - 高亮：判完之后在题干 / 文章 / 选项正文里选中一段，右键「高亮」；选区碰到已有的高亮（或右键点在高亮上）多一项「去掉高亮」。
   没判时右键没有这两项、选项整行仍是点选；判完选项正文可以划选（`ExerciseOptionRow.hitTest` 锁住时放行给正文）。
   底色：用户高亮 = 系统黄 40%，当前空 = 强调色 28%。实现：`StaticMarkdownView.highlights`（按 `plainText` 里第几处找、上背景色，不改字、不重排）
-  + `selectionMenu`（右键菜单多给的项）；`AgentTextBlockView.setBackgrounds`。
+  + `selectionMenu`（右键菜单多给的项）；上色由引擎做（`canvas.setHighlights`）。
 - 平板模式2 没做文章一栏（线格式没改），Mac 发给平板时把文章拼进题干（`ExercisePassage.inlined`：标题 + 正文 + 分隔线 + 题干，当前空 `==(21)==`），
   平板上能看能做；模式2 没有高亮。
 

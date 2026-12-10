@@ -146,40 +146,10 @@ extension AppModel {
             targets[docId] = t
             return t
         }
-        func code(_ c: Bool?) -> Int { c == nil ? 0 : (c! ? 1 : 2) }
         for e in d.items {
-            let stat = d.stats[e.id]
-            // 填空 / 主观题平板本轮不能作答（`EXERCISE-PLAN.md §11.6`）：只发题干，作答与答案一概不发，平板显示「到 Mac 上作答」
-            let choice = e.kind.isChoice
-            let a = choice ? d.answer(for: e) : nil
             let hasOriginal = e.documentId != nil && e.page != nil
-            var flags = 0
-            if e.starred { flags |= 1 }
-            if e.wrong { flags |= 2 }
-            if e.payload.figure { flags |= 4 }
-            if hasOriginal { flags |= 8 }
-            if e.answerFromAgent { flags |= 16 }
-            var shown = 0
-            var lastAt = 0.0
-            if let a {
-                switch a.earlier {
-                case nil: shown = 1
-                case .practiced(let at)?: shown = 2; lastAt = (at?.timeIntervalSince1970 ?? 0) * 1000
-                case .book?: shown = 3
-                }
-            }
-            list.append([
-                "id": e.id, "number": e.number, "page": e.page.map { $0 + 1 } ?? 0, "kind": e.kind.rawValue,
-                "flags": flags, "chapter": ExerciseChapter.display(e.chapter), "section": e.section,
-                // 阅读理解 / 完形填空：线格式没有文章一栏，拼进题干（`EXERCISE-PLAN.md §32.5`）
-                "stem": e.payload.passage.map { $0.inlined(into: e.payload.stem, current: e.payload.blank) } ?? e.payload.stem,
-                "options": e.payload.options.map { ["key": $0.key, "text": $0.text] },
-                "answer": choice ? e.payload.answer.joined() : "", "explanation": choice ? e.payload.explanation ?? "" : "",
-                "shown": shown, "chosen": a.map { Exercise.answerString($0.chosen) } ?? "", "correct": code(a?.correct),
-                "lastAt": lastAt, "tries": stat?.attempts ?? 0, "rights": stat?.correct ?? 0,
-                "marked": choice ? stat?.markedAnswer ?? "" : "",
-                "markedCorrect": !choice || stat?.markedAnswer == nil ? 0 : code(stat?.markedCorrect),
-            ])
+            list.append(ExerciseWire.entry(e, shown: e.kind.isChoice ? d.answer(for: e) : nil, stats: d.stats[e.id],
+                                           hasOriginal: hasOriginal))
             if hasOriginal, let docId = e.documentId, let t = target(docId) {
                 // 跨页的题几段拼一张（同 Mac 本机 `ExerciseOriginal.source`，`EXERCISE-PLAN.md §26`）
                 let slices = e.originalSlices(pageCount: t.pageCount > 0 ? t.pageCount : nil)

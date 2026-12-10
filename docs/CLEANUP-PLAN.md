@@ -195,8 +195,14 @@ P0-24 随 T8、P0-25 / P0-36 随 T7、P0-32 随第 2 阶段的诊断代码一起
 | 69.3 | `register` 的「后开窗口补摆一次」与 `$documents` 订阅体合成 `applyDocuments(to:)`（WC B14 / D17） | ✅ `6ec963d`（攒到下一拍改用 `CoalescedRefresh`，注释写清为什么不能靠订阅本身：订阅只在第一扇登记时建、书单没变就不再来） |
 | 70 | T7 笔迹几何共用（含 P0-25、P0-36） | ✅ 70.1–70.2（2026-12-10；收尾的 `session.inkEdited()` 不需要了：页边软边界本来就跟着 `session.$strokes` 的订阅走，`inkMovedRev` 与提交后补调的 `refreshCanvasMargin()` 一并删掉；平板长按判定状态机（AS F4）与安卓 `PadConst.LP` 的向量留到安卓那一轮） |
 | 70.1 | 框选 / 擦除 / 外框 / 页尺寸 / 画板锚点 / 图钉的几何收成一份（RD B1 / B2 / B4 / B8 / B9，AS B4-B9 / B17，AL B4） | ✅ `70d4cbd`（`UniCore/Ink/`：`LassoGeometry`（选中框外扩、手柄命中、起手判定、按手柄算缩放比、预览变换与手柄外框、光晕宽）、`LassoRegion`（Mac 松手的多边形 / 平板选区解析与命中）、`InkSelection`（页内 / 画布的命中、刚性平移、缩放、删除；返回改过的那份数组，没改不写回）、`InkEdit.erase`（整笔 / 局部、带外框预筛，页内与纸上共用）/ `lineTo` / `scaledWidth`、`InkStroke.bounds(padding:)`、`InkWire`（线上点集解码、笔迹字典、布尔字段）、`PinGeometry`、`PageAspect.fallback`、`BoardLayout.anchor` / `viewportY`；`InkPaste` 挪进 `UniCore`。App：`DocSession+InkSelection`（`moveInk` / `scaleInk` / `deleteInk` / `moveScratch` 一族，四条路都调）、`DocSession.pageSize` / `pageAspect`（平板 `layout`、长按判定改用它，P0-25）；`ReaderView+Lasso`、`ScratchPadNSView`、`AppModel` 平板页内 / 纸上的框选与剪贴板、两份擦除、两份点集解码与笔迹字典、两份尺子落点都改调共用的。模块测试 `InkSelectionTests` 16 条（含擦除预筛与逐点算 200 组随机对照、画板锚点往返）；界面测试加旋转页的 `pageSize`） |
-| 70.2 | 自测：四条路径同一套规则 | ✅ 本项提交（自测 `lasso`：平板经上行入口、Mac 经阅读区松手提交，把同样的笔挪过页边——都停在页边、形状不变、两边结果相同；缩放线宽跟着变；四步撤得回；局部 / 整笔擦除、隐藏图层不被擦；纸上框选不夹、放大、局部擦） |
-| 71 | T13 习题模型与界面 | ⬜ |
+| 70.2 | 自测：四条路径同一套规则 | ✅ `fef8b69`（自测 `lasso`：平板经上行入口、Mac 经阅读区松手提交，把同样的笔挪过页边——都停在页边、形状不变、两边结果相同；缩放线宽跟着变；四步撤得回；局部 / 整笔擦除、隐藏图层不被擦；纸上框选不夹、放大、局部擦） |
+| 71 | T13 习题模型与界面 | ✅ 71.1–71.6（2026-12-10；`ExerciseDeck.swift` / `ExerciseOriginal.swift` 已在第 2.3 节挪好；平板列表线格式的向量文件留到安卓那一轮，Mac 侧先用模块测试钉住） |
+| 71.1 | `Exercise.swift` 拆 7 个文件；`ExerciseScope` 改「清单 × 位置」两维（AL C1 / D3） | ✅ `7a4951f`（范围键一字不变，模块测试 `ExerciseScopeTests` 钉住九种组合的键；拆开后 check-public 认出 28 个多余的 `public`） |
+| 71.2 | 导入校验改 `throws`；原题框校验收成 `ExerciseRegion.validate` 一处（AL D4 / B19） | ✅ `f73209b`（导入、MCP 改题、App 拖框三处同一份规则；`validate` 带页数时顺带查跨页越界，MCP 两处补查删掉；`ExerciseRegionValidateTests`） |
+| 71.3 | 题号 / 题型名 / 页码 / 结果那行 / 复制文字收成 `Exercise+Display`（WF 二·B.5-B.7、F.2、F.3） | ✅ `9cb0f72`（`ExerciseDisplayTests`：九种对错组合的句子、谁判的、+N、跨页、完形填空、复制不带答案） |
+| 71.4 | 题组的变化通知（WF 二·D.1-D.3、B.9、D.10） | ✅ `706ec6f`（每份一个 `changes`、来源作参数、`perform` 并成一次；题组自己订库变化；清记录在刷新时对账、`forgetAnswers` 删；练习页 / 列表各自订、露着才画；平板同步只订平板开着那组；自测 `padExercise`） |
+| 71.5 | 练习页拆排版、正文先量后摆；`StaticMarkdownView`（WF 二·C.1、D.5-D.7、B.8，一·E6） | ✅ `882fb32`（界面测试 `testOneLayoutPassSettles`） |
+| 71.6 | 平板习题列表一项的线格式抽成 `ExerciseWire.entry`（AS F16）+ 文档 | ✅ 本项提交（`ExerciseWireTests`：flags 各位、shown 1/2/3、correct 0/1/2、填空 / 主观题不发答案与书上作答） |
 | 72 | T8 MCP（含 P0-24；`open_schedule` 改 `.navigate`，决策 14） | ⬜ |
 | 73 | T11 Markdown 文本扫描只有一份规则 | ⬜ |
 | 74 | T12 OCR 与页面文字只有一份规则 | ⬜ |

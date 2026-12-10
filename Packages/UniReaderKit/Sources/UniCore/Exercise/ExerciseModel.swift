@@ -200,7 +200,7 @@ public struct ExercisePassage: Codable, Equatable {
 
     /// 平板模式2 用（线格式只有题干一栏，`EXERCISE-PLAN.md §32.5`）：文章 + 分隔线 + 题干拼成一段，
     /// 完形填空的空号写成粗体 `(21)`，当前这一空再用 `==…==` 标出来。
-    public func inlined(into stem: String, current blank: String?) -> String {
+    func inlined(into stem: String, current blank: String?) -> String {
         var body = text
         if kind == .cloze {
             let ns = text as NSString
