@@ -203,11 +203,16 @@ extension SidebarViewController {
     private func promptExerciseGroup(rename old: String) {
         textPrompt(title: L("Rename Group"), placeholder: L("Group Name"), initial: old) { [weak self] raw in
             guard let self else { return }
-            let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty, name != old else { return }
-            do { try self.workspace.renameExerciseGroup(old, to: name) } catch { Alerts.report(error, in: self.view.window) }
-            for c in self.workspace.readers.all { c.tabs.exerciseGroupRenamed(from: old, to: name) }
+            do { try self.renameExerciseGroup(old, to: raw) } catch { Alerts.report(error, in: self.view.window) }
         }
+    }
+
+    /// 问到新名字之后那一步（自测绕过问话框直接调）：改名 → 各窗口里开着这个分组的习题标签跟着换。
+    func renameExerciseGroup(_ old: String, to raw: String) throws {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != old else { return }
+        try workspace.renameExerciseGroup(old, to: name)
+        for c in workspace.readers.all { c.tabs.exerciseGroupRenamed(from: old, to: name) }
     }
 
     private func confirmRemoveChapters(_ documentId: String) {

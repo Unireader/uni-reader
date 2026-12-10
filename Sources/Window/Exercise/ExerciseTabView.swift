@@ -315,3 +315,10 @@ extension ExerciseTabView {
     /// 编辑菜单与单键落到这道题的草稿纸（清理方案第 67 项）。
     var editSurface: EditSurface? { scratchPadView }
 }
+
+#if DEBUG
+extension ExerciseTabView {
+    /// 自测：练习页本身。
+    var selfTestPractice: ExercisePracticeView { practice }
+}
+#endif
