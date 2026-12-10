@@ -43,4 +43,34 @@ final class ExerciseOriginalKeyTests: XCTestCase {
             XCTAssertLessThan(c.whiteComponent, 0.25, "角上 (\(x), \(y)) 是框里的黑色，不是框外的白边")
         }
     }
+
+    /// 跨页题的原题图上下拼（`EXERCISE-PLAN.md` 清单 110，原写「待用户实测」）：两页各框一块同样宽的，按同一个倍率渲（字一样大）、
+    /// 第一块在上、中间一条浅灰分隔、总高 = 两块高 + 分隔。第 1 页框里是黑块、第 2 页框里是中灰块，靠颜色认上下。
+    func testCrossPageOriginalStacksTwoSlicesAtTheSameScale() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("stack-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("p.pdf")
+        var box = CGRect(x: 0, y: 0, width: 600, height: 800)
+        let ctx = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        for gray in [0.0, 0.5] {
+            ctx.beginPDFPage(nil)
+            ctx.setFillColor(CGColor(gray: 1, alpha: 1)); ctx.fill(box)
+            ctx.setFillColor(CGColor(gray: gray, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: 600, height: 800))
+            ctx.endPDFPage()
+        }
+        ctx.closePDF()
+        // 第 1 页框 600×200（宽 1、高 0.25），第 2 页框 600×100（宽 1、高 0.125）：同宽 → 同倍率
+        let src = ExerciseImageSource(path: url.path, slices: [ExerciseSlice(page: 0, region: [0, 0.5, 1, 0.25], align: nil),
+                                                              ExerciseSlice(page: 1, region: [0, 0, 1, 0.125], align: nil)])
+        let out = try XCTUnwrap(ExerciseOriginal.jpegSized(src, pixelWidth: 600))
+        XCTAssertEqual(out.width, 600)
+        XCTAssertEqual(out.height, 200 + 100 + 8, accuracy: 2, "总高 = 两块按同一倍率的高 + 8 像素分隔（\(out.height)）")
+        let rep = try XCTUnwrap(NSBitmapImageRep(data: out.data))
+        func gray(_ y: Int) -> CGFloat { rep.colorAt(x: 300, y: y)?.usingColorSpace(.deviceGray)?.whiteComponent ?? -1 }
+        XCTAssertLessThan(gray(100), 0.15, "上面是第 1 页那块（黑）")
+        XCTAssertEqual(gray(204), 0.85, accuracy: 0.06, "中间一条浅灰分隔")
+        let lower = gray(260)   // PDF 里 50% 灰经色彩空间换算后读回来不是正好 0.5，只要明显介于黑白之间
+        XCTAssertTrue(lower > 0.3 && lower < 0.75, "下面是第 2 页那块（中灰，读回 \(lower)）")
+    }
 }

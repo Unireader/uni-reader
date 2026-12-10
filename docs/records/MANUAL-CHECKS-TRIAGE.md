@@ -218,7 +218,7 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 110 | 跨页题：选「第 N–N+1 页」框两块 → 原题图上下拼、中间浅灰线、两块字一样大 | B | 切片规则由 `ExerciseTests`「跨页的题：next_regions」覆盖；缺出图：模块 / 界面测试对两块等宽的框出原题图，查两段缩放比相同、总高 = 两段高 + 分隔线。灰线好不好看归 C |
+| 110 | 跨页题：选「第 N–N+1 页」框两块 → 原题图上下拼、中间浅灰线、两块字一样大 | A | 界面测试 `ExerciseOriginalKeyTests.testCrossPageOriginalStacksTwoSlicesAtTheSameScale`（2026-12-10）：两页各框一块同宽的，出图总高 = 两块按同一倍率的高 + 8 像素分隔，上黑下灰、中间浅灰线（灰线好不好看归观感） |
 | 111 | 再打开页数停在 N–N+1、两框都在；改回只在第 N 页保存后只剩第一块 | A | 界面测试 `ExerciseRegionPickerTests`（2026-12-10）：选两页存成 next，再打开第二块在；改回一页保存只剩第一块 |
 | 112 | 顶行、列表「页」一列显示「第 N–N+1 页」/「N–N+1」；引用名字也是 | A | 模块测试 `ExerciseDisplayTests.labelsAndPages`（`pageLabel == "Pages 5–6"`、`pageRange == "5–6"`、`headline` 含页码） |
 | 113 | 让 Agent 导跨页题 → 给 `next_regions` 拼上第二块 | D | 真 Agent |
