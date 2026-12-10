@@ -102,12 +102,14 @@ enum SidebarDragCases {
 
         // 72：习题顶层换位置，侧栏没有空白行，发给平板的顺序同侧栏；章节拖不起来
         var exIds: [String] = []
-        for (doc, ch) in [(x.docId, ["自测章\(tag)"]), (docs[0], [])] as [(String, [String])] {
-            var q: MCPObject = ["page": 1, "number": "拖\(tag)", "type": "subjective", "stem": "拖拽"]
+        let looseGroup = "自测分组\(tag)"
+        for (doc, ch) in [(x.docId, ["自测章\(tag)"]), (docs[0], []), (nil, [])] as [(String?, [String])] {
+            var q: MCPObject = ["number": "拖\(tag)", "type": "subjective", "stem": "拖拽"]
+            if doc != nil { q["page"] = 1 }
             if !ch.isEmpty { q["chapter"] = ch }
-            let res = try await x.app.mcp.catalog.call(name: "import_exercises", arguments: [
-                "workspace": ws.folder?.path ?? "", "document_id": doc, "chapters": "none", "exercises": [q],
-            ], context: ctx)
+            var args: MCPObject = ["workspace": ws.folder?.path ?? "", "exercises": [q]]
+            if let doc { args["document_id"] = doc; args["chapters"] = "none" } else { args["group"] = looseGroup }   // 不关联 PDF：存进一个分组
+            let res = try await x.app.mcp.catalog.call(name: "import_exercises", arguments: args, context: ctx)
             exIds += (((res["structuredContent"] as? MCPObject)?["results"] as? [MCPObject]) ?? []).compactMap { $0["id"] as? String }
         }
         cleanups.append { try? ws.trashExercises(ids: exIds) }
@@ -119,21 +121,26 @@ enum SidebarDragCases {
             x.check(!sb.selfTestCanDrag([chapter]), "章节那一行拖不起来")
         } else { x.check(false, "书底下没有章节那一行（\(sb.selfTestChildren(book) ?? [])）") }
         let e0 = sb.selfTestChildren("§exercises") ?? []
-        // 能拖的那几行（不关联 PDF 的分组在顶层也有一行，但它的选中键带章节路径，按现在的规矩拖不起来，见分拣明细第 72 条的疑点）
-        let tops = drags(e0).filter { sb.selfTestCanDrag([$0]) }
-        let fixed = drags(e0).filter { !tops.contains($0) }
-        guard tops.count >= 2, let last = tops.last else { x.check(false, "习题顶层能拖的不够两行"); return }
-        r = sb.selfTestDrop([last], into: "§exercises", at: e0.firstIndex(of: tops[0]) ?? 0)
+        // 每一行都能拖，含不关联 PDF 的分组（用户 2026-12-10 定：原来拖不起来，拖别的行之后还会跳到最前）
+        let tops = drags(e0)
+        let groupRow = ExerciseScope.chapter(ExerciseScope.looseId, [looseGroup]).rowID
+        x.check(tops.contains(groupRow) && tops.allSatisfy { sb.selfTestCanDrag([$0]) }, "习题顶层每一行都能拖，含不关联 PDF 的分组（\(tops.map { $0.suffix(10) })）")
+        guard tops.count >= 3, tops.contains(groupRow) else { x.check(false, "习题顶层不够三行 / 没有那个分组"); return }
+        r = sb.selfTestDrop([groupRow], into: "§exercises", at: e0.firstIndex(of: tops[0]) ?? 0)
         await settle()
         let e1 = drags(sb.selfTestChildren("§exercises") ?? [])
-        if !fixed.isEmpty {
-            x.metric("习题顶层有 \(fixed.count) 行拖不起来（不关联 PDF 的分组）：拖之前在第 \(fixed.compactMap { drags(e0).firstIndex(of: $0) }.map { $0 + 1 }) 行，"
-                     + "拖之后在第 \(fixed.compactMap { e1.firstIndex(of: $0) }.map { $0 + 1 }) 行（存顺序时只存能拖的那几行，待用户定）")
-        }
-        x.check(r.accepted && e1.filter(tops.contains).first == last && e1.count == drags(e0).count, "习题顶层：最后一行拖到最前、行数不变（放得下 \(r.allowed)、放成 \(r.accepted)；前 \(tops.map { $0.suffix(10) })，后 \(e1.map { $0.suffix(10) })）")
+        x.check(r.accepted && e1.first == groupRow && e1.count == tops.count, "习题顶层：分组那一行拖到最前、行数不变（\(e1.map { $0.suffix(10) })）")
+        // 再拖别的一行：分组待在原处，不跳位
+        let mover = e1.last!, at = (sb.selfTestChildren("§exercises") ?? []).firstIndex(of: e1[1]) ?? 1
+        r = sb.selfTestDrop([mover], into: "§exercises", at: at)
+        await settle()
+        let e2 = drags(sb.selfTestChildren("§exercises") ?? [])
+        x.check(r.accepted && e2.first == groupRow && e2.count == tops.count && e2[1] == mover,
+                "再把最后一行拖到第二：它到第二、分组还在最前（\(e2.map { $0.suffix(10) })）")
+        x.check(ws.exerciseOrder.contains(ExerciseScope.chapter(ExerciseScope.looseId, [looseGroup]).key), "分组的位置存进了顺序")
         x.check(sb.selfTestMismatch() == nil, "放下后侧栏和重建的树一致（没有空白行）")
         let pad = ws.exerciseGroups().map(\.scope.rowID)
-        x.check(pad == e1.filter(pad.contains), "发给平板的习题顺序同侧栏（\(pad.count) 组）")
+        x.check(pad == e2.filter(pad.contains), "发给平板的习题顺序同侧栏（\(pad.count) 组）")
     }
 }
 #endif

@@ -72,7 +72,15 @@ extension WorkspaceManager {
     func exerciseGroups() -> [ExerciseGroupNode] {
         let rows = ExerciseGroupNode.build(exerciseSummary, documents: exerciseBooks, title: exerciseScopeTitle,
                                            noChapter: L("No Chapter"), noGroup: L("Ungrouped"))
-        return SidebarOrder.apply(rows, order: exerciseOrder, id: \.scope.key)
+        let order = exerciseOrder
+        // 错题本 / 收藏底下的书和不关联 PDF 的分组跟着顶层那一行的先后（书本来就按 `exerciseBooks` 排了，这里把分组也排进去）
+        let sorted = rows.map { r -> ExerciseGroupNode in
+            guard r.scope.chapterPath == nil, r.scope.documentId == nil, r.scope.list != .all else { return r }
+            var r = r
+            r.children = SidebarOrder.apply(r.children, order: order, id: \.scope.topLevelKey)
+            return r
+        }
+        return SidebarOrder.apply(sorted, order: order, id: \.scope.key)
     }
 
     /// 侧栏拖完：存下顶层各行的新顺序。侧栏靠 `stateChanged()` 重建；平板抽屉经 `.exercisesChanged` 重发分组

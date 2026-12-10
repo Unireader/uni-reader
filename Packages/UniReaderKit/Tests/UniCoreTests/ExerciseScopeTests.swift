@@ -85,6 +85,23 @@ import Testing
         #expect(d.done(.all) == 2 && d.done(.starred) == 1 && d.done(.chapter(doc, ["一"])) == 2)
         #expect(d.done(.wrong) == nil && d.done(.wrongChapter(doc, ["一"])) == nil)   // 错题本那一支不显示「已做」
     }
+
+    /// 和书并列的那一级（侧栏能拖、顶层顺序里占位置）：书、不关联 PDF 的分组与「未分组」，三个清单底下都算；章节不算。
+    /// 错题本 / 收藏底下那一行跟着顶层排，顶层键去掉清单前缀。
+    @Test func bookLevelRowsAndTheirTopLevelKey() {
+        let loose = ExerciseScope.looseId
+        for s in [ExerciseScope.document(doc), .wrongDocument(doc), .starredDocument(doc),
+                  .chapter(loose, ["分组"]), .wrongChapter(loose, ["分组"]), .starredChapter(loose, ["分组"]), .chapter(loose, [])] {
+            #expect(s.isBookLevel, "\(s.key) 和书并列")
+        }
+        for s in [ExerciseScope.all, .wrong, .starred, .chapter(doc, ["第一章"]), .chapter(doc, []), .chapter(loose, ["分组", "小节"]),
+                  .document(loose)] {
+            #expect(!s.isBookLevel, "\(s.key) 不和书并列")
+        }
+        #expect(ExerciseScope.wrongChapter(loose, ["分组"]).topLevelKey == ExerciseScope.chapter(loose, ["分组"]).key)
+        #expect(ExerciseScope.starredDocument(doc).topLevelKey == ExerciseScope.document(doc).key)
+        #expect(ExerciseScope.document(doc).topLevelKey == ExerciseScope.document(doc).key)
+    }
 }
 
 /// 原题框一处校验（清理方案 T13；原来导入、改题、App 拖框三处规则不一）。

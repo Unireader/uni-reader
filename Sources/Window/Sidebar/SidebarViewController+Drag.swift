@@ -10,13 +10,14 @@ extension SidebarViewController {
 
     static let rowDragType = NSPasteboard.PasteboardType("tech.xvanturing.unireader.sidebar-row")
 
-    /// 能拖的行：书库分组里的书、目录里的笔记、画板、习题那一段的顶层各行（全部 / 错题本 / 收藏 / 每本书）
-    /// 与错题本 / 收藏底下的书。段头、子目录、章节（跟着书里的页码走）不能拖。
+    /// 能拖的行：书库分组里的书、目录里的笔记、画板、习题那一段的顶层各行（全部 / 错题本 / 收藏 / 每本书 / 不关联 PDF 的每个分组）
+    /// 与错题本 / 收藏底下的书和分组。段头、子目录、章节（跟着书里的页码走）不能拖。
+    /// 不关联 PDF 的分组 2026-12-10 起能拖（用户定；原来拖不起来，拖别的行之后还会跳到最前）。
     private func isDraggable(_ n: SidebarNode) -> Bool {
         switch n.kind {
         case .doc, .md, .board: return true
         case .exercise(let scope, _, _, _):
-            return scope.chapterPath == nil
+            return scope.chapterPath == nil || scope.isBookLevel
         default: return false
         }
     }
@@ -177,8 +178,8 @@ extension SidebarViewController {
                 // 顶层各行（全部 / 错题本 / 收藏 / 每本书）的先后
                 try workspace.setExerciseOrder(rowIDs.compactMap { ExerciseScope(rowID: $0)?.key })
             case .exercise:
-                // 错题本 / 收藏底下的几本书：顶层顺序里那几本书占着的位置按新顺序填
-                let books = rowIDs.compactMap { ExerciseScope(rowID: $0)?.documentId }.map { ExerciseScope.document($0).key }
+                // 错题本 / 收藏底下的几本书和分组：顶层顺序里它们占着的位置按新顺序填
+                let books = rowIDs.compactMap { ExerciseScope(rowID: $0) }.filter(\.isBookLevel).map(\.topLevelKey)
                 try workspace.setExerciseOrder(SidebarOrder.fill(workspace.exerciseGroups().map(\.scope.key), group: books))
             default:
                 break

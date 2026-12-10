@@ -152,6 +152,19 @@ public struct ExerciseScope: Hashable {
         self.init(list, .document(String(rest.dropFirst(4))))
     }
 
+    /// 和书并列的那一级（侧栏能拖、顶层顺序里占一个位置）：一本书，或不关联 PDF 的一个分组 / 「未分组」那一行（§33）——
+    /// 顶层、错题本底下、收藏底下都算。书底下的章节、分组底下的章节不算。
+    public var isBookLevel: Bool {
+        switch place {
+        case .anywhere: return false
+        case .document(let id): return id != Self.looseId
+        case .chapter(let id, let path): return id == Self.looseId && path.count <= 1
+        }
+    }
+
+    /// 这一行在顶层顺序（`exercise_order`）里用的键：错题本 / 收藏底下的书和分组跟着顶层那一行排，键去掉清单前缀。
+    public var topLevelKey: String { ExerciseScope(.all, place).key }
+
     public var rowID: String { Self.rowPrefix + key }
     public init?(rowID: String) {
         guard rowID.hasPrefix(Self.rowPrefix) else { return nil }
