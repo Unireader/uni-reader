@@ -196,7 +196,7 @@ enum MCPCases {
         ]
         /// 调不了的只读工具与原因（新加的工具要么进上面的清单，要么写进这里）。
         let skipped: [String: String] = [
-            "render_exercise_answer": "要有带手写的作答，自测造不出来",
+            "render_exercise_answer": "要先在题的草稿纸上写：自测 exerciseScratch 真调",
             "read_conversation": "要有 Agent 面板的对话记录",
             "render_anim": "要一段合法的 anim 源码：自测 mcpRenders 真调",
             "render_graph": "要一段合法的 grapher 源码，另有 grapher 测试",
