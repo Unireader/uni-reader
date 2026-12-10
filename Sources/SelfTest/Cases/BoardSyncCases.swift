@@ -87,6 +87,16 @@ enum BoardSyncCases {
                 "跟随平板：收敛到第 5 页 0.3 处（\(a.map { "第 \($0.page + 1) 页 \(String(format: "%.3f", $0.frac))" } ?? "无")）")
         let echoed = frames.filter { $0["type"] as? String == "boardScroll" }.count
         x.check(echoed == 0, "跟随中不回发：发出 \(echoed) 条 boardScroll")
+        await x.sleep(0.1)
+        x.check(!view.selfTestFrameDriverRunning, "跟随收敛后帧驱动撤了")
+
+        // 视口过渡和跟随平板同时在走：共用一个帧驱动，两样都走完就撤（清理方案第 78 项，原来各起一个）
+        view.selfTestAnimateToPage(1)
+        app.applyBoardScroll(["id": board.id.uuidString, "page": 3, "frac": 0.0, "t": t0 + 500], to: s)
+        x.check(view.selfTestFrameDriverRunning, "过渡与跟随同时在走：帧驱动在跑")
+        _ = await x.wait(3) { !view.selfTestFrameDriverRunning }
+        x.check(!view.selfTestFrameDriverRunning && !view.selfTestFollowingPad, "两样都走完：帧驱动撤了")
+        frames.removeAll()
 
         // 平板再滚（就近一小段，跟随走平滑动画），跟随途中本机滚一下：不再跟，改由本机领头、把自己的位置发给平板
         app.applyBoardScroll(["id": board.id.uuidString, "page": 5, "frac": 0.2, "t": t0 + 1000], to: s)

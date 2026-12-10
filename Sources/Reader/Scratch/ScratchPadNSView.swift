@@ -64,7 +64,8 @@ final class ScratchPadNSView: NSView {
     private var minimapStrokesStale = true
     /// 分页画板跟随平板滚动（`followPad`）：平滑器 + 帧驱动 + 「这一下是跟随挪的」标记 + 上次广播出去的位置
     private let follower = ScrollFollower()
-    private var followLink: CADisplayLink?
+    /// 帧驱动只有一个（清理方案第 78 项 / RD B18，原来跟随平板、视口过渡各起一个）：有活（跟随在走 / 过渡在走）就跑，都停了就撤。
+    private var frameLink: CADisplayLink?
     private var followDriving = false
     private var lastSentAnchor: (page: Int, frac: Double)?
     private let liveLayer = ScratchInkCALayer()
@@ -475,30 +476,34 @@ final class ScratchPadNSView: NSView {
         guard paged, standalone, didPlace else { return }
         follower.pageCount = session.boardPages.count
         follower.apply(ScrollAnchor(page: page, frac: frac, seq: 0, origin: "pad", senderT: t))
-        if followLink == nil {
-            let link = displayLink(target: self, selector: #selector(followTick))
-            link.add(to: .main, forMode: .common)
-            followLink = link
-        }
+        needFrames()
     }
 
-    @objc private func followTick() {
-        if let p = follower.step(now: CACurrentMediaTime()), paged {
+    /// 要逐帧走了：帧驱动没起就起一个。
+    private func needFrames() {
+        guard frameLink == nil else { return }
+        let link = displayLink(target: self, selector: #selector(frameTick))
+        link.add(to: .main, forMode: .common)
+        frameLink = link
+    }
+
+    /// 每帧：视口过渡走一步、跟随平板走一步；两样都没活了就撤掉帧驱动。
+    @objc private func frameTick() {
+        if viewportAnim != nil { animStep() }
+        if follower.isActive, let p = follower.step(now: CACurrentMediaTime()), paged {
             vp.origin.y = CGFloat(session.boardLayout.viewportY(position: p, zoom: Double(vp.zoom), anchorLine: Double(anchorLine)))
             clampViewport()
             followDriving = true
             viewportChanged()
             followDriving = false
         }
-        if !follower.isActive { followLink?.invalidate(); followLink = nil }
+        if viewportAnim == nil && !follower.isActive { frameLink?.invalidate(); frameLink = nil }
     }
 
     /// 本机动了视口（滚轮 / 捏合 / 拖动 / 点击 / 回中 / minimap）：不再跟平板，此后本机领头。
     func stopFollow() {
-        guard follower.isActive || follower.isSuppressing || followLink != nil else { return }
-        follower.reset()
-        followLink?.invalidate()
-        followLink = nil
+        guard follower.isActive || follower.isSuppressing else { return }
+        follower.reset()   // 帧驱动下一帧看到没活了自己撤
     }
 
     /// 记下此刻的同步位置；是本机自己动的（不是在跟平板）就广播给平板。
@@ -598,32 +603,24 @@ final class ScratchPadNSView: NSView {
     }
 
     private var viewportAnim: (from: ScratchViewport, to: ScratchViewport, start: CFTimeInterval)?
-    private var animLink: CADisplayLink?
 
     /// 回中 / 适应内容：0.18s 缓出过渡（逐帧改视口，整层重画）。
     func animateViewport(to target: ScratchViewport) {
         stopFollow()
         viewportAnim = (vp, target, CACurrentMediaTime())
-        if animLink == nil {
-            let link = displayLink(target: self, selector: #selector(animStep))
-            link.add(to: .main, forMode: .common)
-            animLink = link
-        }
+        needFrames()
     }
 
-    @objc private func animStep() {
-        guard let a = viewportAnim else { animLink?.invalidate(); animLink = nil; return }
+    /// 过渡走一步（`frameTick` 调）。
+    private func animStep() {
+        guard let a = viewportAnim else { return }
         let t = min(1, (CACurrentMediaTime() - a.start) / 0.18)
         let e = 1 - pow(1 - t, 3)
         vp = ScratchViewport(origin: CGPoint(x: a.from.origin.x + (a.to.origin.x - a.from.origin.x) * e,
                                              y: a.from.origin.y + (a.to.origin.y - a.from.origin.y) * e),
                              zoom: a.from.zoom + (a.to.zoom - a.from.zoom) * e)
         viewportChanged()
-        if t >= 1 {
-            viewportAnim = nil
-            animLink?.invalidate()
-            animLink = nil
-        }
+        if t >= 1 { viewportAnim = nil }
     }
 
     private func togglePage() {
@@ -699,7 +696,11 @@ extension ScratchPadNSView {
     }
 
     /// 还在跟随平板滚动吗（平滑跟随的动画还在走）。
-    var selfTestFollowingPad: Bool { follower.isActive || followLink != nil }
+    var selfTestFollowingPad: Bool { follower.isActive }
+    /// 帧驱动在不在跑（只有一个）。
+    var selfTestFrameDriverRunning: Bool { frameLink != nil }
+    /// 回中 / 适应内容那种视口过渡（同工具条按钮走的那条路）。
+    func selfTestAnimateToPage(_ i: Int) { animateViewport(to: pageTop(i)) }
 }
 #endif
 
