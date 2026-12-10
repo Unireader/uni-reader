@@ -234,15 +234,15 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 194 | 点「草稿纸」盖满练习区、能写、橡皮 / 框选 / 撤销照常；关闭键或 Esc 收起 | B | 界面测试 / 自测：开 `ExerciseTabView` 的草稿纸开关，查 `ExerciseScratchPane` 显示且 frame = 练习区；经 `AppModel+Scratch` 落一笔查 `host` 会话里多一笔；发 Esc 查 `onRequestClose` 后收起。入口 `App/ExerciseScratch.swift`、`Window/Exercise/ExerciseScratchPane.swift` |
-| 195 | 开着草稿纸换题 → 换成那道的纸；翻回来还在；交卷前后都能写 | B | `ExerciseScratchLeaseTests` 只覆盖共用与放手；缺换题：写一笔后 `deck.go(to:)` 查 pane 的 host 换成新题（空）、翻回 strokes 还在 |
+| 194 | 点「草稿纸」盖满练习区、能写、橡皮 / 框选 / 撤销照常；关闭键或 Esc 收起 | A | 自测 `exerciseScratch`（2026-12-10）：开草稿纸盖满练习区、接上这道题的纸、写一笔落库、点关闭收起（橡皮 / 框选 / 撤销走画板那套另有测试；Esc 键本身未测） |
+| 195 | 开着草稿纸换题 → 换成那道的纸；翻回来还在；交卷前后都能写 | A | 自测 `exerciseScratch`（2026-12-10）：开着草稿纸换题换成那道的纸（空）、翻回来写的那一笔还在（交卷后照样能写未单独测） |
 | 195a | 纸上浮着题目卡片：拖标题挪位置、点标题收起；重开位置还在；换题跟着换；平板同样 | B | 界面测试 `QuestionCardLayoutTests` 只查了标题落在顶部标题条；缺：拖动后记的比例、收起状态写进 UserDefaults 再建卡片读回、换题后卡片题干变了。平板那一半是 D |
 | 196 | 侧栏画板、⌘P、`list_boards` 都看不到题目草稿纸 | A | 模块测试 `BoardStoreTests` ⑧「题目草稿纸存成画板、group_name = exercise，不进画板列表」（侧栏、⌘P、`list_boards` 都读这份列表） |
 | 197 | 以前小画板手写过的题：第一次开草稿纸时那次手写已在纸上 | B | 模块 / 界面测试：造一条带 `ink` 的老作答，`ExerciseScratchHost.acquire` 后查纸上笔数 = 老笔画数、库里多了 `board_note` 行、作答里的 `ink` 原样留着 |
 | 198 | 平板模式2 草稿纸盖上来、双向实时 | D | 平板（Mac 一侧可测：`exOpen` 后下发的 `scratchpads` 帧里那张 id = 题目 id，见 `padMirror` 写法） |
 | 199 | 平板换题先显示「正在打开…」再换纸；离开习题页回原草稿纸 | D | 平板界面 |
 | 200a | 安卓模式1 草稿纸 | D | 安卓 |
-| 200 | 「让 Agent 批改」附的是草稿纸；`render_exercise_answer` 看到的也是它 | B | `readSchemas` 把 `render_exercise_answer` 列为「造不出带手写的作答」跳过——现在写一笔草稿纸就能造：自测给题的草稿纸写一笔后调它，查 `from == "scratch_paper"` 且有图；附件 = `ExerciseScratchHost.png` 非空 |
+| 200 | 「让 Agent 批改」附的是草稿纸；`render_exercise_answer` 看到的也是它 | A | 自测 `exerciseScratch`（2026-12-10）：写一笔再交卷，render_exercise_answer 出的是草稿纸那张图（from = scratch_paper） |
 
 ### §30.1
 

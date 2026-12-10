@@ -776,6 +776,7 @@
 | `Sources/SelfTest/Cases/BoardSyncCases.swift` | 分页画板与平板同步：没显示过的按库里视口广播、后台时平板滚动停手写库、平板回传视口只写三列。 | BOARD-NOTE-PLAN.md §10.1、§12 | 自测 `boardSync`、`boardFollow` |
 | `Sources/SelfTest/Cases/EditMenuCases.swift` | 编辑菜单与单键走响应者链的用例：撤销 / 重做、按键、文字框拿焦点、草稿纸开着时落到对的地方。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/ExerciseGroupCases.swift` | 不关联 PDF 的习题分组：同组同题号更新、别组各是各的；能练、原题 / 到原页灰；改名标题跟着换、同名合并；换组 / 移出；习题标签存档恢复、移除章节、没目录提示。 | EXERCISE-PLAN.md §14、§33 | 自测 `exerciseGroups`、`exerciseTabs` |
+| `Sources/SelfTest/Cases/ExerciseScratchCases.swift` | 练习页草稿纸：盖满练习区能写、换题换纸翻回还在、render_exercise_answer 出草稿纸、关闭收起。 | EXERCISE-PLAN.md §29 | 自测 `exerciseScratch` |
 | `Sources/SelfTest/Cases/ExercisePracticeCases.swift` | 练习页接线：题目链接停在那道；Agent 补答案当场换；Agent 收藏星标亮；到 PDF 原页。 | EXERCISE-PLAN.md §9.2 | 自测 `practiceWiring` |
 | `Sources/SelfTest/Cases/InkCases.swift` | 笔迹用例：平板写字、收笔交接、批量改、框选与擦除的四条路径、写满字的页、滚过写满字的页、跳到正在写的那一页。 | SELFTEST.md | —、`inkPagingJump`、`inkMarginOnOpen` |
 | `Sources/SelfTest/Cases/LinkCompleteCases.swift` | 笔记里打 `[[` 的候选列表：贴着光标下方、回车写成 `[[名字]]`、Esc 后不再弹、切标签 / 关窗列表没了。往真编辑区打字、按键。 | MARKDOWN-NOTES-PLAN.md §12 | 自测 `linkComplete` |
