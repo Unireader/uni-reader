@@ -76,6 +76,7 @@ struct SelfTestCase {
         .init(key: "boardSync", title: "分页画板与平板同步（没显示过的按库里视口广播；后台时平板滚动停手写库；平板回传视口只写三列）", run: BoardSyncCases.boardSync),
         .init(key: "tabChrome", title: "标签之间的界面状态（切标签侧栏 / Inspector 跟着上一个摆、平板跟过去；三个标签「管理备份」只弹一张表）", run: TabChromeCases.tabChrome),
         .init(key: "boardPages", title: "分页画板的页操作（插页 / 删页 / 改背景 / 改尺寸：笔迹跟着页走、撤销栈清空、落库不重写、重开还在）", run: BoardPageCases.boardPages),
+        .init(key: "convertToImported", title: "引用目录「转为导入」（引用那段没了、Notes/ 下多出同名目录、标签跟过去、刚打的字还在、原目录还在）", run: NoteSourceCases.convertToImported),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),

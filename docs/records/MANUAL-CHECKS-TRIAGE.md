@@ -380,7 +380,7 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| §4.3 | 引用目录「转为导入…」：段落消失、`Notes/` 多同名目录、标签跟过去、刚打的字还在、原目录没变 | B | 界面测试：`TestWorkspaces` 建工作区 + 临时目录写进 `note_sources`；开 `MarkdownDocView` 塞未存文字 → 调 `WorkspaceManager.convertReferenceToImported(id:)`（`Sources/App/WorkspaceManager+NoteImport.swift:91`）；查 `Notes/<名>/` 逐字节相同、`note_sources` 没有这个 id、原目录内容与修改时间不变、标签 `noteRef` 换成新位置且编辑器文字还在。再测一遍「本机没有目录、只有 `NotesMirror/<id>/`」从镜像复制那条 |
+| §4.3 | 引用目录「转为导入…」：段落消失、`Notes/` 多同名目录、标签跟过去、刚打的字还在、原目录没变 | A | 自测 `convertToImported`（2026-12-10）：走侧栏菜单同一串调用——引用段没了、Notes/ 下同样的目录结构、刚打的字跟过去、标签跟到新位置、原目录还在（确认框跳过） |
 | §10 ① | 段头右键「添加这台电脑上的位置…」 | B | 直接调 `addReferencedNotesLocation(id:url:)`（`WorkspaceManager+Markdown.swift:61`）：新路径排最前、`localPath` 用它；已被别的源用 / 在工作区里时返回对应的 `AddLocationResult` |
 | §10 ② | 另一台电脑同步后段名不再标「不在这台电脑上」、笔记能打开 | B | 合并已有 A：`MirrorDiffTests` 的 `mergeNoteSources` 8 项、服务器 `testNoteSourcesMergePathsAcrossDevices`。缺的是显示：`paths` 里有一条本机存在时，自测读侧栏引用源段标题不带后缀、`noteRootURL` 非空、能开出笔记 |
 | §10 ③ | 「位置」子菜单打勾、在访达中显示、移除（至少留一条） | B | 自测用 `sb.selfTestMenuTitles` 取引用源段头菜单，查「位置」子菜单每条路径与勾；调 `removeReferencedNotesLocation(id:path:)`（`:78`）删到只剩一条时查不让删（访达那项不测） |

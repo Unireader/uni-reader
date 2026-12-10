@@ -779,6 +779,7 @@
 | `Sources/SelfTest/Cases/MCPCases.swift` | MCP 工具经工具表真调一遍：入参读取器与 id 前缀解析在真工具里生效（模块测试只测得到函数本身）。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/MCPContentCases.swift` | MCP 工具结果的内容：命中页、出图、选区、跳转与返回、列表与会话一致、开着 / 关着的文档各走对路、自建目录读回、新建工作区拒绝重复。 | MCP-PLAN.md §16、§17 | 自测 `mcpContent` |
 | `Sources/SelfTest/Cases/MCPMarkdownCases.swift` | Agent 改 Markdown 笔记的一组工具：建、同名再建、挪目录、改名联动改链接、插页面图、删除后断链、反向链接。 | MARKDOWN-NOTES-PLAN.md §14~§16、§22 | 自测 `mcpMarkdownTools` |
+| `Sources/SelfTest/Cases/NoteSourceCases.swift` | 引用目录「转为导入」：引用段没了、Notes/ 下多出同名目录、标签跟过去、刚打的字还在、原目录还在。 | MARKDOWN-NOTES-PLAN.md §4.3 | 自测 `convertToImported` |
 | `Sources/SelfTest/Cases/PadMirrorCases.swift` | 平板镜像用例：录下发给平板的每一帧，按平板的规矩拼出它手上那份，每步核对与 Mac 一致；平板习题同理。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/PanelCases.swift` | 窗口与面板用例：Inspector、拖窗口、缩略图、习题侧栏、全工作区搜索、批量导入。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/QuickOpenCases.swift` | ⌘P 快速打开：面板位置与开合、打开到弹出它的标签、两千道题时的弹出耗时与缓存。 | QUICK-OPEN-PLAN.md §5、§6.5、§9 | 自测 `quickOpen` |
