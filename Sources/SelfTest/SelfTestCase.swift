@@ -20,6 +20,7 @@ struct SelfTestCase {
         .init(key: "ink", title: "平板写字（每个笔点不惊动整扇窗口；正在写的那一笔只画外框）", run: InkCases.ink),
         .init(key: "inkHandoff", title: "按手写节奏连写（收笔交接时这一笔一直在屏幕上）", run: InkCases.handoff),
         .init(key: "inkBatch", title: "一次改一大批笔迹（框选移动 / 擦除：落库对账在主线程花多久）", run: InkCases.batch),
+        .init(key: "lasso", title: "框选与擦除的四条路径同一套规则（平板与 Mac 挪到页边结果相同、不压扁；纸上不夹；两种擦除）", run: InkCases.lasso),
         // Inspector / 侧栏 / 窗口（`Cases/PanelCases.swift`）
         .init(key: "inspector", title: "Inspector（收起时不刷新；翻页只改进度；「今天」页不跟着写字查库）", run: PanelCases.inspector),
         // 阅读区（`Cases/ReaderCases.swift`）

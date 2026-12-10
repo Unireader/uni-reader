@@ -212,7 +212,7 @@ Mac 上点开的气泡不会跟着同步到平板。
 线上不带 id/name，Mac **按下标对齐**写回 `app.pens` 的 color/width/type；数目不符说明两端列表版本错位，
 整包丢弃。写回触发 `pens` 的 didSet 自动落盘并 `broadcastPens` 全端对齐（平板会收到自己改动经 Mac 确认后的回声）。
 
-`eraser`（橡皮设置，双向）：`size` = **归一化半径**（页宽比，默认 0.02；直径 = 2×size，与 `eraseNear`/
+`eraser`（橡皮设置，双向）：`size` = **归一化半径**（页宽比，默认 0.02；直径 = 2×size，与 `InkEdit.erase`/
 `InkEdit.splitStroke` 的命中半径同义）；`mode` u8 `0=整笔 1=局部`（默认 1：整笔=任一点命中即删整条，
 局部=剔除命中点、剩余连续段各成新笔画）；`ring` u8 `0=关 1=开`（默认 1：笔尖/光标处的橡皮尺寸圆环）。
 C→S：平板改橡皮设置；S→C：Mac 侧变更（或新客户端接入补发）时下发同步。
@@ -236,22 +236,22 @@ Mac 与 pad 各有一颗按钮，同一把锁，双向同步（回声抑制同 `
 （`InkLayer.next(after:)`），追加后立即设为当前作画图层。
 
 `lassoMove`（框选移动提交，平板发起，C→S）：`mode=lasso` 下平板本地用与 Mac 端
-`ReaderSurface+Lasso.finishLassoSelect` 同一套算法对本地镜像的
+`LassoRegion` / `InkSelection`（`UniCore/Ink/`，Mac 本机框选与平板这条路共用）同一套算法对本地镜像的
 `strokes`/`notes` 做框选判定与拖动 ghost 预览，这一步**纯本地、不上行**（同 `eraseHit` 先例：
 命中算法客户端复刻一份，只为即时回显）；只有松手提交移动时才发这一条：`x0,y0,x1,y1` = 框选
 区域的包围盒（页内归一化，`min≤max`），`dx,dy` = 拖动位移（页内归一化，可为负）。Mac 收到后
 **不信任平板的本地判定结果**，而是用同一套命中算法在自己的真源 `session.strokes`/`textNotes`
-上重新框选、`InkEdit.translated` 平移命中项、持久化，再 `broadcastStrokes`/
-`broadcastNotes` 把结果镜像回所有客户端——与 `erase`（平板发点、Mac 用真源做 `eraseNear`）是
+上重新框选、`InkSelection.translate` 刚性平移命中项（位移先整体夹进可写区间）、持久化，再 `broadcastStrokes`/
+`broadcastNotes` 把结果镜像回所有客户端——与 `erase`（平板发点、Mac 用真源做 `InkEdit.erase`）是
 同一套「客户端乐观预览 + 服务端复判执行」惯例，规避了 `strokes`/`notes` 线上不带稳定 id、
 平板无法直接引用具体某条笔迹/注解的问题。
 
 **尾部可选多边形**（同 `gotoPage.frac` 先例，缺省 = 老形态字节不变）：自由框选（2026-08-17 起，
 三端框选一律为不规则路径而非矩形）时，平板把框选路径逐点附上——`u16 n` + n 个 (`f32 x`,`f32 y`)
 页内归一化点（n≥3，首尾自动闭合；JSON 形态为扁平数组 `poly:[x0,y0,x1,y1,…]`）。有尾部时 Mac 按
-**多边形命中**复判（笔迹任一点落多边形内、注解 anchor 中心落多边形内，`InkEdit.pointInPolygon`
-射线法）；无尾部则按 `x0..y1` 矩形命中（兼容老客户端）。命中规则与 Mac 本机
-`finishLassoSelect` 严格一致——多端实现同一算法，改动必须三端同步。
+**多边形命中**复判（笔迹任一点落多边形内、注解 anchor 中心落多边形内，射线法）；无尾部则按 `x0..y1`
+矩形命中（兼容老客户端）。解析与命中都在 `LassoRegion`，Mac 本机框选松手时也用它——安卓模式 1 与平板本地预览
+是同一算法的 Kotlin 版，改动必须几端同步。
 
 `lassoScale`（框选缩放提交，平板发起，C→S，2026-08-17 新增）：与 `lassoMove` 同一套
 「客户端乐观预览 + 服务端复判执行」惯例，提交的是缩放而非平移：`ax,ay` = 缩放锚点（被拖手柄的
@@ -434,7 +434,7 @@ Mac 收到后：该文档已在本工作区某个窗口打开 → 等价于 `sel
   `display` = 展开方式 `0=点击 1=悬停 2=始终`，语义见 §4.1 的 `textNote`）。
   **尾部**（可选，2026-12-01，`ANDROID-MODE2-PLAN.md §10`；同 `exGroups.done` 先例）：**整张列表之后**再跟 `n` 条，与上面同序，
   对象里并进每一条：`{…, aw, ah, typeId, r, g, b, icon}`。
-  · `aw` / `ah` = anchor 的宽高（页内归一化）；`aw > 0` = 选区注解，客户端把图钉挪到选区行末右侧（同 Mac `notePinCenter`）。
+  · `aw` / `ah` = anchor 的宽高（页内归一化）；`aw > 0` = 选区注解，客户端把图钉挪到选区行末右侧（同 Mac `PinGeometry.note`）。
   · `typeId` = 笔记类型 id（Mac 的大写 UUID）；空串 = 没设类型（通用，客户端画暖黄、`r/g/b`、`icon` 无意义，编 0 / 空串）。
   · `r/g/b` = 图钉底色、`icon` = 图钉图标（Mac 的 SF Symbol 名，`NoteType.iconCandidates` 之一），Mac 已按它自己图钉的规则选好：
     设了类型 = 那个类型的色板色与图标；类型已被删 / 找不到 = 通用灰 `(142,142,147)` + `note.text`。

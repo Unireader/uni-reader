@@ -426,6 +426,15 @@
 
 ## 平板上行 / 画板（主线程积压）
 
+- 🔴 **改笔迹编辑（框选移动 / 缩放 / 删除、擦除、粘贴）只改 `UniCore` 那一份**（清理方案 T7，2026-12-10）：原来四条路径各写一遍
+  （Mac 阅读区 `ReaderView+Lasso`、草稿纸视图 `ScratchPadNSView`、平板页内 `AppModel.applyLassoMove`、平板纸上 `AppModel+Scratch`），
+  改一份漏一份就是「平板上还有这个 bug」（2026-08-30 平板框选移动把笔迹压扁，只修了 Mac 本机那条）。现在屏幕几何在 `LassoGeometry`、
+  选区在 `LassoRegion`、改数据在 `InkSelection` + `DocSession.moveInk` 一族、擦除在 `InkEdit.erase`，四条路都调它们；
+  页边软边界跟着 `session.$strokes` 的订阅走，提交后不用再补调。安卓模式 1（`LocalCanvasView` / `ScratchCanvas`）是 Kotlin 版的同一套规则，改规则要一起改。
+  自测 `lasso` 让平板和 Mac 本机把同样的笔挪到页边、比结果。
+- **`@Published` 数组别用 `&session.strokes` 传给 inout 参数**：哪怕函数里没改，回写那一下照样通知一轮（整页重画 + 落库对账 + 平板镜像比对）。
+  `InkSelection` 因此返回「改过的那份数组（没改就是 nil）」，调用方只写回非 nil 的。
+
 - **高频状态别挂 `@Published`**：会话的 `objectWillChange` 经 `DocTabModel` → `TabsModel` 转发到整扇窗口（阅读窗格、窗口标题、侧栏、
   Inspector、工具栏浮窗全在听）。每个笔点 / 悬停点都写的值（`liveStroke` / `hover` / `pressRing` / `radial` / `scratchLive`）用 `@Quiet`
   （`DocSession.swift`：照样 `$名字` 订阅，不发 `objectWillChange`）。同一个病已撞过三次（缩放 `readZoom`、滚动 `scrollAnchor`、写字 `liveStroke`）。
@@ -441,7 +450,7 @@
 - 平板上行的高频消息（`ink` / `erase` move，**每 8ms 一批**）逐条在主线程处理：每条的成本必须**与画板总量无关**，
   否则处理不完的批次在主线程越积越多 → Mac 转彩虹圈，停手后才慢慢缓过来，看着像「时有时无」。
   2026-10-07 实测：分页画板近万条笔迹，平板擦一下 Mac 就卡死——`eraseScratchNear` 对每一批擦除点把全部笔迹逐点
-  算距离，Debug 包一批 117ms。修法（`AppModel+Scratch`）：擦除点外框先筛掉远处的笔迹（一批降到 5ms），
+  算距离，Debug 包一批 117ms。修法：擦除点外框先筛掉远处的笔迹（一批降到 5ms；清理方案 T7 起页内与纸上共用 `InkEdit.erase`，都带这道预筛），
   擦除点攒到主线程这一轮排着的消息收齐再擦一遍（慢了只是一遍的点多些，不会越积越多）。攒点、手势中全量先欠着、停了 0.5s 当抬笔
   这三件收在 `UniCore` 的 `PadEraseGesture`，全量节流用 `Throttle`（清理方案 66.9，单元测试 `ThrottleTests`、自测 `padMirror` 的擦除几步）。
   🔴 `s.scratchStrokes.removeAll { }` 这类**就地改 `@Published` 数组**不管删没删都会发一次变化，下游

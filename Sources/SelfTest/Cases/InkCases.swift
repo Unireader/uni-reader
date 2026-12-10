@@ -2,7 +2,7 @@
 import AppKit
 import UniCore
 
-/// 笔迹用例：平板写字、收笔交接、批量改、写满字的页、滚过写满字的页、跳到正在写的那一页。
+/// 笔迹用例：平板写字、收笔交接、批量改、框选与擦除的四条路径、写满字的页、滚过写满字的页、跳到正在写的那一页。
 /// 每项写的笔做完都删掉（`removeInk(addedSince:)`）。
 @MainActor
 enum InkCases {
@@ -134,6 +134,108 @@ enum InkCases {
         await measure("这 \(n) 笔一起删掉", expectRows: n) { s.strokes.removeAll { ids.contains($0.id) } }
         let after = x.inkSnapshot()
         x.check(after == had, "删完库里回到原样（\(after.count) / \(had.count) 笔）")
+    }
+
+    /// 框选与擦除的四条路径（Mac 阅读区 / 草稿纸视图、平板页内 / 纸上）走同一份规则（清理方案 T7）：
+    /// 平板经上行入口、Mac 经阅读区的松手提交，把同样的笔挪到页边——都停在页边、形状不变、两边结果相同；
+    /// 缩放线宽跟着变；纸上框选不夹；两种擦除模式页内 / 纸上都对、隐藏图层不被擦。做完全部撤回 / 删掉。
+    static func lasso(_ x: SelfTestContext) async throws {
+        let app = x.app, s = x.s, rv = try x.rv()
+        _ = await x.goto(page: 40)
+        let page = s.currentPageIndex
+        let had = x.inkSnapshot()
+        let pinned0 = app.padSelectedSessionID, mode0 = app.eraserMode
+        app.padSelectedSessionID = x.pdfTab.id
+        var madePad: UUID?
+        defer {
+            rv.clearLassoSelection()
+            app.padSelectedSessionID = pinned0
+            app.eraserMode = mode0
+            if s.openPadID != nil { s.openPadID = nil }
+            if let id = madePad {
+                s.scratchStrokes.removeAll { $0.padId == id }
+                s.scratchPads.removeAll { $0.id == id }
+            }
+            if s.inkLayers.indices.contains(0), !s.inkLayers[0].visible { s.inkLayers[0].visible = true }
+        }
+        func send(_ o: [String: Any]) { app.server.onMessage?(o) }
+        func nums(_ v: [Double]) -> [NSNumber] { v.map { NSNumber(value: $0) } }
+        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-4 }
+        let layer = s.activeLayerID ?? InkLayer.defaultID
+        func line(_ x0: Double, _ y: Double, pad: UUID? = nil, step: Double = 0.01) -> InkStroke {
+            InkStroke(page: pad == nil ? page : 0, color: .defaultInk, width: 2, type: .ballpoint,
+                      points: (0..<10).map { InkPoint(x0 + Double($0) * step, y, 0.5) }, layerId: layer, padId: pad)
+        }
+        func span(_ id: UUID, in list: [InkStroke]) -> (lo: Double, hi: Double, w: Double)? {
+            list.first { $0.id == id }.map { st in
+                let xs = st.points.map { Double($0.x) }
+                return (xs.min() ?? 0, xs.max() ?? 0, st.width)
+            }
+        }
+
+        // —— 页内：平板与 Mac 本机把同样的笔挪到页边 ——
+        let a = line(0.80, 0.20), b = line(0.80, 0.30)
+        s.inkEdit("Draw", kind: .draw) { s.strokes += [a, b] }
+        send(["type": "lassoMove", "page": page, "poly": nums([0.75, 0.15, 0.95, 0.15, 0.95, 0.25, 0.75, 0.25]), "dx": 0.5, "dy": 0.0])
+        let pa = span(a.id, in: s.strokes)
+        x.check(pa.map { near($0.hi, 1) && near($0.hi - $0.lo, 0.09) } ?? false,
+                "平板框选挪过页边：停在页边、形状不变（\(pa.map { "\($0.lo)…\($0.hi)" } ?? "没了")）")
+        rv.lassoSelection = LassoSelection(page: page, strokeIDs: [b.id], noteIDs: [], bounds: InkEdit.bounds([b]))
+        rv.lassoGhostOffset = CGSize(width: 100_000, height: 0)
+        rv.finishLassoDrag(mode: .move)
+        let pb = span(b.id, in: s.strokes)
+        x.check(pb.map { p in pa.map { near(p.lo, $0.lo) && near(p.hi, $0.hi) } ?? false } ?? false,
+                "Mac 本机框选挪同样远：结果与平板那条相同（\(pb.map { "\($0.lo)…\($0.hi)" } ?? "没了")）")
+        x.check(rv.lassoSelection.map { near(Double($0.bounds.maxX), 1) } ?? false, "Mac 本机：选中框跟到挪完的位置")
+        // 缩放：平板绕给定锚点、Mac 绕对侧手柄，比例相同 → 长度与线宽都减半
+        send(["type": "lassoScale", "page": page, "poly": nums([0.75, 0.15, 1.0, 0.15, 1.0, 0.25, 0.75, 0.25]),
+              "ax": pa?.lo ?? 0, "ay": 0.2, "sx": 0.5, "sy": 0.5])
+        let qa = span(a.id, in: s.strokes)
+        x.check(qa.map { near($0.hi - $0.lo, 0.045) && $0.w == 1 } ?? false, "平板框选缩到一半：长度、线宽都减半")
+        rv.lassoGhostScale = LassoScale(sx: 0.5, sy: 0.5, handle: .r)
+        rv.finishLassoDrag(mode: .scale(.r))
+        let qb = span(b.id, in: s.strokes)
+        x.check(qb.map { near($0.hi - $0.lo, 0.045) && $0.w == 1 } ?? false, "Mac 本机框选缩到一半：长度、线宽都减半")
+        // 四步都进了撤销栈
+        for _ in 0..<4 { app.undoInk(in: s, redo: false) }
+        x.check(span(a.id, in: s.strokes).map { near($0.lo, 0.80) && $0.w == 2 } ?? false
+                && span(b.id, in: s.strokes).map { near($0.lo, 0.80) && $0.w == 2 } ?? false, "撤销四步：两笔回到原处")
+        rv.clearLassoSelection()
+
+        // —— 页内擦除：整笔 / 局部，隐藏图层不被擦 ——
+        app.eraserMode = .partial
+        send(["type": "erase", "phase": "move", "page": page, "pts": [nums([0.845, 0.20, 0.5])]])
+        let parts = s.strokes.filter { $0.page == page && abs(Double($0.points.first?.y ?? 0) - 0.2) < 1e-6 }
+        x.check(parts.count == 2 && !s.strokes.contains { $0.id == a.id }, "局部擦：中间擦断成两段（\(parts.count)）")
+        app.eraserMode = .stroke
+        s.inkLayers[0].visible = false
+        send(["type": "erase", "phase": "move", "page": page, "pts": [nums([0.84, 0.30, 0.5])]])
+        x.check(s.strokes.contains { $0.id == b.id }, "整笔擦：隐藏的图层上那笔不动")
+        s.inkLayers[0].visible = true
+        send(["type": "erase", "phase": "move", "page": page, "pts": [nums([0.84, 0.30, 0.5])]])
+        x.check(!s.strokes.contains { $0.id == b.id }, "整笔擦：碰到就整笔删掉")
+
+        // —— 纸上：平板框选不夹、缩放、擦除 ——
+        let pads0 = Set(s.scratchPads.map(\.id))
+        send(["type": "scratchAdd", "page": page, "nx": 0.5, "ny": 0.5])
+        madePad = s.scratchPads.first { !pads0.contains($0.id) }?.id
+        guard let padID = madePad, s.openPadID == padID else { x.check(false, "平板新建一张草稿纸并打开"); return }
+        let c = line(100, 100, pad: padID, step: 10)
+        s.scratchEdit("Draw", kind: .draw) { s.scratchStrokes.append(c) }
+        send(["type": "lassoMove", "poly": nums([90, 90, 300, 90, 300, 110, 90, 110]), "dx": -5000.0, "dy": 0.0])
+        x.check(span(c.id, in: s.scratchStrokes).map { near($0.lo, -4900) && near($0.hi - $0.lo, 90) } ?? false,
+                "纸上框选挪远：画布不夹、形状不变")
+        send(["type": "lassoScale", "poly": nums([-5000, 90, -4000, 90, -4000, 110, -5000, 110]),
+              "ax": -4900.0, "ay": 100.0, "sx": 2.0, "sy": 2.0])
+        x.check(span(c.id, in: s.scratchStrokes).map { near($0.hi - $0.lo, 180) && $0.w == 4 } ?? false, "纸上框选放大一倍：长度、线宽都翻倍")
+        app.eraserMode = .partial
+        send(["type": "erase", "phase": "move", "pts": [nums([-4810, 100, 0.5])]])
+        send(["type": "erase", "phase": "end"])
+        let left = s.scratchStrokes.filter { $0.padId == padID }
+        x.check(left.count == 2 && !left.contains { $0.id == c.id }, "纸上局部擦：擦断成两段（\(left.count)）")
+
+        send(["type": "scratchOpen", "index": -1])
+        await x.removeInk(addedSince: had)
     }
 
     static func fullPage(_ x: SelfTestContext) async throws {
