@@ -426,7 +426,7 @@ extension MCPTools {
             let filter = try args.string("filter") ?? "all"
             guard ["all", "mistakes", "starred"].contains(filter) else { throw MCPInvalidParams("filter must be all, mistakes or starred") }
             let offset = max(0, try args.int("offset") ?? 0)
-            let limit = min(200, max(1, try args.int("limit") ?? 50))
+            let limit = try args.int("limit") ?? 50
             let chapter = try args.strings("chapter")
             let tag = try args.string("tag")
             let ids = try args.strings("exercise_ids")
@@ -669,7 +669,7 @@ extension MCPTools {
             let ids = try args.strings("exercise_ids")
             let open = try args.bool("ungraded_only", default: false)
             let offset = max(0, try args.int("offset") ?? 0)
-            let limit = min(100, max(1, try args.int("limit") ?? 20))
+            let limit = try args.int("limit") ?? 20
             let r = try await MainActor.run {
                 try MCPFacade.shared.listExerciseAttempts(exerciseIds: ids, documentId: docId, workspacePath: wsPath,
                                                           ungradedOnly: open, offset: offset, limit: limit)

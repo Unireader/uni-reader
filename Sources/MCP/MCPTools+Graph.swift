@@ -57,7 +57,7 @@ extension MCPTools {
         ) { _, args in
             let text = try args.requiredString("text")
             guard text.utf8.count <= 60_000 else { throw MCPInvalidParams("text is too long") }
-            let width = min(max(try args.int("width") ?? 560, 200), 640)
+            let width = try args.int("width") ?? 560
             let dark = try args.bool("dark", default: false)
             let step = try args.int("step")
             let out = try renderGraphText(text, width: width, dark: dark, step: step)

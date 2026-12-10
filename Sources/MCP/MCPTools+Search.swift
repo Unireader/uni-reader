@@ -72,8 +72,8 @@ extension MCPTools {
             let noteFolder = noteFolderRaw.split(separator: "/").map(String.init).filter { !$0.isEmpty }.joined(separator: "/")
             let modeArg = try args.string("mode") ?? "auto"
             guard ["auto", "keyword", "semantic", "hybrid"].contains(modeArg) else { throw MCPInvalidParams("mode must be auto, keyword, semantic or hybrid") }
-            let limit = min(max(try args.int("limit") ?? 20, 1), 100)
-            let wait = TimeInterval(min(max(try args.int("wait") ?? 20, 0), 120))
+            let limit = try args.int("limit") ?? 20
+            let wait = TimeInterval(try args.int("wait") ?? 20)
             let wsPath = try args.string("workspace")
 
             let prep = try await MainActor.run { () throws -> (SearchIndex, [SearchIndex.Source], String?) in

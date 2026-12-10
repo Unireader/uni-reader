@@ -49,7 +49,7 @@ extension MCPTools {
             let noteRef = try args.string("note_ref"), docId = try args.string("document_id"), page = try args.int("page")
             let annId = try args.string("annotation_id"), all = try args.bool("all", default: false)
             let withBroken = try args.bool("include_broken", default: false)
-            let limit = min(max(try args.int("limit") ?? 200, 1), 1000), ws = try args.string("workspace")
+            let limit = try args.int("limit") ?? 200, ws = try args.string("workspace")
             let f = try await MainActor.run {
                 try MCPFacade.shared.linksFocus(noteRef: noteRef, documentId: docId, page: page, annotationId: annId,
                                                 all: all, workspacePath: ws)

@@ -145,7 +145,7 @@ extension MCPTools {
             title: "Run OCR on pages",
             description: "Queue OCR for scanned pages of a document that is open in a tab (uses the OCR engine configured in UniReader; cached pages are reused). Returns immediately; call read_pages again later to get the text.",
             inputSchema: MCPSchema.object(writeTargetProperties.merging([
-                "pages": ["anyOf": [["type": "integer"], ["type": "string"]], "description": "Pages to recognize, e.g. \"1-20\". Default: the whole document."],
+                "pages": MCPSchema.pageSpec(limited: false, example: "\"1-20\"", whenOmitted: "Pages to recognize; default: the whole document."),
             ]) { a, _ in a }),
             outputSchema: MCPSchema.object([
                 "document_id": MCPSchema.string("document"), "requested": MCPSchema.integer("pages asked for"),
@@ -254,7 +254,7 @@ extension MCPTools {
             description: "Find a phrase in a document (case-insensitive). Searches the OCR text UniReader has cached first, and the PDF's own text on pages where OCR finds nothing (pages not OCR'd yet, or a phrase that runs across lines). Returns page numbers, a snippet with context, and the highlight rectangles.",
             inputSchema: MCPSchema.object(targetProperties.merging([
                 "query": MCPSchema.string("Text to find"),
-                "pages": ["anyOf": [["type": "integer"], ["type": "string"]], "description": "Limit to these pages, e.g. \"1-50\". Default: whole document."],
+                "pages": MCPSchema.pageSpec(limited: false, example: "\"1-50\"", whenOmitted: "Only these pages; default: whole document."),
                 "max_hits": MCPSchema.integer("Stop after this many hits", min: 1, max: 500),
             ]) { a, _ in a }, required: ["query"]),
             outputSchema: MCPSchema.object([

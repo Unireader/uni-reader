@@ -246,6 +246,7 @@ public final class MCPCatalog {
             throw MCPInvalidParams("unknown tool '\(name)'")
         }
         try Self.checkRequired(tool.inputSchema, arguments)
+        let arguments = Self.clamped(tool.inputSchema, arguments)
         if tool.tier.writes, !context.writesEnabled {
             return MCPToolResult.failure("writes are disabled in UniReader › Settings › Agent; ask the user to enable them").json()
         }
@@ -280,6 +281,27 @@ public final class MCPCatalog {
     }
 
     /// 只查 `required` 列表——类型由各工具的 `MCPArgs` 读取器逐个判（错了同样是 -32602）。
+    /// 顶层整数 / 小数参数夹进 schema 声明的 `minimum` / `maximum`（清理方案 T8 / MS D3：范围只在 schema 里写一次，
+    /// 处理函数不再各自手写 `min(max(...))`——原来 20 处，有的和 schema 对不上）。照旧宽容：超出的夹到边上，不报错；
+    /// 不是数的原样留给处理函数报类型错。
+    static func clamped(_ schema: MCPObject, _ args: MCPObject) -> MCPObject {
+        guard let props = schema["properties"] as? MCPObject else { return args }
+        var out = args
+        for (key, v) in args {
+            guard let p = props[key] as? MCPObject, ["integer", "number"].contains(p["type"] as? String ?? "") else { continue }
+            let lo = (p["minimum"] as? NSNumber)?.doubleValue, hi = (p["maximum"] as? NSNumber)?.doubleValue
+            guard lo != nil || hi != nil else { continue }
+            let d: Double
+            if let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { d = n.doubleValue }
+            else if let t = v as? String, let x = Double(t.trimmingCharacters(in: .whitespaces)) { d = x }
+            else { continue }
+            let c = min(max(d, lo ?? -.infinity), hi ?? .infinity)
+            guard c != d else { continue }
+            out[key] = p["type"] as? String == "integer" ? NSNumber(value: Int(c)) : NSNumber(value: c)
+        }
+        return out
+    }
+
     private static func checkRequired(_ schema: MCPObject, _ args: MCPObject) throws {
         guard let required = schema["required"] as? [String] else { return }
         for key in required where args[key] == nil || args[key] is NSNull {

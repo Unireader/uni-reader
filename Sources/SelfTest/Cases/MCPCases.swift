@@ -48,6 +48,10 @@ enum MCPCases {
         x.check(await invalid("goto", ["document_id": x.docId, "page": 1, "frac": "half"]) == "argument 'frac' must be a number",
                 "goto 的 frac 不是数：报参数错误")
 
+        // 超出 schema 范围的数：工具表夹到边上照常做（处理函数里不再各自手写夹取）
+        let many = try await call("list_memories", ["limit": 5000])
+        x.check(failed(many) == nil, "list_memories 的 limit 传 5000：夹到 100 照常返回" + (failed(many).map { "：\($0)" } ?? ""))
+
         // 「跟随 Agent」关着：内置 Agent 的导航一律不动（MCPCatalog 统一拦），外部客户端照常
         let agentCtx = MCPCallContext(clientName: "selftest-agent", clientVersion: "", writesEnabled: true, fromInAppAgent: true)
         catalog.followEnabled = { false }

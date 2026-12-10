@@ -52,7 +52,7 @@ extension MCPTools {
         ) { _, args in
             let ws = try args.string("workspace"), source = try args.string("source")
             let folder = try args.string("folder"), query = try args.string("query")
-            let limit = min(2000, max(1, try args.int("limit") ?? 200))
+            let limit = try args.int("limit") ?? 200
             let r = try await MainActor.run {
                 try MCPFacade.shared.markdownNotes(workspacePath: ws, source: source, folder: folder, query: query, limit: limit)
             }
@@ -110,7 +110,7 @@ extension MCPTools {
             } else if let q = try args.string("search"), !q.isEmpty {
                 mode = .search(query: q, caseSensitive: try args.bool("case_sensitive", default: false))
             } else {
-                mode = .lines(offset: max(1, try args.int("offset") ?? 1), limit: min(2000, max(1, try args.int("limit") ?? 400)))
+                mode = .lines(offset: try args.int("offset") ?? 1, limit: try args.int("limit") ?? 400)
             }
             let r = try await MainActor.run {
                 try MCPFacade.shared.readMarkdown(noteRef: noteRef, windowId: windowId, workspacePath: ws, mode: mode)
@@ -459,7 +459,7 @@ extension MCPTools {
             let docId = try args.string("document_id")
             let page = try args.int("page") ?? 1
             let region = try regionArg(args)
-            let width = min(max(try args.int("width") ?? 1200, 200), 2160)
+            let width = try args.int("width") ?? 1200
             let fmt = try args.string("format") ?? "png"
             guard fmt == "jpeg" || fmt == "png" else { throw MCPInvalidParams("format must be jpeg or png") }
             let format: PageRenderer.Format = fmt == "png" ? .png : .jpeg(quality: PageRenderer.defaultJPEGQuality)
@@ -540,7 +540,7 @@ extension MCPTools {
         ) { _, args in
             let noteRef = try args.string("note_ref"), windowId = try args.string("window_id"), ws = try args.string("workspace")
             let brokenOnly = try args.bool("broken_only", default: false)
-            let limit = max(1, try args.int("limit") ?? 200)
+            let limit = try args.int("limit") ?? 200
             let input = try await MainActor.run {
                 try MCPFacade.shared.markdownLinksInput(noteRef: noteRef, windowId: windowId, workspacePath: ws, wholeWorkspace: brokenOnly)
             }

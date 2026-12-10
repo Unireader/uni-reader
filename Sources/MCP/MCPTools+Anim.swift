@@ -43,7 +43,7 @@ extension MCPTools {
             let text = try args.requiredString("text")
             guard text.utf8.count <= 60_000 else { throw MCPInvalidParams("text is too long") }
             let step = try args.int("step")
-            let width = CGFloat(min(max(try args.int("width") ?? 640, 280), 720))
+            let width = CGFloat(try args.int("width") ?? 640)
             let dark = try args.bool("dark", default: false)
             let run = AnimEngine.run(text)
             if let step, step >= run.stepCount { throw MCPInvalidParams("step \(step) does not exist (0…\(run.stepCount - 1))") }

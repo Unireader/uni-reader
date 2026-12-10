@@ -136,7 +136,7 @@ extension MCPTools {
                 "document_id": MCPSchema.string("Library document id. Omit for the key window's document."),
                 "workspace": MCPSchema.string("Workspace .unrd path, only when the id is ambiguous."),
                 "kinds": MCPSchema.array(of: MCPSchema.enumeration(annotationKinds, "kind"), "Which kinds to include. Default: all."),
-                "pages": ["anyOf": [["type": "integer"], ["type": "string"]], "description": "Limit to these pages, e.g. \"10-20\". Default: whole document."],
+                "pages": MCPSchema.pageSpec(limited: false, example: "\"10-20\"", whenOmitted: "Only these pages; default: whole document."),
             ]),
             outputSchema: MCPSchema.object([
                 "document_id": MCPSchema.string("document"), "title": MCPSchema.string("title"),

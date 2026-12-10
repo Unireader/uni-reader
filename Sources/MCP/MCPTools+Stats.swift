@@ -34,7 +34,7 @@ extension MCPTools {
             let wsPath = try args.string("workspace")
             let docId = try args.string("document_id")
             let sections = try MCPStats.sections(args.raw["sections"])
-            let limit = min(MCPStats.maxLimit, max(1, try args.int("limit") ?? MCPStats.defaultLimit))
+            let limit = try args.int("limit") ?? MCPStats.defaultLimit   // 范围在 schema 里，`MCPCatalog.call` 统一夹
             let tz = TimeZone.current
             let today = StatsStore.dayString(Date(), in: tz)
             let range = try MCPStats.range(from: try args.string("from"), to: try args.string("to"), today: today, in: tz)

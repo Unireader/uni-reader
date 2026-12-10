@@ -4,16 +4,16 @@ import UniCore
 /// 工具目录的装配（方案 §7）。每个工具 = 一个 `MCPTool`（说明 / schema / 处理函数），处理函数很薄：
 /// 活状态 `await MainActor.run { MCPFacade… }`，读 PDF 走 `DocReader`，然后拼 `MCPToolResult`。
 enum MCPTools {
-    /// 全部装配（App 启动时调一次）。
+    /// 全部装配（App 启动时调一次）。顺序就是 `tools/list` 的顺序；各组原名「批 1…8」（按做的先后），2026-12-10 按用途改名（MS E17）。
     static func registerAll(into server: MCPServer) {
-        registerBatch1(into: server)
-        registerBatch2(into: server)
-        registerBatch3(into: server)
-        registerBatch4(into: server)
-        registerBatch5(into: server)
-        registerBatch6(into: server)
-        registerBatch7(into: server)
-        registerBatch8(into: server)    // 日程（`MCP-PLAN.md §37`，`SCHEDULE-PLAN.md §6`）
+        registerReading(into: server)
+        registerViewing(into: server)
+        registerWriting(into: server)
+        registerExercises(into: server)
+        registerAgentContexts(into: server)
+        registerBoardsAndSearch(into: server)
+        registerMemories(into: server)
+        registerSchedule(into: server)  // 日程（`MCP-PLAN.md §37`，`SCHEDULE-PLAN.md §6`）
         registerWeb(into: server)       // 网页（`WEB-DOC-PLAN.md §7.1`）
         registerStats(into: server)     // 统计 `workspace_stats`（`MCP-PLAN.md §38`）
         registerTOCReview(into: server) // 自建目录 `set_toc` + 回顾点（`TOC-REVIEW-PLAN.md §4`）
@@ -26,7 +26,7 @@ enum MCPTools {
     }
 
     /// 批 6（2026-11-12）：画板（只读 + 打开）与全工作区搜索（`MCP-PLAN.md §33–34`）。
-    static func registerBatch6(into server: MCPServer) {
+    static func registerBoardsAndSearch(into server: MCPServer) {
         let c = server.catalog
         c.register(listBoards())
         c.register(renderBoard())
@@ -40,7 +40,7 @@ enum MCPTools {
     }
 
     /// 批 4：习题（`EXERCISE-PLAN.md §3`，2026-10-10）。列表是 `.read`，导入 / 改是 `.write`，删是 `.delete`（先进回收站）。
-    static func registerBatch4(into server: MCPServer) {
+    static func registerExercises(into server: MCPServer) {
         let c = server.catalog
         c.register(importExercisesTool())
         c.register(listExercisesTool())
@@ -55,7 +55,7 @@ enum MCPTools {
     }
 
     /// 批 1：读取类 + 打开工作区/文档两个导航动作。
-    static func registerBatch1(into server: MCPServer) {
+    static func registerReading(into server: MCPServer) {
         let c = server.catalog
         c.register(getState(server))
         c.register(listWorkspaces())
@@ -67,7 +67,7 @@ enum MCPTools {
     }
 
     /// 批 2：搜索 / 页图 / 当前视图 / 批注列表 / 跳页 + 资源。
-    static func registerBatch2(into server: MCPServer) {
+    static func registerViewing(into server: MCPServer) {
         let c = server.catalog
         c.register(searchText())
         c.register(renderPage())
@@ -83,7 +83,7 @@ enum MCPTools {
 
     /// 批 3：写入（书签 / 笔记 / 高亮 / 导入 / 建工作区 / 触发 OCR）。全部 `.write`，受设置里的开关管（方案 §9）。
     /// 2026-10-03 加删批注（`.delete`，同受写入开关管，删的先进回收站；方案 §21）。
-    static func registerBatch3(into server: MCPServer) {
+    static func registerWriting(into server: MCPServer) {
         let c = server.catalog
         c.register(addBookmark())
         c.register(addNote())

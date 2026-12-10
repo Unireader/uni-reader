@@ -62,7 +62,7 @@ extension MCPTools {
             tier: .read
         ) { _, args in
             let raw = try args.string("board_id"), page = try args.int("page"), ws = try args.string("workspace")
-            let width = min(max(try args.int("width") ?? 1400, 240), 2400)
+            let width = try args.int("width") ?? 1400
             let fmt = try args.string("format") ?? "jpeg"
             guard fmt == "jpeg" || fmt == "png" else { throw MCPInvalidParams("format must be jpeg or png") }
             let format: PageRenderer.Format = fmt == "png" ? .png : .jpeg(quality: PageRenderer.defaultJPEGQuality)

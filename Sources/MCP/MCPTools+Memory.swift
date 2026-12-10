@@ -8,7 +8,7 @@ import UniStore
 /// 🔴 每个返回的键都要在 `outputSchema` 里声明（Kimi 严格校验，多一个键整次调用作废）。
 extension MCPTools {
 
-    static func registerBatch7(into server: MCPServer) {
+    static func registerMemories(into server: MCPServer) {
         let c = server.catalog
         c.register(listMemoriesTool())
         c.register(saveMemoryTool())
@@ -130,7 +130,7 @@ extension MCPTools {
             tier: .read
         ) { _, args in
             let wsPath = try args.string("workspace")
-            let limit = min(100, max(1, try args.int("limit") ?? 20))
+            let limit = try args.int("limit") ?? 20
             let r = try await MainActor.run { try MCPFacade.shared.listConversations(limit: limit, workspacePath: wsPath) }
             let list = r["conversations"] as? [MCPObject] ?? []
             let text = list.isEmpty ? "No conversations are saved in this workspace."
@@ -167,8 +167,8 @@ extension MCPTools {
         ) { _, args in
             guard let id = try args.string("id"), !id.isEmpty else { throw MCPInvalidParams("id is required") }
             let wsPath = try args.string("workspace")
-            let offset = max(1, try args.int("offset") ?? 1)
-            let limit = min(100, max(1, try args.int("limit") ?? 20))
+            let offset = try args.int("offset") ?? 1
+            let limit = try args.int("limit") ?? 20
             let r = try await MainActor.run {
                 try MCPFacade.shared.readConversation(id: id, offset: offset, limit: limit, workspacePath: wsPath)
             }

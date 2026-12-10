@@ -34,4 +34,14 @@ import Testing
         _ = try await c.call(name: "nav", arguments: [:], context: agent)
         #expect(hits.names.last == "nav" && hits.names.count == 4, "开关开着照常调")
     }
+
+    @Test func numbersAreClampedToTheSchemaRange() {
+        let schema = MCPSchema.object(["limit": MCPSchema.integer("n", min: 1, max: 100), "frac": MCPSchema.number("0…1"),
+                                       "w": MCPSchema.integer("px", min: 200), "name": MCPSchema.string("s")])
+        let c = MCPCatalog.clamped(schema, ["limit": 500, "w": "50", "frac": 3, "name": "x", "extra": 9])
+        #expect(c["limit"] as? Int == 100 && c["w"] as? Int == 200, "超出的夹到边上（字符串数字也认）")
+        #expect(c["frac"] as? Int == 3 && c["name"] as? String == "x" && c["extra"] as? Int == 9, "没声明范围的、不是数的不动")
+        let ok = MCPCatalog.clamped(schema, ["limit": 20, "w": true])
+        #expect(ok["limit"] as? Int == 20 && ok["w"] as? Bool == true, "范围内的、布尔不动（布尔留给处理函数报错）")
+    }
 }

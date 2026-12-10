@@ -7,7 +7,7 @@ import UniStore
 /// 🔴 每个返回的键都要在 `outputSchema` 里声明（Kimi 严格校验，多一个键整次调用作废）。
 extension MCPTools {
 
-    static func registerBatch5(into server: MCPServer) {
+    static func registerAgentContexts(into server: MCPServer) {
         let c = server.catalog
         c.register(listAgentContextsTool())
         c.register(readAgentContextTool())

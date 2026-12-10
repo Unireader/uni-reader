@@ -311,9 +311,15 @@ public enum MCPSchema {
         if let def { o["default"] = def }
         return o
     }
-    /// 页范围参数（整数或字符串两种写法）。
-    public static var pageSpec: MCPObject {
-        ["anyOf": [["type": "integer"], ["type": "string"]],
-         "description": "Page or page range, 1-based: 12, \"3-7\", or \"1-3,9,20-22\". At most \(PageNo.maxPagesPerCall) pages per call."]
+    /// 页范围参数（整数或字符串两种写法）：读页一类，一次最多 `PageNo.maxPagesPerCall` 页。
+    public static var pageSpec: MCPObject { pageSpec(limited: true) }
+
+    /// 页范围参数。`limited: false` = 筛选类（不限页数，`run_ocr` / `search_text` / `list_annotations`）；`example` 换说明里的例子，
+    /// `whenOmitted` 写没给时是什么（清理方案 T8 / MS B5：原来筛选类各自手写三份 `anyOf`）。
+    public static func pageSpec(limited: Bool, example: String = "\"3-7\"", whenOmitted: String? = nil) -> MCPObject {
+        var d = "Page or page range, 1-based: 12, \(example), or \"1-3,9,20-22\"."
+        if limited { d += " At most \(PageNo.maxPagesPerCall) pages per call." }
+        if let whenOmitted { d += " " + whenOmitted }
+        return ["anyOf": [["type": "integer"], ["type": "string"]], "description": d]
     }
 }
