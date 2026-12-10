@@ -54,14 +54,14 @@
 |---|---|---|---|
 | §9.6-a | Agent 输入框草稿跨标签对齐（各标签同一份草稿；别的标签改了，眼前这扇当场跟上） | B | 没有测试碰 `composerDraft`。界面测试 / 自测：两扇同工作区窗口各一份 `AgentChatNSView`，经一扇的输入框改字后查 `AgentChat.composerDraft` 与另一扇输入框文字相等；组字中不覆盖。入口 `Sources/Agent/AgentChat.swift`（`composerDraft` / `composerChanged`）、`Window/AI/AgentChatNSView.swift`（`adoptDraft` / `publishDraft`） |
 | §9.6-b | Agent 对话滚动位置跨标签对齐 | B | 已被 §10 改成切标签时从上一个标签抄（`ChromeSnapshot.agentScroll`），测法并入 §10.5.1-1 |
-| §10.5.1-1 | 切标签：侧栏开合 / 宽度 / 展开 / 滚动、Inspector 开合 / 宽度 / 当前页、Agent 滚动位置都跟着上一个标签 | B | 自测开两个标签，前一个改侧栏宽度 / 展开 / 滚动、Inspector 宽度 / 页签，然后设 `tabGroup.selectedWindow = 新的`，比较两扇 `chromeSnapshot()`。入口 `ReaderWindowController.tabWillShow(after:)` `chromeSnapshot()` `adoptChrome(_:)`、`ReaderTabGroups.swift` |
+| §10.5.1-1 | 切标签：侧栏开合 / 宽度 / 展开 / 滚动、Inspector 开合 / 宽度 / 当前页、Agent 滚动位置都跟着上一个标签 | A | 自测 `tabChrome`（2026-12-10）：切标签后侧栏收合、Inspector 开合 / 页签 / 宽度跟上一个标签一样（侧栏宽度与滚动、Agent 滚动位置未单独测） |
 | §10.5.1-2 | 关掉最前面的标签：接着显示的相邻标签照被关的那个摆 | B | （用户 11-29 已确认正常）自测改 chrome 后 `performClose` 选中的那扇，查接替那扇的 `chromeSnapshot()` 等于被关的那份 |
 | §10.5.1-3 | 冷启动恢复多个标签：第一次点后台标签界面当场建出、窗口尺寸不变、不闪 | B | 自测 `tabsRestore`（恢复内容与顺序）、`tabsKeepFrame`（另开 / 关标签不变尺寸）只覆盖一部分；缺：恢复后后台标签还没建界面，选中它时在 `selectedWindow` KVO 回调里 `isViewLoaded` 已为真（上屏前建好）、frame 不变。闪不闪的观感那一小半是 C |
 | §10.5.1-4 | Agent：后台标签里回答、切过去内容齐；输入框打一半切标签字还在；两扇并排草稿实时一致 | B | 自测往 `AgentChat` 塞流式碎片：后台标签的对话视图不刷（加计数）、切过去 `catchUp` 后条目数与前台一致；草稿同 §9.6-a |
 | §10.5.1-5 | 菜单：设置窗是 key 时阅读相关项变灰；⌘W / ⇧⌘W；侧边栏 / 检查器标题随状态变；⌃Tab；⇧⌘\；移到新窗口 / 合并；没有重复项 | B | 界面测试 `MainMenuTests` 已覆盖「每个响应者链动作都有接收者」「没有两个项同快捷键」「编辑项走响应者链」；缺：`ReaderWindowController.validateMenuItem` 的变灰与标题（`toggleSidebarPane:` / `toggleInspectorPane:`）、`closeTabGroup:` 后组里窗口数为 0 且期间 `selectedWindow` 不换。「系统会不会再补一份菜单项」离屏不可靠（§10.5 探针结论），那一点是 D；用户 11-29 已确认无重复、⇧⌘W 正常 |
-| §10.5.1-6 | 设置 › 备份 ›「管理…」：同工作区开几个标签也只弹一张表 | B | 自测开 3 个标签，调 `AppDelegate.showWorkspaceBackups(for:)`（`Sources/UniReaderApp.swift`），查只有 `ws.readers.preferred` 那扇 `attachedSheet != nil`（写法同 `workspaceOnce`） |
+| §10.5.1-6 | 设置 › 备份 ›「管理…」：同工作区开几个标签也只弹一张表 | A | 自测 `tabChrome`（2026-12-10）：三个标签「管理备份」只弹一张表、弹在眼下在用的那扇 |
 | §10.5.1-7 | ⌥S 能开关框选截图工具，菜单上有勾 | B | 自测发菜单动作，查阅读区指针工具 = 框选、`validateMenuItem` 后该项 `state == .on`，再发一次复原 |
-| §10.5.1-8 | 平板跟随：切标签时平板跟到新标签；后台标签装载（MCP 往后台标签跳页）不抢跟随 | B | 自测 `padRequests` 只查了「新建画板后平板跟到它」；缺：改 `selectedWindow` 后 `app.padSelectedSessionID` = 新标签会话；对后台标签调 MCP `goto` / `open_document` 后 `padSelectedSessionID` 不变 |
+| §10.5.1-8 | 平板跟随：切标签时平板跟到新标签；后台标签装载（MCP 往后台标签跳页）不抢跟随 | A | 自测 `tabChrome`（2026-12-10）：切标签（成为 key）后平板跟到新标签（后台标签被 MCP 跳页不抢跟随那半未测） |
 
 ## MCP-PLAN.md §16.2、§17.4（原文在 `docs/records/MCP-PLAN.md`）
 
