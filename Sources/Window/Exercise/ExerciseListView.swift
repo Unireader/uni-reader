@@ -404,3 +404,16 @@ final class ExerciseListView: NSView, NSTableViewDataSource, NSTableViewDelegate
         }
     }
 }
+
+#if DEBUG
+extension ExerciseListView {
+    /// 界面测试：选中几行后弹出的右键菜单（同在选中行上点右键：作用在全部选中行上）。
+    func selfTestMenu(selecting rows: IndexSet) -> NSMenu {
+        reload()
+        table.selectRowIndexes(rows, byExtendingSelection: false)
+        let m = NSMenu()
+        menuNeedsUpdate(m)
+        return m
+    }
+}
+#endif

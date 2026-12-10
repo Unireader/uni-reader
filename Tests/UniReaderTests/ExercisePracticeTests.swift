@@ -220,6 +220,40 @@ final class ExercisePracticeTests: XCTestCase {
         XCTAssertTrue(v.noteView.isHidden, "点「再做一次」：看不到笔记")
     }
 
+    /// 习题列表页的右键菜单（`EXERCISE-PLAN.md` §9.2 第 5 条，原写「待用户实测」）：选一行时有「从这里练」「收藏」「删除」等项，
+    /// 「从这里练」交出那一行（双击走同一个回调）；「收藏」当场收藏；选两行时删除项写「删除 2 道题」、作用在两行上。
+    @MainActor func testListContextMenu() throws {
+        let spaces = TestWorkspaces()
+        defer { spaces.cleanUp() }
+        let ws = try spaces.make()
+        let p = ExercisePayload(stem: "选 A", options: [.init(key: "A", text: "甲"), .init(key: "B", text: "乙")], answer: ["A"], answerSource: "book")
+        _ = try ws.importExercises(documentId: nil, (0..<3).map { ExerciseDraft(seq: $0, kind: .single, number: "\($0 + 1)", section: "", payload: p) },
+                                   source: "test")
+        let deck = ExerciseDeck.shared(scope: .all, workspace: ws)
+        defer { ExerciseDeck.forget(workspace: ws) }
+        let list = ExerciseListView(deck: deck, workspace: ws)
+        var practiced: Int?
+        list.onPractice = { practiced = $0 }
+        func item(_ m: NSMenu, _ title: String) -> NSMenuItem? { m.items.first { $0.title == title } }
+        func fire(_ it: NSMenuItem?) { if let it, let a = it.action { NSApp.sendAction(a, to: it.target, from: it) } }
+
+        var m = list.selfTestMenu(selecting: [1])
+        let titles = m.items.filter { !$0.isSeparatorItem }.map(\.title)
+        for want in [L("Practice from Here"), L("Star"), L("Edit Tags…"), L("Delete Exercise…")] {
+            XCTAssertTrue(titles.contains(want), "选一行：菜单里有「\(want)」（\(titles)）")
+        }
+        fire(item(m, L("Practice from Here")))
+        XCTAssertEqual(practiced, 1, "「从这里练」：交出那一行")
+        fire(item(m, L("Star")))
+        XCTAssertEqual(ws.exercise(id: deck.items[1].id)?.starred, true, "「收藏」：当场收藏")
+        for _ in 0..<50 where deck.items.indices.contains(1) && !deck.items[1].starred { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }   // 题组下一拍才刷新
+        m = list.selfTestMenu(selecting: [1])
+        XCTAssertNotNil(item(m, L("Unstar")), "收藏过的：菜单项变成「取消收藏」")
+        m = list.selfTestMenu(selecting: [0, 2])
+        XCTAssertNotNil(item(m, String(format: L("Delete %d Exercises…"), 2)), "选两行：删除项写「删除 2 道题」")
+        XCTAssertNil(item(m, L("Practice from Here")), "选两行：没有「从这里练」")
+    }
+
     @MainActor func testAutoNextWhenRight() throws {
         let spaces = TestWorkspaces()
         defer { spaces.cleanUp() }
