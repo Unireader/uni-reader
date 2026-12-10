@@ -622,6 +622,7 @@ struct SettingsView: View {
         switch h.kind {
         case .reader: return h.label
         case .ref: return L("Reference window") + " · " + h.label
+        case .scratch: return L("Scratchpads") + " · " + h.label
         case .thumbs: return L("Thumbnails") + " · " + h.label
         }
     }

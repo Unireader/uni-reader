@@ -10,11 +10,7 @@ extension ReaderView {
 
     // MARK: 写图
 
-    func setImage(_ page: Int, _ img: CGImage?) {
-        images[page] = img
-        if img != nil { staleImages.remove(page) }
-        if let g = groups[page] { g.image.contents = img }
-    }
+    func setImage(_ page: Int, _ img: CGImage?) { slots.set(page, img) }   // 放进图层、清「旧增强参数」标记在 `slots.apply`
 
     func setTileImage(_ page: Int, _ t: PageTile?) {
         tiles[page] = t
@@ -24,9 +20,7 @@ extension ReaderView {
 
     // MARK: 基图宽度
 
-    func currentBaseWidth() -> Int {
-        min(basePixelCap, max(200, Int((pageW * backingScale).rounded())))
-    }
+    func currentBaseWidth() -> Int { slots.width(for: Double(pageW * backingScale)) }
 
     /// 采纳一个基图宽（最近用过的 4 档，最新在前）。被挤出名单的宽度连带清缓存（否则整套图成死重）。
     func adoptBaseWidth(_ w: Int) {
@@ -71,8 +65,7 @@ extension ReaderView {
 
     /// 放手一张页图：先交回缓存再丢（视图持有的图往往已不在缓存里，直接丢就是真丢）。
     func releaseImage(page: Int) {
-        guard let img = images.removeValue(forKey: page) else { return }
-        groups[page]?.image.contents = nil
+        guard let img = slots.remove(page) else { return }
         seedToCache(page: page, image: img)
     }
 
@@ -100,12 +93,8 @@ extension ReaderView {
 
     /// 向 `PageHoldings` 回报本阅读区攥着的页位图（设置页诊断 + 缓存额度让位）。
     func reportHoldings() {
-        var h = PageHolding(kind: .reader,
-                            label: session.title.isEmpty ? String(docKey.prefix(8)) : session.title,
-                            active: isActiveWindow, realized: realized)
-        for img in images.values { h.imageCount += 1; h.imageBytes += PageHolding.bytes(of: img) }
-        for t in tiles.values { h.tileCount += 1; h.tileBytes += PageHolding.bytes(of: t.image) }
-        PageHoldings.shared.report(h, client: clientID)
+        slots.report(label: session.title.isEmpty ? String(docKey.prefix(8)) : session.title,
+                     active: isActiveWindow, realized: realized, tiles: tiles.values.map(\.image))
     }
 
     // MARK: 调度
@@ -130,7 +119,7 @@ extension ReaderView {
             if !zooming { requestBase(key: key, doc: pdf, index: i, width: w) }
         }
         for t in tiles { wanted.insert(tileKey(page: t.key, normRect: t.value.normRect)) }
-        PageRenderEngine.shared.setWanted(wanted, client: clientID)
+        slots.want(wanted)
         reportHoldings()
     }
 
@@ -178,7 +167,7 @@ extension ReaderView {
         if nightRadius > 0 {
             wanted.formUnion(warmNeighborKeys(pdf: pdf, pageCount: layout.pageCount, width: w, radius: nightRadius))
         }
-        PageRenderEngine.shared.setWanted(wanted, client: clientID)
+        slots.want(wanted)
         reportHoldings()
     }
 
@@ -218,23 +207,14 @@ extension ReaderView {
 
     func requestBase(key: RenderKey, doc: PDFDocument, index: Int, width: Int) {
         Probe.hit(.baseRequest)   // 页图发出一次出图请求（缩放中不该来）
-        let night = nightLive, enhance = enhanceLive
-        PageRenderEngine.shared.request(.init(key: key, doc: doc, index: index, pixelWidth: width,
-                                              night: night, diskCache: !isZooming,
-                                              align: session.pageAlign(index),
-                                              enhance: enhance)) { [weak self] doneKey, img in
-            guard let self, !self.tornDown else { return }
-            // 页已滚出留图范围：不写（图已在缓存里，滑回来照样命中）
-            guard self.keepRange.contains(index) else { return }
-            if doneKey == self.baseKey(index, width: self.basePixelW) {
-                self.setImage(index, img)
-                return
-            }
-            // 宽度已变（连续缩放）：这页空着就先顶上，等正解替换；夜间标志必须相符
-            if self.images[index] == nil, night == self.nightLive, enhance == self.enhanceLive {
-                self.setImage(index, img)
-            }
-        }
+        // 迟到守门（`PageSlotRule`）：页已滚出留图范围不写（图已在缓存里，滑回来照样命中）；宽度已变（连续缩放）的
+        // 只在这页空着、夜间与增强参数都相符时先顶上，等正解替换
+        slots.request(.init(key: key, doc: doc, index: index, pixelWidth: width, night: nightLive, diskCache: !isZooming,
+                            align: session.pageAlign(index), enhance: enhanceLive), page: index,
+                      current: { [weak self] i in
+                          guard let self, !self.tornDown, self.keepRange.contains(i) else { return nil }
+                          return self.baseKey(i, width: self.basePixelW)
+                      })
     }
 
     // MARK: 高倍清晰贴片

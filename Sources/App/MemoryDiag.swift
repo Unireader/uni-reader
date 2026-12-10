@@ -89,7 +89,7 @@ enum MemoryDiag {
 
 /// 一个视图持有者（阅读区 / 参考窗 / 缩略图栏）此刻攥着的页位图。
 struct PageHolding {
-    enum Kind: String { case reader, ref, thumbs }
+    enum Kind: String { case reader, ref, scratch, thumbs }
     var kind: Kind
     var label: String
     var active: Bool

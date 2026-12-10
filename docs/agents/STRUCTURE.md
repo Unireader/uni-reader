@@ -390,6 +390,7 @@
 | `Packages/UniReaderKit/Sources/UniCore/Reader/ScrollAnchor.swift` | 滚动锚点：文档位置（页 + 页内比例），与视口大小/缩放无关。 | PDF-VIEWER-REBUILD-PLAN.md | — |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/ScrollFollower.swift` | 滚动平滑跟随器（纯 tick 驱动，无 AppKit 依赖；阅读区逐帧调用 `step`，见 `ReaderView+Follow.swift`；测试 `FollowerStepTests`）。 | PDF-VIEWER-REBUILD-PLAN.md | — |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/TabContent.swift` | 一个标签在显示什么。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/TabContentTests`、`UniCoreTests/TabContentKeyTests` |
+| `Packages/UniReaderKit/Sources/UniCore/Reader/PageSlotRules.swift` | 页图出多宽（`PageWidthPolicy`：阅读区按屏幕像素精确取；参考窗、草稿纸页底图与平板同一张阶梯）与出完回来写不写（`PageSlotRule` 迟到守门）。 | CLEANUP-PLAN.md | `UniCoreTests/PageSlotRulesTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/RenderKey.swift` | 页图缓存键（整页 / 贴片、夜间、增强签名按字段比；`string` 是原来那一串，磁盘缓存文件名按它）。 | CLEANUP-PLAN.md | `UniCoreTests/RenderKeyTests`、`UniReaderTests/PageDiskCacheTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/TabRestorePlan.swift` | 冷启动恢复一个工作区的标签组：从存档算出开哪几个、哪个装进本窗口、哪些标成「同目录共用」。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/TabRestorePlanTests`、自测 `tabsRestore` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/TextMatch.swift` | 一处全文搜索命中（T2）。 | PDF-VIEWER-REBUILD-PLAN.md | — |
@@ -709,6 +710,7 @@
 | `Sources/Reader/ReaderView+Snip.swift` | 框选截图：⌥ 拖框一块，松手弹菜单（问 Agent / 复制图片 / 存为图片笔记）；⌥⇧ 拖直接存图片笔记。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+TextSelect.swift` | 文字选择：原生文字页走 PDFKit 的选择引擎，扫描页走 OCR 行内字符级选择。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+Zoom.swift` | 缩放（硬指标 3/4：锚定，不跳位、不闪烁）。 | APPKIT-REWRITE-PLAN.md | 自测 `wheelZoom` |
+| `Sources/Reader/PageImageSlots.swift` | 一处页图显示（阅读区 / 参考窗 / 草稿纸页底图）攥着的整页页图：宽度策略、请求 + 迟到守门、声明要哪些键、汇报持有量，三处共用。 | CLEANUP-PLAN.md | 自测 `tiles` / `refNightSwitch` / `scratchPageImage` / `readerNightSwitch` |
 | `Sources/Reader/ReaderPalette.swift` | 阅读区 / 参考窗 / 草稿纸共用的纸色与空隙色（夜间 / 白天）。 | CLEANUP-PLAN.md | `UniReaderTests/ReaderPaletteTests` |
 | `Sources/Reader/ReaderView.swift` | AppKit 版阅读区（`APPKIT-REWRITE-PLAN.md` §3，2026-09 替代原 SwiftUI 版阅读区）。 | APPKIT-REWRITE-PLAN.md | 自测 `smoke` |
 
@@ -793,7 +795,7 @@
 | `Sources/SelfTest/Cases/PadMirrorCases.swift` | 平板镜像用例：录下发给平板的每一帧，按平板的规矩拼出它手上那份，每步核对与 Mac 一致；平板习题同理。 | SELFTEST.md | 自测 `padExerciseMode2` 等 |
 | `Sources/SelfTest/Cases/PanelCases.swift` | 窗口与面板用例：Inspector、拖窗口、缩略图、习题侧栏、全工作区搜索、批量导入。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/QuickOpenCases.swift` | ⌘P 快速打开：面板位置与开合、打开到弹出它的标签、两千道题时的弹出耗时与缓存。 | QUICK-OPEN-PLAN.md §5、§6.5、§9 | 自测 `quickOpen`、`quickOpenBrowse`、`quickOpenTOC` |
-| `Sources/SelfTest/Cases/ReaderCases.swift` | 阅读区用例：贴片、标记层与拖选、⌘+滚轮缩放、程序化缩放 / 重排后的位置上报、文档内查找、命中闪烁、高亮撤销、冒烟。 | SELFTEST.md | — |
+| `Sources/SelfTest/Cases/ReaderCases.swift` | 阅读区用例：贴片、标记层与拖选、⌘+滚轮缩放、程序化缩放 / 重排后的位置上报、切夜间模式、文档内查找、命中闪烁、高亮撤销、冒烟。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/RefWindowCases.swift` | 参考窗独立窗口第一次弹出的落点与尺寸。 | REF-WINDOW-PLAN.md §11 | 自测 `refWindowFirstPlacement`、`refZoomSwitch`、`refNightSwitch`、`refScrollStarve` |
 | `Sources/SelfTest/Cases/RequirementCases.swift` | `REQUIREMENTS.md §9` 里原先没有任何验证、成本低的几条。 | REQUIREMENTS.md §9 | — |
 | `Sources/SelfTest/Cases/ScheduleCases.swift` | 日程页接线：停在今天、换月、添加框回车光标留着、双击格子、打勾落库、拖到别的格子。 | SCHEDULE-PLAN.md §10 | 自测 `scheduleTab`、`scheduleSidebar`、`scheduleDelete`、`scheduleEditor`、`inspectorToday`、`scheduleStrike`、`scheduleBack` |
@@ -803,7 +805,7 @@
 | `Sources/SelfTest/Cases/SidebarClickCases.swift` | 侧栏 ⌘ 单击只选这一行、另开独立标签（合成鼠标事件投进事件队列）。 | NATIVE-TABS-PLAN.md §10 | 自测 `commandClick`、`keyboardOpen` |
 | `Sources/SelfTest/Cases/SidebarDragCases.swift` | 侧栏拖拽排序：书库分组换位置 / 多选 / 跨组放不下、笔记目录只在笔记间换、画板、习题顶层（假拖放信息喂侧栏自己的 validateDrop / acceptDrop）。 | SIDEBAR-DRAG-PLAN.md | 自测 `sidebarDrag` |
 | `Sources/SelfTest/Cases/SidebarExerciseCases.swift` | 侧栏习题行：行尾已做 / 共与悬停、错题本只有题数；滚下去后导题停在原处。 | EXERCISE-PLAN.md §16 | 自测 `exerciseRows` |
-| `Sources/SelfTest/Cases/TabCases.swift` | 别的标签上的用例：画板、Markdown 笔记、MCP「现在开着什么」、标签换内容。 | SELFTEST.md | — |
+| `Sources/SelfTest/Cases/TabCases.swift` | 别的标签上的用例：画板、草稿纸页面底图、Markdown 笔记、MCP「现在开着什么」、标签换内容。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/TabChromeCases.swift` | 标签之间的界面状态：切标签侧栏 / Inspector 跟着上一个摆、平板跟过去；三个标签「管理备份」只弹一张表。 | NATIVE-TABS-PLAN.md §10.5.1 | 自测 `tabChrome`、`closeFrontTab`、`snipMenu`、`menuValidation`、`backgroundTabRealize` |
 | `Sources/SelfTest/Cases/TOCReviewCases.swift` | 自建目录：加项 / 改名 / 升降级 / 删除放回，开着的那篇跟着变；切 PDF 自带目录再切回；回顾点。 | TOC-REVIEW-PLAN.md §5.1 | 自测 `customTOC`、`reviews` |
 | `Sources/SelfTest/Cases/WebDocCases.swift` | 网页课件的数据：页面存的数据进库、重开读得回；改名 / 换首页 / 重新导入数据还在；Agent 改课件标签当场刷新、Agent 写的数据页面读得到；显示与接线（图片 / 样式表、Range、浏览器服务、回首页）。 | WEB-DOC-PLAN.md §8.1 | 自测 `webDocData`、`webDocShow` |

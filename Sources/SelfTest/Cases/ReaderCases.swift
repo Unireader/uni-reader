@@ -323,5 +323,37 @@ enum ReaderCases {
             await x.sleep(0.4)
         }
     }
+
+    /// 阅读区切夜间模式（`ReaderView.scheduleNightRender`，原地反色 + 喂回缓存；清理方案第 78 项改走 `PageImageSlots` 后补的自测）：
+    /// 切的那一拍起每一拍查一遍，实化着的页没有一页的图变空；最后每页都是当前颜色、当前宽度的那一版。来回切两次也一样。
+    static func readerNightSwitch(_ x: SelfTestContext) async throws {
+        let rv = try x.rv(), night0 = NightMode.isOn
+        defer { UserDefaults.standard.set(night0, forKey: NightMode.key) }
+        guard await x.goto(page: min(30, x.pageCount - 1)) else { throw SelfTestFailure("跳不到") }
+        await x.sleep(0.8)
+        func pages() -> [Int] { Array(rv.realized).filter { rv.groups[$0] != nil } }
+        func blank() -> Bool { pages().contains { rv.groups[$0]?.image.contents == nil } }
+        // 图层上的图就是缓存里当前颜色、当前宽度那一张（夜间标志先改、反色后才换图，光看标志会提前算到位）
+        func allCurrent() -> Bool {
+            pages().allSatisfy { i in
+                guard let want = PageRenderEngine.shared.cached(rv.baseKey(i, width: rv.basePixelW)) else { return false }
+                return (rv.groups[i]?.image.contents as AnyObject?) === want
+            }
+        }
+        _ = await x.wait(3) { allCurrent() }
+        x.check(allCurrent(), "前提：实化着的 \(pages().count) 页图都到位")
+        for (step, flips) in [("切一次", 1), ("连切两次", 2)] {
+            var blanks = 0
+            for _ in 0..<flips { NightMode.toggle(); if blank() { blanks += 1 } }
+            let t0 = Date()
+            while Date().timeIntervalSince(t0) < 2 {
+                if blank() { blanks += 1 }
+                if allCurrent() { break }
+                await x.sleep(0.01)
+            }
+            x.check(blanks == 0, "\(step)：没有一拍出现空白页（\(blanks) 拍，应为 0）")
+            x.check(allCurrent(), "\(step)：每页都换成了\(NightMode.isOn ? "夜间" : "白天")那一版（\(String(format: "%.0f", Date().timeIntervalSince(t0) * 1000))ms）")
+        }
+    }
 }
 #endif

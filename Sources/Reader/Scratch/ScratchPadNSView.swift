@@ -78,7 +78,17 @@ final class ScratchPadNSView: NSView {
     let bar = ScratchToolbarView()
     let minimap = ScratchMinimapView()
 
-    private var pageImage: CGImage?
+    /// 页面底图（只有一张，在槽位里记作第 0 页；宽度按与平板 / 参考窗同一张阶梯取档，`PageImageSlots`）。
+    private lazy var pageSlots: PageImageSlots = {
+        let s = PageImageSlots(clientID: pageClientID, kind: .scratch, policy: .steps(PageWidthPolicy.ladder))
+        s.apply = { [weak self] _, img in
+            guard let self else { return }
+            self.pageImageWidth = img?.width ?? 0
+            self.layoutPage()
+        }
+        return s
+    }()
+    private var pageImage: CGImage? { pageSlots.images[0] }
     private var pageImageWidth = 0
 
     // 手势
@@ -203,7 +213,8 @@ final class ScratchPadNSView: NSView {
             // 换视图时新的先挂上、旧的随后摘（不再淡出），只摘自己挂的那个
             if session.boardView === self { session.boardView = nil }
             // 关纸 / 切纸后这张页图不再需要：撤掉本端的 wanted 声明
-            PageRenderEngine.shared.setWanted([], client: pageClientID)
+            pageSlots.stopWanting()
+            PageHoldings.shared.remove(client: pageClientID)
             flushViewportSave()   // 画板笔记：离开前把节流中的视口立即写一次，别等 0.6s
             inkLayer.release()    // 还没开始画的笔迹块作废
             stopFollow()
@@ -540,36 +551,35 @@ final class ScratchPadNSView: NSView {
 
     private var pageClientID: String { "scratchpad-\(session.id)" }
 
-    private func pageStepWidth() -> Int {
+    /// 眼下要的那张底图的键（纸不开着 / 不显示页面 = nil）。
+    private func wantedPageKey() -> RenderKey? {
+        guard let p = pad, p.showPage else { return nil }
         let scale = Double(window?.backingScaleFactor ?? 2)
-        let need = ScratchPad.pageRefWidth * Double(vp.zoom) * scale
-        for w in [768, 1024, 1536, 2048, 3072] where Double(w) >= need { return w }
-        return 3072
+        let w = pageSlots.width(for: ScratchPad.pageRefWidth * Double(vp.zoom) * scale)
+        return PageRenderEngine.baseKey(doc: docKey, page: p.anchorPage, pixelWidth: w, night: false)
     }
 
     private func refreshPageImage() {
-        guard let p = pad, p.showPage, let page = session.pdf?.page(at: p.anchorPage) else {
-            pageImage = nil
+        guard let p = pad, p.showPage, let pdf = session.pdf, p.anchorPage < pdf.pageCount, let key = wantedPageKey(),
+              let w = key.baseWidth else {
+            pageSlots.removeAll()
             pageImageWidth = 0
             return
         }
-        let w = pageStepWidth()
         guard w != pageImageWidth || pageImage == nil else { return }
-        let key = PageRenderEngine.baseKey(doc: docKey, page: p.anchorPage, pixelWidth: w, night: false)
-        PageRenderEngine.shared.setWanted([key], client: pageClientID)
-        if let hit = PageRenderEngine.shared.cached(key) {
-            pageImage = hit
-            pageImageWidth = w
-            layoutPage()
-            return
-        }
-        PageRenderEngine.shared.request(.init(key: key, page: page, pixelWidth: w, night: false,
-                                              align: session.pageAlign(p.anchorPage))) { [weak self] doneKey, img in
-            guard let self, doneKey == key, self.session.openPadID == self.padID, self.pad?.showPage == true else { return }
-            self.pageImage = img
-            self.pageImageWidth = w
-            self.layoutPage()
-        }
+        pageSlots.want([key])
+        // 迟到守门（`PageSlotRule`）：纸关了 / 不显示页面了不写；不是眼下那一版的只在还没有底图时先顶上
+        pageSlots.request(.init(key: key, doc: pdf, index: p.anchorPage, pixelWidth: w, night: false,
+                                align: session.pageAlign(p.anchorPage)), page: 0,
+                          current: { [weak self] _ in
+                              guard let self, self.session.openPadID == self.padID else { return nil }
+                              return self.wantedPageKey()
+                          }, written: { [weak self] in self?.reportPageHolding() })
+        reportPageHolding()
+    }
+
+    private func reportPageHolding() {
+        pageSlots.report(label: pad?.title ?? "", active: window != nil, realized: nil)
     }
 
     // MARK: 工具条
@@ -697,6 +707,13 @@ extension ScratchPadNSView {
 
     /// 还在跟随平板滚动吗（平滑跟随的动画还在走）。
     var selfTestFollowingPad: Bool { follower.isActive }
+    /// 页面底图此刻的像素宽（没有 = 0）与有没有图。
+    var selfTestPageImageWidth: Int { pageImage?.width ?? 0 }
+    /// 缩放视口（同捏合走的那条路），以视图中心为锚点。
+    func selfTestZoom(by factor: CGFloat) {
+        vp = clamped(vp.zoomed(by: factor, anchorScreen: CGPoint(x: bounds.midX, y: bounds.midY)))
+        viewportChanged()
+    }
     /// 帧驱动在不在跑（只有一个）。
     var selfTestFrameDriverRunning: Bool { frameLink != nil }
     /// 回中 / 适应内容那种视口过渡（同工具条按钮走的那条路）。

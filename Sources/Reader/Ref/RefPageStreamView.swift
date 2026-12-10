@@ -20,7 +20,13 @@ final class RefPageStreamView: NSView {
     private let scrollView = ReaderScrollView()
     private let docView = ReaderDocumentView()
     private var pages: [Int: QuietLayer] = [:]
-    private var images: [Int: CGImage] = [:]
+    /// 整页页图（宽度按与平板同一张阶梯取档，`PageImageSlots`）。
+    private lazy var slots: PageImageSlots = {
+        let s = PageImageSlots(clientID: clientID, kind: .ref, policy: .steps(PageWidthPolicy.ladder))
+        s.apply = { [weak self] i, img in self?.pages[i]?.contents = img }
+        return s
+    }()
+    private var images: [Int: CGImage] { slots.images }
     private var realized: ClosedRange<Int>?
     private var fitW: CGFloat = 0
     private var basePixelW = 0
@@ -98,7 +104,7 @@ final class RefPageStreamView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window == nil {
-            PageRenderEngine.shared.setWanted([], client: clientID)
+            slots.stopWanting()
             PageHoldings.shared.remove(client: clientID)
             model.renderClients.removeValue(forKey: clientID)
         } else {
@@ -149,7 +155,7 @@ final class RefPageStreamView: NSView {
         loadedKey = model.docKey
         for l in pages.values { l.removeFromSuperlayer() }
         pages.removeAll()
-        images.removeAll()
+        slots.removeAll()
         realized = nil
         basePixelW = 0
         restored = false
@@ -251,7 +257,7 @@ final class RefPageStreamView: NSView {
         for (i, l) in pages where !r.contains(i) {
             l.removeFromSuperlayer()
             pages.removeValue(forKey: i)
-            images.removeValue(forKey: i)
+            slots.remove(i)
         }
         for i in r where pages[i] == nil {
             let l = QuietLayer()
@@ -272,40 +278,30 @@ final class RefPageStreamView: NSView {
         PageRenderEngine.baseKey(doc: model.docKey, page: i, pixelWidth: width, night: night)
     }
 
-    private func setImage(_ i: Int, _ img: CGImage?) {
-        images[i] = img
-        pages[i]?.contents = img
-    }
+    private func setImage(_ i: Int, _ img: CGImage?) { slots.set(i, img) }
 
-    /// 档位化像素宽（必须 snap：不 snap 的话每停一档就是一整套新键，缓存被打散且单调涨），与平板同一张阶梯。
+    /// 档位化像素宽（必须取档：不取档的话每停一档就是一整套新键，缓存被打散且单调涨），与平板同一张阶梯（`PageImageSlots.policy`）。
     private func kick() {
         guard let pdf = model.pdf, fitW > 0, let r = realized else { return }
         let scale = window?.backingScaleFactor ?? 2
-        let w = LANServer.snapPageWidth(max(1, Int((fitW * scrollView.magnification * scale).rounded())))
+        let w = slots.width(for: Double(fitW * scrollView.magnification * scale))
         basePixelW = w
         var wanted = Set<RenderKey>()
         for i in r {
             let k = key(i, width: w)
             wanted.insert(k)
-            if let hit = PageRenderEngine.shared.cached(k) {
-                if images[i] !== hit { setImage(i, hit) }
-                continue
-            }
-            guard let page = pdf.page(at: i) else { continue }
-            let nightAtRequest = night
-            PageRenderEngine.shared.request(
-                .init(key: k, page: page, pixelWidth: w, tileRect: nil, tileScale: 1, night: night,
-                      diskCache: true, align: model.align?.page(i))
-            ) { [weak self] doneKey, img in
-                guard let self, self.realized?.contains(i) == true else { return }   // 已滚出窗口的迟到完成不写
-                // 仍是当前期望的那一版才写；否则只在这页空着时先顶上（夜间变过的一律不顶，宁可空一下）
-                let fresh = doneKey == self.key(i, width: self.basePixelW)
-                if fresh || (self.images[i] == nil && nightAtRequest == self.night) { self.setImage(i, img) }
-                self.reportHoldings()
-            }
+            guard i < pdf.pageCount else { continue }
+            // 页对象到渲染队列上再取（同阅读区，`PageSource.lazy`）；缓存命中当场写。
+            // 迟到守门（`PageSlotRule`）：已滚出窗口的不写；不是眼下那一版的只在这页空着、颜色相符时先顶上
+            slots.request(.init(key: k, doc: pdf, index: i, pixelWidth: w, night: night,
+                                diskCache: true, align: model.align?.page(i)), page: i,
+                          current: { [weak self] i in
+                              guard let self, self.realized?.contains(i) == true else { return nil }
+                              return self.key(i, width: self.basePixelW)
+                          }, written: { [weak self] in self?.reportHoldings() })
         }
         // 不声明就会被引擎当「无人认领的滞留请求」丢弃 → 完成回调永不触发、小窗永远停在占位
-        PageRenderEngine.shared.setWanted(wanted, client: clientID)
+        slots.want(wanted)
     }
 
     /// 夜间切换（同阅读区 `ReaderView.scheduleNightRender`，清理方案第 78 项起；原来没缓存的页先清空，违反「图只替换不清空」）：
@@ -350,11 +346,7 @@ final class RefPageStreamView: NSView {
         }
     }
 
-    private func reportHoldings() {
-        var h = PageHolding(kind: .ref, label: model.title, active: false, realized: realized)
-        for img in images.values { h.imageCount += 1; h.imageBytes += PageHolding.bytes(of: img) }
-        PageHoldings.shared.report(h, client: clientID)
-    }
+    private func reportHoldings() { slots.report(label: model.title, active: false, realized: realized) }
 }
 
 #if DEBUG

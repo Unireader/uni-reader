@@ -72,6 +72,30 @@ enum TabCases {
               + "分页 \(c[.scratchPagesDraw])、框选 \(c[.scratchLassoDraw])）")
     }
 
+    /// 草稿纸的页面底图（清理方案第 78 项：出图改走共用的 `PageImageSlots`）：开着「显示页面」的纸出底图，宽度是与平板 / 参考窗
+    /// 同一张阶梯里的一档；放大到跨档换成更宽的那一档（换的过程不清空）；持有量报到「草稿纸」名下；关纸后撤掉声明与汇报。
+    static func scratchPageImage(_ x: SelfTestContext) async throws {
+        let s = x.s
+        let pad = x.app.addScratchPad(in: s, page: 3, nx: 0.5, ny: 0.5)
+        defer { x.app.removeScratchPad(in: s, id: pad.id) }
+        if let i = s.scratchPads.firstIndex(where: { $0.id == pad.id }), !s.scratchPads[i].showPage { s.scratchPads[i].showPage = true }
+        guard await x.wait(4, { x.c.selfTestScratchPad != nil }), let v = x.c.selfTestScratchPad else { throw SelfTestFailure("草稿纸没开出来") }
+        _ = await x.wait(4) { v.selfTestPageImageWidth > 0 }
+        let w0 = v.selfTestPageImageWidth
+        x.check(PageWidthPolicy.ladder.contains(w0), "开纸：出了页面底图，宽 \(w0)（阶梯里的一档）")
+        let holding = { PageHoldings.shared.snapshot.first { $0.kind == .scratch } }
+        x.check(holding()?.imageCount == 1, "持有量报到「草稿纸」名下（\(holding()?.describe ?? "没有")）")
+        var blanks = 0
+        for _ in 0..<6 { v.selfTestZoom(by: 1.35); if v.selfTestPageImageWidth == 0 { blanks += 1 }; await x.sleep(0.05) }
+        _ = await x.wait(3) { v.selfTestPageImageWidth > w0 }
+        x.check(v.selfTestPageImageWidth > w0 && PageWidthPolicy.ladder.contains(v.selfTestPageImageWidth) && blanks == 0,
+                "放大跨档：换成更宽的一档（\(w0) → \(v.selfTestPageImageWidth)），途中没清空（\(blanks) 次空）")
+        x.app.removeScratchPad(in: s, id: pad.id)
+        _ = await x.wait(2) { x.c.selfTestScratchPad == nil }
+        await x.sleep(0.2)
+        x.check(holding() == nil, "关纸后不再报草稿纸的持有量")
+    }
+
     static func markdownEmbed(_ x: SelfTestContext) async throws {
         guard let delegate = AppDelegate.shared else { throw SelfTestFailure("App 没就绪") }
         let src = NoteRoot.workspaceID

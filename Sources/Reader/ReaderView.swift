@@ -59,7 +59,17 @@ final class ReaderView: NSView {
     var didRealize = false
     var groups: [Int: PageLayerGroup] = [:]
     var pool: [PageLayerGroup] = []
-    var images: [Int: CGImage] = [:]
+    /// 整页基图（宽度按屏幕像素精确取、夹在 200 与 `basePixelCap` 之间，`PageImageSlots`；高清贴片另在 `tiles`）。
+    lazy var slots: PageImageSlots = {
+        let s = PageImageSlots(clientID: clientID, kind: .reader, policy: .exact(min: 200, cap: basePixelCap))
+        s.apply = { [weak self] page, img in
+            guard let self else { return }
+            if img != nil { self.staleImages.remove(page) }
+            self.groups[page]?.image.contents = img
+        }
+        return s
+    }()
+    var images: [Int: CGImage] { slots.images }
     var tiles: [Int: PageTile] = [:]
     var basePixelW = 0
     var recentBaseWidths: [Int] = []
@@ -717,7 +727,7 @@ final class ReaderView: NSView {
         for o in observers { NotificationCenter.default.removeObserver(o) }
         observers.removeAll()
         PageHoldings.shared.remove(client: clientID)
-        PageRenderEngine.shared.setWanted([], client: clientID)
+        slots.stopWanting()
         session.renderClients.removeValue(forKey: clientID)
         releaseRenderCache()
     }

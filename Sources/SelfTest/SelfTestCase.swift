@@ -128,6 +128,8 @@ struct SelfTestCase {
         .init(key: "serverVectors", title: "服务器工作区：本机模型的块向量变了，Mac 定时传到服务器", run: ServerOfflineCases.serverVectors),
         .init(key: "refNightSwitch", title: "参考窗切夜间模式：页图只替换不清空、最后换成新颜色那一版", run: RefWindowCases.refNightSwitch),
         .init(key: "emitAfterZoom", title: "程序化缩放 / 重排后：位置不乱跳、紧接着的滚动当场上报", run: ReaderCases.emitAfterZoom),
+        .init(key: "scratchPageImage", title: "草稿纸页面底图：阶梯取档、放大跨档换图不清空、持有量汇报", run: TabCases.scratchPageImage),
+        .init(key: "readerNightSwitch", title: "阅读区切夜间模式：页图只替换不清空、最后换成新颜色那一版", run: ReaderCases.readerNightSwitch),
         .init(key: "pdfUntouched", title: "不改 PDF 原文（写注解 / 高亮 / 书签 / 笔迹后，PDF 文件字节与修改时间不变）", run: RequirementCases.pdfUntouched),
         .init(key: "readingProgress", title: "阅读进度（停在第 3 页，换走再换回来回到第 3 页；库里记的页对）", run: RequirementCases.readingProgress),
         .init(key: "backupRestore", title: "备份与还原（还原后磁盘上的库就是那份备份；还原点在；不留临时文件）", closesWorkspace: true, run: StoreCases.backupRestore),
