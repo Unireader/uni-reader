@@ -152,5 +152,27 @@ enum TabChromeCases {
         x.check(pdfOnly.allSatisfy { !item($0, in: nc).enabled }, "笔记标签：到第几页 / 加书签 / 画板模式变灰")
         x.check(item(#selector(ReaderWindowController.renameCurrentNote(_:)), in: nc).enabled, "笔记标签：「重命名笔记」能点")
     }
+
+    /// NATIVE-TABS §10.5.1 第 3 条：后台标签（恢复出来、还没上过屏）先不建界面；第一次选中它时，在选中变化那一刻
+    /// （KVO「旧 → 新」，窗口画出来之前）界面已经建好、内容装上，窗口尺寸不变。闪不闪的观感那一小半归用户。
+    static func backgroundTabRealize(_ x: SelfTestContext) async throws {
+        guard let delegate = AppDelegate.shared, let win = x.c.window, let group = win.tabGroup else { throw SelfTestFailure("没有标签组") }
+        guard let c2 = delegate.spawnTab(after: x.c.tabs, select: false) else { throw SelfTestFailure("开不了标签") }
+        defer { group.selectedWindow = win; x.dismiss(c2); x.c.tabs.focusWindow() }
+        await x.sleep(0.3)
+        x.check(!c2.chromeRealized, "后台标签：还没建界面")
+        let frame0 = win.frame
+        var realizedAtSwitch: Bool?
+        let obs = group.observe(\.selectedWindow, options: [.new]) { _, _ in
+            MainActor.assumeIsolated { if realizedAtSwitch == nil { realizedAtSwitch = c2.chromeRealized } }
+        }
+        group.selectedWindow = c2.window
+        obs.invalidate()
+        x.check(c2.chromeRealized, "选中它：同一轮里界面就建好了（不等下一拍）")
+        x.check(realizedAtSwitch == true, "在选中变化那一刻（窗口画出来之前）界面已经建好")
+        x.check(c2.readerPaneStore != nil, "内容那一块（阅读区窗格）建好了")
+        x.check(c2.window.map { abs($0.frame.width - frame0.width) < 0.5 && abs($0.frame.height - frame0.height) < 0.5 } == true,
+                "窗口尺寸不变（\(Int(frame0.width))×\(Int(frame0.height)) → \(Int(c2.window?.frame.width ?? 0))×\(Int(c2.window?.frame.height ?? 0))）")
+    }
 }
 #endif
