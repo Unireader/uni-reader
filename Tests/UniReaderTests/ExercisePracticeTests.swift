@@ -131,7 +131,7 @@ final class ExercisePracticeTests: XCTestCase {
         wait(1.1)
         XCTAssertEqual(deck.index, 2, "填空全对：翻到下一题")
 
-        v.submitButton.performClick(nil)
+        v.answerCard.submitButton.performClick(nil)   // 主观题的「提交」在浮动作答框里（§36）
         wait(0.2)
         XCTAssertEqual(deck.index, 2, "主观题交了：等自己判，不翻")
         XCTAssertFalse(v.rightButton.isHidden, "主观题交了：出现「我答对了」")

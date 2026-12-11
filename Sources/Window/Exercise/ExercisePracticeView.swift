@@ -8,7 +8,8 @@ import UniCore
 /// 排版按 frame 手摆（`ExercisePracticeView+Layout.swift`）：正文按栏宽当场量高（`height(forWidth:)`）再摆，一遍排定；
 /// 引擎后来报回高度变了（字体 / 外观改了）再整列重摆一次。
 ///
-/// 填空 / 主观题（`EXERCISE-PLAN.md §11`）：选项那一块换成 `ExerciseFreeAnswerView`（输入框），
+/// 填空 / 主观题（`EXERCISE-PLAN.md §11`）：选项那一块换成 `ExerciseFreeAnswerView`（填空的输入框、交卷后的作答与参考答案）；
+/// 主观题作答时编辑区浮在练习页上（`answerCard`，`EXERCISE-PLAN.md §36`：边看题边写、可以收起），浮层由窗格放在草稿纸之上。
 /// 交卷后程序判不了的由用户点「答对了 / 答错了」，或「让 Agent 批改」；判过的可以改判，后判的为准。
 /// 演算写在这道题的草稿纸上（顶栏「草稿纸」开关，盖满练习区，`EXERCISE-PLAN.md §29`）。
 ///
@@ -72,6 +73,8 @@ final class ExercisePracticeView: NSView {
     let emptyLabel = NSTextField(wrappingLabelWithString: "")
     /// 填空 / 主观题的作答区（选择题时藏起来）。
     let freeView = ExerciseFreeAnswerView()
+    /// 主观题的浮动作答框（只在主观题没交时露出来；窗格 `ExerciseTabView` 把它加在草稿纸之上并摆位）。
+    let answerCard = ExerciseAnswerCard()
     private var deckWatch = Set<AnyCancellable>()
     /// 自己判：还没判时「答对了 / 答错了」，判过了「改判为…」。
     let rightButton = NSButton()
@@ -184,7 +187,9 @@ final class ExercisePracticeView: NSView {
         freeView.onHeightChange = { [weak self] in self?.needsLayout = true }
         freeView.onEdit = { [weak self] in self?.freeEdited() }
         freeView.onSubmit = { [weak self] in self?.submit() }
-        freeView.onEndEditing = { [weak self] in self?.takeFocus() }
+        answerCard.onEdit = { [weak self] in self?.freeEdited() }
+        answerCard.onSubmit = { [weak self] in self?.submit() }
+        answerCard.onEndEditing = { [weak self] in self?.takeFocus() }
         noteView.onHeightChange = { [weak self] in self?.needsLayout = true }
         noteView.onSave = { [weak self] id, text in self?.report { try self?.deck.setNote(id: id, text) } }
         noteView.onEndEditing = { [weak self] in self?.takeFocus() }
@@ -250,6 +255,7 @@ final class ExercisePracticeView: NSView {
             noteView.commit()
             for v in doc.subviews { v.isHidden = v !== emptyLabel }
             for v in [navLine, prevButton, nextButton, autoNextBox, passageScroll, passageLine] as [NSView] { v.isHidden = true }
+            syncAnswerCard()
             shownPassage = nil
             switch deck.filter {
             case .unanswered: emptyLabel.stringValue = L("You’ve done every question here.")
@@ -275,10 +281,33 @@ final class ExercisePracticeView: NSView {
             stemView.update(text: e.payload.stem)
             explanationView.update(text: e.payload.explanation ?? "")
             rebuildOptions(e)
-            if !e.kind.isChoice { freeView.begin(e, draft: deck.drafts[e.id]) }   // 作答区只给填空 / 主观题
+            beginAnswer(e)
         }
         refreshState()
     }
+
+    /// 换题：填空的输入框 / 主观题的浮动作答框换上这道题（有草稿就填回去）。选择题没有输入控件。
+    private func beginAnswer(_ e: Exercise) {
+        guard !e.kind.isChoice else { return }
+        freeView.begin(e, draft: deck.drafts[e.id])
+        if e.kind == .subjective {
+            let no = e.number.isEmpty ? String(deck.index + 1) : e.number
+            answerCard.begin(title: String(format: L("Answer · Question %@"), no), draft: deck.drafts[e.id]?.text ?? "")
+        }
+    }
+
+    /// 现在写着的作答：主观题在浮动作答框里，填空在作答区里。
+    private func currentResponse(_ e: Exercise) -> ExerciseResponse {
+        e.kind == .subjective ? ExerciseResponse(text: answerCard.text) : freeView.response
+    }
+
+    /// 浮动作答框露不露：主观题、还没交、练习页露着。
+    private func syncAnswerCard() {
+        let e = deck.current
+        answerCard.isHidden = isHidden || e?.kind != .subjective || e.map { deck.answer(for: $0) != nil } ?? true
+    }
+
+    override var isHidden: Bool { didSet { if oldValue != isHidden { syncAnswerCard() } } }
 
     private func rebuildOptions(_ e: Exercise) {
         for r in optionRows { r.removeFromSuperview() }
@@ -361,14 +390,22 @@ final class ExercisePracticeView: NSView {
     /// 输入区与提交按钮：填空 / 主观题交过锁住显示作答、没交的照常输入；选择题没有输入控件。
     private func refreshInputs(_ e: Exercise, answer: ExerciseDeck.Answer?, free: Bool) {
         let judged = answer != nil
-        freeView.isHidden = !free   // 选择题没有输入控件（演算写在这道题的草稿纸上，`EXERCISE-PLAN.md §29`）
-        // 交过的锁住显示作答，没交的照常输入
-        if free, let a = answer { freeView.showAnswered(e, answer: a) }
-        else if free, freeView.isLocked { freeView.begin(e, draft: deck.drafts[e.id]) }
-        submitButton.isHidden = judged || e.kind == .single
-        submitButton.isEnabled = free ? !freeView.response.isEmpty(e.kind) : !picked.isEmpty
+        let floating = e.kind == .subjective && !judged   // 主观题没交：编辑区和「提交」在浮动作答框里
+        // 选择题没有输入控件（演算写在这道题的草稿纸上，`EXERCISE-PLAN.md §29`）；主观题没交时题目下面也不占地方
+        freeView.isHidden = !free || floating
+        // 交过的锁住显示作答，没交的照常输入（「再做一次」后从锁着变回来：换上草稿）
+        if free, let a = answer {
+            freeView.showAnswered(e, answer: a)
+            if e.kind == .subjective, !answerCard.isLocked { answerCard.lock() }
+        } else if free, freeView.isLocked || (e.kind == .subjective && answerCard.isLocked) {
+            beginAnswer(e)
+        }
+        syncAnswerCard()
+        submitButton.isHidden = judged || e.kind == .single || floating
+        submitButton.isEnabled = free ? !currentResponse(e).isEmpty(e.kind) : !picked.isEmpty
+        answerCard.setSubmitEnabled(floating && !currentResponse(e).isEmpty(e.kind))
         // 填空 / 主观题打字时 Return 是换行 / 下一空，提交用 ⌘Return；选择题的 Return 由 `keyDown` 管
-        submitButton.keyEquivalent = free && !judged ? "\r" : ""
+        submitButton.keyEquivalent = free && !judged && !floating ? "\r" : ""   // 主观题的 ⌘Return 归浮动作答框的「提交」
         submitButton.keyEquivalentModifierMask = free ? .command : []
 
     }
@@ -610,7 +647,7 @@ final class ExercisePracticeView: NSView {
                 try deck.submit(ExerciseResponse(keys: picked), elapsedMs: ms)
                 picked = []
             } else {
-                let r = freeView.response
+                let r = currentResponse(e)
                 guard !r.isEmpty(e.kind) else { return }
                 try deck.submit(r, elapsedMs: ms)
                 takeFocus()   // 交了之后输入框锁住，键盘交回给练习页（← → / Return 下一题）
@@ -626,9 +663,10 @@ final class ExercisePracticeView: NSView {
     /// 填空 / 主观题输入变了：存草稿（翻走再回来、退出重开都还在，本机存盘 `ExerciseDraftStore`），「提交」能不能点跟着变。
     private func freeEdited() {
         guard let e = deck.current, deck.answer(for: e) == nil else { return }
-        let r = freeView.response
+        let r = currentResponse(e)
         deck.drafts[e.id] = r.isEmpty(e.kind) ? nil : r
         submitButton.isEnabled = !r.isEmpty(e.kind)
+        answerCard.setSubmitEnabled(!r.isEmpty(e.kind))
     }
 
     @objc private func markRight() {

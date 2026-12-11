@@ -1773,3 +1773,8 @@
 
 "Function graph" = "Function graph";
 "Step-by-step animation" = "Step-by-step animation";
+
+"Answer · Question %@" = "Answer · Question %@";
+"Submit (⌘Return)" = "Submit (⌘Return)";
+"Show Answer Box" = "Show Answer Box";
+"Unsubmitted answer" = "Unsubmitted answer";

@@ -1775,3 +1775,8 @@
 
 "Function graph" = "函数图形";
 "Step-by-step animation" = "分步演示";
+
+"Answer · Question %@" = "作答 · 第 %@ 题";
+"Submit (⌘Return)" = "提交（⌘Return）";
+"Show Answer Box" = "展开作答框";
+"Unsubmitted answer" = "有没提交的作答";

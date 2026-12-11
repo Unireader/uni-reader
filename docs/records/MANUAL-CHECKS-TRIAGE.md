@@ -284,10 +284,17 @@
 
 | 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
 |---|---|---|---|
-| 35.4-1 | 主观题作答框写公式 / 列表 / 加粗边写边排版；⌘Return 提交，交卷后「你的作答」一样 | A | 界面测试 `ExerciseFreeAnswerTests.testSubjective`：「不再是纯文字框」、编辑区可编辑、「⌘Return = 提交」、交卷后显示「你的作答」；样张 `look-subjective-light.png` 看排版（排得好不好看归 C） |
-| 35.4-2 | 写一半翻题 / 切标签 / ⌘Q 重开，字还在 | A | 模块测试 `ExerciseDraftStoreTests`「flush 写盘、新实例读回」「停手自己写盘」；`ExerciseFreeAnswerTests`「草稿填回编辑区」。⌘Q 时立刻写盘（`applicationShouldTerminate` 调 flush）那一处接线没测（小尾巴） |
+| 35.4-1 | 主观题作答框写公式 / 列表 / 加粗边写边排版；⌘Return 提交，交卷后「你的作答」一样 | A | 界面测试 `ExerciseAnswerCardTests.testEditorTypingKeysAndDraft`（2026-12-11 编辑区挪进浮动作答框，§36）：编辑区可编辑、「⌘Return = 提交」；`ExerciseFreeAnswerTests` 交卷后显示「你的作答」；样张 `exercise-answer-card/look-expanded-light.png` 看排版（排得好不好看归 C） |
+| 35.4-2 | 写一半翻题 / 切标签 / ⌘Q 重开，字还在 | A | 模块测试 `ExerciseDraftStoreTests`「flush 写盘、新实例读回」「停手自己写盘」；`ExerciseAnswerCardTests`「草稿填回编辑区」「翻回来：草稿填回」。⌘Q 时立刻写盘（`applicationShouldTerminate` 调 flush）那一处接线没测（小尾巴） |
 | 35.4-3 | 同一题从「收藏」打开看到同一份草稿；交卷后不再出现 | A | `ExerciseDraftStoreTests.decksOfOneWorkspaceShareDraftsAndSubmitClearsThem`：「同一道题在别的组里看到同一份草稿」「交卷后草稿清掉」 |
 | 35.4-4 | 填空写一半，退出重开还在 | A | `ExerciseDraftStoreTests`「填空：有一空写了就整组留着」「新实例读回 blanks」 |
+
+### §36.3
+
+| 清单号/条目 | 一句话内容 | 类别 | 覆盖测试或测法或原因 |
+|---|---|---|---|
+| 36.3-1 | 浮动作答框与圆钮浅色 / 深色的样子，默认位置和大小合不合适 | C | 观感；位置、尺寸、显隐由 `ExerciseAnswerCardTests` 量，样张 `look-expanded-light.png` / `look-collapsed-dark.png` |
+| 36.3-2 | 开着草稿纸时作答框盖住右下角小地图，看要不要换默认位置 | C | 取舍归用户；作答框在草稿纸之上由窗格加视图的次序保证 |
 
 ## SCHEDULE-PLAN.md §10
 

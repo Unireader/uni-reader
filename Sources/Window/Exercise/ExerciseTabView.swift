@@ -65,7 +65,8 @@ final class ExerciseTabView: NSView {
         scratch.isHidden = true
         scratch.onSessionChange = { [weak self] in self?.onScratchChange() }
         scratch.onClose = { [weak self] in self?.setScratchShown(false) }
-        for v in [practice, list, scratch, header, scratchButton, progressLabel, redoAllButton, lastWrongButton, unansweredButton, tagPopup, modeControl,
+        // 主观题的浮动作答框在草稿纸之上：开着草稿纸也能边演算边写（`EXERCISE-PLAN.md §36`）
+        for v in [practice, list, scratch, practice.answerCard, header, scratchButton, progressLabel, redoAllButton, lastWrongButton, unansweredButton, tagPopup, modeControl,
                   separator] as [NSView] {
             addSubview(v)
         }
@@ -276,6 +277,9 @@ final class ExerciseTabView: NSView {
         practice.frame = body
         list.frame = body
         if scratch.frame != body { scratch.frame = body; onScratchLayout() }
+        // 浮动作答框：练习区去掉底部翻页那条（别盖住上一题 / 下一题）
+        practice.answerCard.frame = NSRect(x: body.minX, y: body.minY, width: body.width,
+                                           height: max(0, body.height - ExercisePracticeView.navHeight))
     }
 
     // MARK: - 草稿纸（`EXERCISE-PLAN.md §29`）

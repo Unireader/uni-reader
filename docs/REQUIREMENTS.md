@@ -421,6 +421,7 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 | R-EX-03 | 没交的作答存在本机，退出重开还在 | `EXERCISE-PLAN.md §35` | U: ExerciseDraftStoreTests, U: ExerciseFreeAnswerTests | 自动 | 已做 |
 | R-EX-04 | 习题笔记写入即保存 | `EXERCISE-PLAN.md §12.1` | U: ExerciseNoteTests | 自动 | 已做 |
 | R-EX-05 | 原题区域按框显示 | `EXERCISE-PLAN.md §30` | U: ExerciseOriginalKeyTests | 自动 | 已做 |
+| R-EX-06 | 主观题作答框浮在练习页上，可拖动、改尺寸、收起 | `EXERCISE-PLAN.md §36` | U: ExerciseAnswerCardTests | 自动 | 已做 |
 | R-SCH-01 | 日程：计划、事项、按天看、勾完成 | `SCHEDULE-PLAN.md` | U: ScheduleTests, U: ScheduleRowsTests, U: ScheduleDayListTests | 自动 | 已做 |
 | R-WEB-01 | 网页课件存取、滚动位置、同步 | `WEB-DOC-PLAN.md` | U: WebDocTests, U: WebScrollTests, S: server-client-test.sh | 自动 | 已做 |
 | R-TOC-01 | 自建目录与回顾点 | `TOC-REVIEW-PLAN.md` | U: TOCReviewTests | 自动 | 已做 |

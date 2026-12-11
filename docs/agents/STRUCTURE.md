@@ -204,7 +204,7 @@
   按最早页码排；手动设章节 `Window/Exercise/ExerciseChapterPicker`）、书上的作答（`exercise_attempt.source = mark`，每题至多一条）、
   顶栏筛选 `ExerciseFilter`：`all` / `unanswered`（「只看没做过」）/ `lastWrong`（= 4，「重做上次做错的」，挑题规则 `Exercise.lastResultWrong`，开 = `ExerciseDeck.startLastWrongRound` 重挑一轮、以前的作答不显示）；「哪一组题」都在侧栏选，错题本、收藏都按书 → 章展开（`EXERCISE-PLAN.md §9.5`）。
   **填空 / 主观题**（v21，`EXERCISE-PLAN.md §11`）：作答内容 `ExerciseResponse`（`answer` 列 + `ink` 列）、谁判的 `ExerciseJudge`（`exercise_attempt.judged_by`，后判的为准）；填空程序判只判对、不判错（`Exercise.autoJudge`）。
-  练习页里选项那块换成 `Window/Exercise/ExerciseFreeAnswerView`（只有输入框；手写演算走每题草稿纸 `ExerciseScratchPane`，`EXERCISE-PLAN.md §29`；老手写的出图 `MCP/ExerciseInkRender`
+  练习页里选项那块换成 `Window/Exercise/ExerciseFreeAnswerView`（填空的输入框、交卷后的作答；主观题没交时编辑区浮在练习页上 `ExerciseAnswerCard`，`EXERCISE-PLAN.md §36`；手写演算走每题草稿纸 `ExerciseScratchPane`，`EXERCISE-PLAN.md §29`；老手写的出图 `MCP/ExerciseInkRender`
   给 MCP 和「让 Agent 批改」共用），没交的输入存本机 `ExerciseDraftStore`（`EXERCISE-PLAN.md §35`）；「让 Agent 批改」走 `AgentPanelModel.prepare`
   （输入框放一句话 + 隐藏上下文 `AgentChat.contextNotes`）。MCP 多 `list_exercise_attempts` / `render_exercise_answer` /
   `grade_exercise_attempts`。🔴 重判只动 `judged_by = ''` 的作答。`render_page include_marks` 在 `MCP/MCPPageMarks`。
@@ -925,9 +925,10 @@
 
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
+| `Sources/Window/Exercise/ExerciseAnswerCard.swift` | 主观题的浮动作答框（`EXERCISE-PLAN.md §36`）：透明浮层里一张能拖、能改尺寸的玻璃卡片（编辑区 + 提交），收起成右下角圆钮；只在主观题没交时露。 | EXERCISE-PLAN.md §36 | `UniReaderTests/ExerciseAnswerCardTests` |
 | `Sources/Window/Exercise/ExerciseChapterPicker.swift` | 「设置章节…」那张表（`EXERCISE-PLAN.md §2.3`）：标准 `NSAlert` + 一个下拉框（这本书的目录，按层缩进）+ 一个手填框。 | EXERCISE-PLAN.md §2.3 | — |
 | `Sources/Window/Exercise/ExerciseCopy.swift` | 复制习题的文字（`EXERCISE-PLAN.md §34`）：练习页右键与 ⌘C、列表右键（可多选）都走这里；写什么在 `ExerciseCopyText`。 | EXERCISE-PLAN.md §34 | — |
-| `Sources/Window/Exercise/ExerciseFreeAnswerView.swift` | 填空 / 主观题的作答区（`EXERCISE-PLAN.md §11.2`）：练习页里选项那一块换成它。 | EXERCISE-PLAN.md §11.2 | `UniReaderTests/ExerciseFreeAnswerTests` |
+| `Sources/Window/Exercise/ExerciseFreeAnswerView.swift` | 填空 / 主观题的作答区（`EXERCISE-PLAN.md §11.2`）：练习页里选项那一块换成它（填空输入框、交卷后的作答与参考答案；主观题没交时不占地方）。 | EXERCISE-PLAN.md §11.2 | `UniReaderTests/ExerciseFreeAnswerTests` |
 | `Sources/Window/Exercise/ExerciseListView.swift` | 列表：一行一题（`EXERCISE-PLAN.md §4.2`）。 | EXERCISE-PLAN.md §4.2；ACP-AGENT-PLAN.md §15 | — |
 | `Sources/Window/Exercise/ExerciseNoteView.swift` | 题目笔记（`EXERCISE-PLAN.md §12.1`）：练习页上判完才出现（同解析，用户 2026-10-27 定——重做错题时笔记先把答案剧透了），摆在解析下面。 | EXERCISE-PLAN.md §12.1 | `UniReaderTests/ExerciseNoteTests` |
 | `Sources/Window/Exercise/ExerciseOptionRow.swift` | 一个选项：单选钮 / 复选框（标题就是 A、B…）+ 选项正文（引擎渲染）+ 判完的对错标记。 | EXERCISE-PLAN.md | — |
