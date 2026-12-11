@@ -45,7 +45,7 @@
 
 **界面 / 行为**
 - 标签页编辑：`DocTabModel.noteRef` 与 `docID` 互斥，`MarkdownDocView` + `MarkdownDocEditor`，自动保存三条（停手 0.8 秒 / 离开窗口 / 退出）；标题区已去掉，名字 = 窗口标题、路径 = 副标题，改名走菜单「重命名笔记…」→ `renameCurrentNote`（§5、末节）。
-- 笔记小窗 `NoteWindowController`（阅读窗的子窗口，按笔记绑定，同一篇多处打开靠 `markdownNoteSavedInApp` 互相同步，文件不在就不自动保存，§9）。
+- 笔记小窗 `NoteWindowController`（独立的浮动窗口，2026-12-11 起不再是阅读窗的子窗口：子窗口拖不到第二块屏；按笔记绑定，同一篇多处打开靠 `markdownNoteSavedInApp` 互相同步，文件不在就不自动保存，§9）。
 - `[[` 候选 `NoteLinkCompleter`、`==高亮==`（§12）；新建文件夹（§13）；代码块着色走 `AgentCodeHighlighter`，只着写了语言的块（§25）。
 - 表格 / 公式 / callout / 表格内链接都在引擎 fork 里（当前钉 `0.15.0-xvan.12`，`project.yml`）：圆角表格、中文折行、单元格编辑框、引用里的块公式与 callout、表格里的链接可点（§18~§20、§23、§24）。
 

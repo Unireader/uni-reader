@@ -9,8 +9,10 @@ import UniCore
 ///   由 `ReaderWindowController.openNoteWindow` 保证）；不同小窗开不同笔记，可以同时开好几扇。
 /// - **可以换**：工具栏的笔记菜单手动选一篇（同参考窗的选书菜单）；正文里点 `[[…]]` 也是在这扇小窗里换过去。
 ///   要换去的那篇已经开在另一扇小窗里时，不换，改为把那扇提到前面（绑定不重复）。
-/// - **阅读窗的子窗口**（同参考窗独立窗口，`RefWindowController`）：恒在阅读窗之上、跟着它走、随它最小化；
-///   关阅读窗时一起关。开着没有不记（冷启动不自动弹），位置 / 大小按笔记记（frame autosave）。
+/// - **独立的浮动窗口，不是阅读窗的子窗口**（2026-12-11 用户定，同参考窗 `RefWindowController`）：子窗口只能停在父窗口那块显示器上，
+///   拖到第二块屏会被弹回来（2026-09-24 用户报）。现在靠窗口层级恒在阅读窗之上：App 在前台时 `.floating`，切到别的 App 时降回 `.normal`
+///   （不然会压在别的 App 上面）。不跟着阅读窗移动、不随它最小化（用户选的 ①）；关阅读窗时仍一起关（持有者调 `dismiss`）。
+///   开着没有不记（冷启动不自动弹），位置 / 大小按笔记记（frame autosave）。
 /// - 保存与标签页里的编辑区完全一样（停手 0.8 秒 / 离开窗口 / 退出）；同一篇同时开在标签页和小窗里，
 ///   一边存了另一边跟着换（工作区事件 `.noteSavedInApp`）。
 @MainActor
@@ -43,6 +45,7 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolba
         win.isRestorable = false
         win.tabbingMode = .disallowed
         win.collectionBehavior.insert(.fullScreenAuxiliary)   // 阅读窗全屏时也能进那个 space
+        win.level = NSApp.isActive ? .floating : .normal
         win.contentView = editor
         super.init(window: win)
 
@@ -58,6 +61,14 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolba
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.noteTreeChanged() }
             .store(in: &bag)
+        // 层级跟着 App 前后台走（见类注释）
+        let nc = NotificationCenter.default
+        nc.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in self?.window?.level = .floating }
+            .store(in: &bag)
+        nc.publisher(for: NSApplication.didResignActiveNotification)
+            .sink { [weak self] _ in self?.window?.level = .normal }
+            .store(in: &bag)
         syncTitle()
     }
 
@@ -67,7 +78,7 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     // MARK: - 开合
 
-    /// 上屏并挂到阅读窗底下当子窗口。首次（这篇没有位置记忆）落在阅读窗右侧内侧。
+    /// 上屏（独立浮动窗口，不挂成子窗口，见类注释）。首次（这篇没有位置记忆）落在阅读窗右侧内侧。
     func show(attachedTo host: NSWindow?) {
         guard let win = window else { return }
         if !win.isVisible, !win.setFrameUsingName(frameName) {
@@ -80,19 +91,14 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolba
             }
         }
         win.setFrameAutosaveName(frameName)
-        if let host, host.isVisible, win.parent !== host {
-            win.parent?.removeChildWindow(win)
-            host.addChildWindow(win, ordered: .above)
-        }
         AppFront.show(win)
     }
 
     /// 关阅读窗时由持有者调：先存再关。
     func dismiss() {
         editor.flush()
-        guard let win = window else { return }
-        win.parent?.removeChildWindow(win)
-        if win.isVisible { win.close() }
+        guard let win = window, win.isVisible else { return }
+        win.close()
     }
 
     /// 有没存上的笔记（存盘失败过）先问一句（同阅读窗口）。
@@ -102,7 +108,6 @@ final class NoteWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     func windowWillClose(_ notification: Notification) {
         editor.flush()
-        if let win = window { win.parent?.removeChildWindow(win) }
         onClose(self)
     }
 
