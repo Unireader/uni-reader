@@ -14,7 +14,7 @@
 - 逻辑在 `Sources/Agent/`：`AgentConfig`（启动命令 + 预设 Kimi `kimi acp` / Qwen Code `qwen --acp` / Claude Code `claude-agent-acp`，设置项 `agentCommand` 等）、`AgentConnection`（一个「工作目录 + 启动配置」一个进程，按 sessionId 分发通知）、`AgentChat`（一段对话）、`AgentTranscript`（把 `session/update` 碎片拼成条目，回放时剔隐藏块）、`AgentPanelModel`（App 级：进程池、对话表、`maxParallel = 6`、预加载 `agentPreloadAtLaunch`）、`AgentSentContext`、`AgentContextText` / `AgentMemoryText`（隐藏块文本）、`AgentMention`、`AgentCommand`（`/` 命令与压缩）、`AgentUsage`、`AgentPaste`、`AgentToolText`。
 
 **协议与进程**
-- SDK = 自家 fork `Unireader/swift-acp`，`project.yml` 钉 `exactVersion: 0.1.0-unireader.1`，只取 `ACP` + `ACPModel`（§2）。不声明 `fs` / `terminal` 客户端能力；不做 `ACPRegistry`、不做 MCP-over-ACP（§6）。
+- SDK = 自家 fork `Unireader/swift-acp`，`project.yml` 钉 `exactVersion: 0.1.0-unireader.2`，只取 `ACP` + `ACPModel`（§2）。不声明 `fs` / `terminal` 客户端能力；不做 `ACPRegistry`、不做 MCP-over-ACP（§6）。
 - 已接的 Agent：Kimi（A1 起，§4）、Qwen Code、Claude Code 适配器（§4.0、§4.0.1；D2「不引入 Node」改为 App 不带 Node、用户自装适配器可选接）。Qwen / Claude 的权限卡片、MCP 调用、会话回放原文写「待用户实测」，状态不改。清单已登记在 `MANUAL-CHECKS.md` M-039。
 - 工作目录 = 工作区 `.unrd` 包所在目录（D3）。设置里换 Agent 要点「新对话」才生效（§4.1）。
 - 对话原文不存 Agent 侧以外的地方，唯一例外见下面数据（D4 已被 §12、§21、§22 逐步扩充）。
@@ -65,10 +65,10 @@
 
 - 已做：去掉上游的 6 个 reference submodule（SwiftPM 解析依赖时会递归拉下来），改成 `reference/README.md`
   列链接 + 上游当时钉的 commit；tag **`v0.1.0-unireader.1`**（= 上游 `9498537` + 这一处改动）。
-- `project.yml` 用 `exactVersion: 0.1.0-unireader.1` 钉死。只取 `ACP` + `ACPModel` 两个产品；
+- `project.yml` 用 `exactVersion` 钉死（现 `0.1.0-unireader.2`）。只取 `ACP` + `ACPModel` 两个产品；
   `ACPRegistry`（带「安装 Agent」功能，违背不代装依赖的规矩）和 `ACPHTTP` 不用。
 - 改 fork：在 fork 里改、`swift test` 过、打 `v0.1.0-unireader.N` 新 tag，再改 `project.yml` 的版本号。
-- **`v0.1.0-unireader.2`**（2026-12-11，提交 `5ba1fde`，**还没推送**，`project.yml` 仍钉 `.1`）：收消息的切分抽成 `JSONMessageFramer`，
+- **`v0.1.0-unireader.2`**（2026-12-11，提交 `5ba1fde`，已推送，`project.yml` 钉它）：收消息的切分抽成 `JSONMessageFramer`，
   接着上次扫到的位置往下扫，不再每条复制整个缓冲区、从头数括号（Kimi 一边写工具参数一边整份重推，导长题时收消息跟不上；`TODO.md`「性能欠账」）。
   测试 `JSONMessageFramerTests`（含拿旧算法对照随机数据流）。
   协议以官方 Rust SDK 为准（链接在 fork 的 `reference/README.md`）。

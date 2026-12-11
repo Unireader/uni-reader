@@ -40,7 +40,7 @@ packages:
   # 有问题直接改 fork 再打 v0.1.0-unireader.N 新 tag。
   ACP:
     url: https://github.com/Unireader/swift-acp
-    exactVersion: 0.1.0-unireader.1
+    exactVersion: 0.1.0-unireader.2
   # 语义搜索的本机嵌入模型（SEARCH-PLAN.md §5.3/§5.4）：Apple 维护的 MLX，只取 MLXEmbedders + MLXLMCommon；
   # 分词器用 swift-transformers 的 Tokenizers（不取 mlx-swift-lm 的 MLXHuggingFace 宏 / swift-huggingface 下载器，下载自己写）。
   # 🔴 编 MLX 要 Xcode 的 Metal 工具链：xcodebuild -downloadComponent MetalToolchain（新版 Xcode 默认不带）。

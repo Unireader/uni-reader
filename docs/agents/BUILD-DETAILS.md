@@ -77,7 +77,7 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
 - **Sparkle**（`from: "2.9.1"`，2026-09-18 加）——`Sources/App/UpdaterService.swift` 薄封装
   `SPUStandardUpdaterController`，菜单「UniReader › 检查更新…」与设置 ›「通用」的「更新」区块共用它；
   UniReader 不在 sandbox，不需要 Installer XPC service 或额外 entitlements。
-- **`swift-acp`**（自家 fork `Unireader/swift-acp`，`exactVersion: 0.1.0-unireader.1`，2026-09-18 加，MIT）——
+- **`swift-acp`**（自家 fork `Unireader/swift-acp`，`exactVersion: 0.1.0-unireader.2`（2026-12-11 起，收消息切分改成接着扫），2026-09-18 加，MIT）——
   Agent 面板的 ACP 客户端，取 `ACP` + `ACPModel` 两个产品；fork 怎么改、怎么打 tag 见 `ACP-AGENT-PLAN.md §2`。
 - **`mlx-swift-lm`**（Apple 的 `ml-explore/mlx-swift-lm`，`exactVersion: 3.32.3`，2026-11-14 加，MIT）+
   **`swift-transformers`**（`huggingface/swift-transformers`，`exactVersion: 1.4.0`，Apache-2.0）——语义搜索的本机嵌入模型

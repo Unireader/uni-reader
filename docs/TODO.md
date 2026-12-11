@@ -137,7 +137,7 @@
 - **Agent 经 MCP `import_exercises` 导入时 Agent 面板卡住、拖拽窗口 / Inspector 不跟随**（用户报，2026-11-02 记）。2026-12-11 写测试量了一轮，**主线程卡住没复现**：
   - Agent 推送这一侧（界面测试 `AgentToolArgsStreamTests`，假 Agent 照 Kimi 的推法：模型每写一段参数就把**到目前为止的全部参数**推一次，不合并；
     按 Kimi 会话日志里最长的 2.4 万字、每秒 300 段推）：Debug 包里 App 落后 13 秒才处理完，根因是 swift-acp 收消息时每条都复制整个缓冲区、从头数括号
-    （后台线程，正式版优化后 0.9 秒、跟得上）→ fork 已改成接着上次的位置扫（见下面「性能欠账」那条，**等推送 + 换版本**），换上后 Debug 包里落后 0.06 秒；
+    （后台线程，正式版优化后 0.9 秒、跟得上）→ fork 改成接着上次的位置扫，2026-12-11 换上 `v0.1.0-unireader.2`（`ACP-AGENT-PLAN.md §2`），Debug 包里落后 0.07 秒；
     主线程最长卡 29ms、占 54%（Debug）。
   - App 执行导入这一侧（自测 `importLoad`：练习页开着、侧栏显示着，连导 5 批、每批 2.4 万字）：每批主线程 43~51ms、最长卡 39ms。
   - 还没量到的：正式版真实使用、平板在线时（`exercisesDidChange` 重发全量）。**再出现时让用户复现、同时后台连续 `sample`**（`hang-continuous-sample-first`）。
@@ -195,13 +195,6 @@
   150 笔一页约 80ms，最长一拍 92ms。前台窗口已经没有这个问题（实化范围多一屏，离视口半屏以外的页在后台画好，
   `ReaderView.realize`）；后台窗口只实化看得见的页，放后台画会「页出来了笔迹晚到」。改法候选：先换上低清晰度的
   （后台画、很快）再换清楚的；或笔迹也按视口贴片画（同页图的高清贴片）。
-
-- **ACP 收消息的切分每来一块数据都从头重扫**（2026-11-10 采样；**2026-12-11 已在 fork 里修，等推送**）：
-  `swift-acp` fork 的 `ProcessManager.popNextMessage` 每取一条都把整个缓冲区复制一遍、从第 0 个字节数括号。fork 提交 `5ba1fde`
-  把切分抽成 `JSONMessageFramer`（接着上次扫到的位置往下扫、用过的字节攒够了一次挪掉；容错规矩不变，测试拿旧算法对照随机数据流），
-  打了 tag `v0.1.0-unireader.2`（**只在本机 `build/dev/swift-acp-fork`，还没推送**）。量的数：6000 条 Kimi 式长参数推送（约 160MB），
-  Debug 编译 17.7 秒 → 0.67 秒，正式版优化下原来 0.9 秒。剩下的步骤：推送 fork 的 `main` 与 tag → `project.yml` 改 `exactVersion: 0.1.0-unireader.2`
-  → 用户跑一次包解析（`BUILD-DETAILS.md`「第三方包」）→ 跑 `AgentToolArgsStreamTests`（换版本之前它在 Debug 包里不过：落后 13 秒）。
 
 - **每收一笔主线程还有 ~11.5ms 的 O(笔迹×点) 开销**（2026-08-28 实测，`DiagLog.pad` 打点已在树上）。
   它解释不了百毫秒 e2e 尖峰（写字才 1~2 笔/秒；尖峰更像 WiFi 抖动——e2e 跳时看一眼顶栏 `rtt`
