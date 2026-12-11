@@ -236,13 +236,23 @@ enum PanelCases {
         let groupMenu = sb.selfTestMenuTitles { $0 == "§group:自测甲" }
         x.check(inOrder([L("Rename Group…"), L("Delete Group")], groupMenu), "分组段头的菜单：\(groupMenu ?? [])")
         let docMenu = sb.selfTestMenuTitles { $0 == other }
-        x.check(inOrder([L("Open in New Tab"), L("Open in New Window"), L("Rename…"), L("Move Up"), L("Move Down"),
+        x.check(inOrder([L("Open in New Tab"), L("Open in New Window"), L("Rename…"), L("OCR All Pages"), L("Move Up"), L("Move Down"),
                          L("Move to Group"), L("Move to Group") + " › " + L("No Group"), L("Move to Group") + " › 自测甲",
                          L("Move to Group") + " › " + L("New Group…"), L("Show Workspace in Finder"),
                          L("Link as Same Document"), L("Delete")], docMenu)
                 && !(docMenu ?? []).contains(L("Download from Server")) && !(docMenu ?? []).contains(L("Keep Offline"))
                 && !(docMenu ?? []).contains(L("Remove Local File…")),
                 "书的菜单（本地工作区没有「从服务器下载 / 保持离线 / 移除本机文件」那组）：\(docMenu ?? [])")
+        // 阅读区右键也有「OCR 全部页」（后台 OCR，2026-12-11）
+        if let rv = x.c.selfTestReaderView, let win = rv.window,
+           let e = NSEvent.mouseEvent(with: .rightMouseDown, location: rv.convert(NSPoint(x: rv.bounds.midX, y: rv.bounds.midY), to: nil),
+                                      modifierFlags: [], timestamp: 0, windowNumber: win.windowNumber, context: nil,
+                                      eventNumber: 0, clickCount: 1, pressure: 1) {
+            let titles = rv.readerContextMenu(e)?.items.map(\.title) ?? []
+            x.check(titles.last == L("OCR All Pages"), "阅读区右键菜单最后一项是「OCR 全部页」：\(titles)")
+        } else {
+            x.check(false, "阅读区不在，看不了右键菜单")
+        }
         await step("分组改名", only: .sidebarLibrary) { ws.renameGroup(from: "自测甲", to: "自测乙") }
         try await step("整份书库倒过来排", only: .sidebarLibrary) { try ws.reorderDocuments(order0.reversed()) }
         await step("解散分组", only: .sidebarLibrary) { ws.renameGroup(from: "自测乙", to: "") }

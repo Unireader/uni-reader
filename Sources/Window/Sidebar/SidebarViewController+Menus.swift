@@ -567,6 +567,13 @@ extension SidebarViewController {
                 }
             })
         }
+        // 后台 OCR：「OCR 全部页」/「停止 OCR」（书不用开着，标签关了照跑）
+        let ocrIds = workspace.documents.map(\.id).filter { targets.contains($0) }
+        let ocrItems = OCRMenuItems.make(documentIds: ocrIds, in: workspace) { [weak self] in self?.view.window }
+        if !ocrItems.isEmpty {
+            m.addItem(.separator())
+            ocrItems.forEach(m.addItem)
+        }
         addOrderAndGroupItems(m, targets: targets)
         if targets.count == 1 { addFileItems(m, doc: doc) }
         m.addItem(.separator())

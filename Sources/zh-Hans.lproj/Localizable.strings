@@ -648,6 +648,10 @@
 "It can read and edit the Markdown note you are looking at, find PDF pages, and add PDF notes, highlights and bookmarks." = "它能读取并修改你正在看的 Markdown 笔记、查找 PDF 页面，还能给 PDF 添加笔记、高亮和书签。";
 "Send" = "发送";
 "Preparing arguments" = "正在准备参数";
+"OCR All Pages" = "OCR 全部页";
+"Stop OCR" = "停止 OCR";
+"Stop OCR (%d of %d pages recognized)" = "停止 OCR（已识别 %d / 共 %d 页）";
+"Can’t start OCR for %@: the PDF file can’t be opened." = "没法开始识别《%@》：PDF 文件打不开。";
 "Thinking" = "思考过程";
 "Plan" = "计划";
 "Edited %@" = "修改了 %@";

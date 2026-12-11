@@ -646,6 +646,10 @@
 "It can read and edit the Markdown note you are looking at, find PDF pages, and add PDF notes, highlights and bookmarks." = "It can read and edit the Markdown note you are looking at, find PDF pages, and add PDF notes, highlights and bookmarks.";
 "Send" = "Send";
 "Preparing arguments" = "Preparing arguments";
+"OCR All Pages" = "OCR All Pages";
+"Stop OCR" = "Stop OCR";
+"Stop OCR (%d of %d pages recognized)" = "Stop OCR (%d of %d pages recognized)";
+"Can’t start OCR for %@: the PDF file can’t be opened." = "Can’t start OCR for %@: the PDF file can’t be opened.";
 "Thinking" = "Thinking";
 "Plan" = "Plan";
 "Edited %@" = "Edited %@";

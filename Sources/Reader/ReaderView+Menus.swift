@@ -61,6 +61,14 @@ extension ReaderView {
         tocItem.isEnabled = docOK
         m.addItem(tocItem)
         m.addItem(ClosureMenuItem(L("New Scratchpad Here")) { [weak self] in self?.newScratchPadAtCursor() })
+        // 后台 OCR：「OCR 全部页」/「停止 OCR」（交给工作区，关了标签照跑）
+        if let id = session.documentId {
+            let items = OCRMenuItems.make(documentIds: [id], in: workspace) { [weak self] in self?.window }
+            if !items.isEmpty {
+                m.addItem(.separator())
+                items.forEach(m.addItem)
+            }
+        }
         return m
     }
 
