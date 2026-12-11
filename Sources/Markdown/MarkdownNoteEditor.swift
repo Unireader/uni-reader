@@ -30,7 +30,8 @@ enum MarkdownNoteEditor {
         editor.placeholder = placeholder
         editor.customBlocks = NoteCustomBlocks.make(engine: engine, live: true, host: editor)
         editor.onAppearanceChange = { view in
-            MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: size,
+            // 按眼下的字号（批注编辑框开着时字号设置可能已经改过，`MarkdownEditorHost` 跟着换了）
+            MarkdownLook.applySystem(view.engine, appearance: view.effectiveAppearance, fontSize: CGFloat(view.engine.baseSize),
                                      background: .textBackgroundColor)
             view.refresh()
         }

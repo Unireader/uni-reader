@@ -34,6 +34,8 @@ final class MarkdownEditorHost: NSView {
     private let links: NoteLinkCompleter
     /// 跟着 wiki 索引换（笔记增删 / 改名后 `[[…]]` 重问）。
     private var wikiChanges: AnyCancellable?
+    /// 设置 →「编辑框字号」改了：开着的弹窗当场换字号（同整页笔记 `MarkdownDocView`）。
+    private var fontChanges: AnyCancellable?
 
     /// `[[…]]` 按 `workspace.wiki` 解析、显示。
     init(text: String, placeholder: String, workspace: WorkspaceManager) {
@@ -51,7 +53,16 @@ final class MarkdownEditorHost: NSView {
         editor.onTextChange = { [weak links] _ in links?.textChanged() }
         editor.onSelectionChange = { [weak links] in links?.selectionChanged() }
         wikiChanges = wiki.changes.sink { [weak self] in self?.editor.reloadWiki() }
+        fontChanges = Prefs.changes(NoteBubble.editorFontSizeKey).sink { [weak self] in self?.applyFontSize() }
         addSubview(scroll)
+    }
+
+    private func applyFontSize() {
+        let size = MarkdownNoteEditor.fontSize
+        guard CGFloat(editor.engine.baseSize) != size else { return }
+        MarkdownLook.applySystem(editor.engine, appearance: editor.effectiveAppearance, fontSize: size,
+                                 background: .textBackgroundColor)
+        editor.refresh()
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
