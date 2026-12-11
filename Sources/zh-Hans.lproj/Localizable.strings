@@ -647,6 +647,7 @@
 "Safe operations are approved automatically." = "安全的操作自动批准。";
 "It can read and edit the Markdown note you are looking at, find PDF pages, and add PDF notes, highlights and bookmarks." = "它能读取并修改你正在看的 Markdown 笔记、查找 PDF 页面，还能给 PDF 添加笔记、高亮和书签。";
 "Send" = "发送";
+"Preparing arguments" = "正在准备参数";
 "Thinking" = "思考过程";
 "Plan" = "计划";
 "Edited %@" = "修改了 %@";

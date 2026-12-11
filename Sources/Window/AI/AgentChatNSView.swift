@@ -359,5 +359,7 @@ extension AgentChatNSView {
     /// 界面测试：对话记录里眼下建了视图的条目（各条目的 id），与藏着时有没有攒下没刷的。
     var selfTestShownItemIDs: [UUID] { chat.items.map(\.id).filter { transcript.view(for: $0) != nil } }
     var selfTestRefreshSkipped: Bool { refreshSkipped }
+    /// 界面测试：某条条目眼下的视图（看工具卡片上显示的是什么状态）。
+    func selfTestItemView(_ id: UUID) -> NSView? { transcript.view(for: id) }
 }
 #endif

@@ -76,6 +76,11 @@ enum AgentItemViews {
     private static func tool(_ call: AgentToolCall) -> NSView {
         let status: NSView
         switch call.status {
+        case _ where !call.argsReady:
+            // 模型还在写参数，工具没开跑（跑完了 `argsReady` 一定是真）：不转圈，标题后面写明（材质底上用 labelColor，红线 ④）
+            let i = NSImageView(image: NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: L("Preparing arguments")) ?? NSImage())
+            i.contentTintColor = .labelColor
+            status = i
         case .inProgress, .pending, .none:
             let s = NSProgressIndicator()
             s.style = .spinning
@@ -91,7 +96,7 @@ enum AgentItemViews {
             i.contentTintColor = .systemRed
             status = i
         }
-        let t = NSTextField(labelWithString: call.title)
+        let t = NSTextField(labelWithString: call.argsReady ? call.title : call.title + " · " + L("Preparing arguments"))
         t.font = .monospacedSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
         t.lineBreakMode = .byTruncatingMiddle
         t.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)

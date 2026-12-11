@@ -220,6 +220,14 @@ GLASS 浮层外壳、CURSOR 光标区域、STORE 工作区库、TEST 测试里�
   只算出一行字高，内容溢出去盖住别的视图。权限卡片改成内容视图用约束钉在 box 四边；对话记录里的计划条目
   （`Window/AI/AgentPlanView`）干脆按 frame 摆、对外只报高度（宽度变了重算、计划更新就地换内容），box 只当底。
   界面测试 `Tests/UniReaderTests/AgentPermissionCardsTests.swift`、`Tests/UniReaderTests/AgentPlanViewTests.swift`（33 项 + 浅 / 深样张）。
+- `P-AGENT-08` **Kimi 一边写工具参数一边推，每段都带到目前为止的全部参数**（2026-12-11 从 `kimi` 程序里查到）：
+  第一段是 `tool_call`（`pending`、没有 `rawInput`、标题是工具名、`content` 是这段参数），之后每段一条 `tool_call_update`（`in_progress`、
+  `content` 是累计的全部参数，**不合并**），参数齐了才再推一条带 `rawInput` 的（这时工具才开跑），最后 `completed` / `failed`。
+  所以 ① **状态是 `in_progress` 不等于工具在跑**：卡片按「收到过 `rawInput` 没有」分（`AgentToolCall.argsReady`，没有就显示「正在准备参数」、不转圈）；
+  ② 一次长调用（`import_exercises` 最长 2.4 万字）要收几千条、后面每条几十 KB，收消息、应用更新都得和**单条**长度成正比、别和缓冲区或累计量成正比
+  （swift-acp 切分那处见 `ACP-AGENT-PLAN.md §2` 的 `v0.1.0-unireader.2`）。界面测试 `AgentToolArgsStreamTests` 照这个推法量。
+  🔴 别把 ACP 通知的解码挪到后台线程去省主线程：试过（2026-12-11），主线程只省 3 个百分点，「这一轮结束」的应答反倒会抢在最后几条通知前面到。
+
 - `P-AGENT-07` **「内容想要多宽」的约束优先级必须低于 250**（2026-10-05 离屏验证抓到）：用户消息气泡按内容收窄时，
   起初用 750 的「正文宽 = 估的宽」+ 常数 10000 表示撑满，结果窗口被撑到 1 万多 pt——窗口保持尺寸只有 500、
   `NSSplitView` 默认保持优先级 250，高过它们的偏好约束会反过来把容器撑宽。现在压在 240，撑满改用相对约束

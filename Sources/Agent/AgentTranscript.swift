@@ -42,6 +42,10 @@ struct AgentToolCall: Equatable {
     var status: ToolStatus?
     /// 工具输出的文字部分（结果、diff 的路径说明）。只拿来折叠展示，不解析。
     var output: String = ""
+    /// 参数齐了（收到过解析好的参数 `rawInput`）。Kimi 在模型还在写参数时就先推一条没有 `rawInput` 的调用、
+    /// 之后每写一段推一次（状态是 `in_progress`，输出里是写了一半的参数），参数齐了才带上 `rawInput`；
+    /// 这之前卡片显示「正在准备参数」，不显示成「正在执行」（`TODO.md` 真 Bug，2026-12-11 修）。
+    var argsReady = true
 }
 
 struct AgentPlanEntry: Equatable {
@@ -239,7 +243,8 @@ enum AgentTranscript {
     /// 新的工具调用；同一 id 再来一次（回放）→ 覆盖。
     private static func applyToolCall(_ tc: ToolCallUpdate, to items: inout [AgentItem]) -> Bool {
         let call = AgentToolCall(callId: tc.toolCallId, title: prettyTitle(tc.title ?? tc.toolCallId),
-                                 kind: tc.kind?.rawValue, status: tc.status, output: outputText(tc.content))
+                                 kind: tc.kind?.rawValue, status: tc.status, output: outputText(tc.content),
+                                 argsReady: tc.rawInput != nil || !isUnderway(tc.status))
         if let i = toolIndex(tc.toolCallId, in: items) {
             items[i].kind = .tool(call)          // 同一 id 再来一次（回放）→ 覆盖
         } else {
@@ -248,16 +253,21 @@ enum AgentTranscript {
         return true
     }
 
+    /// 还没出结果（待执行 / 执行中 / 没说）：这时没有 `rawInput` 才算「参数还在写」；跑完了就不管它带没带。
+    private static func isUnderway(_ s: ToolStatus?) -> Bool { s != .completed && s != .failed }
+
     /// 工具调用的更新；没见过开头就来了更新 → 当成新的一条；什么都没变就不写回（写一次 = 面板刷新一次）。
     private static func applyToolCallUpdate(_ u: ToolCallUpdateDetails, to items: inout [AgentItem]) -> Bool {
         guard let i = toolIndex(u.toolCallId, in: items), case .tool(var call) = items[i].kind else {
             // 没见过开头就来了更新：当成新的一条
             items.append(AgentItem(kind: .tool(AgentToolCall(
                 callId: u.toolCallId, title: prettyTitle(u.title ?? u.toolCallId), kind: u.kind?.rawValue,
-                status: u.status, output: outputText(u.content ?? [])))))
+                status: u.status, output: outputText(u.content ?? []),
+                argsReady: u.rawInput != nil || !isUnderway(u.status)))))
             return true
         }
         if let s = u.status { call.status = s }
+        if u.rawInput != nil || !isUnderway(call.status) { call.argsReady = true }
         if let t = u.title { call.title = prettyTitle(t) }
         if let k = u.kind { call.kind = k.rawValue }
         if let c = u.content { call.output = outputText(c) }

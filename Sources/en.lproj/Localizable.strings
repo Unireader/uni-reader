@@ -645,6 +645,7 @@
 "Safe operations are approved automatically." = "Safe operations are approved automatically.";
 "It can read and edit the Markdown note you are looking at, find PDF pages, and add PDF notes, highlights and bookmarks." = "It can read and edit the Markdown note you are looking at, find PDF pages, and add PDF notes, highlights and bookmarks.";
 "Send" = "Send";
+"Preparing arguments" = "Preparing arguments";
 "Thinking" = "Thinking";
 "Plan" = "Plan";
 "Edited %@" = "Edited %@";
