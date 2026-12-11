@@ -8,17 +8,17 @@
 - **为什么换**：安卓现在用 Markwon 4.6.2 + ext-latex（JLaTeXMath）+ ext-tables，和 Mac 的显示不一致：`\xlongequal` 等公式排不出、
   表格合并单元格（`<` / `^`）显示成字符、`==高亮==` 要自己写插件。换成同一个引擎后，公式（同一版 RaTeX、KaTeX 字体在核心里）、
   表格、链接两端一致，`MCPGuidance.math` 里安卓相关的两句（`\xlongequal`、合并单元格）可以删。正文用各自系统字体，整段断行位置可能不同。
-- **进度**（2026-12-11）：引擎 v0.38.0（Mac App 编过）。S0~S4 都已做，**待用户真机看观感**：
+- **进度**（2026-12-11）：引擎 v0.39.0（Mac App 编过；Mac 上表格卡片默认关）。S0~S4 都已做，**待用户真机看观感**：
   - S1 笔记阅读（`shared/MdRender`，图晚到用 `reloadImages`）、Agent 回复（`shared/MdStream` 80ms 并流）；
-  - S2 习题（`ExerciseScreen.blocks` = `MarkdownStaticView`，`ExMarks` 改用 `setHighlights` / `selectionMenuItems` / `selectable`，点空号用 `indexAt`）；
-  - S3 气泡（`NoteBubbleText` = `MdTextBlock`，行数截断由引擎做）——外观暂用引擎默认（标题比 Mac 气泡的小尺度大），v0.39.0 的外观接口发版后对齐；
+  - S2 习题（`ExerciseScreen.blocks` = `MarkdownStaticView`，`ExMarks` 改用 `setHighlights` / `selectionMenuItems` / `selectable`，点空号用 `positionAt`）；
+  - S3 气泡（`NoteBubbleText` = `MdTextBlock`，行数截断由引擎做）；
+  - 外观（v0.39.0）：气泡 / Agent 回复 / 习题用 Mac 同一套小尺度标题（`shared/MdLook.compact`），正文 / 强调色跟 App 语义色（`MdLook.system`），气泡正文固定深灰；
   - S4 删了 Markwon 四个依赖、`MathText`、`HighlightPlugin`、`MdDisplay` 里切显示段那套和 `callout_*` 颜色。
-  界面测试 `MdRenderTest` 5 + `MdStreamTest` 3 + `ExMarksTest` 4 + `NoteBubbleTextTest` 4 在 iQOO 上全过，JVM 单测 273 条全过。
+  界面测试 `MdRenderTest` 5 + `MdStreamTest` 3 + `ExMarksTest` 5 + `NoteBubbleTextTest` 5 在 iQOO 上全过，JVM 单测 273 条全过。
   `MCPGuidance.math` 里安卓那两句（`\xlongequal`、合并单元格安卓显示成字符）**等安卓新版发布后再删**（之前装着旧版的平板仍是 Markwon）。
   性能（引擎会话在 iQOO 上量，release .so，宽 320 点）：进程首个引擎创建约 8.8 ms（扫字体，一次），之后不到 0.01 ms；带公式和表格的回复首次排版约 0.4 ms、
   每个约 310 KB（排版缓存，随文字长度）。Agent 对话记录仍是 `ScrollView` + 竖排容器，对话很长时再换 `RecyclerView`。
-  待引擎 v0.39.0：外观接口（`setThemeColor` / `setHeadingScales` / `setHeadingGaps` / `setThemeValue`）、`positionAt`（比 `indexAt` 准：点在字外返回 null）、
-  竖屏窄屏宽表格默认变卡片（`tableCards`，习题 / 气泡里要不要关再看）。
+  竖屏窄屏宽表格：安卓视图默认变卡片（v0.39.0 `tableCards = CARDS_NARROW`），习题 / 气泡里要不要关等用户看过再定。
 - **硬规则**：引擎版本只认 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`（与 Mac 同一份检出），别引用 `../markdown-engine-native` 开发目录；
   缺接口先找引擎会话，别在 App 里写绕法。
 
