@@ -444,6 +444,7 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 | R-BAK-01 | 备份与还原 | `BACKUP-PLAN.md` | U: BackupSnapshotTests, U: BackupRetentionTests, T: backupRestore | 自动 | 已做 |
 | R-OCR-01 | OCR 缓存与水印过滤，消费方只用滤过水印的 | §8 v3、`AGENTS.md` | U: OCRStoreTests, U: OCRWatermarkTests, U: OCRParseTests, L: ocr-runs | 自动 | 已做 |
 | R-OCR-02 | 本机 OCR 服务 | — | S: ocr-local-test.swift, S: ocr-stub-server.py | 自动（要服务） | 已做 |
+| R-OCR-03 | 后台 OCR：标签关了照跑、右键「OCR 全部页」/「停止 OCR」、书不开着也能识别（2026-12-11 用户要） | `AGENTS.md`、`docs/agents/STRUCTURE.md`「OCR 引擎与后端」 | U: OCRJobsTests, T: sidebarSegments | 自动 | 已做 |
 | R-SCAN-01 | 扫描页对齐（左右 + 角度） | `SCAN-ALIGN-PLAN.md` | U: ScanAlignTests, U: MirrorAlignTests | 自动 | 已做 |
 | R-SET-01 | 设置改了界面当场跟着变 | — | T: prefsFollow, U: PrefsTests | 自动 | 已做 |
 | R-SET-02 | 快捷键默认值与 §1.5 一致，同一作用域不撞键 | §1.5 | U: ShortcutDefaultsTests | 自动 | 已做 |

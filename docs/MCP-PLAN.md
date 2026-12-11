@@ -269,7 +269,7 @@ NWListener(127.0.0.1 或 0.0.0.0 : port) ──serial queue "mcp.net"──▶ �
 
 ### 5.3 三条线程红线
 
-1. 🔴 **`session.pdf` 只许主线程碰**（现有纪律，OCR 渲染已经为此单开了 `ocrRenderPDF`）。MCP 读文本/渲页图
+1. 🔴 **`session.pdf` 只许主线程碰**（现有纪律，后台 OCR 为此每本书单开一份 `PDFDocument`，见 `OCRJobs`）。MCP 读文本/渲页图
    一律在 `DocReader` 里**按路径另开一份 `PDFDocument`**，LRU 缓存 4 份（键 = 路径 + 内容 hash），
    文档关闭/工作区关闭时不必同步清（它只读文件，不持有会话）。
    OCR 文字同样整本读进 `DocReader` 的内存（键 = 内容 hash + 引擎，留两本，水印指纹要跨页统计）。🔴 **每次用之前核对库里的版本戳**
@@ -508,7 +508,7 @@ Markdown 活动标签时返回编辑器的实时正文（包括尚未自动保�
 | `add_highlight` | `document_id?, page, quote, color?, style?` | 同上（`highlights` / `saveHighlight`） | `quote` 在该页找不到 → 失败，不猜；`style` = fill / underline / box（2026-09-16 加，缺省 fill） |
 | `import_pdf` | `path, workspace?, group?, open?: bool = false` | §5.4 拆出的导入函数（`FileHashCache` 后台算 hash → `workspace.ingest`）；`open=true` 再开标签 | **同一文件已在库里就是同一篇**（`findOrCreate` 按 hash 去重），不会重复插行；大文件算 hash 要几秒，工具等它算完再应答。同一批给 `open_document` 加 `path` 参数 = `import_pdf(open: true)` |
 | `create_workspace` | `path` | `WorkspaceManager.createWorkspace(at:)` + 开窗 | 路径必须以 `.unrd` 结尾 |
-| `run_ocr` | `document_id?, pages` | `session.enqueueOCR`（文档必须开着，OCR 走会话的队列） | 立即返回 `{queued: n}`；Agent 之后再 `read_pages` |
+| `run_ocr` | `document_id?, pages` | 工作区的后台 OCR `ws.ocrJobs.enqueue`（2026-12-11 起书不用开着，关了标签照跑；原来是 `session.enqueueOCR`、文档必须开着） | 立即返回 `{requested, pending, done, total}`；Agent 之后再 `read_pages` |
 
 **不做**：删除任何东西、写笔迹、改阅读进度、改工作区/文档名。真要删让用户自己动手。
 （2026-10-03 起可以删四类批注，进回收站，见 §21；其余照旧不做。）

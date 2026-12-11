@@ -94,7 +94,7 @@ Mac 本机直接持第二份 `PDFDocument` 即可；**web / 安卓模式2 需要
 ### Mac 侧实现的三条红线（都是踩过的账）
 
 1. 🔴 **参考文档必须是独立的 `PDFDocument` 实例，且只能被一条队列碰**。现有三条管线各自持有独立实例
-   （阅读区 `PageRenderEngine` 串行队列 / 平板页图 `LANServer` 服务 queue / OCR `ocrRenderQueue`），
+   （阅读区 `PageRenderEngine` 串行队列 / 平板页图 `LANServer` 服务 queue / OCR `OCRJobs.renderQueue`），
    共用同一个文档对象 = 两个后台队列并发操作同一份 PDFKit 内部状态，2026-07-27 实测表现为
    **Mac 阅读区整片白屏、须手动翻页才恢复**。于是参考窗要**两份**：Mac 本机小窗那份归渲染队列，
    `/page.png?d=` 那份归服务 queue。
