@@ -9,6 +9,148 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.3.45</title>
+      <pubDate>Fri, 11 Dec 2026 05:51:58 +0000</pubDate>
+      <sparkle:version>88</sparkle:version>
+      <sparkle:shortVersionString>0.3.45</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description xml:lang="zh"><![CDATA[
+<h3>中文</h3>
+<p>&gt; 从 v0.3.37 或更早的版本直接升级：第一次打开时窗口是空的，「最近」里的工作区可能也是空的。文档和笔记都不受影响，重新打开一次就好。</p>
+<h4>阅读与 OCR</h4>
+<ul>
+<li>新增后台 OCR：侧栏的 PDF 和阅读区右键有「OCR 全部页」，关掉标签也会接着识别；识别中菜单里能看到已识别的页数，可以「停止 OCR」。没设置 OCR 引擎时这一项是灰的。</li>
+<li>写字更跟手：写满字的页上每收一笔不再顿一下；修好了写几笔就有一笔闪一下的问题；滚过写满字的页更流畅。</li>
+<li>打开很大的画板快了很多（十几万个笔点的画板从约 6 秒降到 1 秒以内）。</li>
+<li>高亮的各种改动都能撤销。</li>
+<li>参考窗、跳转历史、搜索结果卡片：窗口临时变小或打开侧栏后再恢复，卡片回到你原来设的大小和位置；参考窗第一次弹出不再跑到屏幕角落。</li>
+</ul>
+<h4>标签与窗口</h4>
+<ul>
+<li>设置 › 通用 › 标签页 新增「始终显示标签页栏」：只有一个标签时也显示。</li>
+<li>笔记小窗改成独立的窗口，可以拖到另一块屏幕上。</li>
+<li>网页标签第一次打开不再整窗发白，切换标签时标题和工具栏不再闪。</li>
+<li>⌘P 快速打开弹出不再卡顿，第一行不再被分组标题挡住。</li>
+<li>日程标签重新打开时停在上次看的那一天；切换标签后「返回」更可靠。</li>
+</ul>
+<h4>Markdown 笔记</h4>
+<ul>
+<li>grapher 图和动画块可以折叠：点块上方的标题栏收起成一行，再点展开。收起状态只记在本机，不改正文。</li>
+<li>支持笔记开头 frontmatter 里的 <code>aliases:</code>，<code>[[别名]]</code> 能链接到这篇笔记。</li>
+<li>修好笔记和批注气泡里指向书、书页、批注的链接点了没反应。</li>
+<li>拖选进表格时只选中指针所在那一格的文字，不再把整张表选进来。</li>
+<li><code>[[</code> 候选列表：粘贴之后再打 <code>[[</code> 能正常弹出；切换标签后列表会跟着关掉。</li>
+<li>笔记存不进磁盘时会显示原因并可以重试；关窗或退出前还有没存上的内容会先问你。</li>
+<li>⟹ ⟸ ⟺ ⟶ 这类符号不再显示成方框；点标题的折叠箭头后移动鼠标不再选中一大段。</li>
+<li>服务器镜像的笔记是只读的，编辑区里不能再打字。</li>
+<li>动画块里的 B 树在窄宽度下关键字不再挤在一起。</li>
+</ul>
+<h4>批注</h4>
+<ul>
+<li>PDF 文字笔记和图片笔记的说明：写了内容后按 Esc 或点「取消」会先问「不要这条笔记了？」；输入法组字时按 Esc 只取消组字。</li>
+<li>批注、图片说明的编辑框开着时改「编辑框字号」立即生效。</li>
+</ul>
+<h4>习题</h4>
+<ul>
+<li>主观题作答改成所见即所得：公式、列表、加粗边写边排版，⌘Return 提交。</li>
+<li>填空题和主观题还没提交的作答存在本机，退出重开还在。</li>
+<li>习题笔记：修好第一次写的笔记保存后被清空；输入法组字时按 Esc 不再留下拼音字母；删空后不再自动保存，要点「保存空笔记」才存。</li>
+<li>侧栏里不关联 PDF 的分组可以拖动排序，顺序会记住。</li>
+<li>开关「扫描页对齐」后，练习页里的原题图跟着更新。</li>
+<li>日程查看过去某天时，没做完的事项第二行不再被截掉。</li>
+</ul>
+<h4>Agent</h4>
+<ul>
+<li>工具卡片在模型还在写参数时显示「正在准备参数」，不再显示成正在执行。</li>
+<li>让 Agent 连续导入很长的题目时，界面不再越来越跟不上。</li>
+<li>新增 MCP 工具 <code>get_graph_reference</code> / <code>render_graph</code>：Agent 写 grapher 图时可以先查写法、出图检查，不用另接工具。</li>
+</ul>
+<h4>同步</h4>
+<ul>
+<li>服务器同步开着时，后补下载的图片一到就显示。</li>
+<li>「从服务器打开」的面板关掉就停止下载。</li>
+<li>离线副本合并回来后，开着的文档立即按合并结果显示批注。</li>
+<li>同步和定时备份不再拖慢界面。</li>
+</ul>
+<h4>其他</h4>
+<ul>
+<li>回收站、画板、导入 PDF、习题、日程等操作失败时，会在窗口上说明原因，不再悄悄失败。</li>
+<li>修好批注卡片很窄时可能让 App 退出的问题。</li>
+<li>浮窗、侧栏、弹出框里的文字统一用清楚的颜色；浮在内容上的卡片和工具条统一用系统玻璃。</li>
+<li>删除停用已久的网页 AI（咨询面板）。以前的对话记录仍在库里，Agent 通过 MCP 还能读到。</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.45">在 GitHub 查看完整更新 →</a></p>
+      ]]></description>
+      <description xml:lang="en"><![CDATA[
+<h3>English</h3>
+<p>&gt; Upgrading directly from v0.3.37 or earlier: the window is empty the first time you open the app, and the Recent workspaces list may be empty too. Your documents and notes are not affected — just open them again once.</p>
+<h4>Reading and OCR</h4>
+<ul>
+<li>Background OCR: right-click a PDF in the sidebar or in the reader and choose OCR All Pages. Recognition keeps going after you close the tab; the menu shows how many pages are done and offers Stop OCR. The item is dimmed when no OCR engine is set up.</li>
+<li>Smoother handwriting: finishing a stroke no longer stutters on pages full of ink, the occasional flash after a stroke is fixed, and scrolling past ink-heavy pages is smoother.</li>
+<li>Large boards open much faster (a board with over 100,000 points went from about 6 seconds to under 1 second).</li>
+<li>All highlight changes can be undone.</li>
+<li>Reference window, jump history and search result cards return to the size and position you chose after the window is temporarily made smaller or the sidebar is opened; the reference window no longer appears in the corner of the screen the first time it opens.</li>
+</ul>
+<h4>Tabs and windows</h4>
+<ul>
+<li>New Always Show Tab Bar option in Settings › General › Tabs: shows the tab bar even with a single tab.</li>
+<li>The note window is now a separate window that can be moved to another display.</li>
+<li>Web tabs no longer flash white when first opened, and the title and toolbar no longer flicker when switching tabs.</li>
+<li>Quick Open (⌘P) opens without a delay, and its first row is no longer hidden under a group header.</li>
+<li>A reopened schedule tab returns to the day you were viewing; Back after switching tabs is more reliable.</li>
+</ul>
+<h4>Markdown notes</h4>
+<ul>
+<li>Grapher and animation blocks can be collapsed: click the title bar above the block to fold it to one line, click again to expand. This is remembered on this Mac only and does not change the note text.</li>
+<li><code>aliases:</code> in a note's frontmatter is supported, so <code>[[alias]]</code> links to that note.</li>
+<li>Fixed links to books, book pages and annotations in notes and annotation bubbles doing nothing when clicked.</li>
+<li>Dragging a selection into a table selects only the text in the cell under the pointer instead of the whole table.</li>
+<li><code>[[</code> suggestions: typing <code>[[</code> after a paste shows the list again, and the list closes when you switch tabs.</li>
+<li>If a note can't be saved to disk, the reason is shown with a Retry button; closing a window or quitting asks first if anything is still unsaved.</li>
+<li>Symbols such as ⟹ ⟸ ⟺ ⟶ no longer show as boxes; moving the mouse after clicking a heading's fold arrow no longer selects a large block of text.</li>
+<li>Mirrored notes from a server are read-only, and the editor no longer accepts typing.</li>
+<li>B-tree keys in animation blocks no longer overlap at narrow widths.</li>
+</ul>
+<h4>Annotations</h4>
+<ul>
+<li>PDF text notes and image note captions: pressing Esc or Cancel after typing asks "Discard this note?" first; Esc during input-method composition only cancels the composition.</li>
+<li>Changing Note editor text size takes effect immediately while an annotation or caption editor is open.</li>
+</ul>
+<h4>Exercises</h4>
+<ul>
+<li>Free-response answers are now edited in place with live formatting for formulas, lists and bold; press ⌘Return to submit.</li>
+<li>Unsubmitted fill-in-the-blank and free-response answers are kept on this Mac and survive quitting and reopening.</li>
+<li>Exercise notes: fixed a first note being cleared after saving; Esc during input-method composition no longer leaves letters behind; an emptied note is no longer saved automatically — click Save Empty Note to save it.</li>
+<li>Exercise groups not linked to a PDF can be reordered by dragging in the sidebar, and the order is kept.</li>
+<li>Turning Scan Alignment on or off updates the original question images on the practice page.</li>
+<li>When viewing a past day in the schedule, the second line of unfinished items is no longer cut off.</li>
+</ul>
+<h4>Agent</h4>
+<ul>
+<li>Tool cards show Preparing arguments while the model is still writing them, instead of looking like they are running.</li>
+<li>The interface keeps up when the Agent imports many long exercises in a row.</li>
+<li>New MCP tools <code>get_graph_reference</code> / <code>render_graph</code>: the Agent can look up the grapher syntax and render a preview to check it, without a separate tool.</li>
+</ul>
+<h4>Sync</h4>
+<ul>
+<li>With server sync on, images downloaded later appear as soon as they arrive.</li>
+<li>Closing the Open from Server panel stops the download.</li>
+<li>After an offline copy is merged back, open documents show the merged annotations right away.</li>
+<li>Sync and scheduled backups no longer slow down the interface.</li>
+</ul>
+<h4>Other</h4>
+<ul>
+<li>When moving to Trash, boards, PDF import, exercises, schedule and other actions fail, the window now explains why instead of failing silently.</li>
+<li>Fixed a possible quit when an annotation card was very narrow.</li>
+<li>Text in floating windows, the sidebar and popovers uses a clearly readable color, and cards and toolbars floating over content use system glass.</li>
+<li>The long-disabled web AI (consult panel) has been removed. Past conversations remain in the library and the Agent can still read them via MCP.</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.45">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/Unireader/uni-reader/releases/download/v0.3.45/UniReader-0.3.45.zip" length="42858879" type="application/octet-stream" sparkle:edSignature="z+htcJxHnO8QAFVv+vu4pTuVUW9H0YR6Hgnsbi6nFIXqbvVPhZIfTK7VAHVykYjoje69khR5LyTzxnS8XheiCg==" />
+    </item>
+    <item>
       <title>v0.3.44</title>
       <pubDate>Fri, 04 Dec 2026 03:03:21 +0000</pubDate>
       <sparkle:version>86</sparkle:version>
