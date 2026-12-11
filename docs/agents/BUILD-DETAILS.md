@@ -46,12 +46,14 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
   `MarkdownEditorView` / `MarkdownStaticView`、引擎包装 `MDEngine`、绘制、图片、自定义块），C 接口模块 `CMarkdownEngineNative`。
   替换了之前的 `swift-markdown-engine` fork（0.15.0-xvan.13）连同它带的 RaTeX、只给它着色用的 HighlighterSwift。
   - **怎么引用**：`project.yml` 里 `MarkdownEngineNative: path: build/mdcore/src`。`bash scripts/build-mdcore.sh` 把钉住的
-    tag（脚本里的 `MDCORE_TAG`，现 **v0.37.0**）检出到 `build/mdcore/src`，再跑引擎自带的 `scripts/build-xcframework.sh`
+    tag（脚本里的 `MDCORE_TAG`，现 **v0.38.0**）检出到 `build/mdcore/src`，再跑引擎自带的 `scripts/build-xcframework.sh`
     离线编出 `apple/CMarkdownEngineNative.xcframework`（arm64 + x86_64 通用；没改动时一两秒）。
     🔴 **xcodegen / xcodebuild 之前先跑这个脚本**：包的 binaryTarget 是本地路径，Xcode 解析包时 xcframework 就得在，
     所以不能放进 Xcode 的编译前脚本阶段；`scripts/release.sh` / `package.sh` 开头会自动跑。
     🔴 别把 `path:` 改成指向 `../markdown-engine-native`（那是开发目录，随时有没发布的改动）；升级只改 `MDCORE_TAG`。
     检出目录里的源码被改过脚本会报错停下（删掉 `build/mdcore/src` 重跑）。
+    安卓（2026-12-11 起，`ANDROID-MDCORE-PLAN.md`）：`bash scripts/build-mdcore.sh --android` 再编 `libmdcore.so`（引擎的 `build-android.sh --lib-only`），
+    安卓工程把 `build/mdcore/src/android/markdown-engine` 当模块引用；编安卓前跑这条。
   - **要装的**：Rust（`~/.cargo/bin`）+ `aarch64-apple-darwin`、`x86_64-apple-darwin` 两个目标（2026-12-02 用户已装）；
     cargo 一律离线，依赖缺了按报错在 `build/mdcore/src` 里跑一次 `scripts/fetch-deps.sh`（联网，交给用户）。
   - **UniReader 这边的接法**（代码在 `Sources/Markdown/`）：`MarkdownLook`（系统颜色 / 气泡纸白钉死、批注的小尺度标题与缩进、

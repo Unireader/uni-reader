@@ -12,9 +12,16 @@
 # 第一次跑会从 GitHub 克隆（联网）；cargo 一律离线，依赖用 ~/.cargo 里已有的缓存。
 # 缓存里缺依赖时按报错提示在 build/mdcore/src 里跑一次 scripts/fetch-deps.sh。
 # 预编译库含 arm64 + x86_64（正式包是通用包），两个 Rust 目标都要装：rustup target add aarch64-apple-darwin x86_64-apple-darwin
+#
+# --android：再编安卓用的 libmdcore.so（android/ 工程把 build/mdcore/src/android/markdown-engine 当模块引用，
+#   docs/ANDROID-MDCORE-PLAN.md §2.1）。编安卓前跑这个；要安卓 SDK + NDK、cargo-ndk、rustup 的 aarch64-linux-android 目标。
+#   不带时只编 Mac 的预编译库（发布 / 自测 / CI 都不带）。
 set -euo pipefail
 
-MDCORE_TAG="v0.37.2"
+ANDROID=0
+[ "${1:-}" = "--android" ] && ANDROID=1
+
+MDCORE_TAG="v0.38.0"
 MDCORE_URL="https://github.com/markdown-engine-native/markdown-engine-native.git"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,5 +50,12 @@ fi
 if ! bash "$SRC/scripts/build-xcframework.sh"; then
   echo "error: mdcore 编译失败。若提示缺依赖（offline），先在 $SRC 里跑一次 scripts/fetch-deps.sh"
   exit 1
+fi
+# ── 3. 安卓的 .so（只在 --android 时）────────────────────────────────
+if [ "$ANDROID" = 1 ]; then
+  if ! bash "$SRC/scripts/build-android.sh" --lib-only; then
+    echo "error: mdcore 安卓库编译失败（要安卓 SDK + NDK、cargo-ndk、rustup target add aarch64-linux-android）"
+    exit 1
+  fi
 fi
 echo "mdcore: $MDCORE_TAG 就绪"

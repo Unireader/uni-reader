@@ -14,7 +14,7 @@
 
 - 构建 / 结构 / 红线 / 文档地图见 `AGENTS.md`；全部自动检查一条命令 `bash scripts/check.sh`。两端（Mac / 安卓两模式）+ 服务器与它自带的网页的跨端契约 = `PROTOCOL.md`
   + 工作区 SQLite schema（现 v29，`Packages/UniReaderKit/Sources/UniStore/`；v28 / v29 都不改表，只为新旧版本不混着同步，见 `EXERCISE-PLAN.md §33.2`、`REQUIREMENTS.md §8` v29 一段）。
-- **Markdown 引擎是自家的 markdown-engine-native**（2026-12-02 起；版本钉在 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`，现 v0.37.2）：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
+- **Markdown 引擎是自家的 markdown-engine-native**（2026-12-02 起；版本钉在 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`，现 v0.38.0）：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
   显示与编辑都用它。接法见 `docs/agents/BUILD-DETAILS.md`「markdown-engine-native」，坑见 `docs/agents/PITFALLS.md`。引擎由用户另开的会话 `markdown-engine-native-db` 维护，
   缺接口、行为不对先发消息给它（逐版升级记录在 `history/2026-12.md`）。
 - **默认图层按文档区分**（schema v29，2026-11-24，`REQUIREMENTS.md §8`）：🔴 Mac、安卓、服务器要一起发布（服务器要求版本号相同；服务器最新正式版 `server-v0.8.0` 早于 v29，没换服务器之前新版 App 推不上去）。
@@ -44,6 +44,10 @@
 0c. **安卓公式与 Mac 显示一致**（用户 2026-12-02 定：Mac 先换、安卓后续）：Mac 现在的公式由 markdown-engine-native 排（引擎里带 RaTeX），
    安卓仍是 Markwon 的 ext-latex（JLaTeXMath），不认 `\xlongequal` 等。安卓换成同一个引擎（它 v0.17～v0.22 已有安卓版）后两端显示一致，
    给 Agent 的公式规则（`MCPGuidance.math`）里「别写 `\xlongequal`」那句也可以删。动手前先问引擎会话 `markdown-engine-native-db` 安卓怎么接。
+   - 2026-12-11 开始做：用户定安卓 App 最低版本提到 **安卓 12（API 31）**（引擎画字用的 `Canvas.drawGlyphs` 从 31 起才有；原来 minSdk 26）。
+     要换的五处：笔记阅读 `MdRender`、笔记编辑 `MdNoteController`（现为原文输入框）、习题 `MathText.bindBlocks`、Agent 回复 `AgentPanel`、页面上的批注气泡 / 图片说明 `NoteBubbleText`（画到页面画布上，引擎要有不经过视图的排版 + 绘制接口）。
+     接法（引用方式、气泡画布接口、多视图开销、公式 / 合并单元格、自定义块）已发给引擎会话 `markdown-engine-native-a8`，方案与进度见 `ANDROID-MDCORE-PLAN.md`：2026-12-11 S0~S4 已做（笔记阅读 / Agent 回复 / 习题 / 气泡都换了，Markwon 已删），界面测试 16 条全过，**待用户真机看观感**；外观对齐等引擎 v0.39.0。
+     换完后 `MCPGuidance.math` 里安卓相关的两句（`\xlongequal`、合并单元格安卓显示成字符）一起删。
 
 0d. **日程平板界面**（`SCHEDULE-PLAN.md §9`）：今天的待办、打勾；重复事项、到点提醒、所有工作区合在一起看都还没做。
 

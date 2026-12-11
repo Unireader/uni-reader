@@ -88,6 +88,7 @@
 
 - **`ANDROID-STANDALONE-PLAN.md`** — 安卓模式1（独立版）设计与实施；🔴 §11.1 是**待真机验证清单**（活清单，按条目号引用）。
 - `ANDROID-MODE2-PLAN.md` — 安卓模式2 输入板（连 Mac 的手写板）首版方案。
+- **`ANDROID-MDCORE-PLAN.md`** — 安卓的 Markdown 显示从 Markwon 换成 markdown-engine-native（2026-12-11 开始，minSdk 提到 31）：要换的五处、接入方式、分步。
 - `UDP-PLAN.md` — 实时流走 UDP 的设计理由与客户端指引（线格式已并入 `PROTOCOL.md §6`）。
 
 ## 归档（`archive/`，不再维护）
