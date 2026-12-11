@@ -18,7 +18,7 @@
   显示与编辑都用它。接法见 `docs/agents/BUILD-DETAILS.md`「markdown-engine-native」，坑见 `docs/agents/PITFALLS.md`。引擎由用户另开的会话 `markdown-engine-native-db` 维护，
   缺接口、行为不对先发消息给它（逐版升级记录在 `history/2026-12.md`）。
 - **默认图层按文档区分**（schema v29，2026-11-24，`REQUIREMENTS.md §8`）：🔴 Mac、安卓、服务器要一起发布（服务器要求版本号相同；服务器最新正式版 `server-v0.8.0` 早于 v29，没换服务器之前新版 App 推不上去）。
-- **清理方案**（`CLEANUP-PLAN.md`，2026-12-05 起）：第 78 项（页图出图，红线 ⑧）等用户确认方案；进度看该文件「进度总表」。
+- **清理方案**（`CLEANUP-PLAN.md`，2026-12-05 起）：2026-12-10 交付并合进 `main`（第 78 项页图出图也已做完）；进度看该文件「进度总表」，「不在本轮」那一节只记着。
 - 已落地的大块（细节按日期查 `history/<年-月>.md`，专题看 `AGENTS.md` 文档地图列的方案文档）：阅读区 AppKit 页图流（`APPKIT-REWRITE-PLAN.md`，SwiftUI 只剩设置窗）/
   系统窗口标签（`NATIVE-TABS-PLAN.md`）/ 工作区 `.unrd` 包 + 离线镜像双向同步 + 连接服务器 / 二进制协议 + UDP / 安卓两模式 /
   多图层笔迹 + 自由框选 + 撤销与剪贴板 + 按页窗口装载 / 草稿纸 / 画板 / PDF 画板模式 /
@@ -134,29 +134,13 @@
 
 ### 真 Bug（未修）
 
-- **批注编辑弹窗里改「编辑框字号」要重开弹窗才生效**（2026-12-02）：整页笔记已当场跟着变（`MarkdownDocView` 观察 UserDefaults），弹窗是短命的没接。
-
-- **Agent 经 MCP `import_exercises` 导入时 Agent 面板卡住、拖拽窗口 / Inspector 不跟随**（用户报，2026-11-02 记）。根因**未确认**：
-  已排除导入本身（一批一个事务，库读写很快）；怀疑项 ① 工具调用标题 / 输出过长（已加上限，`AgentTranscript.clampTitle`）；
-  ② ~~每次导入触发侧栏整棵重建~~（2026-12-09 第 68 项起只更新习题段、只重画变了的行）+ 开着的习题标签整份 `deck.reload()` / `practice.show()`；
-  ③ 平板在线时 `exercisesDidChange` 重发全量。**下一步：让用户复现的同时后台连续 `sample`**（`hang-continuous-sample-first`），看主线程栈再改。
-
-- **笔记小窗（`NoteWindowController`）拖不到别的显示器**（2026-09-24 用户报，根因已查清，
-  **用户定先记录不修**）：`show(attachedTo:)` 用 `host.addChildWindow` 把小窗做成阅读窗的真 AppKit
-  子窗口，而子窗口有条系统限制——只能停在父窗口所在那块显示器，拖到第二块屏会被弹回来 / 拖不动。
-  `RefWindowController`（参考窗）用的是同一套 `addChildWindow` 机制，大概率同病，只是还没人反馈。（2026-12-01 核对：`RefWindowController` 现在用 `NSWindow.level`（`.floating` / `.normal`），已不用 `addChildWindow`，不同病；`NoteWindowController.swift` 第 84 行仍是 `host.addChildWindow`，本条仍成立）
-  要支持跨屏得放弃子窗口关系、改成纯 `NSWindow.level` 悬浮（同层级效果但不是真的父子窗口），
-  代价是「跟着阅读窗一起移动 / 一起最小化」不再是系统免费给的，得自己监听阅读窗的移动/最小化通知
-  手动同步；「关阅读窗时一起关」这条相对好办（观察 `NSWindow.willCloseNotification` 即可）。
-  动手前再跟用户确认一遍要哪种取舍：① 全面换成悬浮 level（彻底跨屏，不跟随移动/最小化）；
-  ② 同屏时维持现在的子窗口行为，一旦被拖到别的屏再自动摘掉子窗口关系换悬浮 level（观感最接近现状，
-  实现更复杂，摘除/重新挂回的时机要想清楚）。
-- **Agent 面板把「模型还在写工具参数」显示成「工具正在执行」**（2026-09-21 查清，**不是性能问题，待定怎么显示**）：
-  用户报「`update_markdown` 耗时很久，其实已经完成了」。查 Kimi 会话日志（`~/.kimi-code/sessions/wd_*/session_*/agents/main/wire.jsonl`，
-  `tool.call` 与 `usage.record` 带时间戳）+ MCP 日志，真相是：那一轮模型花 **68 秒**生成那篇 17K 字的新正文
-  （output 20378 tokens），`update_markdown` 工具**本身只跑了 0.46 秒**（另一次 9570 字是 0.06 秒）。
-  也就是说转圈的 68 秒全是模型在吐字，写入一点都不慢。要改的是显示：参数还没到齐时标成「准备中」
-  之类，跟真正在执行区分开。（当时那阵卡顿是另一回事，已随对话记录增量重排修掉，见 `acdeea2`。）
+- **Agent 经 MCP `import_exercises` 导入时 Agent 面板卡住、拖拽窗口 / Inspector 不跟随**（用户报，2026-11-02 记）。2026-12-11 写测试量了一轮，**主线程卡住没复现**：
+  - Agent 推送这一侧（界面测试 `AgentToolArgsStreamTests`，假 Agent 照 Kimi 的推法：模型每写一段参数就把**到目前为止的全部参数**推一次，不合并；
+    按 Kimi 会话日志里最长的 2.4 万字、每秒 300 段推）：Debug 包里 App 落后 13 秒才处理完，根因是 swift-acp 收消息时每条都复制整个缓冲区、从头数括号
+    （后台线程，正式版优化后 0.9 秒、跟得上）→ fork 已改成接着上次的位置扫（见下面「性能欠账」那条，**等推送 + 换版本**），换上后 Debug 包里落后 0.06 秒；
+    主线程最长卡 29ms、占 54%（Debug）。
+  - App 执行导入这一侧（自测 `importLoad`：练习页开着、侧栏显示着，连导 5 批、每批 2.4 万字）：每批主线程 43~51ms、最长卡 39ms。
+  - 还没量到的：正式版真实使用、平板在线时（`exercisesDidChange` 重发全量）。**再出现时让用户复现、同时后台连续 `sample`**（`hang-continuous-sample-first`）。
 
 - **模式2 不认笔记卡片的手动位置与大小**（payload `card`，Mac `NoteCard`）：线上 `notes` 不带它，同一条笔记在 Mac 上摆到左边、模式2 平板上仍在右边。
   模式1 已读（2026-10-29）；模式2 得扩 `notes` 线格式（`PROTOCOL.md §4.2`）：照 2026-12-01 `aw` / 类型色的做法，在 `notes` 可选尾部之后再接一段 `card` / `pin`，新旧版本互不出错、不用两端同时升级（规则见 `PROTOCOL.md §4.2` / §5）。
@@ -212,15 +196,12 @@
   `ReaderView.realize`）；后台窗口只实化看得见的页，放后台画会「页出来了笔迹晚到」。改法候选：先换上低清晰度的
   （后台画、很快）再换清楚的；或笔迹也按视口贴片画（同页图的高清贴片）。
 
-- **ACP 收消息的切分每来一块数据都从头重扫**（2026-11-10 采样，用户 2026-11-11：「先记录，后面再修」）：
-  在 `swift-acp` fork 的 `ProcessManager.popNextMessage`——一条消息没收齐时，每到一块（管道一次几十 KB）都
-  `Array(readBuffer)` 整个复制一遍、再从第 0 个字节数括号找消息边界，找到后还要用 `JSONSerialization` 整条验一遍；
-  大消息（Agent 把 `render_page` 的图片、`run_ocr` 的结果转发回来，几 MB 一条）就是按消息长度平方增长。
-  Kimi 导习题那一轮 Debug 包采样里，40 份有约 10 份一个后台线程接近满载在这上面；正式版采样里这条线程基本空闲，
-  所以收益不确定、排在后面。改法：记住上次扫到的位置和括号深度 / 是否在字符串里，新数据到了接着扫；
-  边界靠括号配对已经定了，那遍 `JSONSerialization` 校验可以只在配对失败时才做。
-  要改 fork、打 `v0.1.0-unireader.2`、改 `project.yml` 的版本、再由用户跑一次包解析（`ACP-AGENT-PLAN.md §2`、
-  `docs/agents/BUILD-DETAILS.md`「第三方包」）。同一轮查出并已修的几条见 `docs/agents/PITFALLS.md`「Agent 面板」。
+- **ACP 收消息的切分每来一块数据都从头重扫**（2026-11-10 采样；**2026-12-11 已在 fork 里修，等推送**）：
+  `swift-acp` fork 的 `ProcessManager.popNextMessage` 每取一条都把整个缓冲区复制一遍、从第 0 个字节数括号。fork 提交 `5ba1fde`
+  把切分抽成 `JSONMessageFramer`（接着上次扫到的位置往下扫、用过的字节攒够了一次挪掉；容错规矩不变，测试拿旧算法对照随机数据流），
+  打了 tag `v0.1.0-unireader.2`（**只在本机 `build/dev/swift-acp-fork`，还没推送**）。量的数：6000 条 Kimi 式长参数推送（约 160MB），
+  Debug 编译 17.7 秒 → 0.67 秒，正式版优化下原来 0.9 秒。剩下的步骤：推送 fork 的 `main` 与 tag → `project.yml` 改 `exactVersion: 0.1.0-unireader.2`
+  → 用户跑一次包解析（`BUILD-DETAILS.md`「第三方包」）→ 跑 `AgentToolArgsStreamTests`（换版本之前它在 Debug 包里不过：落后 13 秒）。
 
 - **每收一笔主线程还有 ~11.5ms 的 O(笔迹×点) 开销**（2026-08-28 实测，`DiagLog.pad` 打点已在树上）。
   它解释不了百毫秒 e2e 尖峰（写字才 1~2 笔/秒；尖峰更像 WiFi 抖动——e2e 跳时看一眼顶栏 `rtt`

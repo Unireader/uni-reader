@@ -6,7 +6,7 @@
 
 | 月份 | 文件 | 条目数（`## ` 标题数；`scripts/check-docs.sh` 核对） |
 |---|---|---|
-| 2026-12 | [`history/2026-12.md`](history/2026-12.md) | 10 |
+| 2026-12 | [`history/2026-12.md`](history/2026-12.md) | 11 |
 | 2026-11 | [`history/2026-11.md`](history/2026-11.md) | 36 |
 | 2026-10 | [`history/2026-10.md`](history/2026-10.md) | 30 |
 | 2026-09 | [`history/2026-09.md`](history/2026-09.md) | 41 |

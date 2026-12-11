@@ -68,6 +68,9 @@
 - `project.yml` 用 `exactVersion: 0.1.0-unireader.1` 钉死。只取 `ACP` + `ACPModel` 两个产品；
   `ACPRegistry`（带「安装 Agent」功能，违背不代装依赖的规矩）和 `ACPHTTP` 不用。
 - 改 fork：在 fork 里改、`swift test` 过、打 `v0.1.0-unireader.N` 新 tag，再改 `project.yml` 的版本号。
+- **`v0.1.0-unireader.2`**（2026-12-11，提交 `5ba1fde`，**还没推送**，`project.yml` 仍钉 `.1`）：收消息的切分抽成 `JSONMessageFramer`，
+  接着上次扫到的位置往下扫，不再每条复制整个缓冲区、从头数括号（Kimi 一边写工具参数一边整份重推，导长题时收消息跟不上；`TODO.md`「性能欠账」）。
+  测试 `JSONMessageFramerTests`（含拿旧算法对照随机数据流）。
   协议以官方 Rust SDK 为准（链接在 fork 的 `reference/README.md`）。
 - SDK 已处理好的两件事：GUI App 的 PATH 问题（`ShellEnvironment` 读登录 shell 的环境）、子进程单独成组（`setpgid`）。
 
