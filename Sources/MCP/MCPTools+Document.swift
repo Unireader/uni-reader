@@ -143,7 +143,7 @@ extension MCPTools {
         MCPTool(
             name: "run_ocr",
             title: "Run OCR on pages",
-            description: "Queue OCR for scanned pages of a document that is open in a tab (uses the OCR engine configured in UniReader; cached pages are reused). Returns immediately; call read_pages again later to get the text.",
+            description: "Queue OCR for scanned pages of a document (uses the OCR engine configured in UniReader; pages already recognized are skipped). The document does not need to be open; recognition runs in the background and keeps going after its tab is closed. Returns immediately; call read_pages again later to get the text.",
             inputSchema: MCPSchema.object(writeTargetProperties.merging([
                 "pages": MCPSchema.pageSpec(limited: false, example: "\"1-20\"", whenOmitted: "Pages to recognize; default: the whole document."),
             ]) { a, _ in a }),

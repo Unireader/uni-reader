@@ -79,6 +79,7 @@ extension DocTabModel {
         session.inkUndo.reset()
         session.scratchUndo.reset()
         session.store = workspace.store   // OCR 缓存读写用（仅主线程）
+        session.attachOCRJobs(workspace.ocrJobs)   // 识别交给工作区的后台 OCR（标签关了照跑）
         session.restoreZoom = 1; session.readZoom = 1   // 默认 fit-width；成功路径按库覆盖
         session.restoreHFrac = 0; session.readHFrac = 0
         // 换文档 = 上一篇的布局缓存作废

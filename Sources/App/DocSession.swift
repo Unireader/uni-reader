@@ -516,23 +516,12 @@ final class DocSession: ObservableObject, Identifiable {
     var wmProfilePages = 0                        // 建指纹时的样本页数（用于决定何时重建）
     @Published var showOCRBlocks = false                  // 调试/demo：把 OCR 识别块按块上色画出来（量化排版/选择）
     @Published var ocrBlockGrouped = false                // 调试上色模式：false=每块独立色 / true=可选分组同色（列/块聚类）
-    @Published var ocrActivePages: Set<Int> = []          // 正在网络识别的页
-    @Published var ocrLastError: String?
-    @Published var ocrQueue: [Int] = []           // 待识别队列（@Published 让面板进度实时刷新）
-    var ocrInFlight = 0
-    let ocrMaxConcurrent = 3
     /// 供 OCR 缓存读写（App 级 `WorkspaceManager.store`，由 `DocTabModel.load` 注入）。仅主线程访问。
     var store: LibraryStore?
-    /// OCR 页图渲染用串行队列。
-    static let ocrRenderQueue = DispatchQueue(label: "tech.xvanturing.unireader.ocr-render", qos: .userInitiated)
-    /// OCR 渲染专用的**独立 `PDFDocument` 实例**（懒建，换文档时由 `reloadOCRState` 置空）。
-    /// ⚠️ 理由同 `PadRenderService.setPad`（2026-07-27 实测）：`PDFDocument`/`PDFPage` 不是线程安全的，
-    /// 而 OCR 渲染跑在 `ocrRenderQueue`、Mac 阅读区渲染跑在 `PageRenderEngine` 的串行队列——
-    /// 共用 `self.pdf` 就是两个后台队列并发操作同一份 PDFKit 内部状态（平板那条管线因此白过屏）。
-    var ocrRenderPDF: PDFDocument?
-    /// 在途的网络 OCR 任务（页 → task）。留着句柄只为**关窗时能取消**：任务闭包捕获着
-    /// `ocrRenderPDF`，不取消的话那份 PDF 会一直吊到网络请求自己结束（见 `teardown`）。
-    var ocrTasks: [Int: Task<Void, Never>] = [:]
+    /// 识别交给工作区的后台 OCR（`OCRJobs`，标签关了照跑；由 `DocTabModel` 注入，见 `attachOCRJobs`）。
+    /// 本会话只读缓存、订结果（`pageDone`）和进度。
+    weak var ocrJobs: OCRJobs?
+    var ocrJobsSub: AnyCancellable?
     /// 库里这本书（当前引擎）已识别的页数。`ocrRuns` 只含已读进内存的页（重启后按可见页懒加载），
     /// 面板进度要按库里的数算，否则全量识别完重启后显示成「3 of 14」。
     @Published var ocrStoredCount = 0   // 只由 `DocSession+OCR` 改
@@ -552,10 +541,8 @@ final class DocSession: ObservableObject, Identifiable {
     /// 「用户删光了」→ 把整篇笔记从库里删掉。本方法只碰**文件引用**，不碰任何会被对账看到的数据。
     func teardown() {
         clearSearch()
-        for t in ocrTasks.values { t.cancel() }
-        ocrTasks = [:]
-        ocrQueue = []
-        ocrRenderPDF = nil
+        // 后台 OCR 不停：识别归工作区的 `OCRJobs`，标签关了照跑（2026-12-11 用户要），这里只摘掉订阅
+        ocrJobsSub = nil
         // 这份文档的页图缓存整批清掉（`docKey` 就是 contentHash，见 `ReaderPaneController` 建 `ReaderView` 那处）。
         // 不清的话关窗/换文档后那几百 MB 会一直挂到被别的文档慢慢挤掉——引擎内部会先确认
         // 没有别的窗口还在看同一份文档，多窗口场景不会误伤。**必须赶在 contentHash 清空之前。**

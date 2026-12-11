@@ -91,6 +91,14 @@ final class WorkspaceManager: ObservableObject {
     let agentChatKey = UUID()
     /// 这个工作区的全部阅读窗口（= 标签）：眼下在用的那扇、组里的顺序、返回历史、工作区一级的变化分给各扇（`NATIVE-TABS-PLAN.md §10`）。
     private(set) lazy var readers = WorkspaceWindows(workspace: self)
+    /// 后台 OCR（标签关了照跑，`OCRJobs`）。用到才建；`teardown` 关库前停掉。
+    var ocrJobs: OCRJobs {
+        if let j = ocrJobsStorage { return j }
+        let j = OCRJobs(workspace: self)
+        ocrJobsStorage = j
+        return j
+    }
+    private var ocrJobsStorage: OCRJobs?
     /// `imageInfo(sha256:)` 的缓存（sha → 路径+尺寸；值为 nil = 查过、没有）。见那个方法的注释。
     var imageInfoCache: [String: (url: URL, size: CGSize)?] = [:]
     /// `exerciseAttemptStats()` 与 `exercises(in:)`（一本书的题）的缓存：库没被写过就复用（扩展里放不了存储属性，故放这里）。
@@ -303,6 +311,7 @@ final class WorkspaceManager: ObservableObject {
         inkCompaction = nil
         mirrorMonitorStorage?.stop()
         mirrorMonitorStorage = nil
+        ocrJobsStorage?.cancelAll()   // 后台 OCR 落不了库了：停掉，放掉各自那份 PDF
         flushBookkeeping()   // 排队里的进度等先落地，再关连接（否则那几条写就丢了）
         store?.close()
         store = nil

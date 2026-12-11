@@ -561,16 +561,16 @@ extension MCPFacade {
 
     func runOCR(documentId: String?, workspacePath: String?, pages: [Int]?) throws -> MCPObject {
         let t = try annotationTarget(documentId: documentId, workspacePath: workspacePath)
-        guard let s = t.session, s.pdf != nil else {
-            throw MCPToolError("document must be open in a tab to run OCR; call open_document first")
-        }
         guard OCRBackend.current.isReady else {
             throw MCPToolError("no OCR engine is configured in UniReader › Settings › Reading")
         }
-        let want = pages ?? Array(0..<s.ocrTotalPages)
-        s.ocrEnabled = true
-        s.enqueueOCR(want)
-        return ["document_id": t.id, "requested": want.count, "pending": s.ocrPendingCount, "done": s.ocrDoneCount,
-                "total": s.ocrTotalPages]
+        // 交给工作区的后台 OCR（`OCRJobs`）：书不用开着，关了标签也照跑；开着的标签识别完一页就显示一页
+        t.session?.ocrEnabled = true
+        let jobs = t.ws.ocrJobs
+        guard jobs.enqueue(documentId: t.id, pages: pages, front: false), let p = jobs.progress(documentId: t.id) else {
+            throw MCPToolError("cannot open the PDF file of this document")
+        }
+        return ["document_id": t.id, "requested": pages?.count ?? p.total, "pending": p.pending, "done": p.stored,
+                "total": p.total]
     }
 }

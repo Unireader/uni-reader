@@ -15,7 +15,7 @@ import PDFKit
 /// ⚠️ 本原语线程安全，**但 `PDFPage`/`PDFDocument` 不是**：同一个 `PDFDocument` 实例只允许被
 /// 一条队列渲染。现有三条管线各自持有独立文档实例或独占队列——Mac 阅读区走
 /// `PageRenderEngine` 的串行队列（`session.pdf`）、平板页图走 `LANServer` 服务 queue
-/// （`PadRenderService` 的 `padPDF`，另开的实例，见 `setPad`）、OCR 走 `DocSession.ocrRenderQueue`。
+/// （`PadRenderService` 的 `padPDF`，另开的实例，见 `setPad`）、OCR 走 `OCRJobs.renderQueue`（各任务自己那份 `PDFDocument`）。
 /// 新增调用方前先确认它拿的是哪份文档实例，别再把 `session.pdf` 交给第四条队列。
 enum PageBitmap {
     /// 该页实际显示用的 box：优先 CropBox，退化（未定义/零尺寸）时退回 MediaBox。

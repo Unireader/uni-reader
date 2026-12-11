@@ -172,8 +172,11 @@ final class OCRPanelController: StackPanelController {
         // OCR 引擎设置（选哪个、本机服务地址；云端密钥在钥匙串里，不经偏好设置）
         Prefs.changes(PaddleOCR.engineKey, LocalOCR.addressKey)
             .sink { [weak self] in self?.queueRefresh() }.store(in: &bag)
-        // 本窗口的会话（建好就不换）：OCR 进度 / 开关都在它上面
+        // 本窗口的会话（建好就不换）：OCR 开关、已识别页数在它上面
         session.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.queueRefresh() }.store(in: &bag)
+        // 排队 / 在跑 / 出错归工作区的后台 OCR（`OCRJobs`）：直接订它
+        session.ocrJobs?.changes
             .sink { [weak self] _ in self?.queueRefresh() }.store(in: &bag)
         refresh()   // 弹出之前就要量好尺寸
     }
