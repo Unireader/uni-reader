@@ -47,7 +47,7 @@
    - 2026-12-11 开始做：用户定安卓 App 最低版本提到 **安卓 12（API 31）**（引擎画字用的 `Canvas.drawGlyphs` 从 31 起才有；原来 minSdk 26）。
      要换的五处：笔记阅读 `MdRender`、笔记编辑 `MdNoteController`（现为原文输入框）、习题 `MathText.bindBlocks`、Agent 回复 `AgentPanel`、页面上的批注气泡 / 图片说明 `NoteBubbleText`（画到页面画布上，引擎要有不经过视图的排版 + 绘制接口）。
      接法（引用方式、气泡画布接口、多视图开销、公式 / 合并单元格、自定义块）已发给引擎会话 `markdown-engine-native-a8`，方案与进度见 `ANDROID-MDCORE-PLAN.md`：2026-12-11 S0~S4 已做（笔记阅读 / Agent 回复 / 习题 / 气泡都换了，Markwon 已删），界面测试 16 条全过，**待用户真机看观感**；外观对齐等引擎 v0.39.0。
-     换完后 `MCPGuidance.math` 里安卓相关的两句（`\xlongequal`、合并单元格安卓显示成字符）一起删。
+     2026-12-12 已发布安卓 0.3.29（tag `2026-12-12-1`），`MCPGuidance.math` 里安卓相关的两句（`\xlongequal`、合并单元格安卓显示成字符）已删。
 
 0d. **日程平板界面**（`SCHEDULE-PLAN.md §9`）：今天的待办、打勾；重复事项、到点提醒、所有工作区合在一起看都还没做。
 

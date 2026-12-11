@@ -15,7 +15,7 @@
   - 外观（v0.39.0）：气泡 / Agent 回复 / 习题用 Mac 同一套小尺度标题（`shared/MdLook.compact`），正文 / 强调色跟 App 语义色（`MdLook.system`），气泡正文固定深灰；
   - S4 删了 Markwon 四个依赖、`MathText`、`HighlightPlugin`、`MdDisplay` 里切显示段那套和 `callout_*` 颜色。
   界面测试 `MdRenderTest` 5 + `MdStreamTest` 3 + `ExMarksTest` 5 + `NoteBubbleTextTest` 5 在 iQOO 上全过，JVM 单测 273 条全过。
-  `MCPGuidance.math` 里安卓那两句（`\xlongequal`、合并单元格安卓显示成字符）**等安卓新版发布后再删**（之前装着旧版的平板仍是 Markwon）。
+  2026-12-12 发布安卓 0.3.29（tag `2026-12-12-1`），`MCPGuidance.math` 里安卓那两句（`\xlongequal`、合并单元格安卓显示成字符）已删（随 Mac 下一版生效）。
   性能（引擎会话在 iQOO 上量，release .so，宽 320 点）：进程首个引擎创建约 8.8 ms（扫字体，一次），之后不到 0.01 ms；带公式和表格的回复首次排版约 0.4 ms、
   每个约 310 KB（排版缓存，随文字长度）。Agent 对话记录仍是 `ScrollView` + 竖排容器，对话很长时再换 `RecyclerView`。
   竖屏窄屏宽表格：安卓视图默认变卡片（v0.39.0 `tableCards = CARDS_NARROW`），习题 / 气泡里要不要关等用户看过再定。
