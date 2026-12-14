@@ -193,6 +193,18 @@ final class MarkdownDocView: NSView {
 
     /// 编辑区的回调：正文改了、选区变了（`[[` 候选）、点了链接、深浅色、第一次排完版（恢复滚动位置）。
     private func configureEditor() {
+        // 右键菜单加「显示全部遮住的内容 / 遮住全部」（同显示菜单，2026-12-14 用户定）
+        editor.menuCustomizer = { [weak self] menu, _ in
+            guard let self else { return menu }
+            menu.addItem(.separator())
+            for (title, shown) in [(L("Show All Hidden Content"), true), (L("Hide All Hidden Content"), false)] {
+                let item = NSMenuItem(title: title, action: #selector(self.hiddenContentMenu(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = shown ? 1 : 0
+                menu.addItem(item)
+            }
+            return menu
+        }
         links.attach(to: editor)
         editor.onTextChange = { [weak self] text in
             guard let self else { return }
@@ -331,6 +343,10 @@ final class MarkdownDocView: NSView {
     }
 
     // MARK: - 正文查找
+
+    /// 遮住的内容（`||答案||`、`> [!hide]`）全部显示 / 全部遮住，只对这一篇（显示菜单、右键菜单）。
+    func showAllHidden(_ shown: Bool) { editor.showAllHidden(shown) }
+    @objc private func hiddenContentMenu(_ sender: NSMenuItem) { showAllHidden(sender.tag == 1) }
 
     /// 系统查找栏的一个动作（⌘F 显示、⌥⌘F 替换、下一个 / 上一个…）：焦点先给编辑区，查找栏才挂在它上面。
     func performFind(_ action: NSTextFinder.Action) {

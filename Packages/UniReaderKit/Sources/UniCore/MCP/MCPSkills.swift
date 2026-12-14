@@ -50,6 +50,9 @@ public enum MCPSkills {
         of it into a note use add_markdown_image.
         HTML: <u>, <sup>, <sub>, <br>, <img>, HTML tables, align="center", and <details><summary>Answer</summary>…</details> \
         (folded until clicked — good for answers to exercises).
+        Hidden content (for study): ||answer|| inline shows as an eye until clicked (inside a table cell write \\|\\|answer\\|\\|; \
+        the text between || must not start or end with a space); a callout > [!hide] Title shows only its title until \
+        clicked. Only the view changes; the note opens with everything hidden again.
         Math: $…$ and $$…$$ (topic math). Custom blocks: ```grapher function graphs (topic graphs), ```anim step-by-step \
         animations (topic animations).
         Links to exercises show whether the user got the question right, wrong or has not done it yet (topic links).

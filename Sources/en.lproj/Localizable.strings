@@ -1004,6 +1004,8 @@
 "Fill-in" = "Fill-in";
 "Handwritten" = "Handwritten";
 "not marked" = "not marked";
+"Show All Hidden Content" = "Show All Hidden Content";
+"Hide All Hidden Content" = "Hide All Hidden Content";
 "While editing, a long formula stays typeset; click it, or select it and press Return, to change it in a popover with a live preview." = "While editing, a long formula stays typeset; click it, or select it and press Return, to change it in a popover with a live preview.";
 "Formula" = "Formula";
 "Display Formula" = "Display Formula";

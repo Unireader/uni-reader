@@ -43,6 +43,9 @@ extension ReaderWindowController {
     /// ⌘F：让工具栏的搜索框进入编辑态。
     @objc func beginReaderSearch(_ sender: Any?) { readerPane?.showFindBar() }
     @objc func findNextInReader(_ sender: Any?) { readerPane?.nextMatch() }
+    /// 显示菜单：笔记里遮住的内容全部显示 / 全部遮住（只对当前这一篇）。
+    @objc func showAllHiddenContent(_ sender: Any?) { readerPane?.mdView?.showAllHidden(true) }
+    @objc func hideAllHiddenContent(_ sender: Any?) { readerPane?.mdView?.showAllHidden(false) }
     @objc func findPreviousInReader(_ sender: Any?) { readerPane?.prevMatch() }
     @objc func toggleSearchResultsList(_ sender: Any?) { readerPane?.toggleSearchResultsList() }
     /// 侧栏收着就先展开，再定位到本标签显示的那一行。
@@ -148,6 +151,8 @@ extension ReaderWindowController: NSMenuItemValidation {
             return true
         case #selector(cut(_:)), #selector(copy(_:)), #selector(paste(_:)), #selector(delete(_:)), #selector(selectAll(_:)):
             return editSurface != nil
+        case #selector(showAllHiddenContent(_:)), #selector(hideAllHiddenContent(_:)):
+            return readerPaneStore?.mdView != nil   // 只有笔记标签有遮住的内容
         case #selector(toggleSearchResultsList(_:)):
             // ⌥⌘F：PDF 是搜索结果列表，笔记是系统查找栏的「查找和替换」（`ReaderPaneController.toggleSearchResultsList`）
             menuItem.title = readerPaneStore?.mdView != nil ? L("Find and Replace…") : L("Search Results List")

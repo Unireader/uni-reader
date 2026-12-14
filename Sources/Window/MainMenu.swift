@@ -210,6 +210,10 @@ enum MainMenu {
         // 跳转到指定页：默认 ⌃G（用户 2026-09-21 指定）。⌘G 是系统的「查找下一个」口径，不占。
         m.addItem(send(L("Go to Page…"), #selector(R.goToPage(_:)), shortcut: .gotoPage))
         m.addItem(.separator())
+        // 笔记里遮住的内容（`||答案||`、`> [!hide]`）：全部显示 / 全部遮住（2026-12-14 用户定；右键菜单里也有）
+        m.addItem(send(L("Show All Hidden Content"), #selector(R.showAllHiddenContent(_:))))
+        m.addItem(send(L("Hide All Hidden Content"), #selector(R.hideAllHiddenContent(_:))))
+        m.addItem(.separator())
         // 标签栏：系统动作，标题由系统按状态换（显示 / 隐藏标签栏）
         m.addItem(item(L("Show Tab Bar"), #selector(NSWindow.toggleTabBar(_:))))
         m.addItem(item(L("Show All Tabs"), #selector(NSWindow.toggleTabOverview(_:)), key: "\\", mods: [.command, .shift]))

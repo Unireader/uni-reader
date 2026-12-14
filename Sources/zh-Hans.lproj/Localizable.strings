@@ -1006,6 +1006,8 @@
 "Fill-in" = "填空";
 "Handwritten" = "手写";
 "not marked" = "未判";
+"Show All Hidden Content" = "显示全部遮住的内容";
+"Hide All Hidden Content" = "遮住全部";
 "While editing, a long formula stays typeset; click it, or select it and press Return, to change it in a popover with a live preview." = "编辑时长公式照样显示成公式；点它，或选中后按回车，在弹出框里改，框里实时预览。";
 "Formula" = "公式";
 "Display Formula" = "块公式";

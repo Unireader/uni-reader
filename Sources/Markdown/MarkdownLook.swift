@@ -78,12 +78,15 @@ enum MarkdownLook {
             MathPopover.show(click, in: v)
             return true
         }
+        // 遮住的内容（`||答案||`、`> [!hide] 标题`，点小眼睛显示；引擎 v0.46.0）：所有地方一直打开、不设开关（2026-12-14 用户定）
+        v.hideContent = true
         editors.add(v)
     }
 
     @MainActor static func track(_ v: MarkdownStaticView) {
         watchDefaults()
         v.cjkLatinSpacing = cjkSpacing
+        v.hideContent = true   // 遮住的内容，同编辑区
         statics.add(v)
     }
 
