@@ -6,12 +6,14 @@ extension MCPTools {
 
     static func linksTool() -> MCPTool {
         let end = MCPSchema.object([
-            "kind": MCPSchema.enumeration(["note", "document", "page", "annotation", "broken"], "what this end is"),
+            "kind": MCPSchema.enumeration(["note", "document", "page", "annotation", "exercise", "broken"], "what this end is"),
             "note_ref": MCPSchema.string("note: note_ref"),
             "document_id": MCPSchema.string("document / page / annotation: the PDF"),
             "page": MCPSchema.integer("page / annotation: page, 1-based (annotations only when known)"),
             "annotation_id": MCPSchema.string("annotation: id"),
-            "title": MCPSchema.string("note title or book title"),
+            "exercise_id": MCPSchema.string("exercise: id (only ever a link target, written as unireader://…&ex=)"),
+            "stem": MCPSchema.string("exercise: the start of the question text"),
+            "title": MCPSchema.string("note title, book title, or the exercise's number"),
             "exists": MCPSchema.boolean("it is still in the workspace"),
             "link": MCPSchema.string("unireader:// link that opens it"),
         ])
@@ -33,7 +35,7 @@ extension MCPTools {
                 "all": MCPSchema.boolean("List every link in the workspace instead", default: false),
                 "include_broken": MCPSchema.boolean("With all: also list links that do not resolve", default: false),
                 "limit": MCPSchema.integer("Max links per list (default 200, max 1000)", min: 1, max: 1000),
-                "workspace": MCPSchema.string("Workspace .unrd path. Default: the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the key window's workspace."),
             ]),
             outputSchema: MCPSchema.object([
                 "focus": MCPSchema.nullable(end),
@@ -63,7 +65,7 @@ extension MCPTools {
                     .filter { if case .annotation(d, _, p) = $0.from { return false }; return true }
             case .document(let d, nil)?: incoming = every.filter { $0.to?.documentID == d && $0.from.documentID != d }
             case .annotation(_, let a, _)?: incoming = KnowledgeGraph.toAnnotation(every, id: a)
-            case nil: incoming = []
+            case .exercise?, nil: incoming = []   // 关联的焦点只有笔记 / 书 / 书页 / 批注
             }
             let listAll = f.focus == nil ? every.filter { withBroken || $0.to != nil } : []
             return try await MainActor.run {

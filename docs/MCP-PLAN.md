@@ -834,3 +834,31 @@ curl -si http://<本机IP>:8773/mcp -H 'Content-Type: application/json' -H 'Auth
 
 > 本节全文已挪到 [records/MCP-PLAN.md §39](records/MCP-PLAN.md)；现状见文首「现状摘要」。
 
+
+## 40. 2026-12-12 Agent 用着不顺的几处（大响应、找工作区、列表瘦身、先错后对、放大题图、习题链接）
+
+另一个 Agent 整理 408 笔记时报的六条（用户转来，逐条核对后用户定「按说的做」，另要大响应警告）：
+
+- **大响应拦截**（`UniCore/MCP/MCPLargeResponse.swift`，在 `MCPCatalog.call` 统一做）：读取类工具的结果估算超过约 2 万 token
+  （ASCII 4 字一个、其余一字一个；有结构化结果按结构化算——Claude Code 只给模型看它）就**不回内容**，回一条 `isError` 提示：
+  多大、一共几条（结果里有 `total` 时）、这个工具有哪些能缩小范围的参数、真要整份就带 `allow_large: true`。
+  只拦读取类（写入 / 导航的事已经做了，结果不能扣）；图片不算。`allow_large` 由 `MCPTool.listing()` 加进每个读取类工具的入参 schema
+  （schema 都是 `additionalProperties: false`，不声明客户端会拒）。
+- **`workspace` 收名字**（`MCPFacade.manager`）：路径之外也认工作区的显示名或文件夹名（带不带 `.unrd`、不分大小写）；同名开着好几个报错列出路径；
+  不在开着的里报错列出开着的。全部工具共用。
+- **`note_ref` 跨工作区找**（`MCPFacade.markdownTarget`）：没指定工作区 / 窗口时先找 key 编辑区 / key 窗口的工作区，没有再看别的开着的工作区：
+  只一处有就用它，好几处报错列出来。指定了就只在那里找。界面测试 `MCPWorkspaceLookupTests`。
+- **`fields`**（`UniCore/MCP/MCPFields.swift`）：`list_exercises`（总带 `id`；没点 `stem` 时阅读材料原文也不给）、`list_markdown_notes`（总带 `ref`）。
+- **第一次 / 最近一次作答**：`list_exercises` 每题加 `first_attempt` / `last_attempt`（答案、对错、时间、来源；规则在 `Exercise.attemptEnds`：
+  书上的作答算第一次，最近一次看 App 里练的；选择题按现在的答案现判）。这一页的作答一次查完（`LibraryStore.exerciseAttempts(exerciseIds:)`）。
+  `list_exercise_attempts` 加 `wrong_only`、`since` / `until`（`YYYY-MM-DD` 按本地那天零点，或 ISO 时间；SQL 里筛，分页照旧）。
+- **`render_exercise` 的 `region`**：只出题目那一页的这一块（页内归一化，同 `render_page`），不管存的框；没框的题出整页时结果里提示可以这样放大、或用 `update_exercises` 存框。
+  自动识别题目区域没做（要版面识别，另议）。
+- **习题链接**：`links` / `markdown_links` 认 `unireader://…&ex=`（`LinkTarget.exercise`，`KNOWLEDGE-LINKS-PLAN.md §1`），端点给 `exercise_id`、题号、题干开头。
+- 习题链接短写法已定（`URL-SCHEME-PLAN.md §7`），旧链接经工作区菜单「数据升级…」改短。
+- **`get_skill`**（2026-12-12 用户要「外部 Agent 通过 skill 知道有哪些功能特性，比如 Markdown 支持的扩展」）：按主题回说明
+  （`UniCore/MCP/MCPSkills.swift`：markdown / links / math / graphs / animations / exercises；不给主题回总览），`initialize` 说明里一句指路。
+  已有的主题说明直接引 `MCPGuidance`；markdown 主题里列的写法由 `MCPSkillsTests` 锁着，引擎加 / 去功能时同步改。
+
+自测 `mcpReadSchemas` 把新参数都真调了一遍（fields、先错后对、wrong_only / since、region 裁出来更小、点错字段报错）。
+

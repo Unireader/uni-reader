@@ -253,23 +253,41 @@ enum MCPNoteScan {
 extension MCPFacade {
     // MARK: - Markdown 笔记（read_markdown / edit_markdown / update_markdown）
 
+    /// 一个工作区里按 `note_ref` 认笔记：清单里有的；刚建、还没扫进清单的文件按 key 直接认，前提是文件确实在。
+    private static func note(_ key: String, in ws: WorkspaceManager) -> NoteRef? {
+        if let hit = ws.note(key: key) { return hit.ref }
+        if let r = NoteRef(key: key), let url = ws.noteURL(r), FileManager.default.fileExists(atPath: url.path) { return r }
+        return nil
+    }
+
     /// 要读写哪一篇：
     /// - 给了 `note_ref`（`NoteRef.key` / 库行 UUID / 笔记名字，同 `unireader://…&md=`）→ 就是它，**不必开着**；
-    ///   工作区 = `workspace` > `window_id` 那扇 > key 编辑区所在 > key 阅读窗；
+    ///   工作区 = `workspace`（路径或名字）> `window_id` 那扇 > key 编辑区所在 > key 阅读窗 > 别的开着的工作区里唯一有它的那个；
     /// - 没给 → `window_id` 那扇的活动标签；再没给 → key 窗口里的编辑区（含笔记小窗）；再不行 → key 阅读窗的活动标签。
     func markdownTarget(noteRef: String?, windowId: String?, workspacePath: String?) throws -> (WorkspaceManager, NoteRef) {
         if let key = noteRef, !key.isEmpty {
-            let ws: WorkspaceManager
-            if let p = workspacePath, !p.isEmpty { ws = try manager(workspacePath: p) }
-            else if let windowId { ws = try controller(windowId: windowId).workspace }
-            else if let e = MarkdownDocView.keyEditor { ws = e.workspace }
-            else { ws = try manager(workspacePath: nil) }
-            if let hit = ws.note(key: key) { return (ws, hit.ref) }
-            // 刚建、还没扫进清单的文件：按 key 直接认，前提是文件确实在
-            if let r = NoteRef(key: key), let url = ws.noteURL(r), FileManager.default.fileExists(atPath: url.path) {
+            // 指定了工作区 / 窗口：只在那里找
+            if (workspacePath?.isEmpty == false) || windowId != nil {
+                let ws = try workspacePath.flatMap { $0.isEmpty ? nil : $0 }.map { try manager(workspacePath: $0) }
+                    ?? controller(windowId: windowId ?? "").workspace
+                guard let r = Self.note(key, in: ws) else {
+                    throw MCPToolError("Markdown note '\(key)' not found in workspace “\(ws.name)”; call list_markdown_notes for valid note_ref values")
+                }
                 return (ws, r)
             }
-            throw MCPToolError("Markdown note '\(key)' not found in workspace “\(ws.name)”; call list_markdown_notes for valid note_ref values")
+            // 没指定：key 编辑区 / key 阅读窗的工作区先找；没有再看别的开着的工作区——用户中途切到别的工作区窗口，
+            // 按 note_ref 读原来那边的笔记也得找得到（2026-12-12 Agent 反映）。别处只有一处有 → 就是它；好几处 → 报错列出来
+            let first = MarkdownDocView.keyEditor?.workspace ?? (try? manager(workspacePath: nil))
+            if let first, let r = Self.note(key, in: first) { return (first, r) }
+            let others = WorkspaceRegistry.shared.openManagers.filter { $0 !== first }
+            let hits = others.compactMap { m in Self.note(key, in: m).map { (m, $0) } }
+            if hits.count == 1 { return hits[0] }
+            let here = first.map { "is not in “\($0.name)” and " } ?? ""
+            if hits.count > 1 {
+                throw MCPToolError("Markdown note '\(key)' \(here)is in several open workspaces (\(hits.map { "“\($0.0.name)”" }.joined(separator: ", "))); pass workspace (its name or .unrd path)")
+            }
+            let searched = ([first].compactMap { $0 } + others).map { "“\($0.name)”" }.joined(separator: ", ")
+            throw MCPToolError("Markdown note '\(key)' not found in any open workspace (\(searched.isEmpty ? "none is open" : searched)); call list_markdown_notes for valid note_ref values")
         }
         if let windowId {
             let c = try controller(windowId: windowId)

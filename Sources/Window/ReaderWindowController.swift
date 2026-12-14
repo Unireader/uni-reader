@@ -55,7 +55,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
     /// 工具栏弹出的面板（一次只开一个，再点同一枚就关）。
     let panels = PopoverToggle()
     /// 搜索项（⌘F 要让它进入编辑态，校验时也要同步文本）。
-    var searchItem: NSSearchToolbarItem?
     /// 工作区菜单项（标题要跟着工作区名走）。
     var workspaceItem: NSMenuToolbarItem?
     var zoomItem: NSToolbarItemGroup?
@@ -385,7 +384,6 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
                                            app: app, workspace: workspace)
         content.onRelocate = { [weak self] doc in self?.relocate(doc) }
         content.onIngest = { [weak self] urls in self?.ingest(urls: urls) }
-        content.onBeginSearch = { [weak self] in self?.searchItem?.beginSearchInteraction() }
         readerPane = content
 
         // Inspector：AppKit（第 4 步，替代原 SwiftUI 版 Inspector）

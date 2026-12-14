@@ -671,6 +671,24 @@ import Testing
         check(try store.exerciseAttemptPage(exerciseIds: []).total == 0, "空的 id 表 → 空")
         check(try store.exerciseAttemptPage(prefix: String(sa1.id.prefix(8)).lowercased()).rows.map(\.id) == [sa1.id], "按 8 位前缀认（不分大小写）")
         check(try store.exerciseAttemptPage(documentId: dv.id, limit: 1).rows.count == 1, "分页")
+        // 按 id 前缀认题（短链接，2026-12-12）
+        let pre = String(subRow.id.prefix(8))
+        check(try store.exercises(idPrefix: pre.lowercased()).map(\.id) == [subRow.id], "8 位前缀（不分大小写）认出那一道")
+        check(try store.exercises(idPrefix: "ZZZZZZZZ").isEmpty, "对不上 → 空")
+        check(try store.exercises(idPrefix: "", limit: 2).count == 2, "取 2 道就够判断唯不唯一")
+        // 只看错的、按日期筛（2026-12-12）
+        let wrongs = try store.exerciseAttemptPage(documentId: dv.id, wrongOnly: true)
+        check(wrongs.total > 0 && wrongs.rows.allSatisfy { $0.correct == false } && wrongs.total < pageAll.total, "只看错的")
+        let times = pageAll.rows.map(\.createdAt).sorted()
+        let mid = times[times.count / 2]
+        let after = try store.exerciseAttemptPage(documentId: dv.id, since: mid, limit: 200)
+        let before = try store.exerciseAttemptPage(documentId: dv.id, until: mid, limit: 200)
+        check(after.rows.allSatisfy { $0.createdAt >= mid } && before.rows.allSatisfy { $0.createdAt < mid }, "since 含、until 不含")
+        check(after.total + before.total == pageAll.total, "两段拼起来正好是全部")
+        check(try store.exerciseAttemptPage(documentId: dv.id, since: .distantFuture).total == 0, "以后的 → 空")
+        let byEx = try store.exerciseAttempts(exerciseIds: [subRow.id, fillRow.id, "没有这道"])
+        check(byEx[subRow.id]?.count == (try store.exerciseAttemptPage(exerciseIds: [subRow.id]).total) && byEx["没有这道"] == nil, "按题取全部作答（含书上那条），没做过的不在结果里")
+        check(byEx[fillRow.id].map { zip($0, $0.dropFirst()).allSatisfy { $0.createdAt <= $1.createdAt } } == true, "老的在前")
 
         print("— v21 update 的起点还原")
         let backF = ExerciseImport.input(from: fillE)
@@ -828,6 +846,46 @@ import Testing
               "主观题最近一次判了对 → 不算")
         check(subLW.lastResultWrong(ExerciseAttemptStats(attempts: 1, markedAnswer: "y", markedCorrect: false, markedId: "m1")),
               "主观题只有书上的作答、判了错 → 算")
+
+        print("— 第一次 / 最近一次作答（MCP list_exercises，2026-12-12）")
+        func att(_ ans: String, _ c: Bool?, _ t: Double, book: Bool = false) -> LibExerciseAttempt {
+            LibExerciseAttempt(id: UUID().uuidString, exerciseId: lw.id, answer: ans, correct: c, elapsedMs: 0,
+                               createdAt: Date(timeIntervalSince1970: t), source: book ? LibExerciseAttempt.markSource : "")
+        }
+        check(lw.attemptEnds([]).first == nil && lw.attemptEnds([]).last == nil, "没做过：两个都没有")
+        let flip = lw.attemptEnds([att("A", false, 1), att("C", false, 2), att("B", true, 3)])
+        check(flip.first?.attempt.answer == "A" && flip.first?.correct == false && flip.last?.attempt.answer == "B" && flip.last?.correct == true,
+              "先错后对：第一次错、最近一次对")
+        let one = lw.attemptEnds([att("B", true, 1)])
+        check(one.first == one.last && one.first?.correct == true, "只做过一次：同一条")
+        let withBook = lw.attemptEnds([att("A", true, 5, book: true), att("B", true, 1)])
+        check(withBook.first?.fromBook == true && withBook.first?.correct == false, "书上的作答算第一次（不按时间：它的时间是导入那一刻）；选择题按现在的答案现判")
+        check(withBook.last?.attempt.answer == "B" && withBook.last?.fromBook == false, "最近一次 = App 里练的")
+        check(lw.attemptEnds([att("A", false, 5, book: true)]).last?.fromBook == true, "只有书上的：最近一次也是它")
+        let subj = subLW.attemptEnds([att("x", nil, 1), att("y", true, 2)])
+        check(subj.first?.correct == nil && subj.last?.correct == true, "主观题用库里记的（没判 = nil）")
+
+        print("— 从链接打开要不要重来（2026-12-12）")
+        let rightStats = ExerciseAttemptStats(attempts: 1, correct: 1, lastAnswer: "B")
+        let wrongStats = ExerciseAttemptStats(attempts: 1, wrong: 1, lastAnswer: "A")
+        check(!lw.opensForRedo(rightStats, asked: nil) && !lw.opensForRedo(nil, asked: nil), "做对的 / 没做过的：照常显示")
+        check(lw.opensForRedo(wrongStats, asked: nil), "最近一次错：默认重来")
+        var inBook = lw; inBook.wrong = true
+        check(inBook.opensForRedo(rightStats, asked: nil), "在错题本里（哪怕最近一次对了）：默认重来")
+        check(lw.opensForRedo(rightStats, asked: true) && !lw.opensForRedo(wrongStats, asked: false), "链接写了 redo 就照办")
+
+        print("— 做过没有、做得怎样（笔记 / 关联页里习题链接前的图标，2026-12-12）")
+        check(lw.progress(nil) == .notDone && lw.progress(ExerciseAttemptStats()) == .notDone, "没做过")
+        check(lw.progress(ExerciseAttemptStats(attempts: 1, correct: 1, lastAnswer: "B")) == .right, "选择题最近一次对")
+        check(lw.progress(ExerciseAttemptStats(attempts: 2, correct: 1, wrong: 1, lastAnswer: "C")) == .wrong, "答对过、最近一次又错 → 错")
+        check(lw.progress(ExerciseAttemptStats(attempts: 1, markedAnswer: "B", markedCorrect: true)) == .right, "只有书上的作答、对 → 对")
+        check(lwNo.progress(ExerciseAttemptStats(attempts: 1, lastAnswer: "A")) == .ungraded, "题目没答案 → 待判（做过，但不是没做过）")
+        check(subLW.progress(ExerciseAttemptStats(attempts: 1, lastAnswer: "x", lastId: "a1", lastPracticedCorrect: nil)) == .ungraded,
+              "主观题还没判 → 待判")
+        check(subLW.progress(ExerciseAttemptStats(attempts: 2, lastAnswer: "x", lastId: "a2", lastPracticedCorrect: true)) == .right,
+              "主观题判了对 → 对")
+        check(subLW.progress(ExerciseAttemptStats(attempts: 1, wrong: 1, lastAnswer: "x", lastId: "a1", lastPracticedCorrect: false)) == .wrong,
+              "主观题判了错 → 错")
         check(ExerciseFilter.lastWrong.includes(lw, stats: ExerciseAttemptStats(attempts: 1, wrong: 1, lastAnswer: "A"))
               && !ExerciseFilter.lastWrong.includes(lw, stats: nil)
               && !ExerciseFilter.lastWrong.includes(lw, stats: ExerciseAttemptStats(attempts: 1, correct: 1, lastAnswer: "B")),

@@ -75,7 +75,7 @@ extension MCPFacade {
             let stats = w.exerciseAttemptStats()
             let slice = found.dropFirst(offset).prefix(limit)
             return ["workspace": w.name, "total": found.count, "offset": offset,
-                    "exercises": slice.map { exerciseDTO(w, $0, stats: stats[$0.id]) },
+                    "exercises": listedDTOs(w, Array(slice), stats: stats),
                     "passages": Self.passagesDTO(Array(slice))]
         }
         let (ws, scope, title, list) = try matchExercises(documentId: documentId, workspacePath: workspacePath,
@@ -85,7 +85,7 @@ extension MCPFacade {
         let total = list.count
         let slice = list.dropFirst(offset).prefix(limit)
         var o: MCPObject = ["workspace": ws.name, "total": total, "offset": offset,
-                            "exercises": slice.map { exerciseDTO(ws, $0, stats: stats[$0.id]) },
+                            "exercises": listedDTOs(ws, Array(slice), stats: stats),
                             "passages": Self.passagesDTO(Array(slice))]
         if scope.list == .all, case .document(let id) = scope.place { o["document_id"] = id; o["title"] = title }
         if let group { o["group"] = group.trimmingCharacters(in: .whitespacesAndNewlines); o["title"] = title }
@@ -137,6 +137,28 @@ extension MCPFacade {
             list = list.filter { $0.page.map(want.contains) ?? false }
         }
         return (ws, scope, title, list)
+    }
+
+    /// `list_exercises` 的一页：每道题的 DTO 加上第一次 / 最近一次作答（这一页的作答一次查完）。
+    private func listedDTOs(_ ws: WorkspaceManager, _ items: [Exercise], stats: [String: ExerciseAttemptStats]) -> [MCPObject] {
+        let attempts = ws.exerciseAttempts(exerciseIds: items.compactMap { (stats[$0.id]?.attempts ?? 0) > 0 ? $0.id : nil })
+        return items.map { e in
+            var o = exerciseDTO(ws, e, stats: stats[e.id])
+            if let list = attempts[e.id] {
+                let ends = e.attemptEnds(list)
+                if let f = ends.first { o["first_attempt"] = Self.attemptEndDTO(f, e) }
+                if let l = ends.last { o["last_attempt"] = Self.attemptEndDTO(l, e) }
+            }
+            return o
+        }
+    }
+
+    static func attemptEndDTO(_ end: Exercise.AttemptEnd, _ e: Exercise) -> MCPObject {
+        let a = end.attempt
+        var o: MCPObject = ["answer": e.kind == .fill ? ExerciseResponse.decode(e.kind, answer: a.answer).blanks.joined(separator: " / ") : a.answer,
+                            "at": ISO.string(a.createdAt), "source": end.fromBook ? "book" : "practice"]
+        if let c = end.correct { o["correct"] = c }
+        return o
     }
 
     func exerciseDTO(_ ws: WorkspaceManager, _ e: Exercise, stats: ExerciseAttemptStats?,
@@ -351,17 +373,24 @@ extension MCPFacade {
     }
 
     /// `render_exercise`：这道题的原题图要渲哪几段（同练习页「原题」：有框按框、跨页的拼起来、没框整页）。
-    func exerciseImageSource(_ id: String, workspacePath: String?) throws -> (MCPObject, ExerciseImageSource) {
+    /// `region` 给了 = 只出题目所在那一页的这一块（页内归一化 [x, y, w, h]，同 `render_page`），不管存的框——
+    /// 没框的题整页太小看不清时放大用（2026-12-12 Agent 反映）。
+    func exerciseImageSource(_ id: String, workspacePath: String?, region: [Double]? = nil) throws -> (MCPObject, ExerciseImageSource) {
         let (ws, found) = try resolveExercises([id], workspacePath: workspacePath)
         guard let e = found.first else { throw MCPToolError("exercise not found: \(id)") }
         guard e.documentId != nil, e.page != nil else {
             throw MCPToolError("exercise \(e.id.prefix(8)) has no source page in a PDF")
         }
-        guard let src = ExerciseOriginal.source(for: e, workspace: ws) else {
+        guard var src = ExerciseOriginal.source(for: e, workspace: ws) else {
             throw MCPToolError("the PDF of exercise \(e.id.prefix(8)) is not on this Mac")
         }
-        let r: MCPObject = ["exercise_id": e.id, "pages": src.slices.map { PageNo.external($0.page) },
-                            "cropped": e.payload.region != nil]
+        if let region, let page = e.page {
+            let align = src.slices.first { $0.page == page }?.align
+            src = ExerciseImageSource(path: src.path, slices: [ExerciseSlice(page: page, region: region, align: align)])
+        }
+        var r: MCPObject = ["exercise_id": e.id, "pages": src.slices.map { PageNo.external($0.page) },
+                            "cropped": region != nil || e.payload.region != nil]
+        if let region { r["region"] = region }
         return (r, src)
     }
 
@@ -481,20 +510,24 @@ extension MCPFacade {
 
     /// 作答一览。`exerciseIds` 给了就只看这几道（`documentId` 只用来找工作区）；否则按 `documentId` 一篇，都不给 = 整个工作区。
     func listExerciseAttempts(exerciseIds: [String]?, documentId: String?, workspacePath: String?, ungradedOnly: Bool,
+                              wrongOnly: Bool = false, since: Date? = nil, until: Date? = nil,
                               offset: Int, limit: Int) throws -> MCPObject {
         let ws: WorkspaceManager
         var page: (rows: [LibExerciseAttempt], total: Int)
         if let ids = exerciseIds, !ids.isEmpty {
             let (w, found) = try resolveExercises(ids, workspacePath: workspacePath)
             ws = w
-            page = w.exerciseAttemptPage(exerciseIds: found.map(\.id), ungradedOnly: ungradedOnly, offset: offset, limit: limit)
+            page = w.exerciseAttemptPage(exerciseIds: found.map(\.id), ungradedOnly: ungradedOnly, wrongOnly: wrongOnly,
+                                         since: since, until: until, offset: offset, limit: limit)
         } else if documentId?.isEmpty == false {
             let t = try annotationTarget(documentId: documentId, workspacePath: workspacePath)
             ws = t.ws
-            page = t.ws.exerciseAttemptPage(documentId: t.id, ungradedOnly: ungradedOnly, offset: offset, limit: limit)
+            page = t.ws.exerciseAttemptPage(documentId: t.id, ungradedOnly: ungradedOnly, wrongOnly: wrongOnly,
+                                            since: since, until: until, offset: offset, limit: limit)
         } else {
             ws = try manager(workspacePath: workspacePath)
-            page = ws.exerciseAttemptPage(ungradedOnly: ungradedOnly, offset: offset, limit: limit)
+            page = ws.exerciseAttemptPage(ungradedOnly: ungradedOnly, wrongOnly: wrongOnly, since: since, until: until,
+                                          offset: offset, limit: limit)
         }
         var exercises: [String: Exercise] = [:]
         let list: [MCPObject] = page.rows.compactMap { a in

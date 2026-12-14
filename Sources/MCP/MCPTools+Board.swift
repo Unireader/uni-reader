@@ -10,7 +10,7 @@ extension MCPTools {
             title: "List boards",
             description: "Boards (画板笔记) in a workspace: handwritten whiteboards, either one infinite canvas or a stack of pages. Each has a board_id for render_board (to look at the handwriting) and open_board.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path. Default: the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the key window's workspace."),
             ]),
             outputSchema: MCPSchema.object([
                 "workspace": workspaceDTOSchema,
@@ -49,7 +49,7 @@ extension MCPTools {
                 "page": MCPSchema.integer("Paged boards: page, 1-based (default 1). Infinite boards: omit.", min: 1),
                 "width": MCPSchema.integer("Pixel width (default 1400, max 2400); very tall infinite boards are scaled down to stay under 16 megapixels", min: 240, max: 2400),
                 "format": MCPSchema.enumeration(["jpeg", "png"], "image format", default: "jpeg"),
-                "workspace": MCPSchema.string("Workspace .unrd path. Default: the open workspace that has this board."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the open workspace that has this board."),
             ]),
             outputSchema: MCPSchema.object([
                 "board_id": MCPSchema.string("id"), "title": MCPSchema.string("title"),
@@ -89,7 +89,7 @@ extension MCPTools {
             inputSchema: MCPSchema.object([
                 "board_id": MCPSchema.string("Board id from list_boards (full id or its 8-character prefix)."),
                 "activate": MCPSchema.boolean("Bring UniReader to the front", default: true),
-                "workspace": MCPSchema.string("Workspace .unrd path. Default: the open workspace that has this board."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the open workspace that has this board."),
             ], required: ["board_id"]),
             outputSchema: MCPSchema.object([
                 "board_id": MCPSchema.string("id"), "title": MCPSchema.string("title"),

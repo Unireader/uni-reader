@@ -31,6 +31,8 @@ extension ReaderWindowController {
         add(menu, L("Open Workspace…"), #selector(menuOpenWorkspace), symbol: "folder")
         add(menu, L("New Workspace…"), #selector(menuNewWorkspace), symbol: "folder.badge.plus")
         add(menu, L("Rename Workspace…"), #selector(menuRenameWorkspace), symbol: "pencil")
+        // 旧数据改成新写法（2026-12-12 用户定：习题长链接改短，以后别的升级也放这里；`DataUpgrade`）
+        add(menu, L("Upgrade Data…"), #selector(menuUpgradeData), symbol: "arrow.up.doc")
         add(menu, L("Open from Server…"), #selector(menuOpenFromServer), symbol: "server.rack")
         menu.addItem(.separator())
         // 服务器工作区（`SERVER-MODE-PLAN.md`）：本机缓存本身就是离线副本，不再给「保留离线副本」；
@@ -121,6 +123,8 @@ extension ReaderWindowController {
         case nil: return String(format: L("Server %@"), host)
         }
     }
+
+    @objc func menuUpgradeData() { DataUpgrade.run(workspace, window: window) }
 
     @objc private func menuOpenFromServer() {
         window?.contentViewController?.presentAsSheet(OpenFromServerController())

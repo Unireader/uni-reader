@@ -576,3 +576,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 - 引擎 v0.27.1 起编辑视图认滚动视图的内边距（2026-12-03 请引擎会话改的）：最小高度 = clip 高 − 上下内边距（短笔记不再多滚 52pt）、
   `scrollTo(position:)`（目录跳转、⌘P 正文命中）和 `setText` 后的位置扣掉上内边距、翻页按扣掉内边距的高度、拖选拖进工具栏那段也会往上滚。
 - 笔记小窗（`NoteWindowController`）没开全尺寸内容，正文本来就从标题栏下面开始，`topInset` 为 0，不受影响。
+
+
+## 29. 笔记里的链接：地址收成图标、习题链接显示做题状态（2026-12-12，引擎 v0.41.0）
+
+用户 2026-12-12：习题链接（`[2024 #21](unireader://open?ws=…&wsid=…&ex=…)`，一条 250 多字）在编辑时整段露出来没法看；
+「进入编辑后显示文字正常显示，link 显示为一个链接图标，点击后弹出一个弹窗输入；可以在设置里关闭」；另要习题链接显示做没做、对不对。
+引擎没有普通链接的接口，向引擎会话要了三样，v0.41.0 给齐：
+
+- **地址收成图标**：`collapseLinkURLs`（`MarkdownLook.track` 给每个编辑区设，跟设置 › Markdown「编辑时把链接地址收成图标」走，默认开、改了开着的编辑区当场换）。
+  光标进链接时 `[文字]` 照常露出，`(地址 "标题")` 画成一个链接图标；拷贝、查找、撤销照原文。
+- **点图标改地址**：`onLinkURLClick` → `LinkURLPopover`（一行地址 +「确定」，回车确定、Esc / 点别处取消），写回用引擎 `replace(urlRange)`（一步撤销、照常自动存盘）；
+  弹框开着时那一段被别处改掉了就不写（响一声）；空格写成 `%20`。
+- **习题链接的状态图标**：`resolveLink` → `ExerciseLinkMarks.linkInfo`：`&ex=` 链接前面画 ✓（绿）/ ✗（红）/ 问号（待判）/ 空心圈（没做过），
+  悬停「状态 · 题号 题干开头」；题不在了画灰。口径 `Exercise.progress`（同练习页、关联页）。做完题 / 判了对错（`exerciseAttemptRecorded` / `exercisesChanged`）`reloadLinks()`。
+  接在整页笔记 / 笔记小窗（`MarkdownDocView`）和批注编辑框（`NoteSheets`）；批注气泡、Agent 回复没接。
+
+测试：界面测试 `NoteLinkDisplayTests`（状态跟着作答变、引擎真来问 / 做完题重问、设置开关当场生效、改地址只换那一段）、`ExerciseLinkProgressTests`。
+观感：离屏出过浅色 / 深色样张（表格里、正文里、断链、光标所在那条收成图标），用户实测为准。
+

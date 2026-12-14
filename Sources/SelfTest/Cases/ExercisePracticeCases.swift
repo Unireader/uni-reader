@@ -54,6 +54,32 @@ enum ExercisePracticeCases {
         _ = await x.wait(3) { practice.starButton.title == L("Starred") }
         x.check(deck.current?.starred == true && practice.starButton.title == L("Starred"), "Agent 收藏：练习页星标亮（按钮成了「已收藏」）")
 
+        // 2026-12-12：题目链接是短写法；打开时藏不藏以前的作答（redo=1 重新做；没写 = 错题才藏）
+        let exParam = URLComponents(string: linkStr)?.queryItems?.first { $0.name == "ex" }?.value
+        x.check(linkStr.contains("wsid=") && !linkStr.contains("ws=") && exParam?.count == 8 && linkStr.count < 90,
+                "题目链接是短写法（工作区 UUID + 题 id 前 8 位，\(linkStr.count) 字）")
+        func shownAnswer(_ eid: String) -> Bool { deck.items.first { $0.id == eid }.map { deck.answer(for: $0) != nil } ?? false }
+        _ = try ws.recordExerciseAttempt(id: id, kind: .single, response: ExerciseResponse(keys: ["B"]), correct: true, elapsedMs: 5)
+        AppDelegate.deliverDeepLink(link)
+        _ = await x.wait(3) { shownAnswer(id) }
+        x.check(shownAnswer(id), "做对过的题、链接没写 redo：显示上次作答")
+        AppDelegate.deliverDeepLink(URL(string: linkStr + "&redo=1")!)
+        _ = await x.wait(3) { !shownAnswer(id) }
+        x.check(!shownAnswer(id) && deck.current?.id == id, "redo=1：停在这道、不显示做过的答案")
+        let imp2 = try await call("import_exercises", ["document_id": x.docId, "chapters": "none", "exercises": [[
+            "page": 30, "number": "错题\(tag)", "type": "single", "stem": "自测错题链接", "answer": "A", "answer_source": "book",
+            "options": [["key": "A", "text": "甲"], ["key": "B", "text": "乙"]],
+        ] as MCPObject]])
+        if let id2 = (imp2["results"] as? [MCPObject])?.first?["id"] as? String {
+            defer { try? ws.trashExercises(ids: [id2]) }
+            _ = try ws.recordExerciseAttempt(id: id2, kind: .single, response: ExerciseResponse(keys: ["B"]), correct: false, elapsedMs: 5)
+            AppDelegate.deliverDeepLink(ws.exerciseLink(id2).url)
+            _ = await x.wait(3) { deck.current?.id == id2 }
+            x.check(deck.current?.id == id2 && !shownAnswer(id2), "错题、链接没写 redo：默认不显示做过的答案")
+        } else {
+            x.check(false, "导第二道题没成：\(imp2)")
+        }
+
         // 9.2-7：到 PDF 原页
         practice.sourceButton.performClick(nil)
         _ = await x.wait(4) { ws.readers.all.contains { $0.tabs.tab.docID == x.docId && $0.tabs.tab.session.currentPageIndex == 29 } }

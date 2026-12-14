@@ -166,6 +166,10 @@ bash scripts/uitest.sh --samples /tmp/samples            # 样张写到这个目
 - 🔴 测试里新建的 `NSWindow` 要设 `isReleasedWhenClosed = false` 再 `close()`：默认关窗时 AppKit 自己再释放一次，测试结束时宿主崩溃
   （旧脚本跑完就退出、看不出来）。断言前别对可能为空的值强行取值（`!`）——宿主一崩，这一轮后面的测试都要重启宿主重跑，还会多一份崩溃报告。
 
+- 🔴 **测试窗口不许打扰用户**（2026-12-13 用户报：挂提示框 / 框选原题的表时窗口跑到所有 App 前面，测完没关的还转彩虹圈）：
+  测试包的 `TestWindowGuard`（`NSPrincipalClass`）① 把所有窗口上屏的那一下（`orderWindow(_:relativeTo:)`）先放到最后面那层（`AppFront.backLevel`），
+  用例自己 `NSWindow(…)` 建的也算；② 每个用例结束时，它开的窗口还在屏上就关掉并打 `⚠️ 留下窗口`，`uitest.sh` 见到就判失败。
+  所以：用例里开的窗口测完要 `close()`（挂过 sheet 的先 `endSheet`），放在 `defer` 或 `tearDown()` 里都行。挪到屏幕外面不管用（带标题栏的窗口上屏时会被系统拉回屏内）。
 - **抛错的测试失败时，XCTest 报的「caught error」内容可能不是真正抛出的那个**（2026-12-06 实测：`ExerciseImport.validate(...).get()` 被拒收，
   报成了「Web 文件夹不存在」，位置还落在 `TestWorkspaces.swift`）。看着对不上就在每一步加 `do { … } catch { print(error); throw error }` 找真正的那一步。
 - **菜单项的 `target` 是弱引用**：测试里建菜单时把动作接收者持有到测试结束（`withExtendedLifetime`），不然 target 被清成 nil、看起来像走响应者链（`MainMenuTests`）。

@@ -26,6 +26,7 @@ enum AppFront {
     }
 
     /// 窗口上屏前调：测试里先把它放到最后面那层（新建的窗口、加进标签组的窗口都要过这一道）。
+    /// 界面测试里用例自己建、没走这里的窗口，由测试包的 `TestWindowGuard` 在上屏那一下兜住。
     static func place(_ w: NSWindow?) {
         guard quiet, let w, w.level != backLevel else { return }
         w.level = backLevel

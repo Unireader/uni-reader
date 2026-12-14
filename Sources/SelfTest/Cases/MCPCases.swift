@@ -169,6 +169,9 @@ enum MCPCases {
         let draft = try ExerciseImport.validate(input, seq: 900).get()
         _ = try x.ws.importExercises(documentId: x.docId, [draft], source: "selftest")
         let exId = x.ws.exercises(in: .document(x.docId)).first { $0.number == "9" }?.id ?? ""
+        // 先错后对：list_exercises 的 first_attempt / last_attempt 要分得出（2026-12-12）
+        _ = try x.ws.recordExerciseAttempt(id: exId, kind: .single, response: ExerciseResponse(keys: ["B"]), correct: false, elapsedMs: 5)
+        _ = try x.ws.recordExerciseAttempt(id: exId, kind: .single, response: ExerciseResponse(keys: ["A"]), correct: true, elapsedMs: 5)
         let board = try x.ws.createBoard(title: "自测-MCP-读画板")
         let st = InkStroke(page: 0, color: .defaultInk, width: 2, type: .ballpoint,
                            points: (0..<20).map { InkPoint(10 + Double($0) * 4, 10 + Double($0) * 3, 0.5) }, padId: board.id)
@@ -184,8 +187,11 @@ enum MCPCases {
             ("read_markdown", ["note_ref": noteRef, "limit": 20]), ("read_markdown", ["note_ref": noteRef, "search": "正文"]),
             ("read_markdown", ["note_ref": noteRef, "outline": true]), ("markdown_links", ["note_ref": noteRef]),
             ("list_exercises", ["document_id": x.docId]), ("list_exercises", ["all_documents": true, "limit": 5]),
-            ("render_exercise", ["exercise_id": exId]),
+            ("list_exercises", ["document_id": x.docId, "fields": ["number", "answer", "first_attempt", "last_attempt"]]),
+            ("list_markdown_notes", ["fields": ["title"]]),
+            ("render_exercise", ["exercise_id": exId]), ("render_exercise", ["exercise_id": exId, "region": [0.1, 0.1, 0.5, 0.3]]),
             ("list_exercise_attempts", ["limit": 5]), ("list_exercise_attempts", ["ungraded_only": true, "limit": 5]),
+            ("list_exercise_attempts", ["wrong_only": true, "since": "2000-01-01", "until": "2999-01-01", "limit": 5]),
             ("list_boards", [:]), ("render_board", ["board_id": board.id.uuidString]),
             ("search", ["query": "自测", "wait": 5]), ("links", ["document_id": x.docId]),
             ("list_memories", [:]), ("list_agent_contexts", [:]), ("read_agent_context", ["id": ctxId]),
@@ -193,6 +199,7 @@ enum MCPCases {
             ("list_schedule", [:]), ("list_reviews", [:]), ("workspace_stats", [:]),
             ("list_web_pages", [:]), ("read_web_page", ["web_id": web]), ("read_web_page_data", ["web_id": web]),
             ("get_anim_reference", [:]), ("get_graph_reference", [:]),
+            ("get_skill", [:]), ("get_skill", ["topic": "markdown"]), ("get_skill", ["topic": "links"]),
         ]
         /// 调不了的只读工具与原因（新加的工具要么进上面的清单，要么写进这里）。
         let skipped: [String: String] = [
@@ -214,6 +221,27 @@ enum MCPCases {
             x.check(e.isEmpty && r["structuredContent"] != nil, "\(name)\(args.isEmpty ? "" : " \(args.keys.sorted().joined(separator: ","))") 符合 outputSchema"
                     + (e.isEmpty ? "" : "：" + e.prefix(4).joined(separator: "；")))
             checked.insert(name)
+        }
+        // 新参数的效果（2026-12-12）：fields 只留点名的；第一次错、最近一次对；只看错的；按区域裁
+        let picked = (sc(try await call("list_exercises", ["document_id": x.docId, "fields": ["number", "first_attempt", "last_attempt"]]))["exercises"]
+                      as? [MCPObject])?.first { $0["id"] as? String == exId }
+        x.check(Set(picked?.keys.map { $0 } ?? []) == ["id", "number", "first_attempt", "last_attempt"], "fields 只回点名的 + id（得到 \(picked?.keys.sorted() ?? [])）")
+        x.check((picked?["first_attempt"] as? MCPObject)?["correct"] as? Bool == false && (picked?["last_attempt"] as? MCPObject)?["correct"] as? Bool == true,
+                "先错后对：first_attempt 错、last_attempt 对")
+        let wrongs = (sc(try await call("list_exercise_attempts", ["exercise_ids": [exId], "wrong_only": true]))["attempts"] as? [MCPObject]) ?? []
+        x.check(wrongs.count == 1 && wrongs.first?["correct"] as? Bool == false, "wrong_only 只列错的那次（得到 \(wrongs.count) 条）")
+        let future = sc(try await call("list_exercise_attempts", ["exercise_ids": [exId], "since": "2999-01-01"]))["total"] as? Int
+        x.check(future == 0, "since 在以后：没有")
+        let zoom = try await call("render_exercise", ["exercise_id": exId, "region": [0.1, 0.1, 0.5, 0.3]])
+        let full = try await call("render_exercise", ["exercise_id": exId, "width": 1400])
+        func px(_ r: MCPObject) -> (Int, Int) { (sc(r)["width"] as? Int ?? 0, sc(r)["height"] as? Int ?? 0) }
+        x.check(sc(zoom)["cropped"] as? Bool == true && px(zoom).1 < px(full).1, "region 只出那一块（\(px(zoom)) vs 整页 \(px(full))）")
+        x.check((((full["content"] as? [MCPObject]) ?? []).compactMap { $0["text"] as? String }.joined()).contains("region"), "没框的题：结果里提示可以用 region 放大")
+        do {
+            _ = try await call("list_exercises", ["document_id": x.docId, "fields": ["numbr"]])
+            x.check(false, "fields 点了没有的字段：应报参数错")
+        } catch let e as MCPInvalidParams {
+            x.check(e.message.contains("numbr") && e.message.contains("first_attempt"), "fields 点错：说哪个不对、能点哪些")
         }
         let reads = Set(catalog.tools.filter { $0.tier == .read }.map(\.name))
         let missing = reads.subtracting(checked).subtracting(skipped.keys)

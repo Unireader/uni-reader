@@ -63,6 +63,13 @@ enum MarkdownLook {
     @MainActor static func track(_ v: MarkdownEditorView) {
         watchDefaults()
         v.cjkLatinSpacing = cjkSpacing
+        // 编辑时链接地址收成一个图标，点了弹框改（引擎 v0.41.0；设置里能关，2026-12-12 用户要）
+        v.collapseLinkURLs = LinkURLPopover.collapse
+        v.onLinkURLClick = { [weak v] click in
+            guard let v else { return false }
+            LinkURLPopover.show(click, in: v)
+            return true
+        }
         editors.add(v)
     }
 
@@ -76,9 +83,11 @@ enum MarkdownLook {
     @MainActor private static let defaultsObserver: AnyCancellable = {
         appliedCJK = cjkSpacing
         appliedReading = readingKey
-        return Prefs.changes(cjkSpacingKey, readingTintKey, readingPatternKey).sink {
+        return Prefs.changes(cjkSpacingKey, readingTintKey, readingPatternKey, LinkURLPopover.collapseKey).sink {
             applyCJKIfChanged()
             applyReadingIfChanged()
+            let collapse = LinkURLPopover.collapse
+            for v in editors.allObjects where v.collapseLinkURLs != collapse { v.collapseLinkURLs = collapse }
         }
     }()
 

@@ -35,6 +35,7 @@ struct SelfTestCase {
         .init(key: "exercise", title: "做习题（答对一道新题只重画侧栏那几行的数，不整棵重建）", run: PanelCases.exercise),
         .init(key: "search", title: "全工作区搜索（主线程只抄来源清单，不逐本书查文件位置）", run: PanelCases.search),
         .init(key: "findInDoc", title: "在文档里查找（⌘F 的结果在主线程上写进会话、跳过去）", run: ReaderCases.findInDoc),
+        .init(key: "findBar", title: "⌘F 查找栏（挂在阅读区上、输词就搜、计数、完成收起并清掉搜索）", run: ReaderCases.findBar),
         .init(key: "matchPulse", title: "当前搜索命中闪烁（每帧只改那一处的矢量层，不重画标记层整页位图）", run: ReaderCases.matchPulse),
         .init(key: "import", title: "一次导入 12 本（每本只重读书单，不重扫笔记目录；侧栏只更新书库段）", run: PanelCases.importBooks),
         .init(key: "sidebarSegments", title: "侧栏按段增量更新（分组 / 顺序 / 笔记目录 / 画板，只动对应的段、和重建的树逐行一致）", run: PanelCases.sidebarSegments),

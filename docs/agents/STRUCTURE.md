@@ -152,7 +152,7 @@
 - `Sources/MCP/` + `UniCore/MCP/` — MCP 服务（给外部 Agent 用，`MCP-PLAN.md`）：协议与目录在 `UniCore/MCP/`（`MCPModels` 边界类型与入参读取、`MCPHTTP` 最小 HTTP、`MCPProtocol` JSON-RPC 与会话、`MCPCatalog` 工具注册表（「跟随 Agent」请求头 `x-unireader-agent` 在这里统一拦，`AgentFollow`）、`MCPGuidance` 给模型的说明、`MCPSchemaCheck` 结果逐键对 `outputSchema` 校验、`MCPMarkdownText` 笔记的读与局部改、`MCPStats`），
   App 这边 `MCPServer`（`NWListener`，与 `LANServer` **不共用端口和队列**）+ `MCPFacade`（🔴 **唯一**碰 App 活状态的地方，`@MainActor`，只拼 DTO；按主题拆出 `+View` / `+Annotations` / `+Board` / `+Exercises` / `+Links` / `+Markdown` / `+Search`）+ 离主线程读 PDF 的 `App/DocReader`（私有 `PDFDocument`，`session.pdf` 不出主线程）+ `MCPTools*`（工具目录，按批 / 主题分文件）+ `MCPResources`（资源 = 调同名工具）+ 出图 `MCPBoardRender` / `MCPPageMarks` / `ExerciseInkRender`。
   页码对外 1 起、对内 0 起，**换算只在 `PageNo`**。🔴 写入按「文档开没开」分两条路（开着只改 `DocSession` 数组、直接写库会被对账删掉，见 `MCPFacade.AnnotationTarget`）。设置页在 `Settings/MCPSettingsView.swift`。
-  测试：`UniCoreTests/MCPProtocolTests` / `MCPArgsTests` / `MCPCatalogFollowTests` / `MCPGuidanceTests` / `MCPSchemaCheckTests` / `MCPMarkdownTextTests` / `WorkspaceStatsTests`，界面测试 `MCPServerTests`、`GraphToolTests`、`DocReaderPickTests`；自测 `mcpSchemas`、`mcpReadSchemas`、`mcpImport`、`mcpUpdateAnnotations`、`mcpArgs`。
+  测试：`UniCoreTests/MCPProtocolTests` / `MCPArgsTests` / `MCPCatalogFollowTests` / `MCPLargeResponseTests` / `MCPFieldsTests` / `MCPGuidanceTests` / `MCPSchemaCheckTests` / `MCPMarkdownTextTests` / `WorkspaceStatsTests`，界面测试 `MCPServerTests`、`MCPWorkspaceLookupTests`、`GraphToolTests`、`DocReaderPickTests`；自测 `mcpSchemas`、`mcpReadSchemas`、`mcpImport`、`mcpUpdateAnnotations`、`mcpArgs`。
 - Agent 面板（`ACP-AGENT-PLAN.md`）：`Sources/Agent/` 是模型——`AgentConnection`（一个工作目录一个 ACP 子进程，swift-acp 的 `Client`；启动哪个 Agent 在 `AgentConfig`，首批 Kimi）+ `AgentChat`（一段对话，**不落库**；例外是用户点「保存上下文」时 Agent 写的交接摘要 `agent_context`，以及 Agent 记下的记忆 `agent_memory` 与每轮对话记录 `agent_turn`）+ `AgentTranscript`（纯函数：`session/update` 拼条目、回放时剔上下文块）+ `AgentPanelModel`（总开关 / 进程池 / 对话表，按工作区记，`chats(in:cwd:)`；习题「让 Agent 批改」走 `prepare`）+ `AgentChatModels` / `AgentToolText` / `AgentImageFile` / `AgentMention+Workspace`。
   纯逻辑在 `UniCore/Agent/`（上下文 `AgentContextText`、记忆 `AgentMemoryText`、`@` 提及 `AgentMention`、发出去的上下文 `AgentSentContext`、斜杠命令 `AgentCommand`、占用 `AgentUsage`、粘贴 `AgentPaste`）。执行层 `App/WorkspaceManager+AgentContext` / `+AgentMemory`，MCP `MCPTools+AgentContext` / `+Memory`，管理窗 `Window/Sheets/AgentContextsSheet` / `AgentMemoriesSheet`。
   界面 `Window/AI/`，**只住在 Inspector 的「Agent」页**（`InspectorViewController+Agent`；外壳 `AgentChatsView` 一段并行对话一格，里面是 `AgentChatNSView`）：对话记录 `AgentTranscriptView`（增量重排、分段建视图、钉住条目、贴底摘顶 `trimTop`、滚出视口停下 1 秒后释放排版缓存 `schedulePurge`）、条目 `AgentItemViews` / `AgentRowView`（🔴 按 frame 摆、不进约束引擎，条目里别套 `NSStackView`）/ `AgentDisclosureView` / `AgentToolOutputView` / `AgentPlanView`（按 frame 摆、就地更新）、用户消息 `AgentUserMessageView`、输入区 `AgentComposerView` + `@` 候选 `AgentMentionPopup` + 占用 `AgentUsageView` + 排队 `AgentQueueView`、权限请求 `AgentPermissionCardsView`、标题行 `InlinePanelHeaderView` 与菜单 `AgentMenus`、看图 `AgentImageThumbView` / `AgentImageViewer`。
@@ -325,11 +325,14 @@
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPCatalog.swift` | 工具注册表（方案 §5.1 `MCPCatalog`）：名字 → 说明 / 入参 schema / 出参 schema / 分级 / 处理函数。 | MCP-PLAN.md §5.1 | `UniCoreTests/MCPCatalogFollowTests` |
+| `Packages/UniReaderKit/Sources/UniCore/MCP/MCPFields.swift` | 列表工具的 `fields` 参数：每一项只留点名的键（外加 id），点错报参数错并列出能点的。 | MCP-PLAN.md §40 | `UniCoreTests/MCPFieldsTests`、自测 `mcpReadSchemas` |
+| `Packages/UniReaderKit/Sources/UniCore/MCP/MCPLargeResponse.swift` | 大响应拦截：读取类工具结果估算超过约 2 万 token 先不回、回提示（怎么缩小 / 带 `allow_large` 再调）。 | MCP-PLAN.md §40 | `UniCoreTests/MCPLargeResponseTests` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPGuidance.swift` | 给模型看的说明（英文），每个主题一个常量：MCP `initialize`、写笔记工具的字段说明、Agent 面板上下文都引这里。 | MCP-PLAN.md | `UniCoreTests/MCPGuidanceTests` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPHTTP.swift` | MCP 端点用的最小 HTTP/1.1：字节 → 请求 与 应答 → 字节 两个纯函数（方案 §4.2 / §11.2）。 | MCP-PLAN.md | — |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPMarkdownText.swift` | Markdown 笔记给 Agent 读 / 局部改的纯逻辑（`read_markdown` / `edit_markdown`，只依赖 Foundation；模块测试 `MCPMarkdownTextTests`）。 | MCP-PLAN.md | `UniCoreTests/MCPMarkdownTextTests` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPModels.swift` | MCP 边界上的基础类型（方案 `MCP-PLAN.md §6`）。 | MCP-PLAN.md §6 | `UniCoreTests/MCPArgsTests`、自测 `mcpArgs` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPProtocol.swift` | MCP 协议层（方案 §4）：JSON-RPC 2.0 编解码、旧版（2025-03-26 ~ 2025-11-25）握手与会话、方法调度。 | MCP-PLAN.md | `UniCoreTests/MCPProtocolTests` |
+| `Packages/UniReaderKit/Sources/UniCore/MCP/MCPSkills.swift` | MCP `get_skill` 的内容：按主题讲 UniReader 能做什么、怎么写才认得（Markdown 扩展、链接、公式、图形、动画、习题）。 | MCP-PLAN.md §40 | `UniCoreTests/MCPSkillsTests`、自测 `mcpReadSchemas` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPSchemaCheck.swift` | 结构化结果逐键对 `outputSchema` 校验。 | MCP-PLAN.md | `UniCoreTests/MCPSchemaCheckTests`、自测 `mcpSchemas`、自测 `mcpReadSchemas` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPStats.swift` | MCP `workspace_stats` 的纯函数部分（`MCP-PLAN.md §38`）：入参校验、出参 schema、把 `StatsStore.Report` 拼成结构化结果和给人看的摘要。 | MCP-PLAN.md §38 | — |
 
@@ -338,6 +341,7 @@
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/FencedBlockFold.swift` | 笔记里 ```grapher / ```anim 块的折叠状态（`GRAPHER-BLOCK-PLAN.md §8`，用户 2026-12-07 定：默认展开、记住状态、不改正文）。 | GRAPHER-BLOCK-PLAN.md §8 | `UniCoreTests/FencedBlockFoldTests` |
+| `Packages/UniReaderKit/Sources/UniCore/Markdown/ExerciseLinkUpgrade.swift` | 数据升级的纯逻辑：笔记里的习题长链接改成短写法（只换那条地址；安卓 `ExLinkUpgrade` 逐条照抄）。 | URL-SCHEME-PLAN.md §7 | `UniCoreTests/ExerciseLinkUpgradeTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/KnowledgeLinks.swift` | 知识关联（`KNOWLEDGE-LINKS-PLAN.md`，用户 2026-11-12「让一个学科的知识串起来」）：Markdown 笔记、PDF 的页、批注之间的引用。 | KNOWLEDGE-LINKS-PLAN.md | `UniCoreTests/KnowledgeLinksTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/MarkdownImport.swift` | 「把现有笔记目录搬进工作区」用到的路径与文件小工具（`MARKDOWN-NOTES-PLAN.md §4`）。 | MARKDOWN-NOTES-PLAN.md §4 | `UniCoreTests/MarkdownAtomicWriteTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/MarkdownLink.swift` | Obsidian 风格的 Markdown 链接：只扫描，不改写（`MARKDOWN-NOTES-PLAN.md §4.3` 改版）。 | MARKDOWN-NOTES-PLAN.md §4.3 | `UniCoreTests/MarkdownLinkTests` |
@@ -554,6 +558,7 @@
 | `Sources/App/AppModel.swift` | App 级单例：持有唯一的 `LANServer`、管理所有打开中的 `DocSession`、决定平板显示哪个会话；本机指针工具 `PointerTool` 与橡皮模式也在这里。 | PROTOCOL.md | `UniReaderTests/DeviceToolsTests` |
 | `Sources/App/BackupService.swift` | 工作区资料库的定时备份（方案 `BACKUP-PLAN.md §3`）。 | BACKUP-PLAN.md §3 | 自测 `backupRestore` |
 | `Sources/App/BookmarkModel.swift` | 一条书签（规格见 `REQUIREMENTS.md §1.9`）：挂在「某页某处」的、带名字的定位记录，只用来「回到这里」。 | REQUIREMENTS.md §1.9 | — |
+| `Sources/App/DataUpgrade.swift` | 工作区菜单「数据升级…」：旧数据改成新写法（先数、确认、再改；第一项习题长链接改短），以后的升级都加在 `steps` 里。 | URL-SCHEME-PLAN.md §7 | `UniReaderTests/DataUpgradeTests` |
 | `Sources/App/DeepLinkRouter.swift` | 把解析好的 `unireader://open?…` 链接（`DeepLink`）变成「哪扇窗、哪个标签、翻到哪、展开哪条笔记」。 | URL-SCHEME-PLAN.md | 自测 `padRequests` |
 | `Sources/App/DocReader.swift` | 离主线程读 PDF：按路径另开一份 `PDFDocument`（LRU 4 份，自己的串行队列），MCP 与全工作区搜索共用；`session.pdf` 只许主线程碰。 | MCP-PLAN.md §5.3 | `UniReaderTests/DocReaderPickTests` |
 | `Sources/App/DocSession+BoardPages.swift` | 分页画板的页操作（`BOARD-NOTE-PLAN.md §9`）：Mac 本机（页面弹层 / 右键）与平板上行（`boardPageAdd` / `boardPageTemplate`）共用这一份。 | BOARD-NOTE-PLAN.md §9 | — |
@@ -664,6 +669,7 @@
 | `Sources/MCP/MCPTools+Reader.swift` | 批 2：`get_current_view` / `goto` / `list_annotations`（方案 §7.10 ~ §7.12）。 | MCP-PLAN.md | — |
 | `Sources/MCP/MCPTools+Schedule.swift` | 批 8（2026-11-13）：日程（`SCHEDULE-PLAN.md §6`）。 | SCHEDULE-PLAN.md §6 | — |
 | `Sources/MCP/MCPTools+Search.swift` | 全工作区搜索（MCP `search`，`SEARCH-PLAN.md`，2026-11-12）：一次查 PDF 每页文字、Markdown 笔记、批注、习题、Agent 上下文。 | SEARCH-PLAN.md | — |
+| `Sources/MCP/MCPTools+Skill.swift` | MCP `get_skill`：不给主题回总览与主题清单，给了回那一篇（内容在 `MCPSkills`）。 | MCP-PLAN.md §40 | 自测 `mcpReadSchemas` |
 | `Sources/MCP/MCPTools+Stats.swift` | 统计工具 `workspace_stats`：书库与阅读进度、批注、笔记、画板、习题等各种数量。 | MCP-PLAN.md §38 | — |
 | `Sources/MCP/MCPTools+TOCReview.swift` | 自建目录（`set_toc`）与回顾点（`list_reviews` / `add_reviews` / `update_reviews` / `delete_reviews`）。 | TOC-REVIEW-PLAN.md §4 | — |
 | `Sources/MCP/MCPTools+Web.swift` | 批 9（2026-11-19）：网页（静态 HTML 课件，`WEB-DOC-PLAN.md §7.1`）。 | WEB-DOC-PLAN.md §7.1 | — |
@@ -679,6 +685,7 @@
 | `Sources/Markdown/FoldableBlockView.swift` | 笔记编辑区里 ```grapher / ```anim 块的折叠（`GRAPHER-BLOCK-PLAN.md §8`，用户 2026-12-07 定：默认展开、记住状态）。 | GRAPHER-BLOCK-PLAN.md §8 | `UniReaderTests/FoldableBlockViewTests` |
 | `Sources/Markdown/GrapherBlocks.swift` | 笔记里的 ```grapher 图形块（方案见 `GRAPHER-BLOCK-PLAN.md`）。 | GRAPHER-BLOCK-PLAN.md | — |
 | `Sources/Markdown/LatexCheck.swift` | Agent 写进来的公式能不能画出来（用户 2026-11-17：给 Agent 加 LaTeX 约束，避免写出渲染不了的公式；不支持的命令以后按需要再加）。 | MARKDOWN-NOTES-PLAN.md | — |
+| `Sources/Markdown/LinkURLPopover.swift` | 编辑时收成图标的链接地址：点图标弹框改（引擎 `onLinkURLClick`），设置开关键也在这里。 | MARKDOWN-NOTES-PLAN.md §29 | `UniReaderTests/NoteLinkDisplayTests` |
 | `Sources/Markdown/MarkdownLook.swift` | UniReader 对 Markdown 引擎包（markdown-engine-native）的公共配置：外观（系统颜色、标题尺度、阅读背景）、菜单文字。 | MARKDOWN-NOTES-PLAN.md §27 | `UniReaderTests/NoteReadingBackgroundTests` |
 | `Sources/Markdown/MarkdownNoteEditor.swift` | 批注正文 / 图片说明编辑框的几样公共小东西（编辑框本身是引擎包的 `MarkdownEditorView`，由 `MarkdownEditorHost` 装进弹窗）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/NoteCodeColorTests` |
 | `Sources/Markdown/SnapshotCache.swift` | 笔记里自定义块（```anim / ```grapher）的静态图缓存（键含出图用到的全部输入，满了整个清掉）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/SnapshotCacheTests`、`UniReaderTests/BlockPictureScaleTests` |
@@ -723,7 +730,8 @@
 | `Sources/Reader/Pane/BookmarkNameSheetController.swift` | 书签命名框（新建 / 改名共用）。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/Pane/ReaderPaneController+Page.swift` | 窗格里整页内容的样子：顶上让出工具栏的高度（`topInset`），其余铺满。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/Pane/ReaderPaneController.swift` | 阅读窗格（分栏的中间那段）：阅读区或空白提示 + 查找条 + 角标 + 书签命名框 + 确认弹窗，以及这一层认领的菜单命令；也托管笔记 / 画板 / 习题 / 日程 / 网页 / 图片等别的内容。 | APPKIT-REWRITE-PLAN.md | — |
-| `Sources/Reader/Pane/ReaderPaneWidgets.swift` | 阅读窗格上的小部件：查找条 `FindBannerView`（有搜索词时浮在顶部）、角标 `StatusBadgeView`、「内容不可用」占位 `PlaceholderView`。 | APPKIT-REWRITE-PLAN.md | — |
+| `Sources/Reader/Pane/FindBar.swift` | ⌘F 查找栏（系统查找栏的样子，2026-12-13 起替代工具栏搜索框）：只给 PDF：挂在阅读区滚动视图的查找栏位上，走 `DocSession` 的搜索（连 OCR 文字一起搜）。笔记用引擎编辑区自己的系统查找栏（v0.43.0 `usesFindBar`，带替换）。 | APPKIT-REWRITE-PLAN.md | 自测 `findBar`、`UniReaderTests/SearchResultsCardTests`、`NoteFindBarTests` |
+| `Sources/Reader/Pane/ReaderPaneWidgets.swift` | 阅读窗格上的小部件：角标 `StatusBadgeView`、「内容不可用」占位 `PlaceholderView`（原来的查找条 `FindBannerView` 2026-12-13 删掉）。 | APPKIT-REWRITE-PLAN.md | `UniReaderTests/GlassCapsuleTests` |
 
 ### `Sources/Reader/Rack/`
 
@@ -925,6 +933,7 @@
 
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
+| `Sources/Window/Exercise/ExerciseLinkMarks.swift` | 链到习题的地方显示做没做、对不对：关联页卡片的图标、笔记里 `&ex=` 链接前的图标（引擎 `resolveLink`）。 | MARKDOWN-NOTES-PLAN.md §29 | `UniReaderTests/NoteLinkDisplayTests`、`ExerciseLinkProgressTests` |
 | `Sources/Window/Exercise/ExerciseAnswerCard.swift` | 主观题的浮动作答框（`EXERCISE-PLAN.md §36`）：透明浮层里一张能拖、能改尺寸的玻璃卡片（编辑区 + 提交），收起成右下角圆钮；只在主观题没交时露。 | EXERCISE-PLAN.md §36 | `UniReaderTests/ExerciseAnswerCardTests` |
 | `Sources/Window/Exercise/ExerciseChapterPicker.swift` | 「设置章节…」那张表（`EXERCISE-PLAN.md §2.3`）：标准 `NSAlert` + 一个下拉框（这本书的目录，按层缩进）+ 一个手填框。 | EXERCISE-PLAN.md §2.3 | — |
 | `Sources/Window/Exercise/ExerciseCopy.swift` | 复制习题的文字（`EXERCISE-PLAN.md §34`）：练习页右键与 ⌘C、列表右键（可多选）都走这里；写什么在 `ExerciseCopyText`。 | EXERCISE-PLAN.md §34 | — |

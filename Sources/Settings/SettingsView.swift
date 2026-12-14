@@ -80,6 +80,8 @@ struct SettingsView: View {
     @AppStorage(SidebarViewController.autoRevealKey) private var sidebarAutoReveal = true
     /// 中英文自动间距（`MarkdownLook.cjkSpacingKey`，默认开；各 Markdown 视图听 UserDefaults 变化当场换）。
     @AppStorage(MarkdownLook.cjkSpacingKey) private var cjkSpacing = true
+    /// 编辑时链接地址收成图标（`LinkURLPopover.collapseKey`，默认开；开着的编辑区听 UserDefaults 变化当场换）。
+    @AppStorage(LinkURLPopover.collapseKey) private var collapseLinkURLs = true
     /// 笔记阅读背景（`MarkdownLook.readingTintKey` / `readingPatternKey`，整页笔记和笔记小窗听 UserDefaults 变化当场换）。
     @AppStorage(MarkdownLook.readingTintKey) private var readingTint = false
     @AppStorage(MarkdownLook.readingPatternKey) private var readingPattern = MarkdownLook.ReadingPattern.none.rawValue
@@ -429,6 +431,8 @@ struct SettingsView: View {
 
             Section {
                 Toggle(L("Space between Chinese and Latin text"), isOn: $cjkSpacing)
+                Toggle(L("Show link addresses as an icon while editing"), isOn: $collapseLinkURLs)
+                    .help(L("While editing a link, its address shows as one link icon; click the icon to change the address."))
             } header: {
                 Text("Markdown")
             } footer: {

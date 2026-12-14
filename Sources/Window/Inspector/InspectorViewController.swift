@@ -253,6 +253,12 @@ final class InspectorViewController: NSViewController {
                 if self?.tab == .contents { self?.queueRefresh() }   // 笔记目录跟着正文走
             }
             .store(in: &bag)
+        // 记了一次作答 / 判了对错（`exercisesChanged`）：关联页里习题前的「做没做、对不对」跟着变
+        workspace.events
+            .filter { $0 == .exerciseAttemptRecorded || $0 == .exercisesChanged }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.linksMayHaveChanged() }
+            .store(in: &bag)
         // 回顾点变了（任何文档）：整个工作区那份作废，回顾分区重读
         workspace.events
             .filter { if case .reviewMarksChanged = $0 { return true } else { return false } }

@@ -4,7 +4,7 @@ import Foundation
 ///
 /// 🔴 **关系只从文字里认，不另存一张关系表**（用户 2026-11-12 拍板）：
 ///  · 笔记 / 批注正文里的 `[[笔记名]]`、`[[书名]]`、`[[书名#page=12]]`（Obsidian 链 PDF 的写法）；
-///  · 正文里的 `unireader://open?…`（批注右键「拷贝链接」贴进来的，能指到某页、某条批注）；
+///  · 正文里的 `unireader://open?…`（批注右键「拷贝链接」贴进来的，能指到某页、某条批注；`&ex=` 指到一道习题）；
 ///  · 批注本来就挂在某本书的某一页上（结构关系，不用写）。
 /// 不改数据库结构，平板 / 服务器不用跟着改；要加一条关系就是在笔记或批注里写一个链接（红线 9：App 自己不改正文）。
 ///
@@ -17,10 +17,14 @@ public enum LinkTarget: Hashable {
     case document(id: String, page: Int?)
     /// `page` 只有链接里写了才有（「拷贝链接」拷批注时不带页）。
     case annotation(documentId: String, id: String, page: Int?)
+    /// 一道习题（`unireader://open?…&ex=<exercise_id>`，练习页「拷贝链接」、Agent 写进笔记的那种；2026-12-12 起认）。
+    /// 只当链出的终点：习题自己的正文不进关联（`KNOWLEDGE-LINKS-PLAN.md §1`）。
+    case exercise(id: String)
 
+    /// 书 / 书页 / 批注所在的那本书；笔记与习题没有（习题属于哪本书要查库，纯逻辑这层不知道）。
     public var documentID: String? {
         switch self {
-        case .note: return nil
+        case .note, .exercise: return nil
         case .document(let d, _), .annotation(let d, _, _): return d
         }
     }
@@ -90,6 +94,8 @@ public enum KnowledgeLinks {
                 if let k = rowIDs[md], let r = NoteRef(key: k) { return .note(r) }
                 return index.note(for: md).map { .note($0) }
             }
+            // 与 `DeepLinkRouter` 同一优先次序：md → ex → doc
+            if let ex = link.exerciseId { return .exercise(id: ex) }
             guard let doc = link.documentId else { return nil }
             let page = link.page.map { $0 - 1 }
             if let n = link.noteId { return .annotation(documentId: doc, id: n.uuidString, page: page) }

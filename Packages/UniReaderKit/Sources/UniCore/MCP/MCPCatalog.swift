@@ -137,10 +137,12 @@ public struct MCPTool {
     public var handlesFollow = false
     public var handler: MCPToolHandler
 
-    /// `tools/list` 里的一项。
+    /// `tools/list` 里的一项。读取类工具的入参统一多一个 `allow_large`（大响应拦截，见 `MCPLargeResponse`）：
+    /// schema 每层都是 `additionalProperties: false`，不声明的话客户端会拒掉这个参数。
     public func listing() -> MCPObject {
         var o: MCPObject = ["name": name, "title": title, "description": description,
-                            "inputSchema": inputSchema, "annotations": tier.annotations]
+                            "inputSchema": tier == .read ? MCPLargeResponse.declaringAllowLarge(inputSchema) : inputSchema,
+                            "annotations": tier.annotations]
         if let outputSchema { o["outputSchema"] = MCPToolResult.declaringMessage(outputSchema) }
         return o
     }
@@ -225,6 +227,8 @@ public final class MCPCatalog {
     /// 写入类工具（`.write`）成功之后的检查：拿这次的入参，返回要接在结果后面的提示（nil = 没问题）。
     /// App 里装的是公式检查（`LatexCheck`：写进去的公式排不出来就提示 Agent 改，2026-11-17）；测试里不装。
     public var afterWrite: ((MCPObject) async -> String?)?
+    /// 读取类工具一次最多回多少（估算的 token 数）；超了先不回内容、回提示（`MCPLargeResponse`）。测试里调小。
+    var largeResponseTokens = MCPLargeResponse.defaultLimit
     /// 「跟随 Agent」此刻开没开（默认读 `AgentFollow.enabled`；测试换成固定值）。
     public var followEnabled: () -> Bool = { AgentFollow.enabled }
 
@@ -259,7 +263,13 @@ public final class MCPCatalog {
             if tool.tier == .write, !result.isError, let check = afterWrite, let notice = await check(arguments) {
                 result.append(notice: notice)
             }
-            return result.json()
+            let json = result.json()
+            // 大响应拦截（2026-12-12 用户要）：只拦读取类——写入 / 导航已经做了，结果不能扣
+            if tool.tier == .read, (try? MCPArgs(arguments).bool(MCPLargeResponse.argument, default: false)) != true,
+               let warning = MCPLargeResponse.warning(tool: tool, result: json, structured: result.structured, limit: largeResponseTokens) {
+                return warning.json()
+            }
+            return json
         } catch let e as MCPInvalidParams {
             throw e
         } catch let e as MCPToolError {

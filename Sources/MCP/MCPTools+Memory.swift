@@ -17,7 +17,7 @@ extension MCPTools {
         c.register(readConversationTool())
     }
 
-    private static let workspaceArg = MCPSchema.string("Workspace .unrd path; default = the workspace of the key reader window.")
+    private static let workspaceArg = MCPSchema.string("Workspace (its .unrd path or its name); default = the workspace of the key reader window.")
 
     private static var memoryItemSchema: MCPObject {
         MCPSchema.object([

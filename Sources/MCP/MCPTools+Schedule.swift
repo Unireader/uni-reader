@@ -17,7 +17,7 @@ extension MCPTools {
         c.register(openScheduleTool())
     }
 
-    private static let scheduleWorkspaceArg = MCPSchema.string("Workspace .unrd path; default = the workspace of the key reader window.")
+    private static let scheduleWorkspaceArg = MCPSchema.string("Workspace (its .unrd path or its name); default = the workspace of the key reader window.")
 
     static var scheduleItemSchema: MCPObject {
         MCPSchema.object([

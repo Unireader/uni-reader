@@ -98,6 +98,11 @@ if [ $RC = 0 ] && ! grep -qE 'Executed [1-9][0-9]* test|Test run with [1-9][0-9]
     echo "一个测试都没跑：新加的测试文件要先 xcodegen generate；--only 的名字要和测试组一致"
     RC=1
 fi
+# 用例测完把窗口留在屏上（`TestWindowGuard` 打的标记）：后面的用例占着主线程，那扇窗口会转彩虹圈（2026-12-13 用户报）
+if grep -q '⚠️ 留下窗口' "$OUT/test.log"; then
+    grep '⚠️ 留下窗口' "$OUT/test.log" | sort -u | head -20
+    RC=1
+fi
 echo ""
 if [ $RC = 0 ]; then echo "结论：PASS（全文 $OUT/test.log）"; else echo "结论：FAIL（全文 $OUT/test.log）"; fi
 

@@ -91,7 +91,7 @@ extension MCPTools {
             title: "List review points",
             description: "List the user's review points (回顾点): spots in PDFs marked for periodic review, each with a tag, an optional remark and a period number n (\"look at it again in review period n\"; no dates). Several points usually share a tag. Filter by document, tag and period. Sorted by period, then document and page.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path. Omit for the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Omit for the key window's workspace."),
                 "document_id": MCPSchema.string("Only this document"),
                 "tag": MCPSchema.string("Only this tag (exact)"),
                 "period": MCPSchema.integer("Only this period", min: 1),
@@ -172,7 +172,7 @@ extension MCPTools {
             title: "Change review points",
             description: "Change review points in place: tag, remark, period, or mark one as reviewed with advance (period += advance, review count + 1). All changes in one call apply together; if any id is unknown, nothing is changed. Change them only when the user asks.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path. Omit for the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Omit for the key window's workspace."),
                 "updates": MCPSchema.array(of: item, "Changes (at most \(maxReviewItems)); fields left out stay as they are"),
             ], required: ["updates"]),
             outputSchema: MCPSchema.object([
@@ -210,7 +210,7 @@ extension MCPTools {
             title: "Delete review points",
             description: "Delete review points by id (from list_reviews; full id or 8-character prefix). They go to UniReader's Recently Deleted, one item per document, and can be put back. If any id is not found, nothing is deleted. Delete only when the user asks.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path. Omit for the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Omit for the key window's workspace."),
                 "ids": MCPSchema.array(of: MCPSchema.string("review point id"), "At most \(maxReviewItems)"),
             ], required: ["ids"]),
             outputSchema: MCPSchema.object(["count": MCPSchema.integer("points deleted")]),

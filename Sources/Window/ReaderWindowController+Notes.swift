@@ -213,8 +213,4 @@ extension ReaderWindowController {
         refWindowController = nil
         c.dismiss()
     }
-
-    @objc func searchChanged(_ sender: NSSearchField) {
-        readerPane?.setSearchQuery(sender.stringValue)
-    }
 }

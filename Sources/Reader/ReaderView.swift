@@ -255,8 +255,8 @@ final class ReaderView: NSView {
         return CGRect(x: marginDoc, y: layout.offsets[i] * ds, width: fitBasis, height: layout.heights[i] * ds)
     }
 
-    /// 顶部内边距（工具栏）折成文档坐标。
-    var insetTopDoc: CGFloat { scrollView.contentInsets.top / max(0.0001, zoom) }
+    /// 顶部内边距（工具栏，查找栏开着再加它）折成文档坐标。
+    var insetTopDoc: CGFloat { visibleTopInset / max(0.0001, zoom) }
 
     /// 视口顶边（工具栏下沿）对应的布局单位 docY——锚点、当前页都按它算。
     var topDocY: CGFloat { (clipView.bounds.minY + insetTopDoc) / max(0.0001, ds) }
@@ -266,8 +266,19 @@ final class ReaderView: NSView {
     /// 第一页上方留白（视图点）：与页间距同宽，滚到顶时第一页不贴着工具栏下沿（Preview 同款，可以再往下拖一点）。
     static let topGap: CGFloat = PageLayout.gap
 
+    /// ⌘F 查找栏（`FindBar`）开着时占掉的高度。系统把查找栏摆在 `contentInsets.top` 那条线上，再把 clip 的内边距
+    /// 加上栏高（2026-12-13 离屏实测：滚动视图上边距 74 → 栏顶在 74、clip 内边距 110），所以看得见的顶边 = 上边距 + 栏高。
+    var findBarInset: CGFloat {
+        scrollView.isFindBarVisible ? (scrollView.findBarView?.frame.height ?? 0) : 0
+    }
+
+    /// 内容看得见的顶边（视图点）：工具栏 + 第一页上方留白 + 查找栏。
+    var visibleTopInset: CGFloat { scrollView.contentInsets.top + findBarInset }
+
     func applyInsets() {
-        let top = topInset + Self.topGap
+        // 查找栏开着时不留那条空白：系统把栏摆在上边距那条线上，留了空白栏就悬在工具栏下面、中间漏出一条页面
+        // （2026-12-13 用户报「搜索栏悬空了，要连着标签」）；第一页紧贴查找栏下沿，栏本身就是分隔。
+        let top = topInset + (scrollView.isFindBarVisible ? 0 : Self.topGap)
         let ci = scrollView.contentInsets
         if ci.top != top || ci.right != 0 || ci.left != 0 || ci.bottom != 0 {
             scrollView.contentInsets = NSEdgeInsets(top: top, left: 0, bottom: 0, right: 0)

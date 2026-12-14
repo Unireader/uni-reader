@@ -12,7 +12,7 @@ extension MCPTools {
 
     static var writeTargetProperties: [String: MCPObject] {
         ["document_id": MCPSchema.string("Library document id. Omit for the document in the key window."),
-         "workspace": MCPSchema.string("Workspace .unrd path, only when the id is ambiguous across open workspaces.")]
+         "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when the id is ambiguous across open workspaces.")]
     }
 
     static func addBookmark() -> MCPTool {
@@ -192,7 +192,7 @@ extension MCPTools {
                 "document_ids": MCPSchema.array(of: MCPSchema.string("document id"), "Several documents (group change only)."),
                 "title": MCPSchema.string("New display title (one document only)."),
                 "group": MCPSchema.string("Group to put the document(s) in; \"\" = no group."),
-                "workspace": MCPSchema.string("Workspace .unrd path. Default: the open workspace that has these documents."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the open workspace that has these documents."),
             ]),
             outputSchema: MCPSchema.object([
                 "workspace": workspaceDTOSchema,

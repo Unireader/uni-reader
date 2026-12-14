@@ -8,6 +8,9 @@ import UniCore
 /// 关窗前再问一次；别的操作抛错、由发起它的窗口说原因。用只读目录造失败。
 final class MarkdownSaveFailureTests: XCTestCase {
     private var temp: TestWorkspaces!
+    /// 这一个用例开的窗口：结束时关掉、挂着的 sheet 先收起（2026-12-13 用户报：挂过 sheet 的窗口被系统拿上屏、测完没关，
+    /// 后面的用例占着主线程，鼠标移上去转彩虹圈）。
+    private var windows: [NSWindow] = []
 
     override func setUp() {
         super.setUp()
@@ -15,7 +18,14 @@ final class MarkdownSaveFailureTests: XCTestCase {
     }
 
     override func tearDown() {
-        MainActor.assumeIsolated { temp.cleanUp() }
+        MainActor.assumeIsolated {
+            for w in windows {
+                if let s = w.attachedSheet { w.endSheet(s) }
+                w.close()
+            }
+            windows = []
+            temp.cleanUp()
+        }
         super.tearDown()
     }
 
@@ -29,6 +39,8 @@ final class MarkdownSaveFailureTests: XCTestCase {
         win.isReleasedWhenClosed = false
         view.frame = win.contentLayoutRect
         win.contentView = view
+        AppFront.orderFront(win)   // 放到最后面那层：挂 sheet 时系统会把它拿上屏，别压在用户窗口上面（测试不抢前台）
+        windows.append(win)
         return (ws, ref, view, win, dir)
     }
 

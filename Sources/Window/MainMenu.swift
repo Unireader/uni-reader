@@ -177,6 +177,8 @@ enum MainMenu {
         m.addItem(send(L("Select All"), #selector(NSText.selectAll(_:)), key: "a"))
         m.addItem(.separator())
         m.addItem(send(L("Find…"), #selector(R.beginReaderSearch(_:)), key: "f"))
+        m.addItem(send(L("Find Next"), #selector(R.findNextInReader(_:)), key: "g"))
+        m.addItem(send(L("Find Previous"), #selector(R.findPreviousInReader(_:)), key: "g", mods: [.command, .shift]))
         m.addItem(send(L("Search Results List"), #selector(R.toggleSearchResultsList(_:)), key: "f", mods: [.command, .option]))
         return item0
     }

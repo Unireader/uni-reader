@@ -23,7 +23,7 @@ public struct DeepLink: Equatable {
     public static let host = "open"
 
     /// 给 Agent 看的一行格式说明（MCP `get_state.app.deep_link`）：不用翻文档也能自己拼链接。
-    public static let formatHint = "unireader://open?ws=<.unrd path>&doc=<document_id>[&page=N (1-based)][&frac=0…1][&note=<note/highlight/bookmark id>] — or ?ws=…&md=<markdown_note_id> for a Markdown note — or ?ws=…&ex=<exercise_id> to open an exercise in the practice view — every document / annotation DTO also carries a ready-made `link`"
+    public static let formatHint = "unireader://open?ws=<.unrd path>&doc=<document_id>[&page=N (1-based)][&frac=0…1][&note=<note/highlight/bookmark id>] — or ?ws=…&md=<markdown_note_id> for a Markdown note — or ?wsid=<workspace id>&ex=<exercise id or its first 8 characters>[&redo=1|0] to open an exercise in the practice view (redo=1: don't show the earlier answer, to do it again; redo=0: show it; default: hidden only for mistakes) — every document / annotation DTO also carries a ready-made `link`"
 
     public var workspacePath: String?
     public var workspaceId: String?
@@ -32,8 +32,11 @@ public struct DeepLink: Equatable {
     /// （导入时降级的那些链接只带它，见 `MARKDOWN-NOTES-PLAN.md §4.2`）。
     public var markdownId: String?
     /// 习题 id（`exercise.id`，2026-11-12，`EXERCISE-PLAN.md §27`）：打开题目所在那本书的练习页、停在这道题上。
-    /// 与 `doc` / `md` 互斥，优先级在 `md` 之后。
+    /// 与 `doc` / `md` 互斥，优先级在 `md` 之后。2026-12-12 起也收 id 的前缀（≥ 8 位，短链接，`WorkspaceManager.exerciseLink`）。
     public var exerciseId: String?
+    /// 打开习题时以前的作答显不显示（2026-12-12 用户要「打开不显示做过的答案，方便重新做」）：
+    /// true = 当没做过重来；false = 照常显示；nil = 没写（错题才重来，`Exercise.opensForRedo`）。
+    public var redo: Bool?
     public var contentHash: String?
     /// 对外页码（1 起）。
     public var page: Int?
@@ -81,6 +84,12 @@ public struct DeepLink: Equatable {
             case "doc":  link.documentId = v
             case "md":   link.markdownId = v
             case "ex":   link.exerciseId = v
+            case "redo":
+                switch v.lowercased() {
+                case "1", "true", "yes": link.redo = true
+                case "0", "false", "no": link.redo = false
+                default: break   // 写坏了当没写
+                }
             case "hash": link.contentHash = v.lowercased()
             case "page":
                 guard let n = Int(v), n >= 1 else { throw ParseError.badPage(v) }
@@ -116,6 +125,7 @@ public struct DeepLink: Equatable {
         if let v = documentId { items.append(("doc", v)) }
         if let v = markdownId { items.append(("md", v)) }
         if let v = exerciseId { items.append(("ex", v)) }
+        if let v = redo { items.append(("redo", v ? "1" : "0")) }
         if let v = contentHash { items.append(("hash", v)) }
         if let v = page { items.append(("page", String(v))) }
         if let v = frac { items.append(("frac", Self.formatFrac(v))) }
@@ -155,7 +165,8 @@ public struct DeepLink: Equatable {
         contentHash: String? = nil,
         page: Int? = nil,
         frac: Double? = nil,
-        noteId: UUID? = nil
+        noteId: UUID? = nil,
+        redo: Bool? = nil
     ) {
         self.workspacePath = workspacePath
         self.workspaceId = workspaceId
@@ -166,5 +177,6 @@ public struct DeepLink: Equatable {
         self.page = page
         self.frac = frac
         self.noteId = noteId
+        self.redo = redo
     }
 }

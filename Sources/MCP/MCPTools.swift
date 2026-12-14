@@ -33,6 +33,7 @@ enum MCPTools {
         c.register(openBoard())
         c.register(searchTool())
         c.register(linksTool())        // 知识关联（`KNOWLEDGE-LINKS-PLAN.md §6`）
+        c.register(getSkill())          // 功能与写法说明（按主题，`MCPSkills`，2026-12-12）
         c.register(getAnimReference())  // ```anim 分步演示块（`ANIM-BLOCK-PLAN.md §4.4`）
         c.register(renderAnim())
         c.register(getGraphReference())  // ```grapher 函数图形块（`GRAPHER-BLOCK-PLAN.md §7`）
@@ -109,7 +110,7 @@ enum MCPTools {
     static var targetProperties: [String: MCPObject] {
         ["document_id": MCPSchema.string("Library document id (UUID) from list_documents / get_state. Omit to use the document in the key window."),
          "path": MCPSchema.string("Absolute path of a PDF file outside any workspace (read-only; nothing is imported). Use either document_id or path."),
-         "workspace": MCPSchema.string("Workspace .unrd path, only needed when the same document_id exists in several open workspaces.")]
+         "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only needed when the same document_id exists in several open workspaces.")]
     }
 
     static var workspaceDTOSchema: MCPObject {

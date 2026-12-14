@@ -19,7 +19,7 @@ extension MCPTools {
             "page": MCPSchema.integer("source page, 1-based"),
             "last_page": MCPSchema.integer("for a question that runs onto the following pages: the last page it is printed on, 1-based"),
             "link": MCPSchema.string("unireader:// link to the source page in the PDF"),
-            "exercise_link": MCPSchema.string("unireader:// link that opens this question in UniReader's practice view (give it to the user to click)"),
+            "exercise_link": MCPSchema.string("short unireader:// link that opens this question in UniReader's practice view (give it to the user to click; append &redo=1 to hide the earlier answer)"),
             "type": MCPSchema.enumeration(["single", "multiple", "fill", "subjective"],
                                           "single / multiple choice, fill in the blank, or subjective (free answer)"),
             "number": MCPSchema.string("question number as printed (may be empty)"),
@@ -52,8 +52,23 @@ extension MCPTools {
             "attempts": MCPSchema.integer("times practiced"),
             "correct": MCPSchema.integer("times answered correctly"),
             "ungraded": MCPSchema.integer("attempts not judged yet (fill / subjective answers waiting for the user or an agent to grade; list them with list_exercise_attempts)"),
+            "first_attempt": attemptEndSchema("the first answer: the one the user wrote in the document if any (done before practicing), else the earliest practice — with last_attempt it shows e.g. wrong first, right later"),
+            "last_attempt": attemptEndSchema("the latest practice answer (the one in the document if never practiced); same as first_attempt when answered once"),
         ]
     }
+
+    /// 第一次 / 最近一次作答（`list_exercises`，`Exercise.attemptEnds`）。
+    static func attemptEndSchema(_ description: String) -> MCPObject {
+        MCPSchema.object([
+            "answer": MCPSchema.string("the answer given (fill: blanks joined with \" / \")"),
+            "correct": MCPSchema.boolean("right or wrong (choice: judged against the current answer); absent = not judged / cannot be judged"),
+            "at": MCPSchema.string("when, ISO 8601 (for an answer from the document: when it was imported)"),
+            "source": MCPSchema.enumeration(["practice", "book"], "practiced in the app, or written in the document"),
+        ], description: description)
+    }
+
+    /// `list_exercises` 每道题能点的字段（`fields`）。
+    static var exerciseFields: [String] { Array(exerciseOutputProperties.keys) }
 
     /// 一组题（`MCPFacade.scopeDTO` 的输出，键一一对应）：`get_state` 的习题标签、`get_current_view` / `open_exercises` 的 `scope` 共用这一份
     /// （原来 `get_state` 另写了一份、漏了 `group`，不关联 PDF 的习题组一开着，严格校验的客户端整次调用失败，P0-11）。
@@ -415,7 +430,7 @@ extension MCPTools {
         MCPTool(
             name: "list_exercises",
             title: "List exercises",
-            description: "List the exercises saved in UniReader for a document (or the whole workspace with all_documents, or one group of questions not tied to a PDF with group), in practice order, with ids, question numbers, answers and the user's practice stats. Use it before update_exercises to match questions by number, e.g. when filling in answers from an answer key. With exercise_ids it returns just those questions (e.g. one the user referenced in the chat). groups in the result names the groups that exist.",
+            description: "List the exercises saved in UniReader for a document (or the whole workspace with all_documents, or one group of questions not tied to a PDF with group), in practice order, with ids, question numbers, answers and the user's practice stats (times practiced, and the first and the latest answer with right / wrong). For a long list pass fields to get only what you need, e.g. [\"number\", \"answer\", \"first_attempt\", \"last_attempt\", \"tags\"]. Use it before update_exercises to match questions by number, e.g. when filling in answers from an answer key. With exercise_ids it returns just those questions (e.g. one the user referenced in the chat). groups in the result names the groups that exist.",
             inputSchema: MCPSchema.object(writeTargetProperties.merging([
                 "exercise_ids": MCPSchema.array(of: MCPSchema.string("exercise id (full, or its first 8 characters)"), "Only these exercises, in this order; document_id, all_documents, pages, filter, chapter and tag are ignored"),
                 "all_documents": MCPSchema.boolean("List every document in the workspace instead of one (questions not tied to a PDF included)", default: false),
@@ -426,6 +441,7 @@ extension MCPTools {
                 "tag": MCPSchema.string("Only questions carrying this tag (case-insensitive)"),
                 "offset": MCPSchema.integer("Skip this many (paging)", min: 0),
                 "limit": MCPSchema.integer("At most this many (default 50)", min: 1, max: 200),
+                "fields": MCPFields.schema(exerciseFields, always: ["id"]),
             ]) { a, _ in a }),
             outputSchema: MCPSchema.object([
                 "workspace": MCPSchema.string("workspace name"),
@@ -457,10 +473,16 @@ extension MCPTools {
             let tag = try args.string("tag")
             let ids = try args.strings("exercise_ids")
             let group = try args.string("group")
-            let r = try await MainActor.run {
+            let fields = try MCPFields.read(args, known: exerciseFields)
+            var r = try await MainActor.run {
                 try MCPFacade.shared.listExercises(documentId: docId, workspacePath: wsPath, allDocuments: all,
                                                    pages: pages, filter: filter, chapter: chapter, tag: tag,
                                                    exerciseIds: ids, group: group, offset: offset, limit: limit)
+            }
+            if let fields {
+                r["exercises"] = MCPFields.pick((r["exercises"] as? [MCPObject]) ?? [], fields, always: ["id"])
+                // 只要了几个字段：阅读材料原文（可能很长）也只在点了题干时给
+                if !fields.contains("stem") { r["passages"] = [] as [MCPObject] }
             }
             let list = (r["exercises"] as? [MCPObject]) ?? []
             var lines = ["\(r["total"] ?? 0) exercise(s)\(r["title"].map { " in “\($0)”" } ?? ""); showing \(list.count) from \(offset)."]
@@ -515,7 +537,7 @@ extension MCPTools {
             title: "Update exercises",
             description: "Change saved exercises by id — most often to fill in answers and explanations after finding the answer key, to set the chapter, to record the answer the user already wrote in the document (user_answer / user_blanks), or, when the user asks, to write their note on a question (note) or to star / unstar it (starred). Only the fields you pass change; the user's stars change only through starred, and their mistakes and practice history are kept. When the answer changes, the user's earlier attempts at that question are judged again where the app can judge them (a wrong one goes into the mistake list); attempts the user or an agent already graded keep their verdict. Every change is checked first; if any one is invalid, nothing is changed.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path, only when the ids could be in several open workspaces."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when the ids could be in several open workspaces."),
                 "updates": MCPSchema.array(of: patch, "Changes, one per exercise (at most \(maxImportExercises))"),
             ], required: ["updates"]),
             outputSchema: MCPSchema.object([
@@ -573,7 +595,7 @@ extension MCPTools {
             title: "Delete exercises",
             description: "Delete saved exercises by id, together with their practice history. They go to UniReader's Recently Deleted as one item the user can put back; if any id is not found, nothing is deleted.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path, only when the ids could be in several open workspaces."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when the ids could be in several open workspaces."),
                 "ids": MCPSchema.array(of: MCPSchema.string("exercise id (full, or its first 8 characters)"), "Ids to delete (at most \(maxBatchIds))"),
             ], required: ["ids"]),
             outputSchema: MCPSchema.object([

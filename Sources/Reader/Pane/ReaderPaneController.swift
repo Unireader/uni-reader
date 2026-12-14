@@ -41,10 +41,15 @@ final class ReaderPaneController: NSViewController {
     /// 鼠标侧键（后退 / 前进键）的事件监听，见 `installMouseNavigation`。
     private var mouseNavMonitor: Any?
     let placeholder = PlaceholderView()
-    private let findBanner = FindBannerView()
+    /// ⌘F 查找栏（`FindBar`）：挂在当前内容的滚动视图上（PDF 阅读区 / 笔记编辑区），换标签跟过去。
+    private let findBar = FindBar()
+    /// 用户开着查找栏（⌘F 打开，完成 / Esc 收起）；换标签不收。
+    private(set) var findBarShown = false
+    /// 查找栏眼下挂在哪个滚动视图上。
+    private weak var findHost: NSScrollView?
     private let badge = StatusBadgeView()
     /// 参考窗覆盖层 / 跳转历史：摆在安全区里（让开工具栏与左右两侧栏），身份跟窗口走（切标签不重建）。
-    private let floating = FloatingLayerView()
+    let floating = FloatingLayerView()
     private var refCard: RefCard!
     /// 笔架：有 PDF 时浮在阅读区上（设备级全局状态，图层按当前文档）。
     private var penRack: PenRackNSView?
@@ -85,7 +90,7 @@ final class ReaderPaneController: NSViewController {
         v.onLayout = { [weak self] in self?.layoutChrome() }
         view = v
         placeholder.isHidden = true
-        for sub in [placeholder, badge, findBanner, floating] as [NSView] { v.addSubview(sub) }
+        for sub in [placeholder, badge, floating] as [NSView] { v.addSubview(sub) }
         refCard = RefCard(model: refWindow, workspace: workspace)
         refCard.currentDocID = { [weak self] in self?.tab.docID }
         refCard.onGotoMain = { [weak self] page in self?.session.jump(page: page, frac: 0, kind: .list) }
@@ -97,14 +102,12 @@ final class ReaderPaneController: NSViewController {
             self?.searchCard.layout(in: size)
         }
         searchCard.onOpenChange = { [weak self] in self?.queueRefresh() }
-        findBanner.isHidden = true
         badge.isHidden = true
-        findBanner.prev.target = self
-        findBanner.prev.action = #selector(prevMatch)
-        findBanner.next.target = self
-        findBanner.next.action = #selector(nextMatch)
-        findBanner.list.target = self
-        findBanner.list.action = #selector(toggleSearchResultsList)
+        findBar.onQuery = { [weak self] q in self?.setSearchQuery(q) }
+        findBar.onNext = { [weak self] in self?.nextMatch() }
+        findBar.onPrevious = { [weak self] in self?.prevMatch() }
+        findBar.onDone = { [weak self] in self?.hideFindBar() }
+        findBar.onToggleList = { [weak self] in self?.toggleSearchResultsList() }
         installObservers()
         refresh()
     }
@@ -375,21 +378,17 @@ final class ReaderPaneController: NSViewController {
             r.interpEnabled = UserDefaults.standard.object(forKey: Self.scrollInterpKey) as? Bool ?? Self.scrollInterpDefault
         }
 
-        // 查找条 / 角标
+        // 查找栏 / 角标
         let query = searchQuery
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        findBanner.isHidden = !searching
-        if searching {
-            if let mdView {
-                findBanner.update(query: mdView.searchQuery, searching: false,
-                                  currentIndex: mdView.currentSearchIndex, matchCount: mdView.searchMatchCount)
-            } else {
-                findBanner.update(s)
-            }
+        syncFindBar()
+        if mdView == nil {
+            findBar.update(query: s.searchQuery, searching: s.isSearching, currentIndex: s.currentMatchIndex,
+                           matchCount: s.searchMatches.count)
         }
         // 搜索结果浮窗只给 PDF（Markdown 笔记的查找由编辑器自己管）
         let pdfSearch = mdView == nil && readerView != nil
-        findBanner.setListToggle(available: pdfSearch, on: searchCard.isOpen)
+        findBar.setListToggle(available: pdfSearch, on: searchCard.isOpen)
         searchCard.bind(s)
         searchCard.active = searching && pdfSearch
         searchCard.suppressed = s.openPadID != nil
@@ -450,22 +449,67 @@ final class ReaderPaneController: NSViewController {
         queueRefresh()
     }
 
-    @objc private func prevMatch() {
-        if let mdView { mdView.previousSearchMatch() } else { session.prevMatch() }
+    @objc func prevMatch() {
+        if let mdView { mdView.performFind(.previousMatch) } else { session.prevMatch() }
     }
-    @objc private func nextMatch() {
-        if let mdView { mdView.nextSearchMatch() } else { session.nextMatch() }
+    @objc func nextMatch() {
+        if let mdView { mdView.performFind(.nextMatch) } else { session.nextMatch() }
     }
 
-    /// 让工具栏的搜索框进入编辑态（窗口那边接，同 ⌘F）。
-    var onBeginSearch: () -> Void = {}
+    // MARK: 查找栏（⌘F，2026-12-13 用户定换成系统查找栏的样子）
 
-    /// 查找条那枚按钮 / 编辑菜单「搜索结果列表」。打开时还没在搜，就顺手把焦点给工具栏搜索框。
+    /// 当前内容的滚动视图（`FindBar` 挂在它的查找栏位上）：只有 PDF。笔记用引擎自己的系统查找栏（v0.43.0，带替换），
+    /// 习题 / 日程 / 网页 / 画板没有 = nil。
+    private var currentFindHost: NSScrollView? { mdView == nil ? readerView?.scrollView : nil }
+
+    /// ⌘F：打开查找栏、焦点给搜索框（已开着就只是把焦点拿回来、全选）。笔记交给编辑区的系统查找栏；当前内容不能搜就响一声。
+    func showFindBar() {
+        if let mdView { mdView.performFind(.showFindInterface); return }
+        guard currentFindHost != nil else { NSSound.beep(); return }
+        findBarShown = true
+        syncFindBar()
+        findBar.focus()
+    }
+
+    /// 完成 / Esc：收起、清掉搜索、焦点还给内容。
+    func hideFindBar() {
+        findBarShown = false
+        // 当场清（不走输入的 250ms 防抖：命中的高亮、结果浮窗马上收掉）
+        if let mdView { mdView.setSearchQuery("") } else { session.clearSearch() }
+        queueRefresh()
+        syncFindBar()
+        if let content = mdView ?? readerView { view.window?.makeFirstResponder(content) }
+    }
+
+    /// 查找栏跟着当前内容：换了滚动视图就从旧的上摘下来、挂到新的上；显不显示跟 `findBarShown`。
+    private func syncFindBar() {
+        let host = currentFindHost
+        if findHost !== host {
+            if let old = findHost {
+                old.isFindBarVisible = false
+                old.findBarView = nil
+            }
+            findHost = host
+            if let host {
+                host.findBarPosition = .aboveContent
+                host.findBarView = findBar
+            }
+        }
+        if let host, host.isFindBarVisible != findBarShown {
+            host.isFindBarVisible = findBarShown
+            readerView?.applyInsets()   // 开着查找栏时阅读区不留顶部空白，栏紧贴工具栏（`ReaderView.applyInsets`）
+            view.needsLayout = true     // 浮层跟着让开 / 收回（`layoutChrome`）
+        }
+    }
+
+    /// 查找栏上那枚按钮 / 编辑菜单「搜索结果列表」（⌥⌘F）。打开时还没在搜，就顺手打开查找栏。
+    /// 笔记没有结果浮窗：⌥⌘F 在笔记里是系统查找栏的「查找和替换」（同文本编辑），菜单项的名字跟着换（窗口那边校验时）。
     @objc func toggleSearchResultsList() {
+        if let mdView { mdView.performFind(.showReplaceInterface); return }
         searchCard.toggle()
         if searchCard.isOpen, mdView == nil,
            searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            onBeginSearch()
+            showFindBar()
         }
     }
 
@@ -492,7 +536,9 @@ final class ReaderPaneController: NSViewController {
         let safe = NSRect(x: si.left, y: si.top, width: max(0, b.width - si.left - si.right),
                           height: max(0, b.height - si.top - si.bottom))
         placeholder.frame = safe
-        floating.frame = safe
+        // 浮层（搜索结果 / 跳转历史 / 参考窗）让开 ⌘F 查找栏：原来摆在工具栏下沿，和查找栏叠在一起（2026-12-13 用户报）
+        let bar = readerView?.findBarInset ?? 0
+        floating.frame = NSRect(x: safe.minX, y: safe.minY + bar, width: safe.width, height: max(0, safe.height - bar))
         if let p = page {
             p.frame = NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height)
             p.topInset = si.top
@@ -508,13 +554,9 @@ final class ReaderPaneController: NSViewController {
             penRack?.place(viewport: NSRect(x: si.left, y: 0, width: max(0, b.width - si.left - si.right), height: b.height),
                            topInset: si.top)
         }
-        if !findBanner.isHidden {
-            let s = findBanner.fittingSize
-            findBanner.frame = NSRect(x: safe.midX - s.width / 2, y: safe.minY + 8, width: s.width, height: max(30, s.height))
-        }
         if !badge.isHidden {
             let s = badge.fittingSize
-            let y = safe.minY + 8 + (findBanner.isHidden ? 0 : 38)
+            let y = safe.minY + 8 + bar
             badge.frame = NSRect(x: safe.midX - s.width / 2, y: y, width: s.width, height: s.height)
         }
     }

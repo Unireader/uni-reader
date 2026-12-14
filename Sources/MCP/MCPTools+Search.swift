@@ -21,7 +21,7 @@ extension MCPTools {
                 "mode": MCPSchema.enumeration(["auto", "keyword", "semantic", "hybrid"], "auto = hybrid when semantic search is on and ready, otherwise keyword", default: "auto"),
                 "limit": MCPSchema.integer("Max results (default 20, max 100)", min: 1, max: 100),
                 "wait": MCPSchema.integer("Seconds to wait for the index to catch up before searching (default 20, max 120)", min: 0, max: 120),
-                "workspace": MCPSchema.string("Workspace .unrd path. Default: the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the key window's workspace."),
             ], required: ["query"]),
             outputSchema: searchOutputSchema(),
             tier: .read

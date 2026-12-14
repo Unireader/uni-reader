@@ -91,8 +91,40 @@ extension WorkspaceManager {
             .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
+    /// 按 id 认题。也认前缀（≥ 8 位、不分大小写：短链接 `&ex=<前 8 位>`，2026-12-12）——只在恰好一道对得上时算数。
     func exercise(id: String) -> Exercise? {
-        ((try? store?.exercise(id: id)) ?? nil).flatMap(Exercise.init(row:))
+        if let hit = ((try? store?.exercise(id: id)) ?? nil).flatMap(Exercise.init(row:)) { return hit }
+        let key = id.trimmingCharacters(in: .whitespaces)
+        guard key.count >= Self.exerciseShortIdLength, key.count <= 36,
+              let rows = try? store?.exercises(idPrefix: key), rows.count == 1 else { return nil }
+        return Exercise(row: rows[0])
+    }
+
+    /// 短链接里题 id 写几位（2026-12-12 用户定短写法 `unireader://open?wsid=…&ex=<前 8 位>`）。
+    static let exerciseShortIdLength = 8
+
+    /// 在练习页打开这道题的链接（练习页「拷贝链接」、Agent、MCP 的 `exercise_link` 都用它）：
+    /// 工作区只带 UUID（`wsid`，盘换了挂载点也认得出；不带长长的路径），题 id 取能认出它的最短前缀（8 位，撞了再加长）。
+    /// `redo` 见 `DeepLink.redo`。工作区 UUID 平时用到才建（`ensureWorkspaceId`），这里就是用到的时候；
+    /// 库只读、写不进去才退回带路径的写法。
+    func exerciseLink(_ id: String, redo: Bool? = nil) -> DeepLink {
+        let short = [Self.exerciseShortIdLength, 12, 36].lazy.map { String(id.prefix($0)) }
+            .first { p in p.count == id.count || ((try? self.store?.exercises(idPrefix: p).count) ?? 2) == 1 } ?? id
+        guard let wsid = store?.workspaceId ?? (try? store?.ensureWorkspaceId()), !wsid.isEmpty else {
+            return DeepLink(workspacePath: folder?.path, exerciseId: id, redo: redo)
+        }
+        return DeepLink(workspaceId: wsid, exerciseId: short, redo: redo)
+    }
+
+    /// 这几道题做没做、对不对（关联页 / 笔记里习题链接前的图标；作答统计一次查完）。题不在了的不在结果里。
+    /// 结果按调用方给的 id 作键（给的可以是短链接里的前缀）。
+    func exerciseProgress(ids: [String]) -> [String: ExerciseProgress] {
+        guard !ids.isEmpty else { return [:] }
+        let found = ids.compactMap { id in exercise(id: id).map { (id, $0) } }
+        let stats = exerciseAttemptStats(ids: found.map { $0.1.id })
+        var out: [String: ExerciseProgress] = [:]
+        for (id, e) in found { out[id] = e.progress(stats[e.id]) }
+        return out
     }
 
     /// 每道做过的题的作答统计。整张作答表跑 4 条汇总，网页一打开就连着查很多次（408 复习页），
@@ -487,9 +519,17 @@ extension WorkspaceManager {
 
     /// 作答一览（MCP `list_exercise_attempts` / 按 id 前缀认作答），见 `LibraryStore.exerciseAttemptPage`。
     func exerciseAttemptPage(exerciseIds: [String]? = nil, documentId: String? = nil, ungradedOnly: Bool = false,
+                             wrongOnly: Bool = false, since: Date? = nil, until: Date? = nil,
                              prefix: String? = nil, offset: Int = 0, limit: Int = 50) -> (rows: [LibExerciseAttempt], total: Int) {
         (try? store?.exerciseAttemptPage(exerciseIds: exerciseIds, documentId: documentId, ungradedOnly: ungradedOnly,
+                                         wrongOnly: wrongOnly, since: since, until: until,
                                          prefix: prefix, offset: offset, limit: limit)) ?? ([], 0)
+    }
+
+    /// 这几道题的全部作答（老的在前），按题分好。见 `LibraryStore.exerciseAttempts(exerciseIds:)`。
+    func exerciseAttempts(exerciseIds: [String]) -> [String: [LibExerciseAttempt]] {
+        guard !exerciseIds.isEmpty else { return [:] }
+        return (try? store?.exerciseAttempts(exerciseIds: exerciseIds)) ?? [:]
     }
 
     /// 这几道题里在 App 里做过的那几道（清除做题记录的菜单据它决定显不显示、显示几道）。

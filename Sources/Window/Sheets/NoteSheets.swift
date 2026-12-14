@@ -36,6 +36,8 @@ final class MarkdownEditorHost: NSView {
     private var wikiChanges: AnyCancellable?
     /// 设置 →「编辑框字号」改了：开着的弹窗当场换字号（同整页笔记 `MarkdownDocView`）。
     private var fontChanges: AnyCancellable?
+    /// 做完题 / 判了对错：习题链接前的图标重画（`ExerciseLinkMarks`）。
+    private var exerciseChanges: AnyCancellable?
 
     /// `[[…]]` 按 `workspace.wiki` 解析、显示。
     init(text: String, placeholder: String, workspace: WorkspaceManager) {
@@ -44,6 +46,7 @@ final class MarkdownEditorHost: NSView {
         // 批注能写 `[[…]]`、嵌图：按这个工作区解析
         editor.images = NoteMarkdownLinks.noteImages(engine: editor.engine, baseURL: nil, wiki: wiki)
         editor.resolveWiki = { [weak wiki] t in wiki?.wikiInfo(for: t) ?? MDWikiInfo() }
+        exerciseChanges = ExerciseLinkMarks.install(on: editor, workspace: workspace)
         editor.setText(text)
         // 批注 / 图片说明不是笔记：候选里不排除谁（ownKey 空）
         let links = NoteLinkCompleter(workspace: workspace, ownKey: "")

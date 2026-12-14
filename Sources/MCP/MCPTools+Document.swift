@@ -10,7 +10,7 @@ extension MCPTools {
             title: "List documents in a workspace",
             description: "Documents (PDFs) in a workspace library with their ids, page counts, reading position, group and file status. Defaults to the key window's workspace; the workspace must already be open.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path. Omit for the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Omit for the key window's workspace."),
                 "group": MCPSchema.string("Only documents in this group (exact name)."),
             ]),
             outputSchema: MCPSchema.object([
@@ -39,7 +39,7 @@ extension MCPTools {
             inputSchema: MCPSchema.object([
                 "document_id": MCPSchema.string("Library document id from list_documents."),
                 "path": MCPSchema.string("Absolute path of a PDF to import into the workspace and open (write; needs writes enabled). Use either document_id or path."),
-                "workspace": MCPSchema.string("Workspace .unrd path: target for import, or disambiguation for document_id."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name): target for import, or disambiguation for document_id."),
                 "window_id": MCPSchema.string("Open in this window (from get_state). Default: the window already showing it, else the workspace's key window."),
                 "page": MCPSchema.integer("Jump to this page after opening (1-based).", min: 1),
                 "activate": MCPSchema.boolean("Bring UniReader and the window to front", default: true),
@@ -111,7 +111,7 @@ extension MCPTools {
             description: "Add a PDF file to a workspace library (same as dragging it into UniReader). A file already in the library is recognized by content hash and not duplicated. Does not open it unless `open` is true.",
             inputSchema: MCPSchema.object([
                 "path": MCPSchema.string("Absolute path of the PDF file"),
-                "workspace": MCPSchema.string("Target workspace .unrd path (must be open). Default: the key window's workspace."),
+                "workspace": MCPSchema.string("Target workspace (its .unrd path or its name) (must be open). Default: the key window's workspace."),
                 "group": MCPSchema.string("Put it in this group (created if new)."),
                 "open": MCPSchema.boolean("Also open it in a tab", default: false),
             ], required: ["path"]),

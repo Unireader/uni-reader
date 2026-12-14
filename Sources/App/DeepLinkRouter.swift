@@ -71,7 +71,7 @@ enum DeepLinkRouter {
         // 3b：习题（2026-11-12，`EXERCISE-PLAN.md §27`）：题目所在那本书的练习页、停在这道题上（同 MCP `open_exercises`）
         if let exID = link.exerciseId {
             guard let e = ws.exercise(id: exID) else { throw RouteError.exerciseNotFound(exID) }
-            _ = try delegate.showExercises(e.homeScope, at: e.id, mode: .practice, in: ws, window: c0, activate: true)
+            try showExercise(e, in: ws, window: c0, redo: link.redo, delegate: delegate)
             DiagLog.ws("链接到位：\(ws.name) ex=\(exID)")
             return
         }
@@ -202,10 +202,22 @@ enum DeepLinkRouter {
                     tab.session.jump(page: t.page, frac: t.frac, kind: .list, label: L("Link"), origin: "link")
                     if let r = t.reveal { tab.session.revealNote.send(r) }
                 }
+            case .exercise(let id):
+                // 同 `unireader://…&ex=`：题目所在那本书的练习页、停在这道题上（`EXERCISE-PLAN.md §27`）
+                guard let e = ws.exercise(id: id) else { return }
+                try showExercise(e, in: ws, window: nil, redo: nil, delegate: delegate)
             }
         } catch {
             DiagLog.ws("打开链接失败：\(error)")
         }
+    }
+
+    /// 在练习页打开一道题；要重来就把以前的作答先藏起来（只这一轮，库里不动；`Exercise.opensForRedo`：
+    /// 链接写了 `redo` 照办，没写 = 错题才重来，2026-12-12 用户定）。
+    static func showExercise(_ e: Exercise, in ws: WorkspaceManager, window: ReaderWindowController?, redo: Bool?,
+                             delegate: AppDelegate) throws {
+        let (_, _, deck) = try delegate.showExercises(e.homeScope, at: e.id, mode: .practice, in: ws, window: window, activate: true)
+        if e.opensForRedo(ws.exerciseAttemptStats(ids: [e.id])[e.id], asked: redo) { deck.redo([e.id]) }
     }
 
     static func target(for link: DeepLink, in s: DocSession) -> Target? {

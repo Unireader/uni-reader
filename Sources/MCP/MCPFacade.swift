@@ -27,19 +27,35 @@ final class MCPFacade {
 
     func controllers(for ws: WorkspaceManager) -> [ReaderWindowController] { ws.readers.all }
 
-    /// 目标工作区：给了路径就要它（必须已开着，方案 §7.4 红线）；没给 = key 窗口的那个。
+    /// 目标工作区：给了就要它（必须已开着，方案 §7.4 红线）；没给 = key 窗口的那个。
+    /// 给的可以是 `.unrd` 路径，也可以是工作区的名字（2026-12-12：Agent 反映每次都得抄完整路径）——名字按显示名或文件夹名认，
+    /// 不分大小写；同名的开着好几个就报错、列出各自的路径。
     func manager(workspacePath: String?) throws -> WorkspaceManager {
         if let p = workspacePath, !p.isEmpty {
             let url = URL(fileURLWithPath: (p as NSString).expandingTildeInPath)
-            guard let m = WorkspaceRegistry.shared.openManager(at: url) else {
-                throw MCPToolError("workspace is not open: \(p); call open_workspace first")
+            if let m = WorkspaceRegistry.shared.openManager(at: url) { return m }
+            let open = WorkspaceRegistry.shared.openManagers
+            let named = open.filter { Self.workspace($0, isNamed: p) }
+            if named.count == 1 { return named[0] }
+            if named.count > 1 {
+                throw MCPToolError("several open workspaces are named “\(p)”: \(named.map { $0.folder?.path ?? $0.name }.joined(separator: ", ")); pass the .unrd path")
             }
-            return m
+            let names = open.map { "“\($0.name)”" }.joined(separator: ", ")
+            throw MCPToolError("workspace is not open: \(p)" + (names.isEmpty ? "" : " (open: \(names))") + "; call open_workspace first")
         }
         guard let c = keyController else {
             throw MCPToolError("no reader window is open; call open_workspace first")
         }
         return c.workspace
+    }
+
+    /// 名字对得上：显示名，或文件夹名（带不带 `.unrd` 都行），不分大小写。路径（带 `/`）不按名字认。
+    static func workspace(_ ws: WorkspaceManager, isNamed raw: String) -> Bool {
+        let s = raw.trimmingCharacters(in: .whitespaces)
+        guard !s.contains("/") else { return false }
+        let bare = s.lowercased().hasSuffix("." + WorkspaceManager.packageExtension) ? String(s.dropLast(WorkspaceManager.packageExtension.count + 1)) : s
+        let folder = ws.folder?.deletingPathExtension().lastPathComponent
+        return [ws.name, folder].compactMap { $0 }.contains { $0.caseInsensitiveCompare(bare) == .orderedSame }
     }
 
     /// 按 id 找东西时挨个看的工作区：给了 `workspace` 就只它；否则 key 窗口的在前，再是其余开着的（不重复）。

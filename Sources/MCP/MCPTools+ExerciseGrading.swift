@@ -37,10 +37,13 @@ extension MCPTools {
         MCPTool(
             name: "list_exercise_attempts",
             title: "List exercise answers",
-            description: "List the user's answers to exercises, newest first — with the question, its reference answer and the verdict — so you can grade fill-in-the-blank and subjective answers (then save your verdict with grade_exercise_attempts). Narrow it with exercise_ids or document_id; ungraded_only lists only fill / subjective answers nobody has graded yet. Handwritten answers have has_handwriting: look at them with render_exercise_answer.",
+            description: "List the user's answers to exercises, newest first — with the question, its reference answer and the verdict — so you can grade fill-in-the-blank and subjective answers (then save your verdict with grade_exercise_attempts). Narrow it with exercise_ids or document_id; ungraded_only lists only fill / subjective answers nobody has graded yet; wrong_only only the wrong ones; since / until a time range. Handwritten answers have has_handwriting: look at them with render_exercise_answer.",
             inputSchema: MCPSchema.object(writeTargetProperties.merging([
                 "exercise_ids": MCPSchema.array(of: MCPSchema.string("exercise id (full, or its first 8 characters)"), "Only answers to these exercises"),
                 "ungraded_only": MCPSchema.boolean("Only fill / subjective answers that are not graded yet", default: false),
+                "wrong_only": MCPSchema.boolean("Only answers judged wrong", default: false),
+                "since": MCPSchema.string("Only answers given at or after this time: a day (2026-12-01 = from that day's start, local time) or an ISO 8601 time"),
+                "until": MCPSchema.string("Only answers given before this time: a day (2026-12-08 = before that day starts, local time) or an ISO 8601 time"),
                 "offset": MCPSchema.integer("Skip this many (paging)", min: 0),
                 "limit": MCPSchema.integer("At most this many (default 20)", min: 1, max: 100),
             ]) { a, _ in a }),
@@ -54,11 +57,14 @@ extension MCPTools {
             let docId = try args.string("document_id"), wsPath = try args.string("workspace")
             let ids = try args.strings("exercise_ids")
             let open = try args.bool("ungraded_only", default: false)
+            let wrong = try args.bool("wrong_only", default: false)
+            let since = try args.date("since"), until = try args.date("until")
             let offset = max(0, try args.int("offset") ?? 0)
             let limit = try args.int("limit") ?? 20
             let r = try await MainActor.run {
                 try MCPFacade.shared.listExerciseAttempts(exerciseIds: ids, documentId: docId, workspacePath: wsPath,
-                                                          ungradedOnly: open, offset: offset, limit: limit)
+                                                          ungradedOnly: open, wrongOnly: wrong, since: since, until: until,
+                                                          offset: offset, limit: limit)
             }
             let list = (r["attempts"] as? [MCPObject]) ?? []
             var lines = ["\(r["total"] ?? 0) answer(s); showing \(list.count) from \(offset)."]
@@ -78,7 +84,7 @@ extension MCPTools {
             title: "Open exercises",
             description: "Show exercises in UniReader's practice tab: a book's questions, one chapter, the mistakes (错题本) or the starred ones (收藏), optionally only one tag, the ones not done yet or the ones wrong last time — and stop on one question with exercise_id (e.g. the one you are explaining, or the next one the user should do). With just exercise_id it opens that question in its own book. Moves the user's view like open_document.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path, only when it could be ambiguous."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when it could be ambiguous."),
                 "exercise_id": MCPSchema.string("Stop on this question (full id or its first 8 characters); it must be in the group you open."),
                 "document_id": MCPSchema.string("Only this book. Default: the book of exercise_id (for list all); none for mistakes / starred = every book."),
                 "group": MCPSchema.string("Only this group of questions not tied to a PDF (a name from list_exercises' groups; \"\" = the ones in no group) instead of a book. Default: the group of exercise_id when that question is not tied to a PDF."),
@@ -143,16 +149,18 @@ extension MCPTools {
         MCPTool(
             name: "render_exercise",
             title: "Show a question as printed",
-            description: "Render an exercise as it is printed in its PDF — the same picture the user sees under Original while practicing: the question's box (region; with next_regions the parts on the following pages are stacked below), or the whole page when it has no box. Use it to see figures, tables and layout the text cannot carry. JPEG.",
+            description: "Render an exercise as it is printed in its PDF — the same picture the user sees under Original while practicing: the question's box (region; with next_regions the parts on the following pages are stacked below), or the whole page when it has no box. Use it to see figures, tables and layout the text cannot carry. When the whole page is too small to read, pass region to zoom into part of the question's page. JPEG.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path, only when the id could be in several open workspaces."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when the id could be in several open workspaces."),
                 "exercise_id": MCPSchema.string("Exercise id (full, or its first 8 characters)"),
                 "width": MCPSchema.integer("Image width in pixels (default 1400)", min: 400, max: 2400),
+                "region": MCPSchema.array(of: MCPSchema.number("0…1"), "Only this part of the question's page, [x, y, w, h] normalized with the top-left origin (as in render_page and update_exercises region), instead of the saved box or the whole page; width then applies to the part — e.g. to zoom into a timing diagram"),
             ], required: ["exercise_id"]),
             outputSchema: MCPSchema.object([
                 "exercise_id": MCPSchema.string("full exercise id"),
                 "pages": MCPSchema.array(of: MCPSchema.integer("1-based"), "the pages in the picture, top to bottom"),
-                "cropped": MCPSchema.boolean("true = only the question's box; false = the whole page (the question has no box yet)"),
+                "cropped": MCPSchema.boolean("true = only the question's box (or the region you passed); false = the whole page (the question has no box yet)"),
+                "region": MCPSchema.array(of: MCPSchema.number("0…1"), "the region rendered, if region was given"),
                 "width": MCPSchema.integer("pixels"), "height": MCPSchema.integer("pixels"),
             ]),
             tier: .read
@@ -160,7 +168,8 @@ extension MCPTools {
             guard let id = try args.string("exercise_id"), !id.isEmpty else { throw MCPInvalidParams("exercise_id is required") }
             let wsPath = try args.string("workspace")
             let width = min(2400, max(400, try args.int("width") ?? 1400))
-            var (r, src) = try await MainActor.run { try MCPFacade.shared.exerciseImageSource(id, workspacePath: wsPath) }
+            let region = try args.rect("region")
+            var (r, src) = try await MainActor.run { try MCPFacade.shared.exerciseImageSource(id, workspacePath: wsPath, region: region) }
             // 出图在 `ExerciseOriginal` 自己的队列上（同一本 PDF 只许一条队列碰），别占着并发线程池等
             let out = await withCheckedContinuation { cont in
                 DispatchQueue.global(qos: .userInitiated).async { cont.resume(returning: ExerciseOriginal.jpegSized(src, pixelWidth: width)) }
@@ -169,7 +178,10 @@ extension MCPTools {
             r["width"] = out.width
             r["height"] = out.height
             let pages = (r["pages"] as? [Int] ?? []).map(String.init).joined(separator: ", ")
-            return MCPToolResult(text: "Exercise \(r["exercise_id"] ?? id) as printed, page(s) \(pages)\((r["cropped"] as? Bool) == true ? "" : " (whole page: no box set)"), \(out.width)×\(out.height) px.",
+            // 整页（题没框）：告诉 Agent 怎么放大、怎么把框存下来（2026-12-12：整页双页扫描图里的时序图太小，它不知道能裁）
+            let whole = (r["cropped"] as? Bool) == true ? ""
+                : " (whole page: no box set — if it is too small to read, call again with region [x, y, w, h] of the part you need; to save the question's box so the user sees it under Original too, use update_exercises region)"
+            return MCPToolResult(text: "Exercise \(r["exercise_id"] ?? id) as printed, page(s) \(pages)\(whole), \(out.width)×\(out.height) px.",
                                  structured: r, image: (out.data, "image/jpeg"))
         }
     }
@@ -180,7 +192,7 @@ extension MCPTools {
             title: "Show a handwritten answer",
             description: "Render the user's handwriting for an answer as a PNG: the question's scratch paper (each question has one; the user works on it before and after answering), or, for older answers without one, the handwriting saved with the answer. Use it when list_exercise_attempts says has_handwriting.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path, only when the id could be in several open workspaces."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when the id could be in several open workspaces."),
                 "attempt_id": MCPSchema.string("Attempt id from list_exercise_attempts (full, or its first 8 characters)"),
                 "width": MCPSchema.integer("Image width in pixels (default 1200)", min: 400, max: 2400),
             ], required: ["attempt_id"]),
@@ -214,7 +226,7 @@ extension MCPTools {
             title: "Grade exercise answers",
             description: "Save your verdict (right / wrong) and feedback on the user's fill-in-the-blank or subjective answers, after comparing them with the reference answer (list_exercise_attempts, render_exercise_answer for handwriting). Your verdict replaces any earlier one, including the user's own; a wrong answer puts the question into the user's mistake list. When there is no reference answer, judge it yourself and say so in the feedback. Choice questions are judged by the app and cannot be graded here. Every grade is checked first; if any one is invalid, nothing is saved.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path, only when the ids could be in several open workspaces."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when the ids could be in several open workspaces."),
                 "grades": MCPSchema.array(of: grade, "Verdicts, one per answer (at most \(maxGrades))"),
             ], required: ["grades"]),
             outputSchema: MCPSchema.object([

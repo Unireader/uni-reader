@@ -179,6 +179,44 @@ enum ReaderCases {
         x.check(c[.anchorOffMain] == 0, "锚点都在主线程发（后台线程上 \(c[.anchorOffMain]) 次，应为 0）")
     }
 
+    /// ⌘F 查找栏（2026-12-13 用户定换成系统查找栏的样子，工具栏搜索框去掉）：⌘F 那条路打开、挂在阅读区滚动视图的查找栏位上、
+    /// 焦点在搜索框；在框里输词就搜、计数跟着变；完成收起、搜索清掉、焦点回阅读区。
+    static func findBar(_ x: SelfTestContext) async throws {
+        let s = x.s
+        let rv = try x.rv()
+        defer { s.clearSearch() }
+        guard let pane = x.c.readerPane, let win = x.c.window else { throw SelfTestFailure("没有窗格") }
+        x.c.beginReaderSearch(nil)   // 编辑菜单「查找…」⌘F 那条路
+        await x.sleep(0.2)
+        let bar = rv.scrollView.findBarView as? FindBar
+        x.check(bar != nil && rv.scrollView.isFindBarVisible && pane.findBarShown, "⌘F：查找栏挂在阅读区上、显示着")
+        guard let bar else { return }
+        x.check((win.firstResponder as? NSView)?.isDescendant(of: bar.field) == true || win.firstResponder === bar.field,
+                "焦点在搜索框里")
+        bar.field.stringValue = "lazy dog 1233"
+        bar.field.sendAction(bar.field.action, to: bar.field.target)   // 同打字（边打边搜）
+        guard await x.wait(10, { !s.searchMatches.isEmpty && !s.isSearching }) else { throw SelfTestFailure("没搜到") }
+        await x.sleep(0.2)
+        x.check(s.searchQuery == "lazy dog 1233", "框里的词进了会话")
+        x.check(bar.count.stringValue == String(format: L("%d of %d"), (s.currentMatchIndex ?? 0) + 1, s.searchMatches.count),
+                "计数：\(bar.count.stringValue)")
+        x.check(bar.arrows.isEnabled, "有命中：上 / 下一个能点")
+        // 位置（2026-12-13 用户报两处）：栏紧贴工具栏下沿、不悬空；浮层（搜索结果等）摆在栏下面、不叠在栏上
+        let barRect = bar.convert(bar.bounds, to: nil)
+        let toolbarBottom = win.contentLayoutRect.maxY
+        x.check(abs(barRect.maxY - toolbarBottom) < 0.5, "查找栏顶边贴着工具栏下沿（栏顶 \(barRect.maxY)，工具栏下沿 \(toolbarBottom)）")
+        let layer = pane.floating.convert(pane.floating.bounds, to: nil)
+        x.check(layer.maxY <= barRect.minY + 0.5, "浮层在查找栏下面（浮层顶 \(layer.maxY)，栏底 \(barRect.minY)）")
+        x.check(abs(rv.visibleTopInset - (toolbarBottom == 0 ? 0 : rv.scrollView.contentInsets.top + barRect.height)) < 0.5,
+                "阅读区按「工具栏 + 查找栏」算看得见的顶边（\(rv.visibleTopInset)）")
+        bar.done.performClick(nil)
+        await x.sleep(0.2)
+        x.check(!rv.scrollView.isFindBarVisible && !pane.findBarShown, "完成：收起")
+        x.check(s.searchQuery.isEmpty && s.searchMatches.isEmpty, "完成：搜索清掉")
+        x.check(win.firstResponder === rv || (win.firstResponder as? NSView)?.isDescendant(of: rv) == true, "完成：焦点回阅读区")
+        x.check(rv.scrollView.contentInsets.top == rv.topInset + ReaderView.topGap, "完成：第一页上方的留白回来了")
+    }
+
     /// 清理方案 P0-31：切到一处命中时那 0.45 秒的闪烁，原来每帧都重画一次标记层整页位图。
     static func matchPulse(_ x: SelfTestContext) async throws {
         let s = x.s

@@ -24,9 +24,12 @@ extension InspectorViewController {
         return t
     }
 
-    func symbolLabel(_ symbol: String, _ text: String) -> NSView {
-        let img = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+    /// `tint` 只给表示状态的图标用（习题做对 / 做错）；`help` = 图标的悬停提示与读屏文字。
+    func symbolLabel(_ symbol: String, _ text: String, tint: NSColor? = nil, help: String? = nil) -> NSView {
+        let img = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: help) ?? NSImage())
         img.symbolConfiguration = .init(textStyle: .callout)
+        if let tint { img.contentTintColor = tint }
+        img.toolTip = help
         return hstack([img, label(text, .callout)], spacing: 4)
     }
 

@@ -107,6 +107,11 @@ final class WorkspaceFailureTests: XCTestCase {
     @MainActor func testReportShowsTheReasonOnTheWindow() throws {
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         win.isReleasedWhenClosed = false
+        AppFront.orderFront(win)   // 挂 sheet 时系统会把它拿上屏：放最后面那层，测完关掉（别留在屏上，后面的用例占着主线程会转彩虹圈）
+        defer {
+            if let s = win.attachedSheet { win.endSheet(s) }
+            win.close()
+        }
         Alerts.report(WorkspaceError.archiveFailed(title: "王道"), in: win)
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         let sheet = try XCTUnwrap(win.attachedSheet, "原因以 sheet 挂在发起操作的窗口上（不挡住别的窗口）")

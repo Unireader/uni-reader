@@ -168,6 +168,22 @@ public struct MCPArgs {
         throw MCPInvalidParams("argument '\(name(key))' must be a page number or a range like \"3-7\"")
     }
 
+    /// 时间点：`YYYY-MM-DD`（本地那天的零点）或带时间的 ISO 8601（`2026-12-01T08:00:00Z`、带时区偏移的都认）。
+    public func date(_ key: String, calendar: Calendar = .current) throws -> Date? {
+        guard let s = try string(key)?.trimmingCharacters(in: .whitespaces), !s.isEmpty else { return nil }
+        let parts = s.split(separator: "-")
+        if s.count == 10, parts.count == 3, let y = Int(parts[0]), let m = Int(parts[1]), let d = Int(parts[2]),
+           let day = calendar.date(from: DateComponents(year: y, month: m, day: d)),
+           calendar.component(.day, from: day) == d {
+            return day
+        }
+        let f = ISO8601DateFormatter()
+        if let t = f.date(from: s) { return t }
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let t = f.date(from: s) { return t }
+        throw MCPInvalidParams("argument '\(name(key))' must be a date like 2026-12-01 or a time like 2026-12-01T08:00:00Z")
+    }
+
     /// 字符串数组：混进别的类型报错（带下标，如 `exercises[2].tags[1]`），不再静默丢掉。`nonEmpty` = 空数组也报错。
     public func strings(_ key: String, nonEmpty: Bool = false) throws -> [String]? {
         guard let v = value(key) else { return nil }

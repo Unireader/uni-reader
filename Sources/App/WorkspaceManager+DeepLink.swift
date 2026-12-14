@@ -7,7 +7,9 @@ extension WorkspaceManager {
     /// （清理方案 §2.3 第 2 条：原来阅读区和补全借 `MCPFacade.shared.link`，另有几处各自手拼路径和 id）。
     func deepLink(doc: String? = nil, page: Int? = nil, frac: Double? = nil, note: UUID? = nil,
                   markdown: String? = nil, exercise: String? = nil) -> DeepLink {
-        DeepLink(workspacePath: folder?.path, workspaceId: store?.workspaceId, documentId: doc, markdownId: markdown,
+        // 习题走短写法（工作区 UUID + 题 id 前 8 位，2026-12-12 用户定）
+        if let exercise, doc == nil, markdown == nil { return exerciseLink(exercise) }
+        return DeepLink(workspacePath: folder?.path, workspaceId: store?.workspaceId, documentId: doc, markdownId: markdown,
                  exerciseId: exercise, page: page, frac: frac, noteId: note)
     }
 }

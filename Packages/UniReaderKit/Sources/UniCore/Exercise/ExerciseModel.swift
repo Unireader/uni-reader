@@ -547,8 +547,48 @@ public struct Exercise: Identifiable, Equatable {
     /// App 里练的最近一次，没练过才看书上的作答（`earlierAnswer` / `earlierResponse`）。答对过、后来又做错的也算；
     /// 还没判的（等自己判 / Agent 判、题目没答案）不算错。
     func lastResultWrong(_ s: ExerciseAttemptStats?) -> Bool {
-        if kind.isChoice { return earlierAnswer(s)?.correct == false }
-        return earlierResponse(s)?.correct == false
+        progress(s) == .wrong
+    }
+
+    /// 从链接打开这道题时要不要「当没做过、重新来」（以前的作答先不显示；2026-12-12 用户定）：
+    /// 链接里写了 `redo=1` / `redo=0` 就照办；没写 = 错题才重来（在错题本里，或最近一次做错了）。
+    public func opensForRedo(_ s: ExerciseAttemptStats?, asked: Bool?) -> Bool {
+        asked ?? (wrong || progress(s) == .wrong)
+    }
+
+    /// 第一次 / 最近一次作答（MCP `list_exercises`，2026-12-12 Agent 要一眼看出「先错后对」，原来得把全部作答拉下来自己比）。
+    /// 第一次 = 书上的作答（有的话：那是在书上先做的；它的时间是导入那一刻，不能按时间排），否则 App 里最早的一次；
+    /// 最近一次 = App 里最近的一次，没练过才是书上那条（同练习页「上次作答」）。只做过一次时两个是同一条。
+    /// 对错：选择题按**现在的**答案现判（同 `earlierAnswer`，答案改过也对得上），别的用库里记的。`attempts` 老的在前。
+    public func attemptEnds(_ attempts: [LibExerciseAttempt]) -> (first: AttemptEnd?, last: AttemptEnd?) {
+        let book = attempts.first { $0.source == LibExerciseAttempt.markSource }
+        let practice = attempts.filter { $0.source != LibExerciseAttempt.markSource }
+        func end(_ a: LibExerciseAttempt?) -> AttemptEnd? {
+            guard let a else { return nil }
+            var correct = a.correct
+            if kind.isChoice { correct = ExerciseImport.parseAnswer(a.answer).flatMap { $0.isEmpty ? nil : judge(Set($0)) } }
+            return AttemptEnd(attempt: a, correct: correct, fromBook: a.source == LibExerciseAttempt.markSource)
+        }
+        return (end(book ?? practice.first), end(practice.last ?? book))
+    }
+
+    public struct AttemptEnd: Equatable {
+        public var attempt: LibExerciseAttempt
+        /// nil = 没法判 / 还没判。
+        public var correct: Bool?
+        public var fromBook: Bool
+    }
+
+    /// 这道题做过没有、做得怎样（关联页 / 笔记里习题链接前的图标，2026-12-12 用户要）。口径同练习页：
+    /// 没做过 = 一次作答都没有（书上的作答也算做过，同「只看没做过」）；对错看练习页上显示的那次（`earlierAnswer` / `earlierResponse`）；
+    /// 做过但没法判（还没自己判 / Agent 判、题目没答案）= 待判。`.wrong` 与 `lastResultWrong` 是同一件事。
+    public func progress(_ s: ExerciseAttemptStats?) -> ExerciseProgress {
+        let correct = kind.isChoice ? earlierAnswer(s)?.correct : earlierResponse(s)?.correct
+        switch correct {
+        case true?: return .right
+        case false?: return .wrong
+        case nil: return (s?.attempts ?? 0) == 0 ? .notDone : .ungraded
+        }
     }
 
     /// 打开一组题时停在第几道（用户 2026-10-31 定「接着上次做的往下」，`EXERCISE-PLAN.md §13`）：
@@ -629,4 +669,15 @@ public struct Exercise: Identifiable, Equatable {
     public static func collapse(_ s: String) -> String {
         s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
+
+    /// 题干开头一小段（合成一行，超长加「…」）：链接到这道题的地方显示「题号 + 题干开头」（关联页、MCP `links`，2026-12-12）。
+    public func stemPreview(_ length: Int = 30) -> String {
+        let s = Self.collapse(payload.stem)
+        return s.count > length ? String(s.prefix(length)) + "…" : s
+    }
+}
+
+/// 一道题做过没有、做得怎样（`Exercise.progress`）。
+public enum ExerciseProgress: Equatable, CaseIterable {
+    case notDone, right, wrong, ungraded
 }

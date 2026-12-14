@@ -149,3 +149,22 @@ unireader://open?ws=%2FUsers%2Fxvan%2FDocuments%2F%E8%AF%BB%E4%B9%A6.unrd&doc=6F
 7. **Obsidian**：把 `list_annotations` 里某条的 `link` 贴进 vault 里一个 `[回去](…)`，阅读模式点它 → 同 1/2。
 8. **MCP 面**：`get_state` 的 `app.deep_link` 有格式说明；`list_annotations` 每条有 `link`；`get_current_view` 的文本最后一行是 `link …`。
 9. **回归**：MCP `open_document`（工作区已开 / 未开 / 指定 `window_id` 三种）行为与改前一致——它的中段换成了 `showDocument`。
+
+
+## 7. 习题短链接与 `redo`（2026-12-12）
+
+用户 2026-12-12：习题链接（`unireader://open?ws=<长路径>&wsid=…&ex=<36 位 id>`）一条 250 多字，笔记源文件难读、Agent 抄编号会抄错；
+定写法 A（缩短的普通链接，Obsidian 里照样能点开）并带工作区 UUID：
+
+- **生成**：`unireader://open?wsid=<工作区 UUID>&ex=<题 id 前 8 位>`（约 70 字），只这一份拼法 `WorkspaceManager.exerciseLink`
+  （`deepLink(exercise:)` 转给它：练习页拷贝、Agent 引用、MCP `exercise_link`、网页查询都走它）。前 8 位撞了自动加长到 12 位 / 全长；
+  库里还没有工作区 UUID 就当场补（`ensureWorkspaceId`），库只读才退回带路径的写法。
+- **认题**：`exercise(id:)` 也认前缀（≥ 8 位、不分大小写、只认唯一的，`LibraryStore.exercises(idPrefix:)`）；安卓 `LibraryStore.exercise` 同。
+  工作区按 `wsid` 找（开着的 / 最近列表，同原来的规则）。
+- **`redo=1|0`**：打开时以前的作答显不显示（用户要「打开不显示做过的答案，方便重新做」）。没写 = **错题才不显示**（在错题本里、或最近一次做错；
+  `Exercise.opensForRedo`，安卓同名逐条照抄）。不显示 = 练习页这一轮的 `redo`（库里不动，同「再做一次」）。`redo=0` 不撤销这一轮已经点过的「再做一次」。
+- **安卓**：笔记里点习题链接原来交给系统、打不开；现在笔记和网页都由本端开那道题（`local/exercise/ExLink.kt` 解析，JVM 单测 `ExerciseTest.exLink`）。
+- 旧的长链接照样认。**转成短的**：用户定放进工作区菜单「数据升级…」（Mac `DataUpgrade`，安卓书库「更多」里同名一项 `local/DataUpgradeUi`）：
+  先数有多少要改 → 用户确认 → 只换那一条地址（`ExerciseLinkUpgrade` / 安卓 `ExLinkUpgrade` 逐条照抄，两边单测同一组例子）。
+  红线 ⑨ 的例外二（AGENTS.md）。以后别的批量升级也放进「数据升级」。
+

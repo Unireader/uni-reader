@@ -18,8 +18,11 @@ extension MCPTools {
     static var markdownTargetProperties: [String: MCPObject] {
         ["note_ref": MCPSchema.string("Which note: note_ref from list_markdown_notes / get_state (also accepts the note's name). Omit for the active note in the key window (including a note mini-window)."),
          "window_id": MCPSchema.string("Without note_ref: use this window's active tab. With note_ref: resolve it in this window's workspace."),
-         "workspace": MCPSchema.string("Workspace .unrd path, only when the note lives in a workspace other than the key window's.")]
+         "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when the note lives in a workspace other than the key window's.")]
     }
+
+    /// `list_markdown_notes` 每篇能点的字段（`fields`）。
+    static let noteFields = ["ref", "title", "source", "source_kind", "relative_path", "link", "is_active_tab"]
 
     static func listMarkdownNotes() -> MCPTool {
         MCPTool(
@@ -27,11 +30,12 @@ extension MCPTools {
             title: "List Markdown notes",
             description: "List the workspace's Markdown notes — separate .md files in the built-in Notes folder and referenced external folders, each opened in its own tab — with their note_ref, for read_markdown / edit_markdown. Text notes pinned on PDF pages are a different kind: see list_annotations.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path. Default: the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the key window's workspace."),
                 "source": MCPSchema.string("Only this note source (id or name, see sources in the result)"),
                 "folder": MCPSchema.string("Only notes under this folder, relative to the source root, e.g. \"数学/微积分\""),
                 "query": MCPSchema.string("Only notes whose title or path contains this text (case-insensitive)"),
                 "limit": MCPSchema.integer("Maximum notes to return (default 200)", min: 1, max: 2000),
+                "fields": MCPFields.schema(noteFields, always: ["ref"]),
             ]),
             outputSchema: MCPSchema.object([
                 "workspace": workspaceDTOSchema,
@@ -53,14 +57,18 @@ extension MCPTools {
             let ws = try args.string("workspace"), source = try args.string("source")
             let folder = try args.string("folder"), query = try args.string("query")
             let limit = try args.int("limit") ?? 200
-            let r = try await MainActor.run {
+            let fields = try MCPFields.read(args, known: noteFields)
+            var r = try await MainActor.run {
                 try MCPFacade.shared.markdownNotes(workspacePath: ws, source: source, folder: folder, query: query, limit: limit)
             }
+            r["notes"] = MCPFields.pick((r["notes"] as? [MCPObject]) ?? [], fields, always: ["ref"])
             let notes = (r["notes"] as? [MCPObject]) ?? []
             var lines = ["\(r["total"] ?? 0) Markdown note(s)" + ((r["truncated"] as? Bool) == true ? ", showing \(notes.count)" : "") + ":"]
             for n in notes {
                 let active = (n["is_active_tab"] as? Bool) == true ? " · active tab" : ""
-                lines.append("- \(n["title"] ?? "") — \(n["source"] ?? "")/\(n["relative_path"] ?? "") · note_ref \(n["ref"] ?? "")\(active)")
+                let path = [n["source"], n["relative_path"]].compactMap { $0 as? String }.joined(separator: "/")
+                lines.append("- " + [n["title"] as? String, path.isEmpty ? nil : path].compactMap { $0 }.joined(separator: " — ")
+                             + " · note_ref \(n["ref"] ?? "")\(active)")
             }
             return MCPToolResult(text: lines.joined(separator: "\n"), structured: r)
         }
@@ -191,7 +199,7 @@ extension MCPTools {
                 "source": MCPSchema.string("Note source id or name from list_markdown_notes sources. Default: the workspace's built-in Notes folder."),
                 "folder": MCPSchema.string("Folder inside the source, relative to its root, e.g. \"101思想政治理论/思修\" (created if missing). Default: the source root."),
                 "open": MCPSchema.boolean("Open the new note in a tab afterwards", default: false),
-                "workspace": MCPSchema.string("Workspace .unrd path. Default: the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the key window's workspace."),
             ], required: ["title"]),
             outputSchema: MCPSchema.object([
                 "ref": MCPSchema.string("note_ref of the new note"),
@@ -364,7 +372,7 @@ extension MCPTools {
                 "name": MCPSchema.string("New folder name. Omit to keep the name."),
                 "parent": MCPSchema.string("Move it under this folder (relative to the source root, created if missing); \"/\" = the source root. Omit to keep the parent."),
                 "source": MCPSchema.string("Note source id or name from list_markdown_notes sources. Default: the workspace's built-in Notes folder."),
-                "workspace": MCPSchema.string("Workspace .unrd path. Default: the key window's workspace."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the key window's workspace."),
             ], required: ["folder"]),
             outputSchema: MCPSchema.object([
                 "source": MCPSchema.string("source name"),
@@ -500,7 +508,7 @@ extension MCPTools {
             description: "Show an existing Markdown note in a tab (switches to it if a tab already shows it, otherwise opens one in a window of its workspace). Use it to bring the user to a note you are talking about.",
             inputSchema: MCPSchema.object([
                 "note_ref": MCPSchema.string("note_ref from list_markdown_notes / search (also accepts the note's name)."),
-                "workspace": MCPSchema.string("Workspace .unrd path, only when the note lives in a workspace other than the key window's."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when the note lives in a workspace other than the key window's."),
                 "activate": MCPSchema.boolean("Bring UniReader to the front", default: true),
             ], required: ["note_ref"]),
             outputSchema: MCPSchema.object([
@@ -564,6 +572,7 @@ extension MCPTools {
                     case .note(let r)?: to = " → “\(r.title)” (\(r.key))"
                     case .document(let doc, let p)?: to = " → book \(doc)" + (p.map { " p.\($0 + 1)" } ?? "")
                     case .annotation?: to = " → annotation"
+                    case .exercise(let id)?: to = " → exercise \(id)"
                     case nil: to = " → broken"
                     }
                     return "- \(at): \(o.raw)\(showNote && input.target != nil ? "" : to)"

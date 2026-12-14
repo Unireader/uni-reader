@@ -60,11 +60,19 @@ extension InspectorViewController {
         let ctx = KnowledgeGraph.context(workspace)
         var views: [NSView] = []
         var h = Hasher()
+        var progress: [String: ExerciseProgress] = [:]   // 习题做没做、对不对：每组链接查一次库，不按行查
         func section(_ title: String, _ links: [KnowledgeGraph.Link], outgoing: Bool, showPage: Bool = false) {
             guard !links.isEmpty else { return }
             h.combine(title)
             views.append(sectionTitle("\(title) · \(links.count)"))
-            for l in links { h.combine(l); views.append(linkCard(l, outgoing: outgoing, showPage: showPage)) }
+            progress.merge(workspace.exerciseProgress(ids: links.compactMap { if case .exercise(let id)? = outgoing ? $0.to : $0.from { return id }; return nil }),
+                           uniquingKeysWith: { a, _ in a })
+            for l in links {
+                h.combine(l)
+                // 习题做没做、对不对也算内容（做完一道题，签名没变、这里变了才重建）
+                if case .exercise(let id)? = outgoing ? l.to : l.from { h.combine(progress[id]) }
+                views.append(linkCard(l, outgoing: outgoing, showPage: showPage, progress: progress))
+            }
         }
         if let ref = tabs.tab.noteRef {
             h.combine(ref)
@@ -107,23 +115,30 @@ extension InspectorViewController {
 
     /// 一行：链出的显示「指到哪」，被引用的显示「从哪来」；点了打开它。第二行是链接所在那一行的文字。
     /// `showPage` = 第二行前面注明「哪一页」：链出的注明批注在第几页，被引用的注明链到第几页（整本书的不注）。
-    private func linkCard(_ l: KnowledgeGraph.Link, outgoing: Bool, showPage: Bool = false) -> NSView {
+    private func linkCard(_ l: KnowledgeGraph.Link, outgoing: Bool, showPage: Bool = false,
+                          progress: [String: ExerciseProgress] = [:]) -> NSView {
         let shown = outgoing ? l.to : l.from
-        let (symbol, title) = shown.map(describe) ?? ("link.badge.plus", String(format: L("Not found: %@"), l.raw))
+        let (symbol, title) = shown.flatMap(describe) ?? ("link.badge.plus", String(format: L("Not found: %@"), l.raw))
+        // 习题：图标换成做没做、对不对（2026-12-12 用户要；题不在了走上面的「找不到」）
+        let mark: (symbol: String, tint: NSColor?, text: String)? = {
+            guard case .exercise(let id)? = shown, let p = progress[id] else { return nil }
+            return ExerciseLinkMarks.mark(p)
+        }()
         var detail = l.context
         if showPage {
             let pg: Int?
             switch outgoing ? l.from : (l.to ?? l.from) {
             case .annotation(_, let a, let p): pg = p ?? annotationPage(a)
             case .document(_, let p): pg = p
-            case .note: pg = nil
+            case .note, .exercise: pg = nil
             }
             if let pg { detail = String(format: L("Page %d"), pg + 1) + " · " + detail }
         }
         if !outgoing, case .note = l.from, let line = l.line { detail = String(format: L("Line %d"), line) + " · " + detail }
         let sub = multiline(detail, .caption1, lines: 2)
         sub.textColor = .labelColor
-        let card = InspectorCard(content: vstack([symbolLabel(symbol, title), sub], spacing: 2), buttons: [])
+        let head = mark.map { symbolLabel($0.symbol, title, tint: $0.tint, help: $0.text) } ?? symbolLabel(symbol, title)
+        let card = InspectorCard(content: vstack([head, sub], spacing: 2), buttons: [])
         if let shown { card.onTap = { [weak self] in
             guard let self else { return }
             if case .note(let ref) = shown { self.tabs.openMarkdown(ref) } else { DeepLinkRouter.open(shown, in: self.workspace) }
@@ -131,7 +146,8 @@ extension InspectorViewController {
         return card
     }
 
-    private func describe(_ t: LinkTarget) -> (String, String) {
+    /// nil = 指到的东西不在了（目前只有习题查得出：题被删了），按断链显示。
+    private func describe(_ t: LinkTarget) -> (String, String)? {
         switch t {
         case .note(let ref):
             return ("doc.text", workspace.note(ref: ref)?.title ?? ref.title)
@@ -143,6 +159,13 @@ extension InspectorViewController {
             var page = p
             if page == nil, d == documentId { page = annotationPage(a) }
             return ("note.text", L("Annotation") + " · " + (page.map { String(format: L("%@ · page %d"), title, $0 + 1) } ?? title))
+        case .exercise(let id):
+            guard let e = workspace.exercise(id: id) else { return nil }
+            // 题号 + 题干开头（链接里的文字常常只有题号，光看它认不出是哪道），再是书名（不关联 PDF 的写分组名）· 第几页
+            var parts = [e.label + "  " + e.stemPreview(24)]
+            parts.append(e.documentId.flatMap { workspace.document(id: $0)?.title } ?? e.group ?? L("Exercises"))
+            if let p = e.pageLabel { parts.append(p) }
+            return ("questionmark.square", L("Exercise") + " · " + parts.joined(separator: " · "))
         }
     }
 

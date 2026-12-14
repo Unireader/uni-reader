@@ -77,6 +77,29 @@ import Testing
         check(KnowledgeLinks.resolve(mdLink, index: idx, noteKeys: keys) == .note(noteA), "&md=<note key> → 笔记")
         let rowLink = KnowledgeLinks.Occurrence(kind: .url, target: "unireader://open?md=ROW-1", raw: "", line: 1, context: "")
         check(KnowledgeLinks.resolve(rowLink, index: idx, noteKeys: keys, rowIDs: ["ROW-1": noteA.key]) == .note(noteA), "&md=<库行 id> → 笔记")
+        // 2026-12-12 用户报：笔记里的习题链接（`[2024 #21](unireader://open?ws=…&wsid=…&ex=…)`）在关联页全列成「找不到」
+        let exText = "| [2024 #21](unireader://open?ws=%2FUsers%2Fa%2F408.unrd&wsid=FADCCB32-8652-4668-9471-6A6EB96EB8A7&ex=09C0A673-958B-498B-B063-F4E53FC10EA1) |"
+        let exOcc = KnowledgeLinks.occurrences(in: exText)
+        check(exOcc.count == 1, "表格里的习题链接扫得到")
+        check(exOcc.first.flatMap { KnowledgeLinks.resolve($0, index: idx, noteKeys: keys) } == .exercise(id: "09C0A673-958B-498B-B063-F4E53FC10EA1"),
+              "&ex= → 那道习题")
+        let exAndDoc = KnowledgeLinks.Occurrence(kind: .url, target: "unireader://open?doc=D1&ex=E1", raw: "", line: 1, context: "")
+        check(KnowledgeLinks.resolve(exAndDoc, index: idx, noteKeys: keys) == .exercise(id: "E1"), "ex 与 doc 同在：按 ex（同 DeepLinkRouter 的次序）")
+
+        // 守门：App 拼得出的每一种链接（`WorkspaceManager.deepLink` 的各参数组合）都得认得出——
+        // `DeepLink` 加了新的一种而这里没跟上，关联页就会把它们全列成「找不到」（`&ex=` 就是这么漏的）
+        let made: [(String, DeepLink)] = [
+            ("书", DeepLink(workspacePath: "/a.unrd", workspaceId: "W", documentId: "D1")),
+            ("书页", DeepLink(workspacePath: "/a.unrd", workspaceId: "W", documentId: "D1", page: 3, frac: 0.5)),
+            ("批注", DeepLink(workspacePath: "/a.unrd", workspaceId: "W", documentId: "D1", noteId: UUID())),
+            ("笔记", DeepLink(workspacePath: "/a.unrd", workspaceId: "W", markdownId: noteA.key)),
+            ("习题", DeepLink(workspacePath: "/a.unrd", workspaceId: "W", exerciseId: "E1")),
+        ]
+        for (name, link) in made {
+            let text = "[x](\(link.url.absoluteString))"
+            let o = KnowledgeLinks.occurrences(in: text)
+            check(o.count == 1 && KnowledgeLinks.resolve(o[0], index: idx, noteKeys: keys) != nil, "App 拼的\(name)链接认得出：\(link.url)")
+        }
 
         print("— 5) 写进正文的那段")
         check(KnowledgeLinks.wikiFragment(bookTitle: "马原", page: 11) == "[[马原#page=12]]", "书页")

@@ -173,8 +173,7 @@ extension AgentMention {
         if let p = e.pageLabel { parts.append(p) }   // 跨页的题印到哪一页（`EXERCISE-PLAN.md §26`）
         parts.append(e.label)
         // 链接 = 在练习页打开这道题（`EXERCISE-PLAN.md §27`；以前是 PDF 出处页，那个 Agent 经 list_exercises 的 link 拿）
-        var link = workspaceLink(ws)
-        link.exerciseId = e.id
+        let link = ws.exerciseLink(e.id)   // 短写法：工作区 UUID + 题 id 前 8 位
         var place: [String] = []
         if !e.number.isEmpty { place.append("number \(e.number)") }
         let last: Int? = { guard let p = e.firstPage, let q = e.lastPage, q > p else { return nil }; return q }()

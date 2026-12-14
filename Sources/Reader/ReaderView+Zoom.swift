@@ -26,9 +26,10 @@ extension ReaderView {
     /// 未遮视口中心：(文档点, 视图点)。⌘± / ⌘0 / 1:1 的锚。
     var viewportCenterAnchor: (doc: NSPoint, view: NSPoint) {
         let ci = scrollView.contentInsets
+        let top = visibleTopInset
         let f = clipView.frame.size
         let v = NSPoint(x: ci.left + (f.width - ci.left - ci.right) / 2,
-                        y: ci.top + (f.height - ci.top - ci.bottom) / 2)
+                        y: top + (f.height - top - ci.bottom) / 2)
         let b = clipView.bounds
         return (NSPoint(x: b.minX + v.x / zoom, y: b.minY + v.y / zoom), v)
     }

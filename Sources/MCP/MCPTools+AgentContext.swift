@@ -31,7 +31,7 @@ extension MCPTools {
             title: "List saved agent contexts",
             description: "List the agent contexts saved in a workspace, most recently updated first. An agent context (Agent 上下文) is a handoff summary of an earlier conversation with some agent, saved so that any agent can continue that work. Read one with read_agent_context.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path; default = the workspace of the key reader window."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name); default = the workspace of the key reader window."),
             ]),
             outputSchema: MCPSchema.object([
                 "contexts": MCPSchema.array(of: contextItemSchema),
@@ -53,7 +53,7 @@ extension MCPTools {
             title: "Read a saved agent context",
             description: "Read one saved agent context: its title and the full handoff summary (Markdown). Use it as background to continue the work it describes.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path; default = the workspace of the key reader window."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name); default = the workspace of the key reader window."),
                 "id": MCPSchema.string("context id from list_agent_contexts (full, or its first 8 characters)"),
             ], required: ["id"]),
             outputSchema: MCPSchema.object([
@@ -79,7 +79,7 @@ extension MCPTools {
             title: "Save an agent context",
             description: "Save a handoff summary of the current conversation as an agent context in the workspace, so the user can continue this work later with any agent. Only when the user asks to save the context. Write the summary in the user's language as Markdown: the goal, what was done and decided, key facts the next agent needs (document titles with document_id, note_ref, page numbers, ids), the current state, open questions and next steps. Give id to replace the title / summary of an existing context instead of adding a new one.",
             inputSchema: MCPSchema.object([
-                "workspace": MCPSchema.string("Workspace .unrd path; default = the workspace of the key reader window."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name); default = the workspace of the key reader window."),
                 "title": MCPSchema.string("short title (at most 30 characters)"),
                 "summary": MCPSchema.string("the handoff summary (Markdown), without the title"),
                 "id": MCPSchema.string("existing context id to update (optional)"),

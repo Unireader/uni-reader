@@ -42,7 +42,7 @@ extension MCPTools {
         }
     }
 
-    private static let wsArg = MCPSchema.string("Workspace .unrd path; default = the workspace of the key reader window.")
+    private static let wsArg = MCPSchema.string("Workspace (its .unrd path or its name); default = the workspace of the key reader window.")
     private static let webIdArg = MCPSchema.string("web page id (full, its first 8 characters, or the exact title)")
 
     private static var pageSchema: MCPObject {

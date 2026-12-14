@@ -134,7 +134,7 @@ extension MCPTools {
             description: "Everything the user has added to a document: text notes (pinned on its pages, with the quoted passage and the note text; Markdown notes are separate files, see list_markdown_notes), highlights, bookmarks, image notes, AI chat threads, scratch pads, and how many handwritten strokes are on each page (counts only). Every item carries a `link` (unireader://…) that opens UniReader at that exact spot — paste it into notes written elsewhere (Obsidian etc.). Defaults to the document in the key window.",
             inputSchema: MCPSchema.object([
                 "document_id": MCPSchema.string("Library document id. Omit for the key window's document."),
-                "workspace": MCPSchema.string("Workspace .unrd path, only when the id is ambiguous."),
+                "workspace": MCPSchema.string("Workspace (its .unrd path or its name), only when the id is ambiguous."),
                 "kinds": MCPSchema.array(of: MCPSchema.enumeration(annotationKinds, "kind"), "Which kinds to include. Default: all."),
                 "pages": MCPSchema.pageSpec(limited: false, example: "\"10-20\"", whenOmitted: "Only these pages; default: whole document."),
             ]),

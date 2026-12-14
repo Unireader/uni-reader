@@ -26,6 +26,8 @@ final class MarkdownDocView: NSView {
     /// 编辑区（```grapher / ```anim 块的实时视图由它按引擎留的地方盖上，见 `FencedBlocks.swift`）。
     private let editor: MarkdownEditorView
     private let scroll: NSScrollView
+    /// ⌘F 查找栏挂在这个滚动视图的查找栏位上（`ReaderPaneController.showFindBar`）。
+    var findHost: NSScrollView { scroll }
     /// 正文字号（设置 →「编辑框字号」+ 2）；设置改了当场跟着变（`configureEditor` 里的观察）。
     private var fontSize: CGFloat = MarkdownDocView.fontSize
     /// 编辑区最近一次报上来的正文：`text` 与它不同 = 正文是从外面换的（外部改动、MCP 写入、属性栏），要推给编辑区。
@@ -170,6 +172,10 @@ final class MarkdownDocView: NSView {
             let sel = editor.selectedRange()
             let clip = scroll.contentView
             let y = clip.bounds.origin.y
+            // 排查输入法组字中途被打断（2026-12-12）：时间与引擎 InputLog 同一口径（1970 起的秒），带编辑区身份
+            DiagLog.ws(String(format: "[IME] %@ 整篇换掉 setText editor=%@ marked=%@ t=%.6f", ref.key,
+                              String(describing: ObjectIdentifier(editor)), editor.hasMarkedText() ? "true" : "false",
+                              Date().timeIntervalSince1970))
             editor.setText(text)   // 整篇换掉（撤销历史清空、引擎包会滚回顶部）；光标与滚动位置尽量留在原处
             let n = (text as NSString).length
             editor.select(NSRange(location: min(sel.location, n), length: 0), scrollToVisible: false)
@@ -205,6 +211,11 @@ final class MarkdownDocView: NSView {
             editor.onPasteImageMarkdown = { [weak self] image in self?.storePastedImage(image) }
         }
         editor.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
+        // ⌘F 用系统查找栏（引擎 v0.43.0 `usesFindBar`，带替换；2026-12-13 用户定）：挂在编辑区自己的滚动视图上，
+        // ⌘F / ⌥⌘F / ⌘G / ⇧⌘G / ⌘E 都交给它。窗口的菜单项落到窗格时也转过来（`performFind`）。
+        editor.usesFindBar = true
+        // 链到习题的 `unireader://…&ex=` 前面画做没做、对不对（2026-12-12 用户要）
+        ExerciseLinkMarks.install(on: editor, workspace: workspace).store(in: &bag)
         editor.onLinkClick = { [weak self] link in
             guard let self else { return false }
             return NoteMarkdownLinks.openNoteLink(link, wiki: self.workspace.wiki) { [weak self] t in self?.openNote(t) }
@@ -321,7 +332,15 @@ final class MarkdownDocView: NSView {
 
     // MARK: - 正文查找
 
-    /// 顶部 `NSSearchToolbarItem` 共用的搜索入口，绝不改正文。
+    /// 系统查找栏的一个动作（⌘F 显示、⌥⌘F 替换、下一个 / 上一个…）：焦点先给编辑区，查找栏才挂在它上面。
+    func performFind(_ action: NSTextFinder.Action) {
+        if window?.firstResponder !== editor { window?.makeFirstResponder(editor) }
+        editor.performTextFinderAction(tag: action.rawValue)
+    }
+
+    // 下面这一套（`setSearchQuery`）不再接查找栏，只给「打开到某一段并高亮那几个字」用（目录 / 全工作区搜索的命中跳过来）。
+
+    /// 高亮一段字（不改正文）。原来是工具栏搜索框的入口，2026-12-13 起查找换成系统查找栏（`performFind`）。
     ///
     /// 2026-12-02 起交给引擎的查找（v0.23.0，用户定「按显示出来的字找」）：跨格式的字能找到（搜「粗体English」中「**粗体**English」），
     /// 双链显示的名字（如 p.12）能搜到；隐藏的标记、链接网址、双链目标里的字不再算命中（原来自己在原文里找，这些算进命中数却画不出高亮）。

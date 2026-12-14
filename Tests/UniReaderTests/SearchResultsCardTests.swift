@@ -119,13 +119,18 @@ final class SearchResultsCardTests: XCTestCase {
             check(UserDefaults.standard.object(forKey: "searchPanelOpen") as? Bool == false, "开关记进偏好")
             card.setOpen(true)
 
-            print("查找条开关")
-            let banner = FindBannerView()
-            banner.setListToggle(available: true, on: true)
-            let wOn = banner.fittingSize.width
-            check(!banner.list.isHidden && banner.list.contentTintColor == .controlAccentColor, "PDF：开关可见，开着用强调色")
-            banner.setListToggle(available: false, on: true)
-            check(banner.list.isHidden && banner.fittingSize.width < wOn, "Markdown：开关藏起来、查找条变窄")
+            print("查找栏上的开关")
+            let bar = FindBar()
+            bar.setListToggle(available: true, on: true)
+            check(!bar.list.isHidden && bar.list.contentTintColor == .controlAccentColor, "PDF：开关可见，开着用强调色")
+            bar.setListToggle(available: false, on: true)
+            check(bar.list.isHidden, "Markdown：开关藏起来")
+            bar.update(query: "操作系统", searching: false, currentIndex: 2, matchCount: 12)
+            check(bar.count.stringValue == String(format: L("%d of %d"), 3, 12) && bar.arrows.isEnabled, "计数与上 / 下一个")
+            bar.update(query: "操作系统", searching: false, currentIndex: nil, matchCount: 0)
+            check(bar.count.stringValue == L("No matches") && !bar.arrows.isEnabled, "没有命中：箭头不能点")
+            bar.update(query: "", searching: false, currentIndex: nil, matchCount: 0)
+            check(bar.count.stringValue.isEmpty, "没有词：不显示计数")
         }
 
         print("\n\(pass) passed, \(fail) failed")

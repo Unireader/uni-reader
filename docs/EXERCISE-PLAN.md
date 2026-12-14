@@ -687,6 +687,8 @@ Agent 面板（Kimi）的上下文串里补一句有这组工具（`AgentChat.sw
 > 本节全文已挪到 [records/EXERCISE-PLAN.md §27](records/EXERCISE-PLAN.md)；现状见文首「现状摘要」。
 > 小节：§27.1 实测清单（用户）
 
+> 2026-12-12：练习页链接改成短写法（`wsid` + 题 id 前 8 位）、加 `redo` 参数，错题从链接打开默认不显示以前的作答——见 `URL-SCHEME-PLAN.md §7`。
+
 ## 28. 平板模式2 上的演算草稿（2026-11-14 方案，**已作废，改成 §29**）
 
 > 本节全文已挪到 [records/EXERCISE-PLAN.md §28](records/EXERCISE-PLAN.md)；现状见文首「现状摘要」。

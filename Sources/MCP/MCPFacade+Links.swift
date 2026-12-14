@@ -87,6 +87,13 @@ extension MCPFacade {
                                 "link": link(ws, doc: d, page: p.map(PageNo.external), note: UUID(uuidString: a))]
             if let p { o["page"] = PageNo.external(p) }
             return o
+        case .exercise(let id):
+            let e = ws.exercise(id: id)
+            var o: MCPObject = ["kind": "exercise", "exercise_id": id, "title": e?.label ?? id, "exists": e != nil,
+                                "link": link(ws, exercise: id)]
+            if let e { o["stem"] = e.stemPreview(60) }
+            if let d = e?.documentId { o["document_id"] = d }
+            return o
         }
     }
 
@@ -107,6 +114,10 @@ extension MCPFacade {
         case .annotation(let d, let a, let p):
             let title = ws.document(id: d)?.title ?? d
             return "annotation \(a.prefix(8)) in “\(title)”" + (p.map { " p.\(PageNo.external($0))" } ?? "")
+        case .exercise(let id):
+            guard let e = ws.exercise(id: id) else { return "exercise \(id) (not found)" }
+            let book = e.documentId.flatMap { ws.document(id: $0)?.title }
+            return "exercise “\(e.label)” \(e.stemPreview(40))" + (book.map { " in “\($0)”" } ?? "") + " (exercise_id \(id))"
         }
     }
 }

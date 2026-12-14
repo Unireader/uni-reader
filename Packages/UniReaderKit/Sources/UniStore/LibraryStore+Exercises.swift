@@ -17,6 +17,13 @@ extension LibraryStore {
     public func exercise(id: String) throws -> LibExercise? {
         try db.query("SELECT * FROM exercise WHERE id=?", [.text(id)], named: LibExercise.init(row:)).first
     }
+
+    /// id 以 `prefix` 开头的题（不分大小写），最多 `limit` 道：短链接 `&ex=<前 8 位>` 认题用（2026-12-12），
+    /// 取 2 道就知道是不是唯一。
+    public func exercises(idPrefix prefix: String, limit: Int = 2) throws -> [LibExercise] {
+        try db.query("SELECT * FROM exercise WHERE UPPER(id) LIKE ? LIMIT ?",
+                     [.text(prefix.uppercased() + "%"), .int(Int64(limit))], named: LibExercise.init(row:))
+    }
     /// 同一篇文档同一页的习题（导入去重时拿来比，`EXERCISE-PLAN.md §2.1`）。`page` nil = 不知道页的那些。
     public func exercises(documentId: String, page: Int?) throws -> [LibExercise] {
         if let page {
@@ -210,8 +217,10 @@ extension LibraryStore {
 
     /// 作答一览（MCP `list_exercise_attempts`）：新的在前。`exerciseIds` / `documentId` 只给一个（都不给 = 整个工作区）；
     /// `ungradedOnly` = 只要填空 / 主观题里还没判的（选择题没答案时也是 NULL，但那种 Agent 判不了，不列）。
-    /// `prefix` 非空 = 只要 id 以它开头的（按 8 位前缀认一条）。返回这一页 + 一共几条。
+    /// `prefix` 非空 = 只要 id 以它开头的（按 8 位前缀认一条）。`wrongOnly` = 只要判了错的；`since` / `until` = 作答时间在这段里
+    /// （含 `since`、不含 `until`；2026-12-12 Agent 要「只看错的」与按日期筛）。返回这一页 + 一共几条。
     public func exerciseAttemptPage(exerciseIds: [String]? = nil, documentId: String? = nil, ungradedOnly: Bool = false,
+                             wrongOnly: Bool = false, since: Date? = nil, until: Date? = nil,
                              prefix: String? = nil, offset: Int = 0, limit: Int = 50) throws -> (rows: [LibExerciseAttempt], total: Int) {
         var conds: [String] = []
         var args: [SQLiteDB.Value] = []
@@ -224,6 +233,10 @@ extension LibraryStore {
             args.append(.text(documentId))
         }
         if ungradedOnly { conds.append("a.correct IS NULL AND e.kind IN (3,4)") }
+        if wrongOnly { conds.append("a.correct = 0") }
+        // created_at 存的是 `ISO.string`（同一格式、UTC），按字符串比就是按时间比
+        if let since { conds.append("a.created_at >= ?"); args.append(.text(ISO.string(since))) }
+        if let until { conds.append("a.created_at < ?"); args.append(.text(ISO.string(until))) }
         if let prefix, !prefix.isEmpty {
             conds.append("UPPER(a.id) LIKE ?")
             args.append(.text(prefix.uppercased() + "%"))
@@ -263,6 +276,18 @@ extension LibraryStore {
     public func exerciseAttempts(exerciseId: String) throws -> [LibExerciseAttempt] {
         try db.query("SELECT * FROM exercise_attempt WHERE exercise_id=? ORDER BY created_at",
                      [.text(exerciseId)], named: LibExerciseAttempt.init(row:))
+    }
+
+    /// 这几道题的全部作答（老的在前），按题分好（MCP `list_exercises` 给每题第一次 / 最近一次作答用）。没做过的题不在结果里。
+    public func exerciseAttempts(exerciseIds ids: [String]) throws -> [String: [LibExerciseAttempt]] {
+        var out: [String: [LibExerciseAttempt]] = [:]
+        for chunk in SQLiteDB.chunked(ids) {
+            for a in try db.query("SELECT * FROM exercise_attempt WHERE exercise_id IN (\(SQLiteDB.placeholders(chunk.count))) ORDER BY created_at",
+                                  chunk.map { .text($0) }, named: LibExerciseAttempt.init(row:)) {
+                out[a.exerciseId, default: []].append(a)
+            }
+        }
+        return out
     }
     /// 每道做过的题的作答统计（一条 GROUP BY + 一条取最近一次 + 一条取书上的作答）。没做过的题不在结果里。
     public func exerciseAttemptStats() throws -> [String: ExerciseAttemptStats] {

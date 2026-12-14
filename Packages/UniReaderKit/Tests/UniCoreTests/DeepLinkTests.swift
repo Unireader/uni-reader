@@ -62,7 +62,14 @@ import Testing
         exLink.exerciseId = "E1-AB"
         check((try? DeepLink.parse(exLink.url)) == exLink, "ex 链接 生成 → 解析 往返一致")
         check(exLink.absoluteString.hasSuffix("&ex=E1-AB"), "生成的链接里带 ex 参数")
-        check(DeepLink.formatHint.contains("ex=<exercise_id>"), "给 Agent 的格式说明里有 ex")
+        check(DeepLink.formatHint.contains("ex=<exercise id") && DeepLink.formatHint.contains("redo=1"), "给 Agent 的格式说明里有 ex 与 redo")
+        // 2026-12-12：短写法（工作区 UUID + 题 id 前 8 位）与 redo
+        let short = parse("unireader://open?wsid=FADCCB32-8652-4668-9471-6A6EB96EB8A7&ex=09C0A673&redo=1")
+        check(short?.workspaceId == "FADCCB32-8652-4668-9471-6A6EB96EB8A7" && short?.exerciseId == "09C0A673" && short?.redo == true, "短写法 + redo=1")
+        check(parse("unireader://open?ex=E1&redo=0")?.redo == false && parse("unireader://open?ex=E1&REDO=true")?.redo == true, "redo=0 / true")
+        check(parse("unireader://open?ex=E1")?.redo == nil && parse("unireader://open?ex=E1&redo=maybe")?.redo == nil, "没写 / 写坏了 = nil")
+        let redoLink = DeepLink(workspaceId: "W", exerciseId: "09C0A673", redo: true)
+        check(redoLink.absoluteString == "unireader://open?wsid=W&ex=09C0A673&redo=1" && (try? DeepLink.parse(redoLink.url)) == redoLink, "生成 redo=1、往返一致")
         check(parse("unireader://open?PAGE=3&Doc=x")?.page == 3 && parse("unireader://open?PAGE=3&Doc=x")?.documentId == "x", "参数名大小写不敏感")
         check(parse("unireader://open?doc=x&foo=bar&page=2")?.page == 2, "未知参数忽略")
         check(parse("unireader://open?doc=&page=")?.isEmpty == true, "空值当没给")

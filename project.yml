@@ -125,5 +125,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: tech.xvanturing.UniReaderTests
         GENERATE_INFOPLIST_FILE: YES
+        # 每个用例结束时查「还有没有窗口留在屏上」（`Tests/UniReaderTests/TestWindowGuard.swift`，2026-12-13）
+        INFOPLIST_KEY_NSPrincipalClass: TestWindowGuard
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/UniReader.app/Contents/MacOS/UniReader
         BUNDLE_LOADER: $(TEST_HOST)

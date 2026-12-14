@@ -40,7 +40,7 @@ extension ReaderWindowController {
         static let reference = NSToolbarItem.Identifier("aux.reference")
         static let tablet = NSToolbarItem.Identifier("aux.tablet")
         static let agent = NSToolbarItem.Identifier("aux.agent")
-        static let search = NSToolbarItem.Identifier("search")
+        // "search"（工具栏搜索框）2026-12-13 去掉：⌘F 改成查找栏（`FindBar`）；id 不再复用（自定工具栏的存档里那一条由系统丢掉）
         static let inspector = NSToolbarItem.Identifier("inspector")
     }
 
@@ -107,7 +107,7 @@ extension ReaderWindowController {
          ToolID.ocr, ToolID.canvas, ToolID.night, .space,
          ToolID.reference, ToolID.tablet, .space,
          ToolID.agent,
-         .flexibleSpace, ToolID.search, .inspectorTrackingSeparator, ToolID.inspector]
+         .flexibleSpace, .inspectorTrackingSeparator, ToolID.inspector]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -117,7 +117,7 @@ extension ReaderWindowController {
          ToolID.contents, ToolID.jumpBack, ToolID.jumpHistory,
          ToolID.ocr, ToolID.canvas, ToolID.night,
          ToolID.reference, ToolID.tablet, ToolID.agent,
-         ToolID.search, .inspectorTrackingSeparator, ToolID.inspector]
+         .inspectorTrackingSeparator, ToolID.inspector]
     }
 
     /// Inspector 那枚钉死不许移除：它是笔记/目录/信息整个面板的唯一入口，拖丢了用户找不回来。
@@ -162,16 +162,6 @@ extension ReaderWindowController {
             return toggleButton(id, L("Agent Panel"), "sparkles", #selector(toggleAgentPanel(_:)))
         case ToolID.inspector:
             return button(id, L("Inspector"), "sidebar.right", #selector(inspectorToggled))
-        case ToolID.search:
-            let it = NSSearchToolbarItem(itemIdentifier: id)
-            it.label = L("Find in Document")
-            it.paletteLabel = L("Find in Document")
-            it.searchField.target = self
-            it.searchField.action = #selector(searchChanged(_:))
-            it.searchField.sendsWholeSearchString = false
-            it.searchField.sendsSearchStringImmediately = true   // 边打边搜（会话内自带 250ms 防抖）
-            searchItem = it
-            return it
         default:
             return nil
         }
@@ -394,15 +384,6 @@ extension ReaderWindowController {
             return s.pdf != nil
         // 画板 / 夜间 / 参考窗 / 跳转历史这几枚是带 view 的开关，**不走这条校验**，
         // 状态由 `refreshToolbarStates` 推（见那里的红线）。
-        case ToolID.search:
-            // 搜索词可能被别处改（换标签会 clearSearch），同步回输入框——但**正在输入时不碰**，
-            // 否则每轮校验都把光标顶掉。
-            let query = readerPane?.searchQuery ?? s.searchQuery
-            if let f = searchItem?.searchField, f.currentEditor() == nil,
-               f.stringValue != query {
-                f.stringValue = query
-            }
-            return s.pdf != nil || tabs.tab.noteRef != nil
         default:
             return true
         }
