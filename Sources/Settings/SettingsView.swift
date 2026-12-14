@@ -82,6 +82,8 @@ struct SettingsView: View {
     @AppStorage(MarkdownLook.cjkSpacingKey) private var cjkSpacing = true
     /// 编辑时链接地址收成图标（`LinkURLPopover.collapseKey`，默认开；开着的编辑区听 UserDefaults 变化当场换）。
     @AppStorage(LinkURLPopover.collapseKey) private var collapseLinkURLs = true
+    /// 编辑时长公式照样显示成公式、点了弹框改（`MathPopover.collapseKey`，默认开）。
+    @AppStorage(MathPopover.collapseKey) private var collapseLongMath = true
     /// 笔记阅读背景（`MarkdownLook.readingTintKey` / `readingPatternKey`，整页笔记和笔记小窗听 UserDefaults 变化当场换）。
     @AppStorage(MarkdownLook.readingTintKey) private var readingTint = false
     @AppStorage(MarkdownLook.readingPatternKey) private var readingPattern = MarkdownLook.ReadingPattern.none.rawValue
@@ -433,6 +435,8 @@ struct SettingsView: View {
                 Toggle(L("Space between Chinese and Latin text"), isOn: $cjkSpacing)
                 Toggle(L("Show link addresses as an icon while editing"), isOn: $collapseLinkURLs)
                     .help(L("While editing a link, its address shows as one link icon; click the icon to change the address."))
+                Toggle(L("Edit long formulas in a popover"), isOn: $collapseLongMath)
+                    .help(L("While editing, a long formula stays typeset; click it, or select it and press Return, to change it in a popover with a live preview."))
             } header: {
                 Text("Markdown")
             } footer: {

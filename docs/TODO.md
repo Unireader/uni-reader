@@ -14,7 +14,7 @@
 
 - 构建 / 结构 / 红线 / 文档地图见 `AGENTS.md`；全部自动检查一条命令 `bash scripts/check.sh`。两端（Mac / 安卓两模式）+ 服务器与它自带的网页的跨端契约 = `PROTOCOL.md`
   + 工作区 SQLite schema（现 v29，`Packages/UniReaderKit/Sources/UniStore/`；v28 / v29 都不改表，只为新旧版本不混着同步，见 `EXERCISE-PLAN.md §33.2`、`REQUIREMENTS.md §8` v29 一段）。
-- **Markdown 引擎是自家的 markdown-engine-native**（2026-12-02 起；版本钉在 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`，现 v0.43.1）：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
+- **Markdown 引擎是自家的 markdown-engine-native**（2026-12-02 起；版本钉在 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`，现 v0.45.0）：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
   显示与编辑都用它。接法见 `docs/agents/BUILD-DETAILS.md`「markdown-engine-native」，坑见 `docs/agents/PITFALLS.md`。引擎由用户另开的会话 `markdown-engine-native-db` 维护，
   缺接口、行为不对先发消息给它（逐版升级记录在 `history/2026-12.md`）。
 - **默认图层按文档区分**（schema v29，2026-11-24，`REQUIREMENTS.md §8`）：🔴 Mac、安卓、服务器要一起发布（服务器要求版本号相同；服务器最新正式版 `server-v0.8.0` 早于 v29，没换服务器之前新版 App 推不上去）。
@@ -28,6 +28,7 @@
 ## 📝 下次发布日志要写的（发布时并进 `release-notes/v<版本>.md`，写完删掉这几条）
 
 - ⌘F 换成系统查找栏的样子（内容顶上横一条：搜索框、第几处共几处、上 / 下一个、完成；⌘G / ⇧⌘G 查找下一个 / 上一个），工具栏右上角的搜索框去掉；PDF 的搜索结果列表跟着查找栏。笔记里是系统自带的查找栏，带替换（⌥⌘F 查找和替换；Markdown 引擎升到 v0.43.0）。
+- 笔记里的长公式编辑时照样显示成公式，点它（或选中后按回车）在弹出框里改，框里实时预览、写错有提示（设置里可关）；表格里的 `[ ]` / `[x]` 显示成勾选框，点它切换（Markdown 引擎升到 v0.45.0）。
 - MCP 新增 `get_skill`：外部 Agent 按主题查 UniReader 支持什么（Markdown 扩展写法、链接、公式、图形、动画、习题）。
 - 工作区菜单新增「数据升级…」：笔记里旧的习题长链接一键改成短写法（先列出数目、确认才改；安卓书库「更多」里也有）。
 - 习题链接变短（工作区 UUID + 题号前 8 位，原来 250 多字）；链接加 `redo=1` 打开时不显示做过的答案，错题默认就不显示；安卓笔记里的习题链接也能点开了。
@@ -40,7 +41,7 @@
 
 > 本节**只留真的没做的事**，验收类条目不挂在这里（2026-09-07 / 09-13 两次裁决）。
 
-0a. **安卓笔记编辑区接引擎 v0.41.0**：`collapseLinkUrls` / `onLinkUrlClick` / `resolveLink` 还没接（Mac 的做法见 `MARKDOWN-NOTES-PLAN.md §29`）；
+0a. **安卓笔记编辑区接引擎 v0.41.0 / v0.45.0**：`collapseLinkUrls` / `onLinkUrlClick` / `resolveLink`、长公式的 `collapseLongMath` / `onMathClick` / `replaceMath` 都还没接（Mac 的做法见 `MARKDOWN-NOTES-PLAN.md §29`、`§30`）；
    安卓「数据升级」（`local/DataUpgradeUi`）只有纯逻辑的 JVM 单测，整条流程待在 iQOO 上跑一遍插桩测试或用户实测。
 
 0b. **安卓插桩测试（schema v25 + v26）**（2026-11-13）：安卓已建 `agent_memory` / `agent_turn`（v25）与日程 `schedule_plan` / `schedule_item`（v26）四张表、

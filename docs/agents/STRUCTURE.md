@@ -685,6 +685,7 @@
 | `Sources/Markdown/FoldableBlockView.swift` | 笔记编辑区里 ```grapher / ```anim 块的折叠（`GRAPHER-BLOCK-PLAN.md §8`，用户 2026-12-07 定：默认展开、记住状态）。 | GRAPHER-BLOCK-PLAN.md §8 | `UniReaderTests/FoldableBlockViewTests` |
 | `Sources/Markdown/GrapherBlocks.swift` | 笔记里的 ```grapher 图形块（方案见 `GRAPHER-BLOCK-PLAN.md`）。 | GRAPHER-BLOCK-PLAN.md | — |
 | `Sources/Markdown/LatexCheck.swift` | Agent 写进来的公式能不能画出来（用户 2026-11-17：给 Agent 加 LaTeX 约束，避免写出渲染不了的公式；不支持的命令以后按需要再加）。 | MARKDOWN-NOTES-PLAN.md | — |
+| `Sources/Markdown/MathPopover.swift` | 编辑时不展开的长公式：点它 / 选中按回车弹框改，框里实时预览、写错有提示（引擎 `onMathClick` / `replaceMath`），设置开关键也在这里。 | MARKDOWN-NOTES-PLAN.md §30 | `UniReaderTests/MathPopoverTests` |
 | `Sources/Markdown/LinkURLPopover.swift` | 编辑时收成图标的链接地址：点图标弹框改（引擎 `onLinkURLClick`），设置开关键也在这里。 | MARKDOWN-NOTES-PLAN.md §29 | `UniReaderTests/NoteLinkDisplayTests` |
 | `Sources/Markdown/MarkdownLook.swift` | UniReader 对 Markdown 引擎包（markdown-engine-native）的公共配置：外观（系统颜色、标题尺度、阅读背景）、菜单文字。 | MARKDOWN-NOTES-PLAN.md §27 | `UniReaderTests/NoteReadingBackgroundTests` |
 | `Sources/Markdown/MarkdownNoteEditor.swift` | 批注正文 / 图片说明编辑框的几样公共小东西（编辑框本身是引擎包的 `MarkdownEditorView`，由 `MarkdownEditorHost` 装进弹窗）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/NoteCodeColorTests` |

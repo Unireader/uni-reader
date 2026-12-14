@@ -70,6 +70,14 @@ enum MarkdownLook {
             LinkURLPopover.show(click, in: v)
             return true
         }
+        // 长公式编辑时照样显示成公式，点它 / 选中按回车弹框改（引擎 v0.45.0；设置里能关，2026-12-14 用户要）
+        v.collapseLongMath = MathPopover.collapse
+        v.longMathLength = MathPopover.longLength
+        v.onMathClick = { [weak v] click in
+            guard let v else { return false }
+            MathPopover.show(click, in: v)
+            return true
+        }
         editors.add(v)
     }
 
@@ -83,11 +91,13 @@ enum MarkdownLook {
     @MainActor private static let defaultsObserver: AnyCancellable = {
         appliedCJK = cjkSpacing
         appliedReading = readingKey
-        return Prefs.changes(cjkSpacingKey, readingTintKey, readingPatternKey, LinkURLPopover.collapseKey).sink {
+        return Prefs.changes(cjkSpacingKey, readingTintKey, readingPatternKey, LinkURLPopover.collapseKey, MathPopover.collapseKey).sink {
             applyCJKIfChanged()
             applyReadingIfChanged()
             let collapse = LinkURLPopover.collapse
             for v in editors.allObjects where v.collapseLinkURLs != collapse { v.collapseLinkURLs = collapse }
+            let math = MathPopover.collapse
+            for v in editors.allObjects where v.collapseLongMath != math { v.collapseLongMath = math }
         }
     }()
 

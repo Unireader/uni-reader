@@ -586,7 +586,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 
 - **地址收成图标**：`collapseLinkURLs`（`MarkdownLook.track` 给每个编辑区设，跟设置 › Markdown「编辑时把链接地址收成图标」走，默认开、改了开着的编辑区当场换）。
   光标进链接时 `[文字]` 照常露出，`(地址 "标题")` 画成一个链接图标；拷贝、查找、撤销照原文。
-- **点图标改地址**：`onLinkURLClick` → `LinkURLPopover`（一行地址 +「确定」，回车确定、Esc / 点别处取消），写回用引擎 `replace(urlRange)`（一步撤销、照常自动存盘）；
+- **点图标改地址**：`onLinkURLClick` → `LinkURLPopover`（标题 + 折行的地址框 +「取消」「确定」，回车确定、Esc / 点别处取消；2026-12-13 改样子），写回用引擎 `replace(urlRange)`（一步撤销、照常自动存盘）；
   弹框开着时那一段被别处改掉了就不写（响一声）；空格写成 `%20`。
 - **习题链接的状态图标**：`resolveLink` → `ExerciseLinkMarks.linkInfo`：`&ex=` 链接前面画 ✓（绿）/ ✗（红）/ 问号（待判）/ 空心圈（没做过），
   悬停「状态 · 题号 题干开头」；题不在了画灰。口径 `Exercise.progress`（同练习页、关联页）。做完题 / 判了对错（`exerciseAttemptRecorded` / `exercisesChanged`）`reloadLinks()`。
@@ -595,3 +595,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 测试：界面测试 `NoteLinkDisplayTests`（状态跟着作答变、引擎真来问 / 做完题重问、设置开关当场生效、改地址只换那一段）、`ExerciseLinkProgressTests`。
 观感：离屏出过浅色 / 深色样张（表格里、正文里、断链、光标所在那条收成图标），用户实测为准。
 
+## 30. 长公式在弹出框里编辑（2026-12-14，引擎 v0.45.0）
+
+用户 2026-12-14：表格格子里的长公式（`$1+x+\dfrac{x^2}{2!}+\cdots=\sum\limits_{n=0}^{\infty}\dfrac{x^n}{n!}$`）光标一进去就整段展开成源码、
+折成几行把表格撑乱；要「长公式的弹窗编辑，类似之前的 link 那样……弹窗里面预览，这样 md 主体不会因为长公式很难用」。向引擎会话要了接口，v0.45.0 给齐：
+
+- **长公式不展开**：`collapseLongMath` + `longMathLength`（TeX 超过 40 个字符，不算 `$`）。`MarkdownLook.track` 给每个编辑区设，
+  跟设置 › Markdown「长公式在弹出框里编辑」走，默认开、改了开着的编辑区当场换。短公式照旧光标进去露源码。
+  光标把收起的公式当一个字跳过；←/→ 走到旁边先整个选中，选中时回车打开弹框；退格 / Delete 第一次选中、第二次才删。
+- **弹出框**：`onMathClick` → `MathPopover`：标题（公式 / 块公式）+ 等宽源码框（折行，⌥回车换行）+ 实时预览（`MarkdownStaticView` 显示这一个公式）
+  + 写错时预览下面的红字提示（`MDEngine.mathError`）+「取消」「确定」。写回用引擎 `replaceMath`（一步撤销；引用块 / 列表里的多行块公式由引擎补回每行前缀）；
+  没改 / 空的不写，弹框开着时这个公式在正文里被别处改掉了也不写（响一声）。
+- **查找**走到收起的公式里的命中时引擎临时展开源码（同收起的链接）。
+
+测试：界面测试 `MathPopoverTests`（框里是源码、预览跟着换、写错有提示、写回只换公式那一段、一步撤销、正文变了不写、引用块里块公式写回后前缀还在、设置默认开）。
+观感：离屏出过浅色行内 / 深色写错 / 深色多行块公式三张样张，用户实测为准（`MANUAL-CHECKS.md` M-046）。安卓没接（`TODO.md`）。
