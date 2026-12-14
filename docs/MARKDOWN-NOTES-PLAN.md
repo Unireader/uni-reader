@@ -609,7 +609,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
 - **查找**走到收起的公式里的命中时引擎临时展开源码（同收起的链接）。
 
 测试：界面测试 `MathPopoverTests`（框里是源码、预览跟着换、写错有提示、写回只换公式那一段、一步撤销、正文变了不写、引用块里块公式写回后前缀还在、设置默认开）。
-观感：离屏出过浅色行内 / 深色写错 / 深色多行块公式三张样张，用户实测为准（`MANUAL-CHECKS.md` M-046）。安卓没接（`TODO.md`）。
+观感：离屏出过浅色行内 / 深色写错 / 深色多行块公式三张样张，用户实测为准（`MANUAL-CHECKS.md` M-046）。
+安卓 2026-12-14 接上（笔记页同时换成引擎的编辑区，`ANDROID-MDCORE-PLAN.md` S5）：弹框 `local/MdNoteEdits`，开关在笔记标题行「⋯」里。
 
 ## 31. 遮住的内容（2026-12-14，引擎 v0.46.0）
 
@@ -620,7 +621,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
   （笔记、笔记小窗、批注编辑框、作答框、批注气泡、习题解析…）。
 - **全部显示 / 全部遮住**：显示菜单「显示全部遮住的内容」「遮住全部」（只有笔记标签能点，`ReaderWindowController.showAllHiddenContent`）、
   笔记编辑区的右键菜单同样两项（`MarkdownDocView.showAllHidden`，只对这一篇）。
-- MCP `get_skill` 的 markdown 一节写了这两种写法。安卓没接（`TODO.md`）。
+- MCP `get_skill` 的 markdown 一节写了这两种写法。
+- 安卓 2026-12-14 接上：笔记、只读视图、习题、Agent 回复都开着（`MdRender.wire`）；「全部显示 / 遮住全部」在笔记标题行「⋯」里。
+  页面上的批注气泡（`MdTextBlock`）没开：引擎没给它点击的接口，遮住就再也看不到（已请引擎会话加，`TODO.md`）。
 
 测试：界面测试 `HiddenContentTests`（编辑区 / 只读视图都打开了、全部显示后变高、遮住全部收回、正文不变、右键菜单两项能用）。观感：`MANUAL-CHECKS.md` M-047。
 

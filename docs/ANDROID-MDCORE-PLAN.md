@@ -30,7 +30,7 @@
 | 2 | Agent 回复 `local/agent/AgentPanel` | `MathText.bind` 进 `TextView` | `MarkdownStaticView`，放进 `RecyclerView` 复用视图（复用时只换文字，引擎不重建） | 无 |
 | 3 | 习题题干 / 选项 / 解析 `shared/exercise`（`MathText.bindBlocks`、`ExMarks`、`HighlightPlugin`） | Markwon 的 `TextView` 竖排，高亮用 `BackgroundColorSpan`，选中菜单用 `customSelectionActionModeCallback` | `MarkdownStaticView`；高亮位置改按**源码** UTF-16 数（同 Mac `StaticMarkdownView.plainText`） | `setHighlights`、选中菜单自定义项、关掉选中让触摸穿过（§2.3） |
 | 4 | 页面上的批注气泡 / 图片说明 `shared/NoteBubbleText`（`PageCanvasView`、`LocalCanvasView`） | 固定参考字号 `REF_FS` 下 `StaticLayout` 排版，整体缩放画到页面画布；超过 `maxLines` 截断加「…」 | `MdTextBlock(refW, REF_FS, maxLines)`：`height`、`draw(canvas)`；捏合只改缩放、不重排 | 行数上限 + 截断、`MdTextBlock`（§2.2） |
-| 5 | 笔记编辑 `local/MdNoteController` | 普通原文输入框，停手 0.8 秒自动保存 | 引擎的编辑视图 `MarkdownView`（要不要换、什么时候换，做到这一步再问用户） | 待定 |
+| 5 | 笔记编辑 `local/MdNoteController` | 普通原文输入框，停手 0.8 秒自动保存 | 引擎的编辑视图 `MarkdownView`（2026-12-14 用户定换，已换：边看边改，同 Mac） | 已做（S5） |
 
 做完 1~4 后删掉 Markwon 四个依赖和 `MathText` / `HighlightPlugin`；JLaTeXMath 单线程排版那条坑（`android/docs/agents/STRUCTURE.md`）随之作废。
 
@@ -90,6 +90,6 @@ val h = e.layout(refW)                       // 排版后的高度（点）
 | S2 | 习题（#3） | 引擎发版带 §2.3 | 高亮位置 / 选中菜单 / 作答点选项的插桩测试；跨端高亮位置用同一组向量 |
 | S3 | 气泡（#4） | 引擎发版带 §2.2 | 行数截断、捏合不重排（缩放前后排版对象同一个）、高度与旧实现对照 |
 | S4 | 删 Markwon；删 `MCPGuidance.math` 里安卓那两句；更新 `android/docs/agents/STRUCTURE.md` / `PITFALLS.md` | S1~S3 | 全量安卓测试；`bash scripts/check.sh` |
-| S5 | 笔记编辑换 `MarkdownView`（#5） | 问用户 | 另写 |
+| S5 | 笔记编辑换 `MarkdownView`（#5；2026-12-14 用户定换，已做：链接地址收成图标、长公式弹框、遮住的内容、习题链接状态一起接上） | v0.46.0 | JVM 单测 `MdNoteEditsTest` / `ExerciseTest.progress`；界面测试 `MdNoteEditorTest`（iQOO）；用户真机看手感 |
 
 每步装到 Pad 6 跑一遍（装包不用问，`pad-install-no-ask`）；插桩测试必带 `leaveApksInstalledAfterRun=true`。
