@@ -623,7 +623,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_md_doc_path ON md_doc(rel_path);
   笔记编辑区的右键菜单同样两项（`MarkdownDocView.showAllHidden`，只对这一篇）。
 - MCP `get_skill` 的 markdown 一节写了这两种写法。
 - 安卓 2026-12-14 接上：笔记、只读视图、习题、Agent 回复都开着（`MdRender.wire`）；「全部显示 / 遮住全部」在笔记标题行「⋯」里。
-  页面上的批注气泡（`MdTextBlock`）没开：引擎没给它点击的接口，遮住就再也看不到（已请引擎会话加，`TODO.md`）。
+  页面上的批注气泡（`MdTextBlock`）引擎 v0.47.0 给了 `tap` 之后也开了（`NoteBubbleText.layout(hide = true)`，点在气泡正文上先看是不是小眼睛，`PageCanvasView.noteEyeTap`）；
+  图片说明的气泡照原文显示（点它先走打开图片那条路，说明里也很少写答案）。
 
 测试：界面测试 `HiddenContentTests`（编辑区 / 只读视图都打开了、全部显示后变高、遮住全部收回、正文不变、右键菜单两项能用）。观感：`MANUAL-CHECKS.md` M-047。
 
