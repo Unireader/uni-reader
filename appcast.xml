@@ -9,6 +9,86 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.3.47</title>
+      <pubDate>Mon, 14 Dec 2026 06:21:04 +0000</pubDate>
+      <sparkle:version>90</sparkle:version>
+      <sparkle:shortVersionString>0.3.47</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description xml:lang="zh"><![CDATA[
+<h3>中文</h3>
+<h4>查找</h4>
+<ul>
+<li>⌘F 换成系统查找栏的样子：内容顶上横一条，有搜索框、第几处共几处、上一个 / 下一个和「完成」；⌘G / ⇧⌘G 查找下一个 / 上一个。工具栏右上角的搜索框去掉了，PDF 的搜索结果列表跟着查找栏走。</li>
+<li>笔记里是系统自带的查找栏，可以替换（⌥⌘F 查找和替换）。</li>
+</ul>
+<h4>笔记</h4>
+<ul>
+<li>编辑时链接地址收成一个链接图标，点图标在弹出框里改地址（设置 › Markdown 里能关）。</li>
+<li>长公式编辑时照样显示成公式，点它（或选中后按回车）在弹出框里改，框里实时预览、写错有提示（设置里能关）。</li>
+<li>可以遮住答案用来背题：行内写 <code>||答案||</code>，整块写 <code>&gt; [!hide] 标题</code>，点小眼睛显示；「显示」菜单和右键菜单里有「显示全部遮住的内容」「遮住全部」。</li>
+<li>表格里的 <code>[ ]</code> / <code>[x]</code> 显示成勾选框，点它切换；表格分隔行写成 <code>:==</code> / <code>===</code> 这一类，这一列就不换行。</li>
+</ul>
+<h4>习题链接</h4>
+<ul>
+<li>习题链接变短了（原来 250 多字）；链接后面加 <code>redo=1</code> 打开时不显示做过的答案，错题默认就不显示。</li>
+<li>笔记里链到习题的链接前面画着做对 / 做错 / 待判 / 没做过，做完题当场变。</li>
+<li>关联页里链到习题的链接原来都显示「找不到」，现在显示成「习题 · 书名 · 页 · 题号」，点了在练习页打开这道题。</li>
+<li>工作区菜单新增「数据升级…」：笔记里旧的习题长链接一键改成短写法（先列出数目，确认了才改）。</li>
+</ul>
+<h4>快速打开</h4>
+<ul>
+<li>⌘P 也能搜到网页了；「最近打开」里刚打开的笔记马上排到前面。</li>
+</ul>
+<h4>Agent（MCP）</h4>
+<ul>
+<li>新增 <code>get_skill</code>：外部 Agent 可以按主题查 UniReader 支持哪些写法（Markdown 扩展、链接、公式、图形、动画、习题）。</li>
+<li>结果太大时先不回，提示怎么缩小范围；工作区可以直接写名字；列习题、列笔记可以只要几个字段；每道题给出第一次和最近一次作答；作答记录可以只看做错的、按日期筛；题目截图可以只截一块放大。</li>
+</ul>
+<h4>安卓</h4>
+<ul>
+<li>安卓版同步更新：笔记边看边改，「打开文档」可以搜索，详见安卓版的发布说明。</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.47">在 GitHub 查看完整更新 →</a></p>
+      ]]></description>
+      <description xml:lang="en"><![CDATA[
+<h3>English</h3>
+<h4>Find</h4>
+<ul>
+<li>⌘F now uses the system-style find bar: a strip across the top of the content with the search field, "match N of M", previous / next, and Done; ⌘G / ⇧⌘G find next / previous. The search field in the top-right of the toolbar is gone, and the PDF results list now opens from the find bar.</li>
+<li>In notes you get the system find bar with replace (⌥⌘F Find and Replace).</li>
+</ul>
+<h4>Notes</h4>
+<ul>
+<li>While editing, link addresses collapse into a link icon; click it to edit the address in a popover (can be turned off in Settings › Markdown).</li>
+<li>Long formulas stay rendered while you edit; click one (or select it and press Return) to edit it in a popover with a live preview and error hints (can be turned off in Settings).</li>
+<li>Hide answers for self-testing: write <code>||answer||</code> inline or <code>&gt; [!hide] Title</code> for a block, then click the eye to reveal. The View menu and the context menu have "Show All Hidden Content" and "Hide All Hidden Content".</li>
+<li><code>[ ]</code> / <code>[x]</code> in tables show as checkboxes you can click; write a table's separator row as <code>:==</code> / <code>===</code> and that column stays on one line.</li>
+</ul>
+<h4>Exercise links</h4>
+<ul>
+<li>Exercise links are much shorter (they used to be over 250 characters). Add <code>redo=1</code> to a link to open the exercise without showing your previous answer; mistakes open that way by default.</li>
+<li>Links to exercises in notes show whether you got it right, wrong, are waiting for grading, or haven't done it yet, and update as soon as you answer.</li>
+<li>On the Links page, links to exercises used to show "Not found"; they now show "Exercise · book · page · number" and open the exercise on the practice page.</li>
+<li>New "Upgrade Data…" in the Workspace menu: converts old long exercise links in your notes to the short form in one go (it shows the count and asks first).</li>
+</ul>
+<h4>Quick Open</h4>
+<ul>
+<li>⌘P now finds web pages too, and a note you just opened moves straight to the top of "Recently Opened".</li>
+</ul>
+<h4>Agent (MCP)</h4>
+<ul>
+<li>New <code>get_skill</code>: external agents can look up what UniReader supports by topic (Markdown extensions, links, formulas, diagrams, animations, exercises).</li>
+<li>Very large results are held back with a hint on how to narrow them; workspaces can be named directly; exercise and note lists can return just the fields you ask for; each exercise shows its first and latest attempt; attempt history can be filtered to wrong answers or by date; exercise snapshots can zoom into one region.</li>
+</ul>
+<h4>Android</h4>
+<ul>
+<li>The Android app is updated alongside: notes are edited in place, and "Open" now has a search box. See the Android release notes for details.</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.47">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/Unireader/uni-reader/releases/download/v0.3.47/UniReader-0.3.47.zip" length="43166267" type="application/octet-stream" sparkle:edSignature="aW0EsLSdxfHuKpT3z8jsDjGisygaXhzZbH5zXYM4sHY/AReK5smMDmt8A9HfIk819Yq0zNB/nMKblkcCALYeAw==" />
+    </item>
+    <item>
       <title>v0.3.46</title>
       <pubDate>Sat, 12 Dec 2026 05:05:51 +0000</pubDate>
       <sparkle:version>89</sparkle:version>
