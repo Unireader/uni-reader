@@ -44,7 +44,9 @@ public enum MCPSkills {
         (> [!note] Title, > [!tip], > [!warning] …); properties = YAML at the top of the \
         note, shown as a panel — aliases: [a, b] there makes [[a]] point to this note.
         Tables: a cell holding only < joins the cell to its left, only ^ the cell above (as in the Obsidian plugin \
-        Sheets Extended). Wide tables scroll sideways — no need to shorten them.
+        Sheets Extended). Wide tables scroll sideways — no need to shorten them. In the separator row, = instead of - \
+        (:==, :=:, ==:, ===) keeps that column's cells on one line (the table scrolls sideways when it does not fit); \
+        this is UniReader's own syntax — other apps show such a table as plain text.
         Pictures: ![[file.png]] or ![alt](path); a bare file name is looked up anywhere in the workspace's notes; \
         ![[file.png|300]] or ![alt|300](path) sets the display width; SVG and animated GIF work. To put a PDF page or part \
         of it into a note use add_markdown_image.
