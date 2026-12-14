@@ -210,6 +210,16 @@ public final class NoteFolder {
     /// 换这一层笔记的先后（侧栏拖拽排出来的手动顺序，`WorkspaceManager+Order`）。`notes` 是 `private(set)`，故经这里改。
     public func reorderNotes(_ f: ([NoteItem]) -> [NoteItem]) { notes = f(notes) }
 
+    /// 记一篇的「上次打开」（连子目录找；只改内存里那条，不重扫、不通知——侧栏不按它排，⌘P 弹出时现读）。找到了 = true。
+    @discardableResult
+    public func setLastOpened(relPath: String, at date: Date) -> Bool {
+        if let i = notes.firstIndex(where: { $0.ref.relPath == relPath }) {
+            notes[i].lastOpenedAt = date
+            return true
+        }
+        return folders.contains { $0.setLastOpened(relPath: relPath, at: date) }
+    }
+
     /// 把库里那行的 UUID / 上次打开补进这一层的条目（`notes` 是 `private(set)`，故由本类型自己改）。
     public func fillNotes(_ cache: [String: LibMarkdownDoc]) {
         for i in notes.indices {

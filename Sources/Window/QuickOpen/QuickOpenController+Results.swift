@@ -122,7 +122,7 @@ extension QuickOpenController {
         let kinds = QuickOpenMatch.itemKinds(q, mode: mode)
         let narrowed = kinds != nil
         var out: [(section: Section, items: [QuickOpenItem], total: Int)] = []
-        let fileKinds: Set<QuickOpenMatch.Kind> = [.pdf, .markdown, .board]
+        let fileKinds = QuickOpenMatch.Mode.files.kinds
         let files = all.filter { fileKinds.contains($0.kind) && (kinds?.contains($0.kind) ?? true) }
         if !files.isEmpty {
             out.append((.recent, Array(files.prefix(narrowed ? 500 : cap(.recent, browsing: true))), files.count))

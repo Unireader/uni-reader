@@ -2,6 +2,10 @@ import Foundation
 
 /// ⌘P 快速打开的匹配与分组（`QUICK-OPEN-PLAN.md §6`、`§8`）。**只依赖 Foundation**，模块测试 `QuickOpenMatchTests`。
 ///
+/// 🔴 安卓有一份 Kotlin 版（`android/…/shared/QuickOpenMatch.kt`，`QUICK-OPEN-PLAN.md §10`）：改这里的规则要同步那边，
+/// 并 `UNIREADER_WRITE_VECTORS=1 swift test --package-path Packages/UniReaderKit --filter QuickOpenVectorsTests` 重写
+/// `spike/quick-open-vectors.txt`，让安卓 `QuickOpenMatchTest` 过。
+///
 /// 2026-12-02 照 Spotlight 重做（用户：「现在匹配的太乱了，我想搜索书名，结果只有 toc」「参考 spotlight 的方案」）：
 /// - 结果**按类别分组**：最佳匹配 / PDF / Markdown 笔记 / 画板 / 习题 / 目录 / 正文，每组先列几条，组头「显示更多」展开；
 /// - 搜索范围（输入框右边四枚按钮，⌘1–⌘4）：文件 / 正文 / 目录 / 习题；
@@ -23,7 +27,7 @@ public enum QuickOpenMatch {
 
     /// 条目是什么。
     public enum Kind: Int, CaseIterable, Sendable {
-        case pdf, markdown, board, exerciseGroup, exercise, toc, content
+        case pdf, markdown, board, web, exerciseGroup, exercise, toc, content
     }
 
     /// 搜索范围（输入框右边四枚按钮，⌘1–⌘4，同 Spotlight 的模式）。没选 = 全部。
@@ -33,7 +37,7 @@ public enum QuickOpenMatch {
         /// 这个范围里列哪几类条目（正文命中另走搜索索引，见 `contentKinds`）。
         public var kinds: Set<Kind> {
             switch self {
-            case .files: return [.pdf, .markdown, .board]
+            case .files: return [.pdf, .markdown, .board, .web]
             case .content: return []
             case .toc: return [.toc]
             case .exercises: return [.exerciseGroup, .exercise]
@@ -43,7 +47,7 @@ public enum QuickOpenMatch {
 
     /// 结果分组，按这个先后显示。
     public enum Section: Int, CaseIterable, Comparable, Sendable {
-        case top, recent, pdf, markdown, board, exercises, toc, content
+        case top, recent, pdf, markdown, board, web, exercises, toc, content
 
         public static func < (a: Section, b: Section) -> Bool { a.rawValue < b.rawValue }
 
@@ -52,6 +56,7 @@ public enum QuickOpenMatch {
             case .pdf: return .pdf
             case .markdown: return .markdown
             case .board: return .board
+            case .web: return .web
             case .exerciseGroup, .exercise: return .exercises
             case .toc: return .toc
             case .content: return .content
@@ -127,6 +132,7 @@ public enum QuickOpenMatch {
         for w in ["pdf"] { m[w] = [.pdf] }
         for w in ["md", "markdown", "note", "notes", "笔记", "markdown笔记"] { m[w] = [.markdown] }
         for w in ["board", "boards", "画板", "画板笔记"] { m[w] = [.board] }
+        for w in ["web", "webpage", "html", "网页"] { m[w] = [.web] }
         for w in ["exercise", "exercises", "题", "习题", "题目"] { m[w] = [.exerciseGroup, .exercise] }
         for w in ["toc", "contents", "目录"] { m[w] = [.toc] }
         for w in ["text", "content", "正文", "内容"] { m[w] = [.content] }

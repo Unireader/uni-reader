@@ -82,6 +82,7 @@ extension QuickOpenController {
         case .document(let id): _ = c.tabs.open(id)
         case .markdown(let ref): c.tabs.openMarkdown(ref)
         case .board(let id): c.tabs.openBoard(id)
+        case .web(let id): _ = c.tabs.openWebDoc(id)
         case .exercises(let scope): c.tabs.openExercises(scope)
         case .exercise(let id, let scope):
             _ = try? AppDelegate.shared?.showExercises(scope, at: id, mode: nil, in: c.workspace, window: c, activate: false)
@@ -142,6 +143,7 @@ extension QuickOpenController {
         case .pdf: return "PDF"
         case .markdown: return L("Markdown Notes")
         case .board: return L("Boards")
+        case .web: return L("Web Pages")
         case .exercises: return L("Exercises")
         case .toc: return L("Contents")
         case .content: return indexBuilding ? String(format: L("%@ · index still building"), L("In Text")) : L("In Text")

@@ -1,7 +1,7 @@
 import Foundation
 import UniCore
 
-/// ⌘P 快速打开里的一条（`QUICK-OPEN-PLAN.md`）：当前窗口工作区里的 PDF / Markdown 笔记 / 画板 / 习题的一组，
+/// ⌘P 快速打开里的一条（`QUICK-OPEN-PLAN.md`）：当前窗口工作区里的 PDF / Markdown 笔记 / 画板 / 网页 / 习题的一组，
 /// 以及（2026-11-28 加的，§6）**单道题**和**目录项**、（2026-12-02 加的，§8）**正文命中**。
 /// 回车打开 = 侧栏单击那一行 / 跳到那道题 / 跳到那一页（`QuickOpenController.open`）。
 struct QuickOpenItem: Equatable {
@@ -9,6 +9,8 @@ struct QuickOpenItem: Equatable {
         case document(String)
         case markdown(NoteRef)
         case board(UUID)
+        /// 网页（`WEB-DOC-PLAN.md`）：同侧栏单击那一行。
+        case web(String)
         case exercises(ExerciseScope)
         /// 一道题：在它那本书（不关联 PDF 的题 = 它那个分组）的题里停到这一道。
         case exercise(id: String, scope: ExerciseScope)
@@ -159,6 +161,13 @@ extension QuickOpenItem {
             recent.append((b.lastOpenedAt ?? .distantPast,
                            QuickOpenItem(target: .board(b.id), kind: .board, title: b.displayName, detail: L("Board"),
                                          symbol: "scribble.variable", pinyin: true)))
+        }
+        for w in ws.webDocs {
+            let title = w.title.isEmpty ? L("Web Page") : w.title
+            let detail = w.groupName.isEmpty ? L("Web Page") : L("Web Page") + " · " + w.groupName
+            recent.append((w.lastOpenedAt ?? .distantPast,
+                           QuickOpenItem(target: .web(w.id), kind: .web, title: title, detail: detail,
+                                         symbol: "globe", context: w.groupName, pinyin: true)))
         }
         // 稳定排序：同一时间（多为「没打开过」）保持原来的先后
         var out = recent.enumerated()

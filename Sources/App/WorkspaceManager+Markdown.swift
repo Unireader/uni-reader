@@ -359,7 +359,10 @@ extension WorkspaceManager {
     func noteWasOpened(_ ref: NoteRef) {
         guard ref.sourceID == NoteRoot.workspaceID,
               let row = markdownDocs.first(where: { $0.relPath == ref.relPath }) else { return }
-        try? store?.updateMarkdownLastOpened(id: row.id)
+        let now = Date()
+        try? store?.updateMarkdownLastOpened(id: row.id, at: now)
+        // 内存里那条也跟着改：从前只写库，要等下次重扫才更新，⌘P「最近打开」里刚开过的笔记排不到前面（2026-12-14）
+        noteTrees.first { $0.source.id == NoteRoot.workspaceID }?.root.setLastOpened(relPath: ref.relPath, at: now)
     }
 
 }

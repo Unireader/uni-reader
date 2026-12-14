@@ -1,0 +1,720 @@
+# 快速打开匹配的跨端向量（Mac 模块测试 QuickOpenVectorsTests 生成，安卓 QuickOpenMatchTest 比对；只许重新生成，别手改）
+item	1000题	pdf	1000题				1	1	0	1000ti	1000t
+item	高数	pdf	高等数学同济第七版				1	1	0	gaodengshuxuetongjidiqiban	gdsxtjdqb
+item	LA	pdf	Linear Algebra				1	1	0		
+item	核心考案	pdf	27徐涛《核心考案》	学习			1	1	0	27xutaohexinkaoan	27xthxka
+item	18讲	pdf	27张宇《高数18讲》强化	强化阶段			1	1	0	27zhangyugaoshu18jiangqianghua	27zygs18jqh
+item	30讲	pdf	27张宇基础30讲概率	基础阶段			1	1	0	27zhangyujichu30jianggailu	27zyjc30jgl
+item	第一章	pdf	第一章 函数与极限（2026版）				1	1	0	diyizhanghanshuyujixian2026ban	dyzhsyjx2026b
+item	Café	pdf	Café Résumé ＰＤＦ				1	1	0		
+item	md:识记	markdown	识记知识点	101思想政治理论/马原			1	1	0	shijizhishidian	sjzsd
+item	md:极限	markdown	数列极限的十二种求法	数学/第一章			1	1	0	shuliejixiandeshierzhongqiufa	sljxdsezqf
+item	md:Straße	markdown	Straße notes				1	1	0		
+item	b:错题	board	高数错题板				1	1	0	gaoshucuotiban	gsctb
+item	b:草稿	board	草稿 3				1	1	0	caogao3	cg3
+item	w:网络	web	计算机网络 · 实验	408			1	1	0	jisuanjiwangluoshiyan	jsjwlsy
+item	w:anim	web	TCP 三次握手动画				1	1	0	tcpsanciwoshoudonghua	tcpscwsdh
+item	g:all	exerciseGroup	全部习题				1	1	0	quanbuxiti	qbxt
+item	g:错题	exerciseGroup	错题本				1	1	0	cuotiben	ctb
+item	g:1000基础	exerciseGroup	1000题 · 基础篇				1	1	0	1000tijichupian	1000tjcp
+item	g:概率	exerciseGroup	27张宇基础30讲概率				1	1	0	27zhangyujichu30jianggailu	27zyjc30jgl
+item	g:概率1	exerciseGroup	第1讲 随机事件与概率	27张宇基础30讲概率			1	1	1	di1jiangsuijishijianyugailu	d1jsjsjygl
+item	e1	exercise	2.7  设函数 f(x)	1000题 基础篇 第二章 一元函数微分学	设函数 f(x) 在 x=0 处连续	2.7	0	0	1		
+item	e2	exercise	12.7  求极限	1000题 基础篇 第十二章	求极限	12.7	0	0	1		
+item	e3	exercise	2.71  求导数	1000题 基础篇 第二章	求导数	2.71	0	0	1		
+item	e4	exercise	2.7  计算二重积分	1000题 强化篇 第二章	计算二重积分	2.7	0	0	1		
+item	e5	exercise	例2.7  证明不等式	高等数学同济第七版 第二章 导数与微分	证明不等式	例2.7	0	0	1		
+item	e6	exercise	例题 7  判断级数敛散性	660题 基础 第2章 级数	判断级数敛散性	7例题|2.7	0	0	1		
+item	e7	exercise	7  3 的倍数有几个	1000题 基础篇 第一章	3 的倍数有几个	7|1.7	0	0	1		
+item	e8	exercise	2  设 X 服从二项	27张宇基础30讲概率 第2讲 一维随机变量	设 X 服从二项分布，已知 P{X≥1} = 5/9，求 p	2|2.2	0	0	1		
+item	toc:第二章 导数与微分	toc	第二章 导数与微分	高等数学同济第七版			0	0	1		
+item	toc:2.7 隐函数的导数	toc	2.7 隐函数的导数	高等数学同济第七版 第二章 导数与微分			0	0	1		
+item	toc:1 前言	toc	1 前言	27徐涛《核心考案》			0	0	1		
+item	toc:2 第一章 辩证唯物论	toc	2 第一章 辩证唯物论	27徐涛《核心考案》 2 马克思主义基本原理			0	0	1		
+item	toc:3 第二章 唯物辩证法	toc	3 第二章 唯物辩证法	27徐涛《核心考案》 2 马克思主义基本原理			0	0	1		
+item	toc:目录	toc	目录	27张宇基础30讲概率			0	0	1		
+norm	27张宇《高数18讲》强化	27张宇高数18讲强化
+norm	模考一测试 解析版（8.31）	模考一测试解析版8.31
+norm	7  3 的倍数	7 3的倍数
+norm	Linear  Algebra	linearalgebra
+norm	ＰＤＦ	pdf
+norm	Café Résumé	caferesume
+norm	Straße	strasse
+norm	第一章 1.2节	第一章1.2节
+norm	1.2.3	1.2.3
+norm	.5	5
+norm	3.	3
+norm	a-b_c/d	abcd
+norm	全角　空格	全角空格
+norm	TCP/IP（第5版）	tcpip第5版
+split	基础2.7	基础|2.7
+split	例2.7	例|2.7
+split	1000题	1000|题
+split	7 3	7|3
+split	第一章	第|一|章
+split	第12章	第|12|章
+split	2.7.1节	2.7.1|节
+split	abc	abc
+split	十二种	十二|种
+find	2.7	2.7隐函数	0
+find	2.7	12.7	-
+find	2.7	2.71	-
+find	2.7	1.2.7	-
+find	2.7	12.7与例2.7	6
+find	100	1000题	-
+find	7	7 3的倍数	0
+find	一	第一章	1
+find	一	十一	-
+find	章	第一章	2
+find	ab	xxabyy	2
+find		abc	-
+ordinal	第二章 一元函数微分学	2
+ordinal	第12章	12
+ordinal	第十二章	12
+ordinal	第一百零五讲	105
+ordinal	2.3 导数	2.3
+ordinal	Chapter 4 Limits	4
+ordinal	§3 习题	3
+ordinal	前言	-
+ordinal	第 3 节	3
+alias	7	基础|第2章 级数	2.7
+alias	例2.7	第二章	
+alias	12	第十章|前言	10.12
+alias	3	绪论	
+parse	kind:pdf 高数	pdf	0	高数	高数/高数
+parse	种类：笔记 极限	markdown	0	极限	极限/极限
+parse	类型:习题	exercise|exerciseGroup	0		
+parse	kind:p		0		
+parse	name:极限 数列		1	极限 数列	极限/极限|数列/数列
+parse	模板：37题		0	模板：37题	模板37题/模板,37,题
+parse	kind:网页 网络	web	0	网络	网络/网络
+parse	  多个   空格  		0	多个 空格	多个/多个|空格/空格
+parse	名称:		1		
+parse	kind:目录 唯物	toc	0	唯物	唯物/唯物
+kinds	核心考案	-	nil	annotation|markdown|pdf
+q	核心考案	-	1	50	#pdf/1|核心考案
+q	核心考案	-	0	2	#pdf/1|核心考案
+kinds	核心考案	files	board|markdown|pdf|web	nil
+q	核心考案	files	1	50	#pdf/1|核心考案
+kinds	核心考案	content		annotation|markdown|pdf
+q	核心考案	content	1	50	
+kinds	核心考案	toc	toc	nil
+q	核心考案	toc	1	50	
+kinds	核心考案	exercises	exercise|exerciseGroup	nil
+q	核心考案	exercises	1	50	
+kinds	核心考案 唯物论	-	nil	annotation|markdown|pdf
+q	核心考案 唯物论	-	1	50	#toc/1|toc:2 第一章 辩证唯物论
+q	核心考案 唯物论	-	0	2	#toc/1|toc:2 第一章 辩证唯物论
+kinds	核心考案 唯物论	files	board|markdown|pdf|web	nil
+q	核心考案 唯物论	files	1	50	
+kinds	核心考案 唯物论	content		annotation|markdown|pdf
+q	核心考案 唯物论	content	1	50	
+kinds	核心考案 唯物论	toc	toc	nil
+q	核心考案 唯物论	toc	1	50	#toc/1|toc:2 第一章 辩证唯物论
+kinds	核心考案 唯物论	exercises	exercise|exerciseGroup	nil
+q	核心考案 唯物论	exercises	1	50	
+kinds	张宇高数18讲强化	-	nil	annotation|markdown|pdf
+q	张宇高数18讲强化	-	1	50	#pdf/1|18讲
+q	张宇高数18讲强化	-	0	2	#pdf/1|18讲
+kinds	张宇高数18讲强化	files	board|markdown|pdf|web	nil
+q	张宇高数18讲强化	files	1	50	#pdf/1|18讲
+kinds	张宇高数18讲强化	content		annotation|markdown|pdf
+q	张宇高数18讲强化	content	1	50	
+kinds	张宇高数18讲强化	toc	toc	nil
+q	张宇高数18讲强化	toc	1	50	
+kinds	张宇高数18讲强化	exercises	exercise|exerciseGroup	nil
+q	张宇高数18讲强化	exercises	1	50	
+kinds	概率9讲	-	nil	annotation|markdown|pdf
+q	概率9讲	-	1	50	
+q	概率9讲	-	0	2	
+kinds	概率9讲	files	board|markdown|pdf|web	nil
+q	概率9讲	files	1	50	
+kinds	概率9讲	content		annotation|markdown|pdf
+q	概率9讲	content	1	50	
+kinds	概率9讲	toc	toc	nil
+q	概率9讲	toc	1	50	
+kinds	概率9讲	exercises	exercise|exerciseGroup	nil
+q	概率9讲	exercises	1	50	
+kinds	二项分布	-	nil	annotation|markdown|pdf
+q	二项分布	-	1	50	#exercises/1|e8
+q	二项分布	-	0	2	#exercises/1|e8
+kinds	二项分布	files	board|markdown|pdf|web	nil
+q	二项分布	files	1	50	
+kinds	二项分布	content		annotation|markdown|pdf
+q	二项分布	content	1	50	
+kinds	二项分布	toc	toc	nil
+q	二项分布	toc	1	50	
+kinds	二项分布	exercises	exercise|exerciseGroup	nil
+q	二项分布	exercises	1	50	#exercises/1|e8
+kinds	27张宇基础30讲概率	-	nil	annotation|markdown|pdf
+q	27张宇基础30讲概率	-	1	50	#top/1|30讲|#exercises/1|g:概率
+q	27张宇基础30讲概率	-	0	2	#pdf/1|30讲|#exercises/1|g:概率
+kinds	27张宇基础30讲概率	files	board|markdown|pdf|web	nil
+q	27张宇基础30讲概率	files	1	50	#pdf/1|30讲
+kinds	27张宇基础30讲概率	content		annotation|markdown|pdf
+q	27张宇基础30讲概率	content	1	50	
+kinds	27张宇基础30讲概率	toc	toc	nil
+q	27张宇基础30讲概率	toc	1	50	
+kinds	27张宇基础30讲概率	exercises	exercise|exerciseGroup	nil
+q	27张宇基础30讲概率	exercises	1	50	#exercises/1|g:概率
+kinds	基础30讲概率 第1讲	-	nil	annotation|markdown|pdf
+q	基础30讲概率 第1讲	-	1	50	#exercises/1|g:概率1
+q	基础30讲概率 第1讲	-	0	2	#exercises/1|g:概率1
+kinds	基础30讲概率 第1讲	files	board|markdown|pdf|web	nil
+q	基础30讲概率 第1讲	files	1	50	
+kinds	基础30讲概率 第1讲	content		annotation|markdown|pdf
+q	基础30讲概率 第1讲	content	1	50	
+kinds	基础30讲概率 第1讲	toc	toc	nil
+q	基础30讲概率 第1讲	toc	1	50	
+kinds	基础30讲概率 第1讲	exercises	exercise|exerciseGroup	nil
+q	基础30讲概率 第1讲	exercises	1	50	#exercises/1|g:概率1
+kinds	马原	-	nil	annotation|markdown|pdf
+q	马原	-	1	50	#markdown/1|md:识记
+q	马原	-	0	2	#markdown/1|md:识记
+kinds	马原	files	board|markdown|pdf|web	nil
+q	马原	files	1	50	#markdown/1|md:识记
+kinds	马原	content		annotation|markdown|pdf
+q	马原	content	1	50	
+kinds	马原	toc	toc	nil
+q	马原	toc	1	50	
+kinds	马原	exercises	exercise|exerciseGroup	nil
+q	马原	exercises	1	50	
+kinds	1000题 基础2.7	-	nil	annotation|markdown|pdf
+q	1000题 基础2.7	-	1	50	#exercises/1|e1
+q	1000题 基础2.7	-	0	2	#exercises/1|e1
+kinds	1000题 基础2.7	files	board|markdown|pdf|web	nil
+q	1000题 基础2.7	files	1	50	
+kinds	1000题 基础2.7	content		annotation|markdown|pdf
+q	1000题 基础2.7	content	1	50	
+kinds	1000题 基础2.7	toc	toc	nil
+q	1000题 基础2.7	toc	1	50	
+kinds	1000题 基础2.7	exercises	exercise|exerciseGroup	nil
+q	1000题 基础2.7	exercises	1	50	#exercises/1|e1
+kinds	例2.7	-	nil	annotation|markdown|pdf
+q	例2.7	-	1	50	#top/1|e5|#exercises/1|e6
+q	例2.7	-	0	2	#exercises/2|e5|e6
+kinds	例2.7	files	board|markdown|pdf|web	nil
+q	例2.7	files	1	50	
+kinds	例2.7	content		annotation|markdown|pdf
+q	例2.7	content	1	50	
+kinds	例2.7	toc	toc	nil
+q	例2.7	toc	1	50	
+kinds	例2.7	exercises	exercise|exerciseGroup	nil
+q	例2.7	exercises	1	50	#top/1|e5|#exercises/1|e6
+kinds	2.7	-	nil	annotation|markdown|pdf
+q	2.7	-	1	50	#top/1|e1|#exercises/3|e4|e5|e6|#toc/1|toc:2.7 隐函数的导数
+q	2.7	-	0	2	#exercises/4|e1|e4|#toc/1|toc:2.7 隐函数的导数
+kinds	2.7	files	board|markdown|pdf|web	nil
+q	2.7	files	1	50	
+kinds	2.7	content		annotation|markdown|pdf
+q	2.7	content	1	50	
+kinds	2.7	toc	toc	nil
+q	2.7	toc	1	50	#toc/1|toc:2.7 隐函数的导数
+kinds	2.7	exercises	exercise|exerciseGroup	nil
+q	2.7	exercises	1	50	#top/1|e1|#exercises/3|e4|e5|e6
+kinds	660题 2.7	-	nil	annotation|markdown|pdf
+q	660题 2.7	-	1	50	#exercises/1|e6
+q	660题 2.7	-	0	2	#exercises/1|e6
+kinds	660题 2.7	files	board|markdown|pdf|web	nil
+q	660题 2.7	files	1	50	
+kinds	660题 2.7	content		annotation|markdown|pdf
+q	660题 2.7	content	1	50	
+kinds	660题 2.7	toc	toc	nil
+q	660题 2.7	toc	1	50	
+kinds	660题 2.7	exercises	exercise|exerciseGroup	nil
+q	660题 2.7	exercises	1	50	#exercises/1|e6
+kinds	1000题 7	-	nil	annotation|markdown|pdf
+q	1000题 7	-	1	50	#exercises/1|e7
+q	1000题 7	-	0	2	#exercises/1|e7
+kinds	1000题 7	files	board|markdown|pdf|web	nil
+q	1000题 7	files	1	50	
+kinds	1000题 7	content		annotation|markdown|pdf
+q	1000题 7	content	1	50	
+kinds	1000题 7	toc	toc	nil
+q	1000题 7	toc	1	50	
+kinds	1000题 7	exercises	exercise|exerciseGroup	nil
+q	1000题 7	exercises	1	50	#exercises/1|e7
+kinds	导数	-	nil	annotation|markdown|pdf
+q	导数	-	1	50	#top/1|toc:第二章 导数与微分|#exercises/1|e3|#toc/1|toc:2.7 隐函数的导数
+q	导数	-	0	2	#exercises/1|e3|#toc/2|toc:第二章 导数与微分|toc:2.7 隐函数的导数
+kinds	导数	files	board|markdown|pdf|web	nil
+q	导数	files	1	50	
+kinds	导数	content		annotation|markdown|pdf
+q	导数	content	1	50	
+kinds	导数	toc	toc	nil
+q	导数	toc	1	50	#top/1|toc:第二章 导数与微分|#toc/1|toc:2.7 隐函数的导数
+kinds	导数	exercises	exercise|exerciseGroup	nil
+q	导数	exercises	1	50	#exercises/1|e3
+kinds	张宇	-	nil	annotation|markdown|pdf
+q	张宇	-	1	50	#top/1|18讲|#pdf/1|30讲|#exercises/1|g:概率
+q	张宇	-	0	2	#pdf/2|18讲|30讲|#exercises/1|g:概率
+kinds	张宇	files	board|markdown|pdf|web	nil
+q	张宇	files	1	50	#top/1|18讲|#pdf/1|30讲
+kinds	张宇	content		annotation|markdown|pdf
+q	张宇	content	1	50	
+kinds	张宇	toc	toc	nil
+q	张宇	toc	1	50	
+kinds	张宇	exercises	exercise|exerciseGroup	nil
+q	张宇	exercises	1	50	#exercises/1|g:概率
+kinds	第	-	nil	annotation|markdown|pdf
+q	第	-	1	50	#top/1|第一章|#pdf/1|高数|#markdown/1|md:极限|#exercises/1|g:概率1|#toc/3|toc:第二章 导数与微分|toc:2 第一章 辩证唯物论|toc:3 第二章 唯物辩证法
+q	第	-	0	2	#pdf/2|第一章|高数|#markdown/1|md:极限|#exercises/1|g:概率1|#toc/3|toc:第二章 导数与微分|toc:2 第一章 辩证唯物论
+kinds	第	files	board|markdown|pdf|web	nil
+q	第	files	1	50	#top/1|第一章|#pdf/1|高数|#markdown/1|md:极限
+kinds	第	content		annotation|markdown|pdf
+q	第	content	1	50	
+kinds	第	toc	toc	nil
+q	第	toc	1	50	#top/1|toc:第二章 导数与微分|#toc/2|toc:2 第一章 辩证唯物论|toc:3 第二章 唯物辩证法
+kinds	第	exercises	exercise|exerciseGroup	nil
+q	第	exercises	1	50	#exercises/1|g:概率1
+kinds	唯物	-	nil	annotation|markdown|pdf
+q	唯物	-	1	50	#top/1|toc:3 第二章 唯物辩证法|#toc/1|toc:2 第一章 辩证唯物论
+q	唯物	-	0	2	#toc/2|toc:3 第二章 唯物辩证法|toc:2 第一章 辩证唯物论
+kinds	唯物	files	board|markdown|pdf|web	nil
+q	唯物	files	1	50	
+kinds	唯物	content		annotation|markdown|pdf
+q	唯物	content	1	50	
+kinds	唯物	toc	toc	nil
+q	唯物	toc	1	50	#top/1|toc:3 第二章 唯物辩证法|#toc/1|toc:2 第一章 辩证唯物论
+kinds	唯物	exercises	exercise|exerciseGroup	nil
+q	唯物	exercises	1	50	
+kinds	1000	-	nil	annotation|markdown|pdf
+q	1000	-	1	50	#top/1|1000题|#exercises/1|g:1000基础
+q	1000	-	0	2	#pdf/1|1000题|#exercises/1|g:1000基础
+kinds	1000	files	board|markdown|pdf|web	nil
+q	1000	files	1	50	#pdf/1|1000题
+kinds	1000	content		annotation|markdown|pdf
+q	1000	content	1	50	
+kinds	1000	toc	toc	nil
+q	1000	toc	1	50	
+kinds	1000	exercises	exercise|exerciseGroup	nil
+q	1000	exercises	1	50	#exercises/1|g:1000基础
+kinds	kind:习题 2.7	-	exercise|exerciseGroup	nil
+q	kind:习题 2.7	-	1	50	#top/1|e1|#exercises/3|e4|e5|e6
+q	kind:习题 2.7	-	0	2	#exercises/4|e1|e4
+kinds	kind:习题 2.7	files		nil
+q	kind:习题 2.7	files	1	50	
+kinds	kind:习题 2.7	content		annotation|markdown|pdf
+q	kind:习题 2.7	content	1	50	
+kinds	kind:习题 2.7	toc		nil
+q	kind:习题 2.7	toc	1	50	
+kinds	kind:习题 2.7	exercises	exercise|exerciseGroup	nil
+q	kind:习题 2.7	exercises	1	50	#top/1|e1|#exercises/3|e4|e5|e6
+kinds	gdsx	-	nil	annotation|markdown|pdf
+q	gdsx	-	1	50	#pdf/1|高数
+q	gdsx	-	0	2	#pdf/1|高数
+kinds	gdsx	files	board|markdown|pdf|web	nil
+q	gdsx	files	1	50	#pdf/1|高数
+kinds	gdsx	content		annotation|markdown|pdf
+q	gdsx	content	1	50	
+kinds	gdsx	toc	toc	nil
+q	gdsx	toc	1	50	
+kinds	gdsx	exercises	exercise|exerciseGroup	nil
+q	gdsx	exercises	1	50	
+kinds	gaodeng	-	nil	annotation|markdown|pdf
+q	gaodeng	-	1	50	#pdf/1|高数
+q	gaodeng	-	0	2	#pdf/1|高数
+kinds	gaodeng	files	board|markdown|pdf|web	nil
+q	gaodeng	files	1	50	#pdf/1|高数
+kinds	gaodeng	content		annotation|markdown|pdf
+q	gaodeng	content	1	50	
+kinds	gaodeng	toc	toc	nil
+q	gaodeng	toc	1	50	
+kinds	gaodeng	exercises	exercise|exerciseGroup	nil
+q	gaodeng	exercises	1	50	
+kinds	高数同济	-	nil	annotation|markdown|pdf
+q	高数同济	-	1	50	#pdf/1|高数
+q	高数同济	-	0	2	#pdf/1|高数
+kinds	高数同济	files	board|markdown|pdf|web	nil
+q	高数同济	files	1	50	#pdf/1|高数
+kinds	高数同济	content		annotation|markdown|pdf
+q	高数同济	content	1	50	
+kinds	高数同济	toc	toc	nil
+q	高数同济	toc	1	50	
+kinds	高数同济	exercises	exercise|exerciseGroup	nil
+q	高数同济	exercises	1	50	
+kinds	同济	-	nil	annotation|markdown|pdf
+q	同济	-	1	50	#pdf/1|高数
+q	同济	-	0	2	#pdf/1|高数
+kinds	同济	files	board|markdown|pdf|web	nil
+q	同济	files	1	50	#pdf/1|高数
+kinds	同济	content		annotation|markdown|pdf
+q	同济	content	1	50	
+kinds	同济	toc	toc	nil
+q	同济	toc	1	50	
+kinds	同济	exercises	exercise|exerciseGroup	nil
+q	同济	exercises	1	50	
+kinds	学习	-	nil	annotation|markdown|pdf
+q	学习	-	1	50	#pdf/1|核心考案
+q	学习	-	0	2	#pdf/1|核心考案
+kinds	学习	files	board|markdown|pdf|web	nil
+q	学习	files	1	50	#pdf/1|核心考案
+kinds	学习	content		annotation|markdown|pdf
+q	学习	content	1	50	
+kinds	学习	toc	toc	nil
+q	学习	toc	1	50	
+kinds	学习	exercises	exercise|exerciseGroup	nil
+q	学习	exercises	1	50	
+kinds	name:学习	-	nil	nil
+q	name:学习	-	1	50	
+q	name:学习	-	0	2	
+kinds	name:学习	files	board|markdown|pdf|web	nil
+q	name:学习	files	1	50	
+kinds	name:学习	content		nil
+q	name:学习	content	1	50	
+kinds	name:学习	toc	toc	nil
+q	name:学习	toc	1	50	
+kinds	name:学习	exercises	exercise|exerciseGroup	nil
+q	name:学习	exercises	1	50	
+kinds	name:核心考案	-	nil	nil
+q	name:核心考案	-	1	50	#pdf/1|核心考案
+q	name:核心考案	-	0	2	#pdf/1|核心考案
+kinds	name:核心考案	files	board|markdown|pdf|web	nil
+q	name:核心考案	files	1	50	#pdf/1|核心考案
+kinds	name:核心考案	content		nil
+q	name:核心考案	content	1	50	
+kinds	name:核心考案	toc	toc	nil
+q	name:核心考案	toc	1	50	
+kinds	name:核心考案	exercises	exercise|exerciseGroup	nil
+q	name:核心考案	exercises	1	50	
+kinds		-	nil	nil
+q		-	1	50	
+q		-	0	2	
+kinds		files	board|markdown|pdf|web	nil
+q		files	1	50	
+kinds		content		nil
+q		content	1	50	
+kinds		toc	toc	nil
+q		toc	1	50	
+kinds		exercises	exercise|exerciseGroup	nil
+q		exercises	1	50	
+kinds	网页	-	nil	annotation|markdown|pdf
+q	网页	-	1	50	
+q	网页	-	0	2	
+kinds	网页	files	board|markdown|pdf|web	nil
+q	网页	files	1	50	
+kinds	网页	content		annotation|markdown|pdf
+q	网页	content	1	50	
+kinds	网页	toc	toc	nil
+q	网页	toc	1	50	
+kinds	网页	exercises	exercise|exerciseGroup	nil
+q	网页	exercises	1	50	
+kinds	kind:网页	-	web	nil
+q	kind:网页	-	1	50	
+q	kind:网页	-	0	2	
+kinds	kind:网页	files	web	nil
+q	kind:网页	files	1	50	
+kinds	kind:网页	content		nil
+q	kind:网页	content	1	50	
+kinds	kind:网页	toc		nil
+q	kind:网页	toc	1	50	
+kinds	kind:网页	exercises		nil
+q	kind:网页	exercises	1	50	
+kinds	jsj	-	nil	annotation|markdown|pdf
+q	jsj	-	1	50	#top/1|w:网络|#exercises/1|g:概率1
+q	jsj	-	0	2	#web/1|w:网络|#exercises/1|g:概率1
+kinds	jsj	files	board|markdown|pdf|web	nil
+q	jsj	files	1	50	#web/1|w:网络
+kinds	jsj	content		annotation|markdown|pdf
+q	jsj	content	1	50	
+kinds	jsj	toc	toc	nil
+q	jsj	toc	1	50	
+kinds	jsj	exercises	exercise|exerciseGroup	nil
+q	jsj	exercises	1	50	#exercises/1|g:概率1
+kinds	jisuanji	-	nil	annotation|markdown|pdf
+q	jisuanji	-	1	50	#web/1|w:网络
+q	jisuanji	-	0	2	#web/1|w:网络
+kinds	jisuanji	files	board|markdown|pdf|web	nil
+q	jisuanji	files	1	50	#web/1|w:网络
+kinds	jisuanji	content		annotation|markdown|pdf
+q	jisuanji	content	1	50	
+kinds	jisuanji	toc	toc	nil
+q	jisuanji	toc	1	50	
+kinds	jisuanji	exercises	exercise|exerciseGroup	nil
+q	jisuanji	exercises	1	50	
+kinds	wl	-	nil	annotation|markdown|pdf
+q	wl	-	1	50	#web/1|w:网络
+q	wl	-	0	2	#web/1|w:网络
+kinds	wl	files	board|markdown|pdf|web	nil
+q	wl	files	1	50	#web/1|w:网络
+kinds	wl	content		annotation|markdown|pdf
+q	wl	content	1	50	
+kinds	wl	toc	toc	nil
+q	wl	toc	1	50	
+kinds	wl	exercises	exercise|exerciseGroup	nil
+q	wl	exercises	1	50	
+kinds	握手	-	nil	annotation|markdown|pdf
+q	握手	-	1	50	#web/1|w:anim
+q	握手	-	0	2	#web/1|w:anim
+kinds	握手	files	board|markdown|pdf|web	nil
+q	握手	files	1	50	#web/1|w:anim
+kinds	握手	content		annotation|markdown|pdf
+q	握手	content	1	50	
+kinds	握手	toc	toc	nil
+q	握手	toc	1	50	
+kinds	握手	exercises	exercise|exerciseGroup	nil
+q	握手	exercises	1	50	
+kinds	tcp	-	nil	annotation|markdown|pdf
+q	tcp	-	1	50	#web/1|w:anim
+q	tcp	-	0	2	#web/1|w:anim
+kinds	tcp	files	board|markdown|pdf|web	nil
+q	tcp	files	1	50	#web/1|w:anim
+kinds	tcp	content		annotation|markdown|pdf
+q	tcp	content	1	50	
+kinds	tcp	toc	toc	nil
+q	tcp	toc	1	50	
+kinds	tcp	exercises	exercise|exerciseGroup	nil
+q	tcp	exercises	1	50	
+kinds	kind:画板	-	board	nil
+q	kind:画板	-	1	50	
+q	kind:画板	-	0	2	
+kinds	kind:画板	files	board	nil
+q	kind:画板	files	1	50	
+kinds	kind:画板	content		nil
+q	kind:画板	content	1	50	
+kinds	kind:画板	toc		nil
+q	kind:画板	toc	1	50	
+kinds	kind:画板	exercises		nil
+q	kind:画板	exercises	1	50	
+kinds	错题	-	nil	annotation|markdown|pdf
+q	错题	-	1	50	#top/1|g:错题|#board/1|b:错题
+q	错题	-	0	2	#board/1|b:错题|#exercises/1|g:错题
+kinds	错题	files	board|markdown|pdf|web	nil
+q	错题	files	1	50	#board/1|b:错题
+kinds	错题	content		annotation|markdown|pdf
+q	错题	content	1	50	
+kinds	错题	toc	toc	nil
+q	错题	toc	1	50	
+kinds	错题	exercises	exercise|exerciseGroup	nil
+q	错题	exercises	1	50	#exercises/1|g:错题
+kinds	ctb	-	nil	annotation|markdown|pdf
+q	ctb	-	1	50	#top/1|g:错题|#board/1|b:错题
+q	ctb	-	0	2	#board/1|b:错题|#exercises/1|g:错题
+kinds	ctb	files	board|markdown|pdf|web	nil
+q	ctb	files	1	50	#board/1|b:错题
+kinds	ctb	content		annotation|markdown|pdf
+q	ctb	content	1	50	
+kinds	ctb	toc	toc	nil
+q	ctb	toc	1	50	
+kinds	ctb	exercises	exercise|exerciseGroup	nil
+q	ctb	exercises	1	50	#exercises/1|g:错题
+kinds	草稿3	-	nil	annotation|markdown|pdf
+q	草稿3	-	1	50	#board/1|b:草稿
+q	草稿3	-	0	2	#board/1|b:草稿
+kinds	草稿3	files	board|markdown|pdf|web	nil
+q	草稿3	files	1	50	#board/1|b:草稿
+kinds	草稿3	content		annotation|markdown|pdf
+q	草稿3	content	1	50	
+kinds	草稿3	toc	toc	nil
+q	草稿3	toc	1	50	
+kinds	草稿3	exercises	exercise|exerciseGroup	nil
+q	草稿3	exercises	1	50	
+kinds	3	-	nil	annotation|markdown|pdf
+q	3	-	1	50	#top/1|toc:3 第二章 唯物辩证法|#board/1|b:草稿|#exercises/1|e7
+q	3	-	0	2	#board/1|b:草稿|#exercises/1|e7|#toc/1|toc:3 第二章 唯物辩证法
+kinds	3	files	board|markdown|pdf|web	nil
+q	3	files	1	50	#board/1|b:草稿
+kinds	3	content		annotation|markdown|pdf
+q	3	content	1	50	
+kinds	3	toc	toc	nil
+q	3	toc	1	50	#toc/1|toc:3 第二章 唯物辩证法
+kinds	3	exercises	exercise|exerciseGroup	nil
+q	3	exercises	1	50	#exercises/1|e7
+kinds	第一章	-	nil	annotation|markdown|pdf
+q	第一章	-	1	50	#top/1|第一章|#markdown/1|md:极限|#toc/1|toc:2 第一章 辩证唯物论
+q	第一章	-	0	2	#pdf/1|第一章|#markdown/1|md:极限|#toc/1|toc:2 第一章 辩证唯物论
+kinds	第一章	files	board|markdown|pdf|web	nil
+q	第一章	files	1	50	#top/1|第一章|#markdown/1|md:极限
+kinds	第一章	content		annotation|markdown|pdf
+q	第一章	content	1	50	
+kinds	第一章	toc	toc	nil
+q	第一章	toc	1	50	#toc/1|toc:2 第一章 辩证唯物论
+kinds	第一章	exercises	exercise|exerciseGroup	nil
+q	第一章	exercises	1	50	
+kinds	一章	-	nil	annotation|markdown|pdf
+q	一章	-	1	50	#top/1|第一章|#markdown/1|md:极限|#toc/1|toc:2 第一章 辩证唯物论
+q	一章	-	0	2	#pdf/1|第一章|#markdown/1|md:极限|#toc/1|toc:2 第一章 辩证唯物论
+kinds	一章	files	board|markdown|pdf|web	nil
+q	一章	files	1	50	#top/1|第一章|#markdown/1|md:极限
+kinds	一章	content		annotation|markdown|pdf
+q	一章	content	1	50	
+kinds	一章	toc	toc	nil
+q	一章	toc	1	50	#toc/1|toc:2 第一章 辩证唯物论
+kinds	一章	exercises	exercise|exerciseGroup	nil
+q	一章	exercises	1	50	
+kinds	函数极限	-	nil	annotation|markdown|pdf
+q	函数极限	-	1	50	#pdf/1|第一章
+q	函数极限	-	0	2	#pdf/1|第一章
+kinds	函数极限	files	board|markdown|pdf|web	nil
+q	函数极限	files	1	50	#pdf/1|第一章
+kinds	函数极限	content		annotation|markdown|pdf
+q	函数极限	content	1	50	
+kinds	函数极限	toc	toc	nil
+q	函数极限	toc	1	50	
+kinds	函数极限	exercises	exercise|exerciseGroup	nil
+q	函数极限	exercises	1	50	
+kinds	hsjx	-	nil	annotation|markdown|pdf
+q	hsjx	-	1	50	
+q	hsjx	-	0	2	
+kinds	hsjx	files	board|markdown|pdf|web	nil
+q	hsjx	files	1	50	
+kinds	hsjx	content		annotation|markdown|pdf
+q	hsjx	content	1	50	
+kinds	hsjx	toc	toc	nil
+q	hsjx	toc	1	50	
+kinds	hsjx	exercises	exercise|exerciseGroup	nil
+q	hsjx	exercises	1	50	
+kinds	十二种	-	nil	annotation|markdown|pdf
+q	十二种	-	1	50	#markdown/1|md:极限
+q	十二种	-	0	2	#markdown/1|md:极限
+kinds	十二种	files	board|markdown|pdf|web	nil
+q	十二种	files	1	50	#markdown/1|md:极限
+kinds	十二种	content		annotation|markdown|pdf
+q	十二种	content	1	50	
+kinds	十二种	toc	toc	nil
+q	十二种	toc	1	50	
+kinds	十二种	exercises	exercise|exerciseGroup	nil
+q	十二种	exercises	1	50	
+kinds	12种	-	nil	annotation|markdown|pdf
+q	12种	-	1	50	
+q	12种	-	0	2	
+kinds	12种	files	board|markdown|pdf|web	nil
+q	12种	files	1	50	
+kinds	12种	content		annotation|markdown|pdf
+q	12种	content	1	50	
+kinds	12种	toc	toc	nil
+q	12种	toc	1	50	
+kinds	12种	exercises	exercise|exerciseGroup	nil
+q	12种	exercises	1	50	
+kinds	cafe	-	nil	annotation|markdown|pdf
+q	cafe	-	1	50	#pdf/1|Café
+q	cafe	-	0	2	#pdf/1|Café
+kinds	cafe	files	board|markdown|pdf|web	nil
+q	cafe	files	1	50	#pdf/1|Café
+kinds	cafe	content		annotation|markdown|pdf
+q	cafe	content	1	50	
+kinds	cafe	toc	toc	nil
+q	cafe	toc	1	50	
+kinds	cafe	exercises	exercise|exerciseGroup	nil
+q	cafe	exercises	1	50	
+kinds	resume pdf	-	nil	annotation|markdown|pdf
+q	resume pdf	-	1	50	#pdf/1|Café
+q	resume pdf	-	0	2	#pdf/1|Café
+kinds	resume pdf	files	board|markdown|pdf|web	nil
+q	resume pdf	files	1	50	#pdf/1|Café
+kinds	resume pdf	content		annotation|markdown|pdf
+q	resume pdf	content	1	50	
+kinds	resume pdf	toc	toc	nil
+q	resume pdf	toc	1	50	
+kinds	resume pdf	exercises	exercise|exerciseGroup	nil
+q	resume pdf	exercises	1	50	
+kinds	strasse	-	nil	annotation|markdown|pdf
+q	strasse	-	1	50	#markdown/1|md:Straße
+q	strasse	-	0	2	#markdown/1|md:Straße
+kinds	strasse	files	board|markdown|pdf|web	nil
+q	strasse	files	1	50	#markdown/1|md:Straße
+kinds	strasse	content		annotation|markdown|pdf
+q	strasse	content	1	50	
+kinds	strasse	toc	toc	nil
+q	strasse	toc	1	50	
+kinds	strasse	exercises	exercise|exerciseGroup	nil
+q	strasse	exercises	1	50	
+kinds	STRASSE	-	nil	annotation|markdown|pdf
+q	STRASSE	-	1	50	#markdown/1|md:Straße
+q	STRASSE	-	0	2	#markdown/1|md:Straße
+kinds	STRASSE	files	board|markdown|pdf|web	nil
+q	STRASSE	files	1	50	#markdown/1|md:Straße
+kinds	STRASSE	content		annotation|markdown|pdf
+q	STRASSE	content	1	50	
+kinds	STRASSE	toc	toc	nil
+q	STRASSE	toc	1	50	
+kinds	STRASSE	exercises	exercise|exerciseGroup	nil
+q	STRASSE	exercises	1	50	
+kinds	ＰＤＦ	-	nil	annotation|markdown|pdf
+q	ＰＤＦ	-	1	50	#pdf/1|Café
+q	ＰＤＦ	-	0	2	#pdf/1|Café
+kinds	ＰＤＦ	files	board|markdown|pdf|web	nil
+q	ＰＤＦ	files	1	50	#pdf/1|Café
+kinds	ＰＤＦ	content		annotation|markdown|pdf
+q	ＰＤＦ	content	1	50	
+kinds	ＰＤＦ	toc	toc	nil
+q	ＰＤＦ	toc	1	50	
+kinds	ＰＤＦ	exercises	exercise|exerciseGroup	nil
+q	ＰＤＦ	exercises	1	50	
+kinds	408	-	nil	annotation|markdown|pdf
+q	408	-	1	50	#web/1|w:网络
+q	408	-	0	2	#web/1|w:网络
+kinds	408	files	board|markdown|pdf|web	nil
+q	408	files	1	50	#web/1|w:网络
+kinds	408	content		annotation|markdown|pdf
+q	408	content	1	50	
+kinds	408	toc	toc	nil
+q	408	toc	1	50	
+kinds	408	exercises	exercise|exerciseGroup	nil
+q	408	exercises	1	50	
+kinds	kind:pdf 张宇	-	pdf	annotation|pdf
+q	kind:pdf 张宇	-	1	50	#top/1|18讲|#pdf/1|30讲
+q	kind:pdf 张宇	-	0	2	#pdf/2|18讲|30讲
+kinds	kind:pdf 张宇	files	pdf	nil
+q	kind:pdf 张宇	files	1	50	#top/1|18讲|#pdf/1|30讲
+kinds	kind:pdf 张宇	content		annotation|pdf
+q	kind:pdf 张宇	content	1	50	
+kinds	kind:pdf 张宇	toc		nil
+q	kind:pdf 张宇	toc	1	50	
+kinds	kind:pdf 张宇	exercises		nil
+q	kind:pdf 张宇	exercises	1	50	
+kinds	kind:笔记	-	markdown	nil
+q	kind:笔记	-	1	50	
+q	kind:笔记	-	0	2	
+kinds	kind:笔记	files	markdown	nil
+q	kind:笔记	files	1	50	
+kinds	kind:笔记	content		nil
+q	kind:笔记	content	1	50	
+kinds	kind:笔记	toc		nil
+q	kind:笔记	toc	1	50	
+kinds	kind:笔记	exercises		nil
+q	kind:笔记	exercises	1	50	
+kinds	数学 极限	-	nil	annotation|markdown|pdf
+q	数学 极限	-	1	50	#markdown/1|md:极限
+q	数学 极限	-	0	2	#markdown/1|md:极限
+kinds	数学 极限	files	board|markdown|pdf|web	nil
+q	数学 极限	files	1	50	#markdown/1|md:极限
+kinds	数学 极限	content		annotation|markdown|pdf
+q	数学 极限	content	1	50	
+kinds	数学 极限	toc	toc	nil
+q	数学 极限	toc	1	50	
+kinds	数学 极限	exercises	exercise|exerciseGroup	nil
+q	数学 极限	exercises	1	50	
+kinds	Linear	-	nil	annotation|markdown|pdf
+q	Linear	-	1	50	#pdf/1|LA
+q	Linear	-	0	2	#pdf/1|LA
+kinds	Linear	files	board|markdown|pdf|web	nil
+q	Linear	files	1	50	#pdf/1|LA
+kinds	Linear	content		annotation|markdown|pdf
+q	Linear	content	1	50	
+kinds	Linear	toc	toc	nil
+q	Linear	toc	1	50	
+kinds	Linear	exercises	exercise|exerciseGroup	nil
+q	Linear	exercises	1	50	
+kinds	lin alg	-	nil	annotation|markdown|pdf
+q	lin alg	-	1	50	#pdf/1|LA
+q	lin alg	-	0	2	#pdf/1|LA
+kinds	lin alg	files	board|markdown|pdf|web	nil
+q	lin alg	files	1	50	#pdf/1|LA
+kinds	lin alg	content		annotation|markdown|pdf
+q	lin alg	content	1	50	
+kinds	lin alg	toc	toc	nil
+q	lin alg	toc	1	50	
+kinds	lin alg	exercises	exercise|exerciseGroup	nil
+q	lin alg	exercises	1	50	
+kinds	la	-	nil	annotation|markdown|pdf
+q	la	-	1	50	#pdf/1|LA
+q	la	-	0	2	#pdf/1|LA
+kinds	la	files	board|markdown|pdf|web	nil
+q	la	files	1	50	#pdf/1|LA
+kinds	la	content		annotation|markdown|pdf
+q	la	content	1	50	
+kinds	la	toc	toc	nil
+q	la	toc	1	50	
+kinds	la	exercises	exercise|exerciseGroup	nil
+q	la	exercises	1	50	

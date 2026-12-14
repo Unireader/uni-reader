@@ -14,6 +14,7 @@ anim-vectors.txt	保留（向量）	—	Mac 模块测试 AnimVectorsTests 比对
 anim-compare.anim	保留（数据）	—	界面测试 SampleSheetsTests 读	anim 写法对照样例（用户认可）
 ink-blob-vectors.txt	保留（向量）	—	模块测试 InkBlobTests；安卓 InkPointsBlobTest 读	笔迹点集二进制列
 mirror-fp-vectors.txt	保留（向量）	—	模块测试 MirrorFpTests；安卓读	离线副本行指纹
+quick-open-vectors.txt	保留（向量）	—	Mac 模块测试 QuickOpenVectorsTests 比对 / 重写；安卓 QuickOpenMatchTest 读	快速打开匹配（规整 / 拆块 / 数字边界 / 输入解析 / 分组结果）跨端向量
 mirror-checkout-vector.json	保留（向量）	—	安卓 MirrorStore.kt 读	离线副本 checkout
 sync-wire-vectors.txt	保留（向量）	—	模块测试 SyncWire*；安卓 SyncWireTest 读	服务器同步线格式（PROTOCOL §9）
 wire-vectors-swift.txt	保留（向量）	—	界面测试 WireCodecTests 比对 / 重写；wire-cross-test.js 读	局域网线格式

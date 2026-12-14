@@ -3,6 +3,7 @@
 > 状态：**2026-10-31 定方案并落地（Mac）**，待用户实测（§5）。2026-11-28 加模糊搜索 + 单道题 + 目录项（§6），待实测（§6.5）。
 > 2026-12-02 照 Spotlight 重做：分组结果 + 范围按钮 + `kind:` / `name:` + 正文搜索（§8），**用户同日实测「可以的」**。
 > 2026-12-04 修弹出卡顿：弹出后再算条目，单道题 / 目录项后台建 + 按工作区内存缓存（§9），待实测。
+> 2026-12-14 安卓模式1 跟上（§10）：「打开文档」弹层顶上加搜索框，匹配规则与 Mac 同一套（跨端向量对着）；Mac 这边顺带把网页列进来。
 > 清单已登记在 `MANUAL-CHECKS.md` M-020。
 
 ## 现状摘要（2026-12-02 按 §8 更新）
@@ -19,7 +20,8 @@
 
 **代码落点**：`Sources/Window/QuickOpen/QuickOpenController.swift`（单例；`toggle(for:)` / `show(for:)` / `close()`；⌘P 在面板自己的 `performKeyEquivalent` 里截下收起）、`Sources/App/Shortcuts.swift`、`Sources/Window/MainMenu.swift`（菜单项「Quick Open…」→ 响应者链动作 `ReaderWindowController.showQuickOpen`）；图标 `ExerciseScope.symbolName`（§3）。
 
-**各端**：只有 Mac。
+**各端**：Mac（⌘P）；安卓模式1（「打开文档」弹层的搜索框，§10：只搜文件名和习题组，目录项 / 单道题 / 正文还没接）。
+匹配规则两端同款（`QuickOpenMatch.swift` ↔ 安卓 `shared/QuickOpenMatch.kt`，跨端向量 `spike/quick-open-vectors.txt`）。2026-12-14 起网页也是一类（`kind:网页`，在「文件」范围里）。
 
 ### 核对发现（待用户确认）
 - §3 表里写的通知 `.quickOpenRequested` 与 `ReaderWindowController.observeMenuCommands` 路径已不在代码里，现在是菜单走响应者链（`showQuickOpen`，同 `NATIVE-TABS-PLAN.md §10`）；已在 §3 加更正。
@@ -203,3 +205,33 @@
 - 刚启动第一次弹出没有缓存：单道题和目录项晚一点（后台建好）才进结果，文件和习题组照常马上有。
 
 待用户实测：弹出不再卡；输入题号 / 目录项能搜到；改了题目 / 导入新题后再弹出能搜到新的。（清单已登记在 `MANUAL-CHECKS.md` M-020；弹出不卡、第二次用缓存、新导入的题搜得到已由自测 `quickOpen` 覆盖。）
+
+
+## 10. 安卓模式1 + 网页（2026-12-14）
+
+用户：「优化下移动设备搜索打开文件，现在只能找很麻烦」。安卓「打开文档」弹层（工具栏「打开另一篇」、标签栏「+」）原来是一长串：文档、画板、网页、笔记（按目录折叠），没有搜索。
+
+**安卓**（`android/…/local/QuickOpenSheet.kt`，接线在 `ReaderActivity.showDocPicker` / `quickOpenEntries`）：
+- 弹层标题下一个搜索框（`Sheet.header`：固定在上面，列表滚动时不动）。打开弹层不自动弹软键盘（平板上多半拿笔、只想点一下），点搜索框再打字。
+- 没输入：「最近打开」5 条（PDF / 笔记 / 画板 / 网页按上次打开排，没打开过的不列），下面是原来那份整列表（带新建 / 导入那几行），照旧能翻着找。
+- 输入了：整列表收起，换成分组结果——最佳匹配 / PDF / 笔记 / 画板 / 网页 / 习题，每组先列 5 条，组尾「显示全部（N）」展开；没有结果一行「没有找到」；
+  输入法的「前往」键 = 打开第一条。已在标签页里的用强调色（点了切过去，同原来）。
+- 搜什么：文件名（PDF 带分组、笔记带所在文件夹，只用来缩小范围）和习题各组（章节那一级只比章节名，书名只缩小范围，同 Mac §8）。
+  **没接**：目录项、单道题、正文命中（Mac 有；安卓的全工作区搜索 `WorkspaceSearch` 不建索引、现场取内容，放进边打字边搜要另想办法）。
+- 笔记的「上次打开」：安卓原来打开笔记不记 `md_doc.last_opened_at`（Mac 记），这次补上（`MdNoteController.open`），否则笔记永远进不了「最近打开」。
+
+**匹配**：`android/…/shared/QuickOpenMatch.kt` 是 Mac `QuickOpenMatch.swift` 的逐段照抄（规整、拆块、数字边界、拼音、模糊、`kind:` / `name:`、分档、分组与最佳匹配、章节序号别名）。
+- 🔴 Swift 的 `Character.isNumber` 把「一」「十」「百」「两」这类汉字也算数字（Unihan 数值），所以「第一章」会拆成「第 / 一 / 章」；Kotlin 照抄了 Mac 上逐个码点跑出来的 99 个字（`HAN_NUMERIC`），别的类两边判定一致。
+- 拼音：Mac 是 `applyingTransform(.mandarinToLatin)`，安卓是系统 ICU 的「Han-Latin」（`shared/Pinyin.kt`），都是一个字一个字转、去声调。安卓第一次加载转写表要几百毫秒，所以条目在后台规整，算好前输入会先显示「正在搜索…」。
+- 跨端向量：Mac 模块测试 `QuickOpenVectorsTests` 把规整 / 拆块 / 找位置 / 序号别名 / 输入解析 / 范围 / 几十个查询的分组结果写进 `spike/quick-open-vectors.txt`，
+  安卓 JVM 单测 `QuickOpenMatchTest` 逐行比；拼音两列另由插桩测试 `QuickOpenPinyinTest` 比（JVM 上没有 ICU 汉字转写）。改规则：两边一起改，`UNIREADER_WRITE_VECTORS=1` 重写向量。
+
+**Mac 笔记的「最近打开」**（同日用户定改）：从前 `noteWasOpened` 只写库，内存里那篇的上次打开要等下次重扫才更新，⌘P「最近打开」里刚开过的笔记排不到前面；
+现在同时改内存里那条（`NoteFolder.setLastOpened`，不重扫、不通知侧栏），模块测试 `NoteLastOpenedTests`，自测 `quickOpenBrowse` 按「画板 → 笔记 → 网页」的打开先后核对。
+
+**网页**（两端）：匹配里加了 `web` 一类（分组「网页」排在画板后面，`kind:` 认 web / webpage / html / 网页，「文件」范围包含它）。Mac ⌘P 也列网页（`QuickOpenItem.Target.web`，图标 `globe`，打开同侧栏单击），自测 `quickOpenBrowse` 加了「搜网页名、点开是网页标签」。
+
+**测试**：Mac 模块测试 `QuickOpenMatchTests` + `QuickOpenVectorsTests`、自测 `quickOpen` / `quickOpenBrowse` / `quickOpenTOC` 都过；安卓 `QuickOpenMatchTest`（JVM）过；
+插桩测试 `QuickOpenSheetTest`（没输入列最近打开、拼音 / `kind:` / 习题章节只靠书名不出来、显示全部、前往键打开）和 `QuickOpenPinyinTest` 写好了，**还没跑**（当时没接 iQOO）。
+
+**实测（用户，安卓）**：`ANDROID-STANDALONE-PLAN.md §11.1` 第 69 条。

@@ -121,7 +121,7 @@ import Testing
         let q0 = QuickOpenMatch.parse("唯物")
         check(QuickOpenMatch.itemKinds(q0, mode: nil) == nil, "全部：条目不限")
         check(QuickOpenMatch.contentKinds(q0, mode: nil) == ["pdf", "annotation", "markdown"], "全部：正文都搜")
-        check(QuickOpenMatch.itemKinds(q0, mode: .files) == [.pdf, .markdown, .board], "文件名范围：只列文件")
+        check(QuickOpenMatch.itemKinds(q0, mode: .files) == [.pdf, .markdown, .board, .web], "文件名范围：只列文件")
         check(QuickOpenMatch.contentKinds(q0, mode: .files) == nil, "文件名范围：不搜正文")
         check(QuickOpenMatch.itemKinds(q0, mode: .content) == [], "正文范围：不列条目")
         check(QuickOpenMatch.contentKinds(QuickOpenMatch.parse("kind:pdf 唯物"), mode: .content) == ["pdf", "annotation"], "正文范围 + kind:pdf：只搜 PDF 页与批注")

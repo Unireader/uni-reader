@@ -394,6 +394,7 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 | R-WIN-08 | 同目录共用一个标签；没存上的正文不丢 | `TODO.md` 2026-11-21 | T: sharedTabKeepsUnsaved | 自动 | 已做 |
 | R-WIN-09 | 开标签 / 换内容时窗口位置不动 | `NATIVE-TABS-PLAN.md` | T: tabsKeepFrame, T: switchContent, T: showContent | 自动 | 已做 |
 | R-WIN-10 | ⌘P 快速打开的匹配与分组 | `QUICK-OPEN-PLAN.md` | U: QuickOpenMatchTests | 自动 | 已做 |
+| R-WIN-10a | 快速打开的匹配规则 Mac 与安卓逐条一致（安卓「打开文档」的搜索框，§10） | `QUICK-OPEN-PLAN.md` | U: QuickOpenVectorsTests, S: quick-open-vectors.txt | 自动 | 已做 |
 | R-WIN-11 | 返回 / 前进与跳转历史 | — | U: JumpHistoryTests, U: NavHistoryTests | 自动 | 已做 |
 | R-WIN-12 | 侧栏按段增量更新 | `CLEANUP-PLAN.md` 第 68 项 | U: SidebarTreeTests, T: sidebarSegments | 自动 | 已做 |
 | R-WIN-13 | 弹窗挂成 sheet、确认才回调 | — | U: AlertsTests | 自动 | 已做 |
