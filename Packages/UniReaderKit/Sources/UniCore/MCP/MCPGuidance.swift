@@ -77,7 +77,8 @@ public enum MCPGuidance {
     open_schedule shows a day or an item to the user. \
     Web pages (网页) are static HTML lessons (HTML, images, CSS, JS) stored in the workspace: list_web_pages, \
     read_web_page (file list, or one text file), update_web_page (exact-text edits / whole files / delete), \
-    create_web_page (write a new lesson, or import a local folder), open_web_page shows one to the user, \
+    create_web_page (write a new lesson, or import a local folder), open_web_page shows one to the user \
+    (at a page, and at an anchor = an element id on it; get_skill topic web), \
     delete_web_page moves them to Recently Deleted; \
     pages can store progress with window.unireader, read or change it with read_web_page_data / write_web_page_data. \
     To count things — documents, pages read, annotations, notes, exercises (done, right, wrong, mistakes, starred, \

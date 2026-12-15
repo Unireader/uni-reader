@@ -207,7 +207,7 @@ extension MCPTools {
             }
             // 建好顺带打开 = 导航：「跟随 Agent」关着就只建不开（同 create_markdown 的 open）
             if open, !(ctx.fromInAppAgent && !AgentFollow.enabled), let id = r["id"] as? String {
-                _ = try await MainActor.run { try MCPFacade.shared.openWebPage(id, path: nil, workspacePath: wsPath, activate: true) }
+                _ = try await MainActor.run { try MCPFacade.shared.openWebPage(id, path: nil, anchor: nil, workspacePath: wsPath, activate: true) }
             }
             return MCPToolResult(text: "Created the web page “\(r["title"] ?? "")” (id \(r["id"] ?? ""), \(r["files"] ?? 0) files).",
                                  structured: r)
@@ -218,25 +218,36 @@ extension MCPTools {
         MCPTool(
             name: "open_web_page",
             title: "Show a web page",
-            description: "Show a web page to the user in a UniReader tab, optionally at one of its pages (path).",
+            description: "Show a web page to the user in a UniReader tab, optionally at one of its pages (path) and at an anchor on that page (anchor = an element's id, or path \"lesson.html#id\"). An anchor without path is on the start page.",
             inputSchema: MCPSchema.object([
                 "workspace": wsArg,
                 "web_id": webIdArg,
-                "path": MCPSchema.string("page to show (relative path; default = where the user left it, or the start page)"),
+                "path": MCPSchema.string("page to show (relative path, may end in #anchor; default = where the user left it, or the start page)"),
+                "anchor": MCPSchema.string("scroll to this element: its id (or <a name>), without #"),
                 "activate": MCPSchema.boolean("Bring UniReader to the front", default: true),
             ], required: ["web_id"]),
             outputSchema: MCPSchema.object([
                 "id": MCPSchema.string("web page id"),
                 "title": MCPSchema.string("title"),
+                "path": MCPSchema.string("the page shown, when one was asked for"),
+                "anchor": MCPSchema.string("the anchor scrolled to, when one was asked for"),
+                "anchor_in_source": MCPSchema.boolean("whether the page's HTML source has an element with that id or name (ids added by scripts are not seen)"),
             ]),
             tier: .navigate
         ) { _, args in
             guard let id = try args.string("web_id") else { throw MCPInvalidParams("web_id is required") }
             let path = try args.string("path")
+            let anchor = try args.string("anchor")
             let wsPath = try args.string("workspace")
             let activate = try args.bool("activate", default: true)
-            let r = try await MainActor.run { try MCPFacade.shared.openWebPage(id, path: path, workspacePath: wsPath, activate: activate) }
-            return MCPToolResult(text: "Showing “\(r["title"] ?? "")”.", structured: r)
+            let r = try await MainActor.run {
+                try MCPFacade.shared.openWebPage(id, path: path, anchor: anchor, workspacePath: wsPath, activate: activate)
+            }
+            var text = "Showing “\(r["title"] ?? "")”."
+            if let a = r["anchor"] as? String, r["anchor_in_source"] as? Bool == false {
+                text += " Note: the page's HTML has no element with id or name “\(a)” (unless a script adds one, the page stays at the top)."
+            }
+            return MCPToolResult(text: text, structured: r)
         }
     }
 
@@ -450,17 +461,33 @@ extension MCPFacade {
         }
     }
 
-    func openWebPage(_ raw: String, path: String?, workspacePath: String?, activate: Bool) throws -> MCPObject {
+    /// 路径可带 `#锚点`（`WebAssets.splitTarget`），也可单给 `anchor`（单给的优先）；只给锚点 = 首页里的锚点。
+    /// 锚点在 html 源码里找不到也照样打开（脚本加的 id 看不到），结果里 `anchor_in_source` 告诉 Agent。
+    func openWebPage(_ raw: String, path: String?, anchor: String?, workspacePath: String?, activate: Bool) throws -> MCPObject {
         let ws = try manager(workspacePath: workspacePath)
         let w = try resolveWebPage(raw, in: ws)
+        var page: String?
+        var mark = WebAssets.cleanAnchor(anchor)
         if let path, !path.isEmpty {
-            guard WebAssets.resolve(path, in: Dictionary(uniqueKeysWithValues: w.entries.map { ($0.p, $0) })) != nil else {
+            guard let t = WebAssets.splitTarget(path, in: Dictionary(uniqueKeysWithValues: w.entries.map { ($0.p, $0) })) else {
                 throw MCPToolError("No page at \(path) in this web page.")
             }
+            page = t.path
+            if mark == nil { mark = t.anchor }
         }
         guard let delegate = AppDelegate.shared else { throw MCPToolError("app is not ready") }
-        try delegate.showWebPage(w.id, path: path, in: ws, activate: activate)
-        return ["id": w.id, "title": w.title]
+        try delegate.showWebPage(w.id, path: page, anchor: mark, in: ws, activate: activate)
+        var o: MCPObject = ["id": w.id, "title": w.title]
+        if let page { o["path"] = page }
+        if let mark {
+            let shown = page ?? w.entry
+            o["path"] = shown
+            o["anchor"] = mark
+            if let data = ws.webFileData(w, path: shown), let html = String(data: data, encoding: .utf8) {
+                o["anchor_in_source"] = WebAssets.htmlHasAnchor(html, mark)
+            }
+        }
+        return o
     }
 
     /** 先全部认出来（有一个认不出就一个都不删），再逐个「归档 → 删除」（红线⑪），开着它们的标签退回空态。 */

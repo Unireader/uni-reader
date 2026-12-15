@@ -92,6 +92,7 @@ struct SelfTestCase {
         .init(key: "noteLocations", title: "引用目录的多条路径（不在本机时段名注明、加本机位置后能开、「位置」子菜单、至少留一条）", run: NoteLocationCases.noteLocations),
         .init(key: "linkComplete", title: "笔记里打 [[ 的候选列表（贴着光标下方、回车写成 [[名字]]、Esc 后不再弹、切标签 / 关窗列表没了）", run: LinkCompleteCases.linkComplete),
         .init(key: "webDocShow", title: "网页课件的显示与接线（图片 / 样式表、内嵌 Range、浏览器服务、回到首页与后退）", run: WebDocCases.webDocShow),
+        .init(key: "webDocFindAnchor", title: "网页里查找（⌘F 出系统查找栏、下一处 / 上一处选中命中、收起）与按锚点打开（MCP 带锚点：没开时 / 开着时 / 同一页里；不被记下的滚动位置拽回去）", run: WebDocCases.webDocFindAnchor),
         .init(key: "closeFrontTab", title: "关掉最前面的标签：接替的相邻标签照被关的那个摆", run: TabChromeCases.closeFrontTab),
         .init(key: "snipMenu", title: "⌥S 开关框选截图工具、菜单上打勾", run: TabChromeCases.snipMenu),
         .init(key: "scheduleTab", title: "日程页接线（停在今天、换月 / 今天、标签名；添加框回车、光标留着；双击格子；打勾落库；拖到别的格子）", run: ScheduleCases.scheduleTab),

@@ -156,7 +156,7 @@ extension ReaderWindowController: NSMenuItemValidation {
         case #selector(toggleSearchResultsList(_:)):
             // ⌥⌘F：PDF 是搜索结果列表，笔记是系统查找栏的「查找和替换」（`ReaderPaneController.toggleSearchResultsList`）
             menuItem.title = readerPaneStore?.mdView != nil ? L("Find and Replace…") : L("Search Results List")
-            return true
+            return readerPaneStore?.visibleWebView == nil   // 网页只有系统查找栏，没有结果列表
         default:
             return true
         }
@@ -178,10 +178,10 @@ extension ReaderWindowController {
     @objc func delete(_ sender: Any?) { editSurface?.editDelete() }
     @objc override func selectAll(_ sender: Any?) { editSurface?.editSelectAll() }
 
-    /// 让标签里的网页停在某一页（`AppDelegate.showWebPage`）：视图已在就当场跳，否则记在标签上、建视图时按它开。
-    func showWebPath(_ path: String, webId: String, in tab: DocTabModel) {
-        if tab === tabs.tab, readerPaneStore?.navigateWeb(webId: webId, path: path) == true { return }
-        tab.pendingWebPath = (webId, path)
+    /// 让标签里的网页停在某一页 / 某个锚点（`AppDelegate.showWebPage`）：视图已在就当场跳，否则记在标签上、建视图时按它开。
+    func showWebTarget(_ target: WebTarget, webId: String, in tab: DocTabModel) {
+        if tab === tabs.tab, readerPaneStore?.navigateWeb(webId: webId, target: target) == true { return }
+        tab.pendingWebTarget = (webId, target)
     }
 
     /// 一次按键（`ReaderNSWindow.sendEvent`，焦点不在能打字的地方时）。

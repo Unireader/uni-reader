@@ -12,7 +12,7 @@ public enum MCPSkills {
         public let body: String
     }
 
-    public static let topics: [Topic] = [markdown, links, math, graphs, animations, exercises]
+    public static let topics: [Topic] = [markdown, links, math, graphs, animations, exercises, web]
 
     public static func topic(_ id: String) -> Topic? { topics.first { $0.id == id.lowercased() } }
 
@@ -93,4 +93,31 @@ public enum MCPSkills {
 
     static let exercises = Topic(
         id: "exercises", summary: "saving, answering, grading and opening exercises (习题)", body: MCPGuidance.exercises)
+
+    static let web = Topic(
+        id: "web",
+        summary: "web pages (HTML lessons): writing them, storing progress, opening one at a page and an anchor",
+        body: """
+        Web pages (网页) are static HTML lessons kept in the workspace: a folder of HTML, images, CSS, JS, fonts and video, \
+        shown in a UniReader tab (and on Android), synced with the workspace. Each page has an id; tools also accept its first \
+        8 characters or its exact title. Read-only for the user: they change only through you or by importing the folder again.
+        - list_web_pages; read_web_page (no path = the file list, path = one text file); update_web_page (prefer exact-text \
+        edits; or whole files, delete, title, start_page); create_web_page (files, or a local folder); delete_web_page \
+        (to Recently Deleted). Paths are relative ("lesson/2.html"); links between files are ordinary relative links.
+        - Opening: open_web_page shows a page to the user. path = which file (default: where the user left off, or the start \
+        page); anchor = an element's id (or <a name>) on that page to scroll to, without # — or write path as \
+        "lesson/2.html#loops". An anchor without path is on the start page. If the tab is already open it jumps there without \
+        reloading. The result says in anchor_in_source whether the HTML source has that id (ids added by a script are not \
+        seen; the page still opens). So when you write a lesson, give each section a stable id (<h2 id="loops">) — then you \
+        can send the user straight to it later.
+        - Stored data: a page's scripts can keep progress or answers in the workspace (synced): \
+        await unireader.set(key, value) / get(key, default) / remove / keys / getAll / clear; unireader.page = { id, title }; \
+        the event unireader:change fires when the data changed elsewhere. Check if (window.unireader) first, so the page also \
+        works in an ordinary browser. Read or reset it with read_web_page_data / write_web_page_data.
+        - Read-only queries of the workspace's exercises from a page: unireader.documents(), exercises({…}), \
+        exerciseStatus({…}), exercise(id), exerciseStats({…}), attempts({…}); unireader.watch(callback) calls back when \
+        exercises or answers change. Each exercise carries link (opens it in UniReader).
+        - The user finds text in a page with ⌘F (the system find bar), and Back / Forward use the page's own history first.
+        - External sites open in the user's browser; a page runs from its own origin, so localStorage is per page.
+        """)
 }

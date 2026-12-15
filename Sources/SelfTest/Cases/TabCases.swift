@@ -488,7 +488,7 @@ enum TabCases {
         let (wc3, tab3) = try delegate.showWebPage(web3.id, path: "b.html", in: ws, activate: false)
         if wc3 !== x.c, !opened.contains(where: { $0 === wc3 }) { opened.append(wc3) }
         ok = await x.wait(3) { (wc3.selfTestPage as? WebDocView)?.selfTestURLPath == "/b.html" }
-        x.check(ok && tab3.pendingWebPath == nil, "网页还没视图时带路径：建视图时按它开、标签上的记录用掉了")
+        x.check(ok && tab3.pendingWebTarget == nil, "网页还没视图时带路径：建视图时按它开、标签上的记录用掉了")
     }
 
     /// 改设置，界面跟着变（清理方案 66.2：原来十来处监听整个偏好通知，改成 `Prefs.changes` 按键订阅后，

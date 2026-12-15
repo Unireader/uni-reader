@@ -30,7 +30,7 @@
 - 批 7 记忆与对话记录：`list_memories` / `save_memory` / `delete_memory` / `list_conversations` / `read_conversation`（§36）。
 - 批 8 日程：`list_schedule` / `add_schedule_items` / `update_schedule_items` / `delete_schedule` / `open_schedule`（§37）。
 - 统计：`workspace_stats`（§38）。
-- 网页：`list_web_pages` / `read_web_page` / `update_web_page` / `create_web_page` / `open_web_page` / `read_web_page_data` / `write_web_page_data` / `delete_web_page`（§39）。
+- 网页：`list_web_pages` / `read_web_page` / `update_web_page` / `create_web_page` / `open_web_page`（2026-12-15 起可带锚点 `anchor`，`WEB-DOC-PLAN.md §10`）/ `read_web_page_data` / `write_web_page_data` / `delete_web_page`（§39）；`get_skill` 主题 `web`。
 - 自建目录与回顾点：`set_toc`、`list_reviews` / `add_reviews` / `update_reviews` / `delete_reviews`（本文档未讲，见 `TOC-REVIEW-PLAN.md §4`）。
 - 写入公式的工具（含 `$`）写完会经 `LatexCheck` 当场提示公式排不出来（`MCPTools.registerAll`）。
 
@@ -857,7 +857,7 @@ curl -si http://<本机IP>:8773/mcp -H 'Content-Type: application/json' -H 'Auth
 - **习题链接**：`links` / `markdown_links` 认 `unireader://…&ex=`（`LinkTarget.exercise`，`KNOWLEDGE-LINKS-PLAN.md §1`），端点给 `exercise_id`、题号、题干开头。
 - 习题链接短写法已定（`URL-SCHEME-PLAN.md §7`），旧链接经工作区菜单「数据升级…」改短。
 - **`get_skill`**（2026-12-12 用户要「外部 Agent 通过 skill 知道有哪些功能特性，比如 Markdown 支持的扩展」）：按主题回说明
-  （`UniCore/MCP/MCPSkills.swift`：markdown / links / math / graphs / animations / exercises；不给主题回总览），`initialize` 说明里一句指路。
+  （`UniCore/MCP/MCPSkills.swift`：markdown / links / math / graphs / animations / exercises / web（2026-12-15 加：写课件、存进度、按锚点打开，`WEB-DOC-PLAN.md §10`）；不给主题回总览），`initialize` 说明里一句指路。
   已有的主题说明直接引 `MCPGuidance`；markdown 主题里列的写法由 `MCPSkillsTests` 锁着，引擎加 / 去功能时同步改。
 
 自测 `mcpReadSchemas` 把新参数都真调了一遍（fields、先错后对、wrong_only / since、region 裁出来更小、点错字段报错）。

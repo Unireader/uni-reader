@@ -26,4 +26,12 @@ import Testing
         let links = MCPSkills.topic("links")?.body ?? ""
         #expect(links.contains("&redo=1") && links.contains("wsid=") && links.contains("#page=12"))
     }
+
+    /// 网页主题写到了按锚点打开（`open_web_page` 的 `anchor` 参数、`路径#锚点` 写法）与 `window.unireader`。
+    @Test func webTopicNamesAnchorsAndBridge() {
+        let web = MCPSkills.topic("web")?.body ?? ""
+        for s in ["open_web_page", "anchor", "#loops", "anchor_in_source", "unireader.set", "⌘F"] {
+            #expect(web.contains(s), "web 主题写到了 \(s)")
+        }
+    }
 }

@@ -202,6 +202,9 @@ final class ReaderPaneController: NSViewController {
     /// 眼下的网页标签里网页自己还能不能后退（工具栏「返回」的启用状态）。
     var webCanGoBack: Bool { webView.map { !$0.isHidden && $0.canGoBack } ?? false }
 
+    /// 眼下显示着的网页（藏起来留着的不算）：查找走它自己的系统查找栏。
+    var visibleWebView: WebDocView? { webView.flatMap { $0.isHidden ? nil : $0 } }
+
     /// 本窗格画的会话与标签（一个窗口一个标签、一个会话，建好就不换）：各订一次。
     private func bindSession() {
         let s = session
@@ -450,21 +453,26 @@ final class ReaderPaneController: NSViewController {
     }
 
     @objc func prevMatch() {
-        if let mdView { mdView.performFind(.previousMatch) } else { session.prevMatch() }
+        if let mdView { mdView.performFind(.previousMatch) }
+        else if let wv = visibleWebView { wv.performFind(.previousMatch) }
+        else { session.prevMatch() }
     }
     @objc func nextMatch() {
-        if let mdView { mdView.performFind(.nextMatch) } else { session.nextMatch() }
+        if let mdView { mdView.performFind(.nextMatch) }
+        else if let wv = visibleWebView { wv.performFind(.nextMatch) }
+        else { session.nextMatch() }
     }
 
     // MARK: 查找栏（⌘F，2026-12-13 用户定换成系统查找栏的样子）
 
     /// 当前内容的滚动视图（`FindBar` 挂在它的查找栏位上）：只有 PDF。笔记用引擎自己的系统查找栏（v0.43.0，带替换），
-    /// 习题 / 日程 / 网页 / 画板没有 = nil。
+    /// 网页用 `WebDocView` 自己的系统查找栏（`NSTextFinder`），习题 / 日程 / 画板没有 = nil。
     private var currentFindHost: NSScrollView? { mdView == nil ? readerView?.scrollView : nil }
 
-    /// ⌘F：打开查找栏、焦点给搜索框（已开着就只是把焦点拿回来、全选）。笔记交给编辑区的系统查找栏；当前内容不能搜就响一声。
+    /// ⌘F：打开查找栏、焦点给搜索框（已开着就只是把焦点拿回来、全选）。笔记交给编辑区的系统查找栏，网页交给网页的；当前内容不能搜就响一声。
     func showFindBar() {
         if let mdView { mdView.performFind(.showFindInterface); return }
+        if let wv = visibleWebView { wv.performFind(.showFindInterface); return }
         guard currentFindHost != nil else { NSSound.beep(); return }
         findBarShown = true
         syncFindBar()
@@ -506,6 +514,7 @@ final class ReaderPaneController: NSViewController {
     /// 笔记没有结果浮窗：⌥⌘F 在笔记里是系统查找栏的「查找和替换」（同文本编辑），菜单项的名字跟着换（窗口那边校验时）。
     @objc func toggleSearchResultsList() {
         if let mdView { mdView.performFind(.showReplaceInterface); return }
+        if visibleWebView != nil { NSSound.beep(); return }   // 网页只有查找栏（菜单项也灰着）
         searchCard.toggle()
         if searchCard.isOpen, mdView == nil,
            searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

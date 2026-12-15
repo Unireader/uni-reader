@@ -34,12 +34,14 @@ extension AppDelegate {
         return (c, tab)
     }
 
-    /// 打开一份网页，可停在其中某一页（MCP `open_web_page`）：路径交给装着它的标签（清理方案 67.3，原来先写进「上次看到哪一页」
-    /// 的本机记忆给还没开的标签、再发工作区事件给开着的标签认领）。
+    /// 打开一份网页，可停在其中某一页、页里某个锚点（MCP `open_web_page`）：去处交给装着它的标签（清理方案 67.3，原来先写进
+    /// 「上次看到哪一页」的本机记忆给还没开的标签、再发工作区事件给开着的标签认领）。只给锚点 = 首页里的锚点。
     @discardableResult
-    func showWebPage(_ id: String, path: String?, in ws: WorkspaceManager, activate: Bool) throws -> (ReaderWindowController, DocTabModel) {
+    func showWebPage(_ id: String, path: String?, anchor: String? = nil, in ws: WorkspaceManager,
+                     activate: Bool) throws -> (ReaderWindowController, DocTabModel) {
         let (c, tab) = try show(.web(id), in: ws, activate: activate)
-        if let path, !path.isEmpty { c.showWebPath(path, webId: id, in: tab) }
+        let target = WebTarget(path: path?.isEmpty == true ? nil : path, anchor: anchor?.isEmpty == true ? nil : anchor)
+        if target.path != nil || target.anchor != nil { c.showWebTarget(target, webId: id, in: tab) }
         return (c, tab)
     }
 

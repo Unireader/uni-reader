@@ -19,8 +19,8 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
 
     let webId: String
     private let workspace: WorkspaceManager
-    /// 头一回载入停在哪一页（MCP `open_web_page` 带了路径、标签当时还没这份视图）；nil = 回到上次看到的那一页。
-    private var startPath: String?
+    /// 头一回载入停在哪一页（MCP `open_web_page` 带了路径 / 锚点、标签当时还没这份视图）；nil = 回到上次看到的那一页。
+    private var start: WebTarget?
     /// 顶部让开工具栏的高度（窗格设）。
     var topInset: CGFloat = 0 { didSet { if topInset != oldValue { needsLayout = true } } }
 
@@ -30,6 +30,18 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     var onPageTitle: ((String) -> Void)?
     private let notice = NSTextField(wrappingLabelWithString: "")
     private let web: WKWebView
+    /// ⌘F 查找（2026-12-15 用户要）：系统查找栏。客户端就是 `WKWebView`（SDK 头里公开实现了 `NSTextFinderClient`，
+    /// macOS 10.15.4 起）；本视图当查找栏的容器（`NSTextFinderBarContainer`，见文件末），栏摆在工具栏下面，网页让出的版面跟着加高。
+    private let finder = NSTextFinder()
+    /// 查找栏（系统给、系统改高度；容器协议的两项）。
+    var findBarView: NSView? {
+        didSet {
+            guard findBarView !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            syncFindBar()
+        }
+    }
+    var isFindBarVisible = false { didSet { if isFindBarVisible != oldValue { syncFindBar() } } }
     private let handler: WebDocSchemeHandler
     private var observations: [NSKeyValueObservation] = []
     private var events: AnyCancellable?
@@ -58,10 +70,10 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         }
     }
 
-    init(webId: String, workspace: WorkspaceManager, startPath: String? = nil) {
+    init(webId: String, workspace: WorkspaceManager, start: WebTarget? = nil) {
         self.webId = webId
         self.workspace = workspace
-        self.startPath = startPath
+        self.start = start
         handler = WebDocSchemeHandler(workspace: workspace)
         let cfg = WKWebViewConfiguration()
         cfg.setURLSchemeHandler(handler, forURLScheme: Self.scheme)
@@ -92,6 +104,11 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         // 钉成窗口底色（随系统深浅外观变），与 PDF 阅读区页外空白同色；网页拉过头回弹时露出的也是它。
         // 这里还没进窗口，先设一次；进窗口 / 显示出来 / 外观变了都会重设（`syncUnderPageColor`）。
         syncUnderPageColor()
+
+        finder.client = web
+        finder.findBarContainer = self
+        // 🔴 不开「边打字边找」：开着时客户端是 WKWebView 的话，下一处 / 上一处既不选中也不滚过去（2026-12-15 自测
+        // `webDocFindAnchor` 打点实测，关掉即好）。所以是输入后回车开始找、⌘G / ⇧⌘G 走下一处 / 上一处（系统默认）。
 
         tools.home.target = self
         tools.home.action = #selector(goHome)
@@ -178,13 +195,15 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         loadedManifest = w.manifest
         handler.invalidate()
         updateNotice(workspace.webDocFilesMissing(w))
-        // 指定了就去那一页，否则回到上次看到的那一页（本机记忆，不同步）；那一页不在了就从入口开始
-        let want = startPath ?? UserDefaults.standard.string(forKey: Self.lastPathKey(webId))
-        startPath = nil
+        // 指定了就去那一页（只给锚点 = 首页里的锚点），否则回到上次看到的那一页（本机记忆，不同步）；那一页不在了就从入口开始
+        let target = start
+        start = nil
+        let want = target.map { $0.path ?? w.entry } ?? UserDefaults.standard.string(forKey: Self.lastPathKey(webId))
         let path = want.flatMap { p in w.entries.contains { $0.p == p } ? p : nil } ?? w.entry
-        guard let url = Self.url(webId: webId, path: path) else { return }
-        // 连同那一页里滚到的位置（页面加载好后来问；记的不是这一页时页面自己会认出来不滚）
-        restorePending = true
+        guard let url = Self.url(webId: webId, path: path, anchor: target?.anchor) else { return }
+        // 连同那一页里滚到的位置（页面加载好后来问；记的不是这一页时页面自己会认出来不滚）。
+        // 带了锚点就停在锚点上（WebKit 自己滚过去，内容晚到撑高时也守着它），不再拽回记下的位置
+        restorePending = target?.anchor == nil
         web.load(URLRequest(url: url))
     }
 
@@ -195,11 +214,13 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         needsLayout = true
     }
 
-    static func url(webId: String, path: String) -> URL? {
+    /// [anchor] = 页内锚点（元素的 `id` / `<a name>`，不带 `#`）。
+    static func url(webId: String, path: String, anchor: String? = nil) -> URL? {
         var c = URLComponents()
         c.scheme = scheme
         c.host = webId.lowercased()
         c.path = "/" + path
+        if let anchor, !anchor.isEmpty { c.fragment = anchor }
         return c.url
     }
 
@@ -208,10 +229,17 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     fileprivate static func scrollKey(_ id: String) -> String { "web.scroll." + id.uppercased() }
     private static let scrollHandler = "unireaderScroll"
 
-    /// 跳到这份网页里的某一页（MCP `open_web_page` 带了路径、视图已经在了，`ReaderPaneController.navigateWeb`）。
-    func navigate(to path: String) {
-        guard let url = Self.url(webId: webId, path: path) else { return }
+    /// 跳到这份网页里的某一页 / 某个锚点（MCP `open_web_page` 带了路径或锚点、视图已经在了，`ReaderPaneController.navigateWeb`）。
+    /// 只给锚点 = 首页里的锚点。同一页只差锚点时 WebKit 走页内跳转（不重新载入）。
+    func navigate(to target: WebTarget) {
+        guard let path = target.path ?? workspace.webDoc(id: webId)?.entry,
+              let url = Self.url(webId: webId, path: path, anchor: target.anchor) else { return }
         web.load(URLRequest(url: url))
+    }
+
+    /// 编辑菜单的查找几项（⌘F / ⌘G / ⇧⌘G，`ReaderPaneController.showFindBar` 等）交给系统查找栏。
+    func performFind(_ action: NSTextFinder.Action) {
+        finder.performAction(action)
     }
 
     private func updateNav() {
@@ -305,6 +333,11 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         super.layout()
         let b = bounds
         var top = topInset
+        if isFindBarVisible, let bar = findBarView {
+            // 查找栏紧贴工具栏下沿（同 PDF / 笔记），也算在让出的版面里
+            bar.frame = NSRect(x: 0, y: top, width: b.width, height: bar.frame.height)
+            top = bar.frame.maxY
+        }
         if !notice.isHidden {
             // 提示条也算在让出的版面里（同在边缘效果下面），网页内容从它下面开始
             let h = notice.sizeThatFits(NSSize(width: max(0, b.width - 32), height: .greatestFiniteMagnitude)).height
@@ -339,6 +372,10 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         } else {
             decisionHandler(.allow)
         }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        finder.noteClientStringWillChange()   // 换了一页：查找栏记的命中作废、按新页重找
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -425,6 +462,37 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         } catch {
             replyHandler(nil, error.localizedDescription)
         }
+    }
+}
+
+/// 网页里要去的地方：哪一页（nil = 首页）+ 页内锚点（nil = 页顶）。MCP `open_web_page` → 标签 → 视图。
+struct WebTarget: Equatable {
+    var path: String?
+    var anchor: String?
+}
+
+// MARK: - 查找栏的容器（`NSTextFinderBarContainer`）
+
+// AppKit 的这个协议没标主线程，系统查找栏只在主线程调它
+extension WebDocView: @preconcurrency NSTextFinderBarContainer {
+    func findBarViewDidChangeHeight() { needsLayout = true }
+
+    /// 查找栏压暗 / 标出命中时以它为准。
+    func contentView() -> NSView? { web }
+
+    /// 显隐跟着 `isFindBarVisible`；收起时焦点在栏里就还给网页（Esc / 「完成」）。
+    fileprivate func syncFindBar() {
+        guard let bar = findBarView else { return }
+        if isFindBarVisible {
+            if bar.superview !== self { addSubview(bar, positioned: .above, relativeTo: web) }
+        } else if bar.superview != nil {
+            // 焦点在栏里，或系统收栏前已把它交给了窗口本身（Esc / 「完成」实测是后者）：还给网页
+            let fr = window?.firstResponder
+            let lost = fr === window || (fr as? NSView)?.isDescendant(of: bar) == true
+            bar.removeFromSuperview()
+            if lost { window?.makeFirstResponder(web) }
+        }
+        needsLayout = true
     }
 }
 
@@ -649,5 +717,19 @@ extension WebDocView {
     /// 自测：点工具条上的「回到首页」；首页键此刻能不能点。
     func selfTestGoHome() { goHome() }
     var selfTestHomeEnabled: Bool { tools.home.isEnabled }
+    /// 自测：查找栏是不是开着、真摆在本视图里（有高度）。
+    var selfTestFindBarShown: Bool {
+        guard isFindBarVisible, let bar = findBarView else { return false }
+        return bar.superview === self && bar.frame.height > 0
+    }
+    /// 自测：查找栏里的搜索框（系统给的那个）。
+    var selfTestFindField: NSTextField? {
+        func first(_ v: NSView) -> NSTextField? {
+            if let f = v as? NSTextField, f.isEditable { return f }
+            for s in v.subviews { if let f = first(s) { return f } }
+            return nil
+        }
+        return findBarView.flatMap(first)
+    }
 }
 #endif

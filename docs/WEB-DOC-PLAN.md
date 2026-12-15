@@ -23,6 +23,8 @@
 - 「在浏览器中打开」：`Sources/App/WebDocLocalServer.swift`（`NWListener` 只听 127.0.0.1、口令随机、html 里注入 `window.unireader`）（§3.2）。
 - 2026-11-28 起顶上那一条去掉：窗口标题 = 页面 `<title>`，后退 / 前进用 App 的「返回」与 ⌘[ ⌘]，首页 / 刷新 / 浏览器打开放进悬浮胶囊 `WebToolCapsule`（末节）。
 - 入口：文件菜单「导入网页文件夹…」、侧栏「网页」段头右键；右键：在新标签页中打开 / 在浏览器中打开 / 重命名 / 首页 / 从文件夹重新导入 / 删除（§7）。
+- 页内查找（2026-12-15）：⌘F 出系统查找栏（`NSTextFinder`，客户端 = `WKWebView`），回车开始找、⌘G / ⇧⌘G 下一处 / 上一处；🔴 不开「边打字边找」（开了下一处不选中也不滚）（§10）。
+- 打开到某个锚点（2026-12-15）：MCP `open_web_page` 的 `anchor` 或 `path` 写成 `页面#锚点`，没开 / 开着 / 同一页都当场过去，不被记下的滚动位置拽回（§10）。
 
 **`window.unireader`**（`Sources/App/WebBridgeScript.swift`，`unireader.version = 2`）：`get / set / remove / keys / getAll / clear`、`page`、事件 `unireader:ready` / `unireader:change`；只读查询 `documents` `exercises` `exerciseStatus` `exercise` `exerciseStats` `attempts` `query`、`watch`（§5、§5.1）。🔴 `query` 是 `webKV` 的一个 op，名字 / 参数 / 字段两边（Mac `WorkspaceManager+WebQuery.swift`、安卓 `local/web/WebQuery.kt`）逐项一致，改一边改两边（§5.1）。
 
@@ -30,11 +32,11 @@
 
 **删除与清理**：删除先归档进回收站（`Trash.Kind.webDoc`，manifest `webFiles` 护住文件，🔴 该键可选）；`purgeWebFiles` 清库与回收站都不用、且修改时间早于一天前的文件（§6）。
 
-**MCP**（`Sources/MCP/MCPTools+Web.swift`）：`list_web_pages` `read_web_page` `update_web_page` `create_web_page` `open_web_page` `delete_web_page` `read_web_page_data` `write_web_page_data`；`get_state` / `get_current_view` 报 `content_type: "web"`（§7.1）。
+**MCP**（`Sources/MCP/MCPTools+Web.swift`）：`list_web_pages` `read_web_page` `update_web_page` `create_web_page` `open_web_page` `delete_web_page` `read_web_page_data` `write_web_page_data`；`get_state` / `get_current_view` 报 `content_type: "web"`（§7.1）；`get_skill` 主题 `web` 讲怎么写课件、存进度、按锚点打开（`MCPSkills.web`）。
 
 **各端**：Mac 全部；安卓模式1 第二批已写（`local/web/`：`WebAssets` / `WebKV` / `WebQuery` / `WebPageController`，地址 `https://<id>.unireader-web.invalid/<路径>`，JS 接口带随机口令），滚动记忆、回首页同 Mac；安卓 Agent 同 Mac 八个工具；模式2 不显示网页；服务器自带网页阅读器要不要看网页：未定（§9）。
 
-**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/WebDocTests.swift`、界面测试 `Tests/UniReaderTests/WebScrollTests.swift`（`scripts/uitest.sh`）、`server-client-test.sh`（网页那 5 项）。标签页 / 侧栏 / 浏览器服务无自动测试；§8.1 的 9 项实测清单与安卓第二批状态保留原样（待实测）。清单已登记在 `MANUAL-CHECKS.md` M-030。
+**测试**：`Packages/UniReaderKit/Tests/UniCoreTests/WebDocTests.swift`（含 `anchorTargets`）、自测 `webDocFindAnchor`（查找 + 锚点）、界面测试 `Tests/UniReaderTests/WebScrollTests.swift`（`scripts/uitest.sh`）、`server-client-test.sh`（网页那 5 项）。标签页 / 侧栏 / 浏览器服务无自动测试；§8.1 的 9 项实测清单与安卓第二批状态保留原样（待实测）。清单已登记在 `MANUAL-CHECKS.md` M-030。
 
 
 ## 1. 是什么
@@ -170,7 +172,7 @@ MCP：`get_state` / `get_current_view` 的标签报 `content_type: "web"` + `web
 | `read_web_page` | read | 不给 `path` = 文件清单；给 `path` = 那个文本文件的原文（非 UTF-8 / 超 2 MB 拒绝） |
 | `update_web_page` | write | 一次改：`edits`（精确替换，`old_text` 必须恰好出现一次）/ `files`（整份写，`content` 或 `source_path` 拷本机文件）/ `delete` / `title` / `start_page` |
 | `create_web_page` | write | 新建：给 `files`，或 `folder` = 本机文件夹整个导入；`open` 顺便打开 |
-| `open_web_page` | navigate | 在标签里打开，可指定某一页（标签已开着就跳过去；`AppDelegate.showWebPage` 把路径交给标签，2026-12-09 起不再发事件） |
+| `open_web_page` | navigate | 在标签里打开，可指定某一页、页里某个锚点（`anchor`，或 `path` 写成 `页面#锚点`；标签已开着就跳过去；`AppDelegate.showWebPage` 把去处交给标签，2026-12-09 起不再发事件；§10） |
 | `delete_web_page` | delete | 删几份网页（连同存的数据）：先全部认出来，再逐个归档进回收站再删（红线⑪） |
 | `read_web_page_data` / `write_web_page_data` | read / write | 读写 `window.unireader` 存的键值；写完开着的页面收到 `unireader:change` |
 
@@ -232,3 +234,28 @@ MCP：`get_state` / `get_current_view` 的标签报 `content_type: "web"` + `web
   副标题 = 网页名（与标题相同不重复）；后退 / 前进用 App 的「返回」与 ⌘[ ⌘]（`ReaderPaneController.navigate`：网页先走自己的历史）；
   首页 / 刷新 / 在浏览器中打开挪进网页独有的悬浮工具条 `WebToolCapsule`（系统材质胶囊、可拖、位置全局记 `webToolFrac*`，默认右上角）。
   不放进工具栏：工具栏随标签换按钮，切标签时整排会挪。
+
+## 10. 页内查找与按锚点打开（2026-12-15，Mac）
+
+> 用户：「网页里面可以搜索；网页支持传入锚点打开（且要告知 mcp skill）」。
+
+**查找**（`WebDocView`）
+- ⌘F / ⌘G / ⇧⌘G 照旧走编辑菜单 → `ReaderPaneController.showFindBar` / `nextMatch` / `prevMatch`，网页标签交给 `WebDocView.performFind`。
+- 系统查找栏 `NSTextFinder`：客户端就是 `WKWebView`（SDK 头 `WKWebView (WKNSTextFinderClient)`，公开）；`WebDocView` 自己当查找栏的容器
+  （`NSTextFinderBarContainer`）：栏摆在工具栏下沿，网页的 `obscuredContentInsets` 跟着加高（同提示条）。收起时焦点在栏里或已交给窗口 → 还给网页。
+- 🔴 **不开 `isIncrementalSearchingEnabled`**：开着时下一处 / 上一处既不选中也不滚（自测打点实测，关掉即好；网上也有人记过这个坑）。
+  所以是「输入后回车开始找」，命中由系统的查找指示标出、同时成为页面选区。换页（`didCommit`）时 `noteClientStringWillChange`。
+- ⌥⌘F（搜索结果列表）在网页里灰着：网页没有结果列表。
+
+**按锚点打开**
+- `open_web_page` 多一个 `anchor`（元素的 `id` 或 `<a name>`，不带 `#`）；`path` 也可写 `lesson.html#loops`（`WebAssets.splitTarget`：整串本身就是文件时不拆，
+  `chapter/` 换成准确路径）；只给锚点 = 首页里的锚点。结果带 `path` / `anchor` / `anchor_in_source`（html 源码里有没有这个 id，`WebAssets.htmlHasAnchor`；
+  脚本加的看不到，只提示不拦）。
+- 去处 `WebTarget { path, anchor }`：`AppDelegate.showWebPage` → `ReaderWindowController.showWebTarget` → 视图在就 `WebDocView.navigate(to:)`，
+  不在就记在标签上（`DocTabModel.pendingWebTarget`）、建视图时按它开。地址里锚点放在 URL 片段里，由 WebKit 自己滚过去（内容晚到撑高时它也守着锚点；
+  同一页只差锚点时是页内跳转，不重新载入）。带锚点打开时不置 `restorePending`，免得滚动脚本把它拽回记下的位置。
+- 侧栏 / `unireader://` 链接没有锚点参数（链接本来就没有网页这一种，要不要加由用户定，`URL-SCHEME-PLAN.md`）。安卓的 `open_web_page` 还没有 `anchor`。
+
+**测试**：`WebDocTests.anchorTargets`（拆路径 / 规整锚点 / 源码里认锚点）、`MCPSkillsTests.webTopicNamesAnchorsAndBridge`、
+自测 `webDocFindAnchor`（⌘F 出栏、回车选中第一处、⌘G 第二处、⇧⌘G 回第一处、⌥⌘F 灰、收起拆栏且焦点还给网页；MCP 带锚点：没开时 / 开着时只给锚点 / 同一页换锚点 /
+源码里没有的锚点 / 带锚点重开不被记下的位置拽回）。测试会写全系统共用的查找剪贴板，测完放回原来的内容。

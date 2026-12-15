@@ -156,5 +156,132 @@ enum WebDocCases {
         _ = await x.wait(3) { v2.selfTestURLPath == "/sub/b.html" }
         x.check(v2.selfTestURLPath == "/sub/b.html", "后退：回到子页")
     }
+
+    /// 网页里查找（2026-12-15 用户要）与按锚点打开（MCP `open_web_page` 的 `anchor` / `路径#锚点`）。
+    /// 查找：⌘F 那条路（`beginReaderSearch`）出系统查找栏，输入后下一处 / 上一处选中页面里的命中，收起后栏拆掉；⌥⌘F 在网页里灰着。
+    /// 锚点：标签没开时带锚点 → 停在锚点上；开着时换一页的锚点 / 同一页换锚点都当场过去；
+    /// 带锚点重开时不被「记下的滚动位置」拽回去；源码里没有的锚点结果里说一声。
+    static func webDocFindAnchor(_ x: SelfTestContext) async throws {
+        guard AppDelegate.shared != nil else { throw SelfTestFailure("没有 AppDelegate") }
+        let ws = x.ws
+        let tall = "<div style='height:2400px'>空白</div>"
+        let files: [String: Data] = [
+            "index.html": Data("""
+                <h1 id=s1>第一节</h1><p>这里有 <b id=m1>独角兽</b> 一只</p>\(tall)
+                <h2 id=s2>第二节</h2><p>又一只 <b id=m2>独角兽</b></p>\(tall)
+                <h2 id=s3>第三节</h2>\(tall)
+                """.utf8),
+            "b.html": Data("<h1>第二页</h1>\(tall)<h2 id=end>末尾</h2>\(tall)".utf8),
+        ]
+        let w = try ws.createWebDoc(title: "自测-网页查找锚点", files: files, entry: "index.html")
+        var opened: [ReaderWindowController] = []
+        defer { for c in opened where c !== x.c { x.dismiss(c) }; x.c.tabs.focusWindow(); try? ws.trashWebDoc(id: w.id) }
+        func poll(_ seconds: Double, _ ok: () async -> Bool) async -> Bool {
+            let end = Date().addingTimeInterval(seconds)
+            while Date() < end { if await ok() { return true }; await x.sleep(0.1) }
+            return await ok()
+        }
+        let ctx = MCPCallContext(clientName: "selftest", clientVersion: "", writesEnabled: true)
+        func open(_ args: [String: Any]) async throws -> [String: Any] {
+            var a = args
+            a["web_id"] = w.id
+            a["activate"] = false
+            let r = try await x.app.mcp.catalog.call(name: "open_web_page", arguments: a, context: ctx)
+            return r["structuredContent"] as? [String: Any] ?? [:]
+        }
+        /// 眼下的网页视图（MCP 打开后标签在哪扇窗口里，按网页 id 找）。
+        func view() -> WebDocView? {
+            for c in AppDelegate.shared?.readerWindowControllers ?? [] {
+                if let v = c.selfTestPage as? WebDocView, v.webId == w.id {
+                    if c !== x.c, !opened.contains(where: { $0 === c }) { opened.append(c) }
+                    return v
+                }
+            }
+            return nil
+        }
+        /// 元素的上沿在不在视口上半截（滚到它了）。
+        func near(_ v: WebDocView, _ id: String) async -> Bool {
+            await v.selfTestRun("""
+                const e = document.getElementById('\(id)'); if (!e) return false;
+                const t = e.getBoundingClientRect().top; return t > -5 && t < innerHeight / 2
+                """) as? Bool == true
+        }
+
+        // ① 标签没开：带「路径#锚点」打开 → 那一页、停在锚点上
+        let r1 = try await open(["path": "b.html#end"])
+        x.check(r1["path"] as? String == "b.html" && r1["anchor"] as? String == "end" && r1["anchor_in_source"] as? Bool == true,
+                "MCP 路径#锚点：拆成页面与锚点、源码里认得出（\(r1)）")
+        _ = await x.wait(4) { view()?.selfTestURLPath == "/b.html" }
+        guard let v = view() else { throw SelfTestFailure("网页标签没出来") }
+        var ok = await poll(4) { await near(v, "end") }
+        x.check(v.selfTestURLPath == "/b.html" && ok, "没开时带锚点：到了 b.html、停在 #end")
+
+        // ② 开着时只给锚点 = 首页里的锚点；同一页再换锚点也当场过去
+        _ = try await open(["anchor": "#s2"])
+        ok = await poll(4) { await near(v, "s2") }
+        x.check(v.selfTestURLPath == "/index.html" && ok, "开着时只给锚点：去首页、停在 #s2（\(v.selfTestURLPath ?? "-")）")
+        _ = try await open(["path": "index.html", "anchor": "s3"])
+        ok = await poll(4) { await near(v, "s3") }
+        x.check(ok, "同一页换锚点：停在 #s3")
+        let r4 = try await open(["anchor": "没有这个"])
+        x.check(r4["anchor_in_source"] as? Bool == false, "源码里没有的锚点：结果里 anchor_in_source = false")
+
+        // ③ 查找：⌘F 出系统查找栏，输入后下一处 / 上一处选中命中
+        guard let c = opened.first(where: { ($0.selfTestPage as? WebDocView) === v }) ?? (x.c.selfTestPage === v ? x.c : nil)
+        else { throw SelfTestFailure("找不到装网页的窗口") }
+        _ = try await open(["anchor": "s1"])
+        _ = await poll(4) { await near(v, "s1") }
+        // 系统查找栏会把搜索词写进全系统共用的「查找剪贴板」：测完放回用户原来的
+        let findPB = NSPasteboard(name: .find)
+        let userFind = findPB.string(forType: .string)
+        defer { if let userFind { findPB.clearContents(); findPB.setString(userFind, forType: .string) } }
+        c.beginReaderSearch(nil)
+        _ = await x.wait(2) { v.selfTestFindBarShown }
+        x.check(v.selfTestFindBarShown, "⌘F：网页里出了查找栏")
+        guard let field = v.selfTestFindField else { throw SelfTestFailure("查找栏里没有搜索框") }
+        // 当作打了字：经搜索框的编辑器插入（只改 stringValue 系统查找栏收不到）
+        guard let editor = field.currentEditor() as? NSTextView else { throw SelfTestFailure("搜索框没在编辑") }
+        editor.selectAll(nil)
+        editor.insertText("独角兽", replacementRange: editor.selectedRange())
+        await x.sleep(0.5)
+        func selected() async -> String? {
+            await v.selfTestRun("""
+                const s = getSelection(); if (!s || s.rangeCount === 0) return null;
+                const n = s.anchorNode; const e = n && (n.nodeType === 1 ? n : n.parentElement);
+                return s.toString() + '|' + (e && e.id)
+                """) as? String
+        }
+        editor.insertNewline(nil)   // 搜索框里回车 = 开始找（不是边打字边找，见 `WebDocView` init）
+        ok = await poll(3) { await selected() == "独角兽|m1" }
+        let first = await selected()
+        c.findNextInReader(nil)
+        let ok2 = await poll(3) { await selected() == "独角兽|m2" }
+        x.check(ok && ok2, "回车选中第一只、⌘G 选中第二只（\(first ?? "无") → \(await selected() ?? "无")）")
+        c.findPreviousInReader(nil)
+        ok = await poll(3) { await selected() == "独角兽|m1" }
+        x.check(ok, "上一处：回到第一只（\(await selected() ?? "无")）")
+        let listItem = NSMenuItem(title: "", action: #selector(ReaderWindowController.toggleSearchResultsList(_:)), keyEquivalent: "")
+        x.check(!c.validateMenuItem(listItem), "网页里 ⌥⌘F（搜索结果列表）灰着")
+        v.performFind(.hideFindInterface)
+        _ = await x.wait(2) { !v.selfTestFindBarShown }
+        x.check(!v.selfTestFindBarShown && v.selfTestFindField?.isDescendant(of: v) != true, "收起：查找栏从网页上拆掉")
+        let fr = c.window?.firstResponder as? NSView
+        x.check(fr?.isDescendant(of: v) == true, "收起时焦点在搜索框里：还给网页（\(fr.map { "\(type(of: $0))" } ?? "无")）")
+
+        // ④ 带锚点重开：不被记下的滚动位置拽回去（滚动脚本最多 6 秒内会反复滚回记下的位置）
+        _ = await v.selfTestRun("window.scrollTo(0, 5000); return 1")
+        await x.sleep(0.8)   // 停手 0.3 秒才记
+        for c in opened where c !== x.c { x.dismiss(c) }
+        opened.removeAll()
+        if (x.c.selfTestPage as? WebDocView)?.webId == w.id { x.dismiss(x.c) }   // 换回 PDF：网页视图拆掉
+        await x.sleep(0.4)
+        _ = try await open(["path": "index.html", "anchor": "s1"])
+        _ = await x.wait(4) { view()?.selfTestURLPath == "/index.html" }
+        guard let v2 = view() else { throw SelfTestFailure("重开网页标签没出来") }
+        _ = await poll(4) { await near(v2, "s1") }
+        await x.sleep(1.5)
+        ok = await near(v2, "s1")
+        x.check(ok, "带锚点重开：停在 #s1，没被记下的位置（5000）拽回去")
+    }
 }
 #endif

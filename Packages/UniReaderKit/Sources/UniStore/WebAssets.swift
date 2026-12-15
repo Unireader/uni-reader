@@ -89,6 +89,39 @@ public enum WebAssets {
         return entries[p + "/index.html"] ?? entries[p + "/index.htm"]
     }
 
+    // MARK: - 打开到某一页的某个锚点（MCP `open_web_page`）
+
+    /// 「页面路径#锚点」拆开：整串本身就是一个文件时不拆（文件名里可以有 `#`），否则从最后一个 `#` 处拆。
+    /// 路径按 `resolve` 找到清单里那一项、换成它的准确路径（`chapter/` → `chapter/index.html`）；找不到 = nil。
+    /// 路径为空（只给了 `#锚点`）时 `path` = nil，由调用方用首页。
+    public static func splitTarget(_ raw: String, in entries: [String: Entry]) -> (path: String?, anchor: String?)? {
+        if !raw.isEmpty, let e = resolve(raw, in: entries) { return (e.p, nil) }
+        guard let hash = raw.lastIndex(of: "#") else { return nil }
+        let pathPart = String(raw[..<hash])
+        let anchor = cleanAnchor(String(raw[raw.index(after: hash)...]))
+        if pathPart.isEmpty { return (nil, anchor) }
+        guard let e = resolve(pathPart, in: entries) else { return nil }
+        return (e.p, anchor)
+    }
+
+    /// 锚点规整：去掉开头的 `#`、首尾空白，百分号编码的解开；空 = nil。
+    public static func cleanAnchor(_ raw: String?) -> String? {
+        guard var a = raw?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        while a.hasPrefix("#") { a.removeFirst() }
+        if a.contains("%"), let d = a.removingPercentEncoding { a = d }
+        return a.isEmpty ? nil : a
+    }
+
+    /// html 源码里有没有这个锚点：某个元素的 `id` 或 `<a name>` 等于它（带不带引号都认，属性名不分大小写）。
+    /// 脚本运行时才加上的 id 看不到，所以只当提示用，不拦。
+    public static func htmlHasAnchor(_ html: String, _ anchor: String) -> Bool {
+        let a = NSRegularExpression.escapedPattern(for: anchor)
+        // 属性名不分大小写，锚点本身分（同浏览器认 id）
+        let pattern = "[\\s\"'](?i:id|name)\\s*=\\s*(?:\"\(a)\"|'\(a)'|\(a)(?=[\\s/>]))"
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return false }
+        return re.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)) != nil
+    }
+
     /// 入口页：根目录的 `index.html` / `index.htm`；没有就挑最浅、名字最靠前的那个 html。
     public static func defaultEntry(_ entries: [Entry]) -> String? {
         let paths = Set(entries.map(\.p))

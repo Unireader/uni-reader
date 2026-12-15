@@ -167,4 +167,34 @@ import Testing
         store.close()
         print(fail == 0 ? "\n✅ 全部通过：\(pass) 通过 / 0 失败" : "\n❌ \(fail) 失败 / \(pass) 通过")
     }
+
+    /// MCP `open_web_page` 打开到某一页的某个锚点：「路径#锚点」怎么拆、锚点怎么规整、html 源码里认不认得出这个锚点。
+    @Test func anchorTargets() {
+        let e = { (p: String) in WebAssets.Entry(p: p, h: String(repeating: "a", count: 64), n: 1) }
+        let map = Dictionary(uniqueKeysWithValues: ["index.html", "ch1/index.html", "a#b.html", "two.html"].map { ($0, e($0)) })
+        #expect(WebAssets.splitTarget("two.html", in: map)! == ("two.html", nil))
+        #expect(WebAssets.splitTarget("two.html#loops", in: map)! == ("two.html", "loops"))
+        #expect(WebAssets.splitTarget("ch1/#s2", in: map)! == ("ch1/index.html", "s2"), "目录地址换成准确路径")
+        #expect(WebAssets.splitTarget("ch1", in: map)! == ("ch1/index.html", nil))
+        #expect(WebAssets.splitTarget("a#b.html", in: map)! == ("a#b.html", nil), "文件名本身带 # 时不拆")
+        #expect(WebAssets.splitTarget("#top", in: map)! == (nil, "top"), "只有锚点 = 首页")
+        #expect(WebAssets.splitTarget("nope.html#x", in: map) == nil)
+        #expect(WebAssets.splitTarget("nope.html", in: map) == nil)
+
+        #expect(WebAssets.cleanAnchor("#loops") == "loops")
+        #expect(WebAssets.cleanAnchor("  sec%201 ") == "sec 1", "百分号编码解开")
+        #expect(WebAssets.cleanAnchor("#") == nil)
+        #expect(WebAssets.cleanAnchor(nil) == nil)
+
+        let html = """
+        <h2 id="loops">循环</h2><a name='old-style'></a><div ID=bare class="x"></div><p data-id="fake">x</p>
+        <section id="第二节"></section><span id="a.b(c)"></span>
+        """
+        for a in ["loops", "old-style", "bare", "第二节", "a.b(c)"] {
+            #expect(WebAssets.htmlHasAnchor(html, a), "认得出 \(a)")
+        }
+        for a in ["Loops", "fake", "loop", "x", "a.b"] {
+            #expect(!WebAssets.htmlHasAnchor(html, a), "不该认出 \(a)")
+        }
+    }
 }
