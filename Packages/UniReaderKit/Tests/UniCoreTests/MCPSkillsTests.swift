@@ -19,7 +19,7 @@ import Testing
     /// 写进说明里的扩展写法都是引擎 / App 真认的（改了引擎或去掉了功能，要同步改这里的说明）。
     @Test func markdownTopicNamesTheExtensions() {
         let md = MCPSkills.topic("markdown")?.body ?? ""
-        for s in ["[[wiki links]]", "![[note]]", "#tags", "%%comments%%", "> [!note]", "==highlight==", "~~strikethrough~~",
+        for s in ["[[wiki links]]", "![[note]]", "#tags", "%%comments%%", "> [!note]", "> [!note]- Title", "> [!note]+ Title", "==highlight==", "~~strikethrough~~",
                   "only <", "only ^", "![[file.png|300]]", "<details>", "```grapher", "```anim", "[^1]"] {
             #expect(md.contains(s), "markdown 主题写到了 \(s)")
         }

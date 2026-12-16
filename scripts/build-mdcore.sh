@@ -21,7 +21,7 @@ set -euo pipefail
 ANDROID=0
 [ "${1:-}" = "--android" ] && ANDROID=1
 
-MDCORE_TAG="v0.48.0"
+MDCORE_TAG="v0.51.0"
 MDCORE_URL="https://github.com/markdown-engine-native/markdown-engine-native.git"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

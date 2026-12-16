@@ -41,11 +41,13 @@ public enum MCPSkills {
         in order of reference) and reference links ([text][label] … [label]: url), bare web addresses become links.
         Obsidian: [[wiki links]] and links to PDF pages (see topic links); ![[note]] or ![[note#heading]] alone on its own line \
         shows that note (or section) inside this one; #tags; %%comments%% (hidden when reading); callouts \
-        (> [!note] Title, > [!tip], > [!warning] …); properties = YAML at the top of the \
+        (> [!note] Title, > [!tip], > [!warning] …; > [!note]- Title starts folded and > [!note]+ Title starts open, \
+        a triangle beside the title folds / unfolds it — good for answers or long asides); properties = YAML at the top of the \
         note, shown as a panel — aliases: [a, b] there makes [[a]] point to this note.
         Tables: a cell holding only < joins the cell to its left, only ^ the cell above (as in the Obsidian plugin \
         Sheets Extended). Wide tables scroll sideways — no need to shorten them. In the separator row, = instead of - \
-        (:==, :=:, ==:, ===) keeps that column's cells on one line (the table scrolls sideways when it does not fit); \
+        (:==, :=:, ==:, ===) keeps that column's cells on one line (the table scrolls sideways when it does not fit; the user can switch it \
+        with "Don't Wrap Column" in the table's right-click menu); \
         this is UniReader's own syntax — other apps show such a table as plain text.
         Pictures: ![[file.png]] or ![alt](path); a bare file name is looked up anywhere in the workspace's notes; \
         ![[file.png|300]] or ![alt|300](path) sets the display width; SVG and animated GIF work. To put a PDF page or part \
@@ -53,7 +55,8 @@ public enum MCPSkills {
         HTML: <u>, <sup>, <sub>, <br>, <img>, HTML tables, align="center", and <details><summary>Answer</summary>…</details> \
         (folded until clicked — good for answers to exercises).
         Hidden content (for study): ||answer|| inline shows as an eye until clicked (inside a table cell write \\|\\|answer\\|\\|; \
-        the text between || must not start or end with a space); a callout > [!hide] Title shows only its title until \
+        the text between || must not start or end with a space); the user can also select text and choose Hide / Unhide from the \
+        right-click menu; a callout > [!hide] Title shows only its title until \
         clicked. Only the view changes; the note opens with everything hidden again.
         Math: $…$ and $$…$$ (topic math). Custom blocks: ```grapher function graphs (topic graphs), ```anim step-by-step \
         animations (topic animations).
