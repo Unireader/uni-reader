@@ -31,6 +31,10 @@ GLASS 浮层外壳、CURSOR 光标区域、STORE 工作区库、TEST 测试里�
   同样的字出现在公式 / 链接地址里时，旧数据里的「第几处」可能对不上一格。
 - `P-MD-07` 🔴 **只读要在建出编辑区之后设**：`MarkdownEditorView.init(engine:)` 会调 `engine.setEditable(true)`，先设的 `setEditable(false)` 被盖掉
   （2026-12-10 自测 `mirrorReadOnly` 查出：服务器镜像笔记照样能打字，存盘时才报只读）。`MarkdownDocView` 已改成建完再设。
+- `P-MD-08` 🔴 **编辑区的拼写检查会卡主线程**（2026-12-17，引擎 v0.51.0）：引擎在折叠、滚动停下、改字后 0.35 秒，在主线程把可见区每段文字各调一次
+  `NSSpellChecker.check`；在 App 里每次调用都要重建中文分词器、打包数据发给拼写服务，段一多就卡好几秒（折叠时连续采样，主线程忙的时间约 95% 在这里）。
+  用户定一律关掉（`MarkdownLook.track` 设 `spellCheck = false`，测试 `SpellCheckOffTests`）。引擎 v0.51.1 已改成后台查、合成一次查、纯中文段不查、
+  折叠的内容不查（引擎测试：300 节全部折叠，主线程最长 12ms）；要重新打开先跟用户确认，打开后用同一篇笔记连续采样对比。
 
 ## App / 窗口生命周期
 
