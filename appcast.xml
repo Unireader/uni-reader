@@ -9,6 +9,56 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.3.48</title>
+      <pubDate>Mon, 21 Dec 2026 03:43:10 +0000</pubDate>
+      <sparkle:version>91</sparkle:version>
+      <sparkle:shortVersionString>0.3.48</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description xml:lang="zh"><![CDATA[
+<h3>中文</h3>
+<h4>笔记</h4>
+<ul>
+<li>提示框可以折叠：写成 <code>&gt; [!note]- 标题</code> 默认收起，<code>&gt; [!note]+ 标题</code> 默认展开，点三角切换。</li>
+<li>编辑区右键可以「遮住 / 取消遮住」选中的文字。</li>
+<li>表格右键「本列不换行」，再点一次恢复。</li>
+<li>折叠标题和提示框、滚动长笔记时不再卡顿（编辑区不再做拼写检查，英文拼错的词不画红线）。</li>
+</ul>
+<h4>网页</h4>
+<ul>
+<li>网页里按 ⌘F 出现系统查找栏，⌘G / ⇧⌘G 查找下一个 / 上一个。</li>
+</ul>
+<h4>Agent（MCP）</h4>
+<ul>
+<li>可以直接按本机路径导入：整个笔记文件夹（保留子文件夹，默认不覆盖已有的笔记）、单篇长文、题库 JSON 文件（不受每次 50 题的限制，每题都回报结果）、网页文件夹，或用一个清单文件一次导入整套资料；重复导入不会多出重复内容。</li>
+<li>可以把本机文件夹挂成笔记来源（同「引用笔记目录…」）。</li>
+<li>打开网页时可以直接跳到页面里的某一节（锚点）；<code>get_skill</code> 新增网页和导入两个主题。</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.48">在 GitHub 查看完整更新 →</a></p>
+      ]]></description>
+      <description xml:lang="en"><![CDATA[
+<h3>English</h3>
+<h4>Notes</h4>
+<ul>
+<li>Callouts can fold: <code>&gt; [!note]- Title</code> starts collapsed, <code>&gt; [!note]+ Title</code> starts expanded; click the triangle to toggle.</li>
+<li>Right-click in the editor to hide or unhide the selected text.</li>
+<li>Right-click a table for "Don't wrap this column"; choose it again to undo.</li>
+<li>Folding headings and callouts and scrolling long notes no longer stutter (the editor no longer checks spelling, so misspelled English words are not underlined).</li>
+</ul>
+<h4>Web pages</h4>
+<ul>
+<li>⌘F in a web page opens the system find bar; ⌘G / ⇧⌘G find next / previous.</li>
+</ul>
+<h4>Agent (MCP)</h4>
+<ul>
+<li>Agents can import straight from paths on your Mac: a whole notes folder (subfolders kept, existing notes not overwritten by default), a single long note, a JSON file of exercises (no 50-per-call limit, with a result for every question), a folder of web pages, or a whole set of materials from one manifest file. Importing again does not create duplicates.</li>
+<li>Agents can add a local folder as a notes source (same as Reference Notes Folder…).</li>
+<li>Opening a web page can jump straight to a section (anchor); <code>get_skill</code> has new topics for web pages and importing.</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.48">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/Unireader/uni-reader/releases/download/v0.3.48/UniReader-0.3.48.zip" length="43350353" type="application/octet-stream" sparkle:edSignature="0jPZFlGktdtJNdYW+clD7+vxBCv5ikhB7esSU4NNIKSkPKqe20BoDhQVPQDef9eao384RFriz8zCGf/ycs55CA==" />
+    </item>
+    <item>
       <title>v0.3.47</title>
       <pubDate>Mon, 14 Dec 2026 06:21:04 +0000</pubDate>
       <sparkle:version>90</sparkle:version>
