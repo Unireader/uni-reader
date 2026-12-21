@@ -173,6 +173,7 @@ extension MCPTools {
                 "title": MCPSchema.string("title (default: the start page's <title>, or the folder name)"),
                 "files": MCPSchema.array(of: fileWriteSchema, "the files"),
                 "folder": MCPSchema.string("instead of files: absolute path of a local folder to import"),
+                "overwrite": MCPSchema.boolean("with folder: if a web page with the same title (title, or else the one the folder gives) already exists, import the folder into it instead of adding a second page — it keeps its id and the data it stored", default: false),
                 "start_page": MCPSchema.string("page opened first (default index.html)"),
                 "open": MCPSchema.boolean("also show it to the user", default: false),
             ]),
@@ -181,6 +182,10 @@ extension MCPTools {
                 "title": MCPSchema.string("title"),
                 "start_page": MCPSchema.string("start page"),
                 "files": MCPSchema.integer("number of files"),
+                "bytes": MCPSchema.integer("total size"),
+                "missing_files": MCPSchema.integer("files not on this Mac yet"),
+                "updated_at": MCPSchema.string("last change (ISO 8601)"),
+                "status": MCPSchema.enumeration(["created", "replaced", "unchanged"], "created a new page; with overwrite: imported into the existing page of the same title (unchanged = it already had exactly these files)"),
             ]),
             tier: .write
         ) { ctx, args in
@@ -190,26 +195,24 @@ extension MCPTools {
             let open = try args.bool("open", default: false)
             var r: MCPObject
             if let folder = try args.string("folder"), !folder.isEmpty {
-                let ws = try await MainActor.run { try MCPFacade.shared.manager(workspacePath: wsPath) }
-                let url = URL(fileURLWithPath: (folder as NSString).expandingTildeInPath)
-                let doc = try await ws.importWebFolder(url)
-                r = try await MainActor.run {
-                    if let title, !title.isEmpty { ws.renameWebDoc(id: doc.id, title: title) }
-                    if let entry { ws.setWebDocEntry(id: doc.id, entry: entry) }
-                    return MCPFacade.webPageSummary(ws.webDoc(id: doc.id) ?? doc)
-                }
+                let url = try MCPImportFiles.resolve(folder, base: nil, what: "folder")
+                let same: MCPFacade.WebSameTitle = try args.bool("overwrite", default: false) ? .replace : .keepBoth
+                r = try await MCPFacade.shared.importWebPageFolder(url, title: title, entry: entry, sameTitle: same,
+                                                                   workspacePath: wsPath)
             } else {
                 let files = try Self.webFiles(args.raw["files"])
                 guard !files.isEmpty else { throw MCPInvalidParams("give files or folder") }
                 r = try await MainActor.run {
                     try MCPFacade.shared.createWebPage(title: title ?? "", files: files, entry: entry, workspacePath: wsPath)
                 }
+                r["status"] = "created"
             }
             // 建好顺带打开 = 导航：「跟随 Agent」关着就只建不开（同 create_markdown 的 open）
             if open, !(ctx.fromInAppAgent && !AgentFollow.enabled), let id = r["id"] as? String {
                 _ = try await MainActor.run { try MCPFacade.shared.openWebPage(id, path: nil, anchor: nil, workspacePath: wsPath, activate: true) }
             }
-            return MCPToolResult(text: "Created the web page “\(r["title"] ?? "")” (id \(r["id"] ?? ""), \(r["files"] ?? 0) files).",
+            let verb = ["replaced": "Re-imported the existing", "unchanged": "No change to the existing"][r["status"] as? String ?? ""] ?? "Created the"
+            return MCPToolResult(text: "\(verb) web page “\(r["title"] ?? "")” (id \(r["id"] ?? ""), \(r["files"] ?? 0) files).",
                                  structured: r)
         }
     }

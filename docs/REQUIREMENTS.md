@@ -432,6 +432,7 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 | R-MCP-03 | Markdown 局部编辑 | `MCP-PLAN.md` | U: MCPMarkdownTextTests | 自动 | 已做 |
 | R-MCP-04 | 改标注一批里有一条不合规就整批不改 | `MCP-PLAN.md` | T: mcpUpdateAnnotations | 自动 | 已做 |
 | R-MCP-05 | 内置 Agent 的跟随开关 | `ACP-AGENT-PLAN.md` | U: MCPCatalogFollowTests | 自动 | 已做 |
+| R-MCP-06 | 从本机文件 / 目录批量导入（笔记目录、长文文件、引用目录、题库文件、整套资料清单；默认不覆盖、重导不重复） | `MCP-PLAN.md §41` | U: MCPImportFilesTests, U: MarkdownLinkTests, T: mcpImports | 自动 | 已做 |
 | R-AGT-01 | 对话记录显示（正文、工具调用、计划、排队） | `ACP-AGENT-PLAN.md` | U: AgentTranscriptTests, U: AgentFlatRowTests, U: AgentPlanViewTests, U: AgentQueueViewTests | 自动 | 已做 |
 | R-AGT-02 | 记忆与上下文 | `ACP-AGENT-PLAN.md §12、§21` | U: AgentMemoryTests, U: AgentContextTests | 自动 | 已做 |
 | R-AGT-03 | 权限卡片 | `ACP-AGENT-PLAN.md` | U: AgentPermissionCardsTests | 自动 | 已做 |

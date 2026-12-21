@@ -121,12 +121,14 @@ public enum MarkdownImport {
     }
 
     /// 复制结果。`replaced`：目标里原来就有、内容不同、旧的已先进废纸篓再覆盖的那些（相对目标目录）；
-    /// `unchanged`：目标里原来就有、内容一样、没动的个数（同名目录合并时才会有）。
+    /// `unchanged`：目标里原来就有、内容一样、没动的个数（同名目录合并时才会有）；
+    /// `skipped`：目标里原来就有、内容不同、因为不许覆盖（`overwrite: false`）留着没动的那些（相对目标目录）。
     public struct CopyResult {
         public var files = 0
         public var notes = 0
         public var unchanged = 0
         public var replaced: [String] = []
+        public var skipped: [String] = []
         public var failed: [(String, String)] = []
     }
 
@@ -134,9 +136,9 @@ public enum MarkdownImport {
     /// **逐文件复制**而不是 `copyItem` 整个目录：那样会把 `.obsidian` 这类也带进来。
     /// `extra`：另外要搬进来的文件（源文件, 落在 dst 下的相对路径）——vault 里目录外的图片（`externalImages`）。
     /// 目标已存在同名文件（导入时同名目录合并，2026-11-17 用户定）：内容一样跳过；不一样 → **旧的先进废纸篓再覆盖**（红线 11），
-    /// 进废纸篓失败就不覆盖、记进 failed。
+    /// 进废纸篓失败就不覆盖、记进 failed。`overwrite: false`（MCP `import_markdown` 默认，2026-12-21）：内容不同的也不碰，记进 skipped。
     @discardableResult
-    public static func copyTree(from src: URL, to dst: URL, extra: [(URL, String)] = [],
+    public static func copyTree(from src: URL, to dst: URL, extra: [(URL, String)] = [], overwrite: Bool = true,
                          trash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) throws -> CopyResult {
         let fm = FileManager.default
         var r = CopyResult()
@@ -150,6 +152,7 @@ public enum MarkdownImport {
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if fm.fileExists(atPath: target.path) {
                     if fm.contentsEqual(atPath: url.path, andPath: target.path) { r.unchanged += 1; continue }
+                    guard overwrite else { r.skipped.append(rel); continue }
                     try trash(target)
                     r.replaced.append(rel)
                 }

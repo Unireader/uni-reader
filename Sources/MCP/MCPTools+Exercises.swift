@@ -268,14 +268,19 @@ extension MCPTools {
             The first time you import into a book (list_exercises shows it has no questions yet), ask the user whether \
             to group its questions into chapters and pass the answer as chapters. \
             Questions that do not come from a PDF — ones you wrote, found elsewhere, or the user pasted — go into a named \
-            group instead: pass group (and no document_id); they have no page and no original image.
+            group instead: pass group (and no document_id); they have no page and no original image. \
+            Many questions already written to a JSON file: pass file (its absolute path) instead of exercises — the file holds \
+            the exercises array, or an object with the same keys as this tool (exercises, passages, group, document_id, \
+            chapters); there is no \(maxImportExercises)-question limit then (up to \(MCPImportFiles.maxExercisesPerFile) per file), \
+            and the result still lists what happened to every question.
             """,
             inputSchema: MCPSchema.object(writeTargetProperties.merging([
-                "exercises": MCPSchema.array(of: item, "Questions to save (1–\(maxImportExercises))"),
+                "exercises": MCPSchema.array(of: item, "Questions to save (1–\(maxImportExercises)). Give this or file."),
+                "file": MCPSchema.string("Instead of exercises: absolute path of a local JSON file holding the questions — an array of exercises, or an object {exercises, passages?, group?, document_id?, chapters?} in the same format as this tool. Arguments given in this call win over the same keys in the file. No \(maxImportExercises)-question limit (at most \(MCPImportFiles.maxExercisesPerFile))."),
                 "group": MCPSchema.string("Save the questions without a PDF, into the group with this name (shown in the sidebar next to the books; created if it does not exist — reuse the exact name of an existing group from list_exercises' groups to add to it). document_id is then not used; page, region, next_regions and has_figure are ignored (there is no page to show), chapter is a path inside the group, and chapters is not used. Importing the same question again (same group + section + number, or the same text) updates it. Ask the user for the group name when they did not say."),
                 "passages": MCPSchema.array(of: passageInputSchema("A passage"), "Reading comprehension and cloze: the passages the questions in this call point to (each question gives passage = an id here). Send a passage again with every call that imports questions of it; re-sending one replaces its text in all its questions."),
                 "chapters": MCPSchema.enumeration(["toc", "none"], "How the questions that carry no chapter of their own are grouped in the sidebar. The first time you import into a book (it has no questions yet), ask the user how to group them: \"toc\" = by the PDF's table of contents (UniReader looks up each page); their own way = give each question a chapter and pass \"none\"; not at all = \"none\" (the book stays one flat list). Omit it on later imports of a book grouped by the table of contents or not grouped: the book keeps the way it is (a book the user took the chapters off stays flat). A question's own chapter always wins."),
-            ]) { a, _ in a }, required: ["exercises"]),
+            ]) { a, _ in a }),
             outputSchema: MCPSchema.object([
                 "document_id": MCPSchema.string("document (absent when saved into a group)"),
                 "group": MCPSchema.string("the group the questions were saved into (only with group)"),
@@ -293,45 +298,73 @@ extension MCPTools {
             ]),
             tier: .write
         ) { ctx, args in
-            guard let list = args.raw["exercises"] as? [Any], !list.isEmpty else {   // 每一项在下面逐条校验、坏的退回（不整批报错），所以这里只取原始数组
-                throw MCPInvalidParams("argument 'exercises' must be a non-empty array")
-            }
-            guard list.count <= maxImportExercises else {
-                throw MCPInvalidParams("at most \(maxImportExercises) exercises per call; split the rest into another call")
-            }
-            let docId = try args.string("document_id"), wsPath = try args.string("workspace")
-            let mode = try args.enumValue("chapters", ExerciseChapterMode.self)
-            let passages = try importPassages(args)
-            let group = try importGroup(args, documentId: docId)
-            var target: MCPFacade.AnnotationTarget?
-            if group == nil {
-                target = try await MainActor.run { try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath) }
-            }
-            let t = target
-            var items: [Result<ExerciseDraft, ExerciseImport.Rejected>] = []
-            for (i, raw) in list.enumerated() {
-                guard let d = raw as? [String: Any] else { throw MCPInvalidParams("exercises[\(i)] must be an object") }
-                items.append(try importDraft(d, index: i, target: t, passages: passages))
-            }
-            let keptFlat: Bool
-            (items, keptFlat) = await assignTOCChapters(items, target: t, mode: mode)
-            let client = ctx.clientName
-            let checked = items
-            let sent = passages.values.compactMap { if case .success(let p) = $0 { p } else { nil } }
-            let r = try await MainActor.run {
-                if let t { return try MCPFacade.shared.importExercises(t, items: checked, client: client, passages: sent) }
-                return try MCPFacade.shared.importExercises(group: group ?? "", workspacePath: wsPath, items: checked,
-                                                            client: client, passages: sent)
-            }
-            var lines = ["Saved exercises into \(group != nil ? "the group " : "")“\(r["title"] ?? "")”: \(r["created"] ?? 0) new, \(r["updated"] ?? 0) updated, \(r["rejected"] ?? 0) rejected."]
-            for o in (r["results"] as? [MCPObject]) ?? [] where o["status"] as? String == "rejected" {
+            let input = try exerciseImportArguments(args)
+            let r = try await runExerciseImport(input.args, client: ctx.clientName)
+            var lines = [exerciseImportSummary(r.result, intoGroup: r.group != nil)]
+            if let file = input.file { lines[0] = "From \(file): " + lines[0] }
+            for o in (r.result["results"] as? [MCPObject]) ?? [] where o["status"] as? String == "rejected" {
                 lines.append("- #\(o["index"] ?? "") rejected: \(o["reason"] ?? "")")
             }
-            if keptFlat {
+            if r.keptFlat {
                 lines.append("This book is not grouped into chapters (the user took them off or chose no chapters), so these questions got none. Pass chapters: \"toc\" only if the user now asks for chapters.")
             }
-            return MCPToolResult(text: lines.joined(separator: "\n"), structured: r)
+            return MCPToolResult(text: lines.joined(separator: "\n"), structured: r.result)
         }
+    }
+
+    /// 一句话的导入结果（`import_exercises` / `import_materials` 共用）。
+    static func exerciseImportSummary(_ r: MCPObject, intoGroup: Bool) -> String {
+        "Saved exercises into \(intoGroup ? "the group " : "")“\(r["title"] ?? "")”: \(r["created"] ?? 0) new, \(r["updated"] ?? 0) updated, \(r["rejected"] ?? 0) rejected."
+    }
+
+    /// 入参：直接给的 `exercises`（每次最多 `maxImportExercises` 道），或 `file` = 本机 JSON 题库文件（`MCP-PLAN.md §41`，不受这个上限），
+    /// 文件内容与调用参数合并成同一份入参，后面走同一条路。
+    private static func exerciseImportArguments(_ args: MCPArgs) throws -> (args: MCPArgs, file: String?) {
+        if let file = try args.string("file"), !file.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard args.raw["exercises"] == nil || args.raw["exercises"] is NSNull else {
+                throw MCPInvalidParams("pass exercises or file, not both")
+            }
+            let url = try MCPImportFiles.resolve(file, base: nil, what: "file")
+            let json = try MCPImportFiles.readJSON(url, what: "file")
+            return (MCPArgs(try MCPImportFiles.exerciseArguments(fileJSON: json, call: args.raw, file: url.path)), url.path)
+        }
+        guard let list = args.raw["exercises"] as? [Any], !list.isEmpty else {
+            throw MCPInvalidParams("argument 'exercises' must be a non-empty array (or pass file, a JSON file of exercises)")
+        }
+        guard list.count <= maxImportExercises else {
+            throw MCPInvalidParams("at most \(maxImportExercises) exercises per call; split the rest into another call, or write them all to a JSON file and pass file")
+        }
+        return (args, nil)
+    }
+
+    /// 导入一批题（入参已合并好）：逐题校验、按目录补章节、写库。`group` = 写进了哪个分组（nil = 写进 PDF）。
+    static func runExerciseImport(_ args: MCPArgs, client: String) async throws
+        -> (result: MCPObject, keptFlat: Bool, group: String?) {
+        let list = (args.raw["exercises"] as? [Any]) ?? []   // 每一项在下面逐条校验、坏的退回（不整批报错），所以这里只取原始数组
+        let docId = try args.string("document_id"), wsPath = try args.string("workspace")
+        let mode = try args.enumValue("chapters", ExerciseChapterMode.self)
+        let passages = try importPassages(args)
+        let group = try importGroup(args, documentId: docId)
+        var target: MCPFacade.AnnotationTarget?
+        if group == nil {
+            target = try await MainActor.run { try MCPFacade.shared.annotationTarget(documentId: docId, workspacePath: wsPath) }
+        }
+        let t = target
+        var items: [Result<ExerciseDraft, ExerciseImport.Rejected>] = []
+        for (i, raw) in list.enumerated() {
+            guard let d = raw as? [String: Any] else { throw MCPInvalidParams("exercises[\(i)] must be an object") }
+            items.append(try importDraft(d, index: i, target: t, passages: passages))
+        }
+        let keptFlat: Bool
+        (items, keptFlat) = await assignTOCChapters(items, target: t, mode: mode)
+        let checked = items
+        let sent = passages.values.compactMap { if case .success(let p) = $0 { p } else { nil } }
+        let r = try await MainActor.run {
+            if let t { return try MCPFacade.shared.importExercises(t, items: checked, client: client, passages: sent) }
+            return try MCPFacade.shared.importExercises(group: group ?? "", workspacePath: wsPath, items: checked,
+                                                        client: client, passages: sent)
+        }
+        return (r, keptFlat, group)
     }
 
     /// 文章（阅读理解 / 完形填空）：先逐篇校验，坏的那篇让指向它的题退回。键 = 文章 id。

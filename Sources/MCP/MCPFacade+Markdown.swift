@@ -483,21 +483,23 @@ extension MCPFacade {
     }
 
     /// `create_markdown`：新建一篇笔记（`MARKDOWN-NOTES-PLAN.md §14`）。`source` = 源的 id 或名字（默认内建 `Notes/`），
-    /// `folder` 相对源根（不在就建）；同名已有 → 报错不改名。`open` = 建完在这个工作区的窗口里打开（「跟随 Agent」由调用方先查）。
+    /// `folder` 相对源根（不在就建）；同名已有 → 报错不改名，除非 `overwrite`（2026-12-21，`MCP-PLAN.md §41`）：
+    /// 那就整篇换掉、旧文件先进废纸篓（内容一样不动）。`open` = 建完在这个工作区的窗口里打开（「跟随 Agent」由调用方先查）。
     func createMarkdown(title: String, text: String, source: String?, folder: String, workspacePath: String?,
-                        open: Bool) throws -> MCPObject {
+                        open: Bool, overwrite: Bool = false) throws -> MCPObject {
         let ws = try manager(workspacePath: workspacePath)
-        let src: NoteRoot
-        if let source, !source.isEmpty {
-            src = try noteSource(ws, named: source)
-        } else {
-            guard let s = ws.noteSource(id: NoteRoot.workspaceID) else { throw MCPToolError("this workspace has no Notes folder") }
-            src = s
-        }
+        let src = try noteSourceOrDefault(ws, source)
         let ref: NoteRef
-        do { ref = try ws.createNote(named: title, text: text, in: src.id, folder: folder) }
-        catch let e as WorkspaceManager.NoteAgentError { throw MCPToolError(e.message) }
+        var status = "created"
+        if overwrite, let old = ws.existingNote(named: title, in: src.id, folder: folder) {
+            status = try overwriteMarkdown(ws, old, text: text)
+            ref = old
+        } else {
+            do { ref = try ws.createNote(named: title, text: text, in: src.id, folder: folder) }
+            catch let e as WorkspaceManager.NoteAgentError { throw MCPToolError(e.message) }
+        }
         var o = markdownWriteResult(ws, ref, text)
+        o["status"] = status
         o["source"] = src.name
         o["relative_path"] = ref.relPath
         var opened = false

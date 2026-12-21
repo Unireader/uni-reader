@@ -80,6 +80,15 @@ extension WorkspaceManager {
         return w
     }
 
+    /// 导入之前先算出这个文件夹导进来会叫什么（只列文件、不算哈希）：MCP 按标题找「同一份网页」用
+    /// （`create_web_page` 的 `overwrite`、`import_materials`，`MCP-PLAN.md §41`）。算法同下面导入时的那套。
+    /// 导入一个文件夹时标题取自默认入口页（给了 `start_page` 也是导完才改入口），所以这里也只看默认入口。
+    func webTitleForImport(_ url: URL) -> String {
+        guard let files = try? WebAssets.scan(folder: url) else { return url.lastPathComponent }
+        let entries = files.map { WebAssets.Entry(p: $0.rel, h: "", n: $0.size) }
+        return Self.webTitle(root: url, entry: WebAssets.defaultEntry(entries) ?? "index.html")
+    }
+
     /// 新导入的网页叫什么：入口页的 `<title>`，没有就用文件夹名。
     private static func webTitle(root: URL, entry: String) -> String {
         let fallback = root.lastPathComponent

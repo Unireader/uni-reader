@@ -20,7 +20,7 @@
 - 内置 Agent 面板调导航级工具时带请求头 `x-unireader-agent`，「跟随 Agent」关着就不动阅读区（`AgentFollow`）：2026-12-10 起由 `MCPCatalog.call` 对全部 `.navigate` 工具统一拦（`open_workspace` / `open_web_page` / `open_schedule` 原先没拦）；`open_document` 带 `path` 要先导入，标了 `handlesFollow` 自己判断。
 - 红线（§14）：默认只绑回环；写入分「文档开没开」两条路（开着只改 `DocSession` 数组，直接写库会被对账删掉，§9.3）；每次调用有上限（40 页 / 200k 字符 / 一张页图 / 4 MB 请求体）。第 9 条「不提供删除类工具」已推翻（§21）。
 
-**当前全部 MCP 工具（代码里注册 78 个，按 `MCPTools.registerAll` 的批分组；括号是文档里讲它的节）**
+**当前全部 MCP 工具（代码里注册 81 个，按 `MCPTools.registerAll` 的批分组；括号是文档里讲它的节）**
 - 批 1 读取 / 导航：`get_state`（§7.1）、`list_workspaces`（§7.2）、`open_workspace`（§7.3）、`list_documents`（§7.4）、`open_document`（§7.5）、`get_document`（§7.6）、`read_pages`（§7.7，OCR 优先见 §20）。
 - 批 2 读取 / 导航：`search_text`（§7.8）、`render_page`（§7.9，`region` 见 §32）、`get_current_view`（§7.10）、`list_annotations`（§7.11）、`goto`（§7.12）；Markdown 笔记读与打开：`list_markdown_notes`（§19、§22）、`read_markdown`（§19）、`open_markdown`（§31）、`markdown_links`（§31、§35）；资源 resources（§8）。
 - 批 3 写入：`add_bookmark` / `add_note` / `add_highlight` / `import_pdf` / `create_workspace` / `run_ocr`（§7.13、§17）；`delete_annotations`（§21）；`update_annotations` / `update_document`（§32）；Markdown：`edit_markdown` / `update_markdown`（§19，`revision` 防覆盖）、`create_markdown`（§30）、`rename_markdown` / `move_markdown_folder` / `delete_markdown` / `add_markdown_image`（§31、§32）。
@@ -31,6 +31,7 @@
 - 批 8 日程：`list_schedule` / `add_schedule_items` / `update_schedule_items` / `delete_schedule` / `open_schedule`（§37）。
 - 统计：`workspace_stats`（§38）。
 - 网页：`list_web_pages` / `read_web_page` / `update_web_page` / `create_web_page` / `open_web_page`（2026-12-15 起可带锚点 `anchor`，`WEB-DOC-PLAN.md §10`）/ `read_web_page_data` / `write_web_page_data` / `delete_web_page`（§39）；`get_skill` 主题 `web`。
+- 从本机文件 / 目录批量导入（2026-12-21）：`import_markdown` / `add_note_source` / `import_materials`，以及 `create_markdown` 的 `source_path` / `overwrite`、`import_exercises` 的 `file`、`create_web_page` 的 `overwrite`（§41）；`get_skill` 主题 `import`。
 - 自建目录与回顾点：`set_toc`、`list_reviews` / `add_reviews` / `update_reviews` / `delete_reviews`（本文档未讲，见 `TOC-REVIEW-PLAN.md §4`）。
 - 写入公式的工具（含 `$`）写完会经 `LatexCheck` 当场提示公式排不出来（`MCPTools.registerAll`）。
 
@@ -861,4 +862,39 @@ curl -si http://<本机IP>:8773/mcp -H 'Content-Type: application/json' -H 'Auth
   已有的主题说明直接引 `MCPGuidance`；markdown 主题里列的写法由 `MCPSkillsTests` 锁着，引擎加 / 去功能时同步改。
 
 自测 `mcpReadSchemas` 把新参数都真调了一遍（fields、先错后对、wrong_only / since、region 裁出来更小、点错字段报错）。
+
+
+## 41. 2026-12-21 从本机文件 / 目录批量导入（`import_markdown` / `add_note_source` / `import_materials`；`create_markdown` / `import_exercises` / `create_web_page` 加参数）
+
+另一个 Agent 给新科目整理资料时报的四条（用户转来，原话「UniReader 可以加的功能」）：笔记、题库、网页都已经是本机文件，
+却只能把全文放进 `text`、题目每次 50 道塞进参数，一篇两三万字要在对话里传一遍。四条都做了：
+
+- **`import_markdown`**（新）：一个本机目录整个复制进笔记源，子目录、图片、附件原样（同界面「导入笔记目录…」，正文一个字节不改，
+  vault 里目录外的图片一起搬）。`into` = 落点（相对源根，多级不存在就建，`"/"` = 源根；默认源根下用目录自己的名字、已有同名目录就合并），
+  `source` = 哪个笔记源（默认内建 Notes）。🔴 **默认不覆盖**：内容不同的同名文件留着、列进 `skipped`；`overwrite: true` 才换，
+  旧的先进系统废纸篓（红线 11，同界面合并时的规矩）。内容一样的永远不动，所以重导安全。覆盖前先让这个源里开着的编辑区存盘，
+  覆盖了的笔记开着时直接把新正文推给编辑区（`applySavedText`），不等文件事件。代码：`WorkspaceManager.importMarkdown(from:sourceID:folder:overwrite:)`
+  与界面那条共用 `copyNotesFolder`；`MarkdownImport.copyTree` 加 `overwrite` 参数（`CopyResult.skipped`）。
+- **`create_markdown` 加 `source_path` / `overwrite`**：`source_path` = 本机文件，内容原样当正文（标题默认取文件名）；与 `text` 只能给一个。
+  `overwrite: true` 时同名那篇整篇换掉（旧文件先进废纸篓，内容一样回 `unchanged`），结果多了 `status`（created / replaced / unchanged）。
+  不带 `overwrite` 照旧报「已存在」。
+- **`add_note_source`**（新）：把本机目录挂成笔记源（引用，同界面「引用笔记目录…」，外面改了马上看到）；已经是源的原样返回（`added: false`），
+  `name` 只在新加时用。取消引用、转为导入仍只在界面里做（没要）。
+- **`import_exercises` 加 `file`**：本机 JSON 文件，内容是题目数组或与入参同结构的对象（`exercises` / `passages` / `group` / `document_id` / `chapters` / `workspace`，
+  拼错的键报错）；调用里明给的参数优先于文件里的。🔴 从文件导入**不受每次 50 道的限制**（上限 `MCPImportFiles.maxExercisesPerFile` = 5000，只防误塞巨型文件），
+  `results` 照旧逐题回（index / status / id / number / page / reason）。直接给 `exercises` 的仍是 50 道，超了的报错里提示改用 `file`。
+  一批照旧一次写库（不分块，5000 道一个事务也在一秒内）。处理函数拆成 `exerciseImportArguments` + `runExerciseImport`（清单导入也走它）。
+- **`create_web_page` 加 `overwrite`**（给清单用，单用也行）：带 `folder` 时已有同标题的网页 → 导进那一份（id 和页面存的数据留着，同界面「重新导入」），
+  文件全一样回 `unchanged`。标题按导入时的算法先算出来（`WorkspaceManager.webTitleForImport`：默认入口页的 `<title>`，没有用文件夹名），不先复制文件。
+  outputSchema 补上了一直在返回却没声明的 `bytes` / `missing_files` / `updated_at`。
+- **`import_materials`**（新，用户写的「可选」）：一个清单 JSON 写明笔记目录、网页目录、题库文件，一次导进一个工作区。路径可写相对清单的；
+  每项是路径字符串或带选项的对象；顶层 `overwrite` 是各项默认、项里自己的优先；`web_pages` 的 `each_subfolder` = 每个子目录一份网页。
+  顺序：笔记 → 网页 → 题；某项失败不影响别的，逐项报（`failed` 计数）。重跑安全：笔记内容一样不动、同标题网页**跳过**（`overwrite` 时导进那份）、
+  题按题号 / 题干认出已有的那道。清单格式解析是纯逻辑 `ImportManifest`（`UniCore/MCP/MCPImportFiles.swift`），结构不对整份拒绝并指出哪一项。
+  工作区先认准再往下传路径，导到一半用户切了窗口也都进同一个。
+- `get_skill` 加主题 `import`（上面这些的用法 + 清单格式）；`skills/unireader-exercise-import/SKILL.md` 第 4 步提了 `file`。
+
+测试：单元 `MCPImportFilesTests`（路径、读文件、题库文件合并、清单解析与报错）、`MarkdownLinkTests` 11d（不覆盖时记进 skipped）、
+`MCPSkillsTests.importTopicNamesTheTools`；自测 `mcpImports` 走真工具 32 项（子目录保留、默认不覆盖、覆盖时开着的编辑区换新正文、指定落点、
+`source_path` 与 `overwrite` 三种结果、引用不复制、文件导 60 + 1 道坏题逐题结果、重导是更新、清单首跑 / 重跑 / 覆盖、拼错的键、各结果对得上 outputSchema）。
 

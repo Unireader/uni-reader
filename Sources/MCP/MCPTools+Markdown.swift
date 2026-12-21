@@ -192,17 +192,20 @@ extension MCPTools {
         MCPTool(
             name: "create_markdown",
             title: "Create a Markdown note",
-            description: "Create a new Markdown note — a separate .md file in the workspace's built-in Notes folder or in a referenced external folder (e.g. the user's Obsidian vault) — with an optional starting text. Use it instead of writing files yourself: the note shows up in UniReader's sidebar right away and nothing else is touched. The title becomes the file name (and the name [[wiki links]] use). Missing folders are created. If a note with that name already exists there, nothing is written and you get its note_ref: change it with edit_markdown / update_markdown instead. Create notes only when the user asks for them.",
+            description: "Create a new Markdown note — a separate .md file in the workspace's built-in Notes folder or in a referenced external folder (e.g. the user's Obsidian vault) — with an optional starting text. Use it instead of writing files yourself: the note shows up in UniReader's sidebar right away and nothing else is touched. The title becomes the file name (and the name [[wiki links]] use). Missing folders are created. If a note with that name already exists there, nothing is written and you get its note_ref: change it with edit_markdown / update_markdown instead — or pass overwrite: true to replace its whole text (the old file goes to the system Trash first). A long note already in a local file: pass source_path instead of text, so the text does not have to go through the conversation. A whole folder of notes: import_markdown. Create notes only when the user asks for them.",
             inputSchema: MCPSchema.object([
-                "title": MCPSchema.string("Note title = file name, without .md (characters / \\ : * ? \" < > | # ^ [ ] become -)."),
+                "title": MCPSchema.string("Note title = file name, without .md (characters / \\ : * ? \" < > | # ^ [ ] become -). Required unless source_path is given (then default: that file's name without .md)."),
                 "text": MCPSchema.string("Starting Markdown body (optional; default empty). \(MCPGuidance.math)"),
+                "source_path": MCPSchema.string("Instead of text: absolute path of a local Markdown (UTF-8 text) file whose content becomes the note's text, copied as it is. Images it embeds are not copied — for notes with attachments use import_markdown on their folder."),
+                "overwrite": MCPSchema.boolean("If a note with this name already exists there, replace its whole text (the old file goes to the system Trash first; open editors show the new text). Default: leave it and report it.", default: false),
                 "source": MCPSchema.string("Note source id or name from list_markdown_notes sources. Default: the workspace's built-in Notes folder."),
                 "folder": MCPSchema.string("Folder inside the source, relative to its root, e.g. \"101思想政治理论/思修\" (created if missing). Default: the source root."),
                 "open": MCPSchema.boolean("Open the new note in a tab afterwards", default: false),
                 "workspace": MCPSchema.string("Workspace (its .unrd path or its name). Default: the key window's workspace."),
-            ], required: ["title"]),
+            ]),
             outputSchema: MCPSchema.object([
                 "ref": MCPSchema.string("note_ref of the new note"),
+                "status": MCPSchema.enumeration(["created", "replaced", "unchanged"], "created a new note; or, with overwrite, replaced the existing one's text / left it because the text was the same"),
                 "title": MCPSchema.string("note title"),
                 "source": MCPSchema.string("source name"),
                 "relative_path": MCPSchema.string("path relative to the source root"),
@@ -214,8 +217,8 @@ extension MCPTools {
             ]),
             tier: .write
         ) { ctx, args in
-            let title = try args.requiredString("title")
-            let text = try args.string("text") ?? ""
+            let (title, text) = try createMarkdownContent(args)
+            let overwrite = try args.bool("overwrite", default: false)
             let source = try args.string("source"), folder = try args.string("folder") ?? ""
             let ws = try args.string("workspace")
             // 打开是导航：「跟随 Agent」关着时照建不开（同 open_document 带 path 时导入照做）
@@ -224,13 +227,28 @@ extension MCPTools {
             if open, ctx.fromInAppAgent, !AgentFollow.enabled { open = false; declined = true }
             let r = try await MainActor.run {
                 try MCPFacade.shared.createMarkdown(title: title, text: text, source: source, folder: folder,
-                                                    workspacePath: ws, open: open)
+                                                    workspacePath: ws, open: open, overwrite: overwrite)
             }
-            var line = "Created Markdown note “\(r["title"] ?? "")” at \(r["source"] ?? "")/\(r["relative_path"] ?? "") · note_ref \(r["ref"] ?? "") · \(r["line_count"] ?? 0) lines · revision \(r["revision"] ?? "")"
+            let verb = ["replaced": "Replaced the text of the existing", "unchanged": "Left unchanged (same text) the existing"][r["status"] as? String ?? ""] ?? "Created"
+            var line = "\(verb) Markdown note “\(r["title"] ?? "")” at \(r["source"] ?? "")/\(r["relative_path"] ?? "") · note_ref \(r["ref"] ?? "") · \(r["line_count"] ?? 0) lines · revision \(r["revision"] ?? "")"
             if (r["opened"] as? Bool) == true { line += " · opened in a tab" }
             if declined { line += "\nNot opened: " + AgentFollow.declined }
             return MCPToolResult(text: line, structured: r)
         }
+    }
+
+    /// `create_markdown` 的标题与正文：`text`，或 `source_path` = 本机文件（2026-12-21，`MCP-PLAN.md §41`：两三万字的笔记不必在对话里传一遍）。
+    private static func createMarkdownContent(_ args: MCPArgs) throws -> (title: String, text: String) {
+        let title = try args.string("title")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let path = try args.string("source_path"), !path.isEmpty else {
+            guard let title, !title.isEmpty else { throw MCPInvalidParams("argument 'title' is required") }
+            return (title, try args.string("text") ?? "")
+        }
+        guard try args.string("text") == nil else { throw MCPInvalidParams("pass text or source_path, not both") }
+        let url = try MCPImportFiles.resolve(path, base: nil, what: "source_path")
+        let text = try MCPImportFiles.readText(url, what: "source_path")
+        let name = title.flatMap { $0.isEmpty ? nil : $0 } ?? url.deletingPathExtension().lastPathComponent
+        return (name, text)
     }
 
     /// 断链清单最多列几篇（文字输出与结构化结果同一个上限）。

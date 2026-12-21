@@ -284,6 +284,15 @@ import Testing
             let r3 = try! MarkdownImport.copyTree(from: sub, to: dst, extra: imgs.extra,
                                                   trash: { _ in throw NSError(domain: "t", code: 1) })
             check(r3.files == 0 && r3.replaced.isEmpty && r3.failed.isEmpty, "全一样时什么都不动")
+
+            print("\n— 11d) 不许覆盖（MCP import_markdown 默认）：内容不同的留着、记进 skipped，新文件照样进来 —")
+            try! (body + "\n又改了").write(to: v.appendingPathComponent("课/第一章/笔记.md"), atomically: true, encoding: .utf8)
+            try! "再新增".write(to: v.appendingPathComponent("课/第二篇.md"), atomically: true, encoding: .utf8)
+            let r4 = try! MarkdownImport.copyTree(from: sub, to: dst, extra: imgs.extra, overwrite: false,
+                                                  trash: { _ in throw NSError(domain: "t", code: 2) })
+            check(r4.skipped == ["第一章/笔记.md"] && r4.replaced.isEmpty && r4.failed.isEmpty, "改过的那篇没覆盖、记进 skipped（得到 \(r4.skipped)）")
+            check(r4.files == 1 && r4.notes == 1 && r4.unchanged == 4, "只新增 1 篇，其余 4 个一样（得到 \(r4.files) / \(r4.unchanged)）")
+            check(MarkdownImport.readText(dst.appendingPathComponent("第一章/笔记.md")).map { $0.hasSuffix("改了") && !$0.hasSuffix("又改了") } == true, "目标里还是原来那份")
         }
 
         print("\n— 12) 扫描 → 建树 → 解析，整条串起来 —")

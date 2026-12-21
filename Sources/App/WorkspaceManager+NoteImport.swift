@@ -20,6 +20,8 @@ extension WorkspaceManager {
         var unchanged = 0
         /// 合并时内容不同、旧的先进废纸篓再覆盖的文件（相对导入目录）。
         var replaced: [String] = []
+        /// 合并时内容不同、因为不许覆盖留着没动的文件（相对导入目录；只有 MCP `import_markdown` 不带 overwrite 时会有）。
+        var skipped: [String] = []
         /// 目录外（vault 别处）一起搬进来的图片数。
         var externalImages = 0
         /// 正文里引用了、哪儿都找不到的图片。
@@ -41,39 +43,72 @@ extension WorkspaceManager {
             throw MarkdownError.sourceInsideWorkspace
         }
         let notesRoot = folder.appendingPathComponent(NoteRoot.workspaceDir, isDirectory: true)
-        let fm = FileManager.default
-        let existing = (try? fm.contentsOfDirectory(atPath: notesRoot.path)) ?? []
-        let want = MarkdownImport.safeFileName(folderName?.trimmed.nonEmpty ?? src.lastPathComponent)
-        // 已有同名**目录**（不分大小写，沿用它原来的写法）→ 合并；同名的是文件 → 照旧避让成 `-2`
-        let sameDir = existing.first { e in
-            var d: ObjCBool = false
-            return e.lowercased() == want.lowercased()
-                && fm.fileExists(atPath: notesRoot.appendingPathComponent(e).path, isDirectory: &d) && d.boolValue
-        }
-        let name: String
-        if let sameDir {
-            name = sameDir
-        } else {
-            var used = Set(existing.map { $0.lowercased() })
-            name = MarkdownImport.availablePath(want, used: &used)
-        }
+        let target = importFolderName(in: notesRoot, want: folderName?.trimmed.nonEmpty ?? src.lastPathComponent)
+        return try copyNotesFolder(src, to: notesRoot, folder: target.name, sourceID: NoteRoot.workspaceID,
+                                   merged: target.merged, overwrite: true)
+    }
 
+    /// 导入目录在 `root` 下叫什么：已有同名**目录**（不分大小写，沿用它原来的写法）→ 合并进去；同名的是文件 → 避让成 `-2`。
+    private func importFolderName(in root: URL, want raw: String) -> (name: String, merged: Bool) {
+        let existing = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        let want = MarkdownImport.safeFileName(raw)
+        if let same = existing.first(where: { $0.lowercased() == want.lowercased()
+            && NoteRoot.directoryExists(root.appendingPathComponent($0).path) }) {
+            return (same, true)
+        }
+        var used = Set(existing.map { $0.lowercased() })
+        return (MarkdownImport.availablePath(want, used: &used), false)
+    }
+
+    /// MCP `import_markdown`（2026-12-21 用户要，`MCP-PLAN.md §41`）：把一个本机目录复制进**任意笔记源的任意目录**，子目录原样保留。
+    /// `folder`：相对源根的落点，nil = 源根下用这个目录自己的名字（同界面「导入笔记目录…」，已有同名目录就合并）、"" = 直接放进源根。
+    /// `overwrite`：内容不同的同名文件——true 旧的先进废纸篓再覆盖（同界面），false 留着不动、记进 `skipped`。
+    /// 内容一样的永远不动；正文一个字节不改（红线 9）。镜像（只读）的源、本机没有的引用目录不收。
+    func importMarkdown(from sourceDir: URL, sourceID: String, folder: String?, overwrite: Bool) throws -> MarkdownImportReport {
+        try requireWritable(sourceID)
+        guard let srcRoot = noteSource(id: sourceID), let root = noteRootURL(srcRoot),
+              srcRoot.kind == .workspace || NoteRoot.directoryExists(root.path) else { throw MarkdownError.referenceNotHere }
+        let src = sourceDir.standardizedFileURL
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: src.path, isDirectory: &isDir), isDir.boolValue else { throw MarkdownError.notAFolder }
+        let rootPath = root.standardizedFileURL.path
+        let inside = { (a: String, b: String) in a == b || a.hasPrefix(b + "/") }
+        if let ws = self.folder?.standardizedFileURL.path, inside(src.path, ws) { throw MarkdownError.sourceInsideWorkspace }
+        if inside(src.path, rootPath) || inside(rootPath, src.path) { throw MarkdownError.overlapsTarget }
+        let rel: String
+        var merged = false
+        if let folder {
+            let parts = folder.split(separator: "/").map { $0.trimmed }.filter { !$0.isEmpty }
+            guard !parts.contains(where: { $0 == "." || $0 == ".." }) else { throw MarkdownError.badFolder }
+            rel = parts.joined(separator: "/")
+            merged = rel.isEmpty || NoteRoot.directoryExists(root.appendingPathComponent(rel).path)
+        } else {
+            (rel, merged) = importFolderName(in: root, want: src.lastPathComponent)
+        }
+        return try copyNotesFolder(src, to: root, folder: rel, sourceID: sourceID, merged: merged, overwrite: overwrite)
+    }
+
+    /// 两种导入共用的那一段：复制（连同 vault 里目录外的图片）、重扫、查没接上的链接、记日志。`folder` 相对 `root`，"" = 根。
+    private func copyNotesFolder(_ src: URL, to root: URL, folder name: String, sourceID: String,
+                                 merged: Bool, overwrite: Bool) throws -> MarkdownImportReport {
         var report = MarkdownImportReport(folderName: name)
-        report.merged = sameDir != nil
+        report.merged = merged
         let images = MarkdownImport.externalImages(in: src, vault: MarkdownImport.vaultRoot(containing: src))
-        let out = try MarkdownImport.copyTree(from: src, to: notesRoot.appendingPathComponent(name), extra: images.extra)
+        let dst = name.isEmpty ? root : root.appendingPathComponent(name)
+        let out = try MarkdownImport.copyTree(from: src, to: dst, extra: images.extra, overwrite: overwrite)
         report.files = out.files
         report.notes = out.notes
         report.unchanged = out.unchanged
         report.replaced = out.replaced
+        report.skipped = out.skipped
         report.failed = out.failed.map { (path: $0.0, reason: $0.1) }
         report.externalImages = images.extra.count
         report.missingImages = images.missing
 
         refreshNotes()
-        report.unresolved = unresolvedLinks(underPrefix: name)
+        report.unresolved = unresolvedLinks(sourceID: sourceID, underPrefix: name)
         DiagLog.ws("[MD] 导入「\(name)」\(report.merged ? "（合并）" : "")：\(report.notes) 篇、\(report.files) 个文件、"
-              + "未变 \(report.unchanged)、覆盖 \(report.replaced.count)、目录外图片 \(report.externalImages)、"
+              + "未变 \(report.unchanged)、覆盖 \(report.replaced.count)、留着 \(report.skipped.count)、目录外图片 \(report.externalImages)、"
               + "缺图 \(report.missingImages.count)、\(report.unresolved.count) 个链接没解析到")
         return report
     }
@@ -108,12 +143,12 @@ extension WorkspaceManager {
         return (report, true, moves)
     }
 
-    /// 刚导进来那批笔记里，指不到任何一篇的 `[[名字]]`（导入报告用；**不改正文**，只是告诉用户）。
-    private func unresolvedLinks(underPrefix prefix: String) -> [String] {
+    /// 刚导进来那批笔记里，指不到任何一篇的 `[[名字]]`（导入报告用；**不改正文**，只是告诉用户）。`prefix` 空 = 整个源。
+    private func unresolvedLinks(sourceID: String, underPrefix prefix: String) -> [String] {
         var seen = Set<String>()
         var out: [String] = []
-        for item in allNotes where item.ref.sourceID == NoteRoot.workspaceID
-            && item.ref.relPath.hasPrefix(prefix + "/") {
+        for item in allNotes where item.ref.sourceID == sourceID
+            && (prefix.isEmpty || item.ref.relPath.hasPrefix(prefix + "/")) {
             guard let text = noteBody(item.ref) else { continue }
             for name in MarkdownLink.wikiReferences(text) where wiki.target(for: name) == nil {   // 书名也算接上了
                 let k = name.trimmed
@@ -128,6 +163,10 @@ extension WorkspaceManager {
         case sourceInsideWorkspace
         case notReferenced
         case referenceNotHere
+        // 下面三个只有 MCP `import_markdown` 会碰到（报给 Agent，不进界面）
+        case notAFolder
+        case overlapsTarget
+        case badFolder
 
         var errorDescription: String? {
             switch self {
@@ -135,6 +174,9 @@ extension WorkspaceManager {
             case .sourceInsideWorkspace: return L("That folder is already inside this workspace.")
             case .notReferenced: return L("That folder is no longer referenced.")
             case .referenceNotHere: return L("This folder is not on this Mac and has no copy from the server.")
+            case .notAFolder: return "the path is not a folder"
+            case .overlapsTarget: return "the folder overlaps the note source it would be copied into"
+            case .badFolder: return "folder must not contain . or .. parts"
             }
         }
     }

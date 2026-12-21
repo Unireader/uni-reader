@@ -34,4 +34,13 @@ import Testing
             #expect(web.contains(s), "web 主题写到了 \(s)")
         }
     }
+
+    /// 导入主题写到了每个批量导入的工具与开关（`MCP-PLAN.md §41`）。
+    @Test func importTopicNamesTheTools() {
+        let body = MCPSkills.topic("import")?.body ?? ""
+        for s in ["import_markdown", "source_path", "add_note_source", "import_exercises with file", "create_web_page with folder",
+                  "import_materials", "overwrite", "each_subfolder", "skipped"] {
+            #expect(body.contains(s), "import 主题写到了 \(s)")
+        }
+    }
 }

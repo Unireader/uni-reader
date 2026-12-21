@@ -12,7 +12,7 @@ public enum MCPSkills {
         public let body: String
     }
 
-    public static let topics: [Topic] = [markdown, links, math, graphs, animations, exercises, web]
+    public static let topics: [Topic] = [markdown, links, math, graphs, animations, exercises, web, imports]
 
     public static func topic(_ id: String) -> Topic? { topics.first { $0.id == id.lowercased() } }
 
@@ -122,5 +122,34 @@ public enum MCPSkills {
         exercises or answers change. Each exercise carries link (opens it in UniReader).
         - The user finds text in a page with ⌘F (the system find bar), and Back / Forward use the page's own history first.
         - External sites open in the user's browser; a page runs from its own origin, so localStorage is per page.
+        """)
+
+    /// 从本机文件 / 目录批量导入（2026-12-21，`MCP-PLAN.md §41`）。
+    static let imports = Topic(
+        id: "import",
+        summary: "bringing materials that are already files on this Mac into a workspace: note folders, long notes, question banks, a whole set at once",
+        body: """
+        When the material is already on disk, pass paths instead of sending the content through the conversation.
+        - A folder of Markdown notes: import_markdown (folder; into = where inside the note source, default the folder's own \
+        name; subfolders, images and attachments come along, the text is not changed). Notes that already exist with \
+        different content are left alone and listed under skipped; overwrite: true replaces them (old copies go to the \
+        system Trash). Same content = untouched, so importing again is safe.
+        - One long note in a file: create_markdown with source_path (title defaults to the file name); overwrite: true \
+        replaces a note of that name.
+        - Keep the notes where they are and edit them in place: add_note_source (path) — the folder becomes a note source; \
+        changes made outside UniReader show up right away.
+        - Many questions in a JSON file: import_exercises with file (an array of exercises, or an object with exercises, \
+        passages, group, document_id, chapters — the same format as the tool). No 50-question limit (up to \
+        \(MCPImportFiles.maxExercisesPerFile)); the result lists every question. Importing again updates, not copies.
+        - A folder of HTML lessons: create_web_page with folder; overwrite: true imports into the page with the same title \
+        (keeps its id and stored data) instead of adding a second one.
+        - A whole set at once: write a manifest JSON and call import_materials (manifest = its path). Paths in it are \
+        absolute or relative to the manifest; each list entry is a path or an object:
+          {"workspace": "…", "overwrite": false,
+           "notes": ["笔记", {"folder": "讲义", "into": "科目/讲义", "source": "Notes", "overwrite": true}],
+           "web_pages": [{"folder": "网页", "each_subfolder": true}, {"folder": "课件", "title": "…", "start_page": "a.html"}],
+           "exercises": ["题库/第一章.json", {"file": "题库/真题.json", "group": "真题", "chapters": "none"}]}
+          Parts run notes → web pages → exercises; one failing does not stop the rest. Running it again is safe: web pages \
+        with the same title are skipped (or re-imported with overwrite), notes with the same content left alone, exercises updated.
         """)
 }

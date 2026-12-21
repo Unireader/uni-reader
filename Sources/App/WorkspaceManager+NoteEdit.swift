@@ -68,6 +68,28 @@ extension WorkspaceManager {
         return NoteRef(sourceID: sourceID, relPath: rel)
     }
 
+    /// MCP `create_markdown` 带 `overwrite`（2026-12-21，`MCP-PLAN.md §41`）：这个名字在这个位置上已有的那篇
+    /// （清单里的，或刚写进磁盘还没扫到的；不分大小写，同 `createNote(named:)` 的查法）。没有 / 名字不合法 → nil。
+    func existingNote(named title: String, in sourceID: String, folder: String) -> NoteRef? {
+        guard case .success(let rel) = MarkdownImport.newNotePath(title: title, folder: folder),
+              let root = noteSource(id: sourceID).flatMap({ noteRootURL($0) }) else { return nil }
+        if let hit = allNotes.first(where: { $0.ref.sourceID == sourceID && $0.ref.relPath.lowercased() == rel.lowercased() }) {
+            return hit.ref
+        }
+        return FileManager.default.fileExists(atPath: root.appendingPathComponent(rel).path) ? NoteRef(sourceID: sourceID, relPath: rel) : nil
+    }
+
+    /// 整篇换掉一篇已有笔记：**旧文件先进系统废纸篓、再写新的**（红线 11；同导入目录时覆盖同名文件的规矩）。
+    /// 调用方先让开着它的编辑器存盘（废纸篓里那份才含用户最后打的字），写完再把新正文推给它们。
+    func replaceNoteBody(_ ref: NoteRef, text: String) throws {
+        try requireWritable(ref.sourceID)
+        guard let url = noteURL(ref) else { throw WorkspaceError.invalid(L("That folder is not on this Mac.")) }
+        if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+        }
+        try saveNoteBody(ref, text: text)
+    }
+
     /// 新建一个空文件夹（`parent` 给相对源根的上级目录，空 = 源根）。撞名加 ` 2`、` 3`（同 Finder「新建文件夹」）。
     /// 返回新目录相对源根的路径。
     ///

@@ -332,7 +332,8 @@
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPMarkdownText.swift` | Markdown 笔记给 Agent 读 / 局部改的纯逻辑（`read_markdown` / `edit_markdown`，只依赖 Foundation；模块测试 `MCPMarkdownTextTests`）。 | MCP-PLAN.md | `UniCoreTests/MCPMarkdownTextTests` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPModels.swift` | MCP 边界上的基础类型（方案 `MCP-PLAN.md §6`）。 | MCP-PLAN.md §6 | `UniCoreTests/MCPArgsTests`、自测 `mcpArgs` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPProtocol.swift` | MCP 协议层（方案 §4）：JSON-RPC 2.0 编解码、旧版（2025-03-26 ~ 2025-11-25）握手与会话、方法调度。 | MCP-PLAN.md | `UniCoreTests/MCPProtocolTests` |
-| `Packages/UniReaderKit/Sources/UniCore/MCP/MCPSkills.swift` | MCP `get_skill` 的内容：按主题讲 UniReader 能做什么、怎么写才认得（Markdown 扩展、链接、公式、图形、动画、习题）。 | MCP-PLAN.md §40 | `UniCoreTests/MCPSkillsTests`、自测 `mcpReadSchemas` |
+| `Packages/UniReaderKit/Sources/UniCore/MCP/MCPSkills.swift` | MCP `get_skill` 的内容：按主题讲 UniReader 能做什么、怎么写才认得（Markdown 扩展、链接、公式、图形、动画、习题、网页、批量导入）。 | MCP-PLAN.md §40 | `UniCoreTests/MCPSkillsTests`、自测 `mcpReadSchemas` |
+| `Packages/UniReaderKit/Sources/UniCore/MCP/MCPImportFiles.swift` | 从本机文件批量导入的纯逻辑：路径解析、读文本 / JSON 文件、`import_exercises` 的题库文件与调用参数合并、整套资料清单 `ImportManifest`（`import_materials`）。 | MCP-PLAN.md §41 | `UniCoreTests/MCPImportFilesTests` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPSchemaCheck.swift` | 结构化结果逐键对 `outputSchema` 校验。 | MCP-PLAN.md | `UniCoreTests/MCPSchemaCheckTests`、自测 `mcpSchemas`、自测 `mcpReadSchemas` |
 | `Packages/UniReaderKit/Sources/UniCore/MCP/MCPStats.swift` | MCP `workspace_stats` 的纯函数部分（`MCP-PLAN.md §38`）：入参校验、出参 schema、把 `StatsStore.Report` 拼成结构化结果和给人看的摘要。 | MCP-PLAN.md §38 | — |
 
@@ -649,6 +650,7 @@
 | `Sources/MCP/MCPFacade+Exercises.swift` | 习题（`EXERCISE-PLAN.md §3`）的 MCP 门面：导入 / 列出 / 改 / 删。 | EXERCISE-PLAN.md §3 | 自测 `mcpImport` |
 | `Sources/MCP/MCPFacade+Links.swift` | MCP `links`（`KNOWLEDGE-LINKS-PLAN.md §6`）的主线程那一半：认「看的是谁」、算它此刻链出去的（实时正文），给端点拼 DTO。 | KNOWLEDGE-LINKS-PLAN.md §6 | — |
 | `Sources/MCP/MCPFacade+Markdown.swift` | Markdown 笔记的结构类操作（`MARKDOWN-NOTES-PLAN.md §15–16`）：改名 / 挪目录 / 换源、挪整个目录、删除、打开、查链接。 | MARKDOWN-NOTES-PLAN.md §15–16 | — |
+| `Sources/MCP/MCPFacade+Import.swift` | 批量导入碰 App 状态的那一半：`import_markdown`（覆盖前存盘、覆盖后推新正文给编辑区）、`create_markdown` 的覆盖、`add_note_source`、网页按标题覆盖 / 跳过。 | MCP-PLAN.md §41 | 自测 `mcpImports` |
 | `Sources/MCP/MCPFacade+Search.swift` | 全工作区搜索（MCP `search`，`SEARCH-PLAN.md`）的主线程那一半：认工作区、抄下来源清单；查完给命中补链接。 | SEARCH-PLAN.md | — |
 | `Sources/MCP/MCPFacade+View.swift` | 读取类工具的目标解析、get_current_view、goto。 | MCP-PLAN.md | 自测 `mcpSchemas` |
 | `Sources/MCP/MCPFacade.swift` | 全项目唯一碰 App 活状态的 MCP 入口（`@MainActor`）：把窗口、标签、`DocSession`、工作区拼成给 Agent 的 DTO，只拼装、不读 PDF。 | MCP-PLAN.md §5.1 | — |
@@ -673,6 +675,8 @@
 | `Sources/MCP/MCPTools+Stats.swift` | 统计工具 `workspace_stats`：书库与阅读进度、批注、笔记、画板、习题等各种数量。 | MCP-PLAN.md §38 | — |
 | `Sources/MCP/MCPTools+TOCReview.swift` | 自建目录（`set_toc`）与回顾点（`list_reviews` / `add_reviews` / `update_reviews` / `delete_reviews`）。 | TOC-REVIEW-PLAN.md §4 | — |
 | `Sources/MCP/MCPTools+Web.swift` | 批 9（2026-11-19）：网页（静态 HTML 课件，`WEB-DOC-PLAN.md §7.1`）。 | WEB-DOC-PLAN.md §7.1 | — |
+| `Sources/MCP/MCPTools+Import.swift` | 2026-12-21：`import_markdown` / `add_note_source` 两个工具与导入结果的说明文字。 | MCP-PLAN.md §41 | 自测 `mcpImports` |
+| `Sources/MCP/MCPTools+Materials.swift` | 2026-12-21：`import_materials`——按清单依次导笔记目录、网页目录、题库文件，逐项报结果。 | MCP-PLAN.md §41 | 自测 `mcpImports` |
 | `Sources/MCP/MCPTools+Workspace.swift` | 批 1：`get_state` / `list_workspaces` / `open_workspace`（方案 §7.1 ~ §7.3）。 | MCP-PLAN.md | — |
 | `Sources/MCP/MCPTools.swift` | 工具目录的装配（方案 §7）。 | MCP-PLAN.md | 自测 `mcpReadSchemas` |
 
@@ -801,6 +805,7 @@
 | `Sources/SelfTest/Cases/MCPContentCases.swift` | MCP 工具结果的内容：命中页、出图、选区、跳转与返回、列表与会话一致、开着 / 关着的文档各走对路、自建目录读回、新建工作区拒绝重复。 | MCP-PLAN.md §16、§17 | 自测 `mcpContent` |
 | `Sources/SelfTest/Cases/MCPMarkdownCases.swift` | Agent 改 Markdown 笔记的一组工具：建、同名再建、挪目录、改名联动改链接、插页面图、删除后断链、反向链接。 | MARKDOWN-NOTES-PLAN.md §14~§16、§22 | 自测 `mcpMarkdownTools` |
 | `Sources/SelfTest/Cases/MCPNoteMoveCases.swift` | Agent 给笔记改名 / 挪地方时开着的界面：刚打的字不丢、编辑区不关；只改大小写；挪进引用目录；挪目录手动顺序还在。 | MARKDOWN-NOTES-PLAN.md §15、§16 | 自测 `mcpNoteMoves` |
+| `Sources/SelfTest/Cases/MCPImportCases.swift` | Agent 从本机文件批量导入：笔记目录（子目录保留、默认不覆盖、覆盖时编辑区换新正文）、长文文件、引用目录、60 道题的题库文件、整套资料清单首跑 / 重跑。 | MCP-PLAN.md §41 | 自测 `mcpImports` |
 | `Sources/SelfTest/Cases/MCPRenderCases.swift` | 出图工具真调、解开返回的图看内容：`render_board` 出图方向对；`render_anim` 参考例子出得了图；MCP 资源按 URI 读。 | BOARD-NOTE-PLAN.md §13、ANIM-BLOCK-PLAN.md §7、MCP-PLAN.md §16 | 自测 `mcpRenders`、`mcpResources` |
 | `Sources/SelfTest/Cases/NoteSourceCases.swift` | 引用目录「转为导入」；侧栏改名联动改链接（开着那篇没存的字还在）；服务器镜像只读；新建文件夹的两个边角；引用目录的多条路径。 | MARKDOWN-NOTES-PLAN.md §4.3、§10、§11、§13、§22 | 自测 `convertToImported`、`renameRelinks`、`mirrorReadOnly`、`newNoteFolder`、`noteLocations` |
 | `Sources/SelfTest/Cases/PadEditCases.swift` | 平板删改名草稿纸、加改删书签的 Mac 侧：经上行处理函数喂消息，查落库与回推的全量。 | REQUIREMENTS.md §1.8、§1.9 | 自测 `padEdits` |
