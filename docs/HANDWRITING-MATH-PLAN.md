@@ -15,6 +15,7 @@
 - **以后接着做**：① Uni-MuMER-Qwen3-VL-4B 量化到 8 / 4 位再测（现在 fp32 约 17 GB）；② 通用视觉模型（Qwen3-VL 原版）带题干；③ TexTeller 打初稿 + Uni-MuMER 复核。
   §7 的两个入口（Markdown 手写块、PDF 手写笔记 = 草稿纸子类 §7.1）不依赖识别，可以先做。
 - 复现：样本导出 `spike/ink-math-export.swift`、挑样 `spike/ink-math-sheet.swift`、答案 `spike/ink-math-truth.tsv`、识别与打分 `spike/ink-math-eval/`（环境装在 `build/ink-math-venv*`，模型在 `~/.cache/huggingface`）。
+  三个 Python 环境 2026-12-23 删掉腾地方，要再跑先 `bash spike/ink-math-eval/restore-envs.sh`（按 `requirements-*.txt` 里当时的确切版本装回来，用户跑）。
 
 ## 1. 两类做法
 
