@@ -296,6 +296,13 @@
 | `Packages/UniReaderKit/Sources/UniCore/Exercise/ExerciseWire.swift` | 平板习题列表里一道题的样子（`exDeck.list` 的一项）：字段名与取值是跨端契约，安卓 `ExerciseWire.kt` 照着解。 | PROTOCOL.md §4.9 | `UniCoreTests/ExerciseWireTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Exercise/ExerciseWorkspace.swift` | 练一组题要用到的那几样工作区功能：`ExerciseDeck` 只认这个协议。 | EXERCISE-PLAN.md | — |
 
+### `Packages/UniReaderKit/Sources/UniCore/Formula/`
+
+| 文件 | 一句话 | 方案文档 | 测试 |
+|---|---|---|---|
+| `Packages/UniReaderKit/Sources/UniCore/Formula/FormulaInkImage.swift` | 选中的笔迹画成给模型看的图：白底黑笔、线宽统一、四周留边、长边 1024 像素。 | HANDWRITING-MATH-PLAN.md §9 | `UniCoreTests/FormulaInkImageTests` |
+| `Packages/UniReaderKit/Sources/UniCore/Formula/FormulaVision.swift` | 手写公式识别的视觉接口那条：拼 OpenAI 兼容的对话请求（图片放在消息里）、取回答、把回答收拾成光秃秃的 LaTeX。 | HANDWRITING-MATH-PLAN.md §9 | `UniCoreTests/FormulaVisionTests` |
+
 ### `Packages/UniReaderKit/Sources/UniCore/Ink/`
 
 | 文件 | 一句话 | 方案文档 | 测试 |
@@ -578,6 +585,7 @@
 | `Sources/App/ExerciseDeck+Workspace.swift` | 工作区给 `ExerciseDeck`（在 `UniCore`）用的那几样。 | EXERCISE-PLAN.md | — |
 | `Sources/App/ExerciseOriginal.swift` | 练习时的「看原题」：把题目在 PDF 页上的那一块（`payload.region`，没有就整页）现渲出来，不存图。 | EXERCISE-PLAN.md §26 | `UniReaderTests/ExerciseOriginalKeyTests` |
 | `Sources/App/ExerciseScratch.swift` | 题目草稿纸（`EXERCISE-PLAN.md §29`，用户 2026-11-14 定）：一道题一张草稿纸，随时能写、交卷后也能接着写，只跟着这道题。 | EXERCISE-PLAN.md §29 | `UniReaderTests/ExerciseScratchLeaseTests` |
+| `Sources/App/FormulaRecognition.swift` | 手写公式识别的设置：视觉接口的地址、模型名（偏好设置）与密钥（钥匙串）；识别没做成时给用户看的那句话。 | HANDWRITING-MATH-PLAN.md §9 | `UniReaderTests/FormulaSheetTests` |
 | `Sources/App/ImageThumbCache.swift` | 图片笔记的缩略图缓存（气泡 / Inspector / 编辑器共用）：后台解码，解好了经 `loaded` 发出是哪个文件。 | — | `UniReaderTests/ImageThumbSignalTests` |
 | `Sources/App/DocSession+Layers.swift` | 图层的增删排序（删之前先归档进回收站），Mac 图层面板与 iOS 版共用。 | BACKUP-PLAN.md §2.4、IOS-PLAN.md | iOS 自测「图层」 |
 | `Sources/App/InkClipboard+Pasteboard.swift` | 笔迹剪贴板读写系统剪贴板（内容的编解码在 `UniCore` 的 `InkClipboard`）。 | INK-PAGING-PLAN.md | — |
@@ -715,6 +723,7 @@
 | `Sources/Reader/ReaderPinView.swift` | 页面上的一枚图钉（文字批注 / 图片笔记 / 草稿纸 / 书签缎带），浮在阅读区上方的覆盖层里（`ReaderOverlayView`）， 屏幕点固定尺寸，不随页面缩放（与 SwiftUI 版一样）。 | APPKIT-REWRITE-PLAN.md | 自测 `overlayPins` |
 | `Sources/Reader/ReaderScrollView.swift` | 阅读区的 clip view：内容比可见区窄时水平居中（缩小到 fit 以下、或画板页边之外还有余量时）。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderSupportTypes.swift` | 阅读区的几样纯数据类型（2026-09 从原 SwiftUI 版各视图文件里搬出来，内容未改）。 | APPKIT-REWRITE-PLAN.md | — |
+| `Sources/Reader/ReaderView+Formula.swift` | 框选的笔迹识别成公式：右键菜单的两项、走视觉接口 / 交给 Agent 两条流程、结果存成文字笔记。 | HANDWRITING-MATH-PLAN.md §9 | 自测 `formula` |
 | `Sources/Reader/ReaderView+Actions.swift` | 阅读区里的「动作」：批注 / 高亮 / 图片笔记 / 书签 / 草稿纸 / 复制链接 / 卡片与图钉提交 / 问 Agent。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+Canvas.swift` | 画板模式：页边软边界的生长与补偿（v12；做法沿用原 SwiftUI 版，2026-09 改写成 AppKit）。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+Follow.swift` | 滚动锚点：本机滚动上报（节流）、接收别处发来的锚点（平板 / 目录 / 搜索 / 跳转）并平滑跟随。 | APPKIT-REWRITE-PLAN.md | — |
@@ -803,6 +812,7 @@
 | `Sources/SelfTest/Cases/ExerciseScratchCases.swift` | 练习页草稿纸：盖满练习区能写、换题换纸翻回还在、render_exercise_answer 出草稿纸、关闭收起。 | EXERCISE-PLAN.md §29 | 自测 `exerciseScratch` |
 | `Sources/SelfTest/Cases/ExerciseImportLoadCases.swift` | Agent 连续导长题：App 执行导入这一侧（写库、侧栏、开着的练习页）每批占主线程多久、最长卡多久。 | TODO.md「已知欠账」 | 自测 `importLoad` |
 | `Sources/SelfTest/Cases/ExercisePracticeCases.swift` | 练习页接线：题目链接停在那道；Agent 补答案当场换；Agent 收藏星标亮；到 PDF 原页。 | EXERCISE-PLAN.md §9.2 | 自测 `practiceWiring`、`listSetRegion` |
+| `Sources/SelfTest/Cases/FormulaCases.swift` | 公式识别在阅读区这一侧：菜单项、出图、存成文字笔记、连笔迹一起删、都能撤销。 | HANDWRITING-MATH-PLAN.md §9 | 自测 `formula` |
 | `Sources/SelfTest/Cases/InkCases.swift` | 笔迹用例：平板写字、收笔交接、批量改、框选与擦除的四条路径、写满字的页、滚过写满字的页、跳到正在写的那一页。 | SELFTEST.md | 自测 `inkPagingJump`、`inkMarginOnOpen`、`inkMemoryWindow` 等 |
 | `Sources/SelfTest/Cases/LinkCompleteCases.swift` | 笔记里打 `[[` 的候选列表：贴着光标下方、回车写成 `[[名字]]`、Esc 后不再弹、切标签 / 关窗列表没了。往真编辑区打字、按键。 | MARKDOWN-NOTES-PLAN.md §12 | 自测 `linkComplete` |
 | `Sources/SelfTest/Cases/MCPCases.swift` | MCP 工具经工具表真调一遍：入参读取器与 id 前缀解析在真工具里生效（模块测试只测得到函数本身）。 | SELFTEST.md | — |
@@ -1036,6 +1046,7 @@
 | `Sources/Window/Sheets/AgentContextsSheet.swift` | 「管理上下文」（`ACP-AGENT-PLAN.md §12`）：列出这个工作区存下的 Agent 上下文，看 / 改标题与摘要、删除（先进回收站）、带到这段对话里。 | ACP-AGENT-PLAN.md §12 | — |
 | `Sources/Window/Sheets/AgentMemoriesSheet.swift` | 「管理记忆」（`ACP-AGENT-PLAN.md §21`）：列出这个工作区的 Agent 记忆，看 / 改正文、自己加一条、删除（先进回收站）。 | ACP-AGENT-PLAN.md §21 | — |
 | `Sources/Window/Sheets/BackupsSheet.swift` | 工作区备份面板（方案 `BACKUP-PLAN.md §3.5`）：列出快照、立即备份、还原、在 Finder 中显示、删除。 | BACKUP-PLAN.md §3.5 | — |
+| `Sources/Window/Sheets/FormulaSheet.swift` | 手写公式识别的结果面板：选中的那块笔迹、排好版的预览、能改的 LaTeX、复制、插入为文字笔记、失败原因与重试。 | HANDWRITING-MATH-PLAN.md §9.2 | `UniReaderTests/FormulaSheetTests` |
 | `Sources/Window/Sheets/MirrorReportOutline.swift` | 离线副本同步面板里那份「合并会做什么」的报告（`MirrorSyncController`）：每条一行，有细节的可展开。 | OFFLINE-MIRROR-PLAN.md | `UniReaderTests/MirrorReportOutlineTests` |
 | `Sources/Window/Sheets/MirrorSheetControllers.swift` | 离线副本的两张面板：建副本、同步预览（干跑结果 + 确认合并）。 | OFFLINE-MIRROR-PLAN.md | — |
 | `Sources/Window/Sheets/NewBoardSheet.swift` | 新建画板笔记（`BOARD-NOTE-PLAN.md §9.4`）：先选模式——无限画布 / 分页；分页再选页面大小（含横竖）、背景模板、初始页数。 | BOARD-NOTE-PLAN.md §9.4 | `UniReaderTests/SelectionByIdentityTests` |

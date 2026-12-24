@@ -372,6 +372,7 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 | R-INK-07 | 多图层；默认图层按文档（v29） | §8 v29 | U: DefaultLayerTests | 自动 | 已做 |
 | R-INK-08 | 后台整理笔迹不占界面那条连接 | `PITFALLS.md` P-STORE-01 | U: InkCompactionTests, T: inkCompaction | 自动 | 已做 |
 | R-INK-09 | 长按切笔：1 秒呼出环形菜单，回溯清除那一笔 | §1.7 | M: M-004 | 手工 | 已做 |
+| R-INK-10 | 框选的笔迹识别成公式（Mac）：视觉接口或交给 Agent；结果可改、可插成文字笔记、删不删笔迹由用户选 | `HANDWRITING-MATH-PLAN.md` §9 | U: FormulaVisionTests, U: FormulaInkImageTests, U: FormulaSheetTests, T: formula, M: M-049 | 自动 | 已做 |
 | R-PAD-01 | 平板线格式 Mac 与安卓字节一致 | `PROTOCOL.md` | U: WireCodecTests, S: wire-cross-test.js, S: wire.js, S: wire-vectors-swift.txt | 自动 | 已做 |
 | R-PAD-02 | 平板手上那份与 Mac 每步一致 | `PROTOCOL.md §4` | T: padMirror | 自动 | 已做 |
 | R-PAD-03 | 平板请求（开文档、跳页、新建画板等）落到对的窗口 | §1.3 | T: padRequests | 自动 | 已做 |
