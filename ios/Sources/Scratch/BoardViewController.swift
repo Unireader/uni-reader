@@ -1,11 +1,10 @@
 import Combine
-import PhotosUI
 import UIKit
 import UniCore
 
 /// 一篇画板笔记：画布与工具条同草稿纸，另外能放图、能分页。装载、落库、收同步改动都在 `DocTabModel+Board`（和 Mac 同一份）。
 @MainActor
-final class BoardViewController: ScratchPadViewController, DocScreen, PHPickerViewControllerDelegate {
+final class BoardViewController: ScratchPadViewController, DocScreen {
     let docTab: DocTabModel
     private(set) var hasAppeared = false
     private var watch = Set<AnyCancellable>()
@@ -116,31 +115,6 @@ final class BoardViewController: ScratchPadViewController, DocScreen, PHPickerVi
         Alerts.ask(L("Go to Page"), placeholder: "1 – \(n)", keyboard: .numberPad, ok: L("Go"), in: self) { [weak self] t in
             guard let p = Int(t), p >= 1, p <= n else { return }
             self?.canvas.goToPage(p - 1)
-        }
-    }
-
-    // MARK: 放图（系统的照片选择器，不用相册权限）
-
-    private func pickImage() {
-        var c = PHPickerConfiguration()
-        c.filter = .images
-        c.selectionLimit = 0
-        let p = PHPickerViewController(configuration: c)
-        p.delegate = self
-        present(p, animated: true)
-    }
-
-    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        picker.dismiss(animated: true)
-        Task {
-            var items: [(data: Data, name: String)] = []
-            for r in results {
-                let data: Data? = await withCheckedContinuation { done in
-                    _ = r.itemProvider.loadDataRepresentation(for: .image) { d, _ in done.resume(returning: d) }
-                }
-                if let data { items.append((data, r.itemProvider.suggestedName ?? "")) }
-            }
-            canvas.insertImages(items, at: canvas.vp.toCanvas(CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY)))
         }
     }
 }

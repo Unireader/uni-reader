@@ -149,6 +149,7 @@ final class ExerciseScratchHost {
         return ((try? ws.store?.boardItemCounts()) ?? [:])[exerciseId.uppercased()].map { $0 > 0 } ?? false
     }
 
+#if os(macOS)
     /// 这道题的草稿纸出 PNG（白纸黑字按纸色画，取写过的那一块加边）。开着的先落库。没写过 → nil。
     static func png(exerciseId: String, workspace ws: WorkspaceManager, pixelWidth: Int) -> (data: Data, width: Int, height: Int)? {
         guard let uuid = UUID(uuidString: exerciseId) else { return nil }
@@ -162,6 +163,7 @@ final class ExerciseScratchHost {
                                          images: images.map { ($0.rect, ws.imageInfo(sha256: $0.image)?.url) })
         return MCPBoardRender.render(input, pixelWidth: pixelWidth, format: .png)
     }
+#endif
 
     // MARK: - 以前的手写（v21 `exercise_attempt.ink`）
 

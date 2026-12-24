@@ -3,7 +3,7 @@
 #   bash ios/build.sh             # 只验证能不能编过（真机架构、不签名）
 #   bash ios/build.sh --install   # 编好、签名、装到接着的 iPhone / iPad 并打开（要先在 Xcode 里登录开发者账号）
 #   bash ios/build.sh --register  # 同 --install，另外允许 Xcode 在开发者账号里登记 App ID / 这台设备 / 描述文件（换新设备、描述文件过期时用一次）
-#   bash ios/build.sh --test      # 同 --install，装好后在设备上跑自测，报告与截图拷回 build/dev/ios/device-test/
+#   bash ios/build.sh --test      # 同 --install，装好后在设备上跑自测，报告与截图拷回 build/dev/ios/device-test/（后面加 read / rest 只跑一份）
 #   bash ios/build.sh --sim       # 模拟器版（要先装 iOS 模拟器运行时）
 # 产物都在 build/dev/ios/。第三方包只用本机已有的缓存、不联网；兼容系统自带的 bash 3.2。
 set -euo pipefail
@@ -51,11 +51,11 @@ print(d[0]["hardwareProperties"]["udid"] if len(d)==1 else "")' "$T")
         BID=tech.xvanturing.UniReader.ios
         if [ "$1" = --test ]; then
             rm -rf "$D/device-test"
-            # --console：等 App 自己退出；卡住了 60 秒后不再等
+            # --console：等 App 自己退出（正常约 45 秒）；卡住了 100 秒后不再等
             xcrun devicectl device process launch --device "$ID" --terminate-existing --console \
-                --environment-variables '{"UNIREADER_SELFTEST":"device"}' $BID > "$D/device-test.log" 2>&1 &
+                --environment-variables "{\"UNIREADER_SELFTEST\":\"device\",\"UNIREADER_SELFTEST_PART\":\"${2:-}\"}" $BID > "$D/device-test.log" 2>&1 &
             P=$!
-            for _ in $(seq 1 60); do kill -0 $P 2>/dev/null || break; sleep 1; done
+            for _ in $(seq 1 100); do kill -0 $P 2>/dev/null || break; sleep 1; done
             kill $P 2>/dev/null || true
             xcrun devicectl device copy from --device "$ID" --domain-type appDataContainer --domain-identifier $BID \
                 --source tmp/selftest --destination "$D/device-test" > /dev/null 2>&1 || { echo "没拿到报告（$D/device-test.log）"; exit 1; }

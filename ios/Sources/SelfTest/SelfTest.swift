@@ -40,7 +40,15 @@ final class SelfTest {
             return e
         }
         Task {
-            do { try await run(); try await serverSync() } catch { check(false, "中断：\(error)") }
+            // `UNIREADER_SELFTEST_PART`：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器；不给 = 都跑。
+            // 互不依赖、各用各的工作区，Mac 上分两份同时跑
+            let part = ProcessInfo.processInfo.environment["UNIREADER_SELFTEST_PART"]
+            do {
+                await pause(0.5)
+                InkClipboard.board = .withUniqueName()   // 不碰用户的剪贴板
+                if part != "rest" { try await reading() }
+                if part != "read" { try await writingThings(); try await serverSync() }
+            } catch { check(false, "中断：\(error)") }
             log(failed == 0 ? "结论：PASS" : "结论：FAIL（\(failed) 项）")
             exit(failed == 0 ? 0 : 1)
         }
@@ -76,9 +84,24 @@ final class SelfTest {
 
     // MARK: 用例
 
-    private func run() async throws {
-        await pause(0.5)
-        InkClipboard.board = .withUniqueName()   // 不碰用户的剪贴板
+    /// 笔记、画板、习题：要一个有一本书的工作区，书先开着。
+    private func writingThings() async throws {
+        let folder = WorkspaceRegistry.documentsRoot.appendingPathComponent("自测-" + UUID().uuidString.prefix(8) + ".unrd", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try WorkspaceManager.createWorkspace(at: folder)
+        await router.open(folder)
+        guard let split = router.current else { throw Stop(description: "工作区没打开") }
+        let doc = try await importSample(into: split.workspace)
+        split.open(documentId: doc)
+        guard await wait(8, { split.reader?.reader?.didSetup == true }) else { throw Stop(description: "阅读区没落位") }
+        try await notes(split, doc: doc)
+        try await boards(split)
+        try await exercises(split)
+        router.showLauncher()
+        await pause(0.3)
+    }
+
+    private func reading() async throws {
         shot("1-首页")
         // 名字随机、跑完删掉：真机上跑时不碰用户自己的工作区
         let name = "自测-" + UUID().uuidString.prefix(8)
@@ -139,7 +162,6 @@ final class SelfTest {
         r2.session.jump(page: 9, frac: 0, kind: .list)
         check(await wait { r2.session.strokes.count == ink }, "重开后笔迹都在", "\(r2.session.strokes.count) / \(ink)")
         check(r2.session.highlights.count == hl && r2.session.textNotes.count == notes, "重开后高亮与批注都在")
-        if let split = router.current { try await self.notes(split, doc: doc); try await boards(split) }
         router.showLauncher()
         await pause(0.3)
     }

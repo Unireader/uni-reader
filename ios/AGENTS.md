@@ -33,6 +33,7 @@ bash ios/selftest.sh          # 自测：在 Mac 上直接跑（Catalyst），�
 | `Sources/Host/` | 共用代码要的宿主类与替身、AppKit 名字的对照、写字偏好 `InkPrefs` |
 | `Sources/Scratch/` | 草稿纸与画板：`ScratchPadView`（触摸、惯性、页图；图层与框选同 Mac）、两者的界面 |
 | `Sources/Notes/` | Markdown 的只读与编辑视图（`NoteText`）、一篇笔记的界面（自动保存）、键盘上方的按钮；`MarkdownDocView` 是共用代码问「哪篇有没存的字」的入口 |
+| `Sources/Exercise/` | 习题：做题界面（显示 / 操作两个文件）、题目列表、写作答与笔记的编辑面板、题目草稿纸 |
 | `Sources/Library/` | 首页、书库、连接服务器、设置 |
 | `Sources/SelfTest/` | 自测用例（只在 Debug 包里），由 `ios/selftest.sh` 启动 |
 | `Sources/Reader/` | 阅读界面、写字工具条 `InkToolbar`（书页与草稿纸共用，经 `InkSurface`）、`ReaderView`（平台部分 / 触摸 / 选字手柄 / 图钉）、写字手势、目录 / 搜索 / 批注 / 图层 / 笔的面板 |

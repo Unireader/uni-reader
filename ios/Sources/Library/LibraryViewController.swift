@@ -5,20 +5,23 @@ import UniStore
 import UniformTypeIdentifiers
 
 /// 工作区里的书（按分组分段）和 Markdown 笔记（按目录展开），侧栏那一列。
-/// 行的标识：书 = 文档 id，笔记 = `note:<NoteRef.key>`，笔记目录 = `dir:<源>:<路径>`；笔记段 = `notes:<源>`。
+/// 行的标识：书 = 文档 id，笔记 = `note:<NoteRef.key>`，笔记目录 = `dir:<源>:<路径>`，一组题 = `ExerciseScope.rowID`；笔记段 = `notes:<源>`。
 @MainActor
 final class LibraryViewController: UICollectionViewController, UIDocumentPickerDelegate, UISearchResultsUpdating {
     private let workspace: WorkspaceManager
     var onOpen: (String) -> Void = { _ in }
     var onOpenNote: (NoteRef) -> Void = { _ in }
     var onOpenBoard: (UUID) -> Void = { _ in }
+    var onOpenExercises: (ExerciseScope) -> Void = { _ in }
     var onLeave: () -> Void = {}
     var onAppear: () -> Void = {}
 
     private var data: UICollectionViewDiffableDataSource<String, String>!
     private var bag = Set<AnyCancellable>()
     private var query = ""
-    /// 展开着的笔记目录。
+    /// 眼下列着的各组题（行标识 → 名字与题数）。
+    private var exerciseRows: [String: ExerciseGroupNode] = [:]
+    /// 展开着的笔记目录、习题的书和章节。
     private var expanded = Set<String>()
 
     init(workspace: WorkspaceManager) {
@@ -42,6 +45,8 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
             let g = self?.data.sectionIdentifier(for: ip.section) ?? ""
             if g == Self.boardsSection {
                 h.text = L("Boards")
+            } else if g == Self.exercisesSection {
+                h.text = L("Exercises")
             } else if g.hasPrefix(Self.notesPrefix) {
                 let root = self?.workspace.noteTrees.first { Self.notesPrefix + $0.source.id == g }?.source
                 h.text = root?.kind == .reference ? root?.name : L("Notes")
@@ -60,7 +65,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         search.obscuresBackgroundDuringPresentation = false
         navigationItem.searchController = search
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Workspaces"), image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.onLeave() })
-let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), menu: UIMenu(children: [
+        let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), menu: UIMenu(children: [
             UIAction(title: L("Import PDF"), image: UIImage(systemName: "doc.badge.plus")) { [weak self] _ in self?.importPDF() },
             UIAction(title: L("New Note"), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.newNote(in: "") },
             UIMenu(title: L("New Board"), image: UIImage(systemName: "scribble.variable"), children: [
@@ -79,7 +84,12 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
         workspace.$localFileFlags.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refreshRows() }.store(in: &bag)
         ServerSyncCoordinator.shared.$downloads.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refreshRows() }.store(in: &bag)
         ServerSyncCoordinator.shared.$status.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.showStatus() }.store(in: &bag)
-        workspace.events.receive(on: DispatchQueue.main).sink { [weak self] e in if case .documentMarksChanged = e { self?.refreshRows() } }.store(in: &bag)
+        workspace.events.receive(on: DispatchQueue.main).sink { [weak self] e in
+            switch e {
+            case .documentMarksChanged, .exercisesChanged, .exerciseDoneChanged: self?.refreshRows()
+            default: break
+            }
+        }.store(in: &bag)
         showStatus()
     }
 
@@ -97,6 +107,7 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
 
     private static let notesPrefix = "notes:", notePrefix = "note:", dirPrefix = "dir:"
     private static let boardsSection = "boards:", boardPrefix = "board:"
+    private static let exercisesSection = "exercises:"
 
     private func board(_ id: String) -> BoardNote? {
         guard id.hasPrefix(Self.boardPrefix) else { return nil }
@@ -144,6 +155,24 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
         return out
     }
 
+    /// 习题：全部 / 错题本 / 收藏 / 每本书 → 章节 / 每个分组（哪几行、什么顺序同 Mac 侧栏）。搜索时只列名字对得上的。
+    private func exerciseSection() -> NSDiffableDataSourceSectionSnapshot<String> {
+        var out = NSDiffableDataSourceSectionSnapshot<String>()
+        exerciseRows = [:]
+        let groups = workspace.exerciseGroups().map { $0.withDone(workspace.exerciseDone) }
+        func add(_ nodes: [ExerciseGroupNode], to parent: String?) {
+            for n in nodes {
+                let id = n.scope.rowID
+                exerciseRows[id] = n
+                if query.isEmpty { out.append([id], to: parent) } else if n.title.localizedCaseInsensitiveContains(query) { out.append([id]) }
+                add(n.children, to: id)
+                if query.isEmpty, expanded.contains(id) { out.expand([id]) }
+            }
+        }
+        add(groups, to: nil)
+        return out
+    }
+
     private func reload(animated: Bool = true) {
         let docs = query.isEmpty ? workspace.documents : workspace.documents.filter { $0.title.localizedCaseInsensitiveContains(query) }
         var snap = NSDiffableDataSourceSnapshot<String, String>()
@@ -161,13 +190,14 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
         }
         let old = Set(data.snapshot().itemIdentifiers)
         snap.reconfigureItems(snap.itemIdentifiers.filter(old.contains))
-        // 笔记段是带层级的，不能混在上面那种平铺的快照里：先留空段，再各段单独给
-        let notes = workspace.noteTrees.map { (id: Self.notesPrefix + $0.source.id, rows: noteSection($0)) }.filter { !$0.rows.items.isEmpty }
-        snap.appendSections(notes.map(\.id))
-        data.apply(snap, animatingDifferences: animated && !old.isEmpty && notes.isEmpty)
-        for n in notes { data.apply(n.rows, to: n.id, animatingDifferences: false) }
+        // 笔记段、习题段是带层级的，不能混在上面那种平铺的快照里：先留空段，再各段单独给
+        let trees = (workspace.noteTrees.map { (id: Self.notesPrefix + $0.source.id, rows: noteSection($0)) }
+            + [(id: Self.exercisesSection, rows: exerciseSection())]).filter { !$0.rows.items.isEmpty }
+        snap.appendSections(trees.map(\.id))
+        data.apply(snap, animatingDifferences: animated && !old.isEmpty && trees.isEmpty)
+        for n in trees { data.apply(n.rows, to: n.id, animatingDifferences: false) }
         var empty: UIContentUnavailableConfiguration?
-        if docs.isEmpty, notes.isEmpty, boards.isEmpty {
+        if docs.isEmpty, trees.isEmpty, boards.isEmpty {
             if query.isEmpty {
                 empty = .empty()
                 empty?.image = UIImage(systemName: "books.vertical")
@@ -198,6 +228,17 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
             c.image = UIImage(systemName: "scribble.variable")
             cell.contentConfiguration = c
             cell.accessories = []
+            return
+        }
+        if let n = exerciseRows[id] {
+            var c = UIListContentConfiguration.cell()
+            c.text = n.title
+            c.textProperties.numberOfLines = 2
+            c.image = UIImage(systemName: n.scope.symbolName)
+            cell.contentConfiguration = c
+            // 行本身点了是打开这一组，展开只归右边的箭头
+            cell.accessories = [.label(text: n.done.map { "\($0) / \(n.count)" } ?? "\(n.count)", options: .init(tintColor: .label))]
+                + (n.children.isEmpty || !query.isEmpty ? [] : [.outlineDisclosure(options: .init(style: .cell))])
             return
         }
         if id.hasPrefix(Self.dirPrefix) {
@@ -258,7 +299,7 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
     override func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
         guard let id = data.itemIdentifier(for: ip) else { return }
         if traitCollection.horizontalSizeClass == .compact { cv.deselectItem(at: ip, animated: true) }
-        if let ref = noteRef(id) { onOpenNote(ref) } else if let b = board(id) { onOpenBoard(b.id) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
+        if let ref = noteRef(id) { onOpenNote(ref) } else if let b = board(id) { onOpenBoard(b.id) } else if let n = exerciseRows[id] { onOpenExercises(n.scope) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
     }
 
     override func collectionView(_ cv: UICollectionView, contextMenuConfigurationForItemsAt ips: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {

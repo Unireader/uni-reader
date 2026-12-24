@@ -127,6 +127,12 @@ targets:
         group: Shared/App
       - path: ../Sources/App/WorkspaceManager+Exercise.swift
         group: Shared/App
+      - path: ../Sources/App/ExerciseDeck+Workspace.swift
+        group: Shared/App
+      - path: ../Sources/App/ExerciseOriginal.swift
+        group: Shared/App
+      - path: ../Sources/App/ExerciseScratch.swift
+        group: Shared/App
       - path: ../Sources/App/WorkspaceManager+Markdown.swift
         group: Shared/App
       - path: ../Sources/App/WorkspaceManager+Mirror.swift

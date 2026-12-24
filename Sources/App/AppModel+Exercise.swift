@@ -8,29 +8,6 @@ struct PadExerciseSub {
     let scope: ExerciseScope
 }
 
-/// 看原题的一段：哪一页（0 起）、页上哪一块（nil = 整页）、那一页的扫描页对齐。
-struct ExerciseSlice: Equatable {
-    let page: Int
-    let region: [Double]?
-    let align: PageAlign?
-}
-
-/// 渲一道题的原图要的东西（主线程备好，渲染队列上用）：Mac 本机「看原题」与平板 `/exercise.png` 同一份。
-/// 跨页的题有几段（`EXERCISE-PLAN.md §26`），从上到下拼。
-struct ExerciseImageSource {
-    let path: String
-    let slices: [ExerciseSlice]
-
-    /// 缓存键里认的那部分：每段的页 + 框 + 那一页的扫描页对齐（开关对齐 / 重测之后键就变，原题图跟着换；
-    /// 原来没带对齐，开关之后练习页还是旧图，清理方案 P0-13）。练习页判断「要不要重新出图」也用它。
-    var cacheKey: String {
-        slices.map { s in
-            "\(s.page):" + (s.region.map { $0.map { String(format: "%.4f", $0) }.joined(separator: ",") } ?? "page")
-                + (s.align.map { "@" + $0.cacheSignature } ?? "")
-        }.joined(separator: "|")
-    }
-}
-
 /// 习题的平板同步（模式2，`EXERCISE-PLAN.md §10.4`，协议 `PROTOCOL.md §4.9`）。
 ///
 /// 平板开一组题 = 用 Mac 上**同一份** `ExerciseDeck`（工作区 + 范围）：平板只显示 Mac 算好的结果、把操作发回来，

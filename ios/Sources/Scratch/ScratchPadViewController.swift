@@ -1,10 +1,11 @@
 import Combine
+import PhotosUI
 import UIKit
 import UniCore
 
 /// 开着一张草稿纸：叠在书上面，返回就合上。底部一直是写字工具条。
 @MainActor
-class ScratchPadViewController: UIViewController {
+class ScratchPadViewController: UIViewController, PHPickerViewControllerDelegate {
     let padID: UUID
     let session: DocSession
     let workspace: WorkspaceManager
@@ -113,6 +114,31 @@ class ScratchPadViewController: UIViewController {
                        ok: L("Delete"), in: self) { [weak self] in
             guard let self else { return }
             self.session.removeScratchPad(id: self.padID)   // 界面跟着 `scratchPads` 的变化自己退回去
+        }
+    }
+
+    // MARK: 放图（画板与题目草稿纸；系统的照片选择器，不用相册权限）
+
+    func pickImage() {
+        var c = PHPickerConfiguration()
+        c.filter = .images
+        c.selectionLimit = 0
+        let p = PHPickerViewController(configuration: c)
+        p.delegate = self
+        present(p, animated: true)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        Task {
+            var items: [(data: Data, name: String)] = []
+            for r in results {
+                let data: Data? = await withCheckedContinuation { done in
+                    _ = r.itemProvider.loadDataRepresentation(for: .image) { d, _ in done.resume(returning: d) }
+                }
+                if let data { items.append((data, r.itemProvider.suggestedName ?? "")) }
+            }
+            canvas.insertImages(items, at: canvas.vp.toCanvas(CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY)))
         }
     }
 }

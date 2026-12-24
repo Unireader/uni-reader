@@ -583,9 +583,9 @@
 | `Sources/App/DocTabModel+RemoteSync.swift` | 服务器同步开着时，开着的文档接收别的设备的改动（S4）：按 `RemoteNoteChanges` 从库里重读对应几类。 | SERVER-MODE-PLAN.md §6 | — |
 | `Sources/App/DocTabModel+ScanAlign.swift` | 扫描页对齐的开关、测量与确认（`SCAN-ALIGN-PLAN.md`）。 | SCAN-ALIGN-PLAN.md | — |
 | `Sources/App/DocTabModel.swift` | 一个标签的完整状态与落库：标签内容 `content: TabContent`（PDF / 笔记 / 画板 / 习题 / 日程 / 网页 / 图片互斥），会话 `DocSession`。 | NATIVE-TABS-PLAN.md §10 | 自测 `switchContent`、自测 `leaveContent` |
-| `Sources/App/ExerciseDeck+Workspace.swift` | 工作区给 `ExerciseDeck`（在 `UniCore`）用的那几样。 | EXERCISE-PLAN.md | — |
-| `Sources/App/ExerciseOriginal.swift` | 练习时的「看原题」：把题目在 PDF 页上的那一块（`payload.region`，没有就整页）现渲出来，不存图。 | EXERCISE-PLAN.md §26 | `UniReaderTests/ExerciseOriginalKeyTests` |
-| `Sources/App/ExerciseScratch.swift` | 题目草稿纸（`EXERCISE-PLAN.md §29`，用户 2026-11-14 定）：一道题一张草稿纸，随时能写、交卷后也能接着写，只跟着这道题。 | EXERCISE-PLAN.md §29 | `UniReaderTests/ExerciseScratchLeaseTests` |
+| `Sources/App/ExerciseDeck+Workspace.swift` | 工作区给 `ExerciseDeck`（在 `UniCore`）用的那几样。 iOS 版也编。 | EXERCISE-PLAN.md | — |
+| `Sources/App/ExerciseOriginal.swift` | 练习时的「看原题」：把题目在 PDF 页上的那一块（`payload.region`，没有就整页）现渲出来，不存图。 iOS 版也编。 | EXERCISE-PLAN.md §26 | `UniReaderTests/ExerciseOriginalKeyTests` |
+| `Sources/App/ExerciseScratch.swift` | 题目草稿纸（`EXERCISE-PLAN.md §29`，用户 2026-11-14 定）：一道题一张草稿纸，随时能写、交卷后也能接着写，只跟着这道题。 iOS 版也编。 | EXERCISE-PLAN.md §29 | `UniReaderTests/ExerciseScratchLeaseTests` |
 | `Sources/App/FormulaRecognition.swift` | 手写公式识别的设置：视觉接口的地址、模型名（偏好设置）与密钥（钥匙串）；识别没做成时给用户看的那句话。 | HANDWRITING-MATH-PLAN.md §9 | `UniReaderTests/FormulaSheetTests` |
 | `Sources/App/ImageThumbCache.swift` | 图片笔记的缩略图缓存（气泡 / Inspector / 编辑器共用）：后台解码，解好了经 `loaded` 发出是哪个文件。 | — | `UniReaderTests/ImageThumbSignalTests` |
 | `Sources/App/DocSession+Scratch.swift` | 草稿纸的落墨、擦除与增删纸，Mac 的 `AppModel+Scratch` 与 iOS 版共用。 | IOS-PLAN.md §3 | 自测 `ink`、iOS 自测「草稿纸」 |

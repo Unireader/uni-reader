@@ -17,7 +17,6 @@ if ! xcodebuild -project ios/UniReader.xcodeproj -scheme UniReader -configuratio
     echo "编译失败（全文 $D/catalyst.log）："; grep -E 'error:' "$D/catalyst.log" | sort -u | head -20; exit 1
 fi
 OUT=$(mktemp -d /tmp/unireader-ios-selftest.XXXXXX)
-mkdir -p "$OUT/home"
 APP="$ROOT/$D/Build/Products/Debug-maccatalyst/UniReader.app"
 # 连服务器的用例要一台临时服务器：只听本机、数据目录在这次的输出目录里，跑完就关；起不来就跳过那几项
 ENVS=()
@@ -33,15 +32,33 @@ if (cd server && swift build --disable-automatic-resolution --product unireader-
 else
     echo "临时服务器编不出来（$OUT/server-build.log），连服务器的用例跳过"
 fi
-open -g -n -W "$APP" ${ENVS[@]+"${ENVS[@]}"} --env UNIREADER_SELFTEST="$OUT" --env CFFIXED_USER_HOME="$OUT/home" --stderr "$OUT/stderr.log" --args -ApplePersistenceIgnoreState YES -NSApplicationCrashOnExceptions YES &
-for _ in $(seq 1 75); do grep -q '结论：' "$OUT/report.txt" 2>/dev/null && break; sleep 1; done
-if ! grep -q '结论：' "$OUT/report.txt" 2>/dev/null; then
-    echo "没跑完：崩了或卡住了。停在这一步之后："; tail -5 "$OUT/report.txt" 2>/dev/null; echo
-    [ -f "$OUT/exception.txt" ] && { echo "抛了异常（$OUT/exception.txt）："; grep -E '：|UniReader' "$OUT/exception.txt" | cut -c1-200 | tail -20; }
-    PID=$(pgrep -f "$APP/Contents/MacOS/UniReader" | head -1)
-    if [ -n "$PID" ]; then sample "$PID" 1 -file "$OUT/sample.txt" > /dev/null 2>&1; echo "卡住时的调用栈：$OUT/sample.txt"; kill "$PID"
-    else grep -vE 'ApplePersistence' "$OUT/stderr.log" | tail -15; fi
-    exit 1
-fi
-cat "$OUT/report.txt"; echo; echo "截图：$OUT"
-grep -q '结论：PASS' "$OUT/report.txt"
+# 分两份同时跑（互不依赖，各有各的家目录与报告）：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器
+run_part() {
+    local part=$1 dir="$OUT/$1"
+    shift
+    mkdir -p "$dir/home"
+    open -g -n -W "$APP" "$@" --env UNIREADER_SELFTEST="$dir" --env UNIREADER_SELFTEST_PART="$part" --env CFFIXED_USER_HOME="$dir/home" \
+        --stderr "$dir/stderr.log" --args -ApplePersistenceIgnoreState YES -NSApplicationCrashOnExceptions YES &
+    for _ in $(seq 1 120); do grep -q '结论：' "$dir/report.txt" 2>/dev/null && break; sleep 0.5; done
+    if grep -q '结论：' "$dir/report.txt" 2>/dev/null; then return; fi
+    {
+        echo "没跑完：崩了或卡住了。停在这一步之后："; tail -5 "$dir/report.txt" 2>/dev/null; echo
+        [ -f "$dir/exception.txt" ] && { echo "抛了异常（$dir/exception.txt）："; grep -E '：|UniReader' "$dir/exception.txt" | cut -c1-200 | tail -20; }
+        # 只停自己这一份（另一份还在跑）：按这一份独有的输出目录认
+        PID=$(lsof -t "$dir/stderr.log" 2>/dev/null | head -1)
+        if [ -n "$PID" ]; then sample "$PID" 1 -file "$dir/sample.txt" > /dev/null 2>&1; echo "卡住时的调用栈：$dir/sample.txt"; kill "$PID"
+        else grep -vE 'ApplePersistence' "$dir/stderr.log" | tail -15; fi
+    } > "$dir/stuck.txt"
+}
+run_part read & R=$!
+run_part rest ${ENVS[@]+"${ENVS[@]}"} & S=$!
+wait $R $S
+RC=0
+for part in read rest; do
+    echo "== $part"
+    cat "$OUT/$part/report.txt" 2>/dev/null; echo
+    [ -f "$OUT/$part/stuck.txt" ] && cat "$OUT/$part/stuck.txt"
+    grep -q '结论：PASS' "$OUT/$part/report.txt" 2>/dev/null || RC=1
+done
+echo "截图：$OUT/{read,rest}"
+exit $RC

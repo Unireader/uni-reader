@@ -132,6 +132,26 @@ extension ExerciseDeck.Answer {
     }
 }
 
+extension Exercise {
+    /// 填空 / 主观题的参考答案排成 Markdown（填空一空一条，别的写法也列出来）；没有 = nil。
+    public var referenceMarkdown: String? {
+        switch kind {
+        case .fill:
+            guard hasAnswer else { return nil }
+            return (0..<blankCount).map { i in
+                let forms = acceptedForms(blank: i)
+                var s = forms.first ?? ""
+                if forms.count > 1 {
+                    s = String(format: L("%@ (also accepted: %@)"), s, forms.dropFirst().joined(separator: " / "))
+                }
+                return "- " + String(format: L("Blank %d: %@"), i + 1, s)
+            }.joined(separator: "\n")
+        case .subjective: return referenceText
+        default: return nil
+        }
+    }
+}
+
 /// 复制习题的文字（2026-11-25，`EXERCISE-PLAN.md §34`）：只复制题目（题干 + 选项），🔴 **不带答案和解析**
 /// （用户同日改口「答案不要复制出来」）。写成 Markdown 原文（公式 `$…$` 原样留着），贴进笔记能直接渲染，贴进纯文本也看得懂：
 ///

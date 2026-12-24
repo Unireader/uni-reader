@@ -91,7 +91,7 @@ final class ExerciseFreeAnswerView: NSView, NSTextFieldDelegate {
         }
         let mine = e.kind == .subjective ? a.response.text.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         if mine != mineText { mineText = mine; mineView.update(text: mine) }
-        let ref = Self.referenceMarkdown(e)
+        let ref = e.referenceMarkdown
         if ref != refText { refText = ref; refView.update(text: ref ?? "") }
         refreshControls()
         heightMayChange()
@@ -102,24 +102,6 @@ final class ExerciseFreeAnswerView: NSView, NSTextFieldDelegate {
         var r = ExerciseResponse()
         if kind == .fill { r.blanks = blankFields.map { $0.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) } }
         return r
-    }
-
-    /// 参考答案那一块的 Markdown：填空每空一行（另外认可的写法跟在后面）；主观题就是参考答案正文。没有 → nil。
-    static func referenceMarkdown(_ e: Exercise) -> String? {
-        switch e.kind {
-        case .fill:
-            guard e.hasAnswer else { return nil }
-            return (0..<e.blankCount).map { i in
-                let forms = e.acceptedForms(blank: i)
-                var s = forms.first ?? ""
-                if forms.count > 1 {
-                    s = String(format: L("%@ (also accepted: %@)"), s, forms.dropFirst().joined(separator: " / "))
-                }
-                return "- " + String(format: L("Blank %d: %@"), i + 1, s)
-            }.joined(separator: "\n")
-        case .subjective: return e.referenceText
-        default: return nil
-        }
     }
 
     private func makeBlanks(_ n: Int) {

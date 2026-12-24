@@ -40,6 +40,8 @@ extension SelfTest {
         let ref = NoteRef(sourceID: NoteRoot.workspaceID, relPath: "数学/极限.md")
 
         split.open(note: ref, push: false)
+        // 手机上书的推入动画还没播完时，系统把换内容推迟到动画结束：要等，不能开完马上看
+        _ = await wait { split.detailTop is MarkdownNoteViewController }
         guard let vc = split.detailTop as? MarkdownNoteViewController else { throw Stop(description: "笔记没打开") }
         check(await wait { vc.isViewLoaded && vc.editor.bounds.height > 300 }, "笔记排好版")
         let e = vc.editor!

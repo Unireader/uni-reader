@@ -13,6 +13,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let gb = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
         PageRenderEngine.shared.setCacheLimitMB(gb < 5 ? 192 : gb < 9 ? 320 : 512)
         Self.prepareFolders()
+        // 习题没交的作答存在本机（位置同 Mac，`EXERCISE-PLAN.md §35`）
+        ExerciseDraftStore.directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("UniReader/ExerciseDrafts", isDirectory: true)
         return true
     }
 

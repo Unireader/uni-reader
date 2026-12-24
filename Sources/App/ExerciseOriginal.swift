@@ -1,6 +1,39 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import PDFKit
 import UniCore
+
+/// 看原题的一段：哪一页（0 起）、页上哪一块（nil = 整页）、那一页的扫描页对齐。
+struct ExerciseSlice: Equatable {
+    let page: Int
+    let region: [Double]?
+    let align: PageAlign?
+}
+
+/// 渲一道题的原图要的东西（主线程备好，渲染队列上用）：Mac 本机「看原题」与平板 `/exercise.png` 同一份。
+/// 跨页的题有几段（`EXERCISE-PLAN.md §26`），从上到下拼。
+struct ExerciseImageSource {
+    let path: String
+    let slices: [ExerciseSlice]
+
+    /// 缓存键里认的那部分：每段的页 + 框 + 那一页的扫描页对齐（开关对齐 / 重测之后键就变，原题图跟着换；
+    /// 原来没带对齐，开关之后练习页还是旧图，清理方案 P0-13）。练习页判断「要不要重新出图」也用它。
+    var cacheKey: String {
+        slices.map { s in
+            "\(s.page):" + (s.region.map { $0.map { String(format: "%.4f", $0) }.joined(separator: ",") } ?? "page")
+                + (s.align.map { "@" + $0.cacheSignature } ?? "")
+        }.joined(separator: "|")
+    }
+}
+
+#if os(macOS)
+typealias ExerciseImage = NSImage
+#else
+typealias ExerciseImage = UIImage
+#endif
 
 /// 练习时的「看原题」：把题目在 PDF 页上的那一块（`payload.region`，没有就整页）现渲出来，不存图。
 /// 跨页的题（`payload.next_regions`，`EXERCISE-PLAN.md §26`）后面几页各渲一块，从上到下拼成一张。
@@ -12,11 +45,11 @@ enum ExerciseOriginal {
     nonisolated private static let queue = DispatchQueue(label: "unireader.exercise.original", qos: .userInitiated)
     /// 只在 `queue` 上读写。
     nonisolated(unsafe) private static var openDoc: (path: String, pdf: PDFDocument)?
-    private static let cache = NSCache<NSString, NSImage>()
+    private static let cache = NSCache<NSString, ExerciseImage>()
 
     /// 某一页整页（设置原题区域时在整页上框，`ExerciseRegionPicker`）。同一份渲染、同一个扫描页对齐口径。
     static func pageImage(documentId: String, page: Int, workspace: WorkspaceManager, pixelWidth: Int,
-                          completion: @escaping (NSImage?) -> Void) {
+                          completion: @escaping (ExerciseImage?) -> Void) {
         guard let target = workspace.openTarget(documentId: documentId) else { completion(nil); return }
         let pageCount = workspace.document(id: documentId)?.pageCount ?? 0
         let align = workspace.scanAlign(contentHash: target.hash, pageCount: pageCount)?.page(page)
@@ -37,7 +70,7 @@ enum ExerciseOriginal {
     }
 
     /// 按备好的那几段（`source(for:)`）出图，宽 `pixelWidth` 像素左右。完成回调在主线程；渲不出来（文件不在）→ nil。
-    static func image(_ src: ExerciseImageSource, pixelWidth: Int, completion: @escaping (NSImage?) -> Void) {
+    static func image(_ src: ExerciseImageSource, pixelWidth: Int, completion: @escaping (ExerciseImage?) -> Void) {
         let key = "\(src.path)#\(src.cacheKey)#\(pixelWidth)"
         if let hit = cache.object(forKey: key as NSString) { completion(hit); return }
         queue.async {
@@ -70,6 +103,7 @@ enum ExerciseOriginal {
         return d
     }
 
+#if os(macOS)
     /// 平板模式2 的「看原题」（`/exercise.png`，`EXERCISE-PLAN.md §10.4`）：同一块、同一份 PDF 实例，出 JPEG 字节。
     /// 在调用方线程（`LANServer` 的服务 queue）上**同步**等本队列渲完——PDF 实例只许本队列碰，纪律不变。
     nonisolated static func jpeg(_ src: ExerciseImageSource, pixelWidth: Int) -> Data? {
@@ -84,12 +118,17 @@ enum ExerciseOriginal {
         else { return nil }
         return (data, cg.width, cg.height)
     }
+#endif
 
     /// 只在 `queue` 上跑。
-    nonisolated private static func render(_ src: ExerciseImageSource, pixelWidth: Int) -> NSImage? {
+    nonisolated private static func render(_ src: ExerciseImageSource, pixelWidth: Int) -> ExerciseImage? {
         guard let cg = renderCG(src, pixelWidth: pixelWidth) else { return nil }
         // 点尺寸 = 像素的一半（Retina 上按 2x 显示，图不糊）
+#if os(macOS)
         return NSImage(cgImage: cg, size: NSSize(width: CGFloat(cg.width) / 2, height: CGFloat(cg.height) / 2))
+#else
+        return UIImage(cgImage: cg, scale: 2, orientation: .up)
+#endif
     }
 
     /// 段与段之间那条浅灰分隔有几像素高（不留的话接缝处会被看成一段连续正文，同 `PageSnip` 跨页截图）。

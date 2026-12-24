@@ -18,7 +18,6 @@
 "Something Went Wrong" = "Something Went Wrong";
 "Can’t open this PDF" = "Can’t open this PDF";
 "Can’t open this note" = "Can’t open this note";
-"Exercises can’t be opened on this device yet." = "Exercises can’t be opened on this device yet.";
 "Draw with Finger" = "Draw with Finger";
 "Image Not Downloaded" = "Image Not Downloaded";
 "Synced %@" = "Synced %@";
@@ -41,3 +40,10 @@
 "This Mac isn’t connected to that server. Connect it in Settings › Servers." = "This device isn’t connected to that server. On the Workspaces page, choose Connect to Server.";
 "The server doesn’t have this PDF (it may not have been uploaded yet). The file on this Mac is the only copy, so it wasn’t removed." = "The server doesn’t have this PDF (it may not have been uploaded yet). The file on this device is the only copy, so it wasn’t removed.";
 "It’s open. Close its tab (and the reference window, if it shows it) first." = "It’s open. Go back to the library or open another book first.";
+"Write Answer" = "Write Answer";
+"Continue Writing" = "Continue Writing";
+"Write Note" = "Write Note";
+"Edit Note" = "Edit Note";
+"Passage" = "Passage";
+"Show All Questions" = "Show All Questions";
+"The PDF it comes from is not on this device." = "The PDF it comes from is not on this device.";

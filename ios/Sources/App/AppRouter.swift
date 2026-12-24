@@ -68,6 +68,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         library.onOpenNote = { [weak self] ref in self?.open(note: ref, push: false) }
         library.onLeave = { [weak router] in router?.showLauncher() }
         library.onOpenBoard = { [weak self] id in self?.open(board: id) }
+        library.onOpenExercises = { [weak self] scope in self?.open(exercises: scope, push: false) }
         // 手机上返回书库 = 合上这本书 / 这篇画板（平板上书库和书并排，不合）
         library.onAppear = { [weak self] in if let self, self.isCollapsed, self.screens.contains(where: \.hasAppeared) { self.showPlaceholder() } }
         delegate = self
@@ -99,7 +100,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
 
     var reader: ReaderViewController? { detail.viewControllers.compactMap { $0 as? ReaderViewController }.first }
 
-    /// - fromLink: 从笔记里的链接打开：底下的笔记留着，返回还能回去。
+    /// - fromLink: 从笔记里的链接、习题的「打开所在页」来：底下的笔记 / 习题留着，返回还能回去。
     func open(documentId: String, page: Int? = nil, note: UUID? = nil, fromLink: Bool = false) {
         let r: ReaderViewController
         if let now = reader, now.isShowing(documentId: documentId), !now.docTab.closed {
@@ -108,7 +109,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         } else {
             closeScreens()   // 换书：上一本先结清落库，再装下一本（`setViewControllers` 随后把它换掉）
             r = ReaderViewController(workspace: workspace, documentId: documentId)
-            detail.setViewControllers((fromLink ? detail.viewControllers.filter { $0 is MarkdownNoteViewController } : []) + [r], animated: false)
+            detail.setViewControllers((fromLink ? detail.viewControllers.filter { $0 is MarkdownNoteViewController || $0 is ExerciseViewController } : []) + [r], animated: false)
         }
         if page != nil || note != nil { r.reveal(page: page, note: note) }
         showDetail()
@@ -137,9 +138,36 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         showDetail()
     }
 
+    /// 一组题。`id` = 停在哪一道（从链接来）；错题从链接打开时重新来做（`Exercise.opensForRedo`，同 Mac）。
+    func open(exercises scope: ExerciseScope, at id: String? = nil, push: Bool) {
+        let deck = ExerciseDeck.shared(scope: scope, workspace: workspace, entering: true)
+        if let id, let e = workspace.exercise(id: id) {
+            deck.present(exerciseId: id, mode: .practice, filter: nil, tag: nil)
+            if e.opensForRedo(workspace.exerciseAttemptStats(ids: [id])[id], asked: nil) { deck.redo([id]) }
+        }
+        if (detail.topViewController as? ExerciseViewController)?.deck !== deck {
+            (detail.topViewController as? MarkdownNoteViewController)?.flush()
+            let vc = ExerciseViewController(deck: deck, workspace: workspace)
+            if push {
+                detail.pushViewController(vc, animated: true)
+            } else {
+                closeScreens()
+                detail.setViewControllers([vc], animated: false)
+            }
+        }
+        showDetail()
+    }
+
     func settle() {
         MarkdownDocView.flushAll(in: workspace)
+        settleExercises()
         for s in screens { s.settle() }
+    }
+
+    /// 没交的作答、题目草稿纸：写下去。
+    private func settleExercises() {
+        ExerciseDraftStore.flushAll()
+        for h in ExerciseScratchHost.open(in: workspace) { h.flush() }
     }
 
     /// 开着的画板被删了。
@@ -156,7 +184,12 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         case .note(let ref): open(note: ref, push: true)
         case .document(let id, let page): open(documentId: id, page: page, fromLink: true)
         case .annotation(let doc, let id, let page): open(documentId: doc, page: page, note: UUID(uuidString: id), fromLink: true)
-        case .exercise: Alerts.tell(L("Exercises can’t be opened on this device yet."), in: self)
+        case .exercise(let id):
+            guard let e = workspace.exercise(id: id) else {
+                Alerts.tell(String(format: L("Question not found in this workspace: %@"), id), in: self)
+                return
+            }
+            open(exercises: e.homeScope, at: id, push: true)
         }
     }
 
@@ -174,7 +207,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
     /// 手机上刚打开工作区时停在书库，不是空的阅读界面。
     func splitViewController(_ svc: UISplitViewController,
                              topColumnForCollapsingToProposedTopColumn proposed: UISplitViewController.Column) -> UISplitViewController.Column {
-        detail.viewControllers.contains { $0 is any DocScreen || $0 is MarkdownNoteViewController } ? proposed : .primary
+        detail.viewControllers.contains { $0 is any DocScreen || $0 is MarkdownNoteViewController || $0 is ExerciseViewController } ? proposed : .primary
     }
 
     /// 离开工作区：先关书、再放手（最后一个使用者放手时关库；服务器工作区随后再同步一轮）。
@@ -182,7 +215,9 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         guard !closed else { return }
         closed = true
         MarkdownDocView.flushAll(in: workspace)
+        settleExercises()
         closeScreens()
+        ExerciseDeck.forget(workspace: workspace)
         WorkspaceRegistry.shared.release(workspace)
     }
 }

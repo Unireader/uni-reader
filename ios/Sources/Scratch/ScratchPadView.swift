@@ -2,6 +2,7 @@ import Combine
 import PDFKit
 import UIKit
 import UniCore
+import UniStore
 
 /// 共用的 `ScratchPadNSView+Selection`（纸上框选）按这个名字扩展。
 typealias ScratchPadNSView = ScratchPadView
@@ -184,7 +185,7 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         CATransaction.commit()
         if !didPlace {
             didPlace = true
-            if standalone, let v = Self.savedViewport(padID) {
+            if keepsViewport, let v = Self.savedViewport(padID) {
                 vp = v
                 clampViewport()
             } else {
@@ -204,13 +205,15 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         super.didMoveToWindow()
         guard window == nil else { return }
         stopMotion()
-        if standalone, didPlace { Self.save(vp, for: padID) }
+        if keepsViewport, didPlace { Self.save(vp, for: padID) }
         pageSlots.stopWanting()
         PageHoldings.shared.remove(client: "scratchpad-\(session.id)")
         inkLayer.release()
     }
 
     private static let viewportsKey = "iosBoardViewports"
+    /// 题目草稿纸不记（一道题一条，越攒越多），每次打开都摆成「适应内容」。
+    private var keepsViewport: Bool { standalone && session.board?.groupName != LibraryStore.exerciseScratchGroup }
     private static func savedViewport(_ id: UUID) -> ScratchViewport? {
         guard let a = (UserDefaults.standard.dictionary(forKey: viewportsKey)?[id.uuidString] as? [Double]), a.count == 3, a[2] > 0 else { return nil }
         return ScratchViewport(origin: CGPoint(x: a[0], y: a[1]), zoom: a[2])
