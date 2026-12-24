@@ -229,6 +229,24 @@
 - **还没验的**：拿真的视觉模型认用户的草稿准不准（要用户填接口后试，`MANUAL-CHECKS.md` M-049）；§5.1 那 45 段样本可以拿来对着跑一遍打分。
 - **接下来**：草稿纸与画板里的框选也接上；安卓模式1；带上这一页的文字当上下文（`FormulaVision` 已留了 `hint`，现在没传）。
 
+### 9.4 拿真的模型试了 10 段（2026-12-24，用户配的 `deepseek-flash`）
+
+用户在设置里填了 DeepSeek（`https://api.deepseek.com`、`deepseek-flash`）。取 §5.1 那批样本的前 10 段，图和请求都由 App 的同一份代码出
+（`FormulaInkImage` / `FormulaVision.request`，不带题干），回答也由 `FormulaVision.latex(fromResponse:)` 收拾，再用 `score.py` 的规整对着标准答案比。
+
+| 指标 | 结果 |
+|---|---|
+| 完全一致（`score.py` 的口径） | 2 / 10 |
+| 字符错误率 | 13.0% |
+| 每段耗时 | 平均 9.3 秒（2.8～27.3 秒） |
+
+- 另有 2 段内容其实对、只是写法不同（分段函数写成 `\left\{\begin{aligned}…`、把手写的下划线也转成了 `\underline{}`），算上是 4 / 10；1 段只差大小写（`o` 认成 `O`）。
+- 真认错的 5 段和 §5.2 记的难点是同一类：连笔的字母（`a_n` → `au`、`\ln` → `C_n`）、潦草的 `|A|`（→ `|\alpha|`）、上标 `-1`（→ `t`）、减号认成等号。
+- 慢是因为这个模型先「想」再答：回答里的 `reasoning_content` 最长一万多字，输出的 token 九成以上是思考。
+- 和 §5.2 比：准确率与本机最好的那两个差不多（约四成、字符错误率一成上下），比 Claude 看图带题干（44 / 46）差得远。这次**没带题干**。
+- 下一步值得试的：带上题干 / 这一页的文字当上下文（`FormulaVision` 的 `hint` 已留好，§5.1 的结论是题干帮助很大）；看这个接口能不能关掉思考换速度；换一个模型对比。
+- 现场文件在 `build/spike-out/ink-math/vision/`（图、请求、原样的回答、`cleaned.tsv`）。当时用的是一份临时的测试工具，没进仓库；要常跑的话做成 `spike/ink-math-eval/` 里的正式脚本。
+
 ## 参考
 
 - Mathpix Strokes：https://docs.mathpix.com/reference/post-v3-strokes ，价格 https://mathpix.com/pricing/api
