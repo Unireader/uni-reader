@@ -99,7 +99,9 @@ final class ExerciseRegionPickerTests: XCTestCase {
         XCTAssertEqual(sv.magnification, 1, accuracy: 0.001, "「适合宽度」：回到原大")
         XCTAssertEqual(c.frame.width, pageW, accuracy: 0.5)
         // 可见宽里还留着竖滚动条那一条（滚动区按页宽 + 滚动条宽建的；页不用竖滚时滚动条藏起来，那一条空着）
-        let bar = NSScroller.scrollerWidth(for: .regular, scrollerStyle: sv.scrollerStyle)
+        // 那一条留多宽，照被测代码的口径算（`ExerciseRegionPicker`：系统偏好是传统滚动条才留）。原来按 `sv.scrollerStyle` 算：
+        // 没接鼠标时系统偏好是浮动滚动条、留 0，而离屏的滚动区自己报的仍是传统样式 → 期望 17、实际 0（2026-12-24 拔掉鼠标后稳定失败）。
+        let bar = NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
         XCTAssertEqual(sv.contentView.bounds.width - pageW, sv.hasVerticalScroller && sv.verticalScroller?.isHidden == false ? 0 : bar, accuracy: 1,
                        "「适合宽度」：页宽 = 可见宽（扣掉滚动条那一条）")
         XCTAssertEqual(sv.contentView.bounds.origin.x, 0, accuracy: 0.5, "「适合宽度」：横向回到最左")
