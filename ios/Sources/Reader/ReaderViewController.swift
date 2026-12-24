@@ -6,7 +6,7 @@ import UniStore
 /// 读一本书的界面：阅读区 + 导航栏（目录 / 搜索 / 写字 / 更多）+ 写字时底部的工具条。
 /// 一个界面一个 `DocTabModel`（装载、落库、收同步改动都在那里，和 Mac 同一份代码）。
 @MainActor
-final class ReaderViewController: UIViewController {
+final class ReaderViewController: UIViewController, DocScreen {
     let docTab: DocTabModel
     private let workspace: WorkspaceManager
     private let documentId: String

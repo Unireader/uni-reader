@@ -11,6 +11,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     private let workspace: WorkspaceManager
     var onOpen: (String) -> Void = { _ in }
     var onOpenNote: (NoteRef) -> Void = { _ in }
+    var onOpenBoard: (UUID) -> Void = { _ in }
     var onLeave: () -> Void = {}
     var onAppear: () -> Void = {}
 
@@ -39,7 +40,9 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         let header = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionHeader) { [weak self] c, _, ip in
             var h = UIListContentConfiguration.header()
             let g = self?.data.sectionIdentifier(for: ip.section) ?? ""
-            if g.hasPrefix(Self.notesPrefix) {
+            if g == Self.boardsSection {
+                h.text = L("Boards")
+            } else if g.hasPrefix(Self.notesPrefix) {
                 let root = self?.workspace.noteTrees.first { Self.notesPrefix + $0.source.id == g }?.source
                 h.text = root?.kind == .reference ? root?.name : L("Notes")
             } else {
@@ -57,9 +60,19 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         search.obscuresBackgroundDuringPresentation = false
         navigationItem.searchController = search
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Workspaces"), image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.onLeave() })
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Import PDF"), image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in self?.importPDF() })
+let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), menu: UIMenu(children: [
+            UIAction(title: L("Import PDF"), image: UIImage(systemName: "doc.badge.plus")) { [weak self] _ in self?.importPDF() },
+            UIMenu(title: L("New Board"), image: UIImage(systemName: "scribble.variable"), children: [
+                UIAction(title: L("Infinite Canvas")) { [weak self] _ in self?.newBoard(.infinite) },
+                UIMenu(title: L("Paged"), children: BoardTemplate.allCases.map { t in
+                    UIAction(title: t.label) { [weak self] _ in self?.newBoard(.init(paged: (BoardPageSize.a4.portrait(screen: .zero), t, 1))) }
+                }),
+            ]),
+        ]))
+        navigationItem.rightBarButtonItem = add
 
         workspace.$documents.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
+        workspace.$boards.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
         workspace.$noteTrees.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
         workspace.$name.receive(on: DispatchQueue.main).sink { [weak self] in self?.title = $0 }.store(in: &bag)
         workspace.$localFileFlags.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refreshRows() }.store(in: &bag)
@@ -82,6 +95,16 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     }
 
     private static let notesPrefix = "notes:", notePrefix = "note:", dirPrefix = "dir:"
+    private static let boardsSection = "boards:", boardPrefix = "board:"
+
+    private func board(_ id: String) -> BoardNote? {
+        guard id.hasPrefix(Self.boardPrefix) else { return nil }
+        return workspace.boards.first { $0.id.uuidString == id.dropFirst(Self.boardPrefix.count) }
+    }
+
+    private func newBoard(_ spec: WorkspaceManager.BoardSpec) {
+        do { onOpenBoard(try workspace.createBoard(spec: spec).id) } catch { Alerts.report(error, in: self) }
+    }
 
     private func noteRef(_ id: String) -> NoteRef? { id.hasPrefix(Self.notePrefix) ? NoteRef(key: String(id.dropFirst(Self.notePrefix.count))) : nil }
 
@@ -122,6 +145,11 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
             snap.appendSections([g])
             snap.appendItems(ids, toSection: g)
         }
+        let boards = workspace.boards.filter { query.isEmpty || $0.displayName.localizedCaseInsensitiveContains(query) }
+        if !boards.isEmpty {
+            snap.appendSections([Self.boardsSection])
+            snap.appendItems(boards.map { Self.boardPrefix + $0.id.uuidString }, toSection: Self.boardsSection)
+        }
         let old = Set(data.snapshot().itemIdentifiers)
         snap.reconfigureItems(snap.itemIdentifiers.filter(old.contains))
         // 笔记段是带层级的，不能混在上面那种平铺的快照里：先留空段，再各段单独给
@@ -130,7 +158,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         data.apply(snap, animatingDifferences: animated && !old.isEmpty && notes.isEmpty)
         for n in notes { data.apply(n.rows, to: n.id, animatingDifferences: false) }
         var empty: UIContentUnavailableConfiguration?
-        if docs.isEmpty, notes.isEmpty {
+        if docs.isEmpty, notes.isEmpty, boards.isEmpty {
             if query.isEmpty {
                 empty = .empty()
                 empty?.image = UIImage(systemName: "books.vertical")
@@ -150,6 +178,15 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
             c.text = workspace.note(ref: ref)?.title ?? ref.title
             c.textProperties.numberOfLines = 2
             c.image = UIImage(systemName: "note.text")
+            cell.contentConfiguration = c
+            cell.accessories = []
+            return
+        }
+        if let b = board(id) {
+            var c = UIListContentConfiguration.cell()
+            c.text = b.displayName
+            c.textProperties.numberOfLines = 2
+            c.image = UIImage(systemName: "scribble.variable")
             cell.contentConfiguration = c
             cell.accessories = []
             return
@@ -212,15 +249,23 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     override func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
         guard let id = data.itemIdentifier(for: ip) else { return }
         if traitCollection.horizontalSizeClass == .compact { cv.deselectItem(at: ip, animated: true) }
-        if let ref = noteRef(id) { onOpenNote(ref) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
+        if let ref = noteRef(id) { onOpenNote(ref) } else if let b = board(id) { onOpenBoard(b.id) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
     }
 
     override func collectionView(_ cv: UICollectionView, contextMenuConfigurationForItemsAt ips: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
-        guard let ip = ips.first, let id = data.itemIdentifier(for: ip), workspace.document(id: id) != nil else { return nil }
+        guard let ip = ips.first, let id = data.itemIdentifier(for: ip), workspace.document(id: id) != nil || board(id) != nil else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self.map { UIMenu(children: $0.actions(for: id)) } })
     }
 
     private func actions(for id: String) -> [UIMenuElement] {
+        if let b = board(id) {
+            return [
+                UIAction(title: L("Rename"), image: UIImage(systemName: "pencil")) { [weak self] _ in
+                    Alerts.ask(L("Rename"), text: b.title, placeholder: L("Untitled Board"), ok: L("Rename"), in: self) { self?.rename(b, to: $0) }
+                },
+                UIAction(title: L("Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.askDelete(b) },
+            ]
+        }
         guard let d = workspace.document(id: id) else { return [] }
         var out: [UIMenuElement] = [
             UIAction(title: L("Rename"), image: UIImage(systemName: "pencil")) { [weak self] _ in
@@ -246,14 +291,38 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     }
 
     private func swipeActions(at ip: IndexPath) -> UISwipeActionsConfiguration? {
-        guard let id = data.itemIdentifier(for: ip), let d = workspace.document(id: id) else { return nil }
-        let del = UIContextualAction(style: .destructive, title: L("Delete")) { [weak self] _, _, done in
-            self?.askDelete(d)
+        guard let id = data.itemIdentifier(for: ip) else { return nil }
+        let ask: () -> Void
+        if let d = workspace.document(id: id) { ask = { [weak self] in self?.askDelete(d) } }
+        else if let b = board(id) { ask = { [weak self] in self?.askDelete(b) } }
+        else { return nil }
+        let del = UIContextualAction(style: .destructive, title: L("Delete")) { _, _, done in
+            ask()
             done(false)
         }
         let c = UISwipeActionsConfiguration(actions: [del])
         c.performsFirstActionWithFullSwipe = false
         return c
+    }
+
+    /// 正开着的那篇改会话里的名字（它自己会落库）；直接改库的话，下次落库又被会话里的旧名字盖掉。
+    private func rename(_ b: BoardNote, to title: String) {
+        let open = workspace.readers.tabs.first { $0.session.board?.id == b.id }?.session
+        if let open, let i = open.scratchPads.firstIndex(where: { $0.id == b.id }) {
+            open.scratchPads[i].title = title
+            open.scratchPads[i].updatedAt = .now
+        } else {
+            workspace.renameBoard(id: b.id, title: title)
+        }
+    }
+
+    private func askDelete(_ b: BoardNote) {
+        Alerts.confirm(String(format: L("Delete “%@”?"), b.displayName), message: L("It moves to the trash of this workspace."), ok: L("Delete"), in: self) { [weak self] in
+            guard let self else { return }
+            // 开着的先把还没落库的写完，回收站里那份才是全的
+            for t in self.workspace.readers.tabs where t.session.board?.id == b.id { t.session.flushBoard(self.workspace) }
+            do { try self.workspace.trashBoard(id: b.id) } catch { Alerts.report(error, in: self) }
+        }
     }
 
     private func askDelete(_ d: LibDocument) {

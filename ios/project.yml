@@ -203,6 +203,8 @@ targets:
         group: Shared/Reader
       - path: ../Sources/Reader/Scratch/ScratchPadNSView+Selection.swift
         group: Shared/Reader
+      - path: ../Sources/Reader/Scratch/ScratchPadNSView+BoardImages.swift
+        group: Shared/Reader
       - path: ../Sources/App/InkClipboard+Pasteboard.swift
         group: Shared/App
       - path: ../Sources/Reader/ReaderSupportTypes.swift

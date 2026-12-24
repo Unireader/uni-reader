@@ -210,4 +210,35 @@ import Testing
 
         print("\n通过 \(pass) / 失败 \(fail)")
     }
+
+    /// 分页画板的视口：Mac（工具条留 56 点、边距 24）与 iOS（12 / 12）共用一份算法。
+    @Test func pagedViewportClampAndPageTop() {
+        let l = BoardLayout(width: 595, height: 842, count: 3)
+        // 手机：按页宽适配，页铺满减去两边边距；停在页顶
+        let phone = CGSize(width: 390, height: 700)
+        let v = l.pageTop(1, viewport: phone, top: 12, margin: 12)
+        #expect(abs(v.zoom - (390 - 24) / 595) < 1e-6)
+        #expect(abs((l.rect(1).minY - v.origin.y) * v.zoom - 12) < 1e-6)
+        #expect(abs((l.rect(1).minX - v.origin.x) * v.zoom - 12) < 1e-6)
+        // 大屏：缩放封顶 2，页水平居中
+        let mac = CGSize(width: 1600, height: 900)
+        let m = l.pageTop(0, viewport: mac, top: 56)
+        #expect(m.zoom == 2 && abs(m.origin.x + 1600 / 4) < 1e-6)
+        // 夹取：不越过第一页页顶与最后一页页底；放大后能左右挪、但不出边距
+        let up = l.clamp(ScratchViewport(origin: CGPoint(x: 0, y: -9999), zoom: 1), viewport: phone, top: 12, margin: 12)
+        #expect(up.origin.y == -12)
+        let down = l.clamp(ScratchViewport(origin: CGPoint(x: -9999, y: 9999), zoom: 1), viewport: phone, top: 12, margin: 12)
+        #expect(abs(down.origin.y - (l.bounds!.maxY + 24 - 700)) < 1e-6 && down.origin.x == -595 / 2 - 12)
+        #expect(BoardLayout(width: 595, height: 842, count: 0).clamp(v, viewport: phone, top: 12) == v)
+    }
+
+    /// 纸上只有一条远处的水平直线：外框高度是 0，也算内容，视口不许被拉回原点。
+    @Test func flatLineCountsAsContent() {
+        let line = CGRect(x: 3000, y: 4000, width: 290, height: 0), size = CGSize(width: 390, height: 700)
+        let v = ScratchBounds.fit(content: line, viewport: size)
+        #expect(ScratchBounds.clamp(v, content: line, viewport: size) == v)
+        // 真没内容时照旧围着原点
+        let far = ScratchBounds.clamp(v, content: nil, viewport: size)
+        #expect(far.origin.x < 1000 && far.origin.y < 1500)
+    }
 }

@@ -208,6 +208,30 @@ public struct BoardLayout: Equatable {
     /// 一张图片归哪一页：按左上角。
     public func pageIndex(of im: BoardImage) -> Int { index(forY: Double(im.rect.minY)) }
 
+    /// 视口夹在页范围内：页比视口窄时水平居中，窄屏上可以左右挪；竖向上下各留一段边距。
+    /// `top` = 页顶上方多留多少屏幕点（工具条盖住的那一段）；`margin` = 其余三边。
+    public func clamp(_ v: ScratchViewport, viewport size: CGSize, top: CGFloat, margin: CGFloat = 24) -> ScratchViewport {
+        guard let pb = bounds else { return v }
+        var out = v
+        let z = max(v.zoom, 0.0001), visW = size.width / z, visH = size.height / z, m = margin / z
+        if pb.width + 2 * m <= visW {
+            out.origin.x = pb.midX - visW / 2
+        } else {
+            out.origin.x = min(max(v.origin.x, pb.minX - m), pb.maxX + m - visW)
+        }
+        let minY = pb.minY - top / z, maxY = max(minY, pb.maxY + m * 2 - visH)
+        out.origin.y = min(max(v.origin.y, minY), maxY)
+        return out
+    }
+
+    /// 第 i 页页顶、按页宽适配（缩放上限 2，页再窄也不放太大）。
+    public func pageTop(_ i: Int, viewport size: CGSize, top: CGFloat, margin: CGFloat = 24) -> ScratchViewport {
+        let z = min(max((size.width - 2 * margin) / CGFloat(width), ScratchViewport.zoomMin), 2)
+        let r = rect(min(max(0, i), max(0, count - 1)))
+        return clamp(ScratchViewport(origin: CGPoint(x: r.midX - size.width / (2 * z), y: r.minY - top / z), zoom: z),
+                     viewport: size, top: top, margin: margin)
+    }
+
     public func index(forY y: Double) -> Int {
         guard count > 0 else { return 0 }
         return min(max(0, Int((y / stride).rounded(.down))), count - 1)

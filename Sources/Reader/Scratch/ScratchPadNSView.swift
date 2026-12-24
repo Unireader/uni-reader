@@ -451,30 +451,12 @@ final class ScratchPadNSView: NSView {
     /// 视口夹取：无限画布走软边界（`ScratchBounds`）；分页夹在页范围内——页比视口窄时水平居中，
     /// 竖向上下各留一段边距（顶上多让出工具栏那段）。
     func clamped(_ v: ScratchViewport) -> ScratchViewport {
-        guard paged, let pb = session.boardLayout.bounds else {
-            return ScratchBounds.clamp(v, content: contentBounds, viewport: bounds.size)
-        }
-        var out = v
-        let z = max(v.zoom, 0.0001), visW = bounds.width / z, visH = bounds.height / z
-        let margin = 24 / z, top = (topInset + 56) / z
-        if pb.width + 2 * margin <= visW {
-            out.origin.x = pb.midX - visW / 2
-        } else {
-            out.origin.x = min(max(v.origin.x, pb.minX - margin), pb.maxX + margin - visW)
-        }
-        let minY = pb.minY - top, maxY = max(minY, pb.maxY + margin * 2 - visH)
-        out.origin.y = min(max(v.origin.y, minY), maxY)
-        return out
+        paged ? session.boardLayout.clamp(v, viewport: bounds.size, top: anchorLine)
+            : ScratchBounds.clamp(v, content: contentBounds, viewport: bounds.size)
     }
 
     /// 分页：第 i 页页顶、按页宽适配（缩放上限 2，页再窄也不放太大）。
-    func pageTop(_ i: Int) -> ScratchViewport {
-        let l = session.boardLayout, s = bounds.size
-        let z = min(max((s.width - 48) / CGFloat(l.width), ScratchViewport.zoomMin), 2)
-        let r = l.rect(min(max(0, i), max(0, l.count - 1)))
-        let v = ScratchViewport(origin: CGPoint(x: r.midX - s.width / (2 * z), y: r.minY - anchorLine / z), zoom: z)
-        return clamped(v)
-    }
+    func pageTop(_ i: Int) -> ScratchViewport { session.boardLayout.pageTop(i, viewport: bounds.size, top: anchorLine) }
 
     /// 「页顶该摆的那条线」离视图顶的距离（屏幕点）：停在某页页顶时那一页的页顶就在这里。
     /// 也是与平板同步滚动的锚点（安卓 `ScratchCanvas.PAGED_TOP` 同为 56，`PROTOCOL.md` boardScroll）。

@@ -186,7 +186,8 @@ public enum ScratchBounds {
     /// 允许 `viewport.origin` 落在的矩形（左上角坐标的可行域）。
     static func allowedOriginRect(content: CGRect?, viewport size: CGSize, zoom: CGFloat) -> CGRect {
         let visW = size.width / max(zoom, 0.0001), visH = size.height / max(zoom, 0.0001)
-        let base = (content?.isEmpty == false ? content! : CGRect(x: 0, y: 0, width: 0, height: 0))
+        // 只有 nil / 空矩形算没内容：一条水平或竖直的直线（尺子）外框有一边是 0，`isEmpty` 会把它也当成没有，视口就被拉回原点
+        let base = content.flatMap { $0.isNull ? nil : $0 } ?? .zero
         let slackX = visW * slackScreens, slackY = visH * slackScreens
         // 视口左上角可到达的范围：从「视口右下角刚碰到外扩区左上角」到「视口左上角刚碰到外扩区右下角」。
         let minX = base.minX - slackX - visW, maxX = base.maxX + slackX

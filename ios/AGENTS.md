@@ -31,7 +31,7 @@ bash ios/selftest.sh          # 自测：在 Mac 上直接跑（Catalyst），�
 |---|---|
 | `Sources/App/` | `AppDelegate`（含场景）、`AppRouter`（首页 ↔ 工作区）、`Alerts` |
 | `Sources/Host/` | 共用代码要的宿主类与替身、AppKit 名字的对照、写字偏好 `InkPrefs` |
-| `Sources/Scratch/` | 草稿纸：`ScratchPadView`（触摸、惯性、页图；图层与框选同 Mac）与它的界面 |
+| `Sources/Scratch/` | 草稿纸与画板：`ScratchPadView`（触摸、惯性、页图；图层与框选同 Mac）、两者的界面 |
 | `Sources/Notes/` | 排好版的 Markdown（`NoteText`）、看一篇笔记 |
 | `Sources/Library/` | 首页、书库、连接服务器、设置 |
 | `Sources/SelfTest/` | 自测用例（只在 Debug 包里），由 `ios/selftest.sh` 启动 |

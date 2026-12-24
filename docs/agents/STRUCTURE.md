@@ -776,6 +776,7 @@
 | `Sources/Reader/Scratch/ScratchPadNSView+Images.swift` | 画板上的图：加图、解码、看大图。 | BOARD-NOTE-PLAN.md §3.3 | — |
 | `Sources/Reader/Scratch/ScratchPadNSView+Input.swift` | 草稿纸的输入：指针 / 光标、滚轮 / 捏合、拖动（平移 / 落墨 / 框选）、右键菜单。 | BOARD-NOTE-PLAN.md | — |
 | `Sources/Reader/Scratch/ScratchPadNSView+Pages.swift` | 分页画板：页的右键菜单与「页面」面板。 | BOARD-NOTE-PLAN.md §9.4 | — |
+| `Sources/Reader/Scratch/ScratchPadNSView+BoardImages.swift` | 画板上的图：解码显示、存进工作区并摆上去；iOS 版也编。 | BOARD-NOTE-PLAN.md §3.3 | iOS 自测「画板」 |
 | `Sources/Reader/Scratch/ScratchPadNSView+Selection.swift` | 草稿纸上的框选（画布坐标、不夹）：屏幕几何在 `LassoGeometry`，改数据走 `DocSession.moveScratch` 一族（与平板纸上框选同一份）。 | BOARD-NOTE-PLAN.md | — |
 | `Sources/Reader/Scratch/ScratchPadNSView.swift` | 草稿纸 / 画板视图：盖在阅读区之上的一张无限白纸（画板标签里铺满窗格）。 | BOARD-NOTE-PLAN.md | 自测 `scratchPanEmpty` |
 | `Sources/Reader/Scratch/ScratchToolbarView.swift` | 草稿纸 / 画板的工具条：浮在纸上的胶囊（名字 / 回中 / 适应内容 / minimap / 页面底图 / 纸样 / 缩放读数 / 关闭）。 | BOARD-NOTE-PLAN.md | — |

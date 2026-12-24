@@ -139,7 +139,7 @@ final class SelfTest {
         r2.session.jump(page: 9, frac: 0, kind: .list)
         check(await wait { r2.session.strokes.count == ink }, "重开后笔迹都在", "\(r2.session.strokes.count) / \(ink)")
         check(r2.session.highlights.count == hl && r2.session.textNotes.count == notes, "重开后高亮与批注都在")
-        if let split = router.current { try await self.notes(split, doc: doc) }
+        if let split = router.current { try await self.notes(split, doc: doc); try await boards(split) }
         router.showLauncher()
         await pause(0.3)
     }

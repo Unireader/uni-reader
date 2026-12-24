@@ -153,9 +153,7 @@ extension ScratchPadNSView {
     /// 摆放数学与平板纸上粘贴同一份（`InkPaste.placeOnCanvas`）。
     func pasteInk() {
         guard let clip = InkClipboard.read(), !clip.strokes.isEmpty else {
-#if os(macOS)
             if standalone { pasteImage() }   // 画板上 ⌘V 一张图 = 放一张图
-#endif
             return
         }
         let out = InkPaste.placeOnCanvas(strokes: clip.strokes, space: clip.space, sourceAspect: clip.aspect, pad: padID,

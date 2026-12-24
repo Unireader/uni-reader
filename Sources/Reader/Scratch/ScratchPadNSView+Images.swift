@@ -7,23 +7,6 @@ import UniStore
 // MARK: - 画板笔记上的图（加图 / 解码 / 看大图，`BOARD-NOTE-PLAN.md §3.3`）
 
 extension ScratchPadNSView {
-    /// 显示用的解码上限（长边像素）：画板上缩放到 8× 也够清楚，又不至于把 4096 的原图整张摊进内存。
-    private static let displayMaxPixel = 2048
-
-    /// 缺像素的图去后台解码，好了按 sha 填回图层。
-    func loadMissingImages(_ list: [BoardImage]) {
-        guard let ws = workspace else { return }
-        var seen = Set<String>()
-        for im in list where !imagesLayer.hasImage(im.image) && seen.insert(im.image).inserted {
-            guard let url = ws.imageInfo(sha256: im.image)?.url else { continue }
-            let sha = im.image
-            Task.detached(priority: .userInitiated) { [weak self] in
-                guard let cg = ImageAssets.load(url, maxPixel: Self.displayMaxPixel) else { return }
-                await MainActor.run { [weak self] in self?.imagesLayer.setImage(cg, sha: sha) }
-            }
-        }
-    }
-
     /// 工具条 / 右键「插入图片…」。
     func chooseImageFile() {
         guard standalone, let win = window else { return }
@@ -45,32 +28,6 @@ extension ScratchPadNSView {
             ?? (pb.readObjects(forClasses: [NSImage.self]) as? [NSImage])?.first?.tiffRepresentation
         guard let data else { return }
         insertImages([(data, "")], at: vp.toCanvas(cursor ?? CGPoint(x: bounds.midX, y: bounds.midY)))
-    }
-
-    /// 把几张图存进工作区并摆到画板上（多张时依次向右下错开）。一次操作 = 一步撤销，放完即选中。
-    fileprivate func insertImages(_ items: [(data: Data, name: String)], at center: CGPoint) {
-        guard standalone, let ws = workspace, !items.isEmpty else { return }
-        var added: [BoardImage] = []
-        var failure: Error?
-        for (i, it) in items.enumerated() {
-            guard let prep = ImageAssets.prepare(it.data) else { continue }
-            let stored: LibImage
-            do { stored = try ws.storeImage(prep) } catch { failure = error; continue }
-            let c = CGPoint(x: center.x + CGFloat(i) * 24, y: center.y + CGFloat(i) * 24)
-            added.append(BoardImage(image: stored.sha256,
-                                    rect: BoardImage.placed(width: stored.width, height: stored.height, center: c),
-                                    sourceName: it.name))
-        }
-        if let failure { Alerts.report(failure, in: window) }   // 存不进工作区（盘满 / 没权限）：说原因，放得进去的照放
-        guard !added.isEmpty else { if failure == nil { NSSound.beep() }; return }
-        session.scratchEdit("Insert Image", kind: .paste) {
-            session.boardImages.append(contentsOf: added)
-        }
-        app.pointerTool = .lasso
-        var box = CGRect.null
-        for im in added { box = box.union(im.rect) }
-        lassoSel = (Set(added.map(\.id)), box)
-        refreshLasso()
     }
 
     func showLargeImage(_ im: BoardImage) {

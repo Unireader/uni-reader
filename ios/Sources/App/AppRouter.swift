@@ -64,8 +64,9 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         library.onOpen = { [weak self] id in self?.open(documentId: id) }
         library.onOpenNote = { [weak self] ref in self?.open(note: ref, push: false) }
         library.onLeave = { [weak router] in router?.showLauncher() }
-        // 手机上返回书库 = 合上这本书（平板上书库和书并排，不合）
-        library.onAppear = { [weak self] in if let self, self.isCollapsed, self.reader?.hasAppeared == true { self.closeReader() } }
+        library.onOpenBoard = { [weak self] id in self?.open(board: id) }
+        // 手机上返回书库 = 合上这本书 / 这篇画板（平板上书库和书并排，不合）
+        library.onAppear = { [weak self] in if let self, self.isCollapsed, self.screens.contains(where: \.hasAppeared) { self.showPlaceholder() } }
         delegate = self
         preferredDisplayMode = .oneBesideSecondary
         setViewController(UINavigationController(rootViewController: library), for: .primary)
@@ -88,6 +89,11 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
     var detailTop: UIViewController? { detail.topViewController }
     var detailStack: [UIViewController] { detail.viewControllers }
 
+    private var screens: [any DocScreen] { detail.viewControllers.compactMap { $0 as? any DocScreen } }
+    var board: BoardViewController? { detail.viewControllers.compactMap { $0 as? BoardViewController }.first }
+    /// 换内容 / 离开前：开着的先结清落库。
+    private func closeScreens() { for s in screens { s.close() } }
+
     var reader: ReaderViewController? { detail.viewControllers.compactMap { $0 as? ReaderViewController }.first }
 
     /// - fromLink: 从笔记里的链接打开：底下的笔记留着，返回还能回去。
@@ -97,7 +103,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
             r = now
             detail.popToViewController(now, animated: false)
         } else {
-            reader?.close()   // 换书：上一本先结清落库，再装下一本（`setViewControllers` 随后把它换掉）
+            closeScreens()   // 换书：上一本先结清落库，再装下一本（`setViewControllers` 随后把它换掉）
             r = ReaderViewController(workspace: workspace, documentId: documentId)
             detail.setViewControllers((fromLink ? detail.viewControllers.filter { $0 is MarkdownNoteViewController } : []) + [r], animated: false)
         }
@@ -112,11 +118,26 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
             if push {
                 detail.pushViewController(vc, animated: true)
             } else {
-                reader?.close()
+                closeScreens()
                 detail.setViewControllers([vc], animated: false)
             }
         }
         showDetail()
+    }
+
+    func open(board id: UUID) {
+        if board?.padID != id || board?.docTab.closed == true {
+            closeScreens()
+            detail.setViewControllers([BoardViewController(workspace: workspace, id: id)], animated: false)
+        }
+        showDetail()
+    }
+
+    /// 开着的画板被删了。
+    func boardGone(_ vc: BoardViewController) {
+        guard detail.viewControllers.contains(vc) else { return }
+        showPlaceholder()
+        if isCollapsed { show(.primary) }
     }
 
     /// 点了笔记 / 批注里的链接。
@@ -134,23 +155,23 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         if traitCollection.horizontalSizeClass == .regular, view.bounds.width < view.bounds.height { hide(.primary) }
     }
 
-    private func closeReader() {
-        guard let r = reader else { return }
-        r.close()
+    private func showPlaceholder() {
+        guard !screens.isEmpty else { return }
+        closeScreens()
         detail.setViewControllers([Self.placeholder()], animated: false)
     }
 
     /// 手机上刚打开工作区时停在书库，不是空的阅读界面。
     func splitViewController(_ svc: UISplitViewController,
                              topColumnForCollapsingToProposedTopColumn proposed: UISplitViewController.Column) -> UISplitViewController.Column {
-        detail.viewControllers.contains { $0 is ReaderViewController || $0 is MarkdownNoteViewController } ? proposed : .primary
+        detail.viewControllers.contains { $0 is any DocScreen || $0 is MarkdownNoteViewController } ? proposed : .primary
     }
 
     /// 离开工作区：先关书、再放手（最后一个使用者放手时关库；服务器工作区随后再同步一轮）。
     func closeWorkspace() {
         guard !closed else { return }
         closed = true
-        reader?.close()
+        closeScreens()
         WorkspaceRegistry.shared.release(workspace)
     }
 }
