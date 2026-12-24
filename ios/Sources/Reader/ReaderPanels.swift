@@ -14,11 +14,14 @@ final class ContentsViewController: UITableViewController {
     }
 
     private let session: DocSession
+    /// nil = 只能看（输入板：目录在 Mac 上改）。
+    private let workspace: WorkspaceManager?
     private var rows: [Row] = []
     private var bag = Set<AnyCancellable>()
 
-    init(session: DocSession) {
+    init(session: DocSession, workspace: WorkspaceManager? = nil) {
         self.session = session
+        self.workspace = workspace
         super.init(style: .plain)
         title = L("Contents")
     }
@@ -29,6 +32,10 @@ final class ContentsViewController: UITableViewController {
         super.viewDidLoad()
         tableView.register(UITableViewCell.self, forCellReuseIdentifier: "row")
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        if workspace != nil, session.documentId != nil {
+            navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("More"), image: UIImage(systemName: "ellipsis"),
+                                                               menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.menu() ?? []) }]))
+        }
         session.$toc.map { _ in }.merge(with: session.$bookmarks.map { _ in })
             .receive(on: DispatchQueue.main).sink { [weak self] in self?.reload() }.store(in: &bag)
     }
@@ -49,6 +56,7 @@ final class ContentsViewController: UITableViewController {
         var empty = UIContentUnavailableConfiguration.empty()
         empty.text = L("No table of contents")
         contentUnavailableConfiguration = rows.isEmpty ? empty : nil
+        navigationItem.subtitle = session.tocIsCustom ? L("Custom Contents") : nil
         tableView.reloadData()
         // 打开时停在眼下这一章
         let cur = session.currentPageIndex
@@ -93,11 +101,69 @@ final class ContentsViewController: UITableViewController {
     }
 
     override func tableView(_ t: UITableView, trailingSwipeActionsConfigurationForRowAt ip: IndexPath) -> UISwipeActionsConfiguration? {
+        if case .chapter(let e, _) = rows[ip.row], let item = custom(e) {
+            return UISwipeActionsConfiguration(actions: [
+                UIContextualAction(style: .destructive, title: L("Delete")) { [weak self] _, _, done in self?.write { try $0.deleteCustomTOCItems(documentId: $1, ids: [item.id]) }; done(true) },
+                UIContextualAction(style: .normal, title: L("Edit")) { [weak self] _, _, done in self?.edit(item, isNew: false); done(true) },
+            ])
+        }
         guard case .bookmark(let b, _) = rows[ip.row] else { return nil }
         return UISwipeActionsConfiguration(actions: [UIContextualAction(style: .destructive, title: L("Delete")) { [weak self] _, _, done in
             self?.session.deleteBookmark(id: b.id)
             done(true)
         }])
+    }
+
+    // MARK: 自建目录（`docs/TOC-REVIEW-PLAN.md §2`）
+
+    private func custom(_ e: TOCEntry) -> CustomTOCItem? {
+        guard workspace != nil, session.tocIsCustom else { return nil }
+        return session.customTOC.first { $0.id == e.id }
+    }
+
+    private func write(_ f: (WorkspaceManager, String) throws -> Void) {
+        guard let workspace, let id = session.documentId else { return }
+        do { try f(workspace, id) } catch { Alerts.report(error, in: self) }
+    }
+
+    private func edit(_ item: CustomTOCItem, isNew: Bool) {
+        guard let workspace, let id = session.documentId else { return }
+        navigationController?.pushViewController(TOCReviewForms.tocEntry(item, isNew: isNew, session: session, workspace: workspace, documentId: id) { [weak self] in
+            Alerts.report($0, in: self)
+        }, animated: true)
+    }
+
+    private func menu() -> [UIMenuElement] {
+        let s = session, own = !s.customTOC.isEmpty, pdf = !s.pdfTOC.isEmpty
+        var out: [UIMenuElement] = [UIAction(title: L("Add Contents Entry at Current Position…"), image: UIImage(systemName: "plus")) { [weak self] _ in
+            let at = s.currentMark
+            self?.edit(CustomTOCItem(page: at.page, frac: at.frac, level: CustomTOCItem.defaultLevel(page: at.page, frac: at.frac, in: s.customTOC), title: "",
+                                     seq: (s.customTOC.map(\.seq).max() ?? -1) + 1), isNew: true)
+        }]
+        if own, pdf {
+            out.insert(UIMenu(options: .displayInline, children: [
+                UIAction(title: L("Show Custom Contents"), state: s.tocShowsPDF ? .off : .on) { _ in s.tocShowsPDF = false },
+                UIAction(title: L("Show PDF Contents"), state: s.tocShowsPDF ? .on : .off) { _ in s.tocShowsPDF = true },
+            ]), at: 0)
+        }
+        if pdf { out.append(UIAction(title: L("Copy PDF Contents to Edit"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in self?.copyFromPDF() }) }
+        if own {
+            out.append(UIAction(title: L("Clear Custom Contents…"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+                Alerts.confirm(L("Clear the custom contents?"), message: L("All custom contents entries of this document will be moved to Recently Deleted. The PDF's own contents are not affected."),
+                               ok: L("Clear"), in: self) { self?.write { try $0.replaceCustomTOC(documentId: $1, items: []) } }
+            })
+        }
+        return out
+    }
+
+    private func copyFromPDF() {
+        let s = session, items = CustomTOCItem.copy(from: s.pdfTOC)
+        let go = { [weak self] in
+            self?.write { try $0.replaceCustomTOC(documentId: $1, items: items) }
+            s.tocShowsPDF = false
+        }
+        guard !s.customTOC.isEmpty else { go(); return }
+        Alerts.confirm(L("Replace the custom contents?"), message: L("The current custom contents will be moved to Recently Deleted."), ok: L("Replace"), in: self, done: go)
     }
 }
 

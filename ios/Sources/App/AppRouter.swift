@@ -109,7 +109,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
     var reader: ReaderViewController? { detail.viewControllers.compactMap { $0 as? ReaderViewController }.first }
 
     /// - fromLink: 从笔记 / 日程里的链接、习题的「打开所在页」来：底下的留着，返回还能回去。
-    func open(documentId: String, page: Int? = nil, note: UUID? = nil, fromLink: Bool = false) {
+    func open(documentId: String, page: Int? = nil, frac: Double = 0, note: UUID? = nil, fromLink: Bool = false) {
         let r: ReaderViewController
         if let now = reader, now.isShowing(documentId: documentId), !now.docTab.closed {
             r = now
@@ -119,7 +119,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
             r = ReaderViewController(workspace: workspace, documentId: documentId)
             detail.setViewControllers((fromLink ? detail.viewControllers.filter { !($0 is any DocScreen) && !Self.isPlaceholder($0) } : []) + [r], animated: false)
         }
-        if page != nil || note != nil { r.reveal(page: page, note: note) }
+        if page != nil || note != nil { r.reveal(page: page, note: note, frac: frac) }
         showDetail()
     }
 

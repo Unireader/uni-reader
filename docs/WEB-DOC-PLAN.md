@@ -34,7 +34,7 @@
 
 **MCP**（`Sources/MCP/MCPTools+Web.swift`）：`list_web_pages` `read_web_page` `update_web_page` `create_web_page` `open_web_page` `delete_web_page` `read_web_page_data` `write_web_page_data`；`get_state` / `get_current_view` 报 `content_type: "web"`（§7.1）；`get_skill` 主题 `web` 讲怎么写课件、存进度、按锚点打开（`MCPSkills.web`）。
 
-**各端**：Mac 全部；安卓模式1 第二批已写（`local/web/`：`WebAssets` / `WebKV` / `WebQuery` / `WebPageController`，地址 `https://<id>.unireader-web.invalid/<路径>`，JS 接口带随机口令），滚动记忆、回首页同 Mac；安卓 Agent 同 Mac 八个工具；模式2 不显示网页；服务器自带网页阅读器要不要看网页：未定（§9）。
+**各端**：Mac 全部；iOS（2026-12-25，`ios/Sources/Web/`，没有「在浏览器中打开」）；安卓模式1 第二批已写（`local/web/`：`WebAssets` / `WebKV` / `WebQuery` / `WebPageController`，地址 `https://<id>.unireader-web.invalid/<路径>`，JS 接口带随机口令），滚动记忆、回首页同 Mac；安卓 Agent 同 Mac 八个工具；模式2 不显示网页；服务器自带网页阅读器要不要看网页：未定（§9）。
 
 **测试**：`Packages/UniReaderKit/Tests/UniCoreTests/WebDocTests.swift`（含 `anchorTargets`）、自测 `webDocFindAnchor`（查找 + 锚点）、界面测试 `Tests/UniReaderTests/WebScrollTests.swift`（`scripts/uitest.sh`）、`server-client-test.sh`（网页那 5 项）。标签页 / 侧栏 / 浏览器服务无自动测试；§8.1 的 9 项实测清单与安卓第二批状态保留原样（待实测）。清单已登记在 `MANUAL-CHECKS.md` M-030。
 

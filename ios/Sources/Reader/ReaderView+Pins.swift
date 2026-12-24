@@ -70,6 +70,16 @@ extension ReaderView {
             place(p.id, page: p.anchorPage, symbol: "square.and.pencil", color: ReaderMarkColors.scratchMarker, label: L("Scratchpads"),
                   open: { [weak self] id, _ in self?.onOpenPad(id) }) { CGPoint(x: p.anchorX * $0.width, y: p.anchorY * $0.height) }
         }
+        // 回顾点：页左缘，同一处几枚往下错开
+        var slots: [String: Int] = [:]
+        for m in session.reviewMarks where realized.contains(m.page) {
+            let key = PinGeometry.reviewSlotKey(page: m.page, frac: m.frac), slot = slots[key, default: 0]
+            slots[key] = slot + 1
+            place(m.id, page: m.page, symbol: "arrow.trianglehead.clockwise", color: ReaderMarkColors.reviewMarker, label: "\(m.tag) · \(String(format: L("Period %d"), m.period))",
+                  open: { [weak self] in self?.onOpenReview($0, $1) }) {
+                PinGeometry.review(frac: m.frac, slot: slot, pin: CGSize(width: PinButton.side, height: PinButton.side), size: $0)
+            }
+        }
         for (id, b) in pins where !alive.contains(id) {
             b.removeFromSuperview()
             pins[id] = nil

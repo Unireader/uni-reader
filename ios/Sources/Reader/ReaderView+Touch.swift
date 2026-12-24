@@ -302,7 +302,13 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
                 guard let self, let n = self.pageNorm(atDoc: docPoint) else { return }
                 self.onNewPad(n.page, Double(n.nx), Double(n.ny))
             }
-            return UIMenu(children: uplink != nil || InkClipboard.hasInk() ? [note, pad, paste] : [note, pad])
+            var items: [UIMenuElement] = [note, pad]
+            if uplink == nil, let n = pageNorm(atDoc: docPoint) {   // 这两样输入板上没有（线上没有对应的消息）
+                items.append(UIAction(title: L("Add Review Point Here…")) { [weak self] _ in self?.onAddReview(n.page, Double(n.ny)) })
+                items.append(UIAction(title: L("Add Contents Entry Here…")) { [weak self] _ in self?.onAddTOCEntry(n.page, Double(n.ny)) })
+            }
+            if uplink != nil || InkClipboard.hasInk() { items.append(paste) }
+            return UIMenu(children: items)
         case "paste":
             return UIMenu(children: [paste])
         case "lasso" where uplink != nil:

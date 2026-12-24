@@ -122,6 +122,9 @@ final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
     var onAddNote: (PendingNote) -> Void = { _ in }
     var onOpenPad: (UUID) -> Void = { _ in }
     var onNewPad: (_ page: Int, _ nx: Double, _ ny: Double) -> Void = { _, _, _ in }
+    var onOpenReview: (UUID, UIView) -> Void = { _, _ in }
+    var onAddReview: (_ page: Int, _ frac: Double) -> Void = { _, _ in }
+    var onAddTOCEntry: (_ page: Int, _ frac: Double) -> Void = { _, _ in }
 
     // MARK: 生命周期
 
@@ -387,6 +390,7 @@ final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
         guard let prog = follower.step(now: CACurrentMediaTime()) else { return }
         let at = layout.locate(docY: layout.docY(progress: prog))
         scroll(toPage: at.page, frac: at.frac, hfrac: nil)
+        lastEmitted = (at.page, at.frac)   // 重排（旋转 / 分屏）按它钉回：不跟着记的话，跳转后一转屏幕就回到跳转前
         if matchPulsePending, !follower.isActive {
             matchPulsePending = false
             beginMatchPulseAnimation()
@@ -433,6 +437,7 @@ final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
         on(session.$noteTypes) { $0.refreshMarks(); $0.layoutOverlay() }
         on(session.$imageNotes) { $0.layoutOverlay() }
         on(session.$bookmarks) { $0.layoutOverlay() }
+        on(session.$reviewMarks) { $0.layoutOverlay() }
         on(session.$scratchPads) { $0.layoutOverlay() }
         on(session.$searchMatches) { $0.refreshMarks() }
         on(session.$currentMatchIndex) { $0.refreshMarks() }

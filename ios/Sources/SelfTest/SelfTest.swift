@@ -152,6 +152,7 @@ final class SelfTest {
             await panels(vc)
             await annotation(vc)
             await scratch(vc, ws: ws, doc: doc)
+            await reviews(vc, ws: ws, doc: doc)
         }
         await resizing(r)
         shot("6-标注与笔迹")
@@ -300,6 +301,10 @@ final class SelfTest {
 
     /// 宽度变了（旋转 / 分屏）：页面跟着新宽度走，位置不跑。
     private func resizing(_ r: ReaderView) async {
+        // 先跳到别处、不碰屏幕：重排要留在跳到的地方，不是上次自己滑到的地方
+        let to = r.session.currentPageIndex == 5 ? 12 : 5
+        r.session.jump(page: to, frac: 0.3, kind: .toc)
+        _ = await wait { r.session.currentPageIndex == to && !r.follower.isActive }
         let full = r.frame, before = r.session.scrollAnchor
         r.frame = CGRect(x: 0, y: 0, width: full.width * 0.6, height: full.height)
         r.layoutIfNeeded()

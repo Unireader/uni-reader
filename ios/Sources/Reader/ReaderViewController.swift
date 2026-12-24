@@ -119,6 +119,9 @@ final class ReaderViewController: UIViewController, DocScreen {
             guard let self else { return }
             self.openPad(self.session.addScratchPad(page: page, nx: nx, ny: ny).id)
         }
+        v.onOpenReview = { [weak self] id, pin in self?.showReview(id, from: pin) }
+        v.onAddReview = { [weak self] page, frac in self?.addReview(page: page, frac: frac) }
+        v.onAddTOCEntry = { [weak self] page, frac in self?.addTOCEntry(page: page, frac: frac) }
         ink.surface = v
         v.onToolChange = { [weak self] in self?.updateItems() }
         view.insertSubview(v, at: 0)
@@ -188,6 +191,7 @@ final class ReaderViewController: UIViewController, DocScreen {
         return [
             UIMenu(title: L("Scratchpads"), image: UIImage(systemName: "square.and.pencil"), children: pads + [new]),
             UIAction(title: L("Add Bookmark"), image: UIImage(systemName: "bookmark")) { [weak self] _ in self?.addBookmark(page: here.page, frac: here.frac) },
+            UIAction(title: L("Reviews"), image: UIImage(systemName: "arrow.trianglehead.clockwise")) { [weak self] _ in self?.showReviews() },
             UIAction(title: L("Go to Page…"), image: UIImage(systemName: "arrow.right.to.line")) { [weak self] _ in self?.askPage() },
             UIAction(title: L("Night Mode"), image: UIImage(systemName: "moon"), state: NightMode.isOn ? .on : .off) { _ in NightMode.toggle() },
         ]
@@ -203,7 +207,51 @@ final class ReaderViewController: UIViewController, DocScreen {
         present(nav, animated: true)
     }
 
-    private func showContents() { presentPanel(ContentsViewController(session: session)) }
+    private func showContents() { presentPanel(ContentsViewController(session: session, workspace: workspace)) }
+
+    // MARK: 回顾点与自建目录（`docs/TOC-REVIEW-PLAN.md`）
+
+    func showReviews() {
+        presentPanel(ReviewListViewController(session: session, workspace: workspace) { [weak self] m in
+            (self?.splitViewController as? WorkspaceSplitController)?.open(documentId: m.documentId, page: m.page, frac: m.frac, fromLink: true)
+        })
+    }
+
+    private func addReview(page: Int, frac: Double) {
+        let m = ReviewMark(documentId: documentId, page: page, frac: frac, tag: ReviewMark.lastTag, period: ReviewMark.lastPeriod)
+        presentPanel(TOCReviewForms.review(m, isNew: true, hint: TOCReviewForms.hint(session, page: page), workspace: workspace) { [weak self] in Alerts.report($0, in: self) })
+    }
+
+    private func addTOCEntry(page: Int, frac: Double) {
+        let s = session
+        let item = CustomTOCItem(page: page, frac: frac, level: CustomTOCItem.defaultLevel(page: page, frac: frac, in: s.customTOC), title: "", seq: (s.customTOC.map(\.seq).max() ?? -1) + 1)
+        presentPanel(TOCReviewForms.tocEntry(item, isNew: true, session: s, workspace: workspace, documentId: documentId) { [weak self] in Alerts.report($0, in: self) })
+    }
+
+    /// 点了页边的回顾点：说明 + 看完 / 编辑 / 删除。
+    func showReview(_ id: UUID, from pin: UIView) {
+        guard let m = session.reviewMarks.first(where: { $0.id == id }) else { return }
+        let foot = String(format: L("Page %d"), m.page + 1) + (m.reviews > 0 ? " · " + String(format: L("Reviewed %d time(s)"), m.reviews) : "")
+        let a = UIAlertController(title: "\(m.tag) · \(String(format: L("Period %d"), m.period))", message: m.remark.isEmpty ? foot : m.remark + "\n" + foot, preferredStyle: .actionSheet)
+        func add(_ title: String, _ style: UIAlertAction.Style = .default, _ f: @escaping (ReaderViewController) throws -> Void) {
+            a.addAction(UIAlertAction(title: title, style: style) { [weak self] _ in
+                guard let self else { return }
+                do { try f(self) } catch { Alerts.report(error, in: self) }
+            })
+        }
+        add(String(format: L("Reviewed — move to period %d"), m.period + ReviewMark.advanceStep)) {
+            var x = m
+            x.advance(by: ReviewMark.advanceStep)
+            try $0.workspace.saveReviewMarks([x])
+        }
+        add(L("Edit…")) { me in
+            me.presentPanel(TOCReviewForms.review(m, isNew: false, hint: TOCReviewForms.hint(me.session, page: m.page), workspace: me.workspace) { [weak me] in Alerts.report($0, in: me) })
+        }
+        add(L("Delete"), .destructive) { try $0.workspace.deleteReviewMarks([m]) }
+        a.addAction(UIAlertAction(title: L("Cancel"), style: .cancel))
+        a.popoverPresentationController?.sourceView = pin
+        present(a, animated: true)
+    }
 
     private func showSearch() { presentPanel(SearchViewController(session: session)) }
 
@@ -216,11 +264,11 @@ final class ReaderViewController: UIViewController, DocScreen {
 
     // MARK: 从链接打开：到哪一页 / 哪条批注
 
-    private var pending: (page: Int?, note: UUID?)?
+    private var pending: (page: Int?, note: UUID?, frac: Double)?
 
     /// 阅读区还没落位就先记着，落位后再去。
-    func reveal(page: Int?, note: UUID?) {
-        pending = (page, note)
+    func reveal(page: Int?, note: UUID?, frac: Double = 0) {
+        pending = (page, note, frac)
         if reader?.didSetup == true { revealPending() }
     }
 
@@ -239,7 +287,7 @@ final class ReaderViewController: UIViewController, DocScreen {
                 return
             }
         }
-        if let page = p.page { s.jump(page: page, frac: 0, kind: .list) }
+        if let page = p.page { s.jump(page: page, frac: p.frac, kind: .list) }
     }
 
     private func edit(_ target: NoteEditorTarget) { presentPanel(NoteEditorViewController(target: target, session: session, workspace: workspace)) }
