@@ -19,8 +19,22 @@ fi
 OUT=$(mktemp -d /tmp/unireader-ios-selftest.XXXXXX)
 mkdir -p "$OUT/home"
 APP="$ROOT/$D/Build/Products/Debug-maccatalyst/UniReader.app"
-open -g -n -W "$APP" --env UNIREADER_SELFTEST="$OUT" --env CFFIXED_USER_HOME="$OUT/home" --stderr "$OUT/stderr.log" --args -ApplePersistenceIgnoreState YES -NSApplicationCrashOnExceptions YES &
-for _ in $(seq 1 45); do grep -q '结论：' "$OUT/report.txt" 2>/dev/null && break; sleep 1; done
+# 连服务器的用例要一台临时服务器：只听本机、数据目录在这次的输出目录里，跑完就关；起不来就跳过那几项
+ENVS=()
+SERVER_PID=""
+trap '[ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null' EXIT
+if (cd server && swift build --disable-automatic-resolution --product unireader-server > "$OUT/server-build.log" 2>&1); then
+    SBIN="$(cd server && swift build --disable-automatic-resolution --show-bin-path)/unireader-server"
+    "$SBIN" serve --data "$OUT/server-data" --host 127.0.0.1 --port 18792 --no-discovery > "$OUT/server.log" 2>&1 &
+    SERVER_PID=$!
+    for _ in $(seq 1 40); do curl -s -o /dev/null http://127.0.0.1:18792/v1/info && break; sleep 0.25; done
+    CODE=$("$SBIN" pairing-code --data "$OUT/server-data" 2>/dev/null)
+    [ -n "$CODE" ] && ENVS=(--env UNIREADER_SELFTEST_SERVER=http://127.0.0.1:18792 --env "UNIREADER_SELFTEST_PAIRING=$CODE")
+else
+    echo "临时服务器编不出来（$OUT/server-build.log），连服务器的用例跳过"
+fi
+open -g -n -W "$APP" ${ENVS[@]+"${ENVS[@]}"} --env UNIREADER_SELFTEST="$OUT" --env CFFIXED_USER_HOME="$OUT/home" --stderr "$OUT/stderr.log" --args -ApplePersistenceIgnoreState YES -NSApplicationCrashOnExceptions YES &
+for _ in $(seq 1 75); do grep -q '结论：' "$OUT/report.txt" 2>/dev/null && break; sleep 1; done
 if ! grep -q '结论：' "$OUT/report.txt" 2>/dev/null; then
     echo "没跑完：崩了或卡住了。停在这一步之后："; tail -5 "$OUT/report.txt" 2>/dev/null; echo
     [ -f "$OUT/exception.txt" ] && { echo "抛了异常（$OUT/exception.txt）："; grep -E '：|UniReader' "$OUT/exception.txt" | cut -c1-200 | tail -20; }

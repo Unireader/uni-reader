@@ -9,7 +9,7 @@ import UniStore
 /// 沿途截图。环境变量 `UNIREADER_SELFTEST` = 报告放哪个目录；`bash ios/selftest.sh` 会另给一个临时家目录，不碰用户的数据。
 @MainActor
 final class SelfTest {
-    private let router: AppRouter
+    let router: AppRouter
     private let window: UIWindow
     private let out: URL
     private var lines: [String] = []
@@ -40,39 +40,39 @@ final class SelfTest {
             return e
         }
         Task {
-            do { try await run() } catch { check(false, "中断：\(error)") }
+            do { try await run(); try await serverSync() } catch { check(false, "中断：\(error)") }
             log(failed == 0 ? "结论：PASS" : "结论：FAIL（\(failed) 项）")
             exit(failed == 0 ? 0 : 1)
         }
     }
 
-    private func check(_ ok: Bool, _ what: String, _ detail: @autoclosure () -> String = "") {
+    func check(_ ok: Bool, _ what: String, _ detail: @autoclosure () -> String = "") {
         if !ok { failed += 1 }
         let d = ok ? "" : detail()
         log("\(ok ? "✔" : "✘") \(what)\(d.isEmpty ? "" : "：\(d)")")
     }
 
     /// 边跑边写：中途卡住 / 崩了也看得到停在哪一步。
-    private func log(_ line: String) {
+    func log(_ line: String) {
         lines.append(String(format: "%5.1fs ", Date().timeIntervalSince(began)) + line)
         try? lines.joined(separator: "\n").write(to: out.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
     }
 
-    private func pause(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+    func pause(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
 
     /// 等到条件成立（最多 `t` 秒）。
-    private func wait(_ t: Double = 5, _ cond: () -> Bool) async -> Bool {
+    func wait(_ t: Double = 5, _ cond: () -> Bool) async -> Bool {
         let end = Date().addingTimeInterval(t)
         while Date() < end { if cond() { return true }; await pause(0.03) }
         return cond()
     }
 
-    private func shot(_ name: String) {
+    func shot(_ name: String) {
         let img = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         try? img.pngData()?.write(to: out.appendingPathComponent(name + ".png"))
     }
 
-    private struct Stop: Error, CustomStringConvertible { let description: String }
+    struct Stop: Error, CustomStringConvertible { let description: String }
 
     // MARK: 用例
 
@@ -134,7 +134,7 @@ final class SelfTest {
         await pause(0.3)
     }
 
-    private func importSample(into ws: WorkspaceManager) async throws -> String {
+    func importSample(into ws: WorkspaceManager) async throws -> String {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("样书.pdf")
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
         try UIGraphicsPDFRenderer(bounds: page).writePDF(to: url) { c in
