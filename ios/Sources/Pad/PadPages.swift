@@ -46,15 +46,42 @@ final class PadPages: RemotePages {
         }
     }
 
+    // MARK: 画板、笔记里的图（`GET /image?h=<sha>`，Mac 只认眼下这一篇登记过的）
+
+    static func imageURL(_ t: PadPairing.Target, sha: String) -> URL? {
+        URL(string: "http://\(t.host):\(t.port)/image")?.appending(queryItems: [.init(name: "h", value: sha)])
+    }
+
+    private static let images = NSCache<NSString, CGImage>()
+
+    static func image(_ t: PadPairing.Target, sha: String, done: @escaping (CGImage) -> Void) {
+        if let hit = images.object(forKey: sha as NSString) { done(hit); return }
+        guard let url = imageURL(t, sha: sha) else { return }
+        Task {
+            for wait in [0, 0.6, 1.5, 4] {
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                if let img = await load(url, night: false, maxPixel: 2048) {
+                    images.setObject(img, forKey: sha as NSString)
+                    done(img)
+                    return
+                }
+            }
+        }
+    }
+
     func cancel() {
         for t in tasks.values { t.cancel() }
         tasks = [:]
     }
 
-    private nonisolated static func load(_ url: URL, night: Bool) async -> CGImage? {
+    private nonisolated static func load(_ url: URL, night: Bool, maxPixel: Int? = nil) async -> CGImage? {
         guard let (d, r) = try? await web.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200,
-              let src = CGImageSourceCreateWithData(d as CFData, nil),
-              let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
+              let src = CGImageSourceCreateWithData(d as CFData, nil) else { return nil }
+        if let maxPixel {
+            return CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                                kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: maxPixel] as CFDictionary)
+        }
+        guard let img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) else { return nil }
         return night ? PageBitmap.invert(img, ci: CIContext()) : img
     }
 }

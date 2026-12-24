@@ -206,7 +206,7 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
         if lassoSelection != nil {
             // 刚圈中，或点了一下选中的：出菜单；挪完 / 缩放完不出，免得挡着接着调
             if g.mode == .select || !g.moved { present(menu: .lasso, at: g.start) }
-        } else if !g.moved, !g.hadSelection, InkClipboard.hasInk() {
+        } else if !g.moved, !g.hadSelection, uplink != nil || InkClipboard.hasInk() {   // Mac 剪贴板里有没有不知道，贴了才知道
             present(menu: .paste, at: g.start)
         }
     }
@@ -219,7 +219,7 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
         let p = g.location(in: docView)
         if let at = selectionLines.first(where: { $0.insetBy(dx: -4, dy: -4).contains(g.location(in: overlay)) }) {
             present(menu: .selection, at: CGPoint(x: at.midX, y: at.midY))   // 点选中的字：再叫出菜单
-        } else if let h = highlightHit(atDoc: p)?.highlight {
+        } else if uplink == nil, let h = highlightHit(atDoc: p)?.highlight {
             clearSelection()
             present(menu: .highlight(h.id), at: g.location(in: self))
         } else if selection != nil {
@@ -231,8 +231,11 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
 
     /// 长按选中一个词，不松手接着拖就从那里连着选过去；松手弹菜单。
     @objc private func longPressed(_ g: UILongPressGestureRecognizer) {
-        guard uplink == nil else { return }   // 输入板上没有本机的字可选、也不在本机记东西
         let p = g.location(in: docView)
+        if uplink != nil {   // 输入板上没有本机的字可选：直接出这一处的菜单
+            if g.state == .began { present(menu: .page, at: g.location(in: self)) }
+            return
+        }
         switch g.state {
         case .began:
             pickWord(atDoc: p)
@@ -285,6 +288,10 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
         let docPoint = docView.convert(configuration.sourcePoint, from: self)
         if let hid = UUID(uuidString: id) { return highlightMenu(hid) }
         let paste = UIAction(title: L("Paste")) { [weak self] _ in
+            if let self, let uplink = self.uplink {
+                if let n = self.pageNorm(atDoc: docPoint, xRange: self.inkXRange) { uplink.paste(page: n.page, at: CGPoint(x: n.nx, y: n.ny)) }
+                return
+            }
             self?.cursorDoc = docPoint
             self?.pasteInk()
         }
@@ -295,9 +302,17 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
                 guard let self, let n = self.pageNorm(atDoc: docPoint) else { return }
                 self.onNewPad(n.page, Double(n.nx), Double(n.ny))
             }
-            return UIMenu(children: InkClipboard.hasInk() ? [note, pad, paste] : [note, pad])
+            return UIMenu(children: uplink != nil || InkClipboard.hasInk() ? [note, pad, paste] : [note, pad])
         case "paste":
             return UIMenu(children: [paste])
+        case "lasso" where uplink != nil:
+            return UIMenu(children: [true, false].map { cut in
+                UIAction(title: cut ? L("Cut") : L("Copy")) { [weak self] _ in
+                    guard let self, let sel = self.lassoSelection else { return }
+                    if cut { self.clearLassoSelection() }
+                    self.uplink?.clip(cut: cut, page: sel.page, strokes: sel.strokeIDs, notes: sel.noteIDs)
+                }
+            })
         case "lasso":
             return UIMenu(children: [
                 UIAction(title: L("Cut")) { [weak self] _ in self?.cutLassoSelection() },

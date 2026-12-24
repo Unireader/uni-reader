@@ -3,6 +3,7 @@ import AppKit
 import UniCore
 
 /// 框选的笔迹识别成公式（`HANDWRITING-MATH-PLAN.md §9`）在阅读区这一侧：右键菜单什么时候有那两项、选中的笔迹画得出图、
+/// 带给模型的上下文是这一页里框选附近的文字（§9.5）、
 /// 结果存成文字笔记落在笔迹旁边、要删笔迹时一起删、每一步都能撤销。识别本身（发请求、结果面板）在模块测试与界面测试里。
 @MainActor
 enum FormulaCases {
@@ -41,6 +42,20 @@ enum FormulaCases {
         let rep = png.flatMap { NSBitmapImageRep(data: $0) }
         x.check(rep.map { max($0.pixelsWide, $0.pixelsHigh) == Int(FormulaInkImage.maxSide) } ?? false,
                 "选中的笔迹画成了图，长边 \(Int(FormulaInkImage.maxSide)) 像素（\(rep.map { "\($0.pixelsWide)×\($0.pixelsHigh)" } ?? "没有")）")
+
+        // 带给模型的上下文：这一页的文字。自测文档一页两千多字、放不下，带的是框选附近连着的那一段
+        let hint = rv.lassoFormulaHint() ?? ""
+        let pageText = s.pdf?.page(at: page)?.string ?? ""
+        let hintLines = hint.split(separator: "\n").map(String.init)
+        let under = rv.pageBoxHits(page: page, box: box).map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        x.check(!hintLines.isEmpty && hintLines.allSatisfy { pageText.contains($0) }, "上下文是这一页自己的文字（\(hintLines.count) 行）")
+        x.check(!under.isEmpty && under.allSatisfy { hint.contains($0) }, "笔迹压着的那 \(under.count) 行字在里面")
+        x.check(hint.count <= FormulaContext.budget && hint.count > FormulaContext.budget / 2,
+                "不超过 \(FormulaContext.budget) 字、也没少带（\(hint.count) 字；整页 \(pageText.count) 字）")
+        x.check(pageText.count <= FormulaContext.budget || hintLines.count < pageText.split(separator: "\n").count, "整页放不下：只带了一段")
+        rv.clearLassoSelection()
+        x.check(rv.lassoFormulaHint() == nil, "没有选中集：没有上下文")
+        rv.lassoSelection = LassoSelection(page: page, strokeIDs: [a.id, b.id], noteIDs: [], bounds: box)
 
         // 存成文字笔记：落在笔迹右上角，笔迹还在
         rv.insertFormulaNote("x^2+y^2", page: page, bounds: box, deleting: [])

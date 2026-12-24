@@ -138,3 +138,17 @@ protocol RemotePages: AnyObject {
     /// 眼下要哪些页：不在里面的、还没开始取的不用取了。
     func want(_ pages: ClosedRange<Int>)
 }
+
+/// 笔迹的真源在别处（iOS 输入板，真源在 Mac）：框选的移动 / 缩放本机先做，同时报过去。本机的书没有它。
+@MainActor
+protocol RemoteInkEdits: AnyObject {
+    /// 改之前调：要改哪几样（这时它们还在原处，据此告诉对面是谁）。纸上的 `page` 是 0、没有批注。
+    func willEdit(_ e: RemoteInkEdit, page: Int, strokes: Set<UUID>, notes: Set<UUID>)
+    /// 本机改完了（也可能没改动）。
+    func didEdit()
+}
+
+enum RemoteInkEdit {
+    case move(dx: Double, dy: Double)
+    case scale(anchor: SIMD2<Double>, sx: Double, sy: Double)
+}

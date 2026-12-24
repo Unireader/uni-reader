@@ -7,6 +7,9 @@ import UniCore
 /// （`@Published` 原样写回也会通知一轮）。页边软边界、平板镜像都跟着数组的订阅走，调用方不用补。
 extension DocSession {
 
+    /// 真源在别处时，改动要发出去的数是单精度的：本机也按同一个数算，两边结果才一模一样。
+    private func wired(_ v: Double) -> Double { remoteEdits == nil ? v : Double(Float(v)) }
+
     /// 框选编辑（移动 / 缩放 / 粘贴）的合法 x 区间：画板模式取硬上限（软边界提交后会自己长上来），否则页内。
     var inkEditXRange: ClosedRange<Double> {
         CanvasMargin.xRange(margin: canvasMode ? CanvasMargin.limit : 0)
@@ -22,6 +25,9 @@ extension DocSession {
     /// 刚性平移（进撤销栈）。返回实际用的位移；没动返回 nil。
     @discardableResult
     func moveInk(page: Int, strokeIDs: Set<UUID>, noteIDs: Set<UUID>, dx: Double, dy: Double) -> (dx: Double, dy: Double)? {
+        let dx = wired(dx), dy = wired(dy)
+        remoteEdits?.willEdit(.move(dx: dx, dy: dy), page: page, strokes: strokeIDs, notes: noteIDs)
+        defer { remoteEdits?.didEdit() }
         guard let r = InkSelection.translate(strokes: strokes, notes: textNotes, page: page,
                                              strokeIDs: strokeIDs, noteIDs: noteIDs, dx: dx, dy: dy,
                                              xRange: inkEditXRange) else { return nil }
@@ -32,6 +38,9 @@ extension DocSession {
     /// 绕锚点（页内归一化）缩放（进撤销栈）。返回是否动了。
     @discardableResult
     func scaleInk(page: Int, strokeIDs: Set<UUID>, noteIDs: Set<UUID>, anchor: SIMD2<Double>, sx: Double, sy: Double) -> Bool {
+        let anchor = SIMD2(wired(anchor.x), wired(anchor.y)), sx = wired(sx), sy = wired(sy)
+        remoteEdits?.willEdit(.scale(anchor: anchor, sx: sx, sy: sy), page: page, strokes: strokeIDs, notes: noteIDs)
+        defer { remoteEdits?.didEdit() }
         guard let e = InkSelection.scale(strokes: strokes, notes: textNotes, page: page, strokeIDs: strokeIDs,
                                          noteIDs: noteIDs, anchor: anchor, sx: sx, sy: sy, xRange: inkEditXRange)
         else { return false }
@@ -64,6 +73,9 @@ extension DocSession {
     @discardableResult
     func moveScratch(ids: Set<UUID>, dx: Double, dy: Double) -> Bool {
         guard dx != 0 || dy != 0 else { return false }
+        let dx = wired(dx), dy = wired(dy)
+        remoteEdits?.willEdit(.move(dx: dx, dy: dy), page: 0, strokes: ids, notes: [])
+        defer { remoteEdits?.didEdit() }
         return editScratch("Move", kind: .move, ids: ids,
                            strokes: { InkSelection.canvasTranslate($0, ids: ids, dx: dx, dy: dy) },
                            rect: { $0.offsetBy(dx: dx, dy: dy) })
@@ -73,6 +85,9 @@ extension DocSession {
     @discardableResult
     func scaleScratch(ids: Set<UUID>, anchor a: SIMD2<Double>, sx: Double, sy: Double) -> Bool {
         guard sx > 0, sy > 0, sx != 1 || sy != 1 else { return false }
+        let a = SIMD2(wired(a.x), wired(a.y)), sx = wired(sx), sy = wired(sy)
+        remoteEdits?.willEdit(.scale(anchor: a, sx: sx, sy: sy), page: 0, strokes: ids, notes: [])
+        defer { remoteEdits?.didEdit() }
         return editScratch("Resize", kind: .scale, ids: ids,
                            strokes: { InkSelection.canvasScale($0, ids: ids, anchor: a, sx: sx, sy: sy) },
                            rect: { InkSelection.canvasScaledRect($0, anchor: a, sx: sx, sy: sy) })

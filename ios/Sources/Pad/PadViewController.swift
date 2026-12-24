@@ -2,33 +2,59 @@ import Combine
 import UIKit
 import UniCore
 
-/// 输入板：手机 / iPad 显示 Mac 正在看的那一篇，写的字当场到 Mac 上（安卓「模式 2」的 iOS 版，`PROTOCOL.md`）。
+/// 输入板：手机 / iPad 显示 Mac 正在看的东西，写的字当场到 Mac 上（安卓「模式 2」的 iOS 版，`PROTOCOL.md`）。
 /// Mac 是唯一真源：页图、笔迹、笔、位置都由它下发；这里只显示、把操作送过去，本机什么都不存。
-/// 阅读区就是平时那个 `ReaderView`，换成远端的页图（`PadPages`）和远端的落笔（`PadInk`）。
+///
+/// Mac 眼下开着什么，这里就换成什么：书页（平时那个 `ReaderView`，页图换成远端的）、草稿纸 / 画板（`ScratchPadView`）、
+/// 笔记（只读）。落笔都经 `PadInk`。
 @MainActor
 final class PadViewController: UIViewController {
-    private(set) var link: PadLink
-    private(set) var session: DocSession?
-    private(set) var reader: ReaderView?
-    private(set) var ink: PadInk?
-    let radial = PadRadialView()
+    let link: PadLink
     /// 连上过一次（配对码是对的）：记进「连过的 Mac」。
     var onFirstConnect: () -> Void = {}
     /// 配对码不对（Mac 上重置过）。
     var onRejected: () -> Void = {}
 
-    private var pens: [PenPreset] = [], penIndex = 0
-    private var tool: ReaderTool = .read
+    // 书页
+    private(set) var session: DocSession?
+    private(set) var reader: ReaderView?
+    private(set) var ink: PadInk?
+    private var docKey = "", docSizes: [[Double]] = []
+    private var notesWire: [[String: Any]] = [], marksWire: [[String: Any]] = []
+    /// Mac 那份批注（编号 → 正文）和书签：本机改了哪条，跟它一比就知道。
+    private var noteTexts: [UUID: String] = [:], bookmarkIds = Set<UUID>()
+
+    // 纸：书上的草稿纸，或整篇画板
+    private(set) var pads: [ScratchPad] = [], openIndex = -1
+    private(set) var canvas: ScratchPadView?
+    private(set) var canvasSession: DocSession?
+    private(set) var canvasInk: PadInk?
+    private var canvasIsBoard = false
+    private var boardPages: [BoardPage] = [], boardImages: [BoardImage] = []
+    private var viewports: [UUID: ScratchViewport] = [:]
+    private var viewportSave: DispatchWorkItem?
+
+    // 笔记
+    private(set) var note: PadNoteView?
+    private var noteWire: [String: Any]?
+
+    /// Mac 眼下显示的是什么：0 = PDF、1 = 笔记、2 = 画板、3 = 习题。
+    private(set) var kind = 0
+    private(set) var boards: [Entry] = [], currentBoard = ""
+    struct Entry { var id, title, ws: String }
+    private(set) var docs: [Entry] = [], selectedDoc = "", following = true
+    private(set) var library: (ws: String, list: [(id: String, title: String, open: Bool)]) = ("", [])
+
+    let radial = PadRadialView()
+    private(set) var pens: [PenPreset] = [], penIndex = 0
+    private(set) var tool: ReaderTool = .read
     private var eraser: (radius: Double, mode: EraserMode) = (0.02, .partial)
     private var relative = false
-    private var canvas: (on: Bool, margin: Double) = (false, 0)
-    private struct Entry { var id, title, ws: String }
-    private var docs: [Entry] = [], selectedDoc = "", following = true
-    private var library: (ws: String, list: [(id: String, title: String, open: Bool)]) = ("", [])
-    /// Mac 眼下显示的是什么：0 = PDF，其余这里还显示不了；`padOpen` = 开着第几张草稿纸（-1 = 没有）。
-    private var kind = 0, padOpen = -1
-    private var everConnected = false, resend = false
-    private var bag = Set<AnyCancellable>()
+    private var canvasMode: (on: Bool, margin: Double) = (false, 0)
+    private var everConnected = false, resend = Set<ObjectIdentifier>()
+    private var bag = Set<AnyCancellable>(), docBag = Set<AnyCancellable>()
+    /// 换内容时几条消息前后脚到（纸、画板、页……）：攒一下再换，免得中间闪一下别的。
+    private var showWork: DispatchWorkItem?
 
     init(target: PadPairing.Target, name: String) {
         link = PadLink(target: target)
@@ -44,20 +70,26 @@ final class PadViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
         navigationItem.largeTitleDisplayMode = .never
-        navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Disconnect"), image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in self?.leave() })
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Documents"), image: UIImage(systemName: "doc.on.doc"),
-                                                            menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.docMenu() ?? []) }]))
+        navigationItem.rightBarButtonItems = [
+            menuButton(L("More"), "ellipsis") { $0.moreMenu() },
+            menuButton(L("Documents"), "doc.on.doc") { $0.docMenu() },
+        ]
         radial.frame = view.bounds
         radial.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(radial)
         link.onState = { [weak self] in self?.stateChanged($0) }
         link.onMessage = { [weak self] in self?.received($0) }
-        for (name, f) in [(UIApplication.didEnterBackgroundNotification, { [weak self] in self?.link.suspend() }),
+        for (name, f) in [(UIApplication.didEnterBackgroundNotification, { [weak self] in self?.saveViewport(); self?.link.suspend() }),
                           (UIApplication.willEnterForegroundNotification, { [weak self] in self?.link.connectNow() })] as [(Notification.Name, () -> Void)] {
             NotificationCenter.default.publisher(for: name).sink { _ in f() }.store(in: &bag)
         }
         refresh()
         link.connect()
+    }
+
+    private func menuButton(_ title: String, _ symbol: String, _ menu: @escaping (PadViewController) -> [UIMenuElement]) -> UIBarButtonItem {
+        UIBarButtonItem(title: title, image: UIImage(systemName: symbol),
+                        menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self.map(menu) ?? []) }]))
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -68,6 +100,7 @@ final class PadViewController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        guard presentedViewController == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
@@ -77,14 +110,17 @@ final class PadViewController: UIViewController {
     }
 
     func close() {
+        saveViewport()
+        showWork?.cancel()
         reader?.teardown()
+        dropCanvas()
         link.close()
     }
 
     private func stateChanged(_ s: PadLink.State) {
         switch s {
         case .connected:
-            resend = ink != nil
+            resend = Set([ink, canvasInk].compactMap { $0.map(ObjectIdentifier.init) })
             link.send(["type": "mode", "mode": Self.mode(tool)])
             reportWidth()
             if !everConnected { everConnected = true; onFirstConnect() }
@@ -94,116 +130,209 @@ final class PadViewController: UIViewController {
         refresh()
     }
 
-    /// 标题、状态、盖在页面上的提示、工具条。
-    private func refresh() {
-        let connected = link.state == .connected
-        if let now = docs.first(where: { $0.id == selectedDoc }), !now.title.isEmpty { title = now.title }
-        navigationItem.subtitle = connected ? nil : link.state == .connecting ? L("Connecting…") : L("Reconnecting…")
-        var c: UIContentUnavailableConfiguration?
-        if !connected, reader == nil {
-            c = .loading()
-            c?.text = everConnected || link.state == .lost ? L("Can’t reach the Mac. Trying again…") : L("Connecting…")
-            if link.state == .lost { c?.secondaryText = L("Make sure the pad service is on in UniReader on the Mac, and both are on the same network.") }
-        } else if connected, kind != 0 || padOpen >= 0 {
-            c = .empty()
-            c?.image = UIImage(systemName: padOpen >= 0 ? "scribble" : "macbook")
-            c?.text = padOpen >= 0 ? L("A scratch paper is open on the Mac.") : L("What the Mac is showing can’t be shown here yet.")
-            c?.secondaryText = L("Open a PDF on the Mac, or pick one here.")
-            if padOpen >= 0 {
-                c?.button = .bordered()
-                c?.button.title = L("Close It on the Mac")
-                c?.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.link.send(["type": "scratchOpen", "index": -1]) }
-            }
-        } else if connected, reader == nil {
-            c = .empty()
-            c?.image = UIImage(systemName: "doc.text")
-            c?.text = L("No PDF is open on the Mac.")
+    enum Shown: Equatable { case nothing, page, scratch, board, note }
+    /// 该显示什么（各部分到齐了才算数，没到齐是 nothing）。
+    var shown: Shown {
+        switch kind {
+        case 0: openIndex >= 0 ? (canvas != nil && !canvasIsBoard ? .scratch : .nothing) : reader != nil ? .page : .nothing
+        case 1: noteWire != nil ? .note : .nothing
+        case 2: canvas != nil && canvasIsBoard ? .board : .nothing
+        default: .nothing
         }
-        reader?.isHidden = c != nil
-        contentUnavailableConfiguration = c
-        toolbarItems = c == nil ? tools() : []
+    }
+
+    /// 标题、状态、哪一块露出来、盖在上面的提示、工具条。
+    func refresh() {
+        let connected = link.state == .connected, now = shown
+        var name = docs.first { $0.id == selectedDoc }?.title ?? ""
+        if now == .scratch, pads.indices.contains(openIndex) { name = pads[openIndex].displayName(index: openIndex) }
+        if now == .board { name = boards.first { $0.id == currentBoard }?.title ?? name }
+        if !name.isEmpty { title = name }
+        navigationItem.subtitle = !connected ? (link.state == .connecting ? L("Connecting…") : L("Reconnecting…"))
+            : now == .board && canvas?.paged == true ? "\((canvas?.currentPage ?? 0) + 1) / \(boardPages.count)" : nil
+        navigationItem.leftBarButtonItem = now == .scratch
+            ? UIBarButtonItem(title: L("Close Scratchpad"), image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.open(pad: -1) })
+            : UIBarButtonItem(title: L("Disconnect"), image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in self?.leave() })
+        reader?.isHidden = now != .page
+        canvas?.isHidden = now != .scratch && now != .board
+        note?.isHidden = now != .note
+        contentUnavailableConfiguration = now == .nothing ? placeholder(connected) : nil
+        toolbarItems = now == .nothing || now == .note ? [] : tools()
+    }
+
+    private func placeholder(_ connected: Bool) -> UIContentUnavailableConfiguration {
+        guard connected else {
+            var c = UIContentUnavailableConfiguration.loading()
+            c.text = everConnected || link.state == .lost ? L("Can’t reach the Mac. Trying again…") : L("Connecting…")
+            if link.state == .lost { c.secondaryText = L("Make sure the pad service is on in UniReader on the Mac, and both are on the same network.") }
+            return c
+        }
+        var c = UIContentUnavailableConfiguration.empty()
+        c.image = UIImage(systemName: kind == 3 ? "macbook" : "doc.text")
+        c.text = kind == 3 ? L("What the Mac is showing can’t be shown here yet.") : L("Nothing is open on the Mac.")
+        c.secondaryText = L("Open something on the Mac, or pick a document here.")
+        return c
+    }
+
+    private func scheduleShow() {
+        showWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.show() }
+        showWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03, execute: w)
+    }
+
+    /// 换成 Mac 眼下开着的那一样。
+    private func show() {
+        session?.scratchPads = kind == 0 ? pads : []   // 书页上的图钉
+        showCanvas()
+        if kind == 1, let m = noteWire {
+            let v = note ?? PadNoteView(target: link.target)
+            if note == nil {
+                note = v
+                embed(v)
+            }
+            v.show(m)
+        }
+        if shown != .page { radial.close() }
+        if let v: UIScrollView = shown == .note ? note : reader?.scrollView { setContentScrollView(v) }
+        refresh()
+    }
+
+    private func embed(_ v: UIView, belowBar: Bool = false) {
+        v.translatesAutoresizingMaskIntoConstraints = false
+        view.insertSubview(v, belowSubview: radial)
+        NSLayoutConstraint.activate([
+            v.topAnchor.constraint(equalTo: belowBar ? view.safeAreaLayoutGuide.topAnchor : view.topAnchor), v.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            v.leadingAnchor.constraint(equalTo: view.leadingAnchor), v.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
     }
 
     // MARK: Mac 下发
 
     private func received(_ m: [String: Any]) {
-        func int(_ k: String) -> Int { (m[k] as? NSNumber)?.intValue ?? 0 }
-        func num(_ k: String) -> Double { (m[k] as? NSNumber)?.doubleValue ?? 0 }
-        let list = m["list"] as? [[String: Any]] ?? []
-        switch m["type"] as? String {
-        case "layout": show(key: m["v"] as? String ?? "", sizes: (m["pages"] as? [[NSNumber]] ?? []).map { $0.map(\.doubleValue) })
+        func int(_ k: String) -> Int { PadWire.int(m, k) }
+        func num(_ k: String) -> Double { PadWire.num(m, k) }
+        let list = PadWire.list(m), type = m["type"] as? String
+        switch type {
+        // 书页
+        case "layout": show(key: PadWire.str(m, "v"), sizes: (m["pages"] as? [[NSNumber]] ?? []).map { $0.map(\.doubleValue) })
         case "viewport": if reader?.session.liveStroke == nil { session?.emitAnchor(page: int("page"), frac: num("frac"), origin: "pad") }   // 正写着不跟
-        case "strokes", "strokesAppend":
-            let append = m["type"] as? String == "strokesAppend"
-            ink?.received(list, ack: (m["ackRel"] as? NSNumber)?.uint32Value ?? 0, append: append, reconnected: resend && !append)
-            if !append { resend = false }
-        case "pens":
-            pens = list.map { PenPreset(name: "", color: .parse($0["color"] as? String), width: ($0["w"] as? NSNumber)?.doubleValue ?? 8,
-                                        type: PenBrushType(rawValue: $0["t"] as? String ?? "") ?? .ballpoint) }
-            use(pen: int("active"))
-        case "pen": use(pen: int("index"))
-        case "mode": use(tool: Self.tool(m["mode"] as? String ?? ""), tell: false)
-        case "inkCancel": ink?.inkCancelled()
-        case "radial": radialChanged(m, page: int("page"), at: (num("cx"), num("cy")), items: m["items"] as? [[String: Any]] ?? [], highlight: int("highlight"))
-        case "pressRing": radial.showRing(at: InkWire.flag(m, "on") ? point(page: int("page"), num("nx"), num("ny")) : nil)
-        case "eraser":
-            eraser = (num("size"), int("mode") == 0 ? .stroke : .partial)
-            ink?.eraser = eraser
-        case "relInk":
-            relative = InkWire.flag(m, "on")
-            ink?.relativeWidth = relative
+        case "strokes", "strokesAppend": settle(ink, m, append: type == "strokesAppend")
+        case "notes": notesWire = list; applyAnnotations()
+        case "marks": marksWire = list; applyAnnotations()
+        case "toc": if PadWire.str(m, "docId") == docKey { session?.toc = PadWire.toc(list) }
+        case "bookmarks":
+            guard PadWire.str(m, "docId") == docKey else { break }
+            let all = list.compactMap(PadWire.bookmark)
+            bookmarkIds = Set(all.map(\.id))
+            session?.bookmarks = all
         case "canvas":
-            canvas = (InkWire.flag(m, "on"), num("margin"))
-            applyCanvas()
-        case "docs":
-            docs = list.map { Entry(id: $0["id"] as? String ?? "", title: $0["title"] as? String ?? "", ws: $0["ws"] as? String ?? "") }
-            selectedDoc = m["selected"] as? String ?? ""
-            following = InkWire.flag(m, "following")
-            refresh()
-        case "library":
-            library = (m["ws"] as? String ?? "", list.map { ($0["id"] as? String ?? "", $0["title"] as? String ?? "", InkWire.flag($0, "open")) })
+            canvasMode = (InkWire.flag(m, "on"), num("margin"))
+            applyCanvasMode()
+        case "inkCancel":
+            (canvasInk != nil && shown != .page ? canvasInk : ink)?.inkCancelled()
+        case "radial": radialChanged(m)
+        case "pressRing": radial.showRing(at: InkWire.flag(m, "on") && shown == .page ? point(page: int("page"), num("nx"), num("ny")) : nil)
+        // 纸
+        case "scratchpads":
+            pads = list.map(PadWire.pad)
+            openIndex = pads.indices.contains(int("open")) ? int("open") : -1
+            padsChanged()
+        case "scratchStrokes", "scratchStrokesAppend": settle(canvasInk, m, append: type == "scratchStrokesAppend")
         case "boards":
             kind = int("kind")
+            currentBoard = PadWire.str(m, "current")
+            boards = list.map { Entry(id: PadWire.str($0, "id"), title: PadWire.str($0, "title"), ws: "") }
+            scheduleShow()
+        case "boardPages": boardPages = PadWire.boardPages(m); boardContentChanged()
+        case "boardImages": boardImages = list.compactMap(PadWire.boardImage); boardContentChanged()
+        case "boardViewport":
+            guard let id = PadWire.id(m) else { break }
+            viewports[id] = ScratchViewport(origin: CGPoint(x: num("x"), y: num("y")), zoom: num("zoom"))
+            if canvas?.padID == id, canvas?.paged == false { canvas?.restore(viewports[id]!) }
+        case "boardScroll":
+            boardScroll = PadWire.id(m).map { ($0, int("page"), num("frac")) }
+            if let b = boardScroll, canvas?.padID == b.id { canvas?.follow(page: b.page, frac: b.frac) }
+        // 笔记
+        case "mdNote": noteWire = m; scheduleShow()
+        // 工具
+        case "pens": pens = list.map(PadWire.pen); use(pen: int("active"))
+        case "pen": use(pen: int("index"))
+        case "mode": use(tool: Self.tool(PadWire.str(m, "mode")), tell: false)
+        case "eraser":
+            eraser = (num("size"), int("mode") == 0 ? .stroke : .partial)
+            for i in [ink, canvasInk] { i?.eraser = eraser }
+        case "relInk":
+            relative = InkWire.flag(m, "on")
+            for i in [ink, canvasInk] { i?.relativeWidth = relative }
+        // 看哪一篇
+        case "docs":
+            docs = list.map { Entry(id: PadWire.str($0, "id"), title: PadWire.str($0, "title"), ws: PadWire.str($0, "ws")) }
+            selectedDoc = PadWire.str(m, "selected")
+            following = InkWire.flag(m, "following")
             refresh()
-        case "scratchpads":
-            padOpen = int("open") == 0xFFFF ? -1 : int("open")
-            refresh()
-        default: break   // 目录、批注、习题、画板……还没接（`docs/IOS-PLAN.md §6`）
+        case "library": library = (PadWire.str(m, "ws"), list.map { (PadWire.str($0, "id"), PadWire.str($0, "title"), InkWire.flag($0, "open")) })
+        default: break   // 图层、习题……还没接（`docs/IOS-PLAN.md §6`）
         }
     }
 
+    private func settle(_ i: PadInk?, _ m: [String: Any], append: Bool) {
+        guard let i else { return }
+        let first = !append && resend.remove(ObjectIdentifier(i)) != nil
+        i.received(PadWire.list(m), ack: (m["ackRel"] as? NSNumber)?.uint32Value ?? 0, append: append, reconnected: first)
+    }
+
+    private func makeInk(_ s: DocSession, _ place: PadInk.Place) -> PadInk {
+        let i = PadInk(link: link, session: s, place: place)
+        i.eraser = eraser
+        i.relativeWidth = relative
+        return i
+    }
+
+    private func equip(_ s: any InkSurface) {
+        s.fingerDraws = InkPrefs.fingerDraws
+        if pens.indices.contains(penIndex) { s.pen = pens[penIndex] }
+        s.tool = tool
+    }
+
+    // MARK: 书页
+
     /// 换了一篇（同一篇重发不理：重连时 Mac 会再发一次）。
     private func show(key: String, sizes: [[Double]]) {
-        guard !key.isEmpty, key != session?.contentHash || reader == nil else { return }
+        guard !key.isEmpty, key != docKey || reader == nil, let pages = PadPages(target: link.target, version: key, sizes: sizes) else { return }
         reader?.teardown()
         reader?.removeFromSuperview()
+        docBag = []
+        (docKey, docSizes, notesWire, marksWire, noteTexts, bookmarkIds) = (key, sizes, [], [], [:], [])
         let s = DocSession()
-        guard let pages = PadPages(target: link.target, version: key, sizes: sizes) else { return }
         s.contentHash = key
         s.remotePages = pages
         s.inkLayers = [InkLayer(id: InkLayer.defaultID, name: "", colorKey: "gray", sortOrder: 0)]   // Mac 只发看得见的笔迹，这里一层就够；没有图层什么都不画
-        s.canvasMode = canvas.on
+        s.canvasMode = canvasMode.on
         s.onAnchorChanged = { [weak self] a in
-            // 只报本机滑出来的；跟着 Mac 走的不回报，免得来回传
-            guard a.origin == "mac" else { return }
-            self?.link.realtime(["type": "scroll", "page": a.page, "frac": a.frac, "t": CACurrentMediaTime() * 1000])
+            switch a.origin {
+            case "pad": break   // 跟着 Mac 走的不回报，免得来回传
+            case "mac": self?.link.realtime(["type": "scroll", "page": a.page, "frac": a.frac, "t": CACurrentMediaTime() * 1000])
+            default: self?.link.send(["type": "gotoPage", "page": a.page, "frac": a.frac])   // 从目录、书签跳的
+            }
         }
-        let up = PadInk(link: link, session: s)
-        up.eraser = eraser
-        up.relativeWidth = relative
-        let v = ReaderView(session: s, app: .shared, workspace: nil)
+        let up = makeInk(s, .page), v = ReaderView(session: s, app: .shared, workspace: nil)
         v.uplink = up
-        v.fingerDraws = InkPrefs.fingerDraws
-        if pens.indices.contains(penIndex) { v.pen = pens[penIndex] }
-        v.tool = tool
-        v.onSetup = { [weak self] in self?.applyCanvas(); self?.reportWidth() }
-        s.$readZoom.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reportWidth() }.store(in: &bag)
+        equip(v)
+        v.onSetup = { [weak self] in self?.applyCanvasMode(); self?.reportWidth() }
+        v.onOpenNote = { [weak self] id, _ in self?.showNote(id) }
+        v.onAddNote = { [weak self] n in self?.present(panel: NoteEditorViewController(target: .new(n), session: s, workspace: nil)) }
+        v.onOpenPad = { [weak self] id in self.map { $0.open(pad: $0.pads.firstIndex { $0.id == id } ?? -1) } }
+        v.onNewPad = { [weak self] page, nx, ny in self?.link.send(["type": "scratchAdd", "page": page, "nx": nx, "ny": ny]) }
+        s.$readZoom.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reportWidth() }.store(in: &docBag)
+        s.$textNotes.dropFirst().sink { [weak self] in self?.sendNotes($0) }.store(in: &docBag)
+        s.$bookmarks.dropFirst().sink { [weak self] in self?.sendBookmarks($0) }.store(in: &docBag)
         v.frame = view.bounds
         v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.insertSubview(v, at: 0)
-        setContentScrollView(v.scrollView)
         (session, ink, reader) = (s, up, v)
         radial.close()
+        scheduleShow()
         refresh()
     }
 
@@ -214,17 +343,173 @@ final class PadViewController: UIViewController {
     }
 
     /// 页边能不能写、留多宽：Mac 定。
-    private func applyCanvas() {
+    private func applyCanvasMode() {
         guard let r = reader, let s = session, r.didSetup else { return }
-        let margin = canvas.on ? canvas.margin : 0
-        guard s.canvasMode != canvas.on || abs(r.canvasMarginState - margin) > 0.0001 else { return }
+        let margin = canvasMode.on ? canvasMode.margin : 0
+        guard s.canvasMode != canvasMode.on || abs(r.canvasMarginState - margin) > 0.0001 else { return }
         let at = s.scrollAnchor
         r.relayout {
-            s.canvasMode = canvas.on
+            s.canvasMode = canvasMode.on
             r.canvasMarginState = margin
             r.layoutDocument()
             r.scroll(toPage: at?.page ?? s.currentPageIndex, frac: at?.frac ?? 0, hfrac: CGFloat(margin))   // 页留在原处，页边在屏幕外
         }
+    }
+
+    private func applyAnnotations() {
+        guard let s = session else { return }
+        let a = PadWire.annotations(notes: notesWire, marks: marksWire)
+        noteTexts = Dictionary(a.notes.map { ($0.id, $0.text) }) { x, _ in x }
+        s.noteTypes = a.types
+        if s.highlights != a.highlights { s.highlights = a.highlights }
+        // 创建 / 修改时间不上线，每次解出来都不一样：只比会画出来的
+        let same = s.textNotes.count == a.notes.count && zip(s.textNotes, a.notes).allSatisfy {
+            $0.id == $1.id && $0.text == $1.text && $0.anchor == $1.anchor && $0.rects == $1.rects && $0.pin == $1.pin && $0.typeId == $1.typeId && $0.color == $1.color && $0.style == $1.style
+        }
+        if !same { s.textNotes = a.notes }
+    }
+
+    /// 本机的批注面板改了会话里的批注：把和 Mac 那份不一样的发过去（挪位置是框选，另有一路）。
+    private func sendNotes(_ now: [TextNote]) {
+        for n in now where noteTexts[n.id] != n.text {
+            noteTexts[n.id] = n.text
+            link.send(["type": "textNote", "op": "upsert", "id": n.id.uuidString, "page": n.page, "nx": Double(n.anchor.minX), "ny": Double(n.anchor.minY),
+                       "text": n.text, "display": Int(n.display.wire)])
+        }
+        for id in Set(noteTexts.keys).subtracting(now.map(\.id)) {
+            noteTexts[id] = nil
+            link.send(["type": "textNote", "op": "delete", "id": id.uuidString, "text": ""])
+        }
+    }
+
+    private func sendBookmarks(_ now: [Bookmark]) {
+        for b in now where bookmarkIds.insert(b.id).inserted {
+            link.send(["type": "bookmarkEdit", "op": 0, "id": b.id.uuidString, "page": b.page, "frac": b.frac, "title": b.title])
+        }
+        for id in bookmarkIds.subtracting(now.map(\.id)) {
+            bookmarkIds.remove(id)
+            link.send(["type": "bookmarkEdit", "op": 2, "id": id.uuidString, "title": ""])
+        }
+    }
+
+    func present(panel vc: UIViewController) {
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .pageSheet
+        nav.sheetPresentationController?.detents = [.medium(), .large()]
+        nav.sheetPresentationController?.prefersGrabberVisible = true
+        present(nav, animated: true)
+    }
+
+    private func showNote(_ id: UUID) {
+        guard let s = session, s.textNotes.contains(where: { $0.id == id }) else { return }
+        present(panel: NoteViewController(id: id, session: s, workspace: nil) { _ in })
+    }
+
+    // MARK: 草稿纸与画板
+
+    func open(pad i: Int) { link.send(["type": "scratchOpen", "index": i]) }
+
+    private func dropCanvas() {
+        canvas?.stopMotion()
+        canvas?.removeFromSuperview()
+        canvas = nil
+    }
+
+    /// 开着的纸换了一张 / 关了：笔迹紧跟着就到，先把收它的地方备好。
+    private func padsChanged() {
+        let open = pads.indices.contains(openIndex) ? pads[openIndex] : nil
+        if open?.id != canvasSession?.openPadID {
+            saveViewport()
+            dropCanvas()
+            (canvasSession, canvasInk) = (nil, nil)
+            if let open {
+                let s = DocSession()
+                s.scratchPads = [open]
+                s.openPadID = open.id
+                (canvasSession, canvasInk) = (s, makeInk(s, .canvas(open.id)))
+            }
+        } else if let open, let s = canvasSession, s.scratchPads.first.map({ !Self.same($0, open) }) ?? true {
+            s.scratchPads = [open]
+        }
+        scheduleShow()
+    }
+
+    private static func same(_ a: ScratchPad, _ b: ScratchPad) -> Bool {
+        a.id == b.id && a.title == b.title && a.bg == b.bg && a.pattern == b.pattern && a.showPage == b.showPage && a.anchorPage == b.anchorPage && a.anchorX == b.anchorX && a.anchorY == b.anchorY
+    }
+
+    private var boardScroll: (id: UUID, page: Int, frac: Double)?
+
+    /// 纸的画面：是书上的草稿纸还是整篇画板，要等 `boards` 到了才知道，所以在这里才建。
+    private func showCanvas() {
+        guard let s = canvasSession, let id = s.openPadID, let up = canvasInk else { dropCanvas(); return }
+        let board = kind == 2
+        guard kind == 0 || (board && currentBoard == id.uuidString) else { dropCanvas(); return }
+        if canvas != nil, canvas?.padID == id, canvasIsBoard == board { return }
+        dropCanvas()
+        canvasIsBoard = board
+        if board, let p = s.scratchPads.first {
+            s.board = BoardNote(id: id, title: p.title, bg: p.bg, pattern: p.pattern)
+            s.boardPages = boardPages
+            s.boardImages = boardImages
+        } else {
+            s.contentHash = docKey
+            s.remotePages = PadPages(target: link.target, version: docKey, sizes: docSizes)
+        }
+        let v = ScratchPadView(session: s, padID: id, workspace: nil), target = link.target
+        v.uplink = up
+        v.fetchImage = { PadPages.image(target, sha: $0, done: $1) }
+        v.addPage = { [weak self] in self?.link.send(["type": "boardPageAdd", "count": 1]) }
+        v.onPageChange = { [weak self] in self?.refresh() }
+        v.onUserMove = { [weak self] in self?.canvasMoved() }
+        equip(v)
+        canvas = v
+        embed(v, belowBar: true)
+        view.layoutIfNeeded()
+        if board {
+            if !v.paged, let at = viewports[id] { v.restore(at) }
+            if let b = boardScroll, b.id == id { v.follow(page: b.page, frac: b.frac) }
+        }
+    }
+
+    private func boardContentChanged() {
+        guard canvasIsBoard, canvas != nil, let s = canvasSession else { return }
+        if s.boardPages.map(\.id) != boardPages.map(\.id) || s.boardPages.map(\.template) != boardPages.map(\.template) { s.boardPages = boardPages }
+        if s.boardImages.map(\.id) != boardImages.map(\.id) || s.boardImages.map(\.rect) != boardImages.map(\.rect) { s.boardImages = boardImages }
+        refresh()
+    }
+
+    /// 分页画板：两边一起滚。无限画布：停手 0.6 秒记下位置，下次打开（哪边开都一样）从这里接着。
+    private func canvasMoved() {
+        guard canvasIsBoard, let v = canvas else { return }
+        if let a = v.syncAnchor {
+            link.realtime(["type": "boardScroll", "id": v.padID.uuidString, "page": a.page, "frac": a.frac, "t": CACurrentMediaTime() * 1000])
+            return
+        }
+        viewportSave?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.saveViewport() }
+        viewportSave = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w)
+    }
+
+    private func saveViewport() {
+        guard viewportSave != nil else { return }
+        viewportSave?.cancel()
+        viewportSave = nil
+        guard canvasIsBoard, let v = canvas, !v.paged else { return }
+        viewports[v.padID] = v.vp
+        link.send(["type": "boardViewport", "id": v.padID.uuidString, "x": Double(v.vp.origin.x), "y": Double(v.vp.origin.y), "zoom": Double(v.vp.zoom)])
+    }
+
+    /// 改开着的这张纸：只发请求，Mac 改好了回推。
+    func changePad(_ f: (inout ScratchPad) -> Void) {
+        guard pads.indices.contains(openIndex) else { return }
+        let old = pads[openIndex]
+        var p = old
+        f(&p)
+        if p.bg != old.bg || p.pattern != old.pattern { link.send(["type": "scratchPaper", "index": openIndex, "bg": p.bg.cssRGBA, "pattern": p.pattern.rawValue]) }
+        if p.showPage != old.showPage { link.send(["type": "scratchPageShow", "index": openIndex, "show": p.showPage]) }
+        if p.title != old.title { link.send(["type": "scratchRename", "index": openIndex, "title": p.title]) }
     }
 
     // MARK: 长按选笔盘
@@ -233,10 +518,10 @@ final class PadViewController: UIViewController {
         reader.map { r in r.convert(r.displayPoint(ofDoc: r.docPoint(page: page, nx: CGFloat(nx), ny: CGFloat(ny))), to: radial) }
     }
 
-    private func radialChanged(_ m: [String: Any], page: Int, at c: (Double, Double), items: [[String: Any]], highlight: Int) {
-        guard InkWire.flag(m, "open"), let p = point(page: page, c.0, c.1) else { radial.close(); return }
+    private func radialChanged(_ m: [String: Any]) {
+        guard InkWire.flag(m, "open"), let p = point(page: PadWire.int(m, "page"), PadWire.num(m, "cx"), PadWire.num(m, "cy")) else { radial.close(); return }
         if !radial.isOpen { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
-        radial.open(items.map(Self.radialItem), at: p, highlight: highlight)
+        radial.open(PadWire.list(m, "items").map(Self.radialItem), at: p, highlight: PadWire.int(m, "highlight"))
     }
 
     private static func radialItem(_ d: [String: Any]) -> PadRadialView.Item {
@@ -244,36 +529,39 @@ final class PadViewController: UIViewController {
         switch d["kind"] as? String {
         case "erase": return symbol("eraser", L("Eraser"))
         case "page": return symbol("arrow.up.and.down", L("Scroll"))
-        case "scratchAdd": return symbol("scribble", L("New Scratch Paper"))
+        case "scratchAdd": return symbol("scribble", L("New Scratchpad"))
         case "textNote": return symbol("text.bubble", L("Note"))
         default:
-            let p = PenPreset(name: "", color: .parse(d["color"] as? String), width: 8, type: PenBrushType(rawValue: d["t"] as? String ?? "") ?? .ballpoint)
+            let p = PadWire.pen(d)
             return .init(image: InkToolbar.image(p), label: p.type.label)
         }
     }
 
-    // MARK: 工具条
+    // MARK: 工具
 
     private static func mode(_ t: ReaderTool) -> String {
         switch t { case .read: "page"; case .write: "note"; case .erase: "erase"; case .lasso: "lasso" }
     }
 
-    /// 框选还没接：Mac 切到框选时这里先当翻页。
-    private static func tool(_ m: String) -> ReaderTool { m == "note" ? .write : m == "erase" ? .erase : .read }
+    private static func tool(_ m: String) -> ReaderTool {
+        switch m { case "note": .write; case "erase": .erase; case "lasso": .lasso; default: .read }
+    }
+
+    private var surfaces: [any InkSurface] { [reader as (any InkSurface)?, canvas].compactMap { $0 } }
 
     /// - tell: 本机点的要告诉 Mac；Mac 发来的不回。
     func use(tool t: ReaderTool, tell: Bool = true) {
         tool = t
-        reader?.tool = t
+        for s in surfaces where s.tool != t { s.tool = t }
         if tell { link.send(["type": "mode", "mode": Self.mode(t)]) }
-        toolbarItems = contentUnavailableConfiguration == nil ? tools() : []
+        refresh()
     }
 
     private func use(pen i: Int) {
         guard pens.indices.contains(i) else { return }
         penIndex = i
-        reader?.pen = pens[i]
-        toolbarItems = contentUnavailableConfiguration == nil ? tools() : []
+        for s in surfaces { s.pen = pens[i] }
+        refresh()
     }
 
     func pick(pen i: Int) {
@@ -282,58 +570,16 @@ final class PadViewController: UIViewController {
         use(tool: .write)
     }
 
-    private func tools() -> [UIBarButtonItem] {
-        func item(_ title: String, _ image: UIImage?, on: Bool = false, _ f: @escaping (PadViewController) -> Void) -> UIBarButtonItem {
-            let b = UIBarButtonItem(title: title, image: image, primaryAction: UIAction(title: title, image: image) { [weak self] _ in if let self { f(self) } })
-            b.isSelected = on
-            return b
-        }
-        var out = [item(L("Scroll"), UIImage(systemName: "arrow.up.and.down.and.arrow.left.and.right"), on: tool == .read) { $0.use(tool: .read) }]
-        let finger = UIAction(title: L("Draw with Finger"), image: UIImage(systemName: "hand.draw"), state: InkPrefs.fingerDraws ? .on : .off) { [weak self] _ in
-            InkPrefs.fingerDraws.toggle()
-            self?.reader?.fingerDraws = InkPrefs.fingerDraws
-            self?.refresh()
-        }
-        if traitCollection.horizontalSizeClass == .compact {
-            if pens.indices.contains(penIndex) {   // 窄屏放不下几支笔：收进一个菜单
-                let picks = pens.enumerated().map { i, p in
-                    UIAction(title: p.type.label, image: InkToolbar.image(p), state: i == penIndex ? .on : .off) { [weak self] _ in self?.pick(pen: i) }
-                }
-                let b = UIBarButtonItem(title: L("Pen"), image: InkToolbar.image(pens[penIndex]),
-                                        menu: UIMenu(children: [UIMenu(options: .displayInline, children: picks), finger]))
-                b.isSelected = tool == .write
-                out.append(b)
-            }
-        } else {
-            out += pens.enumerated().map { i, p in item(p.type.label, InkToolbar.image(p), on: tool == .write && i == penIndex) { $0.pick(pen: i) } }
-        }
-        out.append(item(L("Eraser"), UIImage(systemName: "eraser"), on: tool == .erase) { $0.use(tool: .erase) })
-        out.append(.flexibleSpace())
-        if traitCollection.horizontalSizeClass != .compact {
-            let b = UIBarButtonItem(primaryAction: finger)
-            b.isSelected = InkPrefs.fingerDraws
-            out += [b, .flexibleSpace()]
-        }
-        out.append(item(L("Undo"), UIImage(systemName: "arrow.uturn.backward")) { $0.reader?.undoStep(redo: false) })
-        out.append(item(L("Redo"), UIImage(systemName: "arrow.uturn.forward")) { $0.reader?.undoStep(redo: true) })
-        return out
+    func toggleFinger() {
+        InkPrefs.fingerDraws.toggle()
+        for s in surfaces { s.fingerDraws = InkPrefs.fingerDraws }
+        refresh()
     }
 
-    // MARK: 看哪一篇
-
-    /// Mac 上开着的标签（切过去）、跟着 Mac 走、书库里没打开的（请 Mac 打开）。
-    private func docMenu() -> [UIMenuElement] {
-        let many = Set(docs.map(\.ws)).count > 1
-        let open = docs.map { d in
-            UIAction(title: d.title, subtitle: many ? d.ws : nil, state: d.id == selectedDoc ? .on : .off) { [weak self] _ in self?.link.send(["type": "selectDoc", "id": d.id]) }
-        }
-        let follow = UIAction(title: L("Follow the Mac"), image: UIImage(systemName: "macbook"), state: following ? .on : .off) { [weak self] _ in
-            self?.link.send(["type": "selectDoc", "id": ""])
-        }
-        let rest = library.list.filter { !$0.open }.map { d in
-            UIAction(title: d.title) { [weak self] _ in self?.link.send(["type": "openDoc", "id": d.id]) }
-        }
-        return [follow, UIMenu(options: .displayInline, children: open)]
-            + (rest.isEmpty ? [] : [UIMenu(title: L("Open from Library"), subtitle: library.ws, image: UIImage(systemName: "books.vertical"), children: rest)])
+    /// 撤销栈在 Mac 上：发一声，结果照常推回来。
+    func undo(redo: Bool) {
+        reader?.clearLassoSelection()
+        canvas?.clearLassoSelection()
+        link.send(["type": "undo", "redo": redo])
     }
 }

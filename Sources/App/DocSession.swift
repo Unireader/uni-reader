@@ -113,6 +113,8 @@ final class DocSession: ObservableObject, Identifiable {
     /// 页图来自别处（iOS 输入板）；本机的书是 nil，用 `pdf`。
     var remotePages: RemotePages?
     var hasPages: Bool { pdf != nil || remotePages != nil }
+    /// 笔迹的真源在别处（iOS 输入板）；本机的书是 nil。
+    weak var remoteEdits: RemoteInkEdits?
 
     /// 扫描页对齐参数（`SCAN-ALIGN-PLAN.md`）。**开着才非 nil**——开着时「页面」就是对齐后的那张：
     /// 出图、页尺寸、页内归一化坐标（笔迹 / 高亮 / 笔记 / OCR 行框…）全按它。
@@ -127,7 +129,10 @@ final class DocSession: ObservableObject, Identifiable {
         return PageBitmap.displaySize(page, align: pageAlign(i))
     }
     /// 第 i 页的显示纵横比（页高 / 页宽）；拿不到按 A4（`PageAspect.fallback`）。
-    func pageAspect(_ i: Int) -> Double { pageSize(i).map(PageAspect.of) ?? PageAspect.fallback }
+    func pageAspect(_ i: Int) -> Double {
+        if let a = remotePages?.aspects { return a.indices.contains(i) ? a[i] : PageAspect.fallback }
+        return pageSize(i).map(PageAspect.of) ?? PageAspect.fallback
+    }
     /// 显示身份：页图缓存键（内存 + 磁盘）、阅读区 `.id`、平板 `layout.v` 都用它（方案 §3.1）。
     /// 没开对齐 = `contentHash`，行为与对齐功能出现之前逐字节相同。
     var displayKey: String { ScanAlignTable.displayKey(contentHash: contentHash, table: scanAlign) }

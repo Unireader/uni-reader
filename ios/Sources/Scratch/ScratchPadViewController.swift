@@ -91,13 +91,16 @@ class ScratchPadViewController: UIViewController, PHPickerViewControllerDelegate
             UIAction(title: L("Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.askDelete() }]
     }
 
-    func paperMenus(_ p: ScratchPad) -> [UIMenuElement] {
+    func paperMenus(_ p: ScratchPad) -> [UIMenuElement] { Self.paperMenus(p) { [weak self] in self?.change($0) } }
+
+    /// 底色与底纹。`change` = 怎么改这张纸（输入板上是发给 Mac）。
+    static func paperMenus(_ p: ScratchPad, change: @escaping ((inout ScratchPad) -> Void) -> Void) -> [UIMenuElement] {
         let paper = UIMenu(title: L("Paper Color"), image: UIImage(systemName: "paintpalette"), children: ScratchPad.paperPalette.map { c in
             UIAction(title: L(c.name), image: UIImage(systemName: "circle.fill")?.withTintColor(c.color.nsColor, renderingMode: .alwaysOriginal),
-                     state: c.color == p.bg ? .on : .off) { [weak self] _ in self?.change { $0.bg = c.color } }
+                     state: c.color == p.bg ? .on : .off) { _ in change { $0.bg = c.color } }
         })
         let pattern = UIMenu(title: L("Pattern"), image: UIImage(systemName: p.pattern.icon), children: ScratchPattern.allCases.map { k in
-            UIAction(title: k.label, image: UIImage(systemName: k.icon), state: k == p.pattern ? .on : .off) { [weak self] _ in self?.change { $0.pattern = k } }
+            UIAction(title: k.label, image: UIImage(systemName: k.icon), state: k == p.pattern ? .on : .off) { _ in change { $0.pattern = k } }
         })
         return [paper, pattern]
     }

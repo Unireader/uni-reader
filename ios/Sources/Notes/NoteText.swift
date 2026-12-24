@@ -3,18 +3,18 @@ import UIKit
 import UniCore
 
 /// 排好版的 Markdown（批注正文、整篇笔记），用引擎包的只读视图。外观、链接与图片的找法和 Mac 同一份
-/// （`MarkdownLook` / `NoteMarkdownLinks`），这里只管 iOS 上怎么建视图。
+/// （`MarkdownLook` / `NoteMarkdownLinks`），这里只管 iOS 上怎么建视图。没有工作区（输入板）= 双链都当找不到。
 @MainActor
 enum NoteText {
     /// - compact: 批注用小尺度的标题；整篇笔记用引擎默认的。
     /// - baseURL: 相对路径的图片从哪个目录找（笔记文件所在目录）。
     /// - open: 点了指向本工作区里的链接。网址直接交给系统。
-    static func makeView(_ workspace: WorkspaceManager, compact: Bool, baseURL: URL? = nil,
+    static func makeView(_ workspace: WorkspaceManager?, compact: Bool, baseURL: URL? = nil,
                          open: @escaping (LinkTarget) -> Void) -> MarkdownStaticView {
         MarkdownLook.installStrings()
         let v = MarkdownStaticView(baseSize: Float(fontSize))
         if compact { MarkdownLook.applyCompact(v.engine) }
-        v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: baseURL, wiki: workspace.wiki)
+        v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: baseURL, wiki: workspace?.wiki)
         v.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
         v.onLinkClick = { [weak workspace] link in workspace.map { follow(link, in: $0, open: open) } ?? false }
         MarkdownLook.track(v)
@@ -24,12 +24,12 @@ enum NoteText {
     }
 
     /// 可见即所得的编辑区（引擎包的 `MarkdownEditorView`），配置同上；放进界面的是返回的滚动视图。
-    static func makeEditor(_ workspace: WorkspaceManager, text: String, compact: Bool, baseURL: URL? = nil,
+    static func makeEditor(_ workspace: WorkspaceManager?, text: String, compact: Bool, baseURL: URL? = nil,
                            open: @escaping (LinkTarget) -> Void) -> (editor: MarkdownEditorView, scroll: UIScrollView) {
         MarkdownLook.installStrings()
         let v = MarkdownEditorView(engine: MDEngine(dark: false, baseSize: Float(fontSize)))
         if compact { MarkdownLook.applyCompact(v.engine) }
-        v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: baseURL, wiki: workspace.wiki)
+        v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: baseURL, wiki: workspace?.wiki)
         v.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
         v.onLinkClick = { [weak workspace] link in workspace.map { follow(link, in: $0, open: open) } ?? false }
         MarkdownLook.track(v)

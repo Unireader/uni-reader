@@ -163,23 +163,33 @@ public struct LassoRegion {
     public let polygon: [SIMD2<Double>]?
     public let rect: CGRect
 
-    public init(polygon: [SIMD2<Double>]?, rect: CGRect = .zero) { self.polygon = polygon; self.rect = rect }
+    /// 多边形的外框（没有多边形 = nil）。
+    private let box: (lo: SIMD2<Double>, hi: SIMD2<Double>)?
+
+    public init(polygon: [SIMD2<Double>]?, rect: CGRect = .zero) {
+        self.polygon = polygon
+        self.rect = rect
+        box = polygon?.first.map { f in polygon!.reduce((f, f)) { (pointwiseMin($0.0, $1), pointwiseMax($0.1, $1)) } }
+    }
 
     /// 从线上字典解析（`poly` 是摊平的 `[x0, y0, x1, y1, …]`）。
     public init(_ obj: [String: Any]) {
+        var poly: [SIMD2<Double>]?
         if let flat = obj["poly"] as? [Any], flat.count >= 6 {
             let v = flat.map { ($0 as? NSNumber)?.doubleValue ?? 0 }
-            polygon = Swift.stride(from: 0, to: v.count - v.count % 2, by: 2).map { SIMD2(v[$0], v[$0 + 1]) }
-        } else {
-            polygon = nil
+            poly = Swift.stride(from: 0, to: v.count - v.count % 2, by: 2).map { SIMD2(v[$0], v[$0 + 1]) }
         }
         func d(_ k: String) -> Double { (obj[k] as? NSNumber)?.doubleValue ?? 0 }
         let x0 = d("x0"), y0 = d("y0"), x1 = d("x1"), y1 = d("y1")
-        rect = CGRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0))
+        self.init(polygon: poly, rect: CGRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0)))
     }
 
     public func contains(_ p: SIMD2<Double>) -> Bool {
-        if let polygon { return InkEdit.pointInPolygon(p, polygon: polygon) }
+        if let polygon {
+            // 先按外框排除：画板上几千笔，绝大多数点离选区很远
+            guard let box, p.x >= box.lo.x, p.x <= box.hi.x, p.y >= box.lo.y, p.y <= box.hi.y else { return false }
+            return InkEdit.pointInPolygon(p, polygon: polygon)
+        }
         return rect.contains(CGPoint(x: p.x, y: p.y))
     }
 

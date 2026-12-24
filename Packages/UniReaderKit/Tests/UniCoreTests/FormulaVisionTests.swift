@@ -52,7 +52,7 @@ import Testing
         #expect(text.contains("设 A 为三阶矩阵") && text.contains("do not copy"))
         let long = try FormulaVision.request(baseURL: "https://a.b/v1", model: "m", apiKey: "k", png: png, hint: String(repeating: "题", count: 5000))
         let longText = try #require(((try body(long)["messages"] as? [[String: Any]])?[1]["content"] as? [[String: Any]])?[0]["text"] as? String)
-        #expect(longText.filter { $0 == "题" }.count == 2000, "上下文太长只带前 2000 字")
+        #expect(longText.filter { $0 == "题" }.count == FormulaContext.budget, "上下文太长只带前 \(FormulaContext.budget) 字")
     }
 
     @Test func cleanStripsWhatModelsWrapAroundTheFormula() {

@@ -8,14 +8,14 @@ import UniCore
 final class NoteViewController: UIViewController {
     private let id: UUID
     private let session: DocSession
-    private let workspace: WorkspaceManager
+    private let workspace: WorkspaceManager?
     private let open: (LinkTarget) -> Void
     private let quote = UILabel()
     private(set) var body: MarkdownStaticView!
     private var bag = Set<AnyCancellable>()
 
     /// - open: 点了指向本工作区里的链接（这时本面板已经收起）。
-    init(id: UUID, session: DocSession, workspace: WorkspaceManager, open: @escaping (LinkTarget) -> Void) {
+    init(id: UUID, session: DocSession, workspace: WorkspaceManager?, open: @escaping (LinkTarget) -> Void) {
         self.id = id
         self.session = session
         self.workspace = workspace
@@ -58,7 +58,7 @@ final class NoteViewController: UIViewController {
         ])
         setContentScrollView(scroll)
         session.$textNotes.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
-        workspace.wiki.changes.receive(on: DispatchQueue.main).sink { [weak self] in self?.body.reloadWiki() }.store(in: &bag)
+        workspace?.wiki.changes.receive(on: DispatchQueue.main).sink { [weak self] in self?.body.reloadWiki() }.store(in: &bag)
         reload()
     }
 

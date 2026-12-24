@@ -9,6 +9,8 @@ import UniCore
 extension InkClipboard {
 #if os(macOS)
     static let pbType = NSPasteboard.PasteboardType(typeIdentifier)
+    /// 自测换成单独的一份，不动用户的剪贴板。
+    @MainActor static var board = NSPasteboard.general
 #else
     /// 自测换成单独的一份：读系统剪贴板里别处来的内容，系统会弹「允许粘贴」等人点，也不该动用户的剪贴板。
     @MainActor static var board = UIPasteboard.general
@@ -17,7 +19,7 @@ extension InkClipboard {
     /// 剪贴板里现在有没有本 app 的笔迹（菜单/右键项的可用性）。
     @MainActor static func hasInk() -> Bool {
 #if os(macOS)
-        NSPasteboard.general.data(forType: pbType) != nil
+        board.data(forType: pbType) != nil
 #else
         board.contains(pasteboardTypes: [typeIdentifier])   // 只问类型：读内容会弹系统的粘贴确认
 #endif
@@ -28,10 +30,9 @@ extension InkClipboard {
         guard let data = encode(strokes: strokes, notes: notes, space: space, aspect: aspect) else { return }
         let text = plainText(notes: notes)
 #if os(macOS)
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setData(data, forType: pbType)
-        if !text.isEmpty { pb.setString(text, forType: .string) }
+        board.clearContents()
+        board.setData(data, forType: pbType)
+        if !text.isEmpty { board.setString(text, forType: .string) }
 #else
         var item: [String: Any] = [typeIdentifier: data]
         if !text.isEmpty { item["public.utf8-plain-text"] = text }
@@ -41,7 +42,7 @@ extension InkClipboard {
 
     @MainActor static func read() -> Clip? {
 #if os(macOS)
-        NSPasteboard.general.data(forType: pbType).flatMap(decode)
+        board.data(forType: pbType).flatMap(decode)
 #else
         board.data(forPasteboardType: typeIdentifier).flatMap(decode)
 #endif

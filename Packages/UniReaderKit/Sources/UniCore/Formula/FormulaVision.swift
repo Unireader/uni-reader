@@ -53,7 +53,7 @@ public struct FormulaVision: Sendable {
         }
         var ask = "Transcribe the handwriting in this image into LaTeX."
         if let h = hint?.trimmingCharacters(in: .whitespacesAndNewlines), !h.isEmpty {
-            ask += "\n\nContext, only to help you read the handwriting (do not copy it into the answer):\n" + String(h.prefix(2000))
+            ask += "\n\nContext, only to help you read the handwriting (do not copy it into the answer):\n" + String(h.prefix(FormulaContext.budget))
         }
         var body: [String: Any] = [
             "model": model.trimmingCharacters(in: .whitespacesAndNewlines),

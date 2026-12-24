@@ -54,15 +54,10 @@
 "Reconnecting…" = "正在重新连接…";
 "Can’t reach the Mac. Trying again…" = "连不上 Mac，正在重试…";
 "Make sure the pad service is on in UniReader on the Mac, and both are on the same network." = "请确认 Mac 上 UniReader 的平板服务开着，并且两台设备在同一个网络里。";
-"A scratch paper is open on the Mac." = "Mac 上开着一张草稿纸。";
 "What the Mac is showing can’t be shown here yet." = "Mac 上正在看的内容，这里还不能显示。";
-"Open a PDF on the Mac, or pick one here." = "在 Mac 上打开一篇 PDF，或在这里选一篇。";
-"Close It on the Mac" = "在 Mac 上关掉它";
-"No PDF is open on the Mac." = "Mac 上没有打开 PDF。";
 "Scroll" = "滚动";
 "Follow the Mac" = "跟随 Mac";
 "Open from Library" = "从书库打开";
-"New Scratch Paper" = "新建草稿纸";
 "On this network" = "在这个网络里";
 "Not paired yet. Scan the code on the Mac." = "还没配对，扫 Mac 上的二维码。";
 "On the Mac, click the pad button in the UniReader toolbar to show the code." = "在 Mac 上点 UniReader 工具栏里的平板按钮，就会显示二维码。";
@@ -75,3 +70,6 @@
 "The pairing code on the Mac has changed. Scan it again." = "Mac 上的配对码换过了，请重新扫描。";
 "The camera isn’t available." = "相机不能用。";
 "Allow the camera in Settings, or enter the address instead." = "在系统设置里允许使用相机，或者改为填写地址。";
+"Close Scratchpad" = "收起草稿纸";
+"Nothing is open on the Mac." = "Mac 上没有打开东西。";
+"Open something on the Mac, or pick a document here." = "在 Mac 上打开一篇，或在这里选一篇。";

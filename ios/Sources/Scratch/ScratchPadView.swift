@@ -48,7 +48,22 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
 
     var standalone: Bool { session.isBoard && session.board?.id == padID }
     var paged: Bool { standalone && session.isPagedBoard }
-    var images: [BoardImage] { standalone ? session.boardImages : [] }
+    /// 能选中、能挪的图；输入板上图只能看（Mac 不收）。
+    var images: [BoardImage] { uplink == nil ? shownImages : [] }
+    private var shownImages: [BoardImage] { standalone ? session.boardImages : [] }
+
+    // 输入板（真源在 Mac）
+    weak var uplink: InkUplink?
+    /// 图从哪来；nil = 从工作区里读。
+    var fetchImage: ((_ sha: String, _ done: @escaping (CGImage) -> Void) -> Void)?
+    /// 分页画板拉到底：加一页。nil = 本机直接加。
+    var addPage: (() -> Void)?
+    /// 用户自己挪了视口（跟着 Mac 走的不算）。
+    var onUserMove: (() -> Void)?
+    private(set) var userMoved = false
+    private let follower = ScrollFollower()
+    private var following = false
+    private var touching = false
     /// 视口中心所在的页（0 起）变了。
     var onPageChange: () -> Void = {}
     private var shownPage = -1
@@ -79,8 +94,11 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         return s
     }()
     private var pageImageWidth = 0
+#if DEBUG
+    var hasPageImage: Bool { pageSlots.images[0] != nil }
+#endif
 
-    init(session: DocSession, padID: UUID, workspace: WorkspaceManager) {
+    init(session: DocSession, padID: UUID, workspace: WorkspaceManager?) {
         self.session = session
         self.padID = padID
         self.workspace = workspace
@@ -112,10 +130,13 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
     private var gridInk: UIColor { (pad?.inkIsDark ?? true) ? .black : .white }
     private var scale: CGFloat { max(1, traitCollection.displayScale) }
     private var pageRect: CGRect { pad.map { $0.pageRect(aspect: session.pageAspect($0.anchorPage)) } ?? .zero }
-    private var showsPage: Bool { pad.map { $0.showPage && session.pdf?.page(at: $0.anchorPage) != nil } ?? false }
+    private var showsPage: Bool {
+        guard let p = pad, p.showPage else { return false }
+        return session.remotePages.map { $0.aspects.indices.contains(p.anchorPage) } ?? (session.pdf?.page(at: p.anchorPage) != nil)
+    }
     var contentBounds: CGRect? {
         var r = session.inkBounds(pad: padID)
-        for x in (showsPage ? [pageRect] : []) + images.map(\.rect) { r = r.map { $0.union(x) } ?? x }
+        for x in (showsPage ? [pageRect] : []) + shownImages.map(\.rect) { r = r.map { $0.union(x) } ?? x }
         return r
     }
 
@@ -147,8 +168,14 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
     }
 
     private func imagesChanged() {
-        imagesLayer.sync(images)
-        loadMissingImages(images)
+        imagesLayer.sync(shownImages)
+        if let fetchImage {
+            for sha in Set(shownImages.map(\.image)) where !imagesLayer.hasImage(sha) {
+                fetchImage(sha) { [weak self] img in self?.imagesLayer.setImage(img, sha: sha) }
+            }
+        } else {
+            loadMissingImages(shownImages)
+        }
         strokesChanged()
     }
 
@@ -185,7 +212,9 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         CATransaction.commit()
         if !didPlace {
             didPlace = true
-            if keepsViewport, let v = Self.savedViewport(padID) {
+            if didRestore {
+                clampViewport()
+            } else if keepsViewport, let v = Self.savedViewport(padID) {
                 vp = v
                 clampViewport()
             } else {
@@ -213,7 +242,7 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
 
     private static let viewportsKey = "iosBoardViewports"
     /// 题目草稿纸不记（一道题一条，越攒越多），每次打开都摆成「适应内容」。
-    private var keepsViewport: Bool { standalone && session.board?.groupName != LibraryStore.exerciseScratchGroup }
+    private var keepsViewport: Bool { uplink == nil && standalone && session.board?.groupName != LibraryStore.exerciseScratchGroup }
     private static func savedViewport(_ id: UUID) -> ScratchViewport? {
         guard let a = (UserDefaults.standard.dictionary(forKey: viewportsKey)?[id.uuidString] as? [Double]), a.count == 3, a[2] > 0 else { return nil }
         return ScratchViewport(origin: CGPoint(x: a[0], y: a[1]), zoom: a[2])
@@ -247,6 +276,7 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         refreshPageImage()
         refreshLasso()
         if paged, currentPage != shownPage { shownPage = currentPage; onPageChange() }
+        if userMoved, !following { onUserMove?() }
     }
 
     private func layoutPage() {
@@ -268,6 +298,15 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
 
     private func refreshPageImage() {
         guard didPlace else { return }
+        if showsPage, let p = pad, let remote = session.remotePages, let key = wantedPageKey(), let w = key.baseWidth {
+            guard w != pageImageWidth || pageSlots.images[0] == nil else { return }
+            pageSlots.want([key])
+            remote.fetch(page: p.anchorPage, width: w, night: false) { [weak self] img in
+                guard let self, self.pageSlots.deliver(img, key: key, page: 0, current: { [weak self] _ in self?.wantedPageKey() }) else { return }
+                self.pageImageWidth = w   // Mac 出图有上限，来的可能没有要的那么宽：按要的记，免得一直重取
+            }
+            return
+        }
         guard let p = pad, showsPage, let pdf = session.pdf, let key = wantedPageKey(), let w = key.baseWidth else {
             pageSlots.removeAll()
             pageImageWidth = 0
@@ -288,6 +327,8 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
 
     private func animate(to target: ScratchViewport) {
         velocity = nil
+        userMoved = true
+        follower.reset()
         anim = (vp, target, CACurrentMediaTime())
         startLink()
     }
@@ -300,8 +341,36 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         link = l
     }
 
+    /// 摆到记着的位置。用户已经动过就不摆了。
+    func restore(_ v: ScratchViewport) {
+        guard !userMoved, v.zoom > 0 else { return }
+        fitWhenLoaded = false
+        vp = v
+        didRestore = true
+        guard didPlace else { return }
+        clampViewport()
+        viewportChanged()
+    }
+    private var didRestore = false
+
+    /// 分页画板跟着 Mac 滚到这里（`BOARD-NOTE-PLAN.md §12`，只管竖向）。手指按着、惯性没停时不跟。
+    func follow(page: Int, frac: Double) {
+        guard paged, didPlace, !touching, velocity == nil, anim == nil else { return }
+        let l = session.boardLayout
+        follower.pageCount = l.count
+        follower.apply(ScrollAnchor(page: page, frac: frac, seq: 0, origin: "pad"),
+                       currentProgress: l.anchor(viewportY: Double(vp.origin.y), zoom: Double(vp.zoom), anchorLine: Double(Self.edge)).map { Double($0.page) + $0.frac })
+        startLink()
+    }
+
+    /// 眼下滚到哪（和 Mac 同步用的口径）。
+    var syncAnchor: (page: Int, frac: Double)? {
+        paged ? session.boardLayout.anchor(viewportY: Double(vp.origin.y), zoom: Double(vp.zoom), anchorLine: Double(Self.edge)) : nil
+    }
+
     func stopMotion() {
         velocity = nil
+        follower.reset()
         anim = nil
         link?.invalidate()
         link = nil
@@ -324,7 +393,14 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
             let k = pow(Double(UIScrollView.DecelerationRate.normal.rawValue), dt * 1000)   // 和系统滚动同一个衰减
             velocity = hypot(v.x, v.y) * k < 12 || vp == before ? nil : CGPoint(x: v.x * k, y: v.y * k)
         }
-        if anim == nil, velocity == nil { link?.invalidate(); link = nil }
+        if follower.isActive, let p = follower.step(now: now) {
+            following = true
+            vp.origin.y = CGFloat(session.boardLayout.viewportY(position: p, zoom: Double(vp.zoom), anchorLine: Double(Self.edge)))
+            clampViewport()
+            viewportChanged()
+            following = false
+        }
+        if anim == nil, velocity == nil, !follower.isActive { link?.invalidate(); link = nil }
     }
 
     /// 内容跟着手指走 `d`（屏幕点）。
@@ -338,6 +414,7 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
     /// 手指拖着走。分页画板到底之后接着往上拉：拉够一段就在末尾加一页。
     func dragBy(_ d: CGPoint) {
         fitWhenLoaded = false
+        userMoved = true
         let want = vp.origin.y - d.y / vp.zoom
         moveBy(d)
         guard paged else { return }
@@ -345,7 +422,7 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         if over > 0 { pullOver += over } else if d.y > 0 { pullOver = 0 }
         if !pullFired, pullOver >= 110 {
             pullFired = true
-            session.appendBoardPages(1)
+            if let addPage { addPage() } else { session.appendBoardPages(1) }
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
         pullHint.isHidden = pullFired || pullOver < 12
@@ -360,7 +437,7 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         guard let img = UIPasteboard.general.image, let data = img.pngData() else { return }
         insertImages([(data, "")], at: vp.toCanvas(cursor ?? CGPoint(x: bounds.midX, y: bounds.midY)))
     }
-    private var canPaste: Bool { InkClipboard.hasInk() || (standalone && UIPasteboard.general.hasImages) }
+    private var canPaste: Bool { uplink != nil || InkClipboard.hasInk() || (standalone && UIPasteboard.general.hasImages) }
 
     func zoomBy(_ f: CGFloat, at p: CGPoint) {
         vp = vp.zoomed(by: f, anchorScreen: p)
@@ -397,17 +474,18 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
 
     @objc private func panned(_ g: UIPanGestureRecognizer) {
         switch g.state {
-        case .began: stopMotion()
+        case .began: stopMotion(); touching = true
         case .changed:
             dragBy(g.translation(in: self))
             g.setTranslation(.zero, in: self)
         case .ended:
+            touching = false
             dragEnded()
             let v = g.velocity(in: self)
             guard pinch.state != .changed, hypot(v.x, v.y) > 80 else { return }
             velocity = v
             startLink()
-        case .cancelled, .failed: dragEnded()
+        case .cancelled, .failed: touching = false; dragEnded()
         default: break
         }
     }
@@ -416,6 +494,7 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         if g.state == .began { stopMotion() }
         guard g.state == .changed else { return }
         fitWhenLoaded = false
+        userMoved = true
         zoomBy(g.scale, at: g.location(in: self))
         g.scale = 1
     }
@@ -436,6 +515,7 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
     func beginStroke(_ s: [Sample]) -> Bool {
         guard didPlace, tool != .read, let first = s.first else { return false }
         stopMotion()
+        touching = true
         fitWhenLoaded = false
         if first.isPencil { pan.isEnabled = false }   // 笔写着的时候手掌蹭到屏幕不许平移
         switch tool {
@@ -445,7 +525,9 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
             lassoDrag = (lassoBeginMode(at: first.at), false, had)
             editMenu?.dismissMenu()
         case .erase: erase(s)
-        default: session.scratchBegin(pad: padID, color: pen.color, width: pen.width, type: pen.type, points: s.map(ink))
+        default:
+            session.scratchBegin(pad: padID, color: pen.color, width: uplink?.width(pen.width, zoom: Double(vp.zoom)) ?? pen.width, type: pen.type, points: s.map(ink))
+            if let uplink, let st = session.scratchLive { uplink.began(st, pencil: first.isPencil) }
         }
         return true
     }
@@ -459,11 +541,14 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
         } else if tool == .erase {
             erase(s)
         } else if let end = session.scratchLive?.points.last {
-            session.scratchAppend(s.map(ink).filter { $0.x != end.x || $0.y != end.y })
+            let pts = s.map(ink).filter { $0.x != end.x || $0.y != end.y }
+            session.scratchAppend(pts)
+            uplink?.moved(pts)
         }
     }
 
     func endStroke(cancelled: Bool) {
+        touching = false
         if !pan.isEnabled { pan.isEnabled = true }
         if let d = lassoDrag {
             lassoDrag = nil
@@ -476,11 +561,18 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
             }
             return
         }
+        if let uplink {
+            let live = session.scratchLive
+            session.scratchLive = nil
+            if tool == .erase { uplink.eraseEnded() } else { uplink.ended(live, cancelled: cancelled) }
+            return
+        }
         if cancelled { session.scratchCancel() } else { session.scratchEnd() }
         session.scratchUndo.seal()   // 一次拖动里的擦除并成一步撤销
     }
 
     private func erase(_ s: [Sample]) {
+        if let uplink { uplink.erase(s.map(ink), page: 0); return }
         session.scratchErase(s.map(ink), radius: InkPrefs.eraserRadius, wholeStroke: InkPrefs.eraserMode == .stroke)
     }
 
@@ -494,7 +586,21 @@ final class ScratchPadView: UIView, InkSurface, UIGestureRecognizerDelegate, UIE
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         if configuration.identifier as? String == "paste" {
             let p = configuration.sourcePoint
-            return UIMenu(children: [UIAction(title: L("Paste")) { [weak self] _ in self?.cursor = p; self?.pasteInk() }])
+            return UIMenu(children: [UIAction(title: L("Paste")) { [weak self] _ in
+                guard let self else { return }
+                if let uplink = self.uplink { uplink.paste(page: 0, at: self.vp.toCanvas(p)); return }
+                self.cursor = p
+                self.pasteInk()
+            }])
+        }
+        if uplink != nil {
+            return UIMenu(children: [true, false].map { cut in
+                UIAction(title: cut ? L("Cut") : L("Copy")) { [weak self] _ in
+                    guard let self, let ids = self.lassoSel?.ids else { return }
+                    if cut { self.clearLassoSelection() }
+                    self.uplink?.clip(cut: cut, page: 0, strokes: ids, notes: [])
+                }
+            })
         }
         return UIMenu(children: [
             UIAction(title: L("Cut")) { [weak self] _ in self?.cutLassoSelection() },

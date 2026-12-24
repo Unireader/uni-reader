@@ -1,8 +1,8 @@
 import AppKit
 import UniCore
 
-/// 框选的笔迹识别成公式（`HANDWRITING-MATH-PLAN.md §9`）：两条路——用户自己填的视觉接口（结果进面板，可改、可插成文字笔记），
-/// 或把图交给这扇窗的 Agent（回答在 Agent 面板里）。入口在阅读区右键菜单，选中集里有笔迹才出现。
+/// 框选的笔迹识别成公式（`HANDWRITING-MATH-PLAN.md §9`）：两条路——用户自己填的视觉接口（结果进面板，可改、可插成文字笔记；
+/// 请求里带上这一页的文字帮着辨认，§9.5），或把图交给这扇窗的 Agent（回答在 Agent 面板里）。入口在阅读区右键菜单，选中集里有笔迹才出现。
 extension ReaderView {
     /// 框选选中集里的笔迹（只算笔迹，不算一起选中的文字笔记）。
     var lassoStrokes: [InkStroke] {
@@ -14,6 +14,17 @@ extension ReaderView {
     func lassoFormulaImage() -> Data? {
         guard let sel = lassoSelection, let size = session.pageSize(sel.page) else { return nil }
         return FormulaInkImage.png(strokes: lassoStrokes, pageSize: size)
+    }
+
+    /// 带给模型帮着辨认的上下文：框选所在那一页的文字（`FormulaContext`，§9.5）。来源与拖选文字是同一份——
+    /// 有 OCR 文本层用它，没有用 PDF 自带的文字；整页放不下时只带离框选最近的那一段。这一页没有文字 = nil。
+    func lassoFormulaHint() -> String? {
+        guard let sel = lassoSelection else { return nil }
+        let runs = pageBoxHits(page: sel.page, box: CGRect(x: 0, y: 0, width: 1, height: 1)).map {
+            TextRun(text: $0.text, x: $0.rect.minX, y: $0.rect.minY, w: $0.rect.width, h: $0.rect.height)
+        }
+        let text = FormulaContext.pageText(runs, near: sel.bounds)
+        return text.isEmpty ? nil : text
     }
 
     /// 右键菜单里的两项（选中集里没有笔迹 = 空）。
@@ -37,9 +48,10 @@ extension ReaderView {
             return
         }
         let page = sel.page, bounds = sel.bounds, ids = sel.strokeIDs
+        let hint = lassoFormulaHint()
         presentSheet(FormulaSheetController(.init(
             image: png,
-            recognize: { try await client.recognize(png: png) },
+            recognize: { try await client.recognize(png: png, hint: hint) },
             onInsert: { [weak self] latex, deleteInk in
                 self?.dismissSheet()
                 self?.insertFormulaNote(latex, page: page, bounds: bounds, deleting: deleteInk ? ids : [])

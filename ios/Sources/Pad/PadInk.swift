@@ -3,11 +3,16 @@ import UniCore
 
 /// 在输入板上写：边画边发给 Mac，本机先显示，等 Mac 的回推（真源）到了再换掉（`PROTOCOL.md §4.2` 的 `ackRel`）。
 /// - 写：回推里还没有的那几笔叠在最后面，序号被 `ackRel` 追上就销账；
-/// - 擦：本机擦完后，比这次擦除旧的整份回推丢掉，免得擦掉的又冒出来。
+/// - 擦：本机擦完后，比这次擦除旧的整份回推丢掉，免得擦掉的又冒出来；
+/// - 框选：本机先挪好，Mac 每收一次回一整份，最后那份到之前的都是旧样子，不用。
 @MainActor
-final class PadInk: InkUplink {
+final class PadInk: InkUplink, RemoteInkEdits {
+    /// 写在书页上，还是写在一张纸上（草稿纸 / 画板，坐标是画布点）。
+    enum Place: Equatable { case page, canvas(UUID) }
+
     private let link: PadLink
     private let session: DocSession
+    let place: Place
     /// Mac 那份。
     private(set) var truth: [InkStroke] = []
     /// 写完了、Mac 还没回推的。
@@ -23,11 +28,23 @@ final class PadInk: InkUplink {
     private var sent = false
     private var flushWork: DispatchWorkItem?
     private(set) var heldPage: Int?
-    private static let holdTime = 0.12, holdMove = 0.02
+    private static let holdTime = 0.12
+    private var holdMove: Double { place == .page ? 0.02 : 0.02 * ScratchPad.eraserRefWidth }
+    /// 发出去还没等到回推的框选 / 剪切有几次，和这期间压下来的那份回推。
+    private var edits = 0
+    private var skipped: (list: [[String: Any]], ack: UInt32)?
+    private var editTimeout: DispatchWorkItem?
 
-    init(link: PadLink, session: DocSession) {
+    init(link: PadLink, session: DocSession, place: Place = .page) {
         self.link = link
         self.session = session
+        self.place = place
+        session.remoteEdits = self
+    }
+
+    private var shown: [InkStroke] {
+        get { place == .page ? session.strokes : session.scratchStrokes }
+        set { if place == .page { session.strokes = newValue } else { session.scratchStrokes = newValue } }
     }
 
     // MARK: 写
@@ -49,7 +66,7 @@ final class PadInk: InkUplink {
         guard let s = stroke, !pts.isEmpty else { return }
         guard sent else {
             held += pts
-            if let a = s.points.first, pts.contains(where: { hypot(Double($0.x - a.x), Double($0.y - a.y)) > Self.holdMove }) { flush() }
+            if let a = s.points.first, pts.contains(where: { hypot(Double($0.x - a.x), Double($0.y - a.y)) > holdMove }) { flush() }
             return
         }
         link.reliable(["type": "ink", "phase": "move", "pts": Self.wire(pts)])
@@ -91,6 +108,7 @@ final class PadInk: InkUplink {
         if let s = stroke {
             heldPage = s.page
             session.liveStroke = nil
+            session.scratchLive = nil
         } else if !pending.isEmpty {
             pending.removeLast()
             show()
@@ -102,8 +120,9 @@ final class PadInk: InkUplink {
     func erase(_ pts: [InkPoint], page: Int) {
         lastErase = link.reliable(["type": "erase", "phase": "move", "page": page, "pts": pts.map { [NSNumber(value: $0.x), NSNumber(value: $0.y)] }])
         let at = pts.map { InkPoint($0.x, $0.y, Float(page)) }
+        let r = place == .page ? eraser.radius : eraser.radius * ScratchPad.eraserRefWidth
         func cut(_ list: [InkStroke]) -> [InkStroke] {
-            InkEdit.erase(list, points: at, radius: eraser.radius, wholeStroke: eraser.mode == .stroke) { $0.page == page } ?? list
+            InkEdit.erase(list, points: at, radius: r, wholeStroke: eraser.mode == .stroke) { $0.page == page } ?? list
         }
         truth = cut(truth)
         pending = pending.flatMap { p in cut([p.stroke]).map { ($0, p.seq) } }
@@ -119,7 +138,13 @@ final class PadInk: InkUplink {
     /// - reconnected: 重新连上后的第一份整表。断线时写的还没有序号，不能按序号销账：和这一份比过，Mac 没有的补发。
     func received(_ list: [[String: Any]], ack: UInt32, append: Bool, reconnected: Bool = false) {
         if !append, !reconnected, ack != 0, ack < lastErase { return }
-        var fresh = list.compactMap(Self.stroke)
+        if reconnected { edits = 0 }
+        if !append, edits > 0 {
+            edits -= 1
+            if edits > 0 { skipped = (list, ack); return }
+        }
+        if !append { skipped = nil; editTimeout?.cancel() }
+        var fresh = list.compactMap(stroke)
         // 和手上的是同一笔就沿用原来那个（身份不变，画面不用重画）
         var have = Dictionary(grouping: (append ? [] : truth) + pending.map(\.stroke), by: Self.sign)
         for i in fresh.indices { if let old = have[Self.sign(fresh[i])]?.popLast() { fresh[i] = old } }
@@ -151,16 +176,71 @@ final class PadInk: InkUplink {
 
     private func show() {
         let all = truth + pending.map(\.stroke)
-        if session.strokes != all { session.strokes = all }
+        if shown != all { shown = all }
+    }
+
+    // MARK: 框选与剪贴板
+
+    func willEdit(_ e: RemoteInkEdit, page: Int, strokes: Set<UUID>, notes: Set<UUID>) {
+        var m: [String: Any] = ["page": page, "poly": polygon(page: page, strokes: strokes, notes: notes)]
+        switch e {
+        case .move(let dx, let dy): m["type"] = "lassoMove"; m["dx"] = dx; m["dy"] = dy
+        case .scale(let a, let sx, let sy): m["type"] = "lassoScale"; m["ax"] = a.x; m["ay"] = a.y; m["sx"] = sx; m["sy"] = sy
+        }
+        link.send(m)
+        awaitReply()
+    }
+
+    /// 本机改好的样子收进自己这份账里。
+    func didEdit() {
+        let now = shown, mine = Set(pending.map(\.stroke.id))
+        truth = now.filter { !mine.contains($0.id) }
+        pending = pending.compactMap { p in now.first { $0.id == p.stroke.id }.map { ($0, p.seq) } }
+    }
+
+    func clip(cut: Bool, page: Int, strokes: Set<UUID>, notes: Set<UUID>) {
+        link.send(["type": "clip", "op": cut ? "cut" : "copy", "page": page, "poly": polygon(page: page, strokes: strokes, notes: notes)])
+        guard cut else { return }
+        shown = shown.filter { !strokes.contains($0.id) }   // 批注等 Mac 回推再消失
+        didEdit()
+        awaitReply()
+    }
+
+    func paste(page: Int, at p: CGPoint) { link.send(["type": "clip", "op": "paste", "page": page, "nx": Double(p.x), "ny": Double(p.y)]) }
+
+    private func polygon(page: Int, strokes ids: Set<UUID>, notes: Set<UUID>) -> [Double] {
+        let here = shown.filter { $0.page == page }
+        return PadSelection.polygon(strokes: here.filter { ids.contains($0.id) }, others: here.filter { !ids.contains($0.id) },
+                                    centers: session.textNotes.filter { notes.contains($0.id) }.map { CGPoint(x: $0.anchor.midX, y: $0.anchor.midY) },
+                                    half: place == .page ? 2e-5 : 0.02)
+    }
+
+    /// Mac 什么都没圈中时可能不回：等 1.5 秒，把压着的那份用上。
+    private func awaitReply() {
+        edits += 1
+        editTimeout?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, self.edits > 0 else { return }
+            self.edits = 0
+            if let s = self.skipped { self.received(s.list, ack: s.ack, append: false) }
+        }
+        editTimeout = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: w)
     }
 
     private static func wire(_ pts: [InkPoint]) -> [[NSNumber]] { pts.map { [NSNumber(value: $0.x), NSNumber(value: $0.y), NSNumber(value: $0.z)] } }
 
-    private static func stroke(_ d: [String: Any]) -> InkStroke? {
+    private func stroke(_ d: [String: Any]) -> InkStroke? {
         let pts = InkWire.points(d["pts"]), pen = d["pen"] as? [String: Any]
-        guard !pts.isEmpty, let page = (d["page"] as? NSNumber)?.intValue else { return nil }
-        return InkStroke(page: page, color: .parse(pen?["color"] as? String), width: (pen?["w"] as? NSNumber)?.doubleValue ?? 8,
-                         type: PenBrushType(rawValue: pen?["t"] as? String ?? "") ?? .ballpoint, points: pts, layerId: InkLayer.defaultID)
+        guard !pts.isEmpty else { return nil }
+        let color = InkColor.parse(pen?["color"] as? String), width = (pen?["w"] as? NSNumber)?.doubleValue ?? 8
+        let type = PenBrushType(rawValue: pen?["t"] as? String ?? "") ?? .ballpoint
+        switch place {
+        case .canvas(let pad): return InkStroke(page: 0, color: color, width: width, type: type, points: pts, padId: pad)
+        case .page:
+            guard let page = (d["page"] as? NSNumber)?.intValue else { return nil }
+            return InkStroke(page: page, color: color, width: width, type: type, points: pts, layerId: InkLayer.defaultID)
+        }
     }
 
     /// 认「同一笔」：页、点数、首尾两点（线上不带编号）。

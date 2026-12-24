@@ -54,15 +54,10 @@
 "Reconnecting…" = "Reconnecting…";
 "Can’t reach the Mac. Trying again…" = "Can’t reach the Mac. Trying again…";
 "Make sure the pad service is on in UniReader on the Mac, and both are on the same network." = "Make sure the pad service is on in UniReader on the Mac, and both are on the same network.";
-"A scratch paper is open on the Mac." = "A scratch paper is open on the Mac.";
 "What the Mac is showing can’t be shown here yet." = "What the Mac is showing can’t be shown here yet.";
-"Open a PDF on the Mac, or pick one here." = "Open a PDF on the Mac, or pick one here.";
-"Close It on the Mac" = "Close It on the Mac";
-"No PDF is open on the Mac." = "No PDF is open on the Mac.";
 "Scroll" = "Scroll";
 "Follow the Mac" = "Follow the Mac";
 "Open from Library" = "Open from Library";
-"New Scratch Paper" = "New Scratch Paper";
 "On this network" = "On this network";
 "Not paired yet. Scan the code on the Mac." = "Not paired yet. Scan the code on the Mac.";
 "On the Mac, click the pad button in the UniReader toolbar to show the code." = "On the Mac, click the pad button in the UniReader toolbar to show the code.";
@@ -75,3 +70,6 @@
 "The pairing code on the Mac has changed. Scan it again." = "The pairing code on the Mac has changed. Scan it again.";
 "The camera isn’t available." = "The camera isn’t available.";
 "Allow the camera in Settings, or enter the address instead." = "Allow the camera in Settings, or enter the address instead.";
+"Close Scratchpad" = "Close Scratchpad";
+"Nothing is open on the Mac." = "Nothing is open on the Mac.";
+"Open something on the Mac, or pick a document here." = "Open something on the Mac, or pick a document here.";

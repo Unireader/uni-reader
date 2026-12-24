@@ -185,11 +185,11 @@ final class SearchViewController: UITableViewController, UISearchResultsUpdating
 final class NoteEditorViewController: UIViewController {
     private let target: NoteEditorTarget
     private let session: DocSession
-    private let workspace: WorkspaceManager
+    private let workspace: WorkspaceManager?
     private let quote = UILabel()
     private(set) var editor: MarkdownEditorView!
 
-    init(target: NoteEditorTarget, session: DocSession, workspace: WorkspaceManager) {
+    init(target: NoteEditorTarget, session: DocSession, workspace: WorkspaceManager?) {
         self.target = target
         self.session = session
         self.workspace = workspace

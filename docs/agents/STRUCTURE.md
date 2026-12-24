@@ -300,6 +300,7 @@
 
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
+| `Packages/UniReaderKit/Sources/UniCore/Formula/FormulaContext.swift` | 识别手写式子时带给模型的上下文：框选所在那一页的文字，整页放不下时取离框选最近那一行前后连着的几行（最多 2000 字）。 | HANDWRITING-MATH-PLAN.md §9.5 | `UniCoreTests/FormulaContextTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Formula/FormulaInkImage.swift` | 选中的笔迹画成给模型看的图：白底黑笔、线宽统一、四周留边、长边 1024 像素。 | HANDWRITING-MATH-PLAN.md §9 | `UniCoreTests/FormulaInkImageTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Formula/FormulaVision.swift` | 手写公式识别的视觉接口那条：拼 OpenAI 兼容的对话请求（图片放在消息里）、取回答、把回答收拾成光秃秃的 LaTeX。 | HANDWRITING-MATH-PLAN.md §9 | `UniCoreTests/FormulaVisionTests` |
 
@@ -395,6 +396,7 @@
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
 | `Packages/UniReaderKit/Sources/UniCore/Pad/PadPairing.swift` | 平板 / 手机与 Mac 配对：配对码指纹、二维码里那条地址的解析。Mac 与 iOS 共用。 | PROTOCOL.md §8 | `UniCoreTests/PadPairingTests` |
+| `Packages/UniReaderKit/Sources/UniCore/Pad/PadSelection.swift` | 输入板框选：按「选中的是哪几笔」造一个只圈住它们的多边形（线上的笔迹没有编号）。iOS 用。 | PROTOCOL.md §4.1 | `UniCoreTests/PadSelectionTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/FloatingCardGeometry.swift` | 浮在阅读区上的小卡片（参考窗 / 跳转历史 / 搜索结果）的尺寸与摆位。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/FloatingCardGeometryTests`、`UniReaderTests/FloatingCardGeometryTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/FitWidth.swift` | 页宽用的可用宽（按滚动视图外框算，扣内边距、常驻滚动条与半点余量），阅读区与参考窗共用。 | CLEANUP-PLAN.md | `UniCoreTests/FitWidthTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/JumpHistory.swift` | 阅读区跳转历史（`JumpHistory`、一条 `JumpMark`、来源类别 `JumpKind`）：只在内存里，不落库、不上线。 | — | `UniCoreTests/JumpHistoryTests` |
@@ -726,7 +728,7 @@
 | `Sources/Reader/ReaderPinView.swift` | 页面上的一枚图钉（文字批注 / 图片笔记 / 草稿纸 / 书签缎带），浮在阅读区上方的覆盖层里（`ReaderOverlayView`）， 屏幕点固定尺寸，不随页面缩放（与 SwiftUI 版一样）。 | APPKIT-REWRITE-PLAN.md | 自测 `overlayPins` |
 | `Sources/Reader/ReaderScrollView.swift` | 阅读区的 clip view：内容比可见区窄时水平居中（缩小到 fit 以下、或画板页边之外还有余量时）。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderSupportTypes.swift` | 阅读区的几样纯数据类型（2026-09 从原 SwiftUI 版各视图文件里搬出来，内容未改）。 | APPKIT-REWRITE-PLAN.md | — |
-| `Sources/Reader/ReaderView+Formula.swift` | 框选的笔迹识别成公式：右键菜单的两项、走视觉接口 / 交给 Agent 两条流程、结果存成文字笔记。 | HANDWRITING-MATH-PLAN.md §9 | 自测 `formula` |
+| `Sources/Reader/ReaderView+Formula.swift` | 框选的笔迹识别成公式：右键菜单的两项、走视觉接口（带上这一页的文字）/ 交给 Agent 两条流程、结果存成文字笔记。 | HANDWRITING-MATH-PLAN.md §9 | 自测 `formula` |
 | `Sources/Reader/ReaderView+Actions.swift` | 阅读区里的「动作」：批注 / 高亮 / 图片笔记 / 书签 / 草稿纸 / 复制链接 / 卡片与图钉提交 / 问 Agent。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+Canvas.swift` | 画板模式：页边软边界的生长与补偿（v12；做法沿用原 SwiftUI 版，2026-09 改写成 AppKit）。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+Follow.swift` | 滚动锚点：本机滚动上报（节流）、接收别处发来的锚点（平板 / 目录 / 搜索 / 跳转）并平滑跟随。 | APPKIT-REWRITE-PLAN.md | — |
