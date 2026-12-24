@@ -20,6 +20,12 @@ extension ReaderView {
             paste.isEnabled = InkClipboard.hasInk()
             m.addItem(paste)
             m.addItem(ClosureMenuItem(L("Delete")) { [weak self] in self?.deleteLassoSelection() })
+            // 选中的笔迹识别成公式（视觉接口 / 交给 Agent，`HANDWRITING-MATH-PLAN.md §9`）
+            let formula = formulaMenuItems()
+            if !formula.isEmpty {
+                m.addItem(.separator())
+                formula.forEach(m.addItem)
+            }
             m.addItem(.separator())
         } else if app.pointerTool == .lasso, InkClipboard.hasInk() {
             m.addItem(ClosureMenuItem(L("Paste")) { [weak self] in self?.pasteInk() })

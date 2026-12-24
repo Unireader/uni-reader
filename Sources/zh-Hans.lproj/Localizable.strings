@@ -1806,3 +1806,21 @@
 "Submit (⌘Return)" = "提交（⌘Return）";
 "Show Answer Box" = "展开作答框";
 "Unsubmitted answer" = "有没提交的作答";
+/* 手写公式识别（2026-12-24，HANDWRITING-MATH-PLAN.md §9） */
+"The service address isn’t a valid http(s) address." = "接口地址不是有效的 http(s) 地址。";
+"The service answered with an error (%d)." = "接口回了错误（%d）。";
+"The service answered with an error (%d): %@" = "接口回了错误（%d）：%@";
+"The service’s answer couldn’t be read." = "接口回的内容认不出来。";
+"The service gave no result." = "接口没有给出结果。";
+"Delete the handwriting after inserting" = "插入后删掉这些笔迹";
+"Recognize as Formula" = "识别为公式";
+"Recognize as Formula…" = "识别为公式…";
+"Recognizing…" = "正在识别…";
+"Insert as Note" = "插入为文字笔记";
+"Ask %@ to Recognize the Formula" = "让 %@ 识别公式";
+"Set up a vision model first" = "先设置一个能看图的模型";
+"Formula recognition sends the handwriting to a model that accepts images. Fill in its address and model name in Settings › Agent." = "公式识别要把笔迹发给一个能看图的模型。请在 设置 › Agent 里填它的地址和模型名称。";
+"Selected handwriting" = "选中的笔迹";
+"Please turn this handwriting into LaTeX." = "请把这段手写内容转成 LaTeX。";
+"Handwritten Formulas" = "手写公式识别";
+"An OpenAI-compatible chat model that accepts images. Select handwriting with the lasso, then right-click › Recognize as Formula." = "填一个 OpenAI 兼容、能看图的对话模型。用框选选中笔迹后，右键 ›「识别为公式」。";

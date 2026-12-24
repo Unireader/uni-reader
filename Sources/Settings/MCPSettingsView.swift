@@ -53,6 +53,7 @@ struct MCPSettingsView: View {
             agentSection
             writesSection
             searchSection
+            formulaSection
             listenSection
             tokenSection
             configSection
@@ -185,6 +186,30 @@ struct MCPSettingsView: View {
             Text(L("Search"))
         } footer: {
             Text(L("Agents search all PDFs, notes, annotations and exercises of a workspace with the search tool; the index is kept up to date by itself and stored outside the workspace. With search by meaning on, passages that say the same thing in other words are found too. The model on this Mac (Qwen3-Embedding-0.6B, downloaded once, about 1.2 GB) works offline and nothing leaves your Mac. With an OpenAI-compatible API (for example BAAI/bge-m3 on SiliconFlow) the text of your PDFs and notes is sent to that service."))
+        }
+    }
+
+    // MARK: - 手写公式识别（`HANDWRITING-MATH-PLAN.md §9`）
+
+    @AppStorage(FormulaRecognitionSettings.urlKey) private var formulaURL = ""
+    @AppStorage(FormulaRecognitionSettings.modelKey) private var formulaModel = ""
+    /// 密钥的界面镜像（本体在 Keychain）。
+    @State private var formulaKey = ""
+
+    private var formulaSection: some View {
+        Section {
+            TextField(L("Address"), text: $formulaURL, prompt: Text("https://…/v1"))
+                .textFieldStyle(.roundedBorder)
+            TextField(L("Model Name"), text: $formulaModel)
+                .textFieldStyle(.roundedBorder)
+            SecureField(L("API Key"), text: $formulaKey)
+                .textFieldStyle(.roundedBorder)
+                .onAppear { formulaKey = FormulaRecognitionSettings.apiKey }
+                .onChange(of: formulaKey) { _, v in FormulaRecognitionSettings.apiKey = v }
+        } header: {
+            Text(L("Handwritten Formulas"))
+        } footer: {
+            Text(L("An OpenAI-compatible chat model that accepts images. Select handwriting with the lasso, then right-click › Recognize as Formula."))
         }
     }
 

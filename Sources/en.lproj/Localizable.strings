@@ -1804,3 +1804,21 @@
 "Submit (⌘Return)" = "Submit (⌘Return)";
 "Show Answer Box" = "Show Answer Box";
 "Unsubmitted answer" = "Unsubmitted answer";
+/* 手写公式识别（2026-12-24，HANDWRITING-MATH-PLAN.md §9） */
+"The service address isn’t a valid http(s) address." = "The service address isn’t a valid http(s) address.";
+"The service answered with an error (%d)." = "The service answered with an error (%d).";
+"The service answered with an error (%d): %@" = "The service answered with an error (%d): %@";
+"The service’s answer couldn’t be read." = "The service’s answer couldn’t be read.";
+"The service gave no result." = "The service gave no result.";
+"Delete the handwriting after inserting" = "Delete the handwriting after inserting";
+"Recognize as Formula" = "Recognize as Formula";
+"Recognize as Formula…" = "Recognize as Formula…";
+"Recognizing…" = "Recognizing…";
+"Insert as Note" = "Insert as Note";
+"Ask %@ to Recognize the Formula" = "Ask %@ to Recognize the Formula";
+"Set up a vision model first" = "Set up a vision model first";
+"Formula recognition sends the handwriting to a model that accepts images. Fill in its address and model name in Settings › Agent." = "Formula recognition sends the handwriting to a model that accepts images. Fill in its address and model name in Settings › Agent.";
+"Selected handwriting" = "Selected handwriting";
+"Please turn this handwriting into LaTeX." = "Please turn this handwriting into LaTeX.";
+"Handwritten Formulas" = "Handwritten Formulas";
+"An OpenAI-compatible chat model that accepts images. Select handwriting with the lasso, then right-click › Recognize as Formula." = "An OpenAI-compatible chat model that accepts images. Select handwriting with the lasso, then right-click › Recognize as Formula.";

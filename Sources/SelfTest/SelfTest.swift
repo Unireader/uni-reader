@@ -56,6 +56,7 @@ final class SelfTest {
         // 🔴 自测全程不碰钥匙串（副本的家目录是临时的，钥匙串却是用户真的那个）：服务器令牌只记内存、在线向量接口的密钥用空串
         MainActor.assumeIsolated { ServerAccounts.selfTestTokens = [:] }
         SemanticSearchSettings.selfTestAPIKey = ""
+        FormulaRecognitionSettings.selfTestAPIKey = ""
         return true
     }
 
