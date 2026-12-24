@@ -12,9 +12,7 @@ final class ReaderViewController: UIViewController {
     private let documentId: String
     private(set) var reader: ReaderView?
     private var bag = Set<AnyCancellable>()
-    // 写字用的（工具条在 `ReaderViewController+Ink`）
-    var pens = PenPresets.load()
-    var penIndex = 0
+    private(set) lazy var ink = InkToolbar(host: self, session: session, layers: true) { [weak self] in self?.updateItems() }
 
     var session: DocSession { docTab.session }
 
@@ -59,6 +57,13 @@ final class ReaderViewController: UIViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         hasAppeared = true
+        ink.reloadPens()   // 草稿纸上可能换过笔
+        if let reader { navigationController?.setToolbarHidden(reader.tool == .read, animated: animated) }
+    }
+
+    func openPad(_ id: UUID) {
+        guard session.scratchPads.contains(where: { $0.id == id }) else { return }
+        navigationController?.pushViewController(ScratchPadViewController(session: session, padID: id, workspace: workspace), animated: true)
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -109,8 +114,12 @@ final class ReaderViewController: UIViewController {
         v.onOpenNote = { [weak self] id, _ in self?.showNote(id) }
         v.onSetup = { [weak self] in self?.revealPending() }
         v.onOpenImage = { [weak self] id, _ in self?.showImage(id) }
-        v.pen = pens[penIndex]
-        v.fingerDraws = InkPrefs.fingerDraws
+        v.onOpenPad = { [weak self] in self?.openPad($0) }
+        v.onNewPad = { [weak self] page, nx, ny in
+            guard let self else { return }
+            self.openPad(self.session.addScratchPad(page: page, nx: nx, ny: ny).id)
+        }
+        ink.surface = v
         v.onToolChange = { [weak self] in self?.updateItems() }
         view.insertSubview(v, at: 0)
         reader = v
@@ -159,18 +168,25 @@ final class ReaderViewController: UIViewController {
         let writing = reader.tool != .read
         let contents = UIBarButtonItem(title: L("Contents"), image: UIImage(systemName: "list.bullet"), primaryAction: UIAction { [weak self] _ in self?.showContents() })
         let search = UIBarButtonItem(title: L("Search"), image: UIImage(systemName: "magnifyingglass"), primaryAction: UIAction { [weak self] _ in self?.showSearch() })
-        let write = UIBarButtonItem(title: L("Write"), image: UIImage(systemName: "pencil.tip.crop.circle"), primaryAction: UIAction { [weak self] _ in self?.setTool(writing ? .read : .write) })
+        let write = UIBarButtonItem(title: L("Write"), image: UIImage(systemName: "pencil.tip.crop.circle"), primaryAction: UIAction { [weak self] _ in self?.ink.setTool(writing ? .read : .write) })
         write.isSelected = writing
         let more = UIBarButtonItem(title: L("More"), image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.moreMenu() ?? []) }]))
         navigationItem.rightBarButtonItems = [more, write, search, contents]
-        toolbarItems = inkItems()
+        toolbarItems = ink.items()
         navigationController?.setToolbarHidden(!writing, animated: true)
     }
 
     private func moreMenu() -> [UIMenuElement] {
         let s = session
         let here = s.currentMark
+        let pads = s.scratchPads.enumerated().map { i, p in
+            UIAction(title: p.displayName(index: i), subtitle: String(format: L("Page %d"), p.anchorPage + 1)) { [weak self] _ in self?.openPad(p.id) }
+        }
+        let new = UIAction(title: L("New Scratchpad"), image: UIImage(systemName: "plus")) { [weak self] _ in
+            self?.reader?.onNewPad(here.page, 0.5, min(1, max(0, here.frac + 0.2)))
+        }
         return [
+            UIMenu(title: L("Scratchpads"), image: UIImage(systemName: "square.and.pencil"), children: pads + [new]),
             UIAction(title: L("Add Bookmark"), image: UIImage(systemName: "bookmark")) { [weak self] _ in self?.addBookmark(page: here.page, frac: here.frac) },
             UIAction(title: L("Go to Page…"), image: UIImage(systemName: "arrow.right.to.line")) { [weak self] _ in self?.askPage() },
             UIAction(title: L("Night Mode"), image: UIImage(systemName: "moon"), state: NightMode.isOn ? .on : .off) { _ in NightMode.toggle() },

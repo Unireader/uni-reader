@@ -587,6 +587,7 @@
 | `Sources/App/ExerciseScratch.swift` | 题目草稿纸（`EXERCISE-PLAN.md §29`，用户 2026-11-14 定）：一道题一张草稿纸，随时能写、交卷后也能接着写，只跟着这道题。 | EXERCISE-PLAN.md §29 | `UniReaderTests/ExerciseScratchLeaseTests` |
 | `Sources/App/FormulaRecognition.swift` | 手写公式识别的设置：视觉接口的地址、模型名（偏好设置）与密钥（钥匙串）；识别没做成时给用户看的那句话。 | HANDWRITING-MATH-PLAN.md §9 | `UniReaderTests/FormulaSheetTests` |
 | `Sources/App/ImageThumbCache.swift` | 图片笔记的缩略图缓存（气泡 / Inspector / 编辑器共用）：后台解码，解好了经 `loaded` 发出是哪个文件。 | — | `UniReaderTests/ImageThumbSignalTests` |
+| `Sources/App/DocSession+Scratch.swift` | 草稿纸的落墨、擦除与增删纸，Mac 的 `AppModel+Scratch` 与 iOS 版共用。 | IOS-PLAN.md §3 | 自测 `ink`、iOS 自测「草稿纸」 |
 | `Sources/App/DocSession+Layers.swift` | 图层的增删排序（删之前先归档进回收站），Mac 图层面板与 iOS 版共用。 | BACKUP-PLAN.md §2.4、IOS-PLAN.md | iOS 自测「图层」 |
 | `Sources/App/InkClipboard+Pasteboard.swift` | 笔迹剪贴板读写系统剪贴板（内容的编解码在 `UniCore` 的 `InkClipboard`）。 | INK-PAGING-PLAN.md | — |
 | `Sources/App/InkColor+AppKit.swift` | `InkColor` 换成屏幕上用的颜色（sRGB，同页图色彩空间）；要 AppKit，所以不在 `UniCore`。 | INK-PAGING-PLAN.md | — |

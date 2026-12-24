@@ -78,6 +78,7 @@ final class SelfTest {
 
     private func run() async throws {
         await pause(0.5)
+        InkClipboard.board = .withUniqueName()   // 不碰用户的剪贴板
         shot("1-首页")
         // 名字随机、跑完删掉：真机上跑时不碰用户自己的工作区
         let name = "自测-" + UUID().uuidString.prefix(8)
@@ -110,6 +111,7 @@ final class SelfTest {
         if let vc = split.reader {
             await panels(vc)
             await annotation(vc)
+            await scratch(vc, ws: ws, doc: doc)
         }
         await resizing(r)
         shot("6-标注与笔迹")

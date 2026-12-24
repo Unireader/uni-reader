@@ -279,7 +279,11 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
         switch id {
         case "page":
             let note = UIAction(title: L("Add Note Here")) { [weak self] _ in self?.addNote(atDoc: docPoint) }
-            return UIMenu(children: InkClipboard.hasInk() ? [note, paste] : [note])
+            let pad = UIAction(title: L("New Scratchpad Here")) { [weak self] _ in
+                guard let self, let n = self.pageNorm(atDoc: docPoint) else { return }
+                self.onNewPad(n.page, Double(n.nx), Double(n.ny))
+            }
+            return UIMenu(children: InkClipboard.hasInk() ? [note, pad, paste] : [note, pad])
         case "paste":
             return UIMenu(children: [paste])
         case "lasso":

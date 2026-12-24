@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import QuartzCore
 import UniCore
 
@@ -311,6 +315,7 @@ final class ScratchLassoCALayer: QuietLayer {
     }
 }
 
+#if os(macOS)
 // MARK: - minimap
 
 /// 右下角缩略图：「全部笔迹包围盒 ∪ 当前视口」等比装进小窗，画笔迹骨架 + 当前视口框；点 / 拖即跳（回调画布坐标）。
@@ -549,3 +554,4 @@ final class PaperSwatchView: NSView {
         ctx.strokePath()
     }
 }
+#endif

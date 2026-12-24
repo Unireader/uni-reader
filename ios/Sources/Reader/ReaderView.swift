@@ -14,7 +14,7 @@ import UniCore
 /// `contentOffset` 是屏幕点，换成文档坐标要 ÷ zoom。
 /// 🔴 图层一律无隐式动画（`QuietLayer`），图只替换不清空，缩放只用滚动视图自带的（红线 ①）。
 @MainActor
-final class ReaderView: UIView, UIScrollViewDelegate {
+final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
     let session: DocSession
     let app: AppModel
     let workspace: WorkspaceManager
@@ -116,6 +116,8 @@ final class ReaderView: UIView, UIScrollViewDelegate {
     var onOpenNote: (UUID, UIView) -> Void = { _, _ in }
     var onOpenImage: (UUID, UIView) -> Void = { _, _ in }
     var onAddNote: (PendingNote) -> Void = { _ in }
+    var onOpenPad: (UUID) -> Void = { _ in }
+    var onNewPad: (_ page: Int, _ nx: Double, _ ny: Double) -> Void = { _, _, _ in }
 
     // MARK: 生命周期
 
@@ -181,6 +183,8 @@ final class ReaderView: UIView, UIScrollViewDelegate {
 
     var paperColor: CGColor { ReaderPalette.paper(night: nightLive) }
     var voidColor: UIColor { ReaderPalette.void(night: nightLive) }
+
+    func undoStep(redo: Bool) { performUndo(redo: redo) }
 
     // MARK: 几何换算
 
@@ -424,6 +428,7 @@ final class ReaderView: UIView, UIScrollViewDelegate {
         on(session.$noteTypes) { $0.refreshMarks(); $0.layoutOverlay() }
         on(session.$imageNotes) { $0.layoutOverlay() }
         on(session.$bookmarks) { $0.layoutOverlay() }
+        on(session.$scratchPads) { $0.layoutOverlay() }
         on(session.$searchMatches) { $0.refreshMarks() }
         on(session.$currentMatchIndex) { $0.refreshMarks() }
         on(session.$ocrRuns) { $0.refreshMarks() }

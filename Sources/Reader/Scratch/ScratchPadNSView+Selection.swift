@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）：那边的视图是 `ScratchPadView`，用别名对上
+#endif
 import Combine
 import PDFKit
 import UniCore
@@ -25,7 +29,12 @@ extension ScratchPadNSView {
 
     /// 起点一次性判定：手柄 = 缩放；框内（含余量）= 移动；点在一张图上 = 选中它并移动；否则 = 重新框选（顺带清掉旧选中）。
     func lassoBeginMode(at p: CGPoint) -> LassoDragMode {
-        if let sel = lassoSel, let m = LassoGeometry.beginMode(at: p, box: displayBox(sel.bounds)) { return m }
+#if os(macOS)
+        let begin = LassoGeometry.beginMode
+#else
+        let begin = LassoGeometry.beginModeTouch
+#endif
+        if let sel = lassoSel, let m = begin(p, displayBox(sel.bounds)) { return m }
         // 点在一张图上 = 直接选中它并拖动（不必先圈一圈）
         if let im = image(atView: p) {
             lassoSel = ([im.id], im.rect)
@@ -122,11 +131,16 @@ extension ScratchPadNSView {
         }
         // 只选中了图：把（最上面那张）图的原文件放进系统剪贴板，别的 App 也能粘
         guard let im = images.last(where: { sel.ids.contains($0.id) }),
-              let url = workspace?.imageInfo(sha256: im.image)?.url,
-              let img = NSImage(contentsOf: url) else { return false }
+              let url = workspace?.imageInfo(sha256: im.image)?.url else { return false }
+#if os(macOS)
+        guard let img = NSImage(contentsOf: url) else { return false }
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([img])
+#else
+        guard let img = UIImage(contentsOfFile: url.path) else { return false }
+        UIPasteboard.general.image = img
+#endif
         return true
     }
 
@@ -139,14 +153,20 @@ extension ScratchPadNSView {
     /// 摆放数学与平板纸上粘贴同一份（`InkPaste.placeOnCanvas`）。
     func pasteInk() {
         guard let clip = InkClipboard.read(), !clip.strokes.isEmpty else {
+#if os(macOS)
             if standalone { pasteImage() }   // 画板上 ⌘V 一张图 = 放一张图
+#endif
             return
         }
         let out = InkPaste.placeOnCanvas(strokes: clip.strokes, space: clip.space, sourceAspect: clip.aspect, pad: padID,
                                          center: vp.toCanvas(cursor ?? CGPoint(x: bounds.midX, y: bounds.midY)))
         guard !out.isEmpty else { return }
         session.scratchEdit("Paste", kind: .paste) { session.scratchStrokes.append(contentsOf: out) }
+#if os(macOS)
         app.pointerTool = .lasso
+#else
+        tool = .lasso
+#endif
         let ids = Set(out.map(\.id))
         lassoSel = (ids, selectionBounds(ids))
         refreshLasso()
@@ -210,6 +230,7 @@ extension ScratchPadNSView {
     }
 }
 
+#if os(macOS)
 // MARK: - 编辑菜单与单键（`EditSurface`：纸开着时窗格把落点给纸，清理方案第 67 项）
 
 extension ScratchPadNSView: EditSurface {
@@ -242,3 +263,4 @@ extension ScratchPadNSView: EditSurface {
     /// 窗格挑落点用：这张纸是会话眼下开着的那张（原来的 `claims` 去掉了「是不是 key 窗口」那半——按键只发给 key 窗口）。
     var isOpenPad: Bool { session.openPadID == padID }
 }
+#endif

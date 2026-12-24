@@ -102,8 +102,6 @@ extension SelfTest {
         r.performUndo(redo: false)
         check(abs(y0() - y) < 0.0001 && abs(w() - wide) < 0.0001 && r.lassoSelection == nil, "撤销两步：回到原位原大小")
 
-        // 剪贴板是系统的：先记下原来的，用完还回去
-        let old = UIPasteboard.general.items
         _ = r.beginStroke([p(0.1, 0.57)])
         for q in [(0.85, 0.57), (0.85, 0.625), (0.1, 0.625), (0.1, 0.58)] { r.moveStroke([p(q.0, q.1)]) }
         r.endStroke(cancelled: false)
@@ -111,7 +109,6 @@ extension SelfTest {
         r.cursorDoc = r.docPoint(page: 9, nx: 0.5, ny: 0.85)
         r.pasteInk()
         check(s.strokes.count == count + 1 && r.lassoSelection?.strokeIDs.count == 1, "粘贴出一份并选中", "\(s.strokes.count) 笔")
-        UIPasteboard.general.items = old
         r.deleteLassoSelection()
         check(s.strokes.count == count && r.lassoSelection == nil, "删掉选中的")
         r.editMenu?.dismissMenu()
@@ -122,13 +119,13 @@ extension SelfTest {
 
     /// 几个面板弹得出来、收得回去（样子看截图）。
     func panels(_ vc: ReaderViewController) async {
-        vc.setTool(.lasso)
+        vc.ink.setTool(.lasso)
         await pause(0.4)
         shot("6b-工具条")
         let open: [(String, () -> Void)] = [
-            ("6c-图层", { vc.presentTool(LayersViewController(session: vc.session), from: nil) }),
-            ("6d-笔", { vc.editPen(from: nil) }),
-            ("6e-橡皮", { vc.presentTool(EraserEditorViewController(), from: nil) }),
+            ("6c-图层", { vc.ink.presentTool(LayersViewController(session: vc.session), from: nil) }),
+            ("6d-笔", { vc.ink.editPen(from: nil) }),
+            ("6e-橡皮", { vc.ink.presentTool(EraserEditorViewController(), from: nil) }),
             ("6f-设置", { vc.present(UIHostingController(rootView: SettingsView()), animated: true) }),
         ]
         for (name, show) in open {
@@ -138,7 +135,7 @@ extension SelfTest {
             shot(name)
             await withCheckedContinuation { c in vc.dismiss(animated: false) { c.resume() } }
         }
-        vc.setTool(.read)
+        vc.ink.setTool(.read)
         await pause(0.3)
     }
 

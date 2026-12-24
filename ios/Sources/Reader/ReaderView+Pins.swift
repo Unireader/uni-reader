@@ -66,6 +66,10 @@ extension ReaderView {
             place(n.id, page: n.page, symbol: "photo", color: ReaderMarkColors.imageMarker, label: L("Image Note"),
                   open: { [weak self] in self?.onOpenImage($0, $1) }) { PinGeometry.image(n, size: $0) }
         }
+        for p in session.scratchPads where realized.contains(p.anchorPage) {
+            place(p.id, page: p.anchorPage, symbol: "square.and.pencil", color: ReaderMarkColors.scratchMarker, label: L("Scratchpads"),
+                  open: { [weak self] id, _ in self?.onOpenPad(id) }) { CGPoint(x: p.anchorX * $0.width, y: p.anchorY * $0.height) }
+        }
         for (id, b) in pins where !alive.contains(id) {
             b.removeFromSuperview()
             pins[id] = nil

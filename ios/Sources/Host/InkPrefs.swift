@@ -18,6 +18,12 @@ enum InkPrefs {
         set { UserDefaults.standard.set(newValue, forKey: fingerKey) }
     }
 
+    /// 眼下用第几支笔（书页与草稿纸共用）。
+    static var penIndex: Int {
+        get { UserDefaults.standard.integer(forKey: "iosPenIndex") }
+        set { UserDefaults.standard.set(newValue, forKey: "iosPenIndex") }
+    }
+
     static var eraserMode: EraserMode {
         get { EraserMode(rawValue: UserDefaults.standard.string(forKey: eraserModeKey) ?? "") ?? .partial }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: eraserModeKey) }

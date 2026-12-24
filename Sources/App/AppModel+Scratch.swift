@@ -132,15 +132,10 @@ extension AppModel {
 
     func scratchInkBegin(in s: DocSession, pad: UUID, color: InkColor, width: Double,
                          type: PenBrushType = .ballpoint, points: [InkPoint]) {
-        s.scratchLive = InkStroke(page: 0, color: color, width: width, type: type,
-                                  points: points, padId: pad)
+        s.scratchBegin(pad: pad, color: color, width: width, type: type, points: points)
     }
 
-    func scratchInkAppend(_ pts: [InkPoint], in s: DocSession) {
-        guard var st = s.scratchLive else { return }
-        st.points.append(contentsOf: pts)
-        s.scratchLive = st
-    }
+    func scratchInkAppend(_ pts: [InkPoint], in s: DocSession) { s.scratchAppend(pts) }
 
     /// 直线（尺子）笔：整笔恒为「起点 → 当前终点」两点，新点替换终点（同 `inkLineTo`，
     /// 压感同样取这一笔的峰值、两端同值——理由见那里）。
@@ -150,38 +145,14 @@ extension AppModel {
         s.scratchLive = st
     }
 
-    func scratchInkEnd(in s: DocSession) {
-        guard let st = s.scratchLive else { return }
-        s.scratchLive = nil
-        guard st.points.count >= 1 else { return }
-        s.scratchStrokes.append(st)   // @Published → `DocTabModel` 对账落库 + 广播
-        s.scratchUndo.recordAdded(label: "Draw", kind: .draw, strokes: [st])   // 同 `inkEnd`：纯追加免 diff
-    }
+    func scratchInkEnd(in s: DocSession) { s.scratchEnd() }
 
     /// 抬笔前放弃这一笔（关草稿纸/切纸时用）。
-    func scratchInkCancel(in s: DocSession) {
-        guard s.scratchLive != nil else { return }
-        s.scratchLive = nil
-    }
+    func scratchInkCancel(in s: DocSession) { s.scratchCancel() }
 
-    /// 草稿纸擦除。半径按 `ScratchPad.eraserRefWidth` 从「页宽归一化」折成画布点（三端同一个数）。
-    /// 整笔/局部两种模式与页内完全一致——`InkEdit.splitStroke` 不认坐标系，只认距离。
+    /// 草稿纸擦除（算法与撤销记账在 `DocSession.scratchErase`）。
     func scratchErase(_ pts: [InkPoint], in s: DocSession) {
-        let before = s.scratchStrokes    // COW 快照，O(1)
-        eraseScratchNear(pts, in: s)
-        // 撤销记账（同页内擦除：一次拖动里的多批并成一步，抬笔封口）。没擦到时 diff 为空、不入栈。
-        s.scratchUndo.record(label: "Erase", kind: .erase,
-                             strokesBefore: before, strokesAfter: s.scratchStrokes)
-    }
-
-    /// 整笔 / 局部两种模式与页内同一份（`InkEdit.erase`，带外框预筛）；`splitStroke` 的 z 槽位区分页，草稿纸只有一张画布 → 恒填 0。
-    /// 没擦到就不写回 `@Published`（下游的落库对账、出图对账、平板镜像整块画板会白过一遍）。
-    private func eraseScratchNear(_ pts: [InkPoint], in s: DocSession) {
-        guard let padId = s.openPadID else { return }
-        let eps = pts.map { InkPoint($0.x, $0.y, 0) }
-        guard let out = InkEdit.erase(s.scratchStrokes, points: eps, radius: eraserRadius * ScratchPad.eraserRefWidth,
-                                      wholeStroke: eraserMode == .stroke, include: { $0.padId == padId }) else { return }
-        s.scratchStrokes = out
+        s.scratchErase(pts, radius: eraserRadius, wholeStroke: eraserMode == .stroke)
     }
 
     // MARK: - 平板上行：开/关/新建草稿纸
@@ -261,22 +232,10 @@ extension AppModel {
 
     /// 新建一张草稿纸并立刻打开（Mac 右键菜单、侧栏按钮、平板 `scratchAdd` 共用）。返回新纸。
     @discardableResult
-    func addScratchPad(in s: DocSession, page: Int, nx: Double, ny: Double) -> ScratchPad {
-        if s.isBoard, let pad = s.openPad { return pad }   // 画板上没有「再建一张纸」这回事
-        scratchInkCancel(in: s)
-        let pad = ScratchPad(anchorPage: page, anchorX: nx, anchorY: ny)
-        s.scratchPads.append(pad)
-        s.openPadID = pad.id
-        return pad
-    }
+    func addScratchPad(in s: DocSession, page: Int, nx: Double, ny: Double) -> ScratchPad { s.addScratchPad(page: page, nx: nx, ny: ny) }
 
-    /// 删除一张草稿纸：连同纸上的笔迹一起摘掉（两个数组各自的 onChange 对账会把库里也清干净）。
-    func removeScratchPad(in s: DocSession, id: UUID) {
-        guard !s.isBoard else { return }   // 删画板走侧栏（进回收站），不走这里
-        if s.openPadID == id { scratchInkCancel(in: s); s.openPadID = nil }
-        s.scratchPads.removeAll { $0.id == id }
-        s.scratchStrokes.removeAll { $0.padId == id }
-    }
+    /// 删除一张草稿纸，连同纸上的笔迹。
+    func removeScratchPad(in s: DocSession, id: UUID) { s.removeScratchPad(id: id) }
 
     // MARK: - 下行广播
 

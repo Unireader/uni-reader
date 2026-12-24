@@ -4,6 +4,7 @@
 "Handwriting" = "手写";
 "Edit Pen…" = "调整这支笔…";
 "Eraser Size" = "橡皮大小";
+"%d strokes on it will be deleted too." = "上面的 %d 笔也会一起删除。";
 "New Workspace" = "新建工作区";
 "Import PDF" = "导入 PDF";
 "On This Device" = "在这台设备上";

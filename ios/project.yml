@@ -99,6 +99,8 @@ targets:
         group: Shared/App
       - path: ../Sources/App/DocSession+OCR.swift
         group: Shared/App
+      - path: ../Sources/App/DocSession+Scratch.swift
+        group: Shared/App
       - path: ../Sources/App/DocSession+Search.swift
         group: Shared/App
       - path: ../Sources/App/DocTabModel.swift
@@ -194,6 +196,12 @@ targets:
       - path: ../Sources/Reader/ReaderView+TextSelect.swift
         group: Shared/Reader
       - path: ../Sources/Reader/ReaderView+Lasso.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/Scratch/ScratchInkTiles.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/Scratch/ScratchCanvasNSLayers.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/Scratch/ScratchPadNSView+Selection.swift
         group: Shared/Reader
       - path: ../Sources/App/InkClipboard+Pasteboard.swift
         group: Shared/App
