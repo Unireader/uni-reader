@@ -69,6 +69,18 @@ final class PadPages: RemotePages {
         }
     }
 
+    /// 一道题的原题图（`GET /exercise.png?id=&w=`，只认这边开着的那一组里的题）。
+    static func exerciseImage(_ t: PadPairing.Target, id: String, width: Int, done: @escaping (CGImage) -> Void) {
+        let key = "\(id)@\(width)" as NSString
+        if let hit = images.object(forKey: key) { done(hit); return }
+        guard let url = URL(string: "http://\(t.host):\(t.port)/exercise.png")?.appending(queryItems: [.init(name: "id", value: id), .init(name: "w", value: "\(width)")]) else { return }
+        Task {
+            guard let img = await load(url, night: false) else { return }
+            images.setObject(img, forKey: key)
+            done(img)
+        }
+    }
+
     func cancel() {
         for t in tasks.values { t.cancel() }
         tasks = [:]

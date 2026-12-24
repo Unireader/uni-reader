@@ -4,14 +4,19 @@ import UniCore
 
 /// 这一组里的全部题：题号、题干开头、做得怎么样；点一行回到练习页那一道。
 final class ExerciseListViewController: UITableViewController {
-    private let deck: ExerciseDeck
+    private let items: [Exercise], index: Int
+    private let answer: (Exercise) -> ExerciseDeck.Answer?
     private let pick: (Int) -> Void
 
-    init(deck: ExerciseDeck, pick: @escaping (Int) -> Void) {
-        self.deck = deck
+    convenience init(deck: ExerciseDeck, pick: @escaping (Int) -> Void) { self.init(items: deck.items, index: deck.index, answer: deck.answer(for:), pick: pick) }
+
+    init(items: [Exercise], index: Int, answer: @escaping (Exercise) -> ExerciseDeck.Answer?, pick: @escaping (Int) -> Void) {
+        self.items = items
+        self.index = index
+        self.answer = answer
         self.pick = pick
         super.init(style: .plain)
-        title = String(format: L("%d questions"), deck.items.count)
+        title = String(format: L("%d questions"), items.count)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
@@ -26,20 +31,20 @@ final class ExerciseListViewController: UITableViewController {
     private var placed = false
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard !placed, deck.items.indices.contains(deck.index) else { return }
+        guard !placed, items.indices.contains(index) else { return }
         placed = true
-        tableView.scrollToRow(at: IndexPath(row: deck.index, section: 0), at: .middle, animated: false)
+        tableView.scrollToRow(at: IndexPath(row: index, section: 0), at: .middle, animated: false)
     }
 
-    override func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { deck.items.count }
+    override func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { items.count }
 
     override func tableView(_ t: UITableView, cellForRowAt ip: IndexPath) -> UITableViewCell {
-        let c = t.dequeueReusableCell(withIdentifier: "row", for: ip) as! ExerciseListCell, e = deck.items[ip.row]
-        let answer = deck.answer(for: e)
+        let c = t.dequeueReusableCell(withIdentifier: "row", for: ip) as! ExerciseListCell, e = items[ip.row]
+        let answer = answer(e)
         // 行自己量高时正文还没有宽度：先告诉它大约多宽（减去图标、间距、收藏的星）
         c.stem.preferredMaxLayoutWidth = max(80, t.layoutMarginsGuide.layoutFrame.width - 44 - (e.starred ? 32 : 0))
         c.show(stem: e.payload.stem.trimmedEnd, detail: [e.numberLabel, answer?.listText(for: e) ?? L("Not done yet")].compactMap { $0 }.joined(separator: " · "),
-               answered: answer != nil, correct: answer?.correct, starred: e.starred, current: ip.row == deck.index)
+               answered: answer != nil, correct: answer?.correct, starred: e.starred, current: ip.row == index)
         return c
     }
 

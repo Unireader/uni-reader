@@ -54,7 +54,6 @@
 "Reconnecting…" = "Reconnecting…";
 "Can’t reach the Mac. Trying again…" = "Can’t reach the Mac. Trying again…";
 "Make sure the pad service is on in UniReader on the Mac, and both are on the same network." = "Make sure the pad service is on in UniReader on the Mac, and both are on the same network.";
-"What the Mac is showing can’t be shown here yet." = "What the Mac is showing can’t be shown here yet.";
 "Scroll" = "Scroll";
 "Follow the Mac" = "Follow the Mac";
 "Open from Library" = "Open from Library";
@@ -73,3 +72,5 @@
 "Close Scratchpad" = "Close Scratchpad";
 "Nothing is open on the Mac." = "Nothing is open on the Mac.";
 "Open something on the Mac, or pick a document here." = "Open something on the Mac, or pick a document here.";
+"Answer this one on the Mac. You can still use the scratch paper here." = "Answer this one on the Mac. You can still use the scratch paper here.";
+"Back" = "Back";

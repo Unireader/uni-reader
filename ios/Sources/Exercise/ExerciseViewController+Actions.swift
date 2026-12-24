@@ -156,26 +156,9 @@ extension ExerciseViewController {
         flipButton.isHidden = !(canJudge && answer?.correct != nil)
         flipButton.configuration?.title = answer?.correct == true ? L("Mark as Wrong") : L("Mark as Right")
         feedback.set(answer?.attemptId.map(deck.feedback(attemptId:)) ?? "")
-        let lines = answer.map { remarkLines(e, $0) } ?? []
+        let lines = answer?.remarks(for: e, stats: deck.stats[e.id]) ?? []
         remarks.text = lines.joined(separator: "\n")
         remarks.isHidden = lines.isEmpty
-    }
-
-    /// 结果下面几行小字：做过几次、答案是 Agent 算的、书上写过的作答。
-    private func remarkLines(_ e: Exercise, _ a: ExerciseDeck.Answer) -> [String] {
-        var out: [String] = []
-        let stat = deck.stats[e.id]
-        if case .practiced(let at)? = a.earlier {
-            let counts = String(format: L("%d tries, %d right"), stat?.attempts ?? 0, stat?.correct ?? 0)
-            out.append(at.map { $0.formatted(date: .abbreviated, time: .shortened) + " · " + counts } ?? counts)
-        }
-        if e.answerFromAgent { out.append(L("The answer was worked out by the Agent and has not been checked against the book.")) }
-        if a.earlier != .book, let m = stat?.markedAnswer {   // 显示的就是书上那条时，结果那行已经说了
-            let verdict = stat?.markedCorrect.map { $0 ? L("right") : L("wrong") } ?? L("not judged")
-            out.append(e.kind.isChoice ? String(format: L("In the book you chose %@ (%@)."), m, verdict)
-                       : String(format: L("In the book you wrote: %@ (%@)."), ExerciseResponse.decode(e.kind, answer: m).summary(e.kind), verdict))
-        }
-        return out
     }
 
     // MARK: 笔记、收藏、错题本

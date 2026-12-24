@@ -54,7 +54,6 @@
 "Reconnecting…" = "正在重新连接…";
 "Can’t reach the Mac. Trying again…" = "连不上 Mac，正在重试…";
 "Make sure the pad service is on in UniReader on the Mac, and both are on the same network." = "请确认 Mac 上 UniReader 的平板服务开着，并且两台设备在同一个网络里。";
-"What the Mac is showing can’t be shown here yet." = "Mac 上正在看的内容，这里还不能显示。";
 "Scroll" = "滚动";
 "Follow the Mac" = "跟随 Mac";
 "Open from Library" = "从书库打开";
@@ -73,3 +72,5 @@
 "Close Scratchpad" = "收起草稿纸";
 "Nothing is open on the Mac." = "Mac 上没有打开东西。";
 "Open something on the Mac, or pick a document here." = "在 Mac 上打开一篇，或在这里选一篇。";
+"Answer this one on the Mac. You can still use the scratch paper here." = "这道题请在 Mac 上作答；草稿纸在这里也能用。";
+"Back" = "返回";

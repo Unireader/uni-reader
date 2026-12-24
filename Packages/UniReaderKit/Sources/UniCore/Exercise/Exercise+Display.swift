@@ -1,4 +1,5 @@
 import Foundation
+import UniStore
 
 /// 习题给人看的文字：题型叫法、题号、页码、标签按钮、结果那行、复制出去的题目（清理方案 T13）。
 /// 原来练习页、列表、复制、草稿纸、Agent 提及各写一份（WF 二·B.5-B.7），Agent 层还得借视图的静态方法。
@@ -85,6 +86,22 @@ extension ExerciseDeck.Answer {
     /// 还没判的说清楚该怎么办，以前的作答前面标「上次 / 书上」。
     public func resultText(for e: Exercise) -> String {
         e.kind.isChoice ? choiceText(truth: e.payload.answer.joined()) : freeText(e)
+    }
+
+    /// 结果下面几行小字：做过几次、答案是 Agent 算的、书上写过的作答。
+    public func remarks(for e: Exercise, stats stat: ExerciseAttemptStats?) -> [String] {
+        var out: [String] = []
+        if case .practiced(let at)? = earlier {
+            let counts = String(format: L("%d tries, %d right"), stat?.attempts ?? 0, stat?.correct ?? 0)
+            out.append(at.map { $0.formatted(date: .abbreviated, time: .shortened) + " · " + counts } ?? counts)
+        }
+        if e.answerFromAgent { out.append(L("The answer was worked out by the Agent and has not been checked against the book.")) }
+        if earlier != .book, let m = stat?.markedAnswer {   // 显示的就是书上那条时，结果那行已经说了
+            let verdict = stat?.markedCorrect.map { $0 ? L("right") : L("wrong") } ?? L("not judged")
+            out.append(e.kind.isChoice ? String(format: L("In the book you chose %@ (%@)."), m, verdict)
+                       : String(format: L("In the book you wrote: %@ (%@)."), ExerciseResponse.decode(e.kind, answer: m).summary(e.kind), verdict))
+        }
+        return out
     }
 
     private func choiceText(truth: String) -> String {

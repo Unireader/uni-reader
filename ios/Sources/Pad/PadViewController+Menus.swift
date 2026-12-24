@@ -58,7 +58,64 @@ extension PadViewController {
         if !rest.isEmpty { out.append(UIMenu(title: L("Open from Library"), subtitle: library.ws, image: UIImage(systemName: "books.vertical"), children: rest)) }
         out.append(UIMenu(title: L("Boards"), image: UIImage(systemName: "rectangle.on.rectangle.angled"),
                           children: [action(L("New Board"), "plus") { $0.link.send(["type": "boardAdd"]) }, UIMenu(options: .displayInline, children: boardItems)]))
+        let groups = exerciseMenu()
+        if !groups.isEmpty { out.append(UIMenu(title: L("Exercises"), image: UIImage(systemName: "checklist"), children: groups)) }
         return out
+    }
+
+    /// 习题分组（Mac 侧栏那棵树，摊平了带层级）：有下级的展开成子菜单，第一项是它自己。
+    private func exerciseMenu() -> [UIMenuElement] {
+        let rows = exerciseGroups
+        func build(_ i: inout Int, _ depth: Int) -> [UIMenuElement] {
+            var out: [UIMenuElement] = []
+            while i < rows.count, PadWire.int(rows[i], "depth") >= depth {
+                let d = rows[i], key = PadWire.str(d, "key"), title = PadWire.str(d, "title"), done = d["done"].map { _ in PadWire.int(d, "done") } ?? 0xFFFF
+                let count = done == 0xFFFF ? "\(PadWire.int(d, "count"))" : "\(done) / \(PadWire.int(d, "count"))"
+                i += 1
+                let mine = UIAction(title: title, subtitle: count, state: exercise.scope == key ? .on : .off) { [weak self] _ in self?.open(exercises: key) }
+                let kids = build(&i, PadWire.int(d, "depth") + 1)
+                out.append(kids.isEmpty ? mine : UIMenu(title: title, subtitle: count, children: [mine, UIMenu(options: .displayInline, children: kids)]))
+            }
+            return out
+        }
+        var i = 0
+        return build(&i, 0)
+    }
+
+    // MARK: 做题
+
+    func exerciseTools() -> [UIBarButtonItem] {
+        func item(_ title: String, _ symbol: String, _ on: Bool, _ f: @escaping (PadViewController) -> Void) -> UIBarButtonItem {
+            let b = UIBarButtonItem(primaryAction: action(title, symbol, f))
+            b.isEnabled = on
+            return b
+        }
+        return [item(L("Previous"), "chevron.left", exercise.index > 0) { $0.exercise.go($0.exercise.index - 1) }, .flexibleSpace(),
+                item(L("List"), "list.bullet", true) { $0.showExerciseList() },
+                item(L("Scratch Paper"), "pencil.and.scribble", true) { $0.exerciseScratch = true }, .flexibleSpace(),
+                item(L("Next"), "chevron.right", exercise.index < exercise.items.count - 1) { $0.exercise.go($0.exercise.index + 1) }]
+    }
+
+    private func showExerciseList() {
+        let items = exercise.items
+        present(panel: ExerciseListViewController(items: items.map(\.exercise), index: exercise.index,
+                                                  answer: { e in items.first { $0.exercise.id == e.id }?.answer }) { [weak self] i in self?.exercise.go(i) })
+    }
+
+    private func questionMenu() -> [UIMenuElement] {
+        guard let it = exercise.current else { return [] }
+        var one: [UIMenuElement] = [action(it.exercise.starred ? L("Unstar") : L("Star"), it.exercise.starred ? "star.fill" : "star") { $0.exercise.toggleStar() }]
+        if it.hasOriginal {
+            one.append(action(L("Original"), "photo", state: exercise.showsOriginal ? .on : .off) { $0.exercise.toggleOriginal() })
+            one.append(action(L("Open Page"), "book") { $0.exercise.openSource(); $0.exercise.close() })
+        }
+        if it.exercise.wrong { one.append(action(L("Remove from Mistakes"), "minus.circle") { $0.exercise.removeMistake() }) }
+        func filter(_ title: String, _ symbol: String, _ f: ExerciseFilter) -> UIAction {
+            action(title, symbol, state: exercise.filter == f ? .on : .off) { $0.exercise.setFilter($0.exercise.filter == f ? .all : f) }
+        }
+        let all = (exercise.offersUnanswered ? [filter(L("Not Done Only"), "circle.dashed", .unanswered)] : [])
+            + [filter(L("Redo Last Wrong"), "xmark.circle", .lastWrong), action(L("Redo All Questions"), "arrow.counterclockwise") { $0.exercise.redoAll() }]
+        return [UIMenu(options: .displayInline, children: one), UIMenu(options: .displayInline, children: all)]
     }
 
     // MARK: 眼下这一样
@@ -68,7 +125,8 @@ extension PadViewController {
         switch shown {
         case .page: return pageMenu()
         case .scratch: return canvasMenu()
-        case .board: return canvasMenu()
+        case .board, .exerciseScratch: return canvasMenu()
+        case .exercise: return questionMenu()
         case .note, .nothing: return []
         }
     }
@@ -116,7 +174,7 @@ extension PadViewController {
         if shown == .scratch {
             out.append(action(String(format: L("Show Page %d"), p.anchorPage + 1), "doc.text", state: p.showPage ? .on : .off) { $0.changePad { $0.showPage.toggle() } })
         }
-        out += paper + [rename]
+        out += shown == .exerciseScratch ? paper : paper + [rename]
         if shown == .scratch {
             let delete = action(L("Delete"), "trash") { me in
                 let n = me.canvasSession?.scratchStrokes.count ?? 0

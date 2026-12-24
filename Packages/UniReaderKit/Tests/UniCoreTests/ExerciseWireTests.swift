@@ -53,4 +53,22 @@ import Testing
         #expect(d["marked"] as? String == "" && d["markedCorrect"] as? Int == 0)
         #expect((d["options"] as? [[String: String]])?.isEmpty == true)
     }
+
+    /// 发出去再解回来：平板上显示要用的全都还在。
+    @Test func parseIsTheInverseOfEntry() throws {
+        let e = try ex(kind: .multiple, starred: true, figure: true, answer: ["A", "B"], source: "agent")
+        var st = ExerciseAttemptStats()
+        st.attempts = 3; st.correct = 1; st.markedAnswer = "B"; st.markedCorrect = false
+        for a: ExerciseDeck.Answer? in [nil, .init(response: .init(keys: ["A", "B"]), correct: true), .init(response: .init(keys: ["B"]), correct: nil, earlier: .book),
+                                        .init(response: .init(keys: ["B"]), correct: false, earlier: .practiced(Date(timeIntervalSince1970: 1000)))] {
+            let it = try #require(ExerciseWire.parse(ExerciseWire.entry(e, shown: a, stats: st, hasOriginal: true)))
+            #expect(it.answer == a && it.hasOriginal)
+            #expect(it.stats.attempts == 3 && it.stats.correct == 1 && it.stats.markedAnswer == "B" && it.stats.markedCorrect == false)
+            let x = it.exercise
+            #expect(x.id == e.id && x.page == e.page && x.kind == e.kind && x.starred && !x.wrong && x.answerFromAgent && x.payload.figure)
+            #expect(x.payload.stem == "s" && x.payload.options == e.payload.options && x.payload.answer == ["A", "B"] && x.payload.explanation == "解析")
+            if let a { #expect(a.resultText(for: x) == a.resultText(for: e) && a.remarks(for: x, stats: it.stats) == a.remarks(for: e, stats: st)) }
+        }
+        #expect(ExerciseWire.parse(["id": "x", "kind": 99]) == nil)
+    }
 }

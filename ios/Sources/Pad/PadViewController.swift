@@ -6,7 +6,7 @@ import UniCore
 /// Mac 是唯一真源：页图、笔迹、笔、位置都由它下发；这里只显示、把操作送过去，本机什么都不存。
 ///
 /// Mac 眼下开着什么，这里就换成什么：书页（平时那个 `ReaderView`，页图换成远端的）、草稿纸 / 画板（`ScratchPadView`）、
-/// 笔记（只读）。落笔都经 `PadInk`。
+/// 笔记（只读）、习题（`PadExerciseView`）。习题也可以自己开一组，和 Mac 眼下显示的不是一回事。落笔都经 `PadInk`。
 @MainActor
 final class PadViewController: UIViewController {
     let link: PadLink
@@ -37,6 +37,14 @@ final class PadViewController: UIViewController {
     // 笔记
     private(set) var note: PadNoteView?
     private var noteWire: [String: Any]?
+
+    // 习题
+    private(set) lazy var exercise = PadExerciseView(link: link)
+    private(set) var exerciseGroups: [[String: Any]] = []
+    /// 开着的那一组是跟着 Mac 开的（Mac 换走就收起），不是在这边自己挑的。
+    private var exerciseFollows = false
+    /// 正在眼前这道题的草稿纸上。
+    var exerciseScratch = false { didSet { if exerciseScratch != oldValue { show() } } }
 
     /// Mac 眼下显示的是什么：0 = PDF、1 = 笔记、2 = 画板、3 = 习题。
     private(set) var kind = 0
@@ -74,9 +82,12 @@ final class PadViewController: UIViewController {
             menuButton(L("More"), "ellipsis") { $0.moreMenu() },
             menuButton(L("Documents"), "doc.on.doc") { $0.docMenu() },
         ]
+        embed(exercise)
+        exercise.onChange = { [weak self] in self?.exerciseChanged() }
         radial.frame = view.bounds
         radial.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(radial)
+        view.sendSubviewToBack(exercise)
         link.onState = { [weak self] in self?.stateChanged($0) }
         link.onMessage = { [weak self] in self?.received($0) }
         for (name, f) in [(UIApplication.didEnterBackgroundNotification, { [weak self] in self?.saveViewport(); self?.link.suspend() }),
@@ -111,6 +122,7 @@ final class PadViewController: UIViewController {
 
     func close() {
         saveViewport()
+        exercise.close()
         showWork?.cancel()
         reader?.teardown()
         dropCanvas()
@@ -123,6 +135,7 @@ final class PadViewController: UIViewController {
             resend = Set([ink, canvasInk].compactMap { $0.map(ObjectIdentifier.init) })
             link.send(["type": "mode", "mode": Self.mode(tool)])
             reportWidth()
+            exercise.announce()
             if !everConnected { everConnected = true; onFirstConnect() }
         case .rejected: onRejected()
         case .lost, .connecting: radial.close()   // Mac 不会补发「收起」
@@ -130,10 +143,11 @@ final class PadViewController: UIViewController {
         refresh()
     }
 
-    enum Shown: Equatable { case nothing, page, scratch, board, note }
+    enum Shown: Equatable { case nothing, page, scratch, board, note, exercise, exerciseScratch }
     /// 该显示什么（各部分到齐了才算数，没到齐是 nothing）。
     var shown: Shown {
-        switch kind {
+        if exercise.isOpen { return exerciseScratch && canvas != nil ? .exerciseScratch : exercise.loaded && !exercise.items.isEmpty ? .exercise : .nothing }
+        return switch kind {
         case 0: openIndex >= 0 ? (canvas != nil && !canvasIsBoard ? .scratch : .nothing) : reader != nil ? .page : .nothing
         case 1: noteWire != nil ? .note : .nothing
         case 2: canvas != nil && canvasIsBoard ? .board : .nothing
@@ -147,17 +161,25 @@ final class PadViewController: UIViewController {
         var name = docs.first { $0.id == selectedDoc }?.title ?? ""
         if now == .scratch, pads.indices.contains(openIndex) { name = pads[openIndex].displayName(index: openIndex) }
         if now == .board { name = boards.first { $0.id == currentBoard }?.title ?? name }
+        if now == .exerciseScratch { name = L("Scratch Paper") } else if exercise.isOpen { name = exercise.name }
         if !name.isEmpty { title = name }
         navigationItem.subtitle = !connected ? (link.state == .connecting ? L("Connecting…") : L("Reconnecting…"))
-            : now == .board && canvas?.paged == true ? "\((canvas?.currentPage ?? 0) + 1) / \(boardPages.count)" : nil
-        navigationItem.leftBarButtonItem = now == .scratch
-            ? UIBarButtonItem(title: L("Close Scratchpad"), image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.open(pad: -1) })
-            : UIBarButtonItem(title: L("Disconnect"), image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in self?.leave() })
+            : now == .board && canvas?.paged == true ? "\((canvas?.currentPage ?? 0) + 1) / \(boardPages.count)"
+            : now == .exercise ? "\(exercise.index + 1) / \(exercise.items.count)" : nil
+        let back: (title: String, action: (PadViewController) -> Void)? = switch now {
+        case .scratch: (L("Close Scratchpad"), { $0.open(pad: -1) })
+        case .exerciseScratch: (L("Back"), { $0.exerciseScratch = false })
+        default: exercise.isOpen && !exerciseFollows ? (L("Back"), { $0.exercise.close() }) : nil
+        }
+        navigationItem.leftBarButtonItem = back.map { b in
+            UIBarButtonItem(title: b.title, image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in if let self { b.action(self) } })
+        } ?? UIBarButtonItem(title: L("Disconnect"), image: UIImage(systemName: "xmark"), primaryAction: UIAction { [weak self] _ in self?.leave() })
         reader?.isHidden = now != .page
-        canvas?.isHidden = now != .scratch && now != .board
+        canvas?.isHidden = now != .scratch && now != .board && now != .exerciseScratch
+        exercise.isHidden = now != .exercise
         note?.isHidden = now != .note
         contentUnavailableConfiguration = now == .nothing ? placeholder(connected) : nil
-        toolbarItems = now == .nothing || now == .note ? [] : tools()
+        toolbarItems = now == .nothing || now == .note ? [] : now == .exercise ? exerciseTools() : tools()
     }
 
     private func placeholder(_ connected: Bool) -> UIContentUnavailableConfiguration {
@@ -168,8 +190,23 @@ final class PadViewController: UIViewController {
             return c
         }
         var c = UIContentUnavailableConfiguration.empty()
-        c.image = UIImage(systemName: kind == 3 ? "macbook" : "doc.text")
-        c.text = kind == 3 ? L("What the Mac is showing can’t be shown here yet.") : L("Nothing is open on the Mac.")
+        if exercise.isOpen {
+            guard exercise.loaded else { return .loading() }
+            c.image = UIImage(systemName: "checklist")
+            c.text = switch exercise.filter {
+            case .unanswered: L("You’ve done every question here.")
+            case .lastWrong: L("No question here was wrong last time.")
+            case .all: L("No exercises here yet. Ask the Agent to recognize the exercises in a PDF.")
+            }
+            if exercise.filter != .all {
+                c.button = .plain()
+                c.button.title = L("Show All Questions")
+                c.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.exercise.setFilter(.all) }
+            }
+            return c
+        }
+        c.image = UIImage(systemName: "doc.text")
+        c.text = L("Nothing is open on the Mac.")
         c.secondaryText = L("Open something on the Mac, or pick a document here.")
         return c
     }
@@ -183,7 +220,7 @@ final class PadViewController: UIViewController {
 
     /// 换成 Mac 眼下开着的那一样。
     private func show() {
-        session?.scratchPads = kind == 0 ? pads : []   // 书页上的图钉
+        session?.scratchPads = kind == 0 && !exercise.isOpen ? pads : []   // 书页上的图钉
         showCanvas()
         if kind == 1, let m = noteWire {
             let v = note ?? PadNoteView(target: link.target)
@@ -194,13 +231,14 @@ final class PadViewController: UIViewController {
             v.show(m)
         }
         if shown != .page { radial.close() }
-        if let v: UIScrollView = shown == .note ? note : reader?.scrollView { setContentScrollView(v) }
+        if let v: UIScrollView = shown == .note ? note : shown == .exercise ? exercise : reader?.scrollView { setContentScrollView(v) }
         refresh()
     }
 
     private func embed(_ v: UIView, belowBar: Bool = false) {
         v.translatesAutoresizingMaskIntoConstraints = false
-        view.insertSubview(v, belowSubview: radial)
+        view.addSubview(v)
+        view.bringSubviewToFront(radial)
         NSLayoutConstraint.activate([
             v.topAnchor.constraint(equalTo: belowBar ? view.safeAreaLayoutGuide.topAnchor : view.topAnchor), v.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             v.leadingAnchor.constraint(equalTo: view.leadingAnchor), v.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -243,6 +281,7 @@ final class PadViewController: UIViewController {
             kind = int("kind")
             currentBoard = PadWire.str(m, "current")
             boards = list.map { Entry(id: PadWire.str($0, "id"), title: PadWire.str($0, "title"), ws: "") }
+            followExercise()
             scheduleShow()
         case "boardPages": boardPages = PadWire.boardPages(m); boardContentChanged()
         case "boardImages": boardImages = list.compactMap(PadWire.boardImage); boardContentChanged()
@@ -253,6 +292,10 @@ final class PadViewController: UIViewController {
         case "boardScroll":
             boardScroll = PadWire.id(m).map { ($0, int("page"), num("frac")) }
             if let b = boardScroll, canvas?.padID == b.id { canvas?.follow(page: b.page, frac: b.frac) }
+        // 习题
+        case "exGroups": exerciseGroups = list
+        case "exDeck": exercise.received(deck: m)
+        case "exIndex": exercise.received(index: m)
         // 笔记
         case "mdNote": noteWire = m; scheduleShow()
         // 工具
@@ -272,7 +315,7 @@ final class PadViewController: UIViewController {
             following = InkWire.flag(m, "following")
             refresh()
         case "library": library = (PadWire.str(m, "ws"), list.map { (PadWire.str($0, "id"), PadWire.str($0, "title"), InkWire.flag($0, "open")) })
-        default: break   // 图层、习题……还没接（`docs/IOS-PLAN.md §6`）
+        default: break   // 图层、书写锁定……还没接（`docs/IOS-PLAN.md §6`）
         }
     }
 
@@ -405,6 +448,31 @@ final class PadViewController: UIViewController {
         present(panel: NoteViewController(id: id, session: s, workspace: nil) { _ in })
     }
 
+    // MARK: 习题
+
+    /// 在这边自己开一组（Mac 上显示什么不变）。
+    func open(exercises key: String) {
+        exerciseFollows = false
+        exercise.open(key)
+    }
+
+    /// Mac 切到习题：跟着开那一组；切走了：跟着开的收起，自己开的留着。
+    private func followExercise() {
+        if kind == 3, !exercise.isOpen || exerciseFollows {
+            exerciseFollows = true
+            exercise.open(currentBoard)
+        } else if kind != 3, exerciseFollows {
+            exerciseFollows = false
+            exercise.close()
+        }
+    }
+
+    private func exerciseChanged() {
+        if !exercise.isOpen { exerciseScratch = false }
+        scheduleShow()
+        refresh()
+    }
+
     // MARK: 草稿纸与画板
 
     func open(pad i: Int) { link.send(["type": "scratchOpen", "index": i]) }
@@ -443,8 +511,10 @@ final class PadViewController: UIViewController {
     /// 纸的画面：是书上的草稿纸还是整篇画板，要等 `boards` 到了才知道，所以在这里才建。
     private func showCanvas() {
         guard let s = canvasSession, let id = s.openPadID, let up = canvasInk else { dropCanvas(); return }
-        let board = kind == 2
-        guard kind == 0 || (board && currentBoard == id.uuidString) else { dropCanvas(); return }
+        // 一道题的草稿纸和画板是同一种东西（没有书页垫着、能有图）；编号就是题目的编号
+        let question = exercise.isOpen, board = question || kind == 2
+        guard question ? exerciseScratch && exercise.current?.exercise.id.lowercased() == id.uuidString.lowercased()
+                : kind == 0 || (board && currentBoard == id.uuidString) else { dropCanvas(); return }
         if canvas != nil, canvas?.padID == id, canvasIsBoard == board { return }
         dropCanvas()
         canvasIsBoard = board

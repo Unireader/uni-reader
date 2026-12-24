@@ -108,6 +108,7 @@ extension SelfTest {
         await padNotes(r, s)
         await padScratch(vc, r)
         await padBoardAndNote(vc)
+        await padExercises(vc)
         fm.createFile(atPath: dir + "/done", contents: nil)
         vc.leave()
         check(await wait { self.root.presentedViewController == nil }, "断开：回到首页")
@@ -204,6 +205,47 @@ extension SelfTest {
         let id = v.padID
         vc.open(pad: -1)
         check(await wait { vc.shown == .page && r.pins[id] != nil }, "收起：回到书页，页上有图钉")
+    }
+
+    private func padExercises(_ vc: PadViewController) async {
+        let ex = vc.exercise
+        func group() -> [String: Any]? { vc.exerciseGroups.first { PadWire.str($0, "key").hasPrefix("doc:") && PadWire.int($0, "count") == 3 } }
+        guard await wait(15, { group() != nil }), let g = group() else { check(false, "习题分组下来了", "\(vc.exerciseGroups.count) 组"); return }
+        vc.open(exercises: PadWire.str(g, "key"))
+        guard await wait(8, { vc.shown == .exercise && ex.items.count == 3 }) else { check(false, "开了一组题", "\(vc.shown)，\(ex.items.count) 道"); return }
+        ex.go(ex.items.firstIndex { $0.exercise.kind == .single } ?? 0)
+        check(ex.options.count == 3 && ex.stem.markdown.contains("输入板自测题 1"), "题干和选项显示出来")
+        check(await wait(8) { ex.originalImage != nil }, "带图的题摆出原题图")
+        ex.toggle("A")
+        check(await wait { ex.current?.answer?.correct == true && ex.resultLabel.text == L("Correct") }, "单选点了就交：判对")
+        await pause(0.3)
+        shot("14f-习题")
+        ex.go(ex.items.firstIndex { $0.exercise.kind == .multiple } ?? 0)
+        check(ex.current?.answer == nil && !ex.submitButton.isHidden && !ex.submitButton.isEnabled, "多选：没勾不能交")
+        ex.toggle("A")
+        ex.submit()
+        check(await wait { ex.current?.answer?.correct == false }, "少选：判错", ex.resultLabel.text ?? "")
+        await pause(0.2)
+        ex.toggleStar()
+        check(await wait { ex.current?.exercise.starred == true }, "收藏")
+        check(await wait(8) { ex.current?.exercise.kind == .fill }, "Mac 翻到填空题：跟着翻")
+        await pause(0.4)
+        vc.exerciseScratch = true
+        guard await wait(8, { vc.shown == .exerciseScratch && vc.canvas?.didPlace == true }), let v = vc.canvas else { check(false, "题目草稿纸打开", "\(vc.shown)"); return }
+        vc.use(tool: .write)
+        v.fingerDraws = true
+        _ = v.beginStroke([(CGPoint(x: 200, y: 200), 0.6, false)])
+        for i in 1...30 { v.moveStroke([(CGPoint(x: 200 + CGFloat(i) * 5, y: 200), 0.6, false)]) }
+        v.endStroke(cancelled: false)
+        check(await wait { vc.canvasInk?.truth.count == 1 && vc.canvasInk?.pending.isEmpty == true }, "草稿纸上写一笔，Mac 收到")
+        await pause(0.5)
+        vc.exerciseScratch = false
+        check(vc.shown == .exercise, "回到题目")
+        ex.close()
+        check(await wait { vc.shown == .page }, "退出习题：回到书页")
+        check(await wait(10) { vc.shown == .exercise && ex.items.count == 3 }, "Mac 切到习题：跟着开")
+        check(await wait(10) { vc.shown == .page }, "Mac 切回书：跟着收起")
+        await pause(0.5)
     }
 
     private func padBoardAndNote(_ vc: PadViewController) async {

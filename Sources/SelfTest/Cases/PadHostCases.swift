@@ -16,6 +16,7 @@ enum PadHostCases {
         let app = x.app, s = x.s, server = app.server, before = s.strokes, pinned = app.padSelectedSessionID, clipboard = InkClipboard.board
         InkClipboard.board = .withUniqueName()   // 不碰用户的剪贴板
         func on(_ page: Int) -> [InkStroke] { s.strokes.filter { $0.page == page } }
+        let windows = Set((AppDelegate.shared?.readerWindowControllers ?? []).map(ObjectIdentifier.init))
         app.padSelectedSessionID = x.pdfTab.id
         s.jump(page: 2, frac: 0, kind: .list)
         _ = await x.wait(4) { s.currentPageIndex == 2 }
@@ -65,7 +66,8 @@ enum PadHostCases {
         x.check(on(25).count == n25 + 2, "补发没有重复")
         await lassoAndNotes(x, n: n25 + 2)
         await scratch(x)
-        try await boardAndNote(x)
+        try await boardAndNote(x, initial: windows)
+        try await exercises(x)
         _ = await x.wait(20) { server.clientCount == 0 || FileManager.default.fileExists(atPath: dir + "/done") }
     }
 
@@ -104,9 +106,10 @@ enum PadHostCases {
     }
 
     /// 分页画板：iOS 新建、写、两边一起滚、拉到底加页、看得到 Mac 放的图；同一个标签换成笔记，iOS 跟着显示。
-    private static func boardAndNote(_ x: SelfTestContext) async throws {
+    /// `initial` = 开头就开着的窗口（iOS 那头很快，进到这里时画板那扇可能已经开了，不能在这里才记）。
+    private static func boardAndNote(_ x: SelfTestContext, initial: Set<ObjectIdentifier>) async throws {
         guard let delegate = AppDelegate.shared else { throw SelfTestFailure("没有 AppDelegate") }
-        let app = x.app, initial = Set(delegate.readerWindowControllers.map(ObjectIdentifier.init))
+        let app = x.app
         defer {
             for c in delegate.readerWindowControllers where !initial.contains(ObjectIdentifier(c)) { x.dismiss(c) }
             x.c.tabs.focusWindow()
@@ -135,6 +138,44 @@ enum PadHostCases {
         try x.ws.saveNoteBody(ref, text: "# 标题\n第二版")
         await x.sleep(2)
         app.selectPadDoc(x.pdfTab.id.uuidString)   // → iOS 回到书页
+    }
+
+    /// 习题：iOS 自己开一组来做（单选、多选、填空），两边互相翻题，题目草稿纸；然后 Mac 切到习题，iOS 跟着开、跟着收。
+    private static func exercises(_ x: SelfTestContext) async throws {
+        let app = x.app, two = [ExerciseOption(key: "A", text: "甲"), ExerciseOption(key: "B", text: "乙"), ExerciseOption(key: "C", text: "$x^2$")]
+        func draft(_ i: Int, _ kind: ExerciseKind, _ answer: [String], figure: Bool = false) -> ExerciseDraft {
+            ExerciseDraft(page: 20 + i, seq: i, kind: kind, number: "\(i + 1)", section: "输入板自测",
+                          payload: ExercisePayload(stem: "输入板自测题 \(i + 1)", options: kind.isChoice ? two : [], answer: answer, answerSource: "book",
+                                                   explanation: "解析 \(i + 1)", figure: figure, blanks: kind == .fill ? 1 : nil))
+        }
+        await x.sleep(1)
+        let ids = try x.ws.importExercises(documentId: x.docId, [draft(0, .single, ["A"], figure: true), draft(1, .multiple, ["A", "C"]), draft(2, .fill, ["42"])],
+                                           source: "selftest-pad3").map(\.id)
+        let scope = ExerciseScope.document(x.docId)
+        defer {
+            app.server.onMessage?(["type": "exOpen", "scope": ""])
+            try? x.ws.trashExercises(ids: ids)
+        }
+        x.check(await x.wait(15) { app.padExercise?.scope == scope }, "iOS 开了这本书的习题")
+        let deck = ExerciseDeck.shared(scope: scope, workspace: x.ws)
+        func verdict(_ i: Int) -> Bool?? { deck.items.first { $0.id == ids[i] }.map { deck.answer(for: $0)?.correct } }
+        x.check(await x.wait(15) { verdict(0) == .some(true) }, "单选：答对")
+        x.check(await x.wait(15) { verdict(1) == .some(false) }, "多选：少选一个，判错")
+        x.check(await x.wait(15) { deck.items.first { $0.id == ids[1] }?.starred == true }, "收藏")
+        await x.sleep(0.5)
+        if let i = deck.items.firstIndex(where: { $0.id == ids[2] }) { deck.go(to: i) }   // → iOS 跟着翻到填空题
+        x.check(await x.wait(15) { app.padExerciseScratchSession?.scratchStrokes.count == 1 }, "这道题的草稿纸上写的一笔到了")
+        x.check(await x.wait(15) { app.padExercise == nil }, "iOS 退出习题")
+
+        guard let c = AppDelegate.shared?.spawnTab(after: x.c.tabs, select: false) else { throw SelfTestFailure("开不了后台标签") }
+        defer { x.dismiss(c); x.c.tabs.focusWindow() }
+        await x.sleep(0.5)
+        c.tabs.tab.openExercises(scope)
+        app.selectPadDoc(c.tabs.tab.id.uuidString)
+        x.check(await x.wait(15) { app.padExercise?.scope == scope }, "Mac 切到习题：iOS 跟着开")
+        await x.sleep(1)
+        app.selectPadDoc(x.pdfTab.id.uuidString)
+        x.check(await x.wait(15) { app.padExercise == nil }, "Mac 切回书：iOS 跟着收起")
     }
 }
 #endif
