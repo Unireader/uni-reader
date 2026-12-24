@@ -87,6 +87,25 @@ extension SelfTest {
         check(await wait { last.contentUnavailableConfiguration != nil }, "开着时被删掉：说一声")
         try ws.trashWebDoc(id: w.id)
         check(ws.webDocs.isEmpty && WebDocPage.lastPath(webId: w.id) == nil, "删干净，本机记着的位置也清掉")
+
+        // 最近删除：网页放得回来；删掉的笔记也放得回来，撞名就加编号
+        let ref = try ws.createNote(named: "要删的笔记", text: "正文", in: NoteRoot.workspaceID, folder: "")
+        try ws.deleteNote(ref)
+        _ = try ws.createNote(named: "要删的笔记", text: "新的", in: NoteRoot.workspaceID, folder: "")
+        let bin = TrashViewController(workspace: ws)
+        split.present(UINavigationController(rootViewController: bin), animated: false)
+        guard await wait(4, { bin.view.window != nil }) else { check(false, "最近删除打开"); return }
+        let row = bin.entries.firstIndex { $0.manifest.kind == .webDoc && $0.manifest.title == "样例" }
+        check(row != nil && bin.notes.contains { $0.title == "要删的笔记" }, "删掉的网页和笔记都列着", "\(bin.entries.map(\.listTitle))，\(bin.notes.map(\.title))")
+        await pause(0.4)
+        shot("17-最近删除")
+        if let row { bin.putBack(at: IndexPath(row: row, section: 0)) }
+        check(ws.webDocs.map(\.title) == ["样例"], "网页放回来了")
+        if let i = bin.notes.firstIndex(where: { $0.title == "要删的笔记" }) { bin.putBack(at: IndexPath(row: i, section: 1)) }
+        let names = ws.allNotes.map(\.title)
+        check(names.contains("要删的笔记") && names.contains("要删的笔记 2"), "笔记放回来了，撞名加编号", "\(names)")
+        bin.dismiss(animated: false)
+        _ = await wait { split.presentedViewController == nil }
     }
 }
 #endif

@@ -444,6 +444,54 @@ extension WorkspaceManager {
     }
 }
 
+// MARK: - 列表上的字（Mac 的回收站窗与 iOS 的「最近删除」同一份）
+
+extension WorkspaceManager {
+    /// 选中那条的详情：里面有什么，以及恢复时会不会**并入**现有的某篇（方案 §2.5 情形 B）。
+    func trashDetail(_ e: Trash.Entry) -> String {
+        var parts: [String] = []
+        let c = e.manifest.counts
+        func add(_ n: Int, _ fmt: String) { if n > 0 { parts.append(String(format: L(fmt), n)) } }
+        add(c.ink, "%d stroke(s)")
+        add(c.text, "%d note(s)")
+        add(c.highlight, "%d highlight(s)")
+        add(c.bookmark, "%d bookmark(s)")
+        add(c.image, "%d image note(s)")
+        add(c.scratchInk, "%d scratch stroke(s)")
+        add(c.tocEntry, "%d contents entry(s)")
+        add(c.review, "%d review point(s)")
+        var s = parts.isEmpty ? L("Nothing inside.") : parts.joined(separator: "、")
+        if let target = trashMergeTarget(e) {
+            s += "\n" + String(format: L("“%@” was imported again — putting this back will merge the notes into that document."), target.title)
+        }
+        return s
+    }
+}
+
+extension Trash.Entry {
+    /// 图层 / 批注 / 习题这类附在书上的，后面带上书名。
+    var listTitle: String {
+        [.inkLayer, .annotations, .exercises].contains(manifest.kind) && !manifest.documentTitle.isEmpty
+            ? "\(manifest.title) — \(manifest.documentTitle)" : manifest.title
+    }
+}
+
+extension Trash.Kind {
+    var title: String {
+        switch self {
+        case .document: L("Document")
+        case .inkLayer: L("Ink Layer")
+        case .board: L("Board")
+        case .annotations: L("Annotations")
+        case .exercises: L("Exercises")
+        case .agentContexts: L("Agent Context")
+        case .agentMemories: L("Agent Memory")
+        case .schedule: L("Schedule")
+        case .webDoc: L("Web Page")
+        }
+    }
+}
+
 extension Trash.Retention {
     /// 设置页与回收站窗的选项文字（同一份，WF 三·B10）。
     var title: String {

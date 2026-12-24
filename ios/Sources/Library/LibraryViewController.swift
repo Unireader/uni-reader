@@ -82,7 +82,11 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
             ]),
             UIAction(title: L("Import Web Page Folder…"), image: UIImage(systemName: "globe")) { [weak self] _ in self?.importWeb() },
         ]))
-        navigationItem.rightBarButtonItem = add
+        let trash = UIAction(title: L("Recently Deleted"), image: UIImage(systemName: "trash")) { [weak self] _ in
+            guard let self else { return }
+            self.present(UINavigationController(rootViewController: TrashViewController(workspace: self.workspace)), animated: true)
+        }
+        navigationItem.rightBarButtonItems = [add, UIBarButtonItem(title: L("More"), image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [trash]))]
 
         workspace.$documents.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
         workspace.$boards.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)

@@ -101,27 +101,7 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
         restoreButton.isEnabled = !sel.isEmpty
         purgeButton.isEnabled = !sel.isEmpty
         emptyButton.isEnabled = !entries.isEmpty
-        summaryLabel.stringValue = sel.count == 1 ? describe(sel[0]) : ""
-    }
-
-    /// 选中那条的详情：里面有什么，以及恢复时会不会**并入**现有的某篇（方案 §2.5 情形 B）。
-    private func describe(_ e: Trash.Entry) -> String {
-        var parts: [String] = []
-        let c = e.manifest.counts
-        func add(_ n: Int, _ fmt: String) { if n > 0 { parts.append(String(format: L(fmt), n)) } }
-        add(c.ink, "%d stroke(s)")
-        add(c.text, "%d note(s)")
-        add(c.highlight, "%d highlight(s)")
-        add(c.bookmark, "%d bookmark(s)")
-        add(c.image, "%d image note(s)")
-        add(c.scratchInk, "%d scratch stroke(s)")
-        add(c.tocEntry, "%d contents entry(s)")
-        add(c.review, "%d review point(s)")
-        var s = parts.isEmpty ? L("Nothing inside.") : parts.joined(separator: "、")
-        if let target = workspace.trashMergeTarget(e) {
-            s += "\n" + String(format: L("“%@” was imported again — putting this back will merge the notes into that document."), target.title)
-        }
-        return s
+        summaryLabel.stringValue = sel.count == 1 ? workspace.trashDetail(sel[0]) : ""
     }
 
     // MARK: 动作
@@ -202,21 +182,9 @@ final class TrashSheetController: StackPanelController, NSTableViewDataSource, N
         let text: String
         switch col {
         case "item":
-            text = [.inkLayer, .annotations, .exercises].contains(e.manifest.kind) && !e.manifest.documentTitle.isEmpty
-                ? "\(e.manifest.title) — \(e.manifest.documentTitle)"
-                : e.manifest.title
+            text = e.listTitle
         case "kind":
-            switch e.manifest.kind {
-            case .document: text = L("Document")
-            case .inkLayer: text = L("Ink Layer")
-            case .board: text = L("Board")
-            case .annotations: text = L("Annotations")
-            case .exercises: text = L("Exercises")
-            case .agentContexts: text = L("Agent Context")
-            case .agentMemories: text = L("Agent Memory")
-            case .schedule: text = L("Schedule")
-            case .webDoc: text = L("Web Page")
-            }
+            text = e.manifest.kind.title
         case "when":
             text = e.deletedAt == .distantPast
                 ? "—"
