@@ -19,6 +19,9 @@ import Testing
         #expect(req.value(forHTTPHeaderField: "Content-Type") == "application/json")
         let b = try body(req)
         #expect(b["model"] as? String == "vision-1")
+        #expect(b["reasoning_effort"] as? String == "low", "默认让模型少想一点")
+        let plain = try FormulaVision.request(baseURL: "https://api.example.com/v1", model: "m", apiKey: "", png: png, reasoningEffort: nil)
+        #expect(try body(plain)["reasoning_effort"] == nil, "不带就是真的没有这个键")
         let messages = try #require(b["messages"] as? [[String: Any]])
         #expect(messages.count == 2)
         #expect(messages[0]["role"] as? String == "system")
@@ -83,8 +86,11 @@ import Testing
     final class Stub: URLProtocol, @unchecked Sendable {
         nonisolated(unsafe) static var status = 200
         nonisolated(unsafe) static var reply = Data()
+        /// 排着队的回答（先用完这里的，再用 `status` / `reply`）
+        nonisolated(unsafe) static var queue: [(Int, Data)] = []
         nonisolated(unsafe) static var seen: URLRequest?
         nonisolated(unsafe) static var seenBody: Data?
+        nonisolated(unsafe) static var bodies: [Data] = []
 
         override class func canInit(with request: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -105,9 +111,11 @@ import Testing
             } else {
                 Self.seenBody = request.httpBody
             }
-            let resp = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+            Self.bodies.append(Self.seenBody ?? Data())
+            let (status, reply) = Self.queue.isEmpty ? (Self.status, Self.reply) : Self.queue.removeFirst()
+            let resp = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
             client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Self.reply)
+            client?.urlProtocol(self, didLoad: reply)
             client?.urlProtocolDidFinishLoading(self)
         }
         override func stopLoading() {}
@@ -120,6 +128,7 @@ import Testing
     }
 
     @Test func recognizeSendsTheRequestAndReturnsCleanLatex() async throws {
+        Stub.queue = []
         Stub.status = 200
         Stub.reply = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": "```latex\n\\sum_{n=0}^{\\infty}\\frac{x^n}{n!}\n```"]]]])
         let v = FormulaVision(baseURL: "https://vision.test/v1", model: "vl-max", apiKey: "sk-1")
@@ -132,7 +141,32 @@ import Testing
         #expect(sent["model"] as? String == "vl-max")
     }
 
+    private func sentEffort(_ body: Data) throws -> String? {
+        (try JSONSerialization.jsonObject(with: body) as? [String: Any])?["reasoning_effort"] as? String
+    }
+
+    /// 服务不认「少想一点」这个参数：去掉再发一次，照样出结果；别的 400 不重发。
+    @Test func aServiceThatRejectsReasoningEffortGetsARetryWithoutIt() async throws {
+        let ok = try JSONSerialization.data(withJSONObject: ["choices": [["message": ["content": "a+b"]]]])
+        Stub.bodies = []
+        Stub.queue = [(400, Data("{\"error\":{\"message\":\"Unrecognized request argument supplied: reasoning_effort\"}}".utf8)), (200, ok)]
+        let v = FormulaVision(baseURL: "https://vision.test/v1", model: "old-model", apiKey: "k")
+        #expect(try await v.recognize(png: png, session: session()) == "a+b")
+        #expect(Stub.bodies.count == 2)
+        #expect(try sentEffort(Stub.bodies[0]) == "low")
+        #expect(try sentEffort(Stub.bodies[1]) == nil, "第二次不带这个参数")
+
+        Stub.bodies = []
+        Stub.queue = [(400, Data("{\"error\":{\"message\":\"image too large\"}}".utf8)), (200, ok)]
+        await #expect(throws: FormulaVision.Failure.http(400, "{\"error\":{\"message\":\"image too large\"}}")) {
+            _ = try await v.recognize(png: png, session: session())
+        }
+        #expect(Stub.bodies.count == 1, "别的 400 不重发")
+        Stub.queue = []
+    }
+
     @Test func recognizeReportsWhatTheServiceSaid() async throws {
+        Stub.queue = []
         Stub.status = 401
         Stub.reply = Data("{\"error\":{\"message\":\"Invalid API key\"}}".utf8)
         let v = FormulaVision(baseURL: "https://vision.test/v1", model: "vl-max", apiKey: "bad")

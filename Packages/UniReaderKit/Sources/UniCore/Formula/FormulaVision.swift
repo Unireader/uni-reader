@@ -36,8 +36,14 @@ public struct FormulaVision: Sendable {
         Where the handwriting is unclear, write the most likely reading.
         """
 
-    /// 拼一次识别的请求。`hint` = 帮着辨认的上下文（题干、这一页的文字），可以不给。
-    public static func request(baseURL: String, model: String, apiKey: String, png: Data, hint: String? = nil) throws -> URLRequest {
+    /// 让模型少想一点（`reasoning_effort`，用户 2026-12-24 定「要设置低思考」）：转写手写式子不需要长篇推理，
+    /// 默认的思考强度下 DeepSeek 的 flash 模型一段要想上万字、最慢 27 秒（`HANDWRITING-MATH-PLAN.md §9.4`）。
+    /// `low` 在 OpenAI 与 DeepSeek 的对话接口里都是合法取值；不认这个参数的服务见 `recognize` 里的退路。
+    static let reasoningEffort = "low"
+
+    /// 拼一次识别的请求。`hint` = 帮着辨认的上下文（题干、这一页的文字），可以不给；`reasoningEffort` nil = 不带这个参数。
+    static func request(baseURL: String, model: String, apiKey: String, png: Data, hint: String? = nil,
+                        reasoningEffort: String? = FormulaVision.reasoningEffort) throws -> URLRequest {
         var base = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         while base.hasSuffix("/") { base.removeLast() }
         // 有人填的是整条地址（带 /chat/completions），有人只填到 /v1：两种都认
@@ -49,7 +55,7 @@ public struct FormulaVision: Sendable {
         if let h = hint?.trimmingCharacters(in: .whitespacesAndNewlines), !h.isEmpty {
             ask += "\n\nContext, only to help you read the handwriting (do not copy it into the answer):\n" + String(h.prefix(2000))
         }
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model.trimmingCharacters(in: .whitespacesAndNewlines),
             "temperature": 0,
             "messages": [
@@ -60,6 +66,7 @@ public struct FormulaVision: Sendable {
                 ] as [[String: Any]]],
             ] as [[String: Any]],
         ]
+        if let reasoningEffort { body["reasoning_effort"] = reasoningEffort }
         var req = URLRequest(url: url, timeoutInterval: 90)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -115,9 +122,18 @@ public struct FormulaVision: Sendable {
         return String(s[a.upperBound..<b.lowerBound])
     }
 
-    /// 发一次请求。`session` 留给测试换成假的。
+    /// 识别一次。`session` 留给测试换成假的。
+    /// 先带着「少想一点」发；服务不认这个参数（回 400、报错里点了它的名）就去掉再发一次——有的 OpenAI 兼容服务见到不认识的参数直接拒绝。
     public func recognize(png: Data, hint: String? = nil, session: URLSession = .shared) async throws -> String {
-        let req = try Self.request(baseURL: baseURL, model: model, apiKey: apiKey, png: png, hint: hint)
+        do {
+            return try await send(png: png, hint: hint, reasoningEffort: Self.reasoningEffort, session: session)
+        } catch Failure.http(400, let said) where said.contains("reasoning_effort") {
+            return try await send(png: png, hint: hint, reasoningEffort: nil, session: session)
+        }
+    }
+
+    private func send(png: Data, hint: String?, reasoningEffort: String?, session: URLSession) async throws -> String {
+        let req = try Self.request(baseURL: baseURL, model: model, apiKey: apiKey, png: png, hint: hint, reasoningEffort: reasoningEffort)
         let (data, resp) = try await session.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard code == 200 else {
