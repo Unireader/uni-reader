@@ -21,7 +21,7 @@
 # 前置条件（只需做一次）：
 #   - 钥匙串里有 team T8F5T6HKG8 的 Developer ID Application 证书
 #   - notarytool 钥匙串配置：xcrun notarytool store-credentials <配置名> --apple-id <id> --team-id T8F5T6HKG8
-#     默认配置名 noticky-notary（与 package.sh 相同）；名字不同就 NOTARY_PROFILE=<配置名> ./scripts/release.sh ...
+#     默认配置名 zqsd-notary（与 package.sh 相同）；名字不同就 NOTARY_PROFILE=<配置名> ./scripts/release.sh ...
 #   - gh 已登录（gh auth status）
 #   - build/dev/SourcePackages 已解析（见 AGENTS.md）
 #   - 正式版发布还需要：Sparkle 的 EdDSA 密钥已生成过一次（`Sources/Info.plist` 的 SUPublicEDKey 非空、

@@ -17,7 +17,7 @@ cd "$(dirname "$0")/.."
 # 优先级：命令行参数 > VERSION/BUILD 环境变量 > 自动递增（--no-bump 时保持 project.yml 当前值）。
 #
 # 前置条件（只需做一次）：
-#   xcrun notarytool store-credentials noticky-notary \
+#   xcrun notarytool store-credentials zqsd-notary \
 #     --apple-id "<team T8F5T6HKG8 下有权限的 Apple ID>" \
 #     --team-id "T8F5T6HKG8"
 #   （执行后会安全地交互式提示输入 App 专用密码，去 appleid.apple.com 生成）

@@ -9,7 +9,7 @@ PROJECT="${PROJECT:-UniReader.xcodeproj}"
 SCHEME="${SCHEME:-UniReader}"
 PRODUCT="${PRODUCT:-UniReader}"
 TEAM_ID="${TEAM_ID:-T8F5T6HKG8}"
-NOTARY_PROFILE="${NOTARY_PROFILE:-noticky-notary}"
+NOTARY_PROFILE="${NOTARY_PROFILE:-zqsd-notary}"
 BUILD_DIR="${BUILD_DIR:-build}"
 # 编译一律 -derivedDataPath build/dev（AGENTS.md 产物表）：SPM 包缓存也在这里，配合
 # -disableAutomaticPackageResolution 打包时不联网拉包
