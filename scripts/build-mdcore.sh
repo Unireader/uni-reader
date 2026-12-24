@@ -13,6 +13,9 @@
 # 缓存里缺依赖时按报错提示在 build/mdcore/src 里跑一次 scripts/fetch-deps.sh。
 # 预编译库含 arm64 + x86_64（正式包是通用包），两个 Rust 目标都要装：rustup target add aarch64-apple-darwin x86_64-apple-darwin
 #
+# iOS 版（ios/，docs/IOS-PLAN.md）用同一份预编译库：装了 iOS 的三个 Rust 目标就一起编进去，没装就只有 macOS（只编 Mac 版够用）。
+#   rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-ios-macabi
+#
 # --android：再编安卓用的 libmdcore.so（android/ 工程把 build/mdcore/src/android/markdown-engine 当模块引用，
 #   docs/ANDROID-MDCORE-PLAN.md §2.1）。编安卓前跑这个；要安卓 SDK + NDK、cargo-ndk、rustup 的 aarch64-linux-android 目标。
 #   不带时只编 Mac 的预编译库（发布 / 自测 / CI 都不带）。
@@ -21,7 +24,7 @@ set -euo pipefail
 ANDROID=0
 [ "${1:-}" = "--android" ] && ANDROID=1
 
-MDCORE_TAG="v0.51.2"
+MDCORE_TAG="v0.52.0"
 MDCORE_URL="https://github.com/markdown-engine-native/markdown-engine-native.git"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -47,7 +50,12 @@ if [ -n "$(git -C "$SRC" status --porcelain --untracked-files=no)" ]; then
 fi
 
 # ── 2. 编预编译库（引擎自带的脚本：离线、增量）────────────────────────
-if ! bash "$SRC/scripts/build-xcframework.sh"; then
+# 有 iOS 目标就每次都带上：少带一次会重新打包成没有 iOS 的版本，iOS 版就编不过了
+RUSTLIB="$(rustc --print sysroot)/lib/rustlib"
+IOS="--ios"
+for t in aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-ios-macabi; do [ -d "$RUSTLIB/$t" ] || IOS=""; done
+[ -n "$IOS" ] || echo "mdcore: 没装 iOS 的 Rust 目标，只编 macOS"
+if ! bash "$SRC/scripts/build-xcframework.sh" $IOS; then
   echo "error: mdcore 编译失败。若提示缺依赖（offline），先在 $SRC 里跑一次 scripts/fetch-deps.sh"
   exit 1
 fi
