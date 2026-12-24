@@ -76,6 +76,6 @@ final class NoteViewController: UIViewController {
 
     private func edit() {
         guard let n = note else { return }
-        navigationController?.pushViewController(NoteEditorViewController(target: .edit(n), session: session), animated: true)
+        navigationController?.pushViewController(NoteEditorViewController(target: .edit(n), session: session, workspace: workspace), animated: true)
     }
 }

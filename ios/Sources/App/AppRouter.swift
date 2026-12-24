@@ -23,6 +23,9 @@ final class AppRouter {
         }
     }
 
+    /// 退到后台：没落库的、没存盘的先写下去，随后才看有没有要推给服务器的。
+    func settle() { current?.settle() }
+
     func showLauncher() {
         UserDefaults.standard.removeObject(forKey: Self.lastKey)
         let old = current
@@ -113,6 +116,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
 
     /// - push: 从链接打开：叠在眼下这一页上面，返回还能回去；从书库打开则换掉。
     func open(note ref: NoteRef, push: Bool) {
+        if let now = detail.topViewController as? MarkdownNoteViewController, now.ref != ref || !push { now.flush() }
         if (detail.topViewController as? MarkdownNoteViewController)?.ref != ref {
             let vc = MarkdownNoteViewController(workspace: workspace, ref: ref)
             if push {
@@ -133,11 +137,17 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         showDetail()
     }
 
+    func settle() {
+        MarkdownDocView.flushAll(in: workspace)
+        for s in screens { s.settle() }
+    }
+
     /// 开着的画板被删了。
     func boardGone(_ vc: BoardViewController) {
         guard detail.viewControllers.contains(vc) else { return }
-        showPlaceholder()
-        if isCollapsed { show(.primary) }
+        // 🔴 手机上（分栏收起）书库和内容共用一条导航栈：别在同一拍里既换掉正显示的内容、又退回书库——
+        // 导航栏对不上，系统直接抛异常（2026-12-24 真机自测抓到，Catalyst 跑不出来）。先退回，书库露面时 `onAppear` 会收掉它。
+        if isCollapsed { show(.primary) } else { showPlaceholder() }
     }
 
     /// 点了笔记 / 批注里的链接。
@@ -171,6 +181,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
     func closeWorkspace() {
         guard !closed else { return }
         closed = true
+        MarkdownDocView.flushAll(in: workspace)
         closeScreens()
         WorkspaceRegistry.shared.release(workspace)
     }

@@ -51,7 +51,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 #if DEBUG
         if let out = ProcessInfo.processInfo.environment["UNIREADER_SELFTEST"] { 
             // 真机上不知道容器路径：给的不是绝对路径就放进自己的临时目录（跑的人再拷出来）
-            let dir = out.hasPrefix("/") ? URL(fileURLWithPath: out) : FileManager.default.temporaryDirectory.appendingPathComponent("selftest")
+            let own = FileManager.default.temporaryDirectory.appendingPathComponent("selftest")
+            let dir = out.hasPrefix("/") ? URL(fileURLWithPath: out) : own
+            if dir == own { try? FileManager.default.removeItem(at: own) }   // 上一次的报告 / 异常 / 截图还在手机上，混在一起会看错
             SelfTest(router: r, window: w, out: dir).start()
         }
 #endif
@@ -61,6 +63,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// 退到后台：向系统要一点时间，把没推出去的改动送上服务器（没送完也不丢，下次打开接着送）。
     func sceneDidEnterBackground(_ scene: UIScene) {
+        router?.settle()
         guard ServerSyncCoordinator.shared.hasPendingWork, background == .invalid else { return }
         let app = UIApplication.shared
         background = app.beginBackgroundTask { [weak self] in self?.endBackground() }

@@ -37,7 +37,7 @@ final class BoardViewController: ScratchPadViewController, DocScreen, PHPickerVi
         ink.reloadPens()
     }
 
-    private func settle() {
+    func settle() {
         guard !docTab.closed else { return }
         canvas.endStroke(cancelled: false)
         docTab.flushPersist()

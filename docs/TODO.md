@@ -14,7 +14,7 @@
 
 - 构建 / 结构 / 红线 / 文档地图见 `AGENTS.md`；全部自动检查一条命令 `bash scripts/check.sh`。两端（Mac / 安卓两模式）+ 服务器与它自带的网页的跨端契约 = `PROTOCOL.md`
   + 工作区 SQLite schema（现 v29，`Packages/UniReaderKit/Sources/UniStore/`；v28 / v29 都不改表，只为新旧版本不混着同步，见 `EXERCISE-PLAN.md §33.2`、`REQUIREMENTS.md §8` v29 一段）。
-- **Markdown 引擎是自家的 markdown-engine-native**（2026-12-02 起；版本钉在 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`，现 v0.52.0）：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
+- **Markdown 引擎是自家的 markdown-engine-native**（2026-12-02 起；版本钉在 `scripts/build-mdcore.sh` 的 `MDCORE_TAG`，现 v0.53.0）：笔记 / 批注 / 气泡 / Agent 回复 / 习题 / 日程说明的
   显示与编辑都用它。接法见 `docs/agents/BUILD-DETAILS.md`「markdown-engine-native」，坑见 `docs/agents/PITFALLS.md`。引擎由用户另开的会话 `markdown-engine-native-db` 维护，
   缺接口、行为不对先发消息给它（逐版升级记录在 `history/2026-12.md`）。
 - **默认图层按文档区分**（schema v29，2026-11-24，`REQUIREMENTS.md §8`）：🔴 Mac、安卓、服务器要一起发布（服务器要求版本号相同；服务器最新正式版 `server-v0.8.0` 早于 v29，没换服务器之前新版 App 推不上去）。
@@ -40,8 +40,8 @@
 
 > 本节**只留真的没做的事**，验收类条目不挂在这里（2026-09-07 / 09-13 两次裁决）。
 
-0. **iOS / iPadOS 版**（2026-12-24 开工，`IOS-PLAN.md`）：独立版的阅读、标注、手写（选字手柄、框选、图层、笔的调整）写完，批注与 Markdown 笔记能排好版看，草稿纸能写；
-   等用户试连服务器与触摸手感。接着做：笔记编辑（等引擎的 iOS 编辑视图）、习题、画板、I5 输入板。
+0. **iOS / iPadOS 版**（2026-12-24 开工，`IOS-PLAN.md`）：独立版的阅读、标注、手写（选字手柄、框选、图层、笔的调整）写完，批注与 Markdown 笔记可见即所得编辑，草稿纸、画板能写；
+   等用户试连服务器与触摸手感。接着做：习题、日程、I5 输入板。
    ⚠️ 未查清：2026-12-24 Mac 整套自测在外接屏（合盖）条件下崩过两次，侧栏行布局时 AppKit 抛异常（`NSTableCellView layout` → 图标换符号配置 → 反复标记约束）；内置屏上没再出现，等接回外接屏对比新旧两版。
 
 0c. **安卓「打开文档」（快速打开）还没接的**（`QUICK-OPEN-PLAN.md §10`）：目录项、单道题、正文命中（Mac ⌘P 有）。

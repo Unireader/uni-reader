@@ -62,6 +62,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Workspaces"), image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.onLeave() })
 let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), menu: UIMenu(children: [
             UIAction(title: L("Import PDF"), image: UIImage(systemName: "doc.badge.plus")) { [weak self] _ in self?.importPDF() },
+            UIAction(title: L("New Note"), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.newNote(in: "") },
             UIMenu(title: L("New Board"), image: UIImage(systemName: "scribble.variable"), children: [
                 UIAction(title: L("Infinite Canvas")) { [weak self] _ in self?.newBoard(.infinite) },
                 UIMenu(title: L("Paged"), children: BoardTemplate.allCases.map { t in
@@ -100,6 +101,14 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
     private func board(_ id: String) -> BoardNote? {
         guard id.hasPrefix(Self.boardPrefix) else { return nil }
         return workspace.boards.first { $0.id.uuidString == id.dropFirst(Self.boardPrefix.count) }
+    }
+
+    /// `folder`：放在内建笔记目录的哪一层（空 = 最外层）。
+    private func newNote(in folder: String) {
+        Alerts.ask(L("New Note"), placeholder: L("Untitled Note"), ok: L("Create"), in: self) { [weak self] name in
+            guard let self else { return }
+            do { self.onOpenNote(try self.workspace.createNote(title: name, folder: folder)) } catch { Alerts.report(error, in: self) }
+        }
     }
 
     private func newBoard(_ spec: WorkspaceManager.BoardSpec) {
@@ -253,11 +262,26 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
     }
 
     override func collectionView(_ cv: UICollectionView, contextMenuConfigurationForItemsAt ips: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
-        guard let ip = ips.first, let id = data.itemIdentifier(for: ip), workspace.document(id: id) != nil || board(id) != nil else { return nil }
+        guard let ip = ips.first, let id = data.itemIdentifier(for: ip), !actions(for: id).isEmpty else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self.map { UIMenu(children: $0.actions(for: id)) } })
     }
 
     private func actions(for id: String) -> [UIMenuElement] {
+        if let ref = noteRef(id) {
+            guard !workspace.isMirrorSource(ref.sourceID) else { return [] }
+            return [
+                UIAction(title: L("Rename"), image: UIImage(systemName: "pencil")) { [weak self] _ in
+                    Alerts.ask(L("Rename Note"), text: ref.title, ok: L("Rename"), in: self) { name in
+                        if let self, !name.isEmpty { MarkdownDocView.rename(ref, to: name, in: self.workspace, from: self) }
+                    }
+                },
+                UIAction(title: L("Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.askDelete(ref) },
+            ]
+        }
+        if id.hasPrefix(Self.dirPrefix + NoteRoot.workspaceID + ":") {
+            let folder = String(id.dropFirst((Self.dirPrefix + NoteRoot.workspaceID + ":").count))
+            return [UIAction(title: L("New Note Here"), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.newNote(in: folder) }]
+        }
         if let b = board(id) {
             return [
                 UIAction(title: L("Rename"), image: UIImage(systemName: "pencil")) { [weak self] _ in
@@ -294,6 +318,7 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
         guard let id = data.itemIdentifier(for: ip) else { return nil }
         let ask: () -> Void
         if let d = workspace.document(id: id) { ask = { [weak self] in self?.askDelete(d) } }
+        else if let ref = noteRef(id), !workspace.isMirrorSource(ref.sourceID) { ask = { [weak self] in self?.askDelete(ref) } }
         else if let b = board(id) { ask = { [weak self] in self?.askDelete(b) } }
         else { return nil }
         let del = UIContextualAction(style: .destructive, title: L("Delete")) { _, _, done in
@@ -313,6 +338,14 @@ let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), m
             open.scratchPads[i].updatedAt = .now
         } else {
             workspace.renameBoard(id: b.id, title: title)
+        }
+    }
+
+    private func askDelete(_ ref: NoteRef) {
+        Alerts.confirm(String(format: L("Delete “%@”?"), ref.title), message: L("It moves to the .trash folder inside Notes."), ok: L("Delete"), in: self) { [weak self] in
+            guard let self else { return }
+            MarkdownDocView.flushEditors(showing: ref, in: self.workspace)
+            do { try self.workspace.deleteNote(ref) } catch { Alerts.report(error, in: self) }
         }
     }
 

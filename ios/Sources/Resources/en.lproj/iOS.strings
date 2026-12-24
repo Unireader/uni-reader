@@ -4,6 +4,12 @@
 "Handwriting" = "Handwriting";
 "Edit Pen…" = "Edit Pen…";
 "Eraser Size" = "Eraser Size";
+"New Note" = "New Note";
+"Heading" = "Heading";
+"Bold" = "Bold";
+"To-do" = "To-do";
+"Hide Keyboard" = "Hide Keyboard";
+"It moves to the .trash folder inside Notes." = "It moves to the .trash folder inside Notes.";
 "%d strokes on it will be deleted too." = "%d strokes on it will be deleted too.";
 "New Workspace" = "New Workspace";
 "Import PDF" = "Import PDF";

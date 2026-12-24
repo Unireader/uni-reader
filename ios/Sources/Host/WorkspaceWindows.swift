@@ -9,6 +9,8 @@ protocol DocScreen: UIViewController {
     /// 露过面没有（手机上「返回书库 = 合上」据此判断，刚推入时书库的出现通知不算返回）。
     var hasAppeared: Bool { get }
     func isShowing(documentId: String) -> Bool
+    /// 把还在排队的落库补齐（退到后台时）。
+    func settle()
     /// 先结清落库，再从工作区登记里摘掉。可以重复调。
     func close()
 }

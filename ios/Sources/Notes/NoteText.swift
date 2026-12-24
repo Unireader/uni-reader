@@ -16,18 +16,43 @@ enum NoteText {
         if compact { MarkdownLook.applyCompact(v.engine) }
         v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: baseURL, wiki: workspace.wiki)
         v.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
-        v.onLinkClick = { [weak workspace] link in
-            guard let workspace else { return false }
-            if link.kind != .wiki, let url = URL(string: link.target), DeepLink.isDeepLink(url) {
-                if let t = target(of: url, in: workspace) { open(t) }
-                return true
-            }
-            return NoteMarkdownLinks.openNoteLink(link, wiki: workspace.wiki, open: open)
-        }
+        v.onLinkClick = { [weak workspace] link in workspace.map { follow(link, in: $0, open: open) } ?? false }
         MarkdownLook.track(v)
         restyle(v)
         v.onAppearanceChange = { restyle($0); $0.refresh() }
         return v
+    }
+
+    /// 可见即所得的编辑区（引擎包的 `MarkdownEditorView`），配置同上；放进界面的是返回的滚动视图。
+    static func makeEditor(_ workspace: WorkspaceManager, text: String, compact: Bool, baseURL: URL? = nil,
+                           open: @escaping (LinkTarget) -> Void) -> (editor: MarkdownEditorView, scroll: UIScrollView) {
+        MarkdownLook.installStrings()
+        let v = MarkdownEditorView(engine: MDEngine(dark: false, baseSize: Float(fontSize)))
+        if compact { MarkdownLook.applyCompact(v.engine) }
+        v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: baseURL, wiki: workspace.wiki)
+        v.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
+        v.onLinkClick = { [weak workspace] link in workspace.map { follow(link, in: $0, open: open) } ?? false }
+        MarkdownLook.track(v)
+        func restyle(_ v: MarkdownEditorView) {
+            MarkdownLook.applySystem(v.engine, appearance: v.traitCollection, fontSize: fontSize, background: .systemBackground)
+        }
+        restyle(v)
+        v.onAppearanceChange = { restyle($0); $0.refresh() }
+        let scroll = v.makeScrollView()
+        scroll.backgroundColor = .systemBackground
+        scroll.alwaysBounceVertical = true
+        scroll.keyboardDismissMode = .interactive
+        v.inputAccessoryView = MarkdownKeyboardBar(editor: v)
+        v.setText(text)
+        return (v, scroll)
+    }
+
+    private static func follow(_ link: MDEngine.Link, in workspace: WorkspaceManager, open: (LinkTarget) -> Void) -> Bool {
+        if link.kind != .wiki, let url = URL(string: link.target), DeepLink.isDeepLink(url) {
+            if let t = target(of: url, in: workspace) { open(t) }
+            return true
+        }
+        return NoteMarkdownLinks.openNoteLink(link, wiki: workspace.wiki, open: open)
     }
 
     /// 字号跟系统的「文字大小」走。

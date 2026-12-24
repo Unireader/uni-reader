@@ -352,6 +352,7 @@
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/FencedBlockFold.swift` | 笔记里 ```grapher / ```anim 块的折叠状态（`GRAPHER-BLOCK-PLAN.md §8`，用户 2026-12-07 定：默认展开、记住状态、不改正文）。 | GRAPHER-BLOCK-PLAN.md §8 | `UniCoreTests/FencedBlockFoldTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/ExerciseLinkUpgrade.swift` | 数据升级的纯逻辑：笔记里的习题长链接改成短写法（只换那条地址；安卓 `ExLinkUpgrade` 逐条照抄）。 | URL-SCHEME-PLAN.md §7 | `UniCoreTests/ExerciseLinkUpgradeTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/KnowledgeLinks.swift` | 知识关联（`KNOWLEDGE-LINKS-PLAN.md`，用户 2026-11-12「让一个学科的知识串起来」）：Markdown 笔记、PDF 的页、批注之间的引用。 | KNOWLEDGE-LINKS-PLAN.md | `UniCoreTests/KnowledgeLinksTests` |
+| `Packages/UniReaderKit/Sources/UniCore/Markdown/MarkdownFormat.swift` | 工具条按钮对 Markdown 原文的改动（加粗 / 标题 / 列表 / 待办 / 双链），只算「哪一段换成什么、选中哪里」；iOS 键盘上方那一排用。 | IOS-PLAN.md | `UniCoreTests/MarkdownFormatTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/MarkdownImport.swift` | 「把现有笔记目录搬进工作区」用到的路径与文件小工具（`MARKDOWN-NOTES-PLAN.md §4`）。 | MARKDOWN-NOTES-PLAN.md §4 | `UniCoreTests/MarkdownAtomicWriteTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/MarkdownLink.swift` | Obsidian 风格的 Markdown 链接：只扫描，不改写（`MARKDOWN-NOTES-PLAN.md §4.3` 改版）。 | MARKDOWN-NOTES-PLAN.md §4.3 | `UniCoreTests/MarkdownLinkTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Markdown/MarkdownOutline.swift` | Markdown 笔记的标题目录：只认标准 `#`（ATX）标题，一到六级。 | MARKDOWN-NOTES-PLAN.md | `UniCoreTests/MarkdownOutlineTests` |
@@ -702,7 +703,7 @@
 | `Sources/Markdown/LatexCheck.swift` | Agent 写进来的公式能不能画出来（用户 2026-11-17：给 Agent 加 LaTeX 约束，避免写出渲染不了的公式；不支持的命令以后按需要再加）。 | MARKDOWN-NOTES-PLAN.md | — |
 | `Sources/Markdown/MathPopover.swift` | 编辑时不展开的长公式：点它 / 选中按回车弹框改，框里实时预览、写错有提示（引擎 `onMathClick` / `replaceMath`），设置开关键也在这里。 | MARKDOWN-NOTES-PLAN.md §30 | `UniReaderTests/MathPopoverTests` |
 | `Sources/Markdown/LinkURLPopover.swift` | 编辑时收成图标的链接地址：点图标弹框改（引擎 `onLinkURLClick`），设置开关键也在这里。 | MARKDOWN-NOTES-PLAN.md §29 | `UniReaderTests/NoteLinkDisplayTests` |
-| `Sources/Markdown/MarkdownLook.swift` | UniReader 对 Markdown 引擎包（markdown-engine-native）的公共配置：外观（系统颜色、标题尺度、阅读背景）、菜单文字。iOS 版也编（只读视图用得到的部分）。 | MARKDOWN-NOTES-PLAN.md §27 | `UniReaderTests/NoteReadingBackgroundTests` |
+| `Sources/Markdown/MarkdownLook.swift` | UniReader 对 Markdown 引擎包（markdown-engine-native）的公共配置：外观（系统颜色、标题尺度、阅读背景）、菜单文字。iOS 版也编。 | MARKDOWN-NOTES-PLAN.md §27 | `UniReaderTests/NoteReadingBackgroundTests` |
 | `Sources/Markdown/MarkdownNoteEditor.swift` | 批注正文 / 图片说明编辑框的几样公共小东西（编辑框本身是引擎包的 `MarkdownEditorView`，由 `MarkdownEditorHost` 装进弹窗）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/NoteCodeColorTests` |
 | `Sources/Markdown/SnapshotCache.swift` | 笔记里自定义块（```anim / ```grapher）的静态图缓存（键含出图用到的全部输入，满了整个清掉）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/SnapshotCacheTests`、`UniReaderTests/BlockPictureScaleTests` |
 | `Sources/Markdown/StaticMarkdownView.swift` | 只读的 Markdown 正文（Agent 面板的回复 / 思考过程 / 用户消息，习题的题干 / 选项 / 解析，日程说明；`ACP-AGENT-PLAN.md` A3）。 | ACP-AGENT-PLAN.md | `UniReaderTests/SampleSheetsTests`、`UniReaderTests/AgentWideTableScrollTests` |
@@ -945,7 +946,7 @@
 
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
-| `Sources/Window/Common/AutosaveScheduler.swift` | 停手一阵才存一次 + 退出 App 时补存（整页笔记与题目笔记共用）。 | APPKIT-REWRITE-PLAN.md | — |
+| `Sources/Window/Common/AutosaveScheduler.swift` | 停手一阵才存一次 + 退出 App 时补存（整页笔记与题目笔记共用）；iOS 版也编，退到后台时补存。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Window/Common/ClosureControls.swift` | 挂闭包的控件。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Window/Common/RecordListSheet.swift` | 「列表 + 编辑一条」的管理窗（Agent 上下文、Agent 记忆共用）。 | APPKIT-REWRITE-PLAN.md | `UniReaderTests/RecordListSheetTests` |
 | `Sources/Window/Common/StackPanel.swift` | 弹出框 / sheet 共用的纵向面板基类与小控件。 | APPKIT-REWRITE-PLAN.md | — |
@@ -1012,7 +1013,7 @@
 |---|---|---|---|
 | `Sources/Window/Markdown/MarkdownDocView.swift` | 一篇 Markdown 笔记在阅读窗格里的样子：整篇编辑区（引擎包 `MarkdownEditorView`），正文以文件为真源，自动保存三条（停手 0.8 秒 / 视图离开窗口 / App 退出）。 | MARKDOWN-NOTES-PLAN.md §5 | `UniReaderTests/MarkdownSaveFailureTests`、自测 `mdEmbed`、自测 `sharedTabKeepsUnsaved`、`UniReaderTests/MarkdownTableTests` |
 | `Sources/Window/Markdown/NoteLinkCompleter.swift` | 输入 `[[` 时的候选列表（`MARKDOWN-NOTES-PLAN.md §12`；2026-11-12 扩到书 / 书页 / 批注 / 笔记段落，`KNOWLEDGE-LINKS-PLAN.md §3`）。 | MARKDOWN-NOTES-PLAN.md §12；KNOWLEDGE-LINKS-PLAN.md §3 | — |
-| `Sources/Window/Markdown/NoteRelink.swift` | 笔记改名 / 挪目录之后，联动改别的笔记里指向它的 `[[…]]`（用户 2026-11-17 定，推翻原红线 9 的「改名不改别人的正文」）。 | MARKDOWN-NOTES-PLAN.md | — |
+| `Sources/Window/Markdown/NoteRelink.swift` | 笔记改名 / 挪目录之后，联动改别的笔记里指向它的 `[[…]]`（用户 2026-11-17 定，推翻原红线 9 的「改名不改别人的正文」）。iOS 版也编。 | MARKDOWN-NOTES-PLAN.md | — |
 | `Sources/Window/Markdown/NoteWindowController.swift` | Markdown 笔记小窗（用户 2026-09-24「方便编辑笔记，类似参考窗口那样」）：一扇独立的小窗口，里面就是整篇笔记的编辑区（`MarkdownDocView`，不带它自己那行标题——窗口标题栏已经写着了）。 | MARKDOWN-NOTES-PLAN.md | — |
 | `Sources/Window/Markdown/SaveFailureBar.swift` | 笔记没存上时贴在窗格顶上的一条：「这篇笔记没存上：原因」+「重试」。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/MarkdownSaveFailureTests` |
 

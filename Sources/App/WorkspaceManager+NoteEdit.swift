@@ -299,7 +299,19 @@ extension WorkspaceManager {
     /// 删一篇：**进废纸篓**（不是抹掉）。引用源删的是用户自己目录里的原件，调用方必须先问清楚。
     func deleteNote(_ ref: NoteRef) throws {
         try requireWritable(ref.sourceID)
-        try FileManager.default.trashItem(at: try noteRoot(ref.sourceID).appendingPathComponent(ref.relPath), resultingItemURL: nil)
+        let url = try noteRoot(ref.sourceID).appendingPathComponent(ref.relPath)
+#if os(macOS)
+        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+#else
+        // iOS 没有系统废纸篓可用（工作区在 App 自己的目录里）：挪进源根下的 `.trash`（同 Obsidian；隐藏目录不扫描、不同步）
+        let fm = FileManager.default, bin = try noteRoot(ref.sourceID).appendingPathComponent(".trash", isDirectory: true)
+        try fm.createDirectory(at: bin, withIntermediateDirectories: true)
+        var to = bin.appendingPathComponent(url.lastPathComponent)
+        if fm.fileExists(atPath: to.path) {
+            to = bin.appendingPathComponent("\(url.deletingPathExtension().lastPathComponent) \(Int(Date().timeIntervalSince1970)).\(url.pathExtension)")
+        }
+        try fm.moveItem(at: url, to: to)
+#endif
         remapNoteOrder(source: ref.sourceID, remove: [ref.relPath]) { _ in nil }
         refreshNotes()
     }

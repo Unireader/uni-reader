@@ -151,6 +151,10 @@ targets:
         group: Shared/Markdown
       - path: ../Sources/Markdown/MarkdownLook.swift
         group: Shared/Markdown
+      - path: ../Sources/Window/Common/AutosaveScheduler.swift
+        group: Shared/Window
+      - path: ../Sources/Window/Markdown/NoteRelink.swift
+        group: Shared/Window
       - path: ../Sources/Server/PageRenderer.swift
         group: Shared/Server
       - path: ../Sources/Reader/InkRenderCG.swift

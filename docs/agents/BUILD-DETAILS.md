@@ -46,7 +46,7 @@ Swift 侧集成见 `Sources/App/UpdaterService.swift`）。流程：
   `MarkdownEditorView` / `MarkdownStaticView`、引擎包装 `MDEngine`、绘制、图片、自定义块），C 接口模块 `CMarkdownEngineNative`。
   替换了之前的 `swift-markdown-engine` fork（0.15.0-xvan.13）连同它带的 RaTeX、只给它着色用的 HighlighterSwift。
   - **怎么引用**：`project.yml` 里 `MarkdownEngineNative: path: build/mdcore/src`。`bash scripts/build-mdcore.sh` 把钉住的
-    tag（脚本里的 `MDCORE_TAG`，现 **v0.52.0**）检出到 `build/mdcore/src`，再跑引擎自带的 `scripts/build-xcframework.sh`
+    tag（脚本里的 `MDCORE_TAG`，现 **v0.53.0**）检出到 `build/mdcore/src`，再跑引擎自带的 `scripts/build-xcframework.sh`
     离线编出 `apple/CMarkdownEngineNative.xcframework`（arm64 + x86_64 通用；没改动时一两秒）。
     装了 iOS 的三个 Rust 目标（`rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-ios-macabi`）时一并编进 iOS 切片，iOS 版（`ios/`）用同一份；
     🔴 别直接跑引擎的 `build-xcframework.sh`：不带 `--ios` 会重新打包成没有 iOS 的版本。

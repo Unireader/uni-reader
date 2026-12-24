@@ -8,7 +8,7 @@ import UniStore
 @MainActor
 final class ReaderViewController: UIViewController, DocScreen {
     let docTab: DocTabModel
-    private let workspace: WorkspaceManager
+    let workspace: WorkspaceManager
     private let documentId: String
     private(set) var reader: ReaderView?
     private var bag = Set<AnyCancellable>()
@@ -80,7 +80,7 @@ final class ReaderViewController: UIViewController, DocScreen {
     }
 
     /// 把还在排队的落库补齐、记下进度（退到后台、离开界面时）。
-    private func settle() {
+    func settle() {
         guard !docTab.closed else { return }
         docTab.flushPersist()
         docTab.saveProgress(why: "离开阅读界面")
@@ -242,7 +242,7 @@ final class ReaderViewController: UIViewController, DocScreen {
         if let page = p.page { s.jump(page: page, frac: 0, kind: .list) }
     }
 
-    private func edit(_ target: NoteEditorTarget) { presentPanel(NoteEditorViewController(target: target, session: session)) }
+    private func edit(_ target: NoteEditorTarget) { presentPanel(NoteEditorViewController(target: target, session: session, workspace: workspace)) }
 
     private func showImage(_ id: UUID) {
         guard let n = session.imageNotes.first(where: { $0.id == id }) else { return }

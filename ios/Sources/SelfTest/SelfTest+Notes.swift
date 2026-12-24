@@ -41,8 +41,9 @@ extension SelfTest {
 
         split.open(note: ref, push: false)
         guard let vc = split.detailTop as? MarkdownNoteViewController else { throw Stop(description: "笔记没打开") }
-        check(await wait { vc.isViewLoaded && vc.body.bounds.height > 300 }, "笔记排好版", "高 \(vc.viewIfLoaded.map { _ in vc.body.bounds.height } ?? 0)")
-        check(vc.body.markdown == Self.noteText, "显示的就是文件里的原文")
+        check(await wait { vc.isViewLoaded && vc.editor.bounds.height > 300 }, "笔记排好版")
+        let e = vc.editor!
+        check(e.text == Self.noteText && !vc.hasUnsaved, "显示的就是文件里的原文，打开不算改过")
         await pause(0.5)
         shot("9a-笔记")
 
@@ -50,15 +51,43 @@ extension SelfTest {
         let more = Self.noteText + "\n\n末尾加一段。"
         try more.write(to: root.appendingPathComponent("数学/极限.md"), atomically: true, encoding: .utf8)
         ws.emit(.notesChangedOnDisk(paths: []))
-        check(await wait { vc.body.markdown == more }, "文件变了，开着的跟着换")
+        check(await wait { e.text == more }, "文件变了，开着的跟着换")
+
+        // 打字：停手就存；工具条的加粗；撤销
+        let file = root.appendingPathComponent("数学/极限.md")
+        func disk() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
+        e.select(NSRange(location: (e.text as NSString).length, length: 0))
+        _ = e.becomeFirstResponder()
+        e.insertText("\n\n手机上写的")
+        check(vc.hasUnsaved && MarkdownDocView.unsavedRefs(of: ws) == [ref] && ws.openNoteSyncSkip().count == 1, "刚打的字：算没存，同步这一轮绕开它")
+        check(await wait(3) { disk().hasSuffix("手机上写的") && !vc.hasUnsaved }, "停手后自动存进文件")
+        let n = (e.text as NSString).length
+        e.select(NSRange(location: n - 5, length: 2))
+        let c = MarkdownFormat.wrap(e.text, e.selectedRange(), open: "**", close: "**")
+        e.replace(c.range, with: c.replacement); e.select(c.selection)
+        check(e.text.hasSuffix("**手机**上写的") && e.selectedText == "手机", "加粗选中的字，选区还在", String(e.text.suffix(12)))
+        if e.engine.undo() { e.engineDidChange() }
+        check(e.text.hasSuffix("手机上写的") && !e.text.hasSuffix("**手机**上写的"), "撤销加粗")
+        // 本机有没存的字时，外面改了文件：以本机为准
+        e.select(NSRange(location: (e.text as NSString).length, length: 0))
+        e.insertText("，还没存")
+        try "别处改的".write(to: file, atomically: true, encoding: .utf8)
+        ws.emit(.notesChangedOnDisk(paths: []))
+        await pause(0.1)
+        check(e.text.hasSuffix("还没存"), "有没存的字：外面的改动不冲掉它")
+        vc.flush()
+        check(disk().hasSuffix("还没存"), "离开前立刻补存")
+        await pause(0.4)
+        shot("9c-笔记编辑")
+        _ = e.resignFirstResponder()
 
         // 点 [[样书#page=12]]：打开那本书、停在第 12 页，返回还是这篇笔记
         func tapLink(_ target: String) -> Bool {
-            let b = vc.body.bounds
+            let b = e.bounds
             for y in stride(from: 4, to: b.height, by: 6) {
                 for x in stride(from: 4, to: b.width, by: 8) {
                     let p = CGPoint(x: x, y: y)
-                    if vc.body.engine.link(at: p)?.target.hasPrefix(target) == true { return vc.body.tap(at: p) }
+                    if let l = e.engine.link(at: p), l.target.hasPrefix(target) { return e.onLinkClick?(l) ?? false }
                 }
             }
             return false
@@ -72,6 +101,20 @@ extension SelfTest {
         check(tapLink("导数"), "找得到笔记链接")
         check(await wait { (split.detailTop as? MarkdownNoteViewController)?.ref.relPath == "导数.md" }, "点笔记链接：打开那一篇")
         await pause(0.5)
+
+        // 改名：开着的跟过去，别的笔记里的链接联动改
+        let old = NoteRef(sourceID: NoteRoot.workspaceID, relPath: "导数.md")
+        MarkdownDocView.rename(old, to: "微分", in: ws, from: split)
+        check((split.detailTop as? MarkdownNoteViewController)?.ref.relPath == "微分.md", "改名：开着的跟到新名字")
+        check(await wait { disk().contains("[[微分]]") && disk().contains("![[微分]]") && !disk().contains("[[导数]]") }, "改名：别的笔记里的链接跟着改")
+        check(await wait { e.text.contains("[[微分]]") && !vc.hasUnsaved }, "开着的那篇也换成新链接")
+        // 删除：进 .trash；开着的不会又存回来
+        let new = NoteRef(sourceID: NoteRoot.workspaceID, relPath: "微分.md")
+        (split.detailTop as? MarkdownNoteViewController)?.editor.insertText("x")
+        try ws.deleteNote(new)
+        (split.detailTop as? MarkdownNoteViewController)?.flush()
+        check(!fm.fileExists(atPath: root.appendingPathComponent("微分.md").path) && fm.fileExists(atPath: root.appendingPathComponent(".trash/微分.md").path) && ws.allNotes.count == 1,
+              "删除：进了 .trash，开着的界面不会把它存回来")
     }
 
     /// 点图钉 → 排好版的批注 → 编辑 → 存。
@@ -89,6 +132,19 @@ extension SelfTest {
         check(note.body.markdown == md && note.body.bounds.height > 40, "批注正文排好版", "高 \(note.body.bounds.height)")
         s.inkEdit("Note", kind: .note) { s.textNotes[0].text = md + "\n\n别处改的" }
         check(await wait { note.body.markdown.hasSuffix("别处改的") }, "批注在别处改了，面板跟着换")
+        // 编辑：可见即所得的编辑区，存了退回这一页
+        let edited = md + "\n\n编辑过的"
+        vc.presentedViewController.flatMap { $0 as? UINavigationController }?.pushViewController(NoteEditorViewController(target: .edit(s.textNotes[0]), session: s, workspace: vc.workspace), animated: false)
+        check(await wait { (top() as? NoteEditorViewController)?.editor?.isFirstResponder == true }, "编辑批注：光标在末尾等着写")
+        await pause(0.6)
+        shot("9d-批注编辑")
+        if let ed = top() as? NoteEditorViewController {
+            ed.editor.select(NSRange(location: 0, length: (ed.editor.text as NSString).length))
+            ed.editor.insertText(edited)
+            ed.save()
+        }
+        check(await wait { s.textNotes[0].text == edited && top() === note && note.body.markdown == edited }, "存了：批注改了，退回显示它的那一页", s.textNotes[0].text)
+        await pause(0.4)
         // 点批注里的书页链接：面板收起、跳到第 3 页
         let b = note.body.bounds
         var hit = false

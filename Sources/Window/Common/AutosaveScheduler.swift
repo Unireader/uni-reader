@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 
 /// 停手一阵才存一次 + 退出 App 时补存（清理方案 T14 / WF 一·D3、二·B.2：整页笔记与题目笔记原来各写一份——
 /// 一份用 Combine `debounce`，一份用 `DispatchWorkItem`，退出补存也各订一遍通知）。
@@ -14,7 +18,12 @@ final class AutosaveScheduler {
     init(delay: TimeInterval, save: @escaping () -> Void) {
         self.delay = delay
         self.save = save
-        quitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+#if os(macOS)
+        let leaving = NSApplication.willTerminateNotification
+#else
+        let leaving = UIApplication.didEnterBackgroundNotification   // 退到后台随时可能被系统结束
+#endif
+        quitObserver = NotificationCenter.default.addObserver(forName: leaving,
                                                               object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.flush() }
         }

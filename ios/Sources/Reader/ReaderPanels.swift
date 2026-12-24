@@ -1,4 +1,5 @@
 import Combine
+import MarkdownEngineNative
 import UIKit
 import UniCore
 
@@ -179,17 +180,19 @@ final class SearchViewController: UITableViewController, UISearchResultsUpdating
     }
 }
 
-/// 写 / 改一条文字批注的 Markdown 原文。排好版的在 `NoteViewController`；所见即所得的编辑等引擎的 iOS 编辑视图。
+/// 写 / 改一条文字批注，可见即所得（引擎包的编辑区，批注的小尺度标题）。
 @MainActor
 final class NoteEditorViewController: UIViewController {
     private let target: NoteEditorTarget
     private let session: DocSession
+    private let workspace: WorkspaceManager
     private let quote = UILabel()
-    private let text = UITextView()
+    private(set) var editor: MarkdownEditorView!
 
-    init(target: NoteEditorTarget, session: DocSession) {
+    init(target: NoteEditorTarget, session: DocSession, workspace: WorkspaceManager) {
         self.target = target
         self.session = session
+        self.workspace = workspace
         super.init(nibName: nil, bundle: nil)
         title = target.editedNote == nil ? L("Add Note") : L("Note")
     }
@@ -206,12 +209,11 @@ final class NoteEditorViewController: UIViewController {
         quote.adjustsFontForContentSizeCategory = true
         quote.numberOfLines = 3
         quote.isHidden = quote.text?.isEmpty ?? true
-        text.text = target.initialText
-        text.font = .preferredFont(forTextStyle: .body)
-        text.adjustsFontForContentSizeCategory = true
-        text.backgroundColor = .clear
-        text.alwaysBounceVertical = true
-        let stack = UIStackView(arrangedSubviews: [quote, text])
+        let scroll: UIScrollView
+        // 编辑时点链接不跳走（字还没存）：把光标放过去
+        (editor, scroll) = NoteText.makeEditor(workspace, text: target.initialText, compact: true) { _ in }
+        editor.placeholder = L("Note")
+        let stack = UIStackView(arrangedSubviews: [quote, scroll])
         stack.axis = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -234,7 +236,9 @@ final class NoteEditorViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        text.becomeFirstResponder()
+        guard !editor.isFirstResponder else { return }
+        editor.select(NSRange(location: (editor.text as NSString).length, length: 0))
+        editor.becomeFirstResponder()
     }
 
     /// 从批注面板推进来的退回去，单独弹出的收起。
@@ -242,8 +246,9 @@ final class NoteEditorViewController: UIViewController {
         if let nav = navigationController, nav.viewControllers.count > 1 { nav.popViewController(animated: true) } else { dismiss(animated: true) }
     }
 
-    private func save() {
-        let body = text.text ?? ""
+    func save() {
+        editor.unmarkText()   // 拼音还没选字就点了存：组着的那几个字母照原样留下
+        let body = editor.text
         switch target {
         case .new(let d):
             // 点批注没写字 = 空图钉，丢掉；选区批注允许不写字（纯标记）。规则同 Mac `ReaderView.commitNote`

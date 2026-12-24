@@ -4,6 +4,12 @@
 "Handwriting" = "手写";
 "Edit Pen…" = "调整这支笔…";
 "Eraser Size" = "橡皮大小";
+"New Note" = "新建笔记";
+"Heading" = "标题";
+"Bold" = "加粗";
+"To-do" = "待办";
+"Hide Keyboard" = "收起键盘";
+"It moves to the .trash folder inside Notes." = "会移到笔记目录里的 .trash 文件夹。";
 "%d strokes on it will be deleted too." = "上面的 %d 笔也会一起删除。";
 "New Workspace" = "新建工作区";
 "Import PDF" = "导入 PDF";

@@ -66,17 +66,18 @@ enum MarkdownLook {
     /// 开关变了、各视图已经换好之后发：气泡据此按新高度重排（`ReaderCardView`）；Agent 回复、编辑区自己会重排。
     @MainActor static let cjkSpacingApplied = PassthroughSubject<Void, Never>()
 
-#if os(macOS)
     @MainActor private static let editors = NSHashTable<MarkdownEditorView>.weakObjects()
-#endif
     @MainActor private static let statics = NSHashTable<MarkdownStaticView>.weakObjects()
     @MainActor private static var appliedCJK: Bool?
 
     /// 建好视图就登记：按当前设置设好，开关变了当场跟着换。
-#if os(macOS)
     @MainActor static func track(_ v: MarkdownEditorView) {
         watchDefaults()
         v.cjkLatinSpacing = cjkSpacing
+        // 遮住的内容（`||答案||`、`> [!hide] 标题`，点小眼睛显示；引擎 v0.46.0）：所有地方一直打开、不设开关（2026-12-14 用户定）
+        v.hideContent = true
+        editors.add(v)
+#if os(macOS)
         // 编辑时链接地址收成一个图标，点了弹框改（引擎 v0.41.0；设置里能关，2026-12-12 用户要）
         v.collapseLinkURLs = LinkURLPopover.collapse
         v.onLinkURLClick = { [weak v] click in
@@ -92,14 +93,13 @@ enum MarkdownLook {
             MathPopover.show(click, in: v)
             return true
         }
-        // 遮住的内容（`||答案||`、`> [!hide] 标题`，点小眼睛显示；引擎 v0.46.0）：所有地方一直打开、不设开关（2026-12-14 用户定）
-        v.hideContent = true
         // 拼写检查一律关掉（2026-12-17 用户定「默认关闭，我用不上」）：引擎 v0.51.0 在主线程逐段调系统拼写检查，
         // 折叠 / 滚动后整段卡住转彩虹圈；v0.51.1 已改成后台查，但仍按用户的决定关着（PITFALLS P-MD-08）
         v.spellCheck = false
-        editors.add(v)
-    }
+#else
+        v.spellCheckingType = .no
 #endif
+    }
 
     @MainActor static func track(_ v: MarkdownStaticView) {
         watchDefaults()
@@ -130,9 +130,7 @@ enum MarkdownLook {
         let on = cjkSpacing
         guard on != appliedCJK else { return }
         appliedCJK = on
-#if os(macOS)
         for v in editors.allObjects { v.cjkLatinSpacing = on }
-#endif
         for v in statics.allObjects { v.cjkLatinSpacing = on }
         cjkSpacingApplied.send()
     }

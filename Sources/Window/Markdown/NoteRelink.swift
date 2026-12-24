@@ -1,4 +1,7 @@
+#if os(macOS)
 import AppKit
+#endif
+import Foundation
 import UniCore
 
 /// 笔记改名 / 挪目录之后，**联动改**别的笔记里指向它的 `[[…]]`（用户 2026-11-17 定，推翻原红线 9 的「改名不改别人的正文」）。
@@ -11,6 +14,7 @@ import UniCore
 /// 跳过写不了的源：服务器镜像（只读）、不在这台电脑上的引用目录。
 @MainActor
 enum NoteRelink {
+#if os(macOS)
     /// 界面上改一篇笔记的名字（侧栏右键「重命名…」与编辑区顶上的标题共用这一份）：
     /// 开着它的编辑器先存盘 → 改文件名 → 各窗口里开着它的标签 / 小窗跟过去 → 别的笔记里指向旧名字的 `[[…]]` 联动改。
     /// 改名本身没做成抛错；联动改链接有没改成的，在 `window` 上列出来（`reportFailures`）。
@@ -33,6 +37,7 @@ enum NoteRelink {
         let lines = report.failed.map { String(format: L("“%@”: %@"), $0.ref.title, $0.reason.localized) }
         Alerts.report(message: L("The links in these notes still point to the old name:") + "\n" + lines.joined(separator: "\n"), in: window)
     }
+#endif
 
     struct Report {
         /// 改了的笔记与每处改动（原样写法 → 新写法）。
