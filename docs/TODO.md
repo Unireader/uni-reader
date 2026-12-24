@@ -18,6 +18,9 @@
   显示与编辑都用它。接法见 `docs/agents/BUILD-DETAILS.md`「markdown-engine-native」，坑见 `docs/agents/PITFALLS.md`。引擎由用户另开的会话 `markdown-engine-native-db` 维护，
   缺接口、行为不对先发消息给它（逐版升级记录在 `history/2026-12.md`）。
 - **默认图层按文档区分**（schema v29，2026-11-24，`REQUIREMENTS.md §8`）：🔴 Mac、安卓、服务器要一起发布（服务器要求版本号相同；服务器最新正式版 `server-v0.8.0` 早于 v29，没换服务器之前新版 App 推不上去）。
+- **安卓插桩测试现在有地方跑**（2026-12-24）：用户接了一台联想平板（TB324ZC，adb 序列号 `HA2PBLLC`）给开发用，全部插桩测试在它上面过；
+  跑法：装两个包后 `adb -s HA2PBLLC shell am instrument -w [-e class <类>] com.xvan.unireader.test/androidx.test.runner.AndroidJUnitRunner`（不走 Gradle，不会卸载 App）。
+  界面测试用自己的 `ViewTestScenario` 开页面（不用 `ActivityScenario`），系统不再弹「关联启动」确认框，不用人守着点。Pad 6 照旧不跑测试。
 - **清理方案**（`CLEANUP-PLAN.md`，2026-12-05 起）：2026-12-10 交付并合进 `main`（第 78 项页图出图也已做完）；进度看该文件「进度总表」，「不在本轮」那一节只记着。
 - 已落地的大块（细节按日期查 `history/<年-月>.md`，专题看 `AGENTS.md` 文档地图列的方案文档）：阅读区 AppKit 页图流（`APPKIT-REWRITE-PLAN.md`，SwiftUI 只剩设置窗）/
   系统窗口标签（`NATIVE-TABS-PLAN.md`）/ 工作区 `.unrd` 包 + 离线镜像双向同步 + 连接服务器 / 二进制协议 + UDP / 安卓两模式 /
@@ -27,6 +30,9 @@
 
 ## 📝 下次发布日志要写的（发布时并进 `release-notes/v<版本>.md`，写完删掉这几条）
 
+- 平板连着 Mac 用时，Mac 上手动摆过的笔记卡片（位置、大小）和拖过的图钉，平板上也在同一个位置了（平板要装 2026-12-24 之后的版本）。
+- Inspector「今天」页的计数，中文原来写成「已做 N 题，共 M 题」，改成「做完 N 件，共 M 件」。
+
 
 ## ⏭️ 接下来（建议顺序）
 
@@ -35,21 +41,8 @@
 0. **iOS / iPadOS 版**（2026-12-24 开工，`IOS-PLAN.md`）：独立版的阅读、标注、手写代码写完，已装到 iPhone 12，真机自测通过；等用户试连服务器与触摸手感，
    然后做 I3 笔记与习题（Markdown 引擎要先支持 iOS，§6）、I5 输入板。
 
-0a. **安卓笔记换成引擎编辑区之后的验证**（2026-12-14 做完 S5，`ANDROID-MDCORE-PLAN.md`）：界面测试 `MdNoteEditorTest` 写好了、还没跑（当时没接设备；只在 iQOO 跑）；
-   软键盘输入、链接地址 / 长公式弹框、遮住的内容、习题链接状态图标要用户在平板上试。批注气泡的遮住内容 2026-12-14 也开了（引擎 v0.47.0），点小眼睛要用户在平板上试。
-   安卓「数据升级」（`local/DataUpgradeUi`）只有纯逻辑的 JVM 单测，整条流程待在 iQOO 上跑一遍插桩测试或用户实测。
-
-0c. **安卓「打开文档」加搜索（快速打开）之后的验证**（2026-12-14，`QUICK-OPEN-PLAN.md §10`）：插桩测试 `QuickOpenSheetTest` / `QuickOpenPinyinTest` 写好了、还没跑
-   （当时没接 iQOO）；手感 / 观感待用户在平板上试（`ANDROID-STANDALONE-PLAN.md §11.1` 第 69 条）。还没接的：目录项、单道题、正文命中（Mac ⌘P 有）。
-   安卓包 2026-12-14 已装到 Pad 6（只装包，没在平板上跑测试）。
-
-0b. **安卓插桩测试（schema v25 + v26）**（2026-11-13）：安卓已建 `agent_memory` / `agent_turn`（v25）与日程 `schedule_plan` / `schedule_item`（v26）四张表、
-   随同步、回收站认 `agentMemories` / `schedule`（JVM 单测 228 全过），
-   但建库 / 回收站的插桩测试要接平板跑（接的是 iQOO 主力机时别跑：跑完会卸载 App、清数据）：
-   `cd android && ./gradlew connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true -Pandroid.testInstrumentationRunnerArguments.class=com.xvan.unireader.local.WorkspaceCreateTest`，`TrashTest` 同理
-   （🔴 那个 `leaveApksInstalledAfterRun=true` 不能省：不带的话测完会卸载 App、清空平板上 App 的本机数据）。
-   ⚠️ `WorkspaceCreateTest` 自 schema v18 起就有已知失败的用例（与这两版无关），跑之前先看失败的是不是那几条。
-   安卓的改动已推送（安卓仓库 `9d901df`；`cae44d0` 是之前就改好的 Gradle 9.8.0 / JDK 27，单独一次提交），打成 0.3.19（`30f3b45`，tag `2026-11-13-1`）。
+0c. **安卓「打开文档」（快速打开）还没接的**（`QUICK-OPEN-PLAN.md §10`）：目录项、单道题、正文命中（Mac ⌘P 有）。
+   （原先挂在这里的三批「插桩测试写好了没跑」2026-12-24 在联想平板上跑完、结清，见 `history/2026-12.md`；手感类登记在 `ANDROID-STANDALONE-PLAN.md §11.1` 第 68 / 69 条。）
 
 0c. **安卓公式与 Mac 显示一致**（用户 2026-12-02 定：Mac 先换、安卓后续）：Mac 现在的公式由 markdown-engine-native 排（引擎里带 RaTeX），
    安卓仍是 Markwon 的 ext-latex（JLaTeXMath），不认 `\xlongequal` 等。安卓换成同一个引擎（它 v0.17～v0.22 已有安卓版）后两端显示一致，
@@ -59,9 +52,11 @@
      接法（引用方式、气泡画布接口、多视图开销、公式 / 合并单元格、自定义块）已发给引擎会话 `markdown-engine-native-a8`，方案与进度见 `ANDROID-MDCORE-PLAN.md`：2026-12-11 S0~S4 已做（笔记阅读 / Agent 回复 / 习题 / 气泡都换了，Markwon 已删），界面测试 16 条全过，**待用户真机看观感**；外观对齐等引擎 v0.39.0。
      2026-12-12 已发布安卓 0.3.29（tag `2026-12-12-1`），`MCPGuidance.math` 里安卓相关的两句（`\xlongequal`、合并单元格安卓显示成字符）已删。
 
-0d. **日程平板界面**（`SCHEDULE-PLAN.md §9`）：今天的待办、打勾；重复事项、到点提醒、所有工作区合在一起看都还没做。
+0d. **日程还没做的**（`SCHEDULE-PLAN.md §9`）：重复事项、到点提醒、所有工作区合在一起看；平板上的月历、改标题 / 时间 / 时长、计划管理、模式2 的日程。
+   （安卓模式1 的日程弹层——某天的事项、打勾、加一件、挪日子、删除——2026-12-24 已做，`SCHEDULE-PLAN.md §8.1`。）
 
-1. **安卓模式2：标签页共存，换文档不再重置**（2026-09-07 用户定方向，**方案待写 → `ANDROID-MODE2-PLAN.md`**）。
+1. **安卓模式2：标签页共存，换文档不再重置**（2026-09-07 用户定方向；**方案 2026-12-24 写好了：`ANDROID-MODE2-PLAN.md §11`，未实现**）。
+   🔴 动手前等用户定 §11.3：袋子按显示身份认（不动协议，建议）还是给 `layout` 加会话编号——下面写的「按 sessionID」这个前提核对代码后不成立（`layout` 里没有会话编号）。
 
    起因是「模式2 换文档还会闪一下」这个老症状，但**根治不是给闪烁打补丁**——用户原话：
    「本质上是要在安卓做多 tab 的共存，**打开过的 tab 只是隐藏了，而不是被移除了**」。
@@ -86,11 +81,10 @@
 2. **真平板方案 B 画质/带宽打磨**：缓冲本地滚动 + progressive 多清晰度。
    （PadRenderer/SimPad 已删，真平板链路早已通，这条一直是纯优化，不阻塞任何东西。）
 
-4′. **选区型文字笔记拖拽改锚点的尾巴**（拖拽本体 2026-11-10 已做，已归档到 `history/2026-11.md`）：模式2 平板上图钉仍在自动位置（线上 `notes` 不带 `pin`，同笔记卡片那条）；安卓上不能拖。
+4′. **选区型文字笔记拖拽改锚点的尾巴**（拖拽本体 2026-11-10 已做，已归档到 `history/2026-11.md`）：安卓上不能拖图钉。（模式2 平板上图钉跟着 Mac 拖过的位置走，2026-12-24 已做，`ANDROID-MODE2-PLAN.md §10.5`。）
 
 6. **Agent 面板还差的**（`ACP-AGENT-PLAN.md`；选中文字引用、`/` 命令候选 2026-11-10 已做，§14）：
-   - **NAS 上的服务器要换新版才同步 `agent_context` 这张表**（`ACP-AGENT-PLAN.md §12.1`；服务器代码不用改，只是要发一版、换上去——等用户点头再发）；
-   - 安卓 Markdown 笔记页底边没让开手势条（习题页已让）。
+   - **NAS 上的服务器要换新版才同步 `agent_context` 这张表**（`ACP-AGENT-PLAN.md §12.1`；服务器代码不用改，只是要发一版、换上去——等用户点头再发）。
 
 6d′. **安卓模式2 读 Markdown 笔记的尾巴**（`MARKDOWN-NOTES-PLAN.md §21`）：点 `[[链接]]` 不跳转、不同步滚动，要做再扩协议。
 
@@ -103,7 +97,6 @@
      |---|---|---|---|
      | A6′ | Markdown 笔记：Mac 上「引用的外部目录」 | — | 存的是 Mac 的绝对路径，平板上不存在 → 显示为「不在本机」、不可打开；平板自己引用本机目录之后再看 |
      | E1 | 外置设备工作区的镜像 | 建副本 / 同步预览 / 应用都有（`local/mirror/`）；**只搬库行，不搬 `Images/` 与 `Notes/` 的文件**（Mac 两样都搬）；没有 Mac 那种「源盘在场自动拉回」 | 用户 2026-10-29 问过后定「**先不做**」 |
-     | A2′ | 模式2 认笔记卡片的位置与大小 | 模式1 2026-11-10 起能读能拖（挪 / 改大小）；模式2 线上 `notes` 不带 `card` | 要扩 `notes` 线格式（`PROTOCOL.md §4.3`） |
      | C2′ | 模式2 画板图片的编辑 | 只显示 | 线格式里没有改图片的消息，要扩协议 |
      | F1 | 习题：手写小画板（填空 / 主观题的 `ink`） | 填空（11-04）与主观题（11-10）都能打字作答、自己判、看参考答案与 Agent 评语；Mac 上手写的那次只提示一句 | 手写要做一块小画板 + `ExerciseInk` 编解码，量大，单独排 |
      | H1′ | 扫描页增强：参数滑块 / 黑白 / 精细处理 | 2026-11-10 已有开关（⋯「增强扫描页」，按文档记在本机，默认参数）；Mac 设置页里那几项没有 | 用户觉得默认效果不够再做；每页耗时待真机看（logcat `UniReader/Pdf` 的「增强第 N 页」） |
@@ -111,7 +104,6 @@
      | H3 | 本机跑 OCR | 只用 Mac 同步过来的结果 | 云端 PaddleOCR 可做（与 Mac 同一套 job 客户端，要配 key），优先级低；Vision 那条跳过（macOS 专有） |
      | H4 | `unireader://` 链接 | 没有 | 可做（安卓 intent-filter，Obsidian 安卓版点回来），优先级低 |
      | H5 | 咨询 AI（网页 AI 面板 + 截页） | 没有 | 不做：Mac 端 2026-12-06 已整块删掉（清理方案第 57 项） |
-     | A7 | Markdown 笔记：新建文件夹（Mac 2026-11-12，`MARKDOWN-NOTES-PLAN.md §13`） | 没有 | 可做：笔记页加入口，建空目录后重扫 |
      | F4 | 习题：自己框原题区域（Mac 2026-11-12，`EXERCISE-PLAN.md §25` / §26 跨页） | 看原题按 `region` + `next_regions` 裁并拼接（Mac 框的同步过来就生效），自己不能框 | 可做：整页上拖框写 `payload.region`；跨页时选页数、每页一框写 `next_regions`、不显示的页写 `skip_pages`（§30，照 Mac `ExerciseRegionPicker`） |
      | ✗ | 目录跳到页内位置 | 只能跳到页顶 | 跳过：pdfiumandroid 2.0.1 的书签 API 只给页号；该库锁版本（见 `android/AGENTS.md`） |
      | ✗ | MCP 服务 | — | 跳过：外部 Agent 跑在电脑上，平板上没有来连的客户端 |
@@ -136,6 +128,7 @@
     - Mac 客户端：移动硬盘副本（S5）；移动硬盘上的工作区上传后要在本机另建缓存（SSD 不接时本机没有副本）。
     - 安卓：「下载为本地工作区」「保持离线 / 移除本机文件」还没有（Mac 2026-12-01 已做，`SERVER-MODE-PLAN.md §13.15`）。
     - **下次发安卓版**：附件名保持 `UniReader-android-<版本>.apk`，说明中英两段用 `<!-- lang:zh -->` / `<!-- lang:en -->` 标记（`android/AGENTS.md`）。
+      说明里要写：修复 Agent 面板一发消息就闪退（2026-11-19 那版起一直有，2026-12-24 修，见 `history/2026-12.md`）。
     - 网页：接 `wait` 长轮询（现在是 `head` 轮询）；看不到 Markdown 笔记。
     - 别处删了正在看的书不会自己关；草稿纸内容不实时更新。
 
@@ -145,17 +138,6 @@
 
 ### 真 Bug（未修）
 
-
-- **Agent 经 MCP `import_exercises` 导入时 Agent 面板卡住、拖拽窗口 / Inspector 不跟随**（用户报，2026-11-02 记）。2026-12-11 写测试量了一轮，**主线程卡住没复现**：
-  - Agent 推送这一侧（界面测试 `AgentToolArgsStreamTests`，假 Agent 照 Kimi 的推法：模型每写一段参数就把**到目前为止的全部参数**推一次，不合并；
-    按 Kimi 会话日志里最长的 2.4 万字、每秒 300 段推）：Debug 包里 App 落后 13 秒才处理完，根因是 swift-acp 收消息时每条都复制整个缓冲区、从头数括号
-    （后台线程，正式版优化后 0.9 秒、跟得上）→ fork 改成接着上次的位置扫，2026-12-11 换上 `v0.1.0-unireader.2`（`ACP-AGENT-PLAN.md §2`），Debug 包里落后 0.07 秒；
-    主线程最长卡 29ms、占 54%（Debug）。
-  - App 执行导入这一侧（自测 `importLoad`：练习页开着、侧栏显示着，连导 5 批、每批 2.4 万字）：每批主线程 43~51ms、最长卡 39ms。
-  - 还没量到的：正式版真实使用、平板在线时（`exercisesDidChange` 重发全量）。**再出现时让用户复现、同时后台连续 `sample`**（`hang-continuous-sample-first`）。
-
-- **模式2 不认笔记卡片的手动位置与大小**（payload `card`，Mac `NoteCard`）：线上 `notes` 不带它，同一条笔记在 Mac 上摆到左边、模式2 平板上仍在右边。
-  模式1 已读（2026-10-29）；模式2 得扩 `notes` 线格式（`PROTOCOL.md §4.2`）：照 2026-12-01 `aw` / 类型色的做法，在 `notes` 可选尾部之后再接一段 `card` / `pin`，新旧版本互不出错、不用两端同时升级（规则见 `PROTOCOL.md §4.2` / §5）。
 
 - **三端笔迹观感：还剩两处小差异**（2026-09-07 用对比工具量了一轮，大的两条已修，见 `history/2026-09.md`）。
   工具 = `spike/ink-cross/run.sh`，一条命令跑三端出图 + 报告；**改任何一端的笔迹渲染之后顺手跑一次**，
@@ -254,9 +236,9 @@
 
 ## 📋 Backlog（低优先级，未排期）
 
-- **手写公式识别 + 手写入口**（2026-12-04 调研 + 实测完，用户：「先记录就好。还不着急做识别」）：全文 `HANDWRITING-MATH-PLAN.md`。
-  实测（301 草稿 45 段）本机最好 Uni-MuMER-Qwen3-VL-4B（19 段完全一致）/ TexTeller（16 段，快 4 倍），PP-FormulaNet 不能用；后续实验见该文档现状摘要。
-  入口已定：Markdown 手写块（§7）、PDF 手写笔记 = 草稿纸子类（§7.1，改 `scratch_pad` 表，动手前先和用户对方案）。
+- **手写公式识别 + 手写入口**（2026-12-04 调研 + 实测完；2026-12-24 用户定识别的做法）：全文 `HANDWRITING-MATH-PLAN.md`。
+  识别走两条（§8）：交给 Agent 认、用户自己填的支持图片的接口，**不做本机模型**（实测本机最好的完全一致只有四成上下）。
+  入口已定：Markdown 手写块（§7）、PDF 手写笔记 = 草稿纸子类（§7.1，改 `scratch_pad` 表）。动手前还要和用户对的四处列在 §8.3。
 
 - **模式2 的笔记类型体系**（模式1 2026-10-29 已做完整编辑器 + 类型管理）：类型表得上线（协议现在没带），与 `ANDROID-MODE2-PLAN.md §9` 一起设计。
 - **配对/安全**：连接管理已在（`ServerPanel` 逐个断开）；二维码 UI 打磨仍可做。

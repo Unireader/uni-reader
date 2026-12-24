@@ -424,6 +424,7 @@ AppKit（界面）+ PDFKit 只做解析与出图（`PDFDocument` / `PDFPage`，�
 | R-EX-05 | 原题区域按框显示 | `EXERCISE-PLAN.md §30` | U: ExerciseOriginalKeyTests | 自动 | 已做 |
 | R-EX-06 | 主观题作答框浮在练习页上，可拖动、改尺寸、收起 | `EXERCISE-PLAN.md §36` | U: ExerciseAnswerCardTests | 自动 | 已做 |
 | R-SCH-01 | 日程：计划、事项、按天看、勾完成 | `SCHEDULE-PLAN.md` | U: ScheduleTests, U: ScheduleRowsTests, U: ScheduleDayListTests | 自动 | 已做 |
+| R-SCH-02 | 安卓模式1 日程弹层：某天的事项、过期没做完、没排日期；打勾、加一件、挪日子、删除先进回收站、写做得怎样（插桩 `ScheduleSheetTest` 在 `androidTest`） | `SCHEDULE-PLAN.md` §8.1 | A: ScheduleTest, A: MdDisplayTest | 自动 | 已做 |
 | R-WEB-01 | 网页课件存取、滚动位置、同步 | `WEB-DOC-PLAN.md` | U: WebDocTests, U: WebScrollTests, S: server-client-test.sh | 自动 | 已做 |
 | R-TOC-01 | 自建目录与回顾点 | `TOC-REVIEW-PLAN.md` | U: TOCReviewTests | 自动 | 已做 |
 | R-SRCH-01 | 全工作区搜索（PDF / 笔记 / 标注 / 习题），结果浮窗 | `SEARCH-PLAN.md` | U: SearchTests, U: SearchServiceTests, U: SearchResultsCardTests, T: search | 自动 | 已做 |

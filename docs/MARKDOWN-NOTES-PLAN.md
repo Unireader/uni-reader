@@ -46,7 +46,7 @@
 **界面 / 行为**
 - 标签页编辑：`DocTabModel.noteRef` 与 `docID` 互斥，`MarkdownDocView` + `MarkdownDocEditor`，自动保存三条（停手 0.8 秒 / 离开窗口 / 退出）；标题区已去掉，名字 = 窗口标题、路径 = 副标题，改名走菜单「重命名笔记…」→ `renameCurrentNote`（§5、末节）。
 - 笔记小窗 `NoteWindowController`（独立的浮动窗口，2026-12-11 起不再是阅读窗的子窗口：子窗口拖不到第二块屏；按笔记绑定，同一篇多处打开靠 `markdownNoteSavedInApp` 互相同步，文件不在就不自动保存，§9）。
-- `[[` 候选 `NoteLinkCompleter`、`==高亮==`（§12）；新建文件夹（§13）；代码块着色走 `AgentCodeHighlighter`，只着写了语言的块（§25）。
+- `[[` 候选 `NoteLinkCompleter`、`==高亮==`（§12）；新建文件夹（§13；安卓模式1 2026-12-24 也能建，入口在抽屉笔记页）；代码块着色走 `AgentCodeHighlighter`，只着写了语言的块（§25）。
 - 表格 / 公式 / callout / 表格内链接都在引擎 fork 里（当前钉 `0.15.0-xvan.12`，`project.yml`）：圆角表格、中文折行、单元格编辑框、引用里的块公式与 callout、表格里的链接可点（§18~§20、§23、§24）。
 
 **MCP（`Sources/MCP/MCPFacade+Markdown.swift`，工具定义在 `Sources/MCP/`）**：`list_markdown_notes` / `read_markdown` / `edit_markdown` / `update_markdown`（revision 乐观锁）/ `create_markdown`（同名报错不改名）/ `rename_markdown` / `move_markdown_folder` / `delete_markdown` / `markdown_links` / `open_markdown` / `add_markdown_image`（图放源根 `attachments/`）（§14~§16、§22）。编辑区里粘贴 / 拖进来的图片（2026-12-02，引擎 v0.8.1）也存同一处、同样写 `![[文件名]]`（`WorkspaceManager.saveNoteAttachment`）。单独一行的 `![[笔记]]` / `![[笔记#标题]]`（2026-12-02，引擎 v0.10.1）在笔记里框出来显示那篇（`MarkdownDocView.embeddedMarkdown`），Agent 回复 / 批注里仍是链接。纯规则在 `MarkdownImport.newNotePath / movedNotePath / movedFolderPath`。
