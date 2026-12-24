@@ -1,0 +1,231 @@
+# UniReader iOS / iPadOS（docs/IOS-PLAN.md，规则见 ios/AGENTS.md）。
+# 生成：cd ios && xcodegen generate   →  ios/UniReader.xcodeproj（生成物，勿手改）
+#
+# 🔴 数据读写、同步、出图与 Mac 编的是**同一批源文件**（下面 `../Sources/…` 那一组），只有界面与宿主类（ios/Sources/）是 iOS 自己的。
+#    要让一个 Mac 文件也进 iOS：先看它碰不碰 AppKit，再加进这里；别把它复制一份到 ios/ 里改。
+name: UniReader
+options:
+  bundleIdPrefix: tech.xvanturing
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+packages:
+  UniReaderKit:
+    path: ../Packages/UniReaderKit
+targets:
+  UniReader:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      # 界面文字两端共用一份（键是英文原文），iOS 新增的文字也加在那里
+      - path: ../Sources/en.lproj/Localizable.strings
+        group: Shared/Strings
+      - path: ../Sources/zh-Hans.lproj/Localizable.strings
+        group: Shared/Strings
+      # ── 与 Mac 共用 ──
+      - path: ../Sources/App/PageRenderEngine.swift
+        group: Shared/App
+      - path: ../Sources/App/PageBitmap.swift
+        group: Shared/App
+      - path: ../Sources/App/PageLayout.swift
+        group: Shared/App
+      - path: ../Sources/App/PageGeometry.swift
+        group: Shared/App
+      - path: ../Sources/App/PageDiskCache.swift
+        group: Shared/App
+      - path: ../Sources/App/ScanAlign.swift
+        group: Shared/App
+      - path: ../Sources/App/ScanAlignRunner.swift
+        group: Shared/App
+      - path: ../Sources/App/ScanEnhance.swift
+        group: Shared/App
+      - path: ../Sources/App/TOCEntry+PDF.swift
+        group: Shared/App
+      - path: ../Sources/App/Prefs.swift
+        group: Shared/App
+      - path: ../Sources/App/OpenTrace.swift
+        group: Shared/App
+      - path: ../Sources/App/MemoryDiag.swift
+        group: Shared/App
+      - path: ../Sources/App/BookmarkModel.swift
+        group: Shared/App
+      - path: ../Sources/App/AnnotationTrack.swift
+        group: Shared/App
+      - path: ../Sources/App/PersistResult.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceEvent.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceError.swift
+        group: Shared/App
+      - path: ../Sources/App/TextSearch.swift
+        group: Shared/App
+      - path: ../Sources/App/OCR.swift
+        group: Shared/App
+      - path: ../Sources/App/OCRFlow.swift
+        group: Shared/App
+      - path: ../Sources/App/OCRBackend.swift
+        group: Shared/App
+      - path: ../Sources/App/OCRJobs.swift
+        group: Shared/App
+      - path: ../Sources/App/PaddleOCR.swift
+        group: Shared/App
+      - path: ../Sources/App/LocalOCR.swift
+        group: Shared/App
+      - path: ../Sources/App/ImageThumbCache.swift
+        group: Shared/App
+      - path: ../Sources/App/BackupService.swift
+        group: Shared/App
+      - path: ../Sources/App/WebDocFiles.swift
+        group: Shared/App
+      - path: ../Sources/App/DocSession.swift
+        group: Shared/App
+      - path: ../Sources/App/DocSession+BoardPages.swift
+        group: Shared/App
+      - path: ../Sources/App/DocSession+InkSelection.swift
+        group: Shared/App
+      - path: ../Sources/App/DocSession+InkUndo.swift
+        group: Shared/App
+      - path: ../Sources/App/DocSession+OCR.swift
+        group: Shared/App
+      - path: ../Sources/App/DocSession+Search.swift
+        group: Shared/App
+      - path: ../Sources/App/DocTabModel.swift
+        group: Shared/App
+      - path: ../Sources/App/DocTabModel+Board.swift
+        group: Shared/App
+      - path: ../Sources/App/DocTabModel+Loading.swift
+        group: Shared/App
+      - path: ../Sources/App/DocTabModel+Persistence.swift
+        group: Shared/App
+      - path: ../Sources/App/DocTabModel+RemoteSync.swift
+        group: Shared/App
+      - path: ../Sources/App/DocTabModel+ScanAlign.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+AgentMemory.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Annotations.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Board.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Documents.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Exercise.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Markdown.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Mirror.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+NoteEdit.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+NoteImport.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Order.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Schedule.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+TOCReview.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Trash.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+Web.swift
+        group: Shared/App
+      - path: ../Sources/Markdown/WorkspaceWikiIndex.swift
+        group: Shared/Markdown
+      - path: ../Sources/Server/PageRenderer.swift
+        group: Shared/Server
+      - path: ../Sources/Reader/InkRenderCG.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/PageImageSlots.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/PageMarksLayer.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/ReaderLayers.swift
+        group: Shared/Reader
+      - path: ../Sources/ServerSync/ServerAccounts.swift
+        group: Shared/ServerSync
+      - path: ../Sources/ServerSync/ServerDiscovery.swift
+        group: Shared/ServerSync
+      - path: ../Sources/ServerSync/ServerOfflinePrefs.swift
+        group: Shared/ServerSync
+      - path: ../Sources/ServerSync/ServerSyncCoordinator.swift
+        group: Shared/ServerSync
+      - path: ../Sources/ServerSync/ServerSyncCoordinator+Admin.swift
+        group: Shared/ServerSync
+      - path: ../Sources/ServerSync/ServerSyncCoordinator+ClosedRound.swift
+        group: Shared/ServerSync
+      - path: ../Sources/ServerSync/ServerSyncCoordinator+Launcher.swift
+        group: Shared/ServerSync
+      - path: ../Sources/ServerSync/ServerSyncCoordinator+LiveSession.swift
+        group: Shared/ServerSync
+      - path: ../Sources/ServerSync/ServerSyncCoordinator+PDFs.swift
+        group: Shared/ServerSync
+      - path: ../Sources/ServerSync/WorkspaceManager+ServerLive.swift
+        group: Shared/ServerSync
+      - path: ../Sources/Support/CancelFlag.swift
+        group: Shared/Support
+      - path: ../Sources/Support/Keychain.swift
+        group: Shared/Support
+      - path: ../Sources/Support/Probe.swift
+        group: Shared/Support
+      - path: ../Sources/Reader/ReaderView+Pages.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/ReaderView+Render.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/ReaderView+Marks.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/ReaderView+TextSelect.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/ReaderSupportTypes.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/ReaderPalette.swift
+        group: Shared/Reader
+      - path: ../Sources/Reader/NightMode.swift
+        group: Shared/Reader
+      - path: ../Sources/App/InkColor+AppKit.swift
+        group: Shared/App
+      - path: ../Sources/App/NoteFileWatcher.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+AgentContext.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+WebQuery.swift
+        group: Shared/App
+      - path: ../Sources/App/WorkspaceManager+DeepLink.swift
+        group: Shared/App
+    dependencies:
+      - package: UniReaderKit
+        product: UniStore
+      - package: UniReaderKit
+        product: UniSync
+      - package: UniReaderKit
+        product: UniSyncClient
+      - package: UniReaderKit
+        product: UniCore
+    settings:
+      base:
+        PRODUCT_NAME: UniReader
+        PRODUCT_BUNDLE_IDENTIFIER: tech.xvanturing.UniReader.ios
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_CFBundleDisplayName: UniReader
+        INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.productivity"
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "UniReader connects to your UniReader server on the local network to sync workspaces."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: T8F5T6HKG8
+      configs:
+        # 只给自测用（ios/selftest.sh）：同一份 UIKit 代码直接在 Mac 上跑，不用模拟器。正式包不带
+        Debug:
+          SUPPORTS_MACCATALYST: YES

@@ -43,6 +43,8 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - 🔴 **App 不带网页**（2026-10-30 用户定）：原先的平板网页采集页（`web/`）已删除，Mac 的局域网服务 `GET /` 只回一句停用说明；
   网页由独立服务器（`server/`）自己提供（方案 `docs/WEB-READER-PLAN.md`，工程在 `server/web/`，W1 已上 NAS，W2 显示笔迹 / W3 手写已写、待用户实测）。别再往 App 里加 HTML 资源。
 - 项目级用户规则：不代用户执行安装（brew/pip/npm 一律给脚本让用户跑）；交流用中文或英文。
+- **iOS / iPadOS 端（`ios/`，2026-12-24 起，同一个仓库）**：方案 `docs/IOS-PLAN.md`，规则 `ios/AGENTS.md`。它直接编 Mac 的约 80 个源文件（清单在 `ios/project.yml`），
+  **改了清单里的文件要连它一起编**：`bash ios/build.sh`（十几秒）；这些文件里要用 AppKit 就用 `#if os(macOS)` 隔开。
 - Android 端（`android/`）：构建 `cd android && ./gradlew assembleDebug`，打包 `android/pack.sh`。**其余规则、结构与坑全在 `android/AGENTS.md`（改安卓代码前先读它；结构全文 / 坑全文拆在 `android/docs/agents/STRUCTURE.md` / `PITFALLS.md`），本文件不重复。**
 - **纯逻辑模块** `Packages/UniReaderKit`（2026-12-05 起，`docs/CLEANUP-PLAN.md` 第 1 阶段）：工作区库 `UniStore`、服务器同步 `UniSync`、
   App 这一侧连服务器的客户端 `UniSyncClient`（`ServerClient` / `ServerSyncIO` 等）、App 的纯逻辑 `UniCore`（笔迹 / 批注 / 画板模型、习题、日程、Markdown 链接、搜索索引、MCP 协议层等，逐批挪进来，目录见 `docs/agents/STRUCTURE.md` 第一条），App 依赖四个、服务器依赖前两个；单元测试 `swift test --package-path Packages/UniReaderKit`（spike 正在往这里迁）。只给外面要用的加 `public`（`scripts/check-public.py` 按名字查，lint 里跑）。

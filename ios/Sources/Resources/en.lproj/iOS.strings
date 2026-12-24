@@ -1,0 +1,30 @@
+/* iOS 版自己的文字。查文字时先查这张表，没有再用与 Mac 共用的 Localizable.strings（UniCore 的 L()） */
+"Color" = "Color";
+"New Workspace" = "New Workspace";
+"Import PDF" = "Import PDF";
+"On This Device" = "On This Device";
+"This Device’s Name" = "This Device’s Name";
+"Something Went Wrong" = "Something Went Wrong";
+"Can’t open this PDF" = "Can’t open this PDF";
+"Draw with Finger" = "Draw with Finger";
+"Image Not Downloaded" = "Image Not Downloaded";
+"Synced %@" = "Synced %@";
+"Syncing…" = "Syncing…";
+"Offline, using the local copy" = "Offline, using the local copy";
+"Not connected to its server" = "Not connected to its server";
+"Sync failed: %@" = "Sync failed: %@";
+"Sync paused: deletions need your OK" = "Sync paused: deletions need your OK";
+"Delete These from the Server Too?" = "Delete These from the Server Too?";
+"%d items were deleted on this device." = "%d items were deleted on this device.";
+"It moves to the trash of this workspace." = "It moves to the trash of this workspace.";
+"Remove the file of “%@” from this device?" = "Remove the file of “%@” from this device?";
+"Notes stay. You can download it again." = "Notes stay. You can download it again.";
+
+/* 与 Mac 共用的代码里写着「这台 Mac」的几句，在 iOS 上换个说法 */
+"This PDF can’t be found on this Mac." = "This PDF can’t be found on this device.";
+"That folder is not on this Mac." = "That folder is not on this device.";
+"This folder is not on this Mac and has no copy from the server." = "This folder is not on this device and has no copy from the server.";
+"kept this Mac’s version" = "kept this device’s version";
+"This Mac isn’t connected to that server. Connect it in Settings › Servers." = "This device isn’t connected to that server. On the Workspaces page, choose Connect to Server.";
+"The server doesn’t have this PDF (it may not have been uploaded yet). The file on this Mac is the only copy, so it wasn’t removed." = "The server doesn’t have this PDF (it may not have been uploaded yet). The file on this device is the only copy, so it wasn’t removed.";
+"It’s open. Close its tab (and the reference window, if it shows it) first." = "It’s open. Go back to the library or open another book first.";

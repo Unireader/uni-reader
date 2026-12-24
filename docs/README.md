@@ -14,7 +14,7 @@
   - `docs/archive/` — 已被取代或一次性的文档，只留作历史，**不再维护**。
   - `docs/agents/` — 从 `AGENTS.md` 拆出的细节：`BUILD-DETAILS.md`（发布 / Sparkle / SPM 包 / 子工程）、`STRUCTURE.md`（各模块结构）、`PITFALLS.md`（关键坑实录）。
   - `docs/images/` — 文档与 README 用的图。
-- 子工程自带规则：`android/AGENTS.md`（独立 git 仓库，细节在 `android/docs/agents/`）、`server/AGENTS.md`。跨端契约仍留在 `docs/`。
+- 子工程自带规则：`android/AGENTS.md`（独立 git 仓库，细节在 `android/docs/agents/`）、`server/AGENTS.md`、`ios/AGENTS.md`。跨端契约仍留在 `docs/`。
 
 ## 入口
 
@@ -86,6 +86,7 @@
 
 ## 安卓与平板
 
+- **`IOS-PLAN.md`** — iOS / iPadOS 版（2026-12-24 开工，代码在 `ios/`）：和 Mac 编同一批源文件、只有界面另写；分期与缺口在 §5、§6。
 - **`ANDROID-STANDALONE-PLAN.md`** — 安卓模式1（独立版）设计与实施；🔴 §11.1 是**待真机验证清单**（活清单，按条目号引用）。
 - `ANDROID-MODE2-PLAN.md` — 安卓模式2 输入板（连 Mac 的手写板）首版方案。
 - **`ANDROID-MDCORE-PLAN.md`** — 安卓的 Markdown 显示从 Markwon 换成 markdown-engine-native（2026-12-11 开始，minSdk 提到 31）：要换的五处、接入方式、分步。

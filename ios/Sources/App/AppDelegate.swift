@@ -1,0 +1,78 @@
+import UIKit
+import UniCore
+import UniStore
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    /// 共用的同步代码在关工作区时会问「是不是正在退出」；iOS 上 App 是退到后台、不走退出流程，恒为假。
+    static let isTerminating = false
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        MirrorStore.deviceName = UIDevice.current.name
+        // 页图缓存上限：按机器内存给（手机 4GB 左右的给 192MB），系统报内存压力时引擎自己会收
+        let gb = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
+        PageRenderEngine.shared.setCacheLimitMB(gb < 5 ? 192 : gb < 9 ? 320 : 512)
+        Self.prepareFolders()
+        return true
+    }
+
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let c = UISceneConfiguration(name: nil, sessionRole: session.role)
+        c.delegateClass = SceneDelegate.self
+        return c
+    }
+
+    /// 服务器工作区的缓存可以重新下载：不进 iCloud 备份（几个 GB 的 PDF 会把用户的备份空间占满）。
+    /// 🔴 本机工作区（`Documents/`）照常备份——那是唯一的一份。
+    private static func prepareFolders() {
+        var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("UniReader/Servers", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var v = URLResourceValues()
+        v.isExcludedFromBackup = true
+        try? url.setResourceValues(v)
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private var router: AppRouter?
+    private var background = UIBackgroundTaskIdentifier.invalid
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let w = UIWindow(windowScene: scene)
+        window = w
+        let r = AppRouter(window: w)
+        router = r
+        r.start()
+        w.makeKeyAndVisible()
+#if DEBUG
+        if let out = ProcessInfo.processInfo.environment["UNIREADER_SELFTEST"] { 
+            // 真机上不知道容器路径：给的不是绝对路径就放进自己的临时目录（跑的人再拷出来）
+            let dir = out.hasPrefix("/") ? URL(fileURLWithPath: out) : FileManager.default.temporaryDirectory.appendingPathComponent("selftest")
+            SelfTest(router: r, window: w, out: dir).start()
+        }
+#endif
+    }
+
+    func sceneWillEnterForeground(_ scene: UIScene) { NightMode.followSystemIfAsked() }
+
+    /// 退到后台：向系统要一点时间，把没推出去的改动送上服务器（没送完也不丢，下次打开接着送）。
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        guard ServerSyncCoordinator.shared.hasPendingWork, background == .invalid else { return }
+        let app = UIApplication.shared
+        background = app.beginBackgroundTask { [weak self] in self?.endBackground() }
+        Task {
+            await ServerSyncCoordinator.shared.waitForQuit(timeout: 20)
+            endBackground()
+        }
+    }
+
+    private func endBackground() {
+        guard background != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(background)
+        background = .invalid
+    }
+}

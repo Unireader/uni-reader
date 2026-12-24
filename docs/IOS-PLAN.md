@@ -1,0 +1,89 @@
+# IOS-PLAN.md — iOS / iPadOS 版
+
+> 2026-12-24 起草并开工。代码在 `ios/`，构建与规则见 `ios/AGENTS.md`。
+> **状态：I0、I1、I2 的代码写完；2026-12-24 装到 iPhone 12（iOS 27.0.1），自测在真机上和 Mac 上（Catalyst）都全过。还没有人工用过。**
+
+## 现状摘要
+
+- **一句话**：iPhone / iPad 上的 UniReader。和安卓一样最终有两种用法：独立版（本机直接打开工作区、经服务器同步）和 Mac 的手写输入板。先做独立版。
+- **做法**：数据读写、同步、出图、笔迹绘制和 Mac 编**同一批源文件**，只有界面是新写的（§3）。
+- 做到哪见 §5 的表；还缺什么见 §6。
+
+## 1. 用户定的（2026-12-24）
+
+| 问题 | 结论 |
+|---|---|
+| 产品形态 | 两种都做，和安卓一样一个 App；先独立版，再输入板 |
+| 手写 | 第一版就写好代码；手感等以后有 iPad + Apple Pencil 再调 |
+| 界面技术 | 全部 UIKit；SwiftUI 只用在设置表单（同红线 ②） |
+| 阅读区 | 沿用 Mac 做法：不用 `PDFView`，自己出页图，放进 `UIScrollView`，用它自带的缩放 |
+| 最低系统 | iOS / iPadOS 26 |
+| 测试机 | iPhone 12（iOS 27.0.1）。iPhone 不支持 Apple Pencil，压感 / 手掌误触 / 书写延迟测不了 |
+
+工程放主仓库 `ios/`、不单独建仓库（用户 2026-12-24 定）：它直接编 Mac 的约 80 个文件，配套改动要在同一次提交里，拆开容易对不上。
+我定的（有异议随时改）：包名 `tech.xvanturing.UniReader.ios`；版本号自己一套，从 0.1.0 起。
+
+## 2. 工作区放哪
+
+| 来源 | 位置 | 备份 |
+|---|---|---|
+| 本机新建 | `Documents/<名字>.unrd`，「文件」App 和访达里看得到、能拷进拷出 | 随系统备份（唯一的一份） |
+| 从服务器打开 | `Application Support/UniReader/Servers/<服务器>/`，与 Mac 同一套（`ServerSyncIO`） | 不备份，能重新下载 |
+
+- 🔴 **不许把绝对路径存进设置或库**：iOS 更新 App 后容器路径会变。「上次打开的工作区」记工作区 id；加进来的 PDF 一律拷进工作区，库里只留相对路径。
+- 直接打开「文件」App / iCloud 里别处的 `.unrd` 不做：SQLite 的 WAL 文件与系统的文件协调合不来，云盘还可能把文件换成占位。
+
+## 3. 共用代码的办法
+
+`ios/project.yml` 直接引用 `../Sources/…` 的文件（约 80 个），加上 `Packages/UniReaderKit` 四个模块。共用的有：`WorkspaceManager` 全套、`DocSession` / `DocTabModel`（装载、
+按页装卸笔迹、对账落库、收远端改动）、`ServerSync/` 全套、`PageRenderEngine` 与页图缓存、扫描页对齐 / 增强、全文搜索、回收站、备份、笔迹与标记图层。
+
+- **阅读视图同名同成员**：iOS 的 `ReaderView`（`ios/Sources/Reader/`）和 Mac 的同名，`ReaderView+Pages / +Render / +Marks / +TextSelect` 两边编同一份。
+  为此 2026-12-24 把 Mac `ReaderView.swift` 里不挑平台的一半挪成了 `ReaderView+Pages.swift`（只挪动）。这几个文件里不许出现 NSView / UIView，平台各给 `visibleDocRect`、`setDocumentSize`、`pageHostLayer`。
+- **宿主类**（`ios/Sources/Host/`）：`AppModel`（平板广播在 iOS 上是空的）、`WorkspaceRegistry`、`WorkspaceWindows`，以及「iOS 还没有」的替身 `StandIns.swift`——做到哪一项就把哪一项换成真的。
+- **文字**：查文字先查 iOS 自己的表 `iOS.strings`，没有再用与 Mac 共用的 `Localizable.strings`（`UniCore` 的 `L()`）。共用代码里写着「这台 Mac」的句子在 `iOS.strings` 里换说法。
+- 🔴 **改了 `project.yml` 里列着的 Mac 文件，要连 iOS 一起编**：`bash ios/build.sh`（十几秒）。
+
+## 4. 与 Mac 不同的地方
+
+- **笔宽**：库里的笔宽按「适合宽度下多少点」记，各端都按 1 倍画。手机页宽只有 390 点左右，照画会粗一倍多，所以按「页宽 800 点 = 1 倍」缩小（`PageInkLayer.inkScale`），只影响显示。安卓手机上没有这样处理，两边粗细会不同。
+- **缩放**：1～8 倍（Mac 0.25～6）；双击在适合宽度与 2.5 倍之间切换。整页页图上限 2200 像素（Mac 2800），更清楚靠贴片。
+- **页图缓存**：按机器内存给 192 / 320 / 512MB。
+- **退到后台**：先把没落库的写完，再向系统要最多 20 秒把改动推上服务器；没推完不丢，下次打开接着推。
+- **明文 HTTP**：服务器是用户自己架的，`Info.plist` 放开了 HTTP 限制（同安卓）。上架 App Store 时要向审核说明。
+
+## 5. 分期
+
+| 期 | 内容 | 状态 |
+|---|---|---|
+| I0 | 工程、共用代码、宿主类 | 代码完成 |
+| I1 阅读 | 首页（本机 + 服务器）、连服务器、书库（分组 / 搜索 / 导入 / 改名 / 删除 / 保持离线）、阅读区、笔迹 / 高亮 / 批注 / 图片笔记显示、目录与书签、全文搜索、夜间模式、阅读进度、同步状态 | 代码完成，自测过；真机自测过；**连服务器未验证** |
+| I2 标注与手写 | 长按选字 → 拷贝 / 高亮 / 批注、改高亮、加书签、手写（四支笔）、橡皮、撤销重做、手指写字开关 | 代码完成，真机自测过；**触摸手感 / Pencil 未验证** |
+| I3 笔记与习题 | Markdown 笔记、批注排版显示（等引擎支持 iOS，§6）、习题、画板、草稿纸、日程、网页课件、回顾点 | 未开始 |
+| I4 其余对齐 | 图层管理、框选移动、笔的编辑、多窗口（iPad）、设置页、备份与回收站界面、OCR、语义搜索 | 未开始 |
+| I5 输入板 | 连 Mac 当手写板 / 第二屏（`PROTOCOL.md`，对照安卓 `pad/`） | 未开始 |
+
+## 6. 已知缺口
+
+- **Markdown 引擎没有 iOS 版**：`markdown-engine-native` 的 Rust 核心能编 iOS，界面那层（约 3900 行）是 AppKit 的。按项目规矩找引擎会话加，不在 App 里写绕法。在那之前批注正文显示原文。
+- **Grapher 图形块**：渲染框架只有 macOS 目标，要给 `grapher-ng` 加 iOS 目标。
+- 选字后不能拖两端的手柄调整范围，只能重新长按。
+- Apple Pencil 的压感用的是系统当场给的估计值，没有接事后修正；压感曲线（幂 0.6）是估的，要有 iPad 才能调。Pencil 双击 / 挤压、悬停都没接。
+- 库里已有的 OCR 文字能搜能选，iOS 上还不能新识别。
+
+## 7. 运行与测试
+
+- 只编译：`bash ios/build.sh`。装到接着的设备：`--install`；装好并在设备上跑自测：`--test`（报告与截图拷回 `build/dev/ios/device-test/`）。
+- **签名**：公司团队 T8F5T6HKG8（用户 2026-12-24 定「先用这个」），App ID 与 iPhone 12 已登记。换新设备 / 描述文件过期时用一次 `--register`（会改开发者账号，先问用户）。
+- **模拟器**：本机没装 iOS 模拟器运行时，用户执行 `xcodebuild -downloadPlatform iOS`。iPad 的排版在有 iPad 之前只能靠它看。
+- **自测**：`bash ios/selftest.sh`（约 7 秒 + 编译）。同一份 UIKit 代码以 Mac Catalyst 方式直接在 Mac 上跑，另起包名、临时家目录、不抢前台：建工作区 → 导入 → 出图 → 跳页 / 滚动 / 缩放 →
+  选字高亮 / 批注 → 写 / 擦 / 撤销 → 改宽度 → 夜间 → 合上重开，逐项核对界面状态与库里的数据并截图（`ios/Sources/SelfTest/`，只在 Debug 包里；真机上用 `ios/build.sh --test`）。
+  证明不了：触摸手势本身、Pencil、长时间使用的性能与内存、连服务器。
+- 共用部分另由 Mac 的模块测试 / 界面测试 / 自测覆盖。
+
+## 8. 踩过的坑
+
+- 🔴 **`PDFPage.selectionForWord(at:)` 在 iOS 版 PDFKit 里抛异常**（`-[PDFPage rvItemAtPoint:]` 不存在，2026-12-24 Catalyst 27.3 实测；真机没验证）：长按选字用自己的 `ReaderView.wordSelection`，别改回去。
+- Catalyst 里 Objective-C 异常会被 Mac 的事件循环吞掉：表现是主线程空闲、主队列再也不动。自测会把异常写进报告目录的 `exception.txt`。
+- 缩放过的 `docView` 不能直接改 `frame`，要改 `bounds` + `center` + `contentSize`（`ReaderView.setDocumentSize`）；宽度变了先回到 1 倍再重排。
+- 位置上报有频率限制，停下来的最后一次必须单独补报（`maybeEmit(final:)`），不然阅读进度停在旧位置。

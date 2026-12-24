@@ -1,0 +1,30 @@
+/* iOS 版自己的文字。查文字时先查这张表，没有再用与 Mac 共用的 Localizable.strings（UniCore 的 L()） */
+"Color" = "颜色";
+"New Workspace" = "新建工作区";
+"Import PDF" = "导入 PDF";
+"On This Device" = "在这台设备上";
+"This Device’s Name" = "这台设备的名字";
+"Something Went Wrong" = "没有做成";
+"Can’t open this PDF" = "打不开这份 PDF";
+"Draw with Finger" = "用手指写";
+"Image Not Downloaded" = "图片还没有下载";
+"Synced %@" = "已同步 %@";
+"Syncing…" = "正在同步…";
+"Offline, using the local copy" = "连不上服务器，正在用本机的副本";
+"Not connected to its server" = "没有连接它的服务器";
+"Sync failed: %@" = "同步失败：%@";
+"Sync paused: deletions need your OK" = "同步已暂停：有删除要你确认";
+"Delete These from the Server Too?" = "服务器上的也删除吗？";
+"%d items were deleted on this device." = "这台设备上删除了 %d 项。";
+"It moves to the trash of this workspace." = "会移到这个工作区的回收站。";
+"Remove the file of “%@” from this device?" = "要从这台设备移除「%@」的文件吗？";
+"Notes stay. You can download it again." = "笔记会保留，之后可以重新下载。";
+
+/* 与 Mac 共用的代码里写着「这台 Mac」的几句，在 iOS 上换个说法 */
+"This PDF can’t be found on this Mac." = "这台设备上找不到这份 PDF。";
+"That folder is not on this Mac." = "这台设备上没有这个文件夹。";
+"This folder is not on this Mac and has no copy from the server." = "这台设备上没有这个目录，也没有服务器上的副本。";
+"kept this Mac’s version" = "保留了这台设备的那份";
+"This Mac isn’t connected to that server. Connect it in Settings › Servers." = "这台设备没有连这台服务器。请在工作区列表页点「连接服务器」。";
+"The server doesn’t have this PDF (it may not have been uploaded yet). The file on this Mac is the only copy, so it wasn’t removed." = "服务器上没有这份 PDF（可能还没传上去）。本机这份是唯一的一份，所以没有移除。";
+"It’s open. Close its tab (and the reference window, if it shows it) first." = "这本书正开着，请先返回书库或打开别的书。";
