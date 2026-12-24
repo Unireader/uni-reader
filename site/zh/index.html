@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UniReader：一套完整的学习方案</title>
+<meta name="description" content="看书、手写、记笔记、做题、排日程，都在一个 macOS App 里，还能配合安卓平板手写。">
+<link rel="canonical" href="https://unireader.github.io/uni-reader/zh/">
+<link rel="alternate" hreflang="en" href="https://unireader.github.io/uni-reader/">
+<link rel="alternate" hreflang="zh-Hans" href="https://unireader.github.io/uni-reader/zh/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="UniReader：一套完整的学习方案">
+<meta property="og:description" content="看书、手写、记笔记、做题、排日程，都在一个 macOS App 里，还能配合安卓平板手写。">
+<meta property="og:image" content="https://unireader.github.io/uni-reader/img/og-zh.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2A5FD0">
+<link rel="icon" href="../img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../img/apple-touch-icon.png">
+<link rel="preload" href="../fonts/heading.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<script>
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("[data-lang]");
+  if (a) try { localStorage.lang = a.dataset.lang; } catch {}
+});
+</script>
+</head>
+<body>
+
+<div class="desk">
+  <header class="bar wrap">
+    <a class="brand" href="./"><svg class="mark" viewBox="330 220 360 600" aria-hidden="true"><path d="M410 300V740M410 300A190 110 0 0 1 410 520Q530 580 617 740" fill="none" stroke="currentColor" stroke-width="140" stroke-linecap="round" stroke-linejoin="round"/></svg>UniReader</a>
+    <nav>
+      <a href="../" lang="en" data-lang="en">English</a>
+      <a href="https://github.com/Unireader/uni-reader">GitHub</a>
+    </nav>
+  </header>
+
+  <main class="hero wrap" data-demo>
+    <div class="pitch">
+      <h1>一套完整的学习方案</h1>
+      <p>UniReader 是 macOS 上的 PDF 阅读器，看书、手写、记笔记、做题、排日程都在里面，还能配合安卓平板一起用。</p>
+      <div class="get">
+        <a class="button" href="https://github.com/Unireader/uni-reader/releases/latest" data-download="mac">下载 macOS 版</a>
+        <span><span data-version="mac" data-text="版本 %，" hidden></span>需要 macOS 26 或更高版本</span>
+      </div>
+    </div>
+
+    <div class="tablet">
+      <div class="screen" data-view="tablet">
+        <div class="page" role="img" aria-label="平板上显示《几何原本》的一页。在这里写字，Mac 上会同时出现。">
+          <img src="../img/page.webp" width="1600" height="2267" alt="" draggable="false">
+          <canvas class="ink"></canvas><canvas class="wet"></canvas><i class="tip" hidden></i>
+        </div>
+      </div>
+    </div>
+
+    <div class="mac">
+      <div class="titlebar">
+        <i class="lights" aria-hidden="true"><b></b><b></b><b></b></i>
+        <span class="doc">euclid-i-47</span>
+        <div class="tools" role="group" aria-label="笔">
+          <button type="button" class="pen" data-pen="blue" aria-pressed="true" aria-label="蓝笔" title="蓝笔"></button>
+          <button type="button" class="pen" data-pen="red" aria-pressed="false" aria-label="红笔" title="红笔"></button>
+          <button type="button" class="pen" data-pen="marker" aria-pressed="false" aria-label="荧光笔" title="荧光笔"></button>
+          <button type="button" data-undo>撤销</button>
+          <button type="button" data-clear>清空</button>
+        </div>
+      </div>
+      <div class="screen" data-view="mac">
+        <div class="page" role="img" aria-label="Mac 窗口里显示同一页，比平板上大。在这里写字，平板上会同时出现。">
+          <img src="../img/page.webp" width="1600" height="2267" alt="" draggable="false">
+          <canvas class="ink"></canvas><canvas class="wet"></canvas><i class="tip" hidden></i>
+        </div>
+      </div>
+    </div>
+
+    <p class="hint">可以直接试：在任意一块屏上写，另一块会同时出现。</p>
+  </main>
+</div>
+
+<section class="wrap pair">
+  <h2>平板手写</h2>
+  <ol>
+    <li>在 Mac 上打开「平板手写」。</li>
+    <li>用平板上的 UniReader App 扫二维码。</li>
+    <li>开始写。压感、笔身按键和翻页都走你自己的 Wi-Fi。</li>
+  </ol>
+  <p>不在 Mac 旁边时，安卓版可以自己打开书库，断网也能用。</p>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>看书</h2>
+    <div>
+      <p>直接在页面上划线、写字、贴批注，加上去的东西一直留在书里的那个位置。</p>
+    </div>
+  </div>
+  <figure><img src="../img/zh/read.webp" width="2200" height="1391" loading="lazy" alt="UniReader 里开着一本微积分讲义，页面上有高亮、批注和红笔手写"></figure>
+  <dl>
+    <div>
+      <dt>参考窗</dt>
+      <dd>另开一扇小窗，对照看另一页或另一本书。</dd>
+    </div>
+    <div>
+      <dt>搜索</dt>
+      <dd>按 ⌘P，书名、目录、笔记和工作区里每本 PDF 的正文都能搜到。</dd>
+    </div>
+    <div>
+      <dt>扫描页歪了</dt>
+      <dd>「对齐扫描页」把每一页摆正，笔迹也跟着对齐。</dd>
+    </div>
+    <div>
+      <dt>扫描页里的文字</dt>
+      <dd>接上 OCR 服务，扫描页就能选字、复制和搜索，重复的水印会自动滤掉。</dd>
+    </div>
+    <div>
+      <dt>写字的地方</dt>
+      <dd>「画板模式」把页边加宽；「草稿纸」在页面上打开一张没有边界的白纸。</dd>
+    </div>
+    <div>
+      <dt>夜间模式</dt>
+      <dd>页面变成深色，关了灯也能看。</dd>
+    </div>
+  </dl>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>Markdown 笔记</h2>
+    <div>
+      <p>笔记就是普通的 Markdown 文件。输入 <code>[[</code>，可以链接到别的笔记、一本书，或者书里的某一页。公式和函数图形直接显示在笔记里。</p>
+      <p>写的时候把答案遮住，以后用来考自己。</p>
+    </div>
+  </div>
+  <figure><img src="../img/zh/note.webp" width="2200" height="1391" loading="lazy" alt="一篇 Markdown 笔记，里面有公式、函数图形、两处遮住的答案，以及标着做对、做错、没做的习题链接"></figure>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>习题</h2>
+    <div>
+      <p>习题和它出自的那本书放在一起，可以打字作答，也可以手写。做错的会收进错题本，方便再做一遍。</p>
+    </div>
+  </div>
+  <figure><img src="../img/zh/exercise.webp" width="2200" height="1391" loading="lazy" alt="一道选择题答错了，下面显示正确答案和解析"></figure>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>日程</h2>
+    <div>
+      <p>把打算学的内容排到日历上，做完一项勾一项。也可以让 Agent 帮你排计划。</p>
+    </div>
+  </div>
+  <figure><img src="../img/zh/schedule.webp" width="2200" height="1391" loading="lazy" alt="月历上排着学习计划，有的已经勾掉，右边是其中一项的详情"></figure>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>Agent</h2>
+    <div>
+      <p>Kimi、Qwen Code 或 Claude Code 可以开在页面旁边。它知道你在读什么，能搜索、加笔记和高亮、翻到某一页。</p>
+      <p>别的 Agent 可以通过内置的 MCP 服务连接，默认只有这台 Mac 能访问。</p>
+    </div>
+  </div>
+  <figure><img src="../img/zh/agent.webp" width="2200" height="1391" loading="lazy" alt="Agent 面板正在讲解页面上的例题"></figure>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>存储和同步</h2>
+    <div>
+      <p>高亮、笔记和手写都存在工作区里，不写进 PDF。工作区是硬盘上的一个文件包，放在移动硬盘上也行，留一份离线副本，硬盘不在时照样能用。</p>
+      <p>想在几台设备之间同步，就在自己的机器上运行 UniReader 服务器，不用注册账号。</p>
+    </div>
+  </div>
+</section>
+
+<footer class="desk" id="download">
+  <div class="wrap">
+    <h2>下载 UniReader</h2>
+    <ul>
+      <li>
+        <h3>macOS</h3>
+        <p>需要 macOS 26 或更高版本。已签名并通过 Apple 公证，会自动更新。</p>
+        <a class="button" href="https://github.com/Unireader/uni-reader/releases/latest" data-download="mac">下载 macOS 版</a>
+      </li>
+      <li>
+        <h3>Android</h3>
+        <p>需要 Android 12 或更高版本，配合带触控笔的平板使用。</p>
+        <a class="button plain" href="https://github.com/Unireader/uni-reader-android/releases/latest" data-download="android">下载安卓版</a>
+      </li>
+      <li>
+        <h3>服务器</h3>
+        <p>可选。在 Linux 或 Apple 芯片的 Mac 上运行，用来同步各台设备。</p>
+        <a class="button plain" href="https://github.com/Unireader/uni-reader/releases?q=server-v&amp;expanded=true">查看服务器版本</a>
+      </li>
+    </ul>
+    <p class="legal">UniReader 是开源软件，许可证为 <a href="https://github.com/Unireader/uni-reader/blob/main/LICENSE">AGPL-3.0</a>。可以查看<a href="https://github.com/Unireader/uni-reader">源代码</a>、<a href="https://github.com/Unireader/uni-reader/releases">更新记录</a>，或者<a href="https://github.com/Unireader/uni-reader/issues">反馈问题</a>。演示用的书页出自 T. L. Heath 1908 年的《几何原本》英译本。</p>
+  </div>
+</footer>
+
+<script type="module" src="../app.js"></script>
+</body>
+</html>

@@ -46,6 +46,8 @@ xcodebuild -project UniReader.xcodeproj -scheme UniReader -destination 'platform
 - Android 端（`android/`）：构建 `cd android && ./gradlew assembleDebug`，打包 `android/pack.sh`。**其余规则、结构与坑全在 `android/AGENTS.md`（改安卓代码前先读它；结构全文 / 坑全文拆在 `android/docs/agents/STRUCTURE.md` / `PITFALLS.md`），本文件不重复。**
 - **纯逻辑模块** `Packages/UniReaderKit`（2026-12-05 起，`docs/CLEANUP-PLAN.md` 第 1 阶段）：工作区库 `UniStore`、服务器同步 `UniSync`、
   App 这一侧连服务器的客户端 `UniSyncClient`（`ServerClient` / `ServerSyncIO` 等）、App 的纯逻辑 `UniCore`（笔迹 / 批注 / 画板模型、习题、日程、Markdown 链接、搜索索引、MCP 协议层等，逐批挪进来，目录见 `docs/agents/STRUCTURE.md` 第一条），App 依赖四个、服务器依赖前两个；单元测试 `swift test --package-path Packages/UniReaderKit`（spike 正在往这里迁）。只给外面要用的加 `public`（`scripts/check-public.py` 按名字查，lint 里跑）。
+- 项目主页（`site/`，中英各一页，纯静态、无构建）：推到 main 后 `.github/workflows/pages.yml` 发布到 GitHub Pages。改完跑 `node scripts/site-check.mjs [截图目录]`；
+  改了标题文字要重新裁剪标题字体（`scripts/site-font.py`，开头写着用法）。大标题与各段标题的措辞先问用户，别自己编口号。
 - 服务器（`server/`，`docs/SERVER-MODE-PLAN.md`）：`cd server && swift test`。它依赖 `UniStore` / `UniSync`——**改这两个模块要三处都验**
   （模块测试、服务器测试、App 编译）。规则与结构在 `server/AGENTS.md`。
   App 侧客户端对着真服务器的端到端：`bash spike/server-client-test.sh`（自起临时服务器，端口 18790）。

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UniReader: a complete study system for macOS</title>
+<meta name="description" content="Read PDFs, write by hand, take notes, work through exercises and plan your days in one app, together with an Android tablet and its stylus.">
+<link rel="canonical" href="https://unireader.github.io/uni-reader/">
+<link rel="alternate" hreflang="en" href="https://unireader.github.io/uni-reader/">
+<link rel="alternate" hreflang="zh-Hans" href="https://unireader.github.io/uni-reader/zh/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="UniReader: a complete study system for macOS">
+<meta property="og:description" content="Read PDFs, write by hand, take notes, work through exercises and plan your days in one app, together with an Android tablet and its stylus.">
+<meta property="og:image" content="https://unireader.github.io/uni-reader/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#2A5FD0">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preload" href="fonts/heading.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>
+// 中文系统第一次来直接看中文页；自己点过语言切换的照所选的来
+try {
+  if (!localStorage.lang && /^zh/i.test(navigator.language)) location.replace("zh/" + location.search + location.hash);
+} catch {}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("[data-lang]");
+  if (a) try { localStorage.lang = a.dataset.lang; } catch {}
+});
+</script>
+</head>
+<body>
+
+<div class="desk">
+  <header class="bar wrap">
+    <a class="brand" href="./"><svg class="mark" viewBox="330 220 360 600" aria-hidden="true"><path d="M410 300V740M410 300A190 110 0 0 1 410 520Q530 580 617 740" fill="none" stroke="currentColor" stroke-width="140" stroke-linecap="round" stroke-linejoin="round"/></svg>UniReader</a>
+    <nav>
+      <a href="zh/" lang="zh-Hans" data-lang="zh">中文</a>
+      <a href="https://github.com/Unireader/uni-reader">GitHub</a>
+    </nav>
+  </header>
+
+  <main class="hero wrap" data-demo>
+    <div class="pitch">
+      <h1>A complete study system</h1>
+      <p>UniReader is a PDF reader for macOS where you also write by hand, take notes, work through exercises and plan your days. Pair an Android tablet to write with its stylus.</p>
+      <div class="get">
+        <a class="button" href="https://github.com/Unireader/uni-reader/releases/latest" data-download="mac">Download for macOS</a>
+        <span><span data-version="mac" data-text="Version %. " hidden></span>Needs macOS 26 or later.</span>
+      </div>
+    </div>
+
+    <div class="tablet">
+      <div class="screen" data-view="tablet">
+        <div class="page" role="img" aria-label="A tablet showing a page of Euclid. Draw here and the ink appears on the Mac too.">
+          <img src="img/page.webp" width="1600" height="2267" alt="" draggable="false">
+          <canvas class="ink"></canvas><canvas class="wet"></canvas><i class="tip" hidden></i>
+        </div>
+      </div>
+    </div>
+
+    <div class="mac">
+      <div class="titlebar">
+        <i class="lights" aria-hidden="true"><b></b><b></b><b></b></i>
+        <span class="doc">euclid-i-47</span>
+        <div class="tools" role="group" aria-label="Pens">
+          <button type="button" class="pen" data-pen="blue" aria-pressed="true" aria-label="Blue pen" title="Blue pen"></button>
+          <button type="button" class="pen" data-pen="red" aria-pressed="false" aria-label="Red pen" title="Red pen"></button>
+          <button type="button" class="pen" data-pen="marker" aria-pressed="false" aria-label="Highlighter" title="Highlighter"></button>
+          <button type="button" data-undo>Undo</button>
+          <button type="button" data-clear>Clear</button>
+        </div>
+      </div>
+      <div class="screen" data-view="mac">
+        <div class="page" role="img" aria-label="A Mac window showing the same page, larger. Draw here and the ink appears on the tablet too.">
+          <img src="img/page.webp" width="1600" height="2267" alt="" draggable="false">
+          <canvas class="ink"></canvas><canvas class="wet"></canvas><i class="tip" hidden></i>
+        </div>
+      </div>
+    </div>
+
+    <p class="hint">Try it: write on either screen and it shows up on the other.</p>
+  </main>
+</div>
+
+<section class="wrap pair">
+  <h2>Handwriting on a tablet</h2>
+  <ol>
+    <li>Turn on Tablet Handwriting on the Mac.</li>
+    <li>Scan the QR code with the UniReader app for Android.</li>
+    <li>Write. Pressure, pen buttons and page turns all carry over your own Wi-Fi.</li>
+  </ol>
+  <p>Away from the Mac, the Android app opens your library by itself and works offline.</p>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>Reading</h2>
+    <div>
+      <p>Highlight, write and pin notes right on the page. Everything you add stays with that spot in the book.</p>
+    </div>
+  </div>
+  <figure><img src="img/en/read.webp" width="2200" height="1391" loading="lazy" alt="A calculus book open in UniReader, with a highlight, a pinned note and red handwriting on a figure"></figure>
+  <dl>
+    <div>
+      <dt>Reference window</dt>
+      <dd>Keep another page, or another book, open in a small window while you work.</dd>
+    </div>
+    <div>
+      <dt>Search</dt>
+      <dd>⌘P looks through titles, contents, notes and the text of every PDF in the workspace.</dd>
+    </div>
+    <div>
+      <dt>Crooked scans</dt>
+      <dd>Align Scanned Pages straightens each page, and your ink stays lined up with it.</dd>
+    </div>
+    <div>
+      <dt>Text in scans</dt>
+      <dd>Connect an OCR service to select, copy and search scanned pages. Repeated watermarks are filtered out.</dd>
+    </div>
+    <div>
+      <dt>Room to write</dt>
+      <dd>Canvas Mode widens the margins. A scratchpad opens an endless blank sheet over the page.</dd>
+    </div>
+    <div>
+      <dt>Night Mode</dt>
+      <dd>Dark pages for reading in a dark room.</dd>
+    </div>
+  </dl>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>Markdown notes</h2>
+    <div>
+      <p>Notes are ordinary Markdown files. Type <code>[[</code> to link one to another note, a book, or a single page. Formulas and function graphs are drawn in place.</p>
+      <p>Hide an answer while you write, then test yourself later.</p>
+    </div>
+  </div>
+  <figure><img src="img/en/note.webp" width="2200" height="1391" loading="lazy" alt="A Markdown note with a formula, a function graph, two hidden answers and links to exercises marked right, wrong and not done"></figure>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>Exercises</h2>
+    <div>
+      <p>Keep exercises next to the book they came from and answer them by typing or by hand. The ones you get wrong are collected so you can do them again.</p>
+    </div>
+  </div>
+  <figure><img src="img/en/exercise.webp" width="2200" height="1391" loading="lazy" alt="A multiple-choice question answered wrongly, with the right answer and an explanation"></figure>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>Schedule</h2>
+    <div>
+      <p>Put what you plan to study on a calendar and check it off as you go. An agent can draw up the plan for you.</p>
+    </div>
+  </div>
+  <figure><img src="img/en/schedule.webp" width="2200" height="1391" loading="lazy" alt="A month calendar with study tasks, some checked off, and the details of one task"></figure>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>Agents</h2>
+    <div>
+      <p>Kimi, Qwen Code or Claude Code can run in a panel beside the page. It knows what you are reading, and can search, add notes and highlights, and turn to a page.</p>
+      <p>Other agents connect through the built-in MCP server, which only this Mac can reach unless you change that.</p>
+    </div>
+  </div>
+  <figure><img src="img/en/agent.webp" width="2200" height="1391" loading="lazy" alt="The agent panel explaining an example on the open page"></figure>
+</section>
+
+<section class="wrap topic">
+  <div class="row">
+    <h2>Storage and sync</h2>
+    <div>
+      <p>Highlights, notes and handwriting are saved in a workspace, not in the PDF. A workspace is one package on your disk. Keep it on an external drive and an offline copy lets you work while the drive is away.</p>
+      <p>To sync between devices, run the UniReader server on your own machine. There is no account to create.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="desk" id="download">
+  <div class="wrap">
+    <h2>Get UniReader</h2>
+    <ul>
+      <li>
+        <h3>macOS</h3>
+        <p>macOS 26 or later. Signed, notarized, and updates itself.</p>
+        <a class="button" href="https://github.com/Unireader/uni-reader/releases/latest" data-download="mac">Download for macOS</a>
+      </li>
+      <li>
+        <h3>Android</h3>
+        <p>Android 12 or later, for a tablet with a stylus.</p>
+        <a class="button plain" href="https://github.com/Unireader/uni-reader-android/releases/latest" data-download="android">Download for Android</a>
+      </li>
+      <li>
+        <h3>Server</h3>
+        <p>Optional. Runs on Linux and Apple silicon Macs, and syncs your devices.</p>
+        <a class="button plain" href="https://github.com/Unireader/uni-reader/releases?q=server-v&amp;expanded=true">See server releases</a>
+      </li>
+    </ul>
+    <p class="legal">UniReader is open source under the <a href="https://github.com/Unireader/uni-reader/blob/main/LICENSE">AGPL-3.0</a>. Read the <a href="https://github.com/Unireader/uni-reader">source code</a>, see <a href="https://github.com/Unireader/uni-reader/releases">what changed</a>, or <a href="https://github.com/Unireader/uni-reader/issues">report a problem</a>. The sample page is from T. L. Heath’s 1908 translation of Euclid.</p>
+  </div>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
