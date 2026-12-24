@@ -30,6 +30,7 @@ final class NoteViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.backgroundColor = .systemBackground   // 半屏面板默认是半透明的，书页的字会透上来
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Edit"), image: UIImage(systemName: "pencil"), primaryAction: UIAction { [weak self] _ in self?.edit() })
         body = NoteText.makeView(workspace, compact: true) { [weak self] t in
