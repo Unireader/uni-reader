@@ -30,9 +30,16 @@ final class PinButton: UIButton {
 }
 
 extension ReaderView {
-    /// 按当前几何摆图钉：只有已建图层的页才有；增删只在内容变了时发生，滚动时只挪位置。
+    /// 按当前几何摆盖在页面上的东西：图钉、选字手柄、框选。
     func layoutOverlay() {
         guard didSetup else { return }
+        layoutPins()
+        updateSelectionHandles()
+        updateLassoOverlay()
+    }
+
+    /// 图钉只有已建图层的页才有；增删只在内容变了时发生，滚动时只挪位置。
+    private func layoutPins() {
         var alive = Set<UUID>()
         func place(_ id: UUID, page: Int, symbol: String, color: UIColor, label: String,
                    open: @escaping (UUID, UIView) -> Void, at: (CGSize) -> CGPoint) {

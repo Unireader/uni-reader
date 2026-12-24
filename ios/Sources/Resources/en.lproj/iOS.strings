@@ -1,11 +1,17 @@
 /* iOS 版自己的文字。查文字时先查这张表，没有再用与 Mac 共用的 Localizable.strings（UniCore 的 L()） */
 "Color" = "Color";
+"Settings" = "Settings";
+"Handwriting" = "Handwriting";
+"Edit Pen…" = "Edit Pen…";
+"Eraser Size" = "Eraser Size";
 "New Workspace" = "New Workspace";
 "Import PDF" = "Import PDF";
 "On This Device" = "On This Device";
 "This Device’s Name" = "This Device’s Name";
 "Something Went Wrong" = "Something Went Wrong";
 "Can’t open this PDF" = "Can’t open this PDF";
+"Can’t open this note" = "Can’t open this note";
+"Exercises can’t be opened on this device yet." = "Exercises can’t be opened on this device yet.";
 "Draw with Finger" = "Draw with Finger";
 "Image Not Downloaded" = "Image Not Downloaded";
 "Synced %@" = "Synced %@";

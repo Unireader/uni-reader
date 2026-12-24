@@ -15,11 +15,6 @@ enum PointerTool: String {
 }
 
 /// 橡皮擦除模式：整笔（任一点命中即删整条）/ 局部（剔除命中点、剩余连续段各成新笔画）。
-enum EraserMode: String, CaseIterable {
-    case stroke, partial
-    var label: String { self == .stroke ? L("Whole Stroke") : L("Partial") }
-}
-
 /// App 级单例：持有唯一的 `LANServer`，管理所有打开中的 `DocSession`。
 /// 平板显示的会话 = 平板手动选中的（padSelectedSessionID），否则跟随最后激活窗口（activeSessionID）。
 @MainActor

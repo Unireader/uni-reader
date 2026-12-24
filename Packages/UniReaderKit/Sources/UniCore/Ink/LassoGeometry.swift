@@ -58,6 +58,8 @@ public enum LassoGeometry {
     static let minBoxSide: CGFloat = 16
     /// 手柄命中半径。
     static let handleRadius: CGFloat = 10
+    /// 手指按手柄的命中半径（iOS）。
+    static let touchHandleRadius: CGFloat = 22
     /// 选中框四周这么宽之内按下也算「拖框内 = 移动」。
     static let moveSlop: CGFloat = 8
     /// 自由路径相邻两点至少隔这么远才记一个（更密对多边形命中无益）。
@@ -83,6 +85,18 @@ public enum LassoGeometry {
     /// 起手判定（有选中框时）：手柄 = 缩放；框内（含 `moveSlop`）= 移动；否则 nil（调用方决定重新框选还是别的）。
     public static func beginMode(at p: CGPoint, box: CGRect) -> LassoDragMode? {
         if let h = handle(at: p, box: box) { return .scale(h) }
+        if box.insetBy(dx: -moveSlop, dy: -moveSlop).contains(p) { return .move }
+        return nil
+    }
+
+    /// 手指按下时的起手判定：手柄命中放大到 `touchHandleRadius` 并取最近的一个；按在框内时手柄最多占边长的四分之一，
+    /// 不然小框里到处都是手柄，没法拖着移动。
+    public static func beginModeTouch(at p: CGPoint, box: CGRect) -> LassoDragMode? {
+        let reach = box.contains(p) ? min(touchHandleRadius, min(box.width, box.height) / 4) : touchHandleRadius
+        let near = LassoHandle.allCases
+            .map { h -> (LassoHandle, CGFloat) in let q = h.point(in: box); return (h, hypot(p.x - q.x, p.y - q.y)) }
+            .min { $0.1 < $1.1 }
+        if let near, near.1 <= reach { return .scale(near.0) }
         if box.insetBy(dx: -moveSlop, dy: -moveSlop).contains(p) { return .move }
         return nil
     }

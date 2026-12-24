@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import MarkdownEngineNative
 import UniCore
 
@@ -53,7 +57,12 @@ enum NoteMarkdownLinks {
         guard let wiki else { return false }
         switch NoteLinkClick.resolve(kind: kind, target: target, { wiki.target(for: $0) }) {
         case .target(let t)?: open(t)
-        case .external(let url)?: NSWorkspace.shared.open(url)
+        case .external(let url)?:
+#if os(macOS)
+            NSWorkspace.shared.open(url)
+#else
+            UIApplication.shared.open(url)
+#endif
         case nil: return false
         }
         return true

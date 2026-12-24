@@ -169,8 +169,8 @@ extension ReaderView {
     /// App 直接闪退（2026-12-24 自测抓到，Catalyst 27.3）。自己找落点的字，再用系统分词取它所在的词（中文也按词切）。
     static func wordSelection(in page: PDFPage, at p: CGPoint) -> PDFSelection? {
         guard let text = page.string, !text.isEmpty else { return nil }
-        let i = page.characterIndex(at: p), ns = text as NSString
-        guard i >= 0, i < ns.length else { return nil }
+        let ns = text as NSString
+        guard let i = stringIndex(in: page, text: ns, at: p) else { return nil }
         // 只在附近一段里分词：一页几千字，整页分一遍没必要
         let near = ns.rangeOfComposedCharacterSequences(for: NSRange(location: max(0, i - 80), length: min(ns.length, i + 80) - max(0, i - 80)))
         var word: NSRange?
@@ -178,6 +178,30 @@ extension ReaderView {
             if NSLocationInRange(i, r) { word = r; stop.pointee = true }
         }
         return page.selection(for: word ?? ns.rangeOfComposedCharacterSequence(at: i))
+    }
+
+    /// 落点处那个字在 `page.string` 里的下标；落点离最近的字超过一个字高（空白处）返回 nil。
+    /// 🔴 iOS 版 `characterIndex(at:)` 不数换行符，`string` 与 `selection(for:)` 都数：直接拿来用，每往下一行就多错一个字
+    /// （2026-12-24 自测量出来）。换算后再拿那个字的实际位置核对，两种数法里取离落点近的，系统哪天改了数法也不会选错。
+    static func stringIndex(in page: PDFPage, text: NSString, at p: CGPoint) -> Int? {
+        let raw = page.characterIndex(at: p)
+        guard raw >= 0, raw < text.length else { return nil }
+        var i = 0, seen = 0
+        while i < text.length {
+            let c = text.character(at: i)
+            if c != 10, c != 13 {
+                if seen == raw { break }
+                seen += 1
+            }
+            i += 1
+        }
+        var best: (index: Int, away: CGFloat, height: CGFloat)?
+        for k in Set([i, raw]) where k < text.length {
+            guard let b = page.selection(for: NSRange(location: k, length: 1))?.bounds(for: page), !b.isEmpty else { continue }
+            let d = hypot(p.x - min(max(p.x, b.minX), b.maxX), p.y - min(max(p.y, b.minY), b.maxY))
+            if d < best?.away ?? .infinity { best = (k, d, b.height) }
+        }
+        return best.flatMap { $0.away <= max(4, $0.height) ? $0.index : nil }
     }
 #endif
 

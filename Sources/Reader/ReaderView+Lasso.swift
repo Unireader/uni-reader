@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）；触摸在 `ios/Sources/Reader/ReaderView+Touch.swift`
+#endif
 import QuartzCore
 import UniCore
 
@@ -119,6 +123,26 @@ extension ReaderView {
 
     // MARK: 覆盖层
 
+    /// 四层的样式（Mac / iOS 的 `ReaderOverlayView` 建好图层后各调一次）。
+    static func styleLasso(path: CAShapeLayer, halo: CAShapeLayer, box: CAShapeLayer, handles: CAShapeLayer) {
+        let accent = NSColor.controlAccentColor
+        path.fillColor = accent.withAlphaComponent(0.06).cgColor
+        path.strokeColor = accent.cgColor
+        path.lineWidth = 1
+        path.lineDashPattern = [5, 4]
+        halo.fillColor = nil
+        halo.strokeColor = accent.withAlphaComponent(0.35).cgColor
+        halo.lineCap = .round
+        halo.lineJoin = .round
+        box.fillColor = accent.withAlphaComponent(0.08).cgColor
+        box.strokeColor = accent.cgColor
+        box.lineWidth = 1.5
+        box.lineDashPattern = [6, 4]
+        handles.fillColor = accent.withAlphaComponent(0.25).cgColor
+        handles.strokeColor = accent.cgColor
+        handles.lineWidth = 1.5
+    }
+
     /// 进行中的自由路径（虚线闭合）+ 选中框 / 手柄 / 光晕（随移动 / 缩放预览变换）。
     func updateLassoOverlay() {
         guard didSetup else { return }
@@ -212,7 +236,11 @@ extension ReaderView {
             session.strokes.append(contentsOf: out.strokes)
             session.textNotes.append(contentsOf: out.notes)
         }
+#if os(macOS)
         app.pointerTool = .lasso
+#else
+        tool = .lasso
+#endif
         var sel = LassoSelection(page: page, strokeIDs: Set(out.strokes.map(\.id)), noteIDs: Set(out.notes.map(\.id)),
                                  bounds: .null)
         sel.bounds = lassoBounds(sel)

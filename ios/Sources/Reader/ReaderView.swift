@@ -22,8 +22,8 @@ final class ReaderView: UIView, UIScrollViewDelegate {
 
     let scrollView = UIScrollView()
     let docView = UIView()
-    /// 图钉等固定屏幕尺寸的东西，盖在滚动视图上、不挡页面的手势（`PassthroughView`）。
-    let overlay = PassthroughView()
+    /// 图钉、框选、选字手柄等固定屏幕尺寸的东西，盖在滚动视图上、不挡页面的手势。
+    let overlay = ReaderOverlayView()
 
     // MARK: 布局 / 缩放
 
@@ -83,22 +83,36 @@ final class ReaderView: UIView, UIScrollViewDelegate {
 
     // MARK: 交互
 
-    var selection: TextSelection? { didSet { selectionChanged(from: oldValue) } }
+    var selection: TextSelection? { didSet { selectionChanged(from: oldValue); updateSelectionHandles() } }
     var boxSelectPages: [Int: [BoxSelectItem]] = [:]
     var boxSelectStrokeBase: [Int: [BoxSelectItem]] = [:]
     nonisolated static let defaultTool: ReaderTool = .read
-    /// 眼下的工具（看 / 写 / 擦）。
-    var tool: ReaderTool = .read { didSet { toolChanged() } }
+    /// 眼下的工具（看 / 写 / 擦 / 框选）。
+    var tool: ReaderTool = .read { didSet { toolChanged(); if oldValue != tool { onToolChange() } } }
+    var onToolChange: () -> Void = {}
     /// 写字用的笔。
     var pen: PenPreset = PenPresets.load().first ?? PenPresets.defaults[0]
     /// 手指也能写 / 擦（没有 Apple Pencil 的设备）；关着时手指只管滚动和缩放。
     var fingerDraws = false { didSet { toolChanged() } }
     let inkGesture = InkGestureRecognizer()
-    /// 长按选中的那个词（拖着扩大选区时，整个词始终留在选区里）。
-    var selectedWord: (page: Int, rect: CGRect)?
+    /// 长按选中的那个词（拖着扩大选区时，整个词始终留在选区里）；松手后为 nil。
+    var selectedWord: (page: Int, rect: CGRect)? { didSet { updateSelectionHandles() } }
+    var handleDrag: HandleDrag?
+
+    // 框选（成员含义同 Mac 版同名成员，逻辑在共用的 `ReaderView+Lasso`）
+    var lassoSelection: LassoSelection? { didSet { updateLassoOverlay() } }
+    var lassoPath: [CGPoint]?
+    var lassoGhostOffset: CGSize = .zero
+    var lassoGhostScale: LassoScale?
+    /// 这一次框选手势：干什么、从哪起手（屏幕点）、动过没有、起手前有没有选中的。
+    var lassoDrag: (mode: LassoDragMode, start: CGPoint, moved: Bool, hadSelection: Bool)?
+    /// 粘贴落在哪（弹菜单那一处，文档坐标）。
+    var cursorDoc: CGPoint?
     var editMenu: UIEditMenuInteraction?
     var pins: [UUID: PinButton] = [:]
     var onTap: () -> Void = {}
+    /// 首次落位好了。
+    var onSetup: () -> Void = {}
     var onOpenNote: (UUID, UIView) -> Void = { _, _ in }
     var onOpenImage: (UUID, UIView) -> Void = { _, _ in }
     var onAddNote: (PendingNote) -> Void = { _ in }
@@ -136,6 +150,7 @@ final class ReaderView: UIView, UIScrollViewDelegate {
             v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addSubview(v)
         }
+        overlay.selectionHandles.onDrag = { [weak self] in self?.handleDragged($0, start: $1, at: $2) }
         installObservers()
         installGestures()
     }
@@ -172,6 +187,7 @@ final class ReaderView: UIView, UIScrollViewDelegate {
     var zoom: CGFloat { scrollView.zoomScale }
     var ds: CGFloat { fitBasis / PageLayout.refWidth }
     var canvasMargin: Double { session.canvasMode ? canvasMarginState : 0 }
+    var inkXRange: ClosedRange<Double> { CanvasMargin.xRange(margin: canvasMargin) }
     var marginDoc: CGFloat { fitBasis * CGFloat(canvasMargin) }
     var pageW: CGFloat { fitBasis * zoom }
     var insetTopDoc: CGFloat { scrollView.adjustedContentInset.top / max(0.0001, zoom) }
@@ -226,6 +242,7 @@ final class ReaderView: UIView, UIScrollViewDelegate {
         CATransaction.commit()
         lastEmitted = lay.locate(docY: topDocY)
         scheduleSettle(after: 0)
+        DispatchQueue.main.async { [weak self] in if let self, !self.tornDown { self.onSetup() } }
     }
 
     /// 宽度变了（旋转 / 分屏 / 侧栏开合）：按新宽度重定基准，顶部那一处钉住。
@@ -379,7 +396,8 @@ final class ReaderView: UIView, UIScrollViewDelegate {
     private func frameStep() {
         if follower.isActive { followStep() }
         if isMatchPulsing { stepMatchPulse() }
-        if !follower.isActive, !isMatchPulsing { stopFrameLink() }
+        autoScrollForHandle()
+        if !follower.isActive, !isMatchPulsing, handleDrag == nil { stopFrameLink() }
     }
 
     func stopFrameLink() {
@@ -447,12 +465,4 @@ private final class FrameTarget: NSObject {
     let body: () -> Void
     init(_ body: @escaping () -> Void) { self.body = body }
     @objc func step() { body() }
-}
-
-/// 只有子视图接触摸，自己透过去（图钉层盖在滚动视图上用）。
-final class PassthroughView: UIView {
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let hit = super.hitTest(point, with: event)
-        return hit === self ? nil : hit
-    }
 }

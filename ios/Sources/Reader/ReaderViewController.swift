@@ -12,10 +12,11 @@ final class ReaderViewController: UIViewController {
     private let documentId: String
     private(set) var reader: ReaderView?
     private var bag = Set<AnyCancellable>()
-    private var pens = PenPresets.load()
-    private var penIndex = 0
+    // 写字用的（工具条在 `ReaderViewController+Ink`）
+    var pens = PenPresets.load()
+    var penIndex = 0
 
-    private var session: DocSession { docTab.session }
+    var session: DocSession { docTab.session }
 
     init(workspace: WorkspaceManager, documentId: String) {
         self.workspace = workspace
@@ -105,21 +106,17 @@ final class ReaderViewController: UIViewController {
         v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         v.onTap = { [weak self] in self?.toggleBars() }
         v.onAddNote = { [weak self] d in self?.edit(.new(d)) }
-        v.onOpenNote = { [weak self] id, _ in
-            guard let self, let n = self.session.textNotes.first(where: { $0.id == id }) else { return }
-            self.edit(.edit(n))
-        }
+        v.onOpenNote = { [weak self] id, _ in self?.showNote(id) }
+        v.onSetup = { [weak self] in self?.revealPending() }
         v.onOpenImage = { [weak self] id, _ in self?.showImage(id) }
         v.pen = pens[penIndex]
-        // 没有 Apple Pencil 的设备（iPhone）默认手指就能写
-        v.fingerDraws = UserDefaults.standard.object(forKey: Self.fingerKey) as? Bool ?? (traitCollection.userInterfaceIdiom == .phone)
+        v.fingerDraws = InkPrefs.fingerDraws
+        v.onToolChange = { [weak self] in self?.updateItems() }
         view.insertSubview(v, at: 0)
         reader = v
         setContentScrollView(v.scrollView)
         updateItems()
     }
-
-    private static let fingerKey = "iosFingerDraws"
 
     private func toggleBars() {
         guard let nav = navigationController else { return }
@@ -157,7 +154,7 @@ final class ReaderViewController: UIViewController {
 
     // MARK: 按钮
 
-    private func updateItems() {
+    func updateItems() {
         guard let reader else { navigationItem.rightBarButtonItems = []; return }
         let writing = reader.tool != .read
         let contents = UIBarButtonItem(title: L("Contents"), image: UIImage(systemName: "list.bullet"), primaryAction: UIAction { [weak self] _ in self?.showContents() })
@@ -180,58 +177,6 @@ final class ReaderViewController: UIViewController {
         ]
     }
 
-    private func setTool(_ t: ReaderTool) {
-        reader?.tool = t
-        updateItems()
-    }
-
-    /// 写字时底部的工具条：笔、橡皮、手指能不能写、撤销 / 重做。系统工具条，观感由系统给。
-    private func inkItems() -> [UIBarButtonItem] {
-        guard let reader else { return [] }
-        let picks = pens.enumerated().map { i, p in
-            UIAction(title: p.type.label,
-                     image: UIImage(systemName: p.type.systemImage)?.withTintColor(p.color.nsColor.withAlphaComponent(1), renderingMode: .alwaysOriginal),
-                     state: i == penIndex ? .on : .off) { [weak self] _ in
-                guard let self else { return }
-                self.penIndex = i
-                self.reader?.pen = p
-                self.setTool(.write)
-            }
-        }
-        var items: [UIBarButtonItem]
-        if traitCollection.horizontalSizeClass == .compact, picks.indices.contains(penIndex) {
-            // 窄屏放不下几支笔：收进一个菜单
-            let b = UIBarButtonItem(title: L("Pen"), image: picks[penIndex].image, menu: UIMenu(children: picks))
-            b.isSelected = reader.tool == .write
-            items = [b]
-        } else {
-            items = picks.enumerated().map { i, a in
-                let b = UIBarButtonItem(title: a.title, image: a.image, primaryAction: a)
-                b.isSelected = reader.tool == .write && i == penIndex
-                return b
-            }
-        }
-        let eraser = UIBarButtonItem(title: L("Eraser"), image: UIImage(systemName: "eraser"), primaryAction: UIAction { [weak self] _ in self?.setTool(.erase) })
-        eraser.isSelected = reader.tool == .erase
-        items.append(eraser)
-        items.append(.flexibleSpace())
-        let finger = UIBarButtonItem(title: L("Draw with Finger"), image: UIImage(systemName: "hand.draw"), primaryAction: UIAction { [weak self] _ in
-            guard let self, let r = self.reader else { return }
-            r.fingerDraws.toggle()
-            UserDefaults.standard.set(r.fingerDraws, forKey: Self.fingerKey)
-            self.updateItems()
-        })
-        finger.isSelected = reader.fingerDraws
-        items.append(finger)
-        items.append(.fixedSpace(8))
-        for (redo, name, symbol) in [(false, "Undo", "arrow.uturn.backward"), (true, "Redo", "arrow.uturn.forward")] {
-            items.append(UIBarButtonItem(title: L(name), image: UIImage(systemName: symbol), primaryAction: UIAction { [weak self] _ in
-                self?.session.applyInkUndo(redo: redo)
-            }))
-        }
-        return items
-    }
-
     // MARK: 弹出的面板
 
     private func presentPanel(_ vc: UIViewController) {
@@ -245,6 +190,41 @@ final class ReaderViewController: UIViewController {
     private func showContents() { presentPanel(ContentsViewController(session: session)) }
 
     private func showSearch() { presentPanel(SearchViewController(session: session)) }
+
+    func showNote(_ id: UUID) {
+        guard session.textNotes.contains(where: { $0.id == id }) else { return }
+        presentPanel(NoteViewController(id: id, session: session, workspace: workspace) { [weak self] t in
+            (self?.splitViewController as? WorkspaceSplitController)?.open(t)
+        })
+    }
+
+    // MARK: 从链接打开：到哪一页 / 哪条批注
+
+    private var pending: (page: Int?, note: UUID?)?
+
+    /// 阅读区还没落位就先记着，落位后再去。
+    func reveal(page: Int?, note: UUID?) {
+        pending = (page, note)
+        if reader?.didSetup == true { revealPending() }
+    }
+
+    private func revealPending() {
+        guard let p = pending else { return }
+        pending = nil
+        let s = session
+        if let id = p.note {
+            let at = s.textNotes.first { $0.id == id }.map { ($0.page, Double($0.anchor.minY)) }
+                ?? s.highlights.first { $0.id == id }.map { ($0.page, Double($0.anchor.minY)) }
+                ?? s.imageNotes.first { $0.id == id }.map { ($0.page, Double($0.anchor.minY)) }
+                ?? s.bookmarks.first { $0.id == id }.map { ($0.page, $0.frac) }
+            if let at {
+                s.jump(page: at.0, frac: max(0, at.1 - 0.1), kind: .list)
+                showNote(id)
+                return
+            }
+        }
+        if let page = p.page { s.jump(page: page, frac: 0, kind: .list) }
+    }
 
     private func edit(_ target: NoteEditorTarget) { presentPanel(NoteEditorViewController(target: target, session: session)) }
 

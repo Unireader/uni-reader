@@ -179,7 +179,7 @@ final class SearchViewController: UITableViewController, UISearchResultsUpdating
     }
 }
 
-/// 写 / 改一条文字批注。正文是 Markdown 原文；排版显示等引擎支持 iOS 后接上（docs/IOS-PLAN.md §6）。
+/// 写 / 改一条文字批注的 Markdown 原文。排好版的在 `NoteViewController`；所见即所得的编辑等引擎的 iOS 编辑视图。
 @MainActor
 final class NoteEditorViewController: UIViewController {
     private let target: NoteEditorTarget
@@ -199,7 +199,7 @@ final class NoteEditorViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.finish() })
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .save, primaryAction: UIAction { [weak self] _ in self?.save() })
         quote.text = target.quote.trimmingCharacters(in: .whitespacesAndNewlines)
         quote.font = .preferredFont(forTextStyle: .footnote)
@@ -234,7 +234,12 @@ final class NoteEditorViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if target.editedNote == nil { text.becomeFirstResponder() }
+        text.becomeFirstResponder()
+    }
+
+    /// 从批注面板推进来的退回去，单独弹出的收起。
+    private func finish() {
+        if let nav = navigationController, nav.viewControllers.count > 1 { nav.popViewController(animated: true) } else { dismiss(animated: true) }
     }
 
     private func save() {
@@ -255,7 +260,7 @@ final class NoteEditorViewController: UIViewController {
                 session.textNotes[i].updatedAt = .now
             }
         }
-        dismiss(animated: true)
+        finish()
     }
 }
 

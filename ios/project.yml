@@ -16,6 +16,9 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
 packages:
+  # Markdown 引擎：和 Mac 版同一份检出与预编译库（scripts/build-mdcore.sh 准备，要装 iOS 的 Rust 目标）
+  MarkdownEngineNative:
+    path: ../build/mdcore/src
   UniReaderKit:
     path: ../Packages/UniReaderKit
 targets:
@@ -92,6 +95,8 @@ targets:
         group: Shared/App
       - path: ../Sources/App/DocSession+InkUndo.swift
         group: Shared/App
+      - path: ../Sources/App/DocSession+Layers.swift
+        group: Shared/App
       - path: ../Sources/App/DocSession+OCR.swift
         group: Shared/App
       - path: ../Sources/App/DocSession+Search.swift
@@ -140,6 +145,10 @@ targets:
         group: Shared/App
       - path: ../Sources/Markdown/WorkspaceWikiIndex.swift
         group: Shared/Markdown
+      - path: ../Sources/Markdown/WorkspaceWikiIndex+Engine.swift
+        group: Shared/Markdown
+      - path: ../Sources/Markdown/MarkdownLook.swift
+        group: Shared/Markdown
       - path: ../Sources/Server/PageRenderer.swift
         group: Shared/Server
       - path: ../Sources/Reader/InkRenderCG.swift
@@ -184,6 +193,10 @@ targets:
         group: Shared/Reader
       - path: ../Sources/Reader/ReaderView+TextSelect.swift
         group: Shared/Reader
+      - path: ../Sources/Reader/ReaderView+Lasso.swift
+        group: Shared/Reader
+      - path: ../Sources/App/InkClipboard+Pasteboard.swift
+        group: Shared/App
       - path: ../Sources/Reader/ReaderSupportTypes.swift
         group: Shared/Reader
       - path: ../Sources/Reader/ReaderPalette.swift
@@ -209,6 +222,8 @@ targets:
         product: UniSyncClient
       - package: UniReaderKit
         product: UniCore
+      - package: MarkdownEngineNative
+        product: MarkdownEngineNative
     settings:
       base:
         PRODUCT_NAME: UniReader

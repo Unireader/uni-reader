@@ -10,9 +10,11 @@ enum ReaderTool: Equatable {
     case write
     /// 擦。
     case erase
+    /// 框选笔迹：圈一圈选中，拖着移动、拖手柄缩放。
+    case lasso
 }
 
-/// 触摸：滚动与缩放归滚动视图；写 / 擦归 `InkGestureRecognizer`；看的时候长按选字、轻点。
+/// 触摸：滚动与缩放归滚动视图；写 / 擦 / 框选归 `InkGestureRecognizer`；看的时候长按选字、轻点。
 /// 落库、撤销、同步都不在这里：改会话（`session.strokes` / `highlights` …），`DocTabModel` 的订阅会落库（和 Mac 同一条路）。
 extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate {
 
@@ -53,6 +55,7 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
         scrollView.panGestureRecognizer.allowedTouchTypes = drawing ? [direct] : [pencil, direct]
         scrollView.panGestureRecognizer.minimumNumberOfTouches = drawing && fingerDraws ? 2 : 1
         if drawing { clearSelection() }
+        if tool != .lasso { clearLassoSelection() }
     }
 
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g.name == Self.readGestureName ? tool == .read : true }
@@ -77,7 +80,7 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
     /// 采样点 → 某页内的归一化点 + 压感。[page] 给了就按那页算（一笔写出页外时仍归起笔那页，夹在页边）。
     private func inkPoint(_ t: InkSample, page: Int?) -> (page: Int, point: InkPoint)? {
         let p = t.at
-        let x = session.canvasMode ? CanvasMargin.xRange(margin: canvasMargin) : 0...1
+        let x = inkXRange
         if let page {
             let f = pageFrame(page)
             guard f.width > 0, f.height > 0 else { return nil }
@@ -97,9 +100,14 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
     }
 
     func beginStroke(_ touches: [InkSample]) -> Bool {
-        guard didSetup, tool != .read, let first = touches.first, let a = inkPoint(first, page: nil) else { return false }
+        guard didSetup, tool != .read, let first = touches.first else { return false }
         // 笔写着的时候手掌蹭到屏幕不许滚动
         if first.isPencil { scrollView.panGestureRecognizer.isEnabled = false }
+        if tool == .lasso { beginLasso(first.at); return true }
+        guard let a = inkPoint(first, page: nil) else {
+            scrollView.panGestureRecognizer.isEnabled = true
+            return false
+        }
         let pts = touches.compactMap { inkPoint($0, page: a.page)?.point }
         if tool == .erase {
             erase(pts, page: a.page)
@@ -111,7 +119,9 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
     }
 
     func moveStroke(_ touches: [InkSample]) {
-        if tool == .erase {
+        if lassoDrag != nil {
+            for t in touches { moveLasso(t.at) }
+        } else if tool == .erase {
             for t in touches { if let p = inkPoint(t, page: nil) { erase([p.point], page: p.page) } }
         } else if var st = session.liveStroke {
             var pts = touches.compactMap { inkPoint($0, page: st.page)?.point }
@@ -125,6 +135,7 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
     /// 收笔。作废（第二根手指落下 / 系统打断）的手指笔画丢掉。
     func endStroke(cancelled: Bool) {
         if !scrollView.panGestureRecognizer.isEnabled { scrollView.panGestureRecognizer.isEnabled = true }
+        if lassoDrag != nil { endLasso(cancelled: cancelled); return }
         if let st = session.liveStroke {
             if !cancelled {
                 session.strokes.append(st)
@@ -135,17 +146,58 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
         session.inkUndo.seal()   // 一次拖动里的擦除并成一步撤销
     }
 
-    /// 橡皮半径（页宽归一化）：同 Mac 默认 0.02，手机上至少 10 个屏幕点，不然手指盖住都看不见。
-    private var eraserRadius: Double { max(0.02, Double(10 / max(1, pageW))) }
-
     private func erase(_ pts: [InkPoint], page: Int) {
         session.inkEnsureLoaded?(page)   // 笔迹按页装载：这一页还没在内存里就先补读
         let before = session.strokes, vis = session.visibleLayerIDs
         let at = pts.map { InkPoint($0.x, $0.y, Float(page)) }   // 擦除点的第三个数是页号（`InkEdit.erase`）
-        guard let out = InkEdit.erase(before, points: at, radius: eraserRadius, wholeStroke: false,
+        guard let out = InkEdit.erase(before, points: at, radius: InkPrefs.eraserRadius, wholeStroke: InkPrefs.eraserMode == .stroke,
                                       include: { $0.page == page && vis.contains($0.layerId) }) else { return }
         session.strokes = out
         session.inkUndo.record(label: "Erase", kind: .erase, strokesBefore: before, strokesAfter: out)
+    }
+
+    // MARK: 框选（选中 / 移动 / 缩放怎么算在共用的 `ReaderView+Lasso`，这里只管手指）
+
+    private func beginLasso(_ p: CGPoint) {
+        let d = displayPoint(ofDoc: p), had = lassoSelection != nil
+        if let sel = lassoSelection, let box = lassoDisplayBox(sel), let m = LassoGeometry.beginModeTouch(at: d, box: box) {
+            lassoDrag = (m, d, false, had)
+        } else {
+            lassoSelection = nil
+            lassoPath = [p]
+            lassoDrag = (.select, d, false, had)
+        }
+        editMenu?.dismissMenu()
+    }
+
+    private func moveLasso(_ p: CGPoint) {
+        guard let g = lassoDrag else { return }
+        let d = displayPoint(ofDoc: p)
+        // 手指点一下总会抖几个点：没挪出这一小圈不算拖
+        if !g.moved {
+            guard hypot(d.x - g.start.x, d.y - g.start.y) > 4 else { return }
+            lassoDrag?.moved = true
+        }
+        lassoDragged(mode: g.mode, doc: p, display: d, startDisplay: g.start, shift: false)
+    }
+
+    private func endLasso(cancelled: Bool) {
+        guard let g = lassoDrag else { return }
+        lassoDrag = nil
+        if cancelled {
+            lassoPath = nil
+            lassoGhostOffset = .zero
+            lassoGhostScale = nil
+            updateLassoOverlay()
+            return
+        }
+        finishLassoDrag(mode: g.mode)
+        if lassoSelection != nil {
+            // 刚圈中，或点了一下选中的：出菜单；挪完 / 缩放完不出，免得挡着接着调
+            if g.mode == .select || !g.moved { present(menu: .lasso, at: g.start) }
+        } else if !g.moved, !g.hadSelection, InkClipboard.hasInk() {
+            present(menu: .paste, at: g.start)
+        }
     }
 
     // MARK: 看：双击、轻点、长按选字
@@ -154,7 +206,9 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
         let p = g.location(in: docView)
-        if let h = highlightHit(atDoc: p)?.highlight {
+        if let at = selectionLines.first(where: { $0.insetBy(dx: -4, dy: -4).contains(g.location(in: overlay)) }) {
+            present(menu: .selection, at: CGPoint(x: at.midX, y: at.midY))   // 点选中的字：再叫出菜单
+        } else if let h = highlightHit(atDoc: p)?.highlight {
             clearSelection()
             present(menu: .highlight(h.id), at: g.location(in: self))
         } else if selection != nil {
@@ -199,13 +253,15 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
 
     // MARK: 菜单
 
-    enum MenuTarget: Equatable { case selection, page, highlight(UUID) }
+    enum MenuTarget: Equatable { case selection, page, lasso, paste, highlight(UUID) }
 
-    private func present(menu: MenuTarget, at p: CGPoint) {
+    func present(menu: MenuTarget, at p: CGPoint) {
         let id: String
         switch menu {
         case .selection: id = "selection"
         case .page: id = "page"
+        case .lasso: id = "lasso"
+        case .paste: id = "paste"
         case .highlight(let h): id = h.uuidString
         }
         editMenu?.presentEditMenu(with: UIEditMenuConfiguration(identifier: id as NSString, sourcePoint: p))
@@ -216,12 +272,41 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
         let id = configuration.identifier as? String ?? ""
         let docPoint = docView.convert(configuration.sourcePoint, from: self)
         if let hid = UUID(uuidString: id) { return highlightMenu(hid) }
-        if id == "page" {
-            return UIMenu(children: [
-                UIAction(title: L("Add Note Here")) { [weak self] _ in self?.addNote(atDoc: docPoint) },
-            ])
+        let paste = UIAction(title: L("Paste")) { [weak self] _ in
+            self?.cursorDoc = docPoint
+            self?.pasteInk()
         }
-        return UIMenu(children: [
+        switch id {
+        case "page":
+            let note = UIAction(title: L("Add Note Here")) { [weak self] _ in self?.addNote(atDoc: docPoint) }
+            return UIMenu(children: InkClipboard.hasInk() ? [note, paste] : [note])
+        case "paste":
+            return UIMenu(children: [paste])
+        case "lasso":
+            return UIMenu(children: [
+                UIAction(title: L("Cut")) { [weak self] _ in self?.cutLassoSelection() },
+                UIAction(title: L("Copy")) { [weak self] _ in self?.copyLassoSelection() },
+                UIAction(title: L("Delete"), attributes: .destructive) { [weak self] _ in self?.deleteLassoSelection() },
+            ])
+        default: return selectionMenu()
+        }
+    }
+
+    /// 菜单贴着选中的那一块放，不盖住它。
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        let at = CGRect(origin: configuration.sourcePoint, size: .zero)
+        let box: CGRect
+        switch configuration.identifier as? String {
+        case "selection": box = selectionLines.reduce(.null) { $0.union($1) }
+        case "lasso": box = lassoSelection.flatMap(lassoDisplayBox) ?? .null
+        default: return at
+        }
+        let visible = box.insetBy(dx: 0, dy: -12).intersection(bounds)
+        return visible.isNull ? at : visible
+    }
+
+    private func selectionMenu() -> UIMenu {
+        UIMenu(children: [
             UIAction(title: L("Copy")) { [weak self] _ in
                 UIPasteboard.general.string = self?.selection?.text
                 self?.clearSelection()

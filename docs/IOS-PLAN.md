@@ -58,16 +58,16 @@
 |---|---|---|
 | I0 | 工程、共用代码、宿主类 | 代码完成 |
 | I1 阅读 | 首页（本机 + 服务器）、连服务器、书库（分组 / 搜索 / 导入 / 改名 / 删除 / 保持离线）、阅读区、笔迹 / 高亮 / 批注 / 图片笔记显示、目录与书签、全文搜索、夜间模式、阅读进度、同步状态 | 代码完成，真机自测过；连服务器同步在 Mac 上（Catalyst）对临时服务器自测过，**手机连真服务器未验证** |
-| I2 标注与手写 | 长按选字 → 拷贝 / 高亮 / 批注、改高亮、加书签、手写（四支笔）、橡皮、撤销重做、手指写字开关 | 代码完成，真机自测过；**触摸手感 / Pencil 未验证** |
-| I3 笔记与习题 | Markdown 笔记、批注排版显示（等引擎支持 iOS，§6）、习题、画板、草稿纸、日程、网页课件、回顾点 | 未开始 |
-| I4 其余对齐 | 图层管理、框选移动、笔的编辑、多窗口（iPad）、设置页、备份与回收站界面、OCR、语义搜索 | 未开始 |
+| I2 标注与手写 | 长按选字 → 拷贝 / 高亮 / 批注、改高亮、加书签、手写（四支笔）、橡皮、撤销重做、手指写字开关、选字手柄、框选（移动 / 缩放 / 剪切 / 拷贝 / 粘贴）、图层、笔与橡皮的调整、设置页 | 代码完成，真机自测过；**触摸手感 / Pencil 未验证** |
+| I3 笔记与习题 | 批注排版显示、Markdown 笔记（书库里按目录列出、只读、链接能点、能嵌入）；习题、画板、草稿纸、日程、网页课件、回顾点；笔记编辑（等引擎的 iOS 编辑视图） | 批注与笔记的只读显示完成（引擎 v0.52.0，自测过，**真机未看**）；其余未开始 |
+| I4 其余对齐 | 多窗口（iPad）、框选改颜色 / 换图层、备份与回收站界面、OCR、语义搜索 | 未开始 |
 | I5 输入板 | 连 Mac 当手写板 / 第二屏（`PROTOCOL.md`，对照安卓 `pad/`） | 未开始 |
 
 ## 6. 已知缺口
 
-- **Markdown 引擎没有 iOS 版**（2026-12-24 已请引擎会话加：先只读显示、再编辑，每步一个 tag）：`markdown-engine-native` 的 Rust 核心能编 iOS，界面那层（约 3900 行）是 AppKit 的。按项目规矩找引擎会话加，不在 App 里写绕法。在那之前批注正文显示原文。
+- **Markdown 只能看不能写**：引擎 v0.52.0 起有 iOS 的只读视图（`MarkdownStaticView`），编辑视图在做，做好前批注按原文编辑、笔记不能改。接法在 `NoteText`，外观与链接、图片的找法和 Mac 同一份（`MarkdownLook`、`WorkspaceWikiIndex+Engine`）。
+  还没接的：SVG 图片（要给 `MDImageLoader.decodeSVG`，眼下是占位框）、```grapher / ```anim（显示成代码）、习题链接。
 - **Grapher 图形块**：渲染框架只有 macOS 目标，要给 `grapher-ng` 加 iOS 目标。
-- 选字后不能拖两端的手柄调整范围，只能重新长按。
 - Apple Pencil 的压感用的是系统当场给的估计值，没有接事后修正；压感曲线（幂 0.6）是估的，要有 iPad 才能调。Pencil 双击 / 挤压、悬停都没接。
 - 库里已有的 OCR 文字能搜能选，iOS 上还不能新识别。
 
@@ -85,6 +85,8 @@
 
 ## 8. 踩过的坑
 
+- 🔴 **iOS 版 `PDFPage.characterIndex(at:)` / `characterBounds(at:)` 的下标不数换行符，`string` 与 `selection(for: NSRange)` 都数**（2026-12-24 量出来）：直接混用，每往下一行多错一个字，长按靠下的行会选错词。换算与核对在 `ReaderView.stringIndex`。
+- 选字手柄用系统的 `UITextSelectionDisplayInteraction`（`SelectionHandlesView` 只回答「选区有哪几行」）；Mac 上（Catalyst）系统不画手柄，样子要在真机截图里看。
 - 🔴 **`PDFPage.selectionForWord(at:)` 在 iOS 版 PDFKit 里抛异常**（`-[PDFPage rvItemAtPoint:]` 不存在，2026-12-24 Catalyst 27.3 实测；真机没验证）：长按选字用自己的 `ReaderView.wordSelection`，别改回去。
 - Catalyst 里 Objective-C 异常会被 Mac 的事件循环吞掉：表现是主线程空闲、主队列再也不动。自测会把异常写进报告目录的 `exception.txt`。
 - 缩放过的 `docView` 不能直接改 `frame`，要改 `bounds` + `center` + `contentSize`（`ReaderView.setDocumentSize`）；宽度变了先回到 1 倍再重排。

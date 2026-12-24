@@ -12,6 +12,13 @@ enum Alerts {
         top(vc)?.present(a, animated: true)
     }
 
+    /// 说一句话。
+    static func tell(_ text: String, in vc: UIViewController?) {
+        let a = UIAlertController(title: text, message: nil, preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: L("OK"), style: .default))
+        top(vc)?.present(a, animated: true)
+    }
+
     /// 问一句话。点取消不回调。
     static func ask(_ title: String, message: String? = nil, text: String = "", placeholder: String = "",
                     keyboard: UIKeyboardType = .default, ok: String, in vc: UIViewController?, done: @escaping (String) -> Void) {

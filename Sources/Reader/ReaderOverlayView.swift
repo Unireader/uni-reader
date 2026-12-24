@@ -52,25 +52,11 @@ final class ReaderOverlayView: NSView {
             floatHost.addSubview(v)
         }
         let accent = NSColor.controlAccentColor
-        lassoPath.fillColor = accent.withAlphaComponent(0.06).cgColor
-        lassoPath.strokeColor = accent.cgColor
-        lassoPath.lineWidth = 1
-        lassoPath.lineDashPattern = [5, 4]
+        ReaderView.styleLasso(path: lassoPath, halo: lassoHalo, box: lassoBox, handles: lassoHandles)
         boxSelect.fillColor = accent.withAlphaComponent(0.08).cgColor
         boxSelect.strokeColor = accent.cgColor
         boxSelect.lineWidth = 1
         boxSelect.lineDashPattern = [5, 4]
-        lassoHalo.fillColor = nil
-        lassoHalo.strokeColor = accent.withAlphaComponent(0.35).cgColor
-        lassoHalo.lineCap = .round
-        lassoHalo.lineJoin = .round
-        lassoBox.fillColor = accent.withAlphaComponent(0.08).cgColor
-        lassoBox.strokeColor = accent.cgColor
-        lassoBox.lineWidth = 1.5
-        lassoBox.lineDashPattern = [6, 4]
-        lassoHandles.fillColor = accent.withAlphaComponent(0.25).cgColor
-        lassoHandles.strokeColor = accent.cgColor
-        lassoHandles.lineWidth = 1.5
         eraserRing.fillColor = nil
         eraserRing.strokeColor = accent.cgColor
         eraserRing.lineWidth = 1.5

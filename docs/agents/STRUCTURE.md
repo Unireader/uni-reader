@@ -312,6 +312,7 @@
 | `Packages/UniReaderKit/Sources/UniCore/Ink/InkWire.swift` | 平板线上消息里笔迹那几样的解 / 编（字典形态，`WireCodec` 在它外面转二进制，`PROTOCOL.md §4`）。 | PROTOCOL.md §4 | — |
 | `Packages/UniReaderKit/Sources/UniCore/Ink/LassoGeometry.swift` | 进行中的框选手势形态：拖空白 = 重新框选（自由路径虚线）；拖选中高亮框内 = 移动选中项（预览）；拖手柄 = 缩放（角手柄 = 等比（⇧ 临时自由两轴）、边中点手柄 = 单轴；锚点 = 对角 / 对边中点）。 | INK-PAGING-PLAN.md | — |
 | `Packages/UniReaderKit/Sources/UniCore/Ink/PadEraseGesture.swift` | 平板的一次擦除手势。 | INK-PAGING-PLAN.md | — |
+| `Packages/UniReaderKit/Sources/UniCore/Ink/EraserMode.swift` | 橡皮模式：整笔 / 局部（Mac 与 iOS 共用）。 | INK-PAGING-PLAN.md | — |
 | `Packages/UniReaderKit/Sources/UniCore/Ink/PenPreset.swift` | 笔头类型：真正不同的笔触渲染效果（不只是换个颜色/名字）。 | INK-PAGING-PLAN.md | — |
 
 ### `Packages/UniReaderKit/Sources/UniCore/LAN/`
@@ -578,6 +579,7 @@
 | `Sources/App/ExerciseOriginal.swift` | 练习时的「看原题」：把题目在 PDF 页上的那一块（`payload.region`，没有就整页）现渲出来，不存图。 | EXERCISE-PLAN.md §26 | `UniReaderTests/ExerciseOriginalKeyTests` |
 | `Sources/App/ExerciseScratch.swift` | 题目草稿纸（`EXERCISE-PLAN.md §29`，用户 2026-11-14 定）：一道题一张草稿纸，随时能写、交卷后也能接着写，只跟着这道题。 | EXERCISE-PLAN.md §29 | `UniReaderTests/ExerciseScratchLeaseTests` |
 | `Sources/App/ImageThumbCache.swift` | 图片笔记的缩略图缓存（气泡 / Inspector / 编辑器共用）：后台解码，解好了经 `loaded` 发出是哪个文件。 | — | `UniReaderTests/ImageThumbSignalTests` |
+| `Sources/App/DocSession+Layers.swift` | 图层的增删排序（删之前先归档进回收站），Mac 图层面板与 iOS 版共用。 | BACKUP-PLAN.md §2.4、IOS-PLAN.md | iOS 自测「图层」 |
 | `Sources/App/InkClipboard+Pasteboard.swift` | 笔迹剪贴板读写系统剪贴板（内容的编解码在 `UniCore` 的 `InkClipboard`）。 | INK-PAGING-PLAN.md | — |
 | `Sources/App/InkColor+AppKit.swift` | `InkColor` 换成屏幕上用的颜色（sRGB，同页图色彩空间）；要 AppKit，所以不在 `UniCore`。 | INK-PAGING-PLAN.md | — |
 | `Sources/App/JumpHistoryPanel.swift` | 跳转历史浮窗的摆位与开关（本端记忆：`UserDefaults`，不落库、不上线）。 | — | — |
@@ -691,7 +693,7 @@
 | `Sources/Markdown/LatexCheck.swift` | Agent 写进来的公式能不能画出来（用户 2026-11-17：给 Agent 加 LaTeX 约束，避免写出渲染不了的公式；不支持的命令以后按需要再加）。 | MARKDOWN-NOTES-PLAN.md | — |
 | `Sources/Markdown/MathPopover.swift` | 编辑时不展开的长公式：点它 / 选中按回车弹框改，框里实时预览、写错有提示（引擎 `onMathClick` / `replaceMath`），设置开关键也在这里。 | MARKDOWN-NOTES-PLAN.md §30 | `UniReaderTests/MathPopoverTests` |
 | `Sources/Markdown/LinkURLPopover.swift` | 编辑时收成图标的链接地址：点图标弹框改（引擎 `onLinkURLClick`），设置开关键也在这里。 | MARKDOWN-NOTES-PLAN.md §29 | `UniReaderTests/NoteLinkDisplayTests` |
-| `Sources/Markdown/MarkdownLook.swift` | UniReader 对 Markdown 引擎包（markdown-engine-native）的公共配置：外观（系统颜色、标题尺度、阅读背景）、菜单文字。 | MARKDOWN-NOTES-PLAN.md §27 | `UniReaderTests/NoteReadingBackgroundTests` |
+| `Sources/Markdown/MarkdownLook.swift` | UniReader 对 Markdown 引擎包（markdown-engine-native）的公共配置：外观（系统颜色、标题尺度、阅读背景）、菜单文字。iOS 版也编（只读视图用得到的部分）。 | MARKDOWN-NOTES-PLAN.md §27 | `UniReaderTests/NoteReadingBackgroundTests` |
 | `Sources/Markdown/MarkdownNoteEditor.swift` | 批注正文 / 图片说明编辑框的几样公共小东西（编辑框本身是引擎包的 `MarkdownEditorView`，由 `MarkdownEditorHost` 装进弹窗）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/NoteCodeColorTests` |
 | `Sources/Markdown/SnapshotCache.swift` | 笔记里自定义块（```anim / ```grapher）的静态图缓存（键含出图用到的全部输入，满了整个清掉）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/SnapshotCacheTests`、`UniReaderTests/BlockPictureScaleTests` |
 | `Sources/Markdown/StaticMarkdownView.swift` | 只读的 Markdown 正文（Agent 面板的回复 / 思考过程 / 用户消息，习题的题干 / 选项 / 解析，日程说明；`ACP-AGENT-PLAN.md` A3）。 | ACP-AGENT-PLAN.md | `UniReaderTests/SampleSheetsTests`、`UniReaderTests/AgentWideTableScrollTests` |

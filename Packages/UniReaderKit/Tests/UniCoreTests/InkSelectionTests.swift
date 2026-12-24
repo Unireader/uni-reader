@@ -42,6 +42,23 @@ import Testing
         #expect(!LassoGeometry.shouldAppend(CGPoint(x: 2, y: 2), after: .zero))
     }
 
+    /// iOS：手指按不准小圆点，手柄命中放大；按在框内时又不能让手柄占满整个小框。
+    @Test func touchBeginMode() {
+        let box = CGRect(x: 0, y: 0, width: 200, height: 160)
+        func mode(_ x: CGFloat, _ y: CGFloat, _ b: CGRect) -> LassoDragMode? { LassoGeometry.beginModeTouch(at: CGPoint(x: x, y: y), box: b) }
+        #expect(mode(-14, -14, box) == .scale(.tl))     // 框外 20 点
+        #expect(mode(220, 80, box) == .scale(.r))
+        #expect(mode(-30, 80, box) == nil)
+        #expect(mode(100, 80, box) == .move)
+        // 细长的一行字：框内离上下边都近，照样能拖着移动
+        let thin = CGRect(x: 0, y: 0, width: 200, height: 24)
+        #expect(mode(60, 12, thin) == .move)
+        #expect(mode(100, 12, thin) == .move)
+        #expect(mode(100, 40, thin) == .scale(.b))
+        // 两个手柄都够得着时取近的（Mac 那条取排在前面的）
+        #expect(mode(200, -5, CGRect(x: 180, y: 0, width: 22, height: 22)) == .scale(.tr))
+    }
+
     @Test func scaleRatios() throws {
         let box = CGRect(x: 0, y: 0, width: 100, height: 50)
         // 角默认等比：取变化幅度更大的一轴

@@ -4,17 +4,21 @@ import UniCore
 import UniStore
 import UniformTypeIdentifiers
 
-/// 工作区里的书（按分组分段），侧栏那一列。
+/// 工作区里的书（按分组分段）和 Markdown 笔记（按目录展开），侧栏那一列。
+/// 行的标识：书 = 文档 id，笔记 = `note:<NoteRef.key>`，笔记目录 = `dir:<源>:<路径>`；笔记段 = `notes:<源>`。
 @MainActor
 final class LibraryViewController: UICollectionViewController, UIDocumentPickerDelegate, UISearchResultsUpdating {
     private let workspace: WorkspaceManager
     var onOpen: (String) -> Void = { _ in }
+    var onOpenNote: (NoteRef) -> Void = { _ in }
     var onLeave: () -> Void = {}
     var onAppear: () -> Void = {}
 
     private var data: UICollectionViewDiffableDataSource<String, String>!
     private var bag = Set<AnyCancellable>()
     private var query = ""
+    /// 展开着的笔记目录。
+    private var expanded = Set<String>()
 
     init(workspace: WorkspaceManager) {
         self.workspace = workspace
@@ -35,10 +39,17 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         let header = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionHeader) { [weak self] c, _, ip in
             var h = UIListContentConfiguration.header()
             let g = self?.data.sectionIdentifier(for: ip.section) ?? ""
-            h.text = g.isEmpty ? L("Library") : g
+            if g.hasPrefix(Self.notesPrefix) {
+                let root = self?.workspace.noteTrees.first { Self.notesPrefix + $0.source.id == g }?.source
+                h.text = root?.kind == .reference ? root?.name : L("Notes")
+            } else {
+                h.text = g.isEmpty ? L("Library") : g
+            }
             c.contentConfiguration = h
         }
         data = .init(collectionView: collectionView) { cv, ip, id in cv.dequeueConfiguredReusableCell(using: cell, for: ip, item: id) }
+        data.sectionSnapshotHandlers.willExpandItem = { [weak self] in self?.expanded.insert($0) }
+        data.sectionSnapshotHandlers.willCollapseItem = { [weak self] in self?.expanded.remove($0) }
         data.supplementaryViewProvider = { cv, _, ip in cv.dequeueConfiguredReusableSupplementary(using: header, for: ip) }
 
         let search = UISearchController(searchResultsController: nil)
@@ -49,6 +60,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: L("Import PDF"), image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self] _ in self?.importPDF() })
 
         workspace.$documents.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
+        workspace.$noteTrees.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
         workspace.$name.receive(on: DispatchQueue.main).sink { [weak self] in self?.title = $0 }.store(in: &bag)
         workspace.$localFileFlags.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refreshRows() }.store(in: &bag)
         ServerSyncCoordinator.shared.$downloads.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refreshRows() }.store(in: &bag)
@@ -69,7 +81,38 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         reload()
     }
 
-    private func reload() {
+    private static let notesPrefix = "notes:", notePrefix = "note:", dirPrefix = "dir:"
+
+    private func noteRef(_ id: String) -> NoteRef? { id.hasPrefix(Self.notePrefix) ? NoteRef(key: String(id.dropFirst(Self.notePrefix.count))) : nil }
+
+    /// 目录行显示的名字：`dir:<源>:<路径>` 里路径的最后一段（源的标识里没有冒号，目录名里可能有）。
+    static func dirName(_ id: String) -> String {
+        let path = id.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).last.map(String.init) ?? id
+        return (path as NSString).lastPathComponent
+    }
+
+    /// 一个笔记源的目录树。搜索时不分目录，直接列出名字对得上的。
+    private func noteSection(_ t: NoteTreeSection) -> NSDiffableDataSourceSectionSnapshot<String> {
+        var out = NSDiffableDataSourceSectionSnapshot<String>()
+        func rows(_ n: [NoteItem]) -> [String] { n.map { Self.notePrefix + $0.ref.key } }
+        guard query.isEmpty else {
+            out.append(rows(t.root.allNotes.filter { $0.title.localizedCaseInsensitiveContains(query) }))
+            return out
+        }
+        func add(_ f: NoteFolder, to parent: String?) {
+            for d in f.folders where d.noteCount > 0 {
+                let id = Self.dirPrefix + t.source.id + ":" + d.path
+                out.append([id], to: parent)
+                add(d, to: id)
+                if expanded.contains(id) { out.expand([id]) }
+            }
+            out.append(rows(f.notes), to: parent)
+        }
+        add(t.root, to: nil)
+        return out
+    }
+
+    private func reload(animated: Bool = true) {
         let docs = query.isEmpty ? workspace.documents : workspace.documents.filter { $0.title.localizedCaseInsensitiveContains(query) }
         var snap = NSDiffableDataSourceSnapshot<String, String>()
         // 分组顺序同 Mac：未分组在前，其余按名字
@@ -81,9 +124,13 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         }
         let old = Set(data.snapshot().itemIdentifiers)
         snap.reconfigureItems(snap.itemIdentifiers.filter(old.contains))
-        data.apply(snap, animatingDifferences: !old.isEmpty)
+        // 笔记段是带层级的，不能混在上面那种平铺的快照里：先留空段，再各段单独给
+        let notes = workspace.noteTrees.map { (id: Self.notesPrefix + $0.source.id, rows: noteSection($0)) }.filter { !$0.rows.items.isEmpty }
+        snap.appendSections(notes.map(\.id))
+        data.apply(snap, animatingDifferences: animated && !old.isEmpty && notes.isEmpty)
+        for n in notes { data.apply(n.rows, to: n.id, animatingDifferences: false) }
         var empty: UIContentUnavailableConfiguration?
-        if docs.isEmpty {
+        if docs.isEmpty, notes.isEmpty {
             if query.isEmpty {
                 empty = .empty()
                 empty?.image = UIImage(systemName: "books.vertical")
@@ -95,13 +142,26 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         contentUnavailableConfiguration = empty
     }
 
-    private func refreshRows() {
-        var snap = data.snapshot()
-        snap.reconfigureItems(snap.itemIdentifiers)
-        data.apply(snap, animatingDifferences: false)
-    }
+    private func refreshRows() { reload(animated: false) }
 
     private func fill(_ cell: UICollectionViewListCell, _ id: String) {
+        if let ref = noteRef(id) {
+            var c = UIListContentConfiguration.cell()
+            c.text = workspace.note(ref: ref)?.title ?? ref.title
+            c.textProperties.numberOfLines = 2
+            c.image = UIImage(systemName: "note.text")
+            cell.contentConfiguration = c
+            cell.accessories = []
+            return
+        }
+        if id.hasPrefix(Self.dirPrefix) {
+            var c = UIListContentConfiguration.cell()
+            c.text = Self.dirName(id)
+            c.image = UIImage(systemName: "folder")
+            cell.contentConfiguration = c
+            cell.accessories = [.outlineDisclosure(options: .init(style: .header))]   // 点整行就展开 / 收起
+            return
+        }
         guard let d = workspace.document(id: id) else { return }
         var c = UIListContentConfiguration.subtitleCell()
         c.text = d.title
@@ -152,11 +212,11 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     override func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
         guard let id = data.itemIdentifier(for: ip) else { return }
         if traitCollection.horizontalSizeClass == .compact { cv.deselectItem(at: ip, animated: true) }
-        onOpen(id)
+        if let ref = noteRef(id) { onOpenNote(ref) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
     }
 
     override func collectionView(_ cv: UICollectionView, contextMenuConfigurationForItemsAt ips: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
-        guard let ip = ips.first, let id = data.itemIdentifier(for: ip) else { return nil }
+        guard let ip = ips.first, let id = data.itemIdentifier(for: ip), workspace.document(id: id) != nil else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self.map { UIMenu(children: $0.actions(for: id)) } })
     }
 

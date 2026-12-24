@@ -103,7 +103,14 @@ final class SelfTest {
         await scrolling(r)
         await zooming(r)
         await marking(r, ws: ws, doc: doc)
+        await handles(r)
         await writing(r, ws: ws, doc: doc)
+        await lasso(r, ws: ws, doc: doc)
+        try await layers(r, ws: ws, doc: doc)
+        if let vc = split.reader {
+            await panels(vc)
+            await annotation(vc)
+        }
         await resizing(r)
         shot("6-标注与笔迹")
         NightMode.toggle()
@@ -130,6 +137,7 @@ final class SelfTest {
         r2.session.jump(page: 9, frac: 0, kind: .list)
         check(await wait { r2.session.strokes.count == ink }, "重开后笔迹都在", "\(r2.session.strokes.count) / \(ink)")
         check(r2.session.highlights.count == hl && r2.session.textNotes.count == notes, "重开后高亮与批注都在")
+        if let split = router.current { try await self.notes(split, doc: doc) }
         router.showLauncher()
         await pause(0.3)
     }
@@ -232,6 +240,13 @@ final class SelfTest {
         _ = r.beginStroke([.init(at: r.docPoint(page: 9, nx: 0.45, ny: 0.65), pressure: 0.5, isPencil: false)])
         r.endStroke(cancelled: false)
         check(s.strokes.count == 4, "从中间擦断一笔，变成两段", "\(s.strokes.count) 条")
+        s.applyInkUndo(redo: false)
+        let mode = InkPrefs.eraserMode
+        InkPrefs.eraserMode = .stroke
+        _ = r.beginStroke([.init(at: r.docPoint(page: 9, nx: 0.45, ny: 0.65), pressure: 0.5, isPencil: false)])
+        r.endStroke(cancelled: false)
+        InkPrefs.eraserMode = mode
+        check(s.strokes.count == 2, "橡皮设成整笔：碰到就整笔删掉", "\(s.strokes.count) 条")
         s.applyInkUndo(redo: false)
         check(s.strokes.count == 3, "撤销擦除")
         s.applyInkUndo(redo: false)

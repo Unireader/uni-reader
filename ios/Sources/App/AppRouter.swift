@@ -62,6 +62,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         library = LibraryViewController(workspace: workspace)
         super.init(style: .doubleColumn)
         library.onOpen = { [weak self] id in self?.open(documentId: id) }
+        library.onOpenNote = { [weak self] ref in self?.open(note: ref, push: false) }
         library.onLeave = { [weak router] in router?.showLauncher() }
         // 手机上返回书库 = 合上这本书（平板上书库和书并排，不合）
         library.onAppear = { [weak self] in if let self, self.isCollapsed, self.reader?.hasAppeared == true { self.closeReader() } }
@@ -83,15 +84,52 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         return v
     }
 
+    /// 右边这一列眼下的内容（自测也看它）。
+    var detailTop: UIViewController? { detail.topViewController }
+    var detailStack: [UIViewController] { detail.viewControllers }
+
     var reader: ReaderViewController? { detail.viewControllers.compactMap { $0 as? ReaderViewController }.first }
 
-    func open(documentId: String) {
-        if let r = reader, r.isShowing(documentId: documentId), !r.docTab.closed {
-            show(.secondary)
-            return
+    /// - fromLink: 从笔记里的链接打开：底下的笔记留着，返回还能回去。
+    func open(documentId: String, page: Int? = nil, note: UUID? = nil, fromLink: Bool = false) {
+        let r: ReaderViewController
+        if let now = reader, now.isShowing(documentId: documentId), !now.docTab.closed {
+            r = now
+            detail.popToViewController(now, animated: false)
+        } else {
+            reader?.close()   // 换书：上一本先结清落库，再装下一本（`setViewControllers` 随后把它换掉）
+            r = ReaderViewController(workspace: workspace, documentId: documentId)
+            detail.setViewControllers((fromLink ? detail.viewControllers.filter { $0 is MarkdownNoteViewController } : []) + [r], animated: false)
         }
-        reader?.close()   // 换书：上一本先结清落库，再装下一本（`setViewControllers` 随后把它换掉）
-        detail.setViewControllers([ReaderViewController(workspace: workspace, documentId: documentId)], animated: false)
+        if page != nil || note != nil { r.reveal(page: page, note: note) }
+        showDetail()
+    }
+
+    /// - push: 从链接打开：叠在眼下这一页上面，返回还能回去；从书库打开则换掉。
+    func open(note ref: NoteRef, push: Bool) {
+        if (detail.topViewController as? MarkdownNoteViewController)?.ref != ref {
+            let vc = MarkdownNoteViewController(workspace: workspace, ref: ref)
+            if push {
+                detail.pushViewController(vc, animated: true)
+            } else {
+                reader?.close()
+                detail.setViewControllers([vc], animated: false)
+            }
+        }
+        showDetail()
+    }
+
+    /// 点了笔记 / 批注里的链接。
+    func open(_ t: LinkTarget) {
+        switch t {
+        case .note(let ref): open(note: ref, push: true)
+        case .document(let id, let page): open(documentId: id, page: page, fromLink: true)
+        case .annotation(let doc, let id, let page): open(documentId: doc, page: page, note: UUID(uuidString: id), fromLink: true)
+        case .exercise: Alerts.tell(L("Exercises can’t be opened on this device yet."), in: self)
+        }
+    }
+
+    private func showDetail() {
         show(.secondary)
         if traitCollection.horizontalSizeClass == .regular, view.bounds.width < view.bounds.height { hide(.primary) }
     }
@@ -105,7 +143,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
     /// 手机上刚打开工作区时停在书库，不是空的阅读界面。
     func splitViewController(_ svc: UISplitViewController,
                              topColumnForCollapsingToProposedTopColumn proposed: UISplitViewController.Column) -> UISplitViewController.Column {
-        reader == nil ? .primary : proposed
+        detail.viewControllers.contains { $0 is ReaderViewController || $0 is MarkdownNoteViewController } ? proposed : .primary
     }
 
     /// 离开工作区：先关书、再放手（最后一个使用者放手时关库；服务器工作区随后再同步一轮）。

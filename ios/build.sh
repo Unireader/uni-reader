@@ -20,6 +20,8 @@ if [ ! -d "$D/SourcePackages/repositories" ]; then
         cp -Rc build/dev/SourcePackages/repositories/$r-* "$D/SourcePackages/repositories/"
     done
 fi
+[ -d build/mdcore/src/apple/CMarkdownEngineNative.xcframework/ios-arm64 ] || {
+    echo "Markdown 引擎没有 iOS 的预编译库：先跑 bash scripts/build-mdcore.sh（要装 iOS 的 Rust 目标，脚本开头写着命令）"; exit 1; }
 (cd ios && xcodegen generate --quiet)
 mkdir -p "$RES" && cp Packages/UniReaderKit/Package.resolved "$RES/Package.resolved"
 

@@ -2,14 +2,6 @@ import AppKit
 import Combine
 import UniCore
 
-extension InkLayer {
-    /// 图层色板 key → 颜色（复用 `NoteType.palette`；模型层只存 key，界面换算集中于此）。
-    var nsColor: NSColor {
-        let rgb = NoteType.paletteRGB(colorKey)
-        return NSColor(srgbRed: rgb.r / 255, green: rgb.g / 255, blue: rgb.b / 255, alpha: 1)
-    }
-}
-
 /// 图层管理面板（笔架「图层」按钮弹出的 popover 内容，AppKit 版，替代 SwiftUI `LayerManagerView`）：
 /// 图层各自显示 / 隐藏、点行设为当前作画图层、拖动排序、右键改名 / 改色 / 删除、新建不设上限。
 @MainActor
@@ -109,17 +101,7 @@ final class LayerManagerNSView: NSView, NSTableViewDataSource, NSTableViewDelega
         session.activeLayerID = layers[r].id
     }
 
-    fileprivate func toggleVisible(_ id: UUID) {
-        guard let i = session.inkLayers.firstIndex(where: { $0.id == id }) else { return }
-        session.inkLayers[i].visible.toggle()
-    }
-
-    /// 新建图层：追加后立即设为当前作画图层（命名 / 配色规则与平板 `layerAdd` 共用 `InkLayer.next(after:)`）。
-    @objc private func addLayer() {
-        let layer = InkLayer.next(after: session.inkLayers)
-        session.inkLayers.append(layer)
-        session.activeLayerID = layer.id
-    }
+    @objc private func addLayer() { session.addInkLayer() }
 
     /// 改名 / 改色：系统提示框 + 输入框 + 色板一排。
     private func edit(_ layer: InkLayer) {
@@ -156,10 +138,7 @@ final class LayerManagerNSView: NSView, NSTableViewDataSource, NSTableViewDelega
         a.window.initialFirstResponder = field
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
-            let name = field.stringValue.trimmingCharacters(in: .whitespaces)
-            guard !name.isEmpty, let i = self.session.inkLayers.firstIndex(where: { $0.id == layer.id }) else { return }
-            draft.name = name
-            self.session.inkLayers[i] = draft
+            self.session.updateInkLayer(layer.id, name: field.stringValue, colorKey: draft.colorKey)
         }
         Alerts.present(a, in: window, then: finish)
     }
@@ -178,20 +157,7 @@ final class LayerManagerNSView: NSView, NSTableViewDataSource, NSTableViewDelega
         a.addButton(withTitle: L("Cancel"))
         let finish: (NSApplication.ModalResponse) -> Void = { [weak self] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
-            // 🔴 **先归档、再删**（`BACKUP-PLAN.md §2.4`）。归档失败就整个放弃——
-            // 反过来做，中间任何一步出错都等于这一层的笔迹已经没了。
-            if n > 0, let store = self.session.store, let docId = self.session.documentId,
-               Trash.archiveInkLayer(store: store, documentId: docId, documentTitle: self.session.title,
-                                     layerId: layer.id, layerName: layer.name,
-                                     isDefaultLayer: layer.id == InkLayer.defaultID) == nil {
-                NSAlert(error: NSError(domain: "UniReader", code: 1, userInfo: [
-                    NSLocalizedDescriptionKey: L("Could not archive this layer, so nothing was deleted.")
-                ])).runModal()
-                return
-            }
-            self.session.deleteInkStrokes(layerId: layer.id)
-            self.session.inkLayers.removeAll { $0.id == layer.id }
-            if self.session.activeLayerID == layer.id { self.session.activeLayerID = self.session.inkLayers.first?.id }
+            do { try self.session.removeInkLayer(layer) } catch { NSAlert(error: error).runModal() }
         }
         Alerts.present(a, in: window, then: finish)
     }
@@ -225,7 +191,7 @@ final class LayerManagerNSView: NSView, NSTableViewDataSource, NSTableViewDelega
         }()
         let l = layers[row]
         v.set(l, active: l.id == activeID)
-        v.onToggle = { [weak self] in self?.toggleVisible(l.id) }
+        v.onToggle = { [weak self] in self?.session.toggleInkLayer(l.id) }
         return v
     }
 
@@ -241,15 +207,11 @@ final class LayerManagerNSView: NSView, NSTableViewDataSource, NSTableViewDelega
         return .move
     }
 
-    /// 整体重排 `sortOrder`（等于新位置下标），落库对账走既有值快照对账。
     func tableView(_ tableView: NSTableView, acceptDrop info: NSDraggingInfo, row: Int,
                    dropOperation: NSTableView.DropOperation) -> Bool {
         guard let s = info.draggingPasteboard.pasteboardItems?.first?.string(forType: Self.dragType),
               let from = Int(s), layers.indices.contains(from) else { return false }
-        var list = session.inkLayers
-        list.move(fromOffsets: IndexSet(integer: from), toOffset: row)
-        for i in list.indices { list[i].sortOrder = i }
-        session.inkLayers = list
+        session.moveInkLayer(from: from, toOffset: row)
         return true
     }
 }

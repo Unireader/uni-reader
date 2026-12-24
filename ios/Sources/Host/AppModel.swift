@@ -16,6 +16,9 @@ final class AppModel: ObservableObject {
     func register(_ s: DocSession) { sessions.append(s) }
     func unregister(_ s: DocSession) { sessions.removeAll { $0 === s } }
 
+    /// 撤销 / 重做一步页内编辑（Mac 上同名的那个还会通知平板）。
+    func undoInk(in s: DocSession, redo: Bool) { s.applyInkUndo(redo: redo) }
+
     func setActive(_ s: DocSession) {}
     func sessionChanged(_ s: DocSession) {}
     func sessionDocumentChanged(_ s: DocSession) {}

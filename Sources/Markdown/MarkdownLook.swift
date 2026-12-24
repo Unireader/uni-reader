@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件：只读视图用得到的部分（docs/IOS-PLAN.md §3）
+#endif
 import Combine
 import MarkdownEngineNative
 import UniCore
@@ -36,11 +40,18 @@ enum MarkdownLook {
 
     /// 跟系统外观走：引擎的深 / 浅调色板 + 正文 / 链接 / 强调色取系统颜色（红线 4：正文一律 labelColor）。
     /// `background` 给了就设成引擎的底色（编辑区每次都整块填底色）。深浅色变了要再调一次（视图的 `onAppearanceChange`）。
-    static func applySystem(_ e: MDEngine, appearance: NSAppearance, fontSize: CGFloat, background: NSColor? = nil) {
-        e.setTheme(dark: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, baseSize: Float(fontSize))
-        appearance.performAsCurrentDrawingAppearance {
-            e.setThemeColor(.text, .labelColor)
-            e.setThemeColor(.link, .linkColor)
+    static func applySystem(_ e: MDEngine, appearance: MDAppearance, fontSize: CGFloat, background: MDColor? = nil) {
+#if os(macOS)
+        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, text = NSColor.labelColor, link = NSColor.linkColor
+        let resolve = appearance.performAsCurrentDrawingAppearance
+#else
+        let dark = appearance.userInterfaceStyle == .dark, text = UIColor.label, link = UIColor.link
+        let resolve = appearance.performAsCurrent
+#endif
+        e.setTheme(dark: dark, baseSize: Float(fontSize))
+        resolve {
+            e.setThemeColor(.text, text)
+            e.setThemeColor(.link, link)
             e.setThemeColor(.accent, .controlAccentColor)
             if let background { e.setThemeColor(.background, background) }
         }
@@ -55,11 +66,14 @@ enum MarkdownLook {
     /// 开关变了、各视图已经换好之后发：气泡据此按新高度重排（`ReaderCardView`）；Agent 回复、编辑区自己会重排。
     @MainActor static let cjkSpacingApplied = PassthroughSubject<Void, Never>()
 
+#if os(macOS)
     @MainActor private static let editors = NSHashTable<MarkdownEditorView>.weakObjects()
+#endif
     @MainActor private static let statics = NSHashTable<MarkdownStaticView>.weakObjects()
     @MainActor private static var appliedCJK: Bool?
 
     /// 建好视图就登记：按当前设置设好，开关变了当场跟着换。
+#if os(macOS)
     @MainActor static func track(_ v: MarkdownEditorView) {
         watchDefaults()
         v.cjkLatinSpacing = cjkSpacing
@@ -85,6 +99,7 @@ enum MarkdownLook {
         v.spellCheck = false
         editors.add(v)
     }
+#endif
 
     @MainActor static func track(_ v: MarkdownStaticView) {
         watchDefaults()
@@ -96,6 +111,9 @@ enum MarkdownLook {
     @MainActor private static func watchDefaults() { _ = defaultsObserver }
     @MainActor private static let defaultsObserver: AnyCancellable = {
         appliedCJK = cjkSpacing
+#if os(iOS)
+        return Prefs.changes(cjkSpacingKey).sink { applyCJKIfChanged() }
+#else
         appliedReading = readingKey
         return Prefs.changes(cjkSpacingKey, readingTintKey, readingPatternKey, LinkURLPopover.collapseKey, MathPopover.collapseKey).sink {
             applyCJKIfChanged()
@@ -105,17 +123,21 @@ enum MarkdownLook {
             let math = MathPopover.collapse
             for v in editors.allObjects where v.collapseLongMath != math { v.collapseLongMath = math }
         }
+#endif
     }()
 
     @MainActor private static func applyCJKIfChanged() {
         let on = cjkSpacing
         guard on != appliedCJK else { return }
         appliedCJK = on
+#if os(macOS)
         for v in editors.allObjects { v.cjkLatinSpacing = on }
+#endif
         for v in statics.allObjects { v.cjkLatinSpacing = on }
         cjkSpacingApplied.send()
     }
 
+#if os(macOS)
     // MARK: 笔记阅读背景
 
     /// 整页笔记 / 笔记小窗的阅读背景（用户 2026-12-03 定：纸色、方格、点阵；只用在这两处；全局一个设置，`MARKDOWN-NOTES-PLAN.md §27`）。
@@ -227,4 +249,5 @@ enum MarkdownLook {
             e.setThemeColor(.link, .systemBlue)
         }
     }
+#endif
 }

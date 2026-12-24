@@ -3,7 +3,7 @@
 
 规矩（`Packages/UniReaderKit/Package.swift` 开头）：只给 App / 服务器真正要用的东西加 `public`，测试用 `@testable import`。
 
-外面 = 本模块之外的一切会 import 它的代码：App（Sources/）、服务器（server/Sources、server/Tests）、包里别的模块与工具、
+外面 = 本模块之外的一切会 import 它的代码：App（Sources/、iOS 版 ios/Sources/）、服务器（server/Sources、server/Tests）、包里别的模块与工具、
 别的模块的测试、界面测试（Tests/UniReaderTests）、spike（有的把 UniCore 源码编成小模块再 import）。
 本模块自己的测试用 `@testable import`，不算。
 
@@ -123,7 +123,7 @@ def parse_module(mod):
 
 
 def external_text(mod):
-    dirs = ["Sources", "server/Sources", "server/Tests", "Tests/UniReaderTests", "spike", "Packages/UniReaderKit/Tools"]
+    dirs = ["Sources", "ios/Sources", "server/Sources", "server/Tests", "Tests/UniReaderTests", "spike", "Packages/UniReaderKit/Tools"]
     dirs += [f"Packages/UniReaderKit/Sources/{m}" for m in MODULES if m != mod]
     dirs += [f"Packages/UniReaderKit/Tests/{t}" for t in ("UniStoreTests", "UniSyncTests", "UniSyncClientTests", "UniCoreTests", "UniAnimTests")
              if t != f"{mod}Tests"]
