@@ -72,6 +72,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         library.onOpenNote = { [weak self] ref in self?.open(note: ref, push: false) }
         library.onLeave = { [weak router] in router?.showLauncher() }
         library.onOpenBoard = { [weak self] id in self?.open(board: id) }
+        library.onOpenWeb = { [weak self] id in self?.open(web: id) }
         library.onOpenSchedule = { [weak self] in self?.openSchedule() }
         library.onOpenExercises = { [weak self] scope in self?.open(exercises: scope, push: false) }
         // 手机上返回书库 = 合上这本书 / 这篇画板（平板上书库和书并排，不合）
@@ -141,6 +142,15 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         if board?.padID != id || board?.docTab.closed == true {
             closeScreens()
             detail.setViewControllers([BoardViewController(workspace: workspace, id: id)], animated: false)
+        }
+        showDetail()
+    }
+
+    func open(web id: String) {
+        if (detail.topViewController as? WebDocViewController)?.webId != id {
+            (detail.topViewController as? MarkdownNoteViewController)?.flush()
+            closeScreens()
+            detail.setViewControllers([WebDocViewController(workspace: workspace, webId: id)], animated: false)
         }
         showDetail()
     }

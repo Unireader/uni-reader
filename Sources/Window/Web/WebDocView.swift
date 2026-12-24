@@ -15,8 +15,6 @@ import UniStore
 /// 所以顶上那一条**不要再垫不透明的底**，按钮直接浮在这层模糊上；模糊层的颜色由 `underPageBackgroundColor` 定（见 init）。
 @MainActor
 final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
-    static let scheme = "unireader-web"
-
     let webId: String
     private let workspace: WorkspaceManager
     /// 头一回载入停在哪一页（MCP `open_web_page` 带了路径 / 锚点、标签当时还没这份视图）；nil = 回到上次看到的那一页。
@@ -49,7 +47,7 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     private var loadedManifest = ""
     /// 下一次页面来问时要不要把记下的位置交出去滚回去（打开 / 重新载入时置上，交一次就落下）。
     /// 到页面来问时才读记忆：重新载入前最后那一下滚动在旧页面卸下时（`pagehide`）才报上来，排在新页面的询问之前。
-    fileprivate var restorePending = false
+    private var restorePending = false
     /// 标签切走时窗格把它藏起来留着（`ReaderPaneController.parkedWebViews`）。藏着时不往页面推变动通知：
     /// 页面收到「习题有变」会把做题记录整个重查一遍，在习题页每答一题后台就卡一下。攒着，显示出来时各推一次。
     var isParked = false {
@@ -75,25 +73,11 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         self.workspace = workspace
         self.start = start
         handler = WebDocSchemeHandler(workspace: workspace)
-        let cfg = WKWebViewConfiguration()
-        cfg.setURLSchemeHandler(handler, forURLScheme: Self.scheme)
+        let cfg = WebDocPage.configuration(webId: webId, title: workspace.webDoc(id: webId)?.title ?? "", files: handler)
         cfg.preferences.javaScriptCanOpenWindowsAutomatically = false
-        cfg.mediaTypesRequiringUserActionForPlayback = []
-        let title = workspace.webDoc(id: webId)?.title ?? ""
-        let script = WKUserScript(source: WebBridgeScript.source(webId: webId, title: title, transport: .webkit),
-                                  injectionTime: .atDocumentStart, forMainFrameOnly: false)
-        cfg.userContentController.addUserScript(script)
-        // 记住滚动位置：放在隔离的脚本环境（`.defaultClient`）里，页面自己的脚本看不到、也改不了它
-        let scroll = WKUserScript(source: WebBridgeScript.scrollSource(
-            post: "function (o) { o.op = 'save'; window.webkit.messageHandlers.\(Self.scrollHandler).postMessage(o); }",
-            ask: "function () { return window.webkit.messageHandlers.\(Self.scrollHandler).postMessage({ op: 'target' }); }"),
-            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient)
-        cfg.userContentController.addUserScript(scroll)
         web = WKWebView(frame: .zero, configuration: cfg)
         super.init(frame: .zero)
-        // 消息处理挂一个弱引用的中转：`WKUserContentController` 强持有处理者，直接挂 self 会循环引用
-        cfg.userContentController.addScriptMessageHandler(WeakScriptHandler(self), contentWorld: .page, name: "unireader")
-        cfg.userContentController.addScriptMessageHandler(WeakScriptHandler(self), contentWorld: .defaultClient, name: Self.scrollHandler)
+        WebDocPage.listen(cfg.userContentController, self)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
@@ -198,9 +182,9 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         // 指定了就去那一页（只给锚点 = 首页里的锚点），否则回到上次看到的那一页（本机记忆，不同步）；那一页不在了就从入口开始
         let target = start
         start = nil
-        let want = target.map { $0.path ?? w.entry } ?? UserDefaults.standard.string(forKey: Self.lastPathKey(webId))
+        let want = target.map { $0.path ?? w.entry } ?? UserDefaults.standard.string(forKey: WebDocPage.lastPathKey(webId))
         let path = want.flatMap { p in w.entries.contains { $0.p == p } ? p : nil } ?? w.entry
-        guard let url = Self.url(webId: webId, path: path, anchor: target?.anchor) else { return }
+        guard let url = WebDocPage.url(webId: webId, path: path, anchor: target?.anchor) else { return }
         // 连同那一页里滚到的位置（页面加载好后来问；记的不是这一页时页面自己会认出来不滚）。
         // 带了锚点就停在锚点上（WebKit 自己滚过去，内容晚到撑高时也守着它），不再拽回记下的位置
         restorePending = target?.anchor == nil
@@ -214,26 +198,11 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         needsLayout = true
     }
 
-    /// [anchor] = 页内锚点（元素的 `id` / `<a name>`，不带 `#`）。
-    static func url(webId: String, path: String, anchor: String? = nil) -> URL? {
-        var c = URLComponents()
-        c.scheme = scheme
-        c.host = webId.lowercased()
-        c.path = "/" + path
-        if let anchor, !anchor.isEmpty { c.fragment = anchor }
-        return c.url
-    }
-
-    private static func lastPathKey(_ id: String) -> String { "web.lastPath." + id.uppercased() }
-    /// 上次滚到哪（本机记忆，不同步）：`{ p: 页面的 location.pathname, x, y, s?, sx?, sy? }`，见 `WebBridgeScript.scrollSource`。
-    fileprivate static func scrollKey(_ id: String) -> String { "web.scroll." + id.uppercased() }
-    private static let scrollHandler = "unireaderScroll"
-
     /// 跳到这份网页里的某一页 / 某个锚点（MCP `open_web_page` 带了路径或锚点、视图已经在了，`ReaderPaneController.navigateWeb`）。
     /// 只给锚点 = 首页里的锚点。同一页只差锚点时 WebKit 走页内跳转（不重新载入）。
     func navigate(to target: WebTarget) {
         guard let path = target.path ?? workspace.webDoc(id: webId)?.entry,
-              let url = Self.url(webId: webId, path: path, anchor: target.anchor) else { return }
+              let url = WebDocPage.url(webId: webId, path: path, anchor: target.anchor) else { return }
         web.load(URLRequest(url: url))
     }
 
@@ -253,7 +222,7 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     /// 眼下是不是就在首页（同一个文件；页内 `#锚点` 不算离开；`/`、`chapter/` 这种目录地址按它的 index 认）。
     /// 还没载入 / 载入的不是本网页 = 不是。导航时会调几次：只看内存里的列表，不查库、不解清单。
     private var isOnStartPage: Bool {
-        guard let u = web.url, u.scheme == Self.scheme,
+        guard let u = web.url, u.scheme == WebDocPage.scheme,
               let entry = workspace.webDocs.first(where: { $0.id == webId })?.entry else { return false }
         return WebAssets.resolve(u.path, in: [entry: WebAssets.Entry(p: entry, h: "", n: 0)]) != nil
     }
@@ -265,33 +234,20 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     private func updateTitle() {
         let t = (web.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty, web.isLoading { return }
-        if !t.isEmpty, let u = web.url, u.scheme == Self.scheme {
+        if !t.isEmpty, let u = web.url, u.scheme == WebDocPage.scheme {
             Self.rememberTitle(t, webId: webId, path: String(u.path.drop(while: { $0 == "/" })))
         }
         onPageTitle?(t)
     }
 
-    private static func titlesKey(_ id: String) -> String { "web.titles." + id.uppercased() }
-
-    /// 这份网页在本机记着的东西（上次停在哪页、滚到哪、各页标题）的 UserDefaults 键。
-    static func rememberedKeys(webId: String) -> [String] { [lastPathKey(webId), scrollKey(webId), titlesKey(webId)] }
-
-    /// 网页删掉了：本机记着的那几样一并清掉（原来每份网页留 3 个键、删了也不清，清理方案 P0-27）。
-    static func forgetRememberedState(webId: String) {
-        for k in rememberedKeys(webId: webId) { UserDefaults.standard.removeObject(forKey: k) }
-    }
-
-    /// 下次打开这份网页时会停在哪一页（本机记忆；没有 = 首页）。
-    static func lastPath(webId: String) -> String? { UserDefaults.standard.string(forKey: lastPathKey(webId)) }
-
     /// 这一页上次显示过的 HTML 标题（本机记忆，不同步）：标签刚开、页面还没报标题时，工具栏先用它，
     /// 免得先显示网页名、等页面载入后再换成页面标题。
     static func rememberedTitle(webId: String, path: String) -> String? {
-        (UserDefaults.standard.dictionary(forKey: titlesKey(webId)) as? [String: String])?[path]
+        (UserDefaults.standard.dictionary(forKey: WebDocPage.titlesKey(webId)) as? [String: String])?[path]
     }
 
     private static func rememberTitle(_ title: String, webId: String, path: String) {
-        let key = titlesKey(webId)
+        let key = WebDocPage.titlesKey(webId)
         var d = (UserDefaults.standard.dictionary(forKey: key) as? [String: String]) ?? [:]
         guard d[path] != title else { return }
         if d.count >= 300 { d.removeAll() }   // 只是个提示用的缓存，攒多了整个清掉重记
@@ -312,13 +268,13 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     /// 回到首页：课件的子页面不一定有回首页的链接，重新打开时又停在上次那一页（后退历史是空的），没有这个键就回不去。
     /// 走普通导航（进后退历史），点后退还能回到刚才那页。
     @objc private func goHome() {
-        guard let w = workspace.webDoc(id: webId), let url = Self.url(webId: webId, path: w.entry) else { return }
+        guard let w = workspace.webDoc(id: webId), let url = WebDocPage.url(webId: webId, path: w.entry) else { return }
         web.load(URLRequest(url: url))
     }
 
     @objc private func openInBrowser() {
         // 浏览器里也打开眼下这一页（不是入口）
-        let path = web.url.flatMap { $0.scheme == Self.scheme ? String($0.path.drop(while: { $0 == "/" })) : nil }
+        let path = web.url.flatMap { $0.scheme == WebDocPage.scheme ? String($0.path.drop(while: { $0 == "/" })) : nil }
         do {
             try WebDocLocalServer.shared.open(webId: webId, workspace: workspace, path: path)
         } catch {
@@ -361,7 +317,7 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
         // 位置被截短，连着刷新就一路往上跑；铺满的滚动容器里的位置它干脆不恢复
         if navigationAction.navigationType == .reload, navigationAction.targetFrame?.isMainFrame ?? false { restorePending = true }
         guard let url = navigationAction.request.url, let scheme = url.scheme?.lowercased() else { decisionHandler(.allow); return }
-        if scheme == Self.scheme || scheme == "about" || scheme == "data" || scheme == "blob" {
+        if scheme == WebDocPage.scheme || scheme == "about" || scheme == "data" || scheme == "blob" {
             decisionHandler(.allow)
             return
         }
@@ -379,8 +335,8 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if let u = webView.url, u.scheme == Self.scheme {
-            UserDefaults.standard.set(String(u.path.drop(while: { $0 == "/" })), forKey: Self.lastPathKey(webId))
+        if let u = webView.url, u.scheme == WebDocPage.scheme {
+            UserDefaults.standard.set(String(u.path.drop(while: { $0 == "/" })), forKey: WebDocPage.lastPathKey(webId))
         }
         updateTitle()
     }
@@ -389,7 +345,7 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url {
-            if url.scheme == Self.scheme { webView.load(URLRequest(url: url)) } else { NSWorkspace.shared.open(url) }
+            if url.scheme == WebDocPage.scheme { webView.load(URLRequest(url: url)) } else { NSWorkspace.shared.open(url) }
         }
         return nil
     }
@@ -443,25 +399,8 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
-        // 只认自己这份网页的页面发来的（别的源 = 页面里嵌了外面的网站，不给它碰数据）
-        guard message.frameInfo.securityOrigin.protocol == Self.scheme,
-              message.frameInfo.securityOrigin.host.lowercased() == webId.lowercased() else {
-            replyHandler(nil, "unireader is only available to the web page itself")
-            return
-        }
-        if message.name == Self.scrollHandler {
-            replyHandler(scrollMessage(message), nil)
-            return
-        }
-        guard let body = message.body as? [String: Any], let op = body["op"] as? String else {
-            replyHandler(nil, "bad request")
-            return
-        }
-        do {
-            replyHandler(try workspace.webKV(webId: webId, op: op, key: body["key"] as? String, value: body["value"] as? String), nil)
-        } catch {
-            replyHandler(nil, error.localizedDescription)
-        }
+        let r = WebDocPage.answer(message, webId: webId, workspace: workspace, restore: &restorePending)
+        replyHandler(r.value, r.error)
     }
 }
 
@@ -487,24 +426,6 @@ extension WebDocView: @preconcurrency NSTextFinderBarContainer {
             if lost { window?.makeFirstResponder(web) }
         }
         needsLayout = true
-    }
-}
-
-extension WebDocView {
-    /// 滚动位置脚本的两种消息：`save` = 存下（只认主框架）；`target` = 这次要不要滚回去（只给一次）。
-    fileprivate func scrollMessage(_ message: WKScriptMessage) -> Any? {
-        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return nil }
-        switch body["op"] as? String {
-        case "save":
-            if let pos = WebBridgeScript.sanitizeScroll(body) { UserDefaults.standard.set(pos, forKey: Self.scrollKey(webId)) }
-            return nil
-        case "target":
-            guard restorePending else { return nil }
-            restorePending = false
-            return UserDefaults.standard.dictionary(forKey: Self.scrollKey(webId)).flatMap(WebBridgeScript.sanitizeScroll)
-        default:
-            return nil
-        }
     }
 }
 
@@ -622,82 +543,6 @@ private final class WebToolCapsule: NSView {
     }
 
     override func scrollWheel(with event: NSEvent) { web?.scrollWheel(with: event) }
-}
-
-/// `WKUserContentController` 强持有消息处理者：中转一层弱引用，视图拆掉时不被它留着。
-private final class WeakScriptHandler: NSObject, WKScriptMessageHandlerWithReply {
-    weak var target: WKScriptMessageHandlerWithReply?
-    init(_ t: WKScriptMessageHandlerWithReply) { target = t }
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
-                               replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
-        guard let target else { replyHandler(nil, "gone"); return }
-        target.userContentController(userContentController, didReceive: message, replyHandler: replyHandler)
-    }
-}
-
-/// `unireader-web://<网页 id>/<路径>` → 工作区 `Web/` 里的文件（`WebDocFiles`，支持 Range：视频要用）。
-/// 读文件在后台队列；回给 WebKit 回到主线程，任务被停掉了就不回（回了会抛异常）。
-final class WebDocSchemeHandler: NSObject, WKURLSchemeHandler {
-    private weak var workspace: WorkspaceManager?
-    private var files: [String: WebDocFiles] = [:]
-    /// 还在等回答的任务（停掉的从这里拿走，读完文件时不在了就不回）。
-    private var active = Set<ObjectIdentifier>()
-    private let queue = DispatchQueue(label: "unireader.web-scheme", qos: .userInitiated, attributes: .concurrent)
-
-    init(workspace: WorkspaceManager) { self.workspace = workspace }
-
-    /// 清单变了：下次请求重新建表。
-    @MainActor func invalidate() { files = [:] }
-
-    @MainActor private func files(for host: String) -> WebDocFiles? {
-        let key = host.lowercased()
-        if let f = files[key] { return f }
-        guard let ws = workspace, let folder = ws.folder,
-              let doc = ws.webDocs.first(where: { $0.id.lowercased() == key }) ?? ws.webDoc(id: key.uppercased()) ?? ws.webDoc(id: key)
-        else { return nil }
-        let f = WebDocFiles(doc: doc, folder: folder)
-        files[key] = f
-        return f
-    }
-
-    func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
-        MainActor.assumeIsolated {
-            let req = urlSchemeTask.request
-            guard let url = req.url, let host = url.host, let f = files(for: host) else {
-                respond(urlSchemeTask, url: req.url, reply: WebDocFiles.Reply(status: 404, headers: [:], file: nil, range: nil,
-                                                                              body: Data("Not found".utf8)), data: Data("Not found".utf8))
-                return
-            }
-            let reply = f.reply(path: url.path, rangeHeader: req.value(forHTTPHeaderField: "Range"))
-            let id = ObjectIdentifier(urlSchemeTask)
-            active.insert(id)
-            queue.async { [weak self] in
-                let data = (try? f.body(of: reply)) ?? Data()
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    MainActor.assumeIsolated {
-                        guard self.active.remove(id) != nil else { return }
-                        self.respond(urlSchemeTask, url: url, reply: reply, data: data)
-                    }
-                }
-            }
-        }
-    }
-
-    func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
-        MainActor.assumeIsolated { _ = active.remove(ObjectIdentifier(urlSchemeTask)) }
-    }
-
-    @MainActor private func respond(_ task: any WKURLSchemeTask, url: URL?, reply: WebDocFiles.Reply, data: Data) {
-        guard let url, let resp = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
-                                                   headerFields: reply.headers) else {
-            task.didFailWithError(URLError(.badURL))
-            return
-        }
-        task.didReceive(resp)
-        task.didReceive(data)
-        task.didFinish()
-    }
 }
 
 #if DEBUG

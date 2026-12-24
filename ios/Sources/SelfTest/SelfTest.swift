@@ -113,6 +113,7 @@ final class SelfTest {
         try await boards(split)
         try await exercises(split)
         try await schedule(split)
+        try await webPages(split, doc: doc)
         router.showLauncher()
         await pause(0.3)
     }

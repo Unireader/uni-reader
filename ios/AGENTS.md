@@ -37,6 +37,7 @@ bash ios/selftest.sh pad      # 输入板对着真的 Mac 端跑；动了 ios/So
 | `Sources/Exercise/` | 习题：做题界面（显示 / 操作两个文件）、题目列表、写作答与笔记的编辑面板、题目草稿纸 |
 | `Sources/Schedule/` | 日程：月历与列表、一件事的编辑页 |
 | `Sources/Pad/` | 输入板：连 Mac（`PadLink`）、远端页图（`PadPages`）、落笔、框选与回推对账（`PadInk`）、下发消息翻成共用模型（`PadWire`）、习题、笔记、选笔盘、主界面与菜单、配对与扫码 |
+| `Sources/Web/` | 网页课件的界面（地址、脚本、消息同 Mac，在共用的 `WebDocPage`） |
 | `Sources/Library/` | 首页、书库、连接服务器、设置 |
 | `Sources/SelfTest/` | 自测用例（只在 Debug 包里），由 `ios/selftest.sh` 启动 |
 | `Sources/Reader/` | 阅读界面、写字工具条 `InkToolbar`（书页与草稿纸共用，经 `InkSurface`）、`ReaderView`（平台部分 / 触摸 / 选字手柄 / 图钉）、写字手势、目录 / 搜索 / 批注 / 图层 / 笔的面板 |

@@ -18,9 +18,3 @@ final class MirrorMonitor {
 enum SearchService {
     static func index(for ws: WorkspaceManager) -> SearchIndex? { nil }
 }
-
-/// 网页课件的显示（Mac 用 WKWebView 开成标签）：iOS 版还没有，删网页时也就没有「上次看到哪」要忘。
-@MainActor
-enum WebDocView {
-    static func forgetRememberedState(webId: String) {}
-}

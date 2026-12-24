@@ -159,6 +159,8 @@ targets:
         group: Shared/Markdown
       - path: ../Sources/Window/Common/AutosaveScheduler.swift
         group: Shared/Window
+      - path: ../Sources/Window/Web/WebDocPage.swift
+        group: Shared/Window
       - path: ../Sources/Window/Markdown/NoteRelink.swift
         group: Shared/Window
       - path: ../Sources/Server/PageRenderer.swift

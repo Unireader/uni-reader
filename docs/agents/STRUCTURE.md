@@ -1080,4 +1080,5 @@
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
 | `Sources/Window/Web/ReaderWindowController+Web.swift` | 网页（`docs/WEB-DOC-PLAN.md`）在窗口这一层的入口：导入 / 重新导入一个课件文件夹。 | WEB-DOC-PLAN.md | — |
+| `Sources/Window/Web/WebDocPage.swift` | 网页视图里和平台无关的一半：`WKWebView` 配置、取文件的协议 `unireader-web://`、页面消息怎么答、本机记着的位置。iOS 也编它。 | WEB-DOC-PLAN.md §3 | 自测 `webDocShow` |
 | `Sources/Window/Web/WebDocView.swift` | 网页标签在阅读窗格里的样子：顶条（后退 / 前进 / 首页 / 重新载入 / 标题 / 在浏览器中打开）+ `WKWebView`。 | WEB-DOC-PLAN.md §3 | `UniReaderTests/BoundedStateTests`、`UniReaderTests/WebScrollTests` |

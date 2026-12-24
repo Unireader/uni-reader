@@ -25,7 +25,7 @@ final class BoundedStateTests: XCTestCase {
     @MainActor func testDeletingAWebPageForgetsWhatThisMacRememberedAboutIt() throws {
         let ws = try temp.make()
         let web = try ws.createWebDoc(title: "网页", files: ["index.html": Data("<p>x</p>".utf8)], entry: "index.html")
-        let keys = WebDocView.rememberedKeys(webId: web.id)
+        let keys = WebDocPage.rememberedKeys(webId: web.id)
         XCTAssertEqual(keys.count, 3)
         UserDefaults.standard.set("page2.html", forKey: keys[0])
         UserDefaults.standard.set(["p": "/page2.html", "x": 0, "y": 120], forKey: keys[1])

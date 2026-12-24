@@ -507,7 +507,7 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate, NSTool
             let name = workspace.webDocs.first(where: { $0.id == wid })?.title ?? s.title
             let reported = tab.webPageTitle.flatMap { $0.webId == wid ? $0.title : nil }
             let remembered = reported == nil
-                ? (WebDocView.lastPath(webId: wid) ?? workspace.webDocs.first(where: { $0.id == wid })?.entry).flatMap { WebDocView.rememberedTitle(webId: wid, path: $0) }
+                ? (WebDocPage.lastPath(webId: wid) ?? workspace.webDocs.first(where: { $0.id == wid })?.entry).flatMap { WebDocView.rememberedTitle(webId: wid, path: $0) }
                 : nil
             let page = (reported ?? remembered ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             title = page.isEmpty ? name : page

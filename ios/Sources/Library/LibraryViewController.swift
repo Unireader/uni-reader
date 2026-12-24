@@ -12,6 +12,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     var onOpen: (String) -> Void = { _ in }
     var onOpenNote: (NoteRef) -> Void = { _ in }
     var onOpenBoard: (UUID) -> Void = { _ in }
+    var onOpenWeb: (String) -> Void = { _ in }
     var onOpenSchedule: () -> Void = {}
     var onOpenExercises: (ExerciseScope) -> Void = { _ in }
     var onLeave: () -> Void = {}
@@ -48,6 +49,8 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
                 h.text = nil
             } else if g == Self.boardsSection {
                 h.text = L("Boards")
+            } else if g == Self.webSection {
+                h.text = L("Web Pages")
             } else if g == Self.exercisesSection {
                 h.text = L("Exercises")
             } else if g.hasPrefix(Self.notesPrefix) {
@@ -77,11 +80,13 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
                     UIAction(title: t.label) { [weak self] _ in self?.newBoard(.init(paged: (BoardPageSize.a4.portrait(screen: .zero), t, 1))) }
                 }),
             ]),
+            UIAction(title: L("Import Web Page Folder…"), image: UIImage(systemName: "globe")) { [weak self] _ in self?.importWeb() },
         ]))
         navigationItem.rightBarButtonItem = add
 
         workspace.$documents.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
         workspace.$boards.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
+        workspace.$webDocs.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
         workspace.$noteTrees.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
         workspace.$name.receive(on: DispatchQueue.main).sink { [weak self] in self?.title = $0 }.store(in: &bag)
         workspace.$localFileFlags.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refreshRows() }.store(in: &bag)
@@ -110,13 +115,18 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
 
     private static let notesPrefix = "notes:", notePrefix = "note:", dirPrefix = "dir:"
     private static let boardsSection = "boards:", boardPrefix = "board:"
-    private static let exercisesSection = "exercises:"
+    private static let exercisesSection = "exercises:", webSection = "webs:"
     /// 日程：最上面单独一行（段与行用同一个标识）。
     private static let schedule = "schedule:"
 
     private func board(_ id: String) -> BoardNote? {
         guard id.hasPrefix(Self.boardPrefix) else { return nil }
         return workspace.boards.first { $0.id.uuidString == id.dropFirst(Self.boardPrefix.count) }
+    }
+
+    private func webDoc(_ id: String) -> LibWebDoc? {
+        guard id.hasPrefix(LibWebDoc.rowPrefix) else { return nil }
+        return workspace.webDocs.first { $0.id == id.dropFirst(LibWebDoc.rowPrefix.count) }
     }
 
     /// `folder`：放在内建笔记目录的哪一层（空 = 最外层）。
@@ -181,7 +191,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     private func reload(animated: Bool = true) {
         let docs = query.isEmpty ? workspace.documents : workspace.documents.filter { $0.title.localizedCaseInsensitiveContains(query) }
         var snap = NSDiffableDataSourceSnapshot<String, String>()
-        if query.isEmpty, !(workspace.documents.isEmpty && workspace.boards.isEmpty && workspace.allNotes.isEmpty) {
+        if query.isEmpty, !(workspace.documents.isEmpty && workspace.boards.isEmpty && workspace.webDocs.isEmpty && workspace.allNotes.isEmpty) {
             snap.appendSections([Self.schedule])
             snap.appendItems([Self.schedule])
         }
@@ -197,6 +207,11 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
             snap.appendSections([Self.boardsSection])
             snap.appendItems(boards.map { Self.boardPrefix + $0.id.uuidString }, toSection: Self.boardsSection)
         }
+        let webs = workspace.webDocs.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+        if !webs.isEmpty {
+            snap.appendSections([Self.webSection])
+            snap.appendItems(webs.map { LibWebDoc.rowPrefix + $0.id }, toSection: Self.webSection)
+        }
         let old = Set(data.snapshot().itemIdentifiers)
         snap.reconfigureItems(snap.itemIdentifiers.filter(old.contains))
         // 笔记段、习题段是带层级的，不能混在上面那种平铺的快照里：先留空段，再各段单独给
@@ -206,7 +221,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         data.apply(snap, animatingDifferences: animated && !old.isEmpty && trees.isEmpty)
         for n in trees { data.apply(n.rows, to: n.id, animatingDifferences: false) }
         var empty: UIContentUnavailableConfiguration?
-        if docs.isEmpty, trees.isEmpty, boards.isEmpty {
+        if docs.isEmpty, trees.isEmpty, boards.isEmpty, webs.isEmpty {
             if query.isEmpty {
                 empty = .empty()
                 empty?.image = UIImage(systemName: "books.vertical")
@@ -235,6 +250,15 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
             c.text = b.displayName
             c.textProperties.numberOfLines = 2
             c.image = UIImage(systemName: "scribble.variable")
+            cell.contentConfiguration = c
+            cell.accessories = []
+            return
+        }
+        if let w = webDoc(id) {
+            var c = UIListContentConfiguration.cell()
+            c.text = w.title
+            c.textProperties.numberOfLines = 2
+            c.image = UIImage(systemName: "globe")
             cell.contentConfiguration = c
             cell.accessories = []
             return
@@ -317,7 +341,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     override func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
         guard let id = data.itemIdentifier(for: ip) else { return }
         if traitCollection.horizontalSizeClass == .compact { cv.deselectItem(at: ip, animated: true) }
-        if id == Self.schedule { onOpenSchedule() } else if let ref = noteRef(id) { onOpenNote(ref) } else if let b = board(id) { onOpenBoard(b.id) } else if let n = exerciseRows[id] { onOpenExercises(n.scope) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
+        if id == Self.schedule { onOpenSchedule() } else if let ref = noteRef(id) { onOpenNote(ref) } else if let b = board(id) { onOpenBoard(b.id) } else if let w = webDoc(id) { onOpenWeb(w.id) } else if let n = exerciseRows[id] { onOpenExercises(n.scope) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
     }
 
     override func collectionView(_ cv: UICollectionView, contextMenuConfigurationForItemsAt ips: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
@@ -347,6 +371,14 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
                     Alerts.ask(L("Rename"), text: b.title, placeholder: L("Untitled Board"), ok: L("Rename"), in: self) { self?.rename(b, to: $0) }
                 },
                 UIAction(title: L("Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.askDelete(b) },
+            ]
+        }
+        if let w = webDoc(id) {
+            return [
+                UIAction(title: L("Rename"), image: UIImage(systemName: "pencil")) { [weak self] _ in
+                    Alerts.ask(L("Rename"), text: w.title, ok: L("Rename"), in: self) { self?.workspace.renameWebDoc(id: w.id, title: $0) }
+                },
+                UIAction(title: L("Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.askDelete(w) },
             ]
         }
         guard let d = workspace.document(id: id) else { return [] }
@@ -379,6 +411,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         if let d = workspace.document(id: id) { ask = { [weak self] in self?.askDelete(d) } }
         else if let ref = noteRef(id), !workspace.isMirrorSource(ref.sourceID) { ask = { [weak self] in self?.askDelete(ref) } }
         else if let b = board(id) { ask = { [weak self] in self?.askDelete(b) } }
+        else if let w = webDoc(id) { ask = { [weak self] in self?.askDelete(w) } }
         else { return nil }
         let del = UIContextualAction(style: .destructive, title: L("Delete")) { _, _, done in
             ask()
@@ -414,6 +447,13 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
             // 开着的先把还没落库的写完，回收站里那份才是全的
             for t in self.workspace.readers.tabs where t.session.board?.id == b.id { t.session.flushBoard(self.workspace) }
             do { try self.workspace.trashBoard(id: b.id) } catch { Alerts.report(error, in: self) }
+        }
+    }
+
+    private func askDelete(_ w: LibWebDoc) {
+        Alerts.confirm(String(format: L("Delete “%@”?"), w.title), message: L("It moves to the trash of this workspace."), ok: L("Delete"), in: self) { [weak self] in
+            guard let self else { return }
+            do { try self.workspace.trashWebDoc(id: w.id) } catch { Alerts.report(error, in: self) }
         }
     }
 
@@ -456,7 +496,26 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         present(p, animated: true)
     }
 
+    /// 选一个文件夹（html + 图片 / css / js …）整个拷进工作区。
+    private func importWeb() {
+        let p = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+        p.delegate = self
+        present(p, animated: true)
+    }
+
+    private func importWeb(from folder: URL) async {
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        navigationItem.subtitle = L("Importing…")
+        defer { showStatus() }
+        do { onOpenWeb(try await workspace.importWebFolder(folder).id) } catch { Alerts.report(error, in: self) }
+    }
+
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if let f = urls.first, f.hasDirectoryPath {
+            Task { await importWeb(from: f) }
+            return
+        }
         Task {
             for u in urls {
                 do { _ = try await workspace.importPDF(at: u) } catch { Alerts.report(error, in: self) }
