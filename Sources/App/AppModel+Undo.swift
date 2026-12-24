@@ -103,6 +103,14 @@ extension AppModel {
                 o["r"] = Int(c.r); o["g"] = Int(c.g); o["b"] = Int(c.b)
                 o["icon"] = t.icon
             }
+            // 第二段尾部（2026-12-24）：手动拖过的图钉、摆过的卡片（位置 / 大小），平板照着画（原先模式2 一律按自动位置）
+            if let p = n.pin { o["pin"] = [Double(p.x), Double(p.y)] }
+            if let c = n.card {
+                var d: [String: Any] = ["dx": c.dx, "dy": c.dy]
+                if let w = c.w { d["w"] = w }
+                if let h = c.h { d["h"] = h }
+                o["card"] = d
+            }
             return o
         }
         server.broadcast(["type": "notes", "list": list])

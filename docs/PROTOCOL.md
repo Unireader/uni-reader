@@ -314,7 +314,7 @@ Mac 收到后：该文档已在本工作区某个窗口打开 → 等价于 `sel
 | `strokesAppend` | 与 `strokes` **逐字节相同**，只是语义是「追加」而非「整表替换」 |
 | `radial` | `u8 open` · open=1 时续 `u32 page` · `f32 cx` · `f32 cy` · `u16 highlight` · `u16 n` · `n ×( u8 kind, pen )` |
 | `pressRing` | `u8 on` · on=1 时续 `u32 page` · `f32 nx` · `f32 ny` |
-| `notes`（可选尾部） | `u16 n` · `n ×( str id, u32 page, f32 nx, f32 ny, str text, u8 display )` · 可选尾部 `n ×( f32 aw, f32 ah, str typeId, u8 r, u8 g, u8 b, str icon )` |
+| `notes`（可选尾部） | `u16 n` · `n ×( str id, u32 page, f32 nx, f32 ny, str text, u8 display )` · 可选尾部 `n ×( f32 aw, f32 ah, str typeId, u8 r, u8 g, u8 b, str icon )` · 可选第二段尾部 `n ×( u8 flags, f32 pinX, f32 pinY, f32 dx, f32 dy, f32 w, f32 h )` |
 | `layers` | `u16 active` · `u16 n` · `n ×( u8 r, u8 g, u8 b, u8 visible, str name )` |
 | `library` | `str wsName` · `u16 n` · `n ×( str id, str title, u8 open )` |
 | `toc` | `str docId` · `u16 n` · `n ×( u8 depth, u8 hasPage, u32 page, f32 frac, str label )` |
@@ -442,6 +442,13 @@ Mac 收到后：该文档已在本工作区某个窗口打开 → 等价于 `sel
   · **兼容规则**：尾部只许放在列表**之后**（逐条追加会让旧解码器从第二条起错位）。旧解码器只读 `n` 条、不管后面的字节（三端都如此），
     所以新 Mac 配旧客户端照常显示；老 Mac 不发尾部 = 客户端按 `aw = 0`、没有类型处理；尾部残缺 = 整段不认，不连累前面的列表。
     以后再加字段：在这段尾部**之后**另起一段，同样按「剩余字节够不够」判有无。
+  **第二段尾部**（可选，2026-12-24，`ANDROID-MODE2-PLAN.md §10.5`）：第一段之后再跟 `n` 条、与列表同序，**每条定长 25 字节**，
+  对象里并进摆过的那几条：`{…, pin: [x, y], card: {dx, dy, w?, h?}}`。
+  · `flags`：bit0 = 有 `pin`，bit1 = 有 `card`，bit2 = `card` 给了 `w`，bit3 = `card` 给了 `h`；没有的那几格编 0、解码时不看。
+  · `pin` = 选区批注的图钉被手动拖到的位置（页内归一化的图钉**中心**），没有 = 自动位置（选区行末右侧）。
+  · `card` = 气泡卡片手动摆过的位置 / 大小（Mac `NoteCard`，与库里 payload 的 `card` 同口径、同单位）；`w` / `h` 没给 = 那一维照自动规则。
+  · 发送：有任何一条摆过才写这一段；写它时**一定先写第一段**（它排在第一段之后）。哪一条都没摆过 = 不写，字节同以前。
+  · 兼容：只认第一段的客户端读完第一段就停；第二段不够 `n × 25` 字节（老 Mac 不发 / 残缺）= 整段不认，第一段照旧。
 - `layers` → `{type:"layers", active, list:[{r,g,b,visible,name},…]}`（多层笔迹的图层表，类比 `pens`：
   `list` 按图层 `sortOrder` 排、**按下标对齐**，`active` = 当前作画图层在 `list` 里的下标；
   颜色只是图层列表的色点标识（与笔画自身墨色无关），Mac 端由 `colorKey` 解析成 r/g/b 再打包。

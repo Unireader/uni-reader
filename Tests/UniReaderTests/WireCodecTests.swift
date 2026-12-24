@@ -264,6 +264,18 @@ final class WireCodecTests: XCTestCase {
                 ["id": "n2", "page": 3, "nx": 0.125, "ny": 0.75, "text": "点", "display": 1,
                  "aw": 0.0, "ah": 0.0, "typeId": "", "r": 0, "g": 0, "b": 0, "icon": ""],
             ]],
+            // —— notes 第二段尾部（2026-12-24，PROTOCOL.md §4.2）：手动摆过的图钉 / 卡片，n ×( u8 flags, 6 × f32 )。
+            // 图钉拖过 + 卡片只给了宽；只挪了卡片（宽高都给）；没动过（flags 0）——
+            ["type": "notes", "list": [
+                ["id": "P-1", "page": 1, "nx": 0.25, "ny": 0.5, "text": "摆过", "display": 2,
+                 "aw": 0.5, "ah": 0.0625, "typeId": "", "r": 0, "g": 0, "b": 0, "icon": "",
+                 "pin": [0.75, 0.125], "card": ["dx": 0.5, "dy": -0.25, "w": 0.375]],
+                ["id": "p2", "page": 1, "nx": 0.125, "ny": 0.25, "text": "只挪了卡片", "display": 0,
+                 "aw": 0.0, "ah": 0.0, "typeId": "", "r": 0, "g": 0, "b": 0, "icon": "",
+                 "card": ["dx": -0.5, "dy": 0.125, "w": 0.25, "h": 0.5]],
+                ["id": "p3", "page": 2, "nx": 0.5, "ny": 0.5, "text": "没动过", "display": 1,
+                 "aw": 0.0, "ah": 0.0, "typeId": "", "r": 0, "g": 0, "b": 0, "icon": ""],
+            ]],
         ]
 
 
@@ -321,7 +333,7 @@ final class WireCodecTests: XCTestCase {
         //  ① 去掉尾部 = 老 Mac 的帧：照样解得出、没有 aw；
         //  ② 尾部前面那段与不带尾部字段编出来的字节一模一样 = 旧解码器读完 n 条就停，新 Mac 配旧平板不错位；
         //  ③ 尾部残缺：不连累列表，照样解出 2 条、当没有尾部。
-        let notesIdx = canonical.lastIndex { ($0["type"] as? String) == "notes" }!
+        let notesIdx = canonical.lastIndex { ($0["type"] as? String) == "notes" && (($0["list"] as? [[String: Any]])?.first?["id"] as? String) == "N-1" }!
         let tailKeys: Set<String> = ["aw", "ah", "typeId", "r", "g", "b", "icon"]
         let plainList = (canonical[notesIdx]["list"] as! [[String: Any]]).map { $0.filter { !tailKeys.contains($0.key) } }
         if let full = WireCodec.encode(canonical[notesIdx]),
@@ -339,6 +351,31 @@ final class WireCodecTests: XCTestCase {
             print("✗ notes 尾部可选"); fail += 1
         }
 
+        // notes 第二段尾部（2026-12-24，手动摆过的图钉 / 卡片）：
+        //  ① 解得出：图钉、卡片（没给的宽高不出现）、没动过的那条两样都没有；
+        //  ② 第二段前面那段与不带 pin / card 编出来的字节一模一样 = 只认第一段的旧平板读完就停，不错位；
+        //  ③ 去掉第二段 / 第二段残缺：第一段照认（aw 还在），没有 pin / card。
+        let placedIdx = canonical.lastIndex { ($0["type"] as? String) == "notes" && (($0["list"] as? [[String: Any]])?.first?["id"] as? String) == "P-1" }!
+        let noPlaceList = (canonical[placedIdx]["list"] as! [[String: Any]]).map { $0.filter { $0.key != "pin" && $0.key != "card" } }
+        func dbl(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue }
+        if let full = WireCodec.encode(canonical[placedIdx]),
+           let tail1Only = WireCodec.encode(["type": "notes", "list": noPlaceList]),
+           full.count == tail1Only.count + 3 * 25, full.prefix(tail1Only.count) == tail1Only,
+           let a = WireCodec.decode(full)?["list"] as? [[String: Any]], a.count == 3,
+           let pin = a[0]["pin"] as? [Any], dbl(pin[0]) == 0.75, dbl(pin[1]) == 0.125,
+           let c0 = a[0]["card"] as? [String: Any], dbl(c0["dx"]) == 0.5, dbl(c0["dy"]) == -0.25, dbl(c0["w"]) == 0.375, c0["h"] == nil,
+           a[1]["pin"] == nil,
+           let c1 = a[1]["card"] as? [String: Any], dbl(c1["dx"]) == -0.5, dbl(c1["w"]) == 0.25, dbl(c1["h"]) == 0.5,
+           a[2]["pin"] == nil, a[2]["card"] == nil, dbl(a[0]["aw"]) == 0.5,
+           let old = WireCodec.decode(tail1Only)?["list"] as? [[String: Any]], old.count == 3, old[0]["pin"] == nil, old[0]["card"] == nil,
+           dbl(old[0]["aw"]) == 0.5,
+           let cut = WireCodec.decode(full.dropLast(1))?["list"] as? [[String: Any]], cut.count == 3,
+           cut[0]["pin"] == nil, cut[1]["card"] == nil, dbl(cut[0]["aw"]) == 0.5, cut[2]["text"] as? String == "没动过" {
+            pass += 1
+        } else {
+            print("✗ notes 第二段尾部（图钉 / 卡片）"); fail += 1
+        }
+
         // mdNote 长正文：超过一段（60000 字节）要切成几段、只在字符边界切，拼回来与原文一字不差
         let long = String(repeating: "极限ab", count: 20000)   // 每组 8 字节 → 160000 字节，切 3 段
         if let e = WireCodec.encode(["type": "mdNote", "key": "k", "title": "t", "text": long, "images": [[String: Any]]()]),
@@ -350,7 +387,7 @@ final class WireCodecTests: XCTestCase {
         }
 
         XCTAssertEqual(fail, 0, "有消息没过（详情见上面的 ✗ 行）")
-        XCTAssertEqual(pass, 136, "跑到的断言条数与原 spike 一致")
+        XCTAssertEqual(pass, 138, "跑到的断言条数：canonical 每条一个 + 下面几处兼容性核对（加了用例要跟着改这个数；136 是迁自 spike 时的数，2026-12-24 加 notes 第二段尾部 +2）")
         let out = vectors.joined(separator: "\n") + "\n"
         let file = RepoFiles.url("spike/wire-vectors-swift.txt")
         if ProcessInfo.processInfo.environment["UNIREADER_WRITE_VECTORS"] == "1" {

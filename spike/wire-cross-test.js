@@ -249,6 +249,17 @@ const canonical = [
     { id: "n2", page: 3, nx: 0.125, ny: 0.75, text: "点", display: 1,
       aw: 0, ah: 0, typeId: "", r: 0, g: 0, b: 0, icon: "" },
   ] },
+  // —— notes 第二段尾部（2026-12-24，PROTOCOL.md §4.2）：手动摆过的图钉 / 卡片 ——
+  { type: "notes", list: [
+    { id: "P-1", page: 1, nx: 0.25, ny: 0.5, text: "摆过", display: 2,
+      aw: 0.5, ah: 0.0625, typeId: "", r: 0, g: 0, b: 0, icon: "",
+      pin: [0.75, 0.125], card: { dx: 0.5, dy: -0.25, w: 0.375 } },
+    { id: "p2", page: 1, nx: 0.125, ny: 0.25, text: "只挪了卡片", display: 0,
+      aw: 0, ah: 0, typeId: "", r: 0, g: 0, b: 0, icon: "",
+      card: { dx: -0.5, dy: 0.125, w: 0.25, h: 0.5 } },
+    { id: "p3", page: 2, nx: 0.5, ny: 0.5, text: "没动过", display: 1,
+      aw: 0, ah: 0, typeId: "", r: 0, g: 0, b: 0, icon: "" },
+  ] },
 ];
 
 let pass = 0, fail = 0;
@@ -285,7 +296,7 @@ const jsHex = canonical.map(function (msg, i) {
   // notes 尾部可选（2026-12-01）：尾部前面那段 = 不带尾部字段编出来的字节（旧解码器读完 n 条就停）；
   // 去掉尾部照样解、没有 aw；尾部残缺不连累列表
   let ni = canonical.length - 1;
-  while (canonical[ni].type !== "notes") ni--;
+  while (!(canonical[ni].type === "notes" && canonical[ni].list[0].id === "N-1")) ni--;
   const nfull = Wire.encode(canonical[ni]);
   const nplain = Wire.encode({ type: "notes", list: canonical[ni].list.map(function (x) {
     return { id: x.id, page: x.page, nx: x.nx, ny: x.ny, text: x.text, display: x.display };
@@ -297,6 +308,24 @@ const jsHex = canonical.map(function (msg, i) {
       nold && nold.list.length === 2 && nold.list[0].aw === undefined &&
       ncut && ncut.list.length === 2 && ncut.list[0].aw === undefined && ncut.list[1].text === "点") pass++;
   else { console.log("✗ notes 尾部可选"); fail++; }
+  // notes 第二段尾部（2026-12-24，手动摆过的图钉 / 卡片）：解得出；前面那段 = 不带 pin / card 编出来的字节；
+  // 去掉 / 残缺时第一段照认、没有 pin / card
+  let pi = canonical.length - 1;
+  while (!(canonical[pi].type === "notes" && canonical[pi].list[0].id === "P-1")) pi--;
+  const pfull = Wire.encode(canonical[pi]);
+  const ptail1 = Wire.encode({ type: "notes", list: canonical[pi].list.map(function (x) {
+    const y = Object.assign({}, x); delete y.pin; delete y.card; return y;
+  }) });
+  const pa = dec(pfull), pold = dec(ptail1), pcut = dec(pfull.subarray(0, pfull.length - 1));
+  if (pfull.length === ptail1.length + 3 * 25 && hex(pfull.subarray(0, ptail1.length)) === hex(ptail1) &&
+      pa && pa.list.length === 3 && pa.list[0].pin[0] === 0.75 && pa.list[0].pin[1] === 0.125 &&
+      pa.list[0].card.dx === 0.5 && pa.list[0].card.dy === -0.25 && pa.list[0].card.w === 0.375 && pa.list[0].card.h === undefined &&
+      pa.list[1].pin === undefined && pa.list[1].card.dx === -0.5 && pa.list[1].card.w === 0.25 && pa.list[1].card.h === 0.5 &&
+      pa.list[2].pin === undefined && pa.list[2].card === undefined && pa.list[0].aw === 0.5 &&
+      pold && pold.list[0].pin === undefined && pold.list[0].card === undefined && pold.list[0].aw === 0.5 &&
+      pcut && pcut.list.length === 3 && pcut.list[0].pin === undefined && pcut.list[1].card === undefined &&
+      pcut.list[0].aw === 0.5 && pcut.list[2].text === "没动过") pass++;
+  else { console.log("✗ notes 第二段尾部（图钉 / 卡片）"); fail++; }
 })();
 
 // 与 Swift 向量比对

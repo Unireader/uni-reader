@@ -360,13 +360,33 @@ enum WireCodec {
             // 可选尾部（2026-12-01，`PROTOCOL.md §4.2`）：整张列表之后再跟 n 条「锚点宽高 + 类型」，与上面同序。
             // 放在列表之后而不是逐条追加：旧解码器只读 n 条、不管后面的字节，新 Mac 配旧平板照样能解。
             // 哪一条都没给 `aw` = 不写（老格式字节不变）。
-            if list.contains(where: { $0["aw"] != nil }) {
+            // 第二段尾部（2026-12-24）：手动摆过的图钉 / 卡片，接在第一段之后——所以有它就一定先写第一段。
+            let placed = list.contains(where: { $0["pin"] != nil || $0["card"] != nil })
+            if placed || list.contains(where: { $0["aw"] != nil }) {
                 for n in list {
                     w.f32(num(n["aw"])); w.f32(num(n["ah"]))
                     w.str(strOf(n["typeId"]))                                 // 空串 = 没设类型（通用）
                     w.u8(UInt8(clamping: intOf(n["r"]))); w.u8(UInt8(clamping: intOf(n["g"])))
                     w.u8(UInt8(clamping: intOf(n["b"])))
                     w.str(strOf(n["icon"]))                                   // 类型图标（SF Symbol 名）
+                }
+            }
+            // 第二段：n ×( u8 flags, f32 pinX, pinY, f32 dx, dy, w, h )，每条定长 25 字节、与上面同序；没有的那几格编 0。
+            // flags：bit0 有 pin、bit1 有 card、bit2 card 给了 w、bit3 card 给了 h。哪一条都没摆过 = 不写。
+            if placed {
+                for n in list {
+                    let pin = n["pin"] as? [Any], card = n["card"] as? [String: Any]
+                    var flags: UInt8 = 0
+                    if let pin, pin.count == 2 { flags |= 1 }
+                    if let card {
+                        flags |= 2
+                        if card["w"] != nil { flags |= 4 }
+                        if card["h"] != nil { flags |= 8 }
+                    }
+                    w.u8(flags)
+                    w.f32(flags & 1 != 0 ? num(pin?[0]) : 0); w.f32(flags & 1 != 0 ? num(pin?[1]) : 0)
+                    w.f32(num(card?["dx"])); w.f32(num(card?["dy"]))
+                    w.f32(num(card?["w"])); w.f32(num(card?["h"]))
                 }
             }
         case "pens":
@@ -870,6 +890,20 @@ enum WireCodec {
                 if t.ok, tail.count == n {
                     for i in 0..<n { list[i].merge(tail[i]) { _, new in new } }
                     r = t
+                    // 第二段尾部（2026-12-24）：n ×( u8 flags, 6 × f32 )，每条 25 字节。不够 n 条 = 没有 / 残缺，整段不认。
+                    if r.remaining >= n * 25 {
+                        for i in 0..<n {
+                            let flags = r.u8()
+                            let px = r.f32(), py = r.f32(), dx = r.f32(), dy = r.f32(), cw = r.f32(), ch = r.f32()
+                            if flags & 1 != 0 { list[i]["pin"] = [NSNumber(value: px), NSNumber(value: py)] }
+                            if flags & 2 != 0 {
+                                var card: [String: Any] = ["dx": NSNumber(value: dx), "dy": NSNumber(value: dy)]
+                                if flags & 4 != 0 { card["w"] = NSNumber(value: cw) }
+                                if flags & 8 != 0 { card["h"] = NSNumber(value: ch) }
+                                list[i]["card"] = card
+                            }
+                        }
+                    }
                 }
             }
             out = ["type": "notes", "list": list]

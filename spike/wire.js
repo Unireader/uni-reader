@@ -182,10 +182,24 @@
         }
         // 可选尾部（2026-12-01，PROTOCOL.md §4.2）：列表之后 n ×( f32 aw, f32 ah, str typeId, u8 r,g,b, str icon )；
         // 哪一条都没给 aw = 不写（老格式字节不变）
-        if (NL.some(function (x) { return x.aw !== undefined; })) {
+        // 第二段尾部（2026-12-24）：手动摆过的图钉 / 卡片，接在第一段之后——有它就一定先写第一段
+        var placed = NL.some(function (x) { return x.pin !== undefined || x.card !== undefined; });
+        if (placed || NL.some(function (x) { return x.aw !== undefined; })) {
           for (var nt = 0; nt < NL.length; nt++) {
             w.f32(NL[nt].aw || 0); w.f32(NL[nt].ah || 0); w.str(NL[nt].typeId || "");
             w.u8(NL[nt].r || 0); w.u8(NL[nt].g || 0); w.u8(NL[nt].b || 0); w.str(NL[nt].icon || "");
+          }
+        }
+        // n ×( u8 flags, f32 pinX, pinY, f32 dx, dy, w, h )，每条 25 字节；flags：1 有 pin、2 有 card、4 card 给了 w、8 给了 h
+        if (placed) {
+          for (var np = 0; np < NL.length; np++) {
+            var pn = NL[np].pin, cd = NL[np].card, fl = 0;
+            if (pn && pn.length === 2) fl |= 1;
+            if (cd) { fl |= 2; if (cd.w !== undefined) fl |= 4; if (cd.h !== undefined) fl |= 8; }
+            w.u8(fl);
+            w.f32(fl & 1 ? pn[0] : 0); w.f32(fl & 1 ? pn[1] : 0);
+            w.f32(cd ? cd.dx || 0 : 0); w.f32(cd ? cd.dy || 0 : 0);
+            w.f32(cd && cd.w !== undefined ? cd.w : 0); w.f32(cd && cd.h !== undefined ? cd.h : 0);
           }
         }
         break;
@@ -558,6 +572,19 @@
               ntail[nk] = { aw: taw, ah: tah, typeId: ttid, r: tr, g: tg, b: tb, icon: tic };
             }
             for (var nm = 0; nm < nn2; nm++) Object.assign(nlist[nm], ntail[nm]);
+            // 第二段尾部（2026-12-24）：每条 25 字节，不够 n 条 = 没有 / 残缺，整段不认
+            if (r.left() >= nn2 * 25) {
+              for (var nq = 0; nq < nn2; nq++) {
+                var qf = r.u8(), qx = r.f32(), qy = r.f32(), qdx = r.f32(), qdy = r.f32(), qw = r.f32(), qh = r.f32();
+                if (qf & 1) nlist[nq].pin = [qx, qy];
+                if (qf & 2) {
+                  var qc = { dx: qdx, dy: qdy };
+                  if (qf & 4) qc.w = qw;
+                  if (qf & 8) qc.h = qh;
+                  nlist[nq].card = qc;
+                }
+              }
+            }
           } catch (e) { /* 残缺尾部：当没有 */ }
         }
         return { type: "notes", list: nlist };
