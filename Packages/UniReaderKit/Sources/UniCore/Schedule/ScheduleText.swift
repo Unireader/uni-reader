@@ -49,7 +49,7 @@ public enum ScheduleDay {
     }
 
     /// 星期几：1 = 星期日 … 7 = 星期六（同 `Calendar` 的 weekday）。
-    public static func weekday(_ s: String) -> Int? {
+    static func weekday(_ s: String) -> Int? {
         let cal = calendar
         return date(s, calendar: cal).map { cal.component(.weekday, from: $0) }
     }

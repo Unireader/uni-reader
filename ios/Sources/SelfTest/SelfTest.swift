@@ -97,6 +97,7 @@ final class SelfTest {
         try await notes(split, doc: doc)
         try await boards(split)
         try await exercises(split)
+        try await schedule(split)
         router.showLauncher()
         await pause(0.3)
     }

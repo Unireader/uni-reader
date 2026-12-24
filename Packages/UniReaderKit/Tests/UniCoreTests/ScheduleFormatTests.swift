@@ -44,4 +44,13 @@ import Testing
         #expect(sunday.count == 7 && monday.count == 7)
         #expect(Array(sunday[1...] + sunday[..<1]) == monday, "从周一起 = 从周日起整体左移一格")
     }
+
+    /// 「挪到」：下周一不会落在今天；周日的下周一是明天。
+    @Test func moveTargetsNextMonday() {
+        func monday(_ today: String) -> String? { ScheduleFormat.moveTargets(today: today).last?.day }
+        #expect(monday("2026-12-24") == "2026-12-28")   // 周四
+        #expect(monday("2026-12-28") == "2027-01-04")   // 就是周一，跨年
+        #expect(monday("2026-12-27") == "2026-12-28")   // 周日
+        #expect(ScheduleFormat.moveTargets(today: "2026-12-31").map(\.day) == ["2026-12-31", "2027-01-01", "2027-01-02", "2027-01-04"])
+    }
 }

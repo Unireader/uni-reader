@@ -12,6 +12,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     var onOpen: (String) -> Void = { _ in }
     var onOpenNote: (NoteRef) -> Void = { _ in }
     var onOpenBoard: (UUID) -> Void = { _ in }
+    var onOpenSchedule: () -> Void = {}
     var onOpenExercises: (ExerciseScope) -> Void = { _ in }
     var onLeave: () -> Void = {}
     var onAppear: () -> Void = {}
@@ -43,7 +44,9 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         let header = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionHeader) { [weak self] c, _, ip in
             var h = UIListContentConfiguration.header()
             let g = self?.data.sectionIdentifier(for: ip.section) ?? ""
-            if g == Self.boardsSection {
+            if g == Self.schedule {
+                h.text = nil
+            } else if g == Self.boardsSection {
                 h.text = L("Boards")
             } else if g == Self.exercisesSection {
                 h.text = L("Exercises")
@@ -86,7 +89,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         ServerSyncCoordinator.shared.$status.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.showStatus() }.store(in: &bag)
         workspace.events.receive(on: DispatchQueue.main).sink { [weak self] e in
             switch e {
-            case .documentMarksChanged, .exercisesChanged, .exerciseDoneChanged: self?.refreshRows()
+            case .documentMarksChanged, .exercisesChanged, .exerciseDoneChanged, .scheduleChanged: self?.refreshRows()
             default: break
             }
         }.store(in: &bag)
@@ -108,6 +111,8 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     private static let notesPrefix = "notes:", notePrefix = "note:", dirPrefix = "dir:"
     private static let boardsSection = "boards:", boardPrefix = "board:"
     private static let exercisesSection = "exercises:"
+    /// 日程：最上面单独一行（段与行用同一个标识）。
+    private static let schedule = "schedule:"
 
     private func board(_ id: String) -> BoardNote? {
         guard id.hasPrefix(Self.boardPrefix) else { return nil }
@@ -176,6 +181,10 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     private func reload(animated: Bool = true) {
         let docs = query.isEmpty ? workspace.documents : workspace.documents.filter { $0.title.localizedCaseInsensitiveContains(query) }
         var snap = NSDiffableDataSourceSnapshot<String, String>()
+        if query.isEmpty, !(workspace.documents.isEmpty && workspace.boards.isEmpty && workspace.allNotes.isEmpty) {
+            snap.appendSections([Self.schedule])
+            snap.appendItems([Self.schedule])
+        }
         // 分组顺序同 Mac：未分组在前，其余按名字
         for g in [""] + workspace.groups {
             let ids = docs.filter { $0.group == g }.map(\.id)
@@ -228,6 +237,15 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
             c.image = UIImage(systemName: "scribble.variable")
             cell.contentConfiguration = c
             cell.accessories = []
+            return
+        }
+        if id == Self.schedule {
+            var c = UIListContentConfiguration.cell()
+            c.text = L("Schedule")
+            c.image = UIImage(systemName: "calendar")
+            cell.contentConfiguration = c
+            let today = ScheduleDay.today(), items = workspace.scheduleItems(from: today, to: today)
+            cell.accessories = items.isEmpty ? [] : [.label(text: "\(items.filter(\.isDone).count) / \(items.count)", options: .init(tintColor: .label))]
             return
         }
         if let n = exerciseRows[id] {
@@ -299,7 +317,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     override func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
         guard let id = data.itemIdentifier(for: ip) else { return }
         if traitCollection.horizontalSizeClass == .compact { cv.deselectItem(at: ip, animated: true) }
-        if let ref = noteRef(id) { onOpenNote(ref) } else if let b = board(id) { onOpenBoard(b.id) } else if let n = exerciseRows[id] { onOpenExercises(n.scope) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
+        if id == Self.schedule { onOpenSchedule() } else if let ref = noteRef(id) { onOpenNote(ref) } else if let b = board(id) { onOpenBoard(b.id) } else if let n = exerciseRows[id] { onOpenExercises(n.scope) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
     }
 
     override func collectionView(_ cv: UICollectionView, contextMenuConfigurationForItemsAt ips: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {

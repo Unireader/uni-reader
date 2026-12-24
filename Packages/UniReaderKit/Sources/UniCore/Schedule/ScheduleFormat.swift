@@ -62,6 +62,19 @@ public enum ScheduleFormat {
         return m == 0 ? String(format: L("%d hr"), h) : String(format: L("%d hr %d min"), h, m)
     }
 
+    /// 「挪到」菜单里的几个日子：今天、明天、后天、下周一（今天就是周一时 = 七天后）。
+    public static func moveTargets(today: String) -> [(title: String, day: String)] {
+        var out: [(title: String, day: String)] = []
+        for (n, title) in [(0, L("Today")), (1, L("Tomorrow")), (2, L("The Day After Tomorrow"))] {
+            if let d = ScheduleDay.adding(n, to: today) { out.append((title, d)) }
+        }
+        if let wd = ScheduleDay.weekday(today) {
+            let n = (2 - wd + 7) % 7
+            if let d = ScheduleDay.adding(n == 0 ? 7 : n, to: today) { out.append((L("Next Monday"), d)) }
+        }
+        return out
+    }
+
     /// 做完的时间：「11月14日 11:20」。
     public static func doneAt(_ date: Date) -> String {
         shortF.string(from: date) + " " + timeF.string(from: date)

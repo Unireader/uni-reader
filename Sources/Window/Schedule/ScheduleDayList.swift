@@ -184,14 +184,7 @@ final class ScheduleDayList: NSView, NSTableViewDataSource, NSTableViewDelegate,
         menu.addItem(.separator())
         let move = NSMenuItem(title: L("Move To"), action: nil, keyEquivalent: "")
         let sub = NSMenu()
-        var targets: [(String, String)] = []
-        if let d = ScheduleDay.adding(0, to: today) { targets.append((L("Today"), d)) }
-        if let d = ScheduleDay.adding(1, to: today) { targets.append((L("Tomorrow"), d)) }
-        if let d = ScheduleDay.adding(2, to: today) { targets.append((L("The Day After Tomorrow"), d)) }
-        if let wd = ScheduleDay.weekday(today), let d = ScheduleDay.adding((2 - wd + 7) % 7 == 0 ? 7 : (2 - wd + 7) % 7, to: today) {
-            targets.append((L("Next Monday"), d))
-        }
-        for (title, day) in targets {
+        for (title, day) in ScheduleFormat.moveTargets(today: today) {
             sub.addItem(ClosureMenuItem(title + " · " + ScheduleFormat.day(day, today: today)) { [weak self] in self?.onMove(ids, day) })
         }
         sub.addItem(.separator())

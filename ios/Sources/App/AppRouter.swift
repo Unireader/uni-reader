@@ -68,6 +68,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         library.onOpenNote = { [weak self] ref in self?.open(note: ref, push: false) }
         library.onLeave = { [weak router] in router?.showLauncher() }
         library.onOpenBoard = { [weak self] id in self?.open(board: id) }
+        library.onOpenSchedule = { [weak self] in self?.openSchedule() }
         library.onOpenExercises = { [weak self] scope in self?.open(exercises: scope, push: false) }
         // 手机上返回书库 = 合上这本书 / 这篇画板（平板上书库和书并排，不合）
         library.onAppear = { [weak self] in if let self, self.isCollapsed, self.screens.contains(where: \.hasAppeared) { self.showPlaceholder() } }
@@ -89,6 +90,8 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         return v
     }
 
+    private static func isPlaceholder(_ v: UIViewController) -> Bool { type(of: v) == UIViewController.self }
+
     /// 右边这一列眼下的内容（自测也看它）。
     var detailTop: UIViewController? { detail.topViewController }
     var detailStack: [UIViewController] { detail.viewControllers }
@@ -100,7 +103,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
 
     var reader: ReaderViewController? { detail.viewControllers.compactMap { $0 as? ReaderViewController }.first }
 
-    /// - fromLink: 从笔记里的链接、习题的「打开所在页」来：底下的笔记 / 习题留着，返回还能回去。
+    /// - fromLink: 从笔记 / 日程里的链接、习题的「打开所在页」来：底下的留着，返回还能回去。
     func open(documentId: String, page: Int? = nil, note: UUID? = nil, fromLink: Bool = false) {
         let r: ReaderViewController
         if let now = reader, now.isShowing(documentId: documentId), !now.docTab.closed {
@@ -109,7 +112,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         } else {
             closeScreens()   // 换书：上一本先结清落库，再装下一本（`setViewControllers` 随后把它换掉）
             r = ReaderViewController(workspace: workspace, documentId: documentId)
-            detail.setViewControllers((fromLink ? detail.viewControllers.filter { $0 is MarkdownNoteViewController || $0 is ExerciseViewController } : []) + [r], animated: false)
+            detail.setViewControllers((fromLink ? detail.viewControllers.filter { !($0 is any DocScreen) && !Self.isPlaceholder($0) } : []) + [r], animated: false)
         }
         if page != nil || note != nil { r.reveal(page: page, note: note) }
         showDetail()
@@ -154,6 +157,17 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
                 closeScreens()
                 detail.setViewControllers([vc], animated: false)
             }
+        }
+        showDetail()
+    }
+
+    func openSchedule() {
+        if !(detail.viewControllers.first is ScheduleViewController) {
+            (detail.topViewController as? MarkdownNoteViewController)?.flush()
+            closeScreens()
+            detail.setViewControllers([ScheduleViewController(workspace: workspace)], animated: false)
+        } else {
+            detail.popToRootViewController(animated: false)   // 从日程点链接打开的书 / 笔记退掉（书自己会先结清）
         }
         showDetail()
     }
@@ -207,7 +221,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
     /// 手机上刚打开工作区时停在书库，不是空的阅读界面。
     func splitViewController(_ svc: UISplitViewController,
                              topColumnForCollapsingToProposedTopColumn proposed: UISplitViewController.Column) -> UISplitViewController.Column {
-        detail.viewControllers.contains { $0 is any DocScreen || $0 is MarkdownNoteViewController || $0 is ExerciseViewController } ? proposed : .primary
+        detail.viewControllers.contains { !Self.isPlaceholder($0) } ? proposed : .primary
     }
 
     /// 离开工作区：先关书、再放手（最后一个使用者放手时关库；服务器工作区随后再同步一轮）。
