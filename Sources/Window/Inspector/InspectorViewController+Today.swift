@@ -32,7 +32,7 @@ extension InspectorViewController {
         open.controlSize = .small
         let title = sectionTitle(ScheduleFormat.day(today, today: today))
         let done = items.filter(\.isDone).count
-        let count = label(items.isEmpty ? "" : String(format: L("Done %d of %d"), done, items.count), .caption1)
+        let count = label(items.isEmpty ? "" : String(format: L("%d of %d done"), done, items.count), .caption1)
         count.textColor = .labelColor
         rows.append(hstack([vstack([title, count], spacing: 2), flexible(), open]))
         let field = NSTextField()

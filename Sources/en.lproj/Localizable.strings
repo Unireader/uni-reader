@@ -1462,6 +1462,8 @@
 "Previous Month" = "Previous Month";
 "Put a request in the Agent panel: the agent looks at your progress and current schedule, then writes a plan into the schedule. You can edit the request before sending." = "Put a request in the Agent panel: the agent looks at your progress and current schedule, then writes a plan into the schedule. You can edit the request before sending.";
 "Schedule" = "Schedule";
+/* Inspector Today page count (was borrowing the exercise key "Done %d of %d") */
+"%d of %d done" = "%d of %d done";
 "Select an item to see and edit its details." = "Select an item to see and edit its details.";
 "Show in Schedule" = "Show in Schedule";
 "The Day After Tomorrow" = "The Day After Tomorrow";

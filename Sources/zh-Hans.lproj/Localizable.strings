@@ -1464,6 +1464,8 @@
 "Previous Month" = "上个月";
 "Put a request in the Agent panel: the agent looks at your progress and current schedule, then writes a plan into the schedule. You can edit the request before sending." = "在 Agent 面板里放一句请求：Agent 会先看你的进度和现有日程，再把计划写进日程。发送前可以先改这句话。";
 "Schedule" = "日程";
+/* Inspector「今天」页的计数。原先借用习题的 "Done %d of %d"，中文显示成「已做 N 题」（2026-12-24 改） */
+"%d of %d done" = "做完 %d 件，共 %d 件";
 "Select an item to see and edit its details." = "选中一件事，在这里查看和修改。";
 "Show in Schedule" = "在日程中显示";
 "The Day After Tomorrow" = "后天";
