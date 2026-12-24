@@ -1,4 +1,5 @@
-import AppKit
+import CoreGraphics
+import Foundation
 import PDFKit
 import UniCore
 
@@ -154,9 +155,31 @@ extension ReaderView {
             let r = runs[i]
             selection = r.text.isEmpty ? nil : TextSelection(rects: [n.page: [r.rect]], text: r.text)
         } else if let pdf = session.pdf, let page = pdf.page(at: n.page), let pt = pageSpacePoint(n) {
+#if os(macOS)
             setSelection(page.selectionForWord(at: pt))
+#else
+            setSelection(Self.wordSelection(in: page, at: pt))
+#endif
         }
     }
+
+#if os(iOS)
+    /// 落点处的一个词。
+    /// 🔴 不用 `PDFPage.selectionForWord(at:)`：iOS 版 PDFKit 里它会调一个不存在的方法（`-[PDFPage rvItemAtPoint:]`）抛异常，
+    /// App 直接闪退（2026-12-24 自测抓到，Catalyst 27.3）。自己找落点的字，再用系统分词取它所在的词（中文也按词切）。
+    static func wordSelection(in page: PDFPage, at p: CGPoint) -> PDFSelection? {
+        guard let text = page.string, !text.isEmpty else { return nil }
+        let i = page.characterIndex(at: p), ns = text as NSString
+        guard i >= 0, i < ns.length else { return nil }
+        // 只在附近一段里分词：一页几千字，整页分一遍没必要
+        let near = ns.rangeOfComposedCharacterSequences(for: NSRange(location: max(0, i - 80), length: min(ns.length, i + 80) - max(0, i - 80)))
+        var word: NSRange?
+        ns.enumerateSubstrings(in: near, options: [.byWords, .substringNotRequired]) { _, r, _, stop in
+            if NSLocationInRange(i, r) { word = r; stop.pointee = true }
+        }
+        return page.selection(for: word ?? ns.rangeOfComposedCharacterSequence(at: i))
+    }
+#endif
 
     func selectAllText() {
         guard let pdf = session.pdf, pdf.pageCount > 0 else { return }
@@ -167,26 +190,6 @@ extension ReaderView {
         } else if let pdfPage = pdf.page(at: page) {
             setSelection(pdfPage.selection(for: pdfPage.bounds(for: PageBitmap.effectiveBox(pdfPage))))
         }
-    }
-
-    func copySelectionToPasteboard() {
-        guard let text = selection?.text, !text.isEmpty else { return }
-        let pb = NSPasteboard.general
-        pb.clearContents()
-        pb.setString(text, forType: .string)
-    }
-
-    /// 选中的文字作为引用放进 Agent 输入框：正文里是 Markdown 引用块（用户看得见、能删改），
-    /// 「出自哪本书第几页」放进随下一次发送带走的隐藏上下文（同习题「让 Agent 批改」那条路），Agent 想看原页自己走 MCP。
-    func quoteSelectionInAgent() {
-        guard let sel = selection, !sel.text.isEmpty else { return }
-        let page = sel.rects.keys.min()
-        var note = AgentSentContext.Marker.quote   // 回放时据这个开头认出「引用出处」（`AgentSentContext`）
-        if !session.title.isEmpty { note += " \"\(session.title)\"" }
-        if let id = session.documentId { note += " (document_id \(id))" }
-        if let page { note += ", page \(PageNo.external(page))" }
-        note += ". Use the unireader MCP tools if you need more of the page."
-        AgentPanelModel.shared.prepare(text: AgentQuote.markdown(sel.text), note: note, images: [], from: session.id)
     }
 
     // MARK: 高亮命中

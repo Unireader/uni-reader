@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import Foundation
 import UniCore
 
@@ -43,7 +47,9 @@ enum LocalOCR {
     }
 
     /// 打开服务仓库（页面上的「点跳过去」都走这一个口）。
+#if os(macOS)
     static func openRepo() { NSWorkspace.shared.open(repoURL) }
+#endif
 
     // MARK: 后端参数
 

@@ -682,3 +682,8 @@ final class DocTabModel: ObservableObject, Identifiable {
 
 }
 
+/// 网页里要去的地方：哪一页（nil = 首页）+ 页内锚点（nil = 页顶）。MCP `open_web_page` → 标签 → 视图。
+struct WebTarget: Equatable {
+    var path: String?
+    var anchor: String?
+}

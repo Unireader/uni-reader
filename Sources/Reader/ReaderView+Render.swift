@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import CoreImage
 import PDFKit
 import QuartzCore
@@ -53,7 +57,7 @@ extension ReaderView {
         }
         guard !nightLive else { return nil }
         return PageRenderEngine.shared.cached(
-            PageRenderEngine.baseKey(doc: docKey, page: page, pixelWidth: ThumbnailListNSView.pixelWidth, night: false))
+            PageRenderEngine.baseKey(doc: docKey, page: page, pixelWidth: Self.thumbnailPixelWidth, night: false))
     }
 
     func hasTargetImage(_ page: Int, width: Int) -> Bool {
@@ -216,7 +220,7 @@ extension ReaderView {
             for k in Array(tiles.keys) { setTileImage(k, nil) }   // 基图已够清晰，移除无视觉变化
             return wanted
         }
-        let vis = clipView.bounds
+        let vis = visibleDocRect
         let d = max(0.0001, ds)
         let visPages = layout.pageRange(fromDocY: vis.minY / d, toDocY: vis.maxY / d)
         for i in Self.centerOutOrder(center: session.currentPageIndex, bounds: visPages) {

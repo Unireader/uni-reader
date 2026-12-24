@@ -32,7 +32,7 @@ let linuxDeps: [Target.Dependency] = [
 
 let package = Package(
     name: "UniReaderKit",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],   // iOS：`ios/` 工程（docs/IOS-PLAN.md）
     products: [
         .library(name: "UniStore", targets: ["UniStore"]),
         .library(name: "UniSync", targets: ["UniSync"]),

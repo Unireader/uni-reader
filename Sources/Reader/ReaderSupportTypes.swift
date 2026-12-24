@@ -1,4 +1,5 @@
-import AppKit
+import CoreGraphics
+import Foundation
 import UniCore
 
 // 阅读区的几样纯数据类型（2026-09 从原 SwiftUI 版各视图文件里搬出来，内容未改）。编辑菜单的落点见 `EditSurface`。
@@ -126,11 +127,3 @@ struct LassoSelection: Equatable {
 
 /// 框选截图松手后做什么：问 Agent / 问网页 AI / 复制图片 / 存为图片笔记（同一个菜单里选，2026-09-24 用户定）。
 enum SnipTarget: String { case agent, copy, imageNote }
-
-/// 「发给谁」那个弹出菜单的动作接收者：菜单项点下去记住是哪一项（`popUp` 返回后读 `picked`）。
-final class SnipTargetPicker: NSObject {
-    var picked: SnipTarget?
-    @objc func pick(_ sender: NSMenuItem) {
-        picked = (sender.representedObject as? String).flatMap(SnipTarget.init(rawValue:))
-    }
-}

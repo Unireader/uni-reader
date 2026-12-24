@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import QuartzCore
 import UniCore
 
@@ -26,9 +30,6 @@ extension ReaderView {
         let f = pageFrame(page)
         return CGPoint(x: f.minX + nx * f.width, y: f.minY + ny * f.height)
     }
-
-    /// 窗口事件点 → 文档坐标。
-    func docPoint(of event: NSEvent) -> CGPoint { docView.convert(event.locationInWindow, from: nil) }
 
     /// 文档坐标矩形 → 覆盖层（屏幕点）。滚动与缩放都已算进去。
     func displayRect(ofDoc r: CGRect) -> CGRect { overlay.convert(r, from: docView) }
@@ -70,7 +71,7 @@ extension ReaderView {
         let showOCR = session.showOCRBlocks
         let pt = 1 / max(0.0001, zoom)
         let selColor = NSColor.controlAccentColor.withAlphaComponent(0.35).cgColor
-        let look = effectiveAppearance.name.rawValue
+        let look = appearanceKey
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (i, g) in groups where only?.contains(i) ?? true {
@@ -122,9 +123,7 @@ extension ReaderView {
             return
         }
         let ease = 1 - pulse, grow = ease * 3
-        var color: CGColor = NSColor.systemOrange.cgColor
-        effectiveAppearance.performAsCurrentDrawingAppearance { color = NSColor.systemOrange.withAlphaComponent(0.55 + ease * 0.45).cgColor }
-        l.fillColor = color
+        l.fillColor = resolved(.systemOrange.withAlphaComponent(0.55 + ease * 0.45))
         let s = l.bounds.size
         let path = CGMutablePath()
         for r in rects {

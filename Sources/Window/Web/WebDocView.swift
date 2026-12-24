@@ -465,12 +465,6 @@ final class WebDocView: NSView, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     }
 }
 
-/// 网页里要去的地方：哪一页（nil = 首页）+ 页内锚点（nil = 页顶）。MCP `open_web_page` → 标签 → 视图。
-struct WebTarget: Equatable {
-    var path: String?
-    var anchor: String?
-}
-
 // MARK: - 查找栏的容器（`NSTextFinderBarContainer`）
 
 // AppKit 的这个协议没标主线程，系统查找栏只在主线程调它

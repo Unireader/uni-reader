@@ -1,7 +1,11 @@
 import Combine
 import Foundation
 import PDFKit
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import UniCore
 import UniStore
 import UniSyncClient
@@ -32,7 +36,13 @@ extension WorkspaceManager {
         let existed = try openStore().variant(hash: hash) != nil
         let doc = try ingest(path: url.path, hash: hash, title: url.deletingPathExtension().lastPathComponent, pageCount: pageCount)
         // 服务器工作区加书一律拷进工作区（同离线副本 §7 的规则）：外部路径是本机事实，PDF 得在工作区里才传得上服务器
+#if os(iOS)
+        // iOS 只在选取文件的那一下读得到沙盒外的文件：一律拷进来，再去掉那条以后打不开的外部路径
+        try copyToWorkspace(documentId: doc.id)
+        for l in locations(documentId: doc.id) where !l.inWorkspace { try openStore().removeLocation(id: l.id) }
+#else
         if isServerWorkspace { try copyToWorkspace(documentId: doc.id) }
+#endif
         return (doc, !existed)
     }
 
@@ -393,6 +403,7 @@ extension WorkspaceManager {
         return nil
     }
 
+#if os(macOS)
     /// 在访达中打开该文档正在使用的文件所在文件夹并选中它。
     func revealInFinder(documentId: String) {
         guard let p = currentFilePath(documentId: documentId) else { return }
@@ -404,6 +415,7 @@ extension WorkspaceManager {
         guard let folder else { return }
         NSWorkspace.shared.activateFileViewerSelecting([folder])
     }
+#endif
 
     func variants(documentId: String) -> [LibVariant] { (try? store?.variants(documentId: documentId)) ?? [] }
     func locations(documentId: String) -> [LibLocation] { (try? store?.locations(documentId: documentId)) ?? [] }

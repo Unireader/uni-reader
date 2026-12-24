@@ -82,9 +82,14 @@ public enum MirrorStore {
         return s
     }
 
+#if os(iOS)
+    /// iOS 上没有 `Host`，本模块又不碰 UIKit：App 启动时用 `UIDevice.current.name` 填。
+    public static var deviceName = "iPhone"
+#else
     public static var deviceName: String {
         Host.current().localizedName ?? ProcessInfo.processInfo.hostName
     }
+#endif
 
     // MARK: - sync_base（只在镜像库里存在）
 

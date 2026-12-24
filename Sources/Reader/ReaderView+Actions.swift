@@ -23,6 +23,28 @@ extension ReaderView {
         window?.endSheet(s)
     }
 
+    // MARK: 选区的动作
+
+    func copySelectionToPasteboard() {
+        guard let text = selection?.text, !text.isEmpty else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+    }
+
+    /// 选中的文字作为引用放进 Agent 输入框：正文里是 Markdown 引用块（用户看得见、能删改），
+    /// 「出自哪本书第几页」放进随下一次发送带走的隐藏上下文（同习题「让 Agent 批改」那条路），Agent 想看原页自己走 MCP。
+    func quoteSelectionInAgent() {
+        guard let sel = selection, !sel.text.isEmpty else { return }
+        let page = sel.rects.keys.min()
+        var note = AgentSentContext.Marker.quote   // 回放时据这个开头认出「引用出处」（`AgentSentContext`）
+        if !session.title.isEmpty { note += " \"\(session.title)\"" }
+        if let id = session.documentId { note += " (document_id \(id))" }
+        if let page { note += ", page \(PageNo.external(page))" }
+        note += ". Use the unireader MCP tools if you need more of the page."
+        AgentPanelModel.shared.prepare(text: AgentQuote.markdown(sel.text), note: note, images: [], from: session.id)
+    }
+
     // MARK: 批注编辑器
 
     func presentNoteEditor(_ target: NoteEditorTarget) {

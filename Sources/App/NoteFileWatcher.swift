@@ -1,4 +1,6 @@
+#if os(macOS)
 import CoreServices
+#endif
 import Foundation
 
 /// 盯住几个目录（含子目录）里文件的增删改名（FSEvents 文件级事件），给 Markdown 笔记用：
@@ -10,6 +12,7 @@ final class NoteFileWatcher {
     /// 盯着的根目录（`canonicalPath` 口径，已排序）——调用方拿它判断「根变了没，要不要重建」。
     let paths: [String]
     private let onChange: ([String]) -> Void
+#if os(macOS)
     private var stream: FSEventStreamRef?
 
     init?(paths: [String], latency: TimeInterval = 0.3, onChange: @escaping ([String]) -> Void) {
@@ -38,6 +41,10 @@ final class NoteFileWatcher {
         FSEventStreamInvalidate(s)
         FSEventStreamRelease(s)
     }
+#else
+    /// iOS 上没有 FSEvents，也没有别的程序能改 App 目录里的文件：不盯，打开工作区时重扫。
+    init?(paths: [String], latency: TimeInterval = 0.3, onChange: @escaping ([String]) -> Void) { return nil }
+#endif
 
     /// 与 FSEvents 报上来的路径可比的写法：解析符号链接（`/var` → `/private/var`）+ Unicode 统一成组合形式。
     ///

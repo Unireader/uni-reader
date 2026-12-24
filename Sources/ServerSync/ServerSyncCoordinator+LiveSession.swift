@@ -1,6 +1,10 @@
 import Combine
 import Foundation
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import UniCore
 import UniStore
 import UniSync
@@ -67,8 +71,12 @@ extension ServerSyncCoordinator {
         }
         if !observing {
             observing = true
-            NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil,
-                                                   queue: .main) { [weak self] _ in
+#if os(macOS)
+            let resign = NSApplication.didResignActiveNotification
+#else
+            let resign = UIApplication.willResignActiveNotification
+#endif
+            NotificationCenter.default.addObserver(forName: resign, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in self?.pushAll() }
             }
         }

@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import Combine
 
 /// 夜间模式：全 App 一个偏好（各阅读区 / 参考窗 / 草稿纸自己听 `NightMode.changes` 换图）。
@@ -17,7 +21,11 @@ enum NightMode {
     static func followSystemIfAsked() {
         let d = UserDefaults.standard
         guard d.bool(forKey: autoKey) else { return }
+#if os(macOS)
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+#else
+        let dark = UITraitCollection.current.userInterfaceStyle == .dark
+#endif
         if d.bool(forKey: key) != dark { d.set(dark, forKey: key) }
     }
 

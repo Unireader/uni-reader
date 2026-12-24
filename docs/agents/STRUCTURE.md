@@ -696,6 +696,7 @@
 | `Sources/Markdown/SnapshotCache.swift` | 笔记里自定义块（```anim / ```grapher）的静态图缓存（键含出图用到的全部输入，满了整个清掉）。 | MARKDOWN-NOTES-PLAN.md | `UniReaderTests/SnapshotCacheTests`、`UniReaderTests/BlockPictureScaleTests` |
 | `Sources/Markdown/StaticMarkdownView.swift` | 只读的 Markdown 正文（Agent 面板的回复 / 思考过程 / 用户消息，习题的题干 / 选项 / 解析，日程说明；`ACP-AGENT-PLAN.md` A3）。 | ACP-AGENT-PLAN.md | `UniReaderTests/SampleSheetsTests`、`UniReaderTests/AgentWideTableScrollTests` |
 | `Sources/Markdown/WorkspaceWikiIndex.swift` | 笔记里的 `[[…]]` 指向什么、`![[…]]` 附件是哪个文件。 | MARKDOWN-NOTES-PLAN.md §3 | `UniReaderTests/NoteLinkOpenTests` |
+| `Sources/Markdown/WorkspaceWikiIndex+Engine.swift` | 双链索引给 Markdown 引擎用的那一半：`wikiInfo`、图片找法、点链接。本体不碰引擎，iOS 版也编。 | MARKDOWN-NOTES-PLAN.md §3 | `UniReaderTests/NoteLinkOpenTests` |
 
 ### `Sources/Reader/`
 
@@ -720,6 +721,7 @@
 | `Sources/Reader/ReaderView+Marks.swift` | 坐标换算 + 标记层（高亮 / 批注标记 / 搜索命中 / 选区）的刷新。 | APPKIT-REWRITE-PLAN.md | 自测 `marks` |
 | `Sources/Reader/ReaderView+Menus.swift` | 右键菜单与两个弹出气泡（高亮操作 / 书签），全部系统控件（`NSMenu` / `NSPopover` / `NSSegmentedControl` / `NSButton`）。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+Overlay.swift` | 覆盖层的摆放：图钉 / 气泡（屏幕固定尺寸，跟着页面走）+ 框选 / 截图 / 平板笔尖等临时形状。 | APPKIT-REWRITE-PLAN.md | 自测 `overlayPins` |
+| `Sources/Reader/ReaderView+Pages.swift` | 阅读区不挑平台的一半：布局来源、哪些页建图层、笔迹层怎么画怎么交接。iOS 版的 `ReaderView` 也编。 | APPKIT-REWRITE-PLAN.md、IOS-PLAN.md §3 | 自测 `scrollInk`、`inkHandoff` |
 | `Sources/Reader/ReaderView+Render.swift` | 出图调度（硬指标 1/2：后台出图 + 预缓存；纪律：白纸占位、只替换不清空）。 | APPKIT-REWRITE-PLAN.md | 自测 `tiles` |
 | `Sources/Reader/ReaderView+Snip.swift` | 框选截图：⌥ 拖框一块，松手弹菜单（问 Agent / 复制图片 / 存为图片笔记）；⌥⇧ 拖直接存图片笔记。 | APPKIT-REWRITE-PLAN.md | — |
 | `Sources/Reader/ReaderView+TextSelect.swift` | 文字选择：原生文字页走 PDFKit 的选择引擎，扫描页走 OCR 行内字符级选择。 | APPKIT-REWRITE-PLAN.md | — |

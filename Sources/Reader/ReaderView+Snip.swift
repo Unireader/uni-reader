@@ -213,3 +213,11 @@ extension ReaderView {
         return label.isEmpty ? nil : label
     }
 }
+
+/// 「发给谁」那个弹出菜单的动作接收者：菜单项点下去记住是哪一项（`popUp` 返回后读 `picked`）。
+final class SnipTargetPicker: NSObject {
+    var picked: SnipTarget?
+    @objc func pick(_ sender: NSMenuItem) {
+        picked = (sender.representedObject as? String).flatMap(SnipTarget.init(rawValue:))
+    }
+}

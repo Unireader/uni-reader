@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import QuartzCore
 import UniCore
 
@@ -22,9 +26,12 @@ class QuietLayer: CALayer {
     /// 挂在 flipped 视图下的图层，Core Animation 已经给了 y 向下的上下文（`contentsAreFlipped()` 为真）；
     /// 万一不是（比如被挂到别处），这里补翻一次，保证两种情况画出来都一样。
     func yDown(_ ctx: CGContext) {
+#if os(macOS)
         guard !contentsAreFlipped() else { return }
         ctx.translateBy(x: 0, y: bounds.height)
         ctx.scaleBy(x: 1, y: -1)
+#endif
+        // iOS：Core Animation 给 `draw(in:)` 的上下文本来就是左上原点、y 向下，不用翻
     }
 }
 
@@ -192,8 +199,19 @@ final class PageInkLayer: QuietLayer {
             CGPoint(x: CGFloat($0.x) * pw + margin, y: CGFloat($0.y) * ph)
         }
         // 线宽基准：fit 页宽下与采集端一致（SwiftUI 版 `inkScale = zoom`，页宽 = fitBasis × zoom；
-        // 这里整层在 fit 宽下画、由滚动视图放大 zoom 倍，所以传 1）
-        for st in strokes { InkRenderCG.drawStroke(st, in: ctx, inkScale: 1, map: map) }
+        // 这里整层在 fit 宽下画、由滚动视图放大 zoom 倍，所以是 1）
+        let inkScale = Self.inkScale(pageWidth: pw)
+        for st in strokes { InkRenderCG.drawStroke(st, in: ctx, inkScale: inkScale, map: map) }
+    }
+
+    /// 线宽倍率。Mac 恒为 1。iOS：手机上适合宽度的页宽只有 390 点左右，照 1 倍画笔迹会比在 Mac / 平板上粗一倍多、糊成一团，
+    /// 按「页宽 800 点 = 1 倍」缩小（800 = 草稿纸页底图的三端参考页宽 `ScratchPad.pageRefWidth`）；只影响显示，库里的笔宽不变。
+    static func inkScale(pageWidth: CGFloat) -> CGFloat {
+#if os(iOS)
+        min(1, pageWidth / 800)
+#else
+        1
+#endif
     }
 
     /// 整页位图：与 `draw(in:)` 同一份画法，位图 = 图层尺寸 × `scale`，sRGB（同窗口色彩空间，红线 5）。
