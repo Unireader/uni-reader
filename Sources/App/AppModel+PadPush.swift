@@ -98,7 +98,8 @@ extension AppModel {
         guard server.hasClients, let s = padSession else { return }
         let page = s.scrollAnchor?.page ?? s.currentPageIndex
         let frac = s.scrollAnchor?.frac ?? 0
-        guard page > 0 || frac > 0 else { return }   // 本来就在第 1 页顶部，无需下发
+        // 在第 1 页顶部也照发（2026-12-24）：平板换文档时会先摆回这篇上次在它那儿的位置（`ANDROID-MODE2-PLAN.md §11`），
+        // 不发的话 Mac 上这篇后来滚回了顶部，平板却停在它记的旧位置。原先这种情况不发，是因为平板收到 layout 一律归零。
         server.broadcast(["type": "viewport", "page": page, "frac": frac, "force": true])
     }
 }
