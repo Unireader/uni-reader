@@ -161,10 +161,10 @@ final class ExerciseFreeAnswerTests: XCTestCase {
             // 还没判（对不上、等自己判）：对不上的不标
             v.showAnswered(e, answer: ExerciseDeck.Answer(response: ExerciseResponse(blanks: ["2", "1/3"]), correct: nil))
             check(v.subviews.compactMap { $0 as? NSImageView }.filter { $0.image != nil }.count == 1, "还没判：只标对上的那空")
-            let ref = ExerciseFreeAnswerView.referenceMarkdown(e) ?? ""
+            let ref = e.referenceMarkdown ?? ""
             check(ref.contains("\\frac{1}{2}") && ref.contains("0.5") && ref.components(separatedBy: "\n").count == 2,
                   "参考答案一空一行、带另外认可的写法：\(ref.debugDescription)")
-            check(ExerciseFreeAnswerView.referenceMarkdown(try exercise(.fill, blanks: 2)) == nil, "没答案 → 不显示参考答案")
+            check(try exercise(.fill, blanks: 2).referenceMarkdown == nil, "没答案 → 不显示参考答案")
             pump()
             v.frame.size.height = v.height(forWidth: 560)
             noOverlap(v, "填空交卷后")

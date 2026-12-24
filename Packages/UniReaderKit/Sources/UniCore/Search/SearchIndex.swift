@@ -267,6 +267,7 @@ public actor SearchIndex {
 
     private func startEmbedding() {
         guard let e = embedder, embedding == nil else { return }
+        embedProgress.running = true   // 排上就算在跑：等任务真开始才设的话，机器忙时问进度会以为已经算完了
         embedding = Task { [weak self] in
             await self?.embedAll(e)
             await self?.embeddingDone()
