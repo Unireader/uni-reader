@@ -10,6 +10,10 @@ final class AppRouter {
 
     init(window: UIWindow) { self.window = window }
 
+#if DEBUG
+    var rootForTest: UIViewController { window.rootViewController! }
+#endif
+
     /// 上次打开的工作区（记工作区 id，不记路径：更新 App 后容器路径会变）。
     private static let lastKey = "iosLastWorkspaceId"
 

@@ -175,6 +175,8 @@ targets:
         group: Shared/ServerSync
       - path: ../Sources/ServerSync/ServerDiscovery.swift
         group: Shared/ServerSync
+      - path: ../Sources/Server/WireCodec.swift
+        group: Shared/Server
       - path: ../Sources/ServerSync/ServerOfflinePrefs.swift
         group: Shared/ServerSync
       - path: ../Sources/ServerSync/ServerSyncCoordinator.swift
@@ -254,7 +256,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_CFBundleDisplayName: UniReader
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.productivity"
-        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "UniReader connects to your UniReader server on the local network to sync workspaces."
+        INFOPLIST_KEY_NSLocalNetworkUsageDescription: "UniReader connects to your UniReader server to sync workspaces, and to UniReader on your Mac to write on what it shows."
+        INFOPLIST_KEY_NSCameraUsageDescription: "UniReader uses the camera to scan the pairing code on your Mac."
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"

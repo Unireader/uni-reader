@@ -77,4 +77,23 @@ import Testing
         #expect(abs(r.lastValue - r.target) < 0.001, "收敛到终点（末值 \(r.lastValue)，目标 \(r.target)）")
         #expect(r.stopped, "流停了之后停机")
     }
+
+    /// 跟到位后只通知一次，通知时抑制已经解除（阅读区据此补「当前页」）；中途复位的不通知。
+    @MainActor @Test func settledOnceAfterSuppressionEnds() async throws {
+        let f = ScrollFollower()
+        f.pageCount = 10
+        var calls: [Bool] = []
+        f.onSettled = { [unowned f] in calls.append(f.isSuppressing) }
+        func run(_ seconds: Double) async throws {
+            let end = CACurrentMediaTime() + seconds
+            while CACurrentMediaTime() < end { _ = f.step(now: CACurrentMediaTime()); try await Task.sleep(for: .milliseconds(8)) }
+        }
+        f.apply(ScrollAnchor(page: 5, frac: 0.5, seq: 1, origin: "pad"))
+        try await run(0.5)
+        #expect(calls == [false])
+        f.apply(ScrollAnchor(page: 2, frac: 0, seq: 2, origin: "pad"))
+        f.reset()
+        try await run(0.4)
+        #expect(calls.count == 1)
+    }
 }

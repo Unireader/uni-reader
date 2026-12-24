@@ -112,8 +112,10 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
         if tool == .erase {
             erase(pts, page: a.page)
         } else {
-            session.liveStroke = InkStroke(page: a.page, color: pen.color, width: pen.width, type: pen.type, points: pts,
-                                           layerId: session.activeLayerID ?? InkLayer.defaultID)
+            let st = InkStroke(page: a.page, color: pen.color, width: uplink?.width(pen.width, zoom: zoom) ?? pen.width, type: pen.type, points: pts,
+                               layerId: session.activeLayerID ?? InkLayer.defaultID)
+            session.liveStroke = st
+            uplink?.began(st, pencil: first.isPencil)
         }
         return true
     }
@@ -129,6 +131,9 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
             guard !pts.isEmpty else { return }
             st.points.append(contentsOf: pts)
             session.liveStroke = st
+            uplink?.moved(pts)
+        } else if let uplink, let page = uplink.heldPage {
+            uplink.moved(touches.compactMap { inkPoint($0, page: page)?.point })   // 选笔盘开着：在盘上滑，选哪一项由 Mac 判
         }
     }
 
@@ -136,6 +141,11 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
     func endStroke(cancelled: Bool) {
         if !scrollView.panGestureRecognizer.isEnabled { scrollView.panGestureRecognizer.isEnabled = true }
         if lassoDrag != nil { endLasso(cancelled: cancelled); return }
+        if let uplink {
+            if tool == .erase { uplink.eraseEnded() } else { uplink.ended(session.liveStroke, cancelled: cancelled) }
+            session.liveStroke = nil
+            return
+        }
         if let st = session.liveStroke {
             if !cancelled {
                 session.strokes.append(st)
@@ -147,6 +157,7 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
     }
 
     private func erase(_ pts: [InkPoint], page: Int) {
+        if let uplink { uplink.erase(pts, page: page); return }
         session.inkEnsureLoaded?(page)   // 笔迹按页装载：这一页还没在内存里就先补读
         let before = session.strokes, vis = session.visibleLayerIDs
         let at = pts.map { InkPoint($0.x, $0.y, Float(page)) }   // 擦除点的第三个数是页号（`InkEdit.erase`）
@@ -220,6 +231,7 @@ extension ReaderView: UIGestureRecognizerDelegate, UIEditMenuInteractionDelegate
 
     /// 长按选中一个词，不松手接着拖就从那里连着选过去；松手弹菜单。
     @objc private func longPressed(_ g: UILongPressGestureRecognizer) {
+        guard uplink == nil else { return }   // 输入板上没有本机的字可选、也不在本机记东西
         let p = g.location(in: docView)
         switch g.state {
         case .began:

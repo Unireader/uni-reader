@@ -38,6 +38,11 @@ final class LauncherViewController: UITableViewController {
             UIAction(title: L("Connect to Server…"), image: UIImage(systemName: "server.rack")) { [weak self] _ in self?.showServers() },
         ]))
         navigationItem.rightBarButtonItem?.accessibilityLabel = L("Add")
+        navigationItem.rightBarButtonItems?.append(UIBarButtonItem(title: L("Write on Your Mac"), image: UIImage(systemName: "macbook.and.iphone"), primaryAction: UIAction { [weak self] _ in
+            let nav = UINavigationController(rootViewController: PadConnectViewController())
+            nav.modalPresentationStyle = .formSheet
+            self?.present(nav, animated: true)
+        }))
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Settings"), image: UIImage(systemName: "gearshape"),
                                                            primaryAction: UIAction { [weak self] _ in self?.showForm(SettingsView()) })
         refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] _ in

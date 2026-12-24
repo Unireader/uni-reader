@@ -54,12 +54,17 @@ final class PageImageSlots {
             return true
         }
         PageRenderEngine.shared.request(r) { [weak self] doneKey, img in
-            guard let self else { return }
-            guard PageSlotRule.accept(done: doneKey, current: current(page), pageEmpty: self.images[page] == nil) else { return }
-            self.set(page, img)
-            written?()
+            if self?.deliver(img, key: doneKey, page: page, current: current) == true { written?() }
         }
         return false
+    }
+
+    /// 图出来了：按迟到守门决定写不写，返回写了没有（远端取来的页图也走这里）。
+    @discardableResult
+    func deliver(_ img: CGImage, key: RenderKey, page: Int, current: (Int) -> RenderKey?) -> Bool {
+        guard PageSlotRule.accept(done: key, current: current(page), pageEmpty: images[page] == nil) else { return false }
+        set(page, img)
+        return true
     }
 
     /// 声明眼下要的键（这一处的旧集合作废）。不声明的话，滞留超过 1 秒的请求会被引擎当成没人要的丢掉。

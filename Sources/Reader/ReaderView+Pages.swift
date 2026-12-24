@@ -15,6 +15,11 @@ extension ReaderView {
 
     /// 布局：会话缓存 → 扫描页对齐参数 → 库里存的页高 → 现算（现算完后台回填库）。与 SwiftUI 版 `setup` 同一顺序。
     func loadLayout() -> PageLayout? {
+        if let remote = session.remotePages {
+            let lay = session.cachedLayout ?? PageLayout(heights: remote.aspects.map { CGFloat($0) * PageLayout.refWidth })
+            session.cachedLayout = lay
+            return lay
+        }
         guard let pdf = session.pdf else { return nil }
         let lay: PageLayout
         let align = session.scanAlign

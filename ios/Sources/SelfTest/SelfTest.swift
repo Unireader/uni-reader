@@ -40,14 +40,20 @@ final class SelfTest {
             return e
         }
         Task {
-            // `UNIREADER_SELFTEST_PART`：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器；不给 = 都跑。
+            // `UNIREADER_SELFTEST_PART`：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器；不给 = 这两份都跑。
+            // pad = 输入板，要另一头有 Mac 端（`ios/selftest.sh pad`）。
             // 互不依赖、各用各的工作区，Mac 上分两份同时跑
             let part = ProcessInfo.processInfo.environment["UNIREADER_SELFTEST_PART"]
             do {
                 await pause(0.5)
                 InkClipboard.board = .withUniqueName()   // 不碰用户的剪贴板
-                if part != "rest" { try await reading() }
-                if part != "read" { try await writingThings(); try await serverSync() }
+                Self.removeLeftovers()
+                if part == "pad" {
+                    try await pad()
+                } else {
+                    if part != "rest" { try await reading() }
+                    if part != "read" { try await writingThings(); try await serverSync() }
+                }
             } catch { check(false, "中断：\(error)") }
             log(failed == 0 ? "结论：PASS" : "结论：FAIL（\(failed) 项）")
             exit(failed == 0 ? 0 : 1)
@@ -83,6 +89,15 @@ final class SelfTest {
     struct Stop: Error, CustomStringConvertible { let description: String }
 
     // MARK: 用例
+
+    /// 以前的自测中途崩了 / 被掐断会留下工作区（真机上用户在首页看得到）。只删自测自己起的名字：「自测-」+ 8 位十六进制。
+    private static func removeLeftovers() {
+        let root = WorkspaceRegistry.documentsRoot, fm = FileManager.default
+        for name in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] where name.wholeMatch(of: /自测-[0-9A-F]{8}\.unrd/) != nil {
+            try? fm.removeItem(at: root.appendingPathComponent(name))
+        }
+        WorkspaceRegistry.shared.reload()
+    }
 
     /// 笔记、画板、习题：要一个有一本书的工作区，书先开着。
     private func writingThings() async throws {

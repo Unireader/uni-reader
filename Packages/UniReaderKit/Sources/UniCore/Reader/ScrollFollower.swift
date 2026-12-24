@@ -13,6 +13,9 @@ public final class ScrollFollower {
     public private(set) var isActive = false
     /// 程序化滚动进行中（View 据此抑制 Mac 锚点回发，防回环）。
     public private(set) var isSuppressing = false
+    /// 跟到位、抑制也解除了。阅读区在这时补一次「当前页」——跟随途中它停更，没人补的话会一直停在旧页，
+    /// 直到用户自己滚一下（2026-12-25：平板滚动后 Mac 的页码、目录高亮不动）。
+    public var onSettled: () -> Void = {}
 
     private var smCurrent = 0.0, smTarget = 0.0
     private var lastAnchorAt: CFTimeInterval = 0
@@ -100,6 +103,7 @@ public final class ScrollFollower {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                 guard let self, !self.isActive else { return }
                 self.isSuppressing = false
+                self.onSettled()
             }
         }
         return smCurrent

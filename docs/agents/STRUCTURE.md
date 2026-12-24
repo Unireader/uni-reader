@@ -394,6 +394,7 @@
 
 | 文件 | 一句话 | 方案文档 | 测试 |
 |---|---|---|---|
+| `Packages/UniReaderKit/Sources/UniCore/Pad/PadPairing.swift` | 平板 / 手机与 Mac 配对：配对码指纹、二维码里那条地址的解析。Mac 与 iOS 共用。 | PROTOCOL.md §8 | `UniCoreTests/PadPairingTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/FloatingCardGeometry.swift` | 浮在阅读区上的小卡片（参考窗 / 跳转历史 / 搜索结果）的尺寸与摆位。 | PDF-VIEWER-REBUILD-PLAN.md | `UniCoreTests/FloatingCardGeometryTests`、`UniReaderTests/FloatingCardGeometryTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/FitWidth.swift` | 页宽用的可用宽（按滚动视图外框算，扣内边距、常驻滚动条与半点余量），阅读区与参考窗共用。 | CLEANUP-PLAN.md | `UniCoreTests/FitWidthTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Reader/JumpHistory.swift` | 阅读区跳转历史（`JumpHistory`、一条 `JumpMark`、来源类别 `JumpKind`）：只在内存里，不落库、不上线。 | — | `UniCoreTests/JumpHistoryTests` |
@@ -826,6 +827,7 @@
 | `Sources/SelfTest/Cases/MCPRenderCases.swift` | 出图工具真调、解开返回的图看内容：`render_board` 出图方向对；`render_anim` 参考例子出得了图；MCP 资源按 URI 读。 | BOARD-NOTE-PLAN.md §13、ANIM-BLOCK-PLAN.md §7、MCP-PLAN.md §16 | 自测 `mcpRenders`、`mcpResources` |
 | `Sources/SelfTest/Cases/NoteSourceCases.swift` | 引用目录「转为导入」；侧栏改名联动改链接（开着那篇没存的字还在）；服务器镜像只读；新建文件夹的两个边角；引用目录的多条路径。 | MARKDOWN-NOTES-PLAN.md §4.3、§10、§11、§13、§22 | 自测 `convertToImported`、`renameRelinks`、`mirrorReadOnly`、`newNoteFolder`、`noteLocations` |
 | `Sources/SelfTest/Cases/PadEditCases.swift` | 平板删改名草稿纸、加改删书签的 Mac 侧：经上行处理函数喂消息，查落库与回推的全量。 | REQUIREMENTS.md §1.8、§1.9 | 自测 `padEdits` |
+| `Sources/SelfTest/Cases/PadHostCases.swift` | 自测：给 iOS 输入板当服务端（真的 `LANServer` + `AppModel`），只由 `ios/selftest.sh pad` 跑。 | IOS-PLAN.md §7 | — |
 | `Sources/SelfTest/Cases/PadMirrorCases.swift` | 平板镜像用例：录下发给平板的每一帧，按平板的规矩拼出它手上那份，每步核对与 Mac 一致；平板习题同理。 | SELFTEST.md | 自测 `padExerciseMode2` 等 |
 | `Sources/SelfTest/Cases/PanelCases.swift` | 窗口与面板用例：Inspector、拖窗口、缩略图、习题侧栏、全工作区搜索、批量导入。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/QuickOpenCases.swift` | ⌘P 快速打开：面板位置与开合、打开到弹出它的标签、两千道题时的弹出耗时与缓存。 | QUICK-OPEN-PLAN.md §5、§6.5、§9 | 自测 `quickOpen`、`quickOpenBrowse`、`quickOpenTOC` |

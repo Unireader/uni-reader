@@ -1,0 +1,2 @@
+"NSLocalNetworkUsageDescription" = "UniReader connects to your UniReader server to sync workspaces, and to UniReader on your Mac to write on what it shows.";
+"NSCameraUsageDescription" = "UniReader uses the camera to scan the pairing code on your Mac.";

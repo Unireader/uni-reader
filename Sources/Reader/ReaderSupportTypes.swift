@@ -127,3 +127,14 @@ struct LassoSelection: Equatable {
 
 /// 框选截图松手后做什么：问 Agent / 问网页 AI / 复制图片 / 存为图片笔记（同一个菜单里选，2026-09-24 用户定）。
 enum SnipTarget: String { case agent, copy, imageNote }
+
+/// 页图不在本机：iOS 输入板跟着 Mac 看，页由 Mac 出图、经局域网取（`ios/Sources/Pad/`）。本机的书没有它。
+@MainActor
+protocol RemotePages: AnyObject {
+    /// 每页高 ÷ 宽。
+    var aspects: [Double] { get }
+    /// 取一页（像素宽在 `PageWidthPolicy.ladder` 里）；取不到不回调，下次要时再取。
+    func fetch(page: Int, width: Int, night: Bool, done: @escaping (CGImage) -> Void)
+    /// 眼下要哪些页：不在里面的、还没开始取的不用取了。
+    func want(_ pages: ClosedRange<Int>)
+}

@@ -210,6 +210,7 @@ final class ReaderView: NSView {
         ])
         docView.host = self
         follower.interpEnabled = interpEnabled
+        follower.onSettled = { [weak self] in if let self, !self.tornDown { self.updateRealized() } }
         installObservers()
         installInteraction()
     }

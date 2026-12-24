@@ -67,6 +67,7 @@ struct SelfTestCase {
         .init(key: "registryWindows", title: "工作区登记表问 readers 有没有窗口；关掉其中一扇不提前关库", run: TabCases.registryWindows),
         .init(key: "editMenu", title: "编辑菜单与单键走响应者链（撤销 / 重做、按键、文字框拿焦点、草稿纸开着时落到对的地方）", run: EditMenuCases.editMenu),
         .init(key: "padMirror", title: "平板镜像（录下发给平板的每一帧，拼出平板手上那份，每步核对与 Mac 一致）", run: PadMirrorCases.padMirror),
+        .init(key: "padHost", title: "给 iOS 输入板当服务端（只由 ios/selftest.sh pad 跑，平时跳过）", run: PadHostCases.padHost),
         .init(key: "padExercise", title: "平板上的习题（开一组、翻题、作答、重做、Mac 翻题、库里变了：两边那份一致，一次操作只推一份）", run: PadMirrorCases.padExercise),
         .init(key: "leaveContent", title: "标签换走（改开笔记 / 文件找不到）时不留上一篇的内容哈希与 OCR 文字", run: TabCases.leaveContent),
         .init(key: "overlayPins", title: "页上的图钉（文字批注 / 书签 / 回顾点 / 草稿纸各一枚；盖上草稿纸全收起；删一条只拆它那枚）", run: ReaderCases.overlayPins),

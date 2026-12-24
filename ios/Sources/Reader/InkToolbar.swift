@@ -77,7 +77,7 @@ final class InkToolbar {
     }
 
     /// 笔的图标，同 Mac 笔架：白底上铺墨色的圆，中间是笔形（按墨色深浅选黑 / 白）——深色界面上黑笔也看得见。
-    private func image(_ p: PenPreset) -> UIImage {
+    static func image(_ p: PenPreset) -> UIImage {
         let side: CGFloat = 26, box = CGRect(x: 0, y: 0, width: side, height: side), c = p.color
         let light = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255 * c.a + (1 - c.a) > 0.62
         return UIGraphicsImageRenderer(bounds: box).image { _ in
@@ -92,7 +92,7 @@ final class InkToolbar {
         let writing = surface.tool == .write
         guard isNarrow else {
             return pens.enumerated().map { i, p in
-                let b = UIBarButtonItem(title: p.type.label, image: image(p), primaryAction: UIAction(title: p.type.label, image: image(p)) { [weak self] a in
+                let b = UIBarButtonItem(title: p.type.label, image: Self.image(p), primaryAction: UIAction(title: p.type.label, image: Self.image(p)) { [weak self] a in
                     guard let self else { return }
                     if self.surface?.tool == .write, self.penIndex == i { self.editPen(from: a.sender as? UIBarButtonItem) } else { self.pick(pen: i) }
                 })
@@ -103,14 +103,14 @@ final class InkToolbar {
         // 窄屏放不下几支笔：收进一个菜单
         guard pens.indices.contains(penIndex) else { return [] }
         let picks = pens.enumerated().map { i, p in
-            UIAction(title: p.type.label, image: image(p), state: i == penIndex ? .on : .off) { [weak self] _ in self?.pick(pen: i) }
+            UIAction(title: p.type.label, image: Self.image(p), state: i == penIndex ? .on : .off) { [weak self] _ in self?.pick(pen: i) }
         }
         let more = [
             UIAction(title: L("Edit Pen…"), image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in self?.editPen(from: nil) },
             UIAction(title: L("Add Pen"), image: UIImage(systemName: "plus")) { [weak self] _ in self?.addPen() },
             UIAction(title: L("Draw with Finger"), image: UIImage(systemName: "hand.draw"), state: surface.fingerDraws ? .on : .off) { [weak self] _ in self?.toggleFinger() },
         ]
-        let b = UIBarButtonItem(title: L("Pen"), image: image(pens[penIndex]),
+        let b = UIBarButtonItem(title: L("Pen"), image: Self.image(pens[penIndex]),
                                 menu: UIMenu(children: [UIMenu(options: .displayInline, children: picks), UIMenu(options: .displayInline, children: more)]))
         b.isSelected = writing
         return [b]

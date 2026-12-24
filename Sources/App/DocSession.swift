@@ -110,6 +110,10 @@ final class DocSession: ObservableObject, Identifiable {
     /// 换文档时由 `DocTabModel.load` 清空。
     var cachedLayout: PageLayout?
 
+    /// 页图来自别处（iOS 输入板）；本机的书是 nil，用 `pdf`。
+    var remotePages: RemotePages?
+    var hasPages: Bool { pdf != nil || remotePages != nil }
+
     /// 扫描页对齐参数（`SCAN-ALIGN-PLAN.md`）。**开着才非 nil**——开着时「页面」就是对齐后的那张：
     /// 出图、页尺寸、页内归一化坐标（笔迹 / 高亮 / 笔记 / OCR 行框…）全按它。
     /// 只在装载文档时写一次（`DocTabModel.load`，切换开关走整篇重载），非 @Published。

@@ -17,7 +17,8 @@ import UniCore
 final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
     let session: DocSession
     let app: AppModel
-    let workspace: WorkspaceManager
+    /// 输入板上没有工作区（书在 Mac 上）。
+    let workspace: WorkspaceManager?
     let docKey: String
 
     let scrollView = UIScrollView()
@@ -43,7 +44,8 @@ final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
     var groups: [Int: PageLayerGroup] = [:]
     var pool: [PageLayerGroup] = []
     lazy var slots: PageImageSlots = {
-        let s = PageImageSlots(clientID: clientID, kind: .reader, policy: .exact(min: 200, cap: basePixelCap))
+        let s = PageImageSlots(clientID: clientID, kind: .reader,
+                               policy: session.remotePages == nil ? .exact(min: 200, cap: basePixelCap) : .steps(PageWidthPolicy.ladder))
         s.apply = { [weak self] page, img in
             guard let self else { return }
             if img != nil { self.staleImages.remove(page) }
@@ -94,6 +96,8 @@ final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
     var pen: PenPreset = PenPresets.load().first ?? PenPresets.defaults[0]
     /// 手指也能写 / 擦（没有 Apple Pencil 的设备）；关着时手指只管滚动和缩放。
     var fingerDraws = false { didSet { toolChanged() } }
+    /// 写的归别处管（输入板）。nil = 本机的书。
+    weak var uplink: InkUplink?
     let inkGesture = InkGestureRecognizer()
     /// 长按选中的那个词（拖着扩大选区时，整个词始终留在选区里）；松手后为 nil。
     var selectedWord: (page: Int, rect: CGRect)? { didSet { updateSelectionHandles() } }
@@ -129,7 +133,7 @@ final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
     var settleWork: DispatchWorkItem?
     var bag = Set<AnyCancellable>()
 
-    init(session: DocSession, app: AppModel, workspace: WorkspaceManager) {
+    init(session: DocSession, app: AppModel, workspace: WorkspaceManager?) {
         self.session = session
         self.app = app
         self.workspace = workspace
@@ -153,6 +157,7 @@ final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
             addSubview(v)
         }
         overlay.selectionHandles.onDrag = { [weak self] in self?.handleDragged($0, start: $1, at: $2) }
+        follower.onSettled = { [weak self] in if let self, !self.tornDown { self.updateRealized() } }
         installObservers()
         installGestures()
     }
@@ -184,7 +189,7 @@ final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
     var paperColor: CGColor { ReaderPalette.paper(night: nightLive) }
     var voidColor: UIColor { ReaderPalette.void(night: nightLive) }
 
-    func undoStep(redo: Bool) { performUndo(redo: redo) }
+    func undoStep(redo: Bool) { if let uplink { uplink.undo(redo: redo) } else { performUndo(redo: redo) } }
 
     // MARK: 几何换算
 
@@ -222,7 +227,7 @@ final class ReaderView: UIView, UIScrollViewDelegate, InkSurface {
 
     /// 首次落位：基准 / 缩放 / 位置 / 首屏图在第一次上屏之前一次摆好。
     func setupIfPossible() {
-        guard session.pdf != nil, bounds.width >= 200, bounds.height >= 100, let lay = loadLayout() else { return }
+        guard session.hasPages, bounds.width >= 200, bounds.height >= 100, let lay = loadLayout() else { return }
         pageLayout = lay
         follower.pageCount = lay.pageCount
         canvasMarginState = CanvasMargin.margin(overflow: session.inkOverflow())

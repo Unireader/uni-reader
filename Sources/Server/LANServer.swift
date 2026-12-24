@@ -52,7 +52,16 @@ final class LANServer: ObservableObject {
     private var authToken: String
 
     /// 默认端口（平板按这几个连）。测试另给一组（`spike/udp-client-test.js` 用 18770~18772），免得连到用户正开着的 App。
-    static let defaultPorts = (http: UInt16(8770), ws: UInt16(8771), udp: UInt16(8772))
+    static let defaultPorts: (http: UInt16, ws: UInt16, udp: UInt16) = {
+#if DEBUG
+        // 自测给 iOS 输入板当服务端（`ios/pad-e2e.sh`）：另用一组端口，不和用户开着的那个撞
+        if let p = selfTestPort { return (p, p + 1, p + 2) }
+#endif
+        return (PadPairing.defaultPort, PadPairing.defaultPort + 1, PadPairing.defaultPort + 2)
+    }()
+#if DEBUG
+    static let selfTestPort = ProcessInfo.processInfo.environment["UNIREADER_SELFTEST_PADPORT"].flatMap(UInt16.init)
+#endif
     let httpPort: UInt16
     let wsPort: UInt16
     /// UDP 监听端口（仅原生客户端 RT 上行；浏览器永远 WS）。随 authOK 下发。
@@ -249,13 +258,13 @@ final class LANServer: ObservableObject {
     ///
     /// 挂在 **HTTP 监听器**上，服务端口 = `httpPort`（平板拿到地址后照旧按 8770/8771/8772 连）。
     /// 名字传 nil = 用系统的「电脑名称」，局域网里重名由 Bonjour 自动加序号。
-    /// TXT 只放配对码的**指纹**（`Pairing.fingerprint`），不放配对码本身：没配过的平板看得到、连不上，
+    /// TXT 只放配对码的**指纹**（`PadPairing.fingerprint`），不放配对码本身：没配过的平板看得到、连不上，
     /// 仍要扫码（2026-10-10 用户定）。读 [token] 是在主线程——`start()` 的调用方都在主线程，
     /// 「重置配对码」也是先换 [token] 再排队重启，所以重启后广播的一定是新码的指纹。
     private func advertise(on listener: NWListener) {
         var txt = NWTXTRecord()
         txt["v"] = "1"
-        txt["tk"] = Pairing.fingerprint(token)
+        txt["tk"] = PadPairing.fingerprint(token)
         listener.service = NWListener.Service(name: nil, type: Self.bonjourType, domain: nil, txtRecord: txt)
         listener.serviceRegistrationUpdateHandler = { change in
             switch change {
@@ -503,8 +512,7 @@ final class LANServer: ObservableObject {
                 rawSend(pageInfoDict(), to: conn)   // 立即告知当前页
                 return true
             } else {
-                send(["type": "authFail"], to: conn)
-                conn.cancel()
+                rawWrite(["type": "authFail"], to: conn) { conn.cancel() }   // 发出去了再断：马上断的话对面常常收不到，只当网络不好一直重连
                 return false
             }
         }

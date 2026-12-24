@@ -89,6 +89,8 @@ ARGS=(-UniReaderSelfTest "$OUT" -SelfTestLabel "$LABEL")
 # 编不出 / 起不来就不给地址，那几项自己报「跳过」（同端到端 spike/server-client-test.sh 的起法，端口错开）。
 SERVER_PID=""
 ENVS=(--env "CFFIXED_USER_HOME=$OUT/home")
+# 给 iOS 输入板当服务端（`ios/selftest.sh pad` 设这两个变量）：另一组端口，不和用户开着的 UniReader 撞
+[ -n "${UNIREADER_SELFTEST_PADPORT:-}" ] && ENVS+=(--env "UNIREADER_SELFTEST_PADPORT=$UNIREADER_SELFTEST_PADPORT" --env "UNIREADER_SELFTEST_PADDIR=${UNIREADER_SELFTEST_PADDIR:-}")
 if [ -z "$ONLY" ] || printf '%s' ",$ONLY" | grep -q ',server'; then
     if (cd server && swift build --disable-automatic-resolution --product unireader-server > "$OUT/server-build.log" 2>&1); then
         SBIN="$(cd server && swift build --disable-automatic-resolution --show-bin-path)/unireader-server"

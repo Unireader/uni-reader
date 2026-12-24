@@ -105,7 +105,7 @@ extension ReaderView {
 
     /// 实化窗口变了：缺图的页缓存命中同步取（无 pop-in），否则先顶兜底图再入队。
     func kickBaseRenders() {
-        guard let pdf = session.pdf else { return }
+        guard session.hasPages, let pageCount = pageLayout?.pageCount else { return }
         if basePixelW == 0 { adoptBaseWidth(currentBaseWidth()) }
         let w = basePixelW
         let zooming = isZooming
@@ -117,13 +117,14 @@ extension ReaderView {
                 setImage(i, hit)
                 continue
             }
-            guard images[i] == nil, i >= 0, i < pdf.pageCount else { continue }
+            guard images[i] == nil, i >= 0, i < pageCount else { continue }
             setImage(i, fallbackBase(page: i))
             // 缩放中不入队：此刻的宽度注定作废，别占住唯一的串行渲染队列
-            if !zooming { requestBase(key: key, doc: pdf, index: i, width: w) }
+            if !zooming { requestBase(key: key, index: i, width: w) }
         }
         for t in tiles { wanted.insert(tileKey(page: t.key, normRect: t.value.normRect)) }
         slots.want(wanted)
+        session.remotePages?.want(realized)
         reportHoldings()
     }
 
@@ -140,7 +141,7 @@ extension ReaderView {
     }
 
     func settleRender(nightRadius: Int = 0) {
-        guard let layout = pageLayout, let pdf = session.pdf, didSetup else { return }
+        guard let layout = pageLayout, session.hasPages, didSetup else { return }
         if session.liveStroke != nil { Probe.hit(.settleWhileWriting) }   // 自测：写字途中来了一次停手补渲（会动实化范围 / 笔迹层倍率）
         adoptBaseWidth(currentBaseWidth())
         let settled = updateRealized()
@@ -154,9 +155,9 @@ extension ReaderView {
         let w = basePixelW
         var wanted = Set<RenderKey>()
         // 贴片先行：放大超过基图上限后清晰全靠它，必须排在基图重渲之前
-        wanted.formUnion(refreshTiles(layout: layout, pdf: pdf))
+        if let pdf = session.pdf { wanted.formUnion(refreshTiles(layout: layout, pdf: pdf)) }   // 远端的页没有贴片，整页取大一档
         for i in Self.centerOutOrder(center: session.currentPageIndex, bounds: realized) {
-            guard i >= 0, i < pdf.pageCount else { continue }
+            guard i >= 0, i < layout.pageCount else { continue }
             let key = baseKey(i, width: w)
             wanted.insert(key)
             if let hit = PageRenderEngine.shared.cached(key) {
@@ -165,13 +166,14 @@ extension ReaderView {
                 // 屏幕上已经是这张（只是缓存那份引用被淘汰了）——不重渲
             } else {
                 if images[i] == nil { setImage(i, fallbackBase(page: i)) }   // 只替换不清空
-                requestBase(key: key, doc: pdf, index: i, width: w)
+                requestBase(key: key, index: i, width: w)
             }
         }
-        if nightRadius > 0 {
+        if nightRadius > 0, let pdf = session.pdf {
             wanted.formUnion(warmNeighborKeys(pdf: pdf, pageCount: layout.pageCount, width: w, radius: nightRadius))
         }
         slots.want(wanted)
+        session.remotePages?.want(realized)
         reportHoldings()
     }
 
@@ -197,16 +199,24 @@ extension ReaderView {
     /// `bounds` 内全部页，按离 `center` 由近及远（渲染优先级，`RenderOrder.centerOut`）。
     static func centerOutOrder(center: Int, bounds: ClosedRange<Int>) -> [Int] { RenderOrder.centerOut(center: center, bounds: bounds) }
 
-    func requestBase(key: RenderKey, doc: PDFDocument, index: Int, width: Int) {
+    func requestBase(key: RenderKey, index: Int, width: Int) {
         Probe.hit(.baseRequest)   // 页图发出一次出图请求（缩放中不该来）
         // 迟到守门（`PageSlotRule`）：页已滚出留图范围不写（图已在缓存里，滑回来照样命中）；宽度已变（连续缩放）的
         // 只在这页空着、夜间与增强参数都相符时先顶上，等正解替换
+        let current: (Int) -> RenderKey? = { [weak self] i in
+            guard let self, !self.tornDown, self.keepRange.contains(i) else { return nil }
+            return self.baseKey(i, width: self.basePixelW)
+        }
+        if let remote = session.remotePages {
+            remote.fetch(page: index, width: width, night: nightLive) { [weak self] img in
+                PageRenderEngine.shared.seed(img, forKey: key)
+                self?.slots.deliver(img, key: key, page: index, current: current)
+            }
+            return
+        }
+        guard let doc = session.pdf else { return }
         slots.request(.init(key: key, doc: doc, index: index, pixelWidth: width, night: nightLive, diskCache: !isZooming,
-                            align: session.pageAlign(index), enhance: enhanceLive), page: index,
-                      current: { [weak self] i in
-                          guard let self, !self.tornDown, self.keepRange.contains(i) else { return nil }
-                          return self.baseKey(i, width: self.basePixelW)
-                      })
+                            align: session.pageAlign(index), enhance: enhanceLive), page: index, current: current)
     }
 
     // MARK: 高倍清晰贴片

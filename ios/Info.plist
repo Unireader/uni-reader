@@ -31,6 +31,8 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_unireader-srv._tcp</string>
+		<!-- 开着平板服务的 Mac（输入板，PROTOCOL.md §8） -->
+		<string>_unireader._tcp</string>
 	</array>
 	<!-- 服务器是用户自己架的，地址由用户填，多半是局域网里的明文 HTTP -->
 	<key>NSAppTransportSecurity</key>
