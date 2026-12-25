@@ -16,7 +16,12 @@ struct ClientInfo: Identifiable, Equatable {
 final class LANServer: ObservableObject {
     /// 「启动时开平板服务」（设置页绑同一个键）。
     static let autoStartKey = "autoStartServer"
+    /// 三个端口都就绪了、平板连得上。
     @Published private(set) var isRunning = false
+    /// 用户要它开着（点了「启动」/ 启动时自动开）。端口占不到时是 true 而 `isRunning` 是 false：正等着重试。
+    @Published private(set) var isOn = false
+    /// 开不起来的原因（哪个端口、为什么），面板上照写；开起来了 = nil。
+    @Published private(set) var lastError: String?
     @Published private(set) var clientCount = 0
     /// 有平板连着。**所有 `broadcast*` / `push*` 的守卫用它而不是 `isRunning`**（2026-09-10 定）：
     /// 「开机自启服务」开着时服务常年在跑，没有一个客户端也照样为每次切标签/翻页把整篇笔迹
@@ -123,6 +128,12 @@ final class LANServer: ObservableObject {
     private var lastPagePNGEnd: CFAbsoluteTime = 0
     private var httpListener: NWListener?
     private var wsListener: NWListener?
+    // 开端口与重试（主线程，做法同 `MCPServer`）：`NWListener` 的失败是异步报的，构造时不抛错；失败了也不会自己恢复
+    /// 每开 / 关一轮 +1，旧监听器迟到的回调据此丢掉。
+    private var listenGen = 0
+    private var readyPorts: Set<UInt16> = []
+    private var retryDelay: TimeInterval = 1
+    private var retryWork: DispatchWorkItem?
     private var clients: [NWConnection] = []
     private var infoByConn: [ObjectIdentifier: ClientInfo] = [:]   // conn → 客户端信息（列表/踢除用）
     private var inboundCount = 0            // 主线程累加
@@ -161,20 +172,87 @@ final class LANServer: ObservableObject {
     // MARK: - 生命周期
 
     func start() {
-        guard !isRunning else { return }
-        do {
-            try startHTTP()
-            try startWS()
-            try startUDP()
-            setRunning(true)
-            startStats()
-        } catch {
-            NSLog("LANServer 启动失败: \(error)")
-            stop()
-        }
+        guard !isOn else { return }
+        isOn = true
+        retryDelay = 1
+        open()
     }
 
     func stop() {
+        isOn = false
+        lastError = nil
+        close()
+    }
+
+    /// 开三个端口。HTTP 挂着局域网广播（`advertise`），等另外两个都就绪了才开：平板看得到的就是连得上的。
+    private func open() {
+        listenGen += 1
+        do {
+            try startWS()
+            try startUDP()
+        } catch let e as PortError {
+            portFailed(e.port, e.error)
+        } catch {
+            portFailed(wsPort, error)
+        }
+    }
+
+    private struct PortError: Error { let port: UInt16, error: Error }
+
+    private func makeListener(_ params: NWParameters, port: UInt16) throws -> NWListener {
+        do { return try NWListener(using: params, on: NWEndpoint.Port(rawValue: port)!) } catch { throw PortError(port: port, error: error) }
+    }
+
+    /// 监听器的状态（在 `queue` 上报）→ 主线程记账。
+    private func watch(_ port: UInt16) -> (NWListener.State) -> Void {
+        let gen = listenGen
+        return { [weak self] state in
+            DispatchQueue.main.async {
+                guard let self, gen == self.listenGen else { return }
+                switch state {
+                case .ready: self.portReady(port)
+                case .failed(let e): self.portFailed(port, e)
+                default: break
+                }
+            }
+        }
+    }
+
+    private func portReady(_ port: UInt16) {
+        readyPorts.insert(port)
+        if readyPorts == [wsPort, udpPort] {
+            do { try startHTTP() } catch { portFailed(httpPort, (error as? PortError)?.error ?? error) }
+        } else if readyPorts.count == 3 {
+            retryDelay = 1
+            lastError = nil
+            isRunning = true
+            startStats()
+        }
+    }
+
+    /// 有一个端口开不起来（多半被别的程序占着）：三个都放掉，写明原因，过一会儿再试，端口空出来就自己好了。
+    private func portFailed(_ port: UInt16, _ error: Error) {
+        NSLog("LANServer 端口 \(port) 开不起来: \(error)")
+        close()
+        guard isOn else { return }
+        if case .posix(.EADDRINUSE)? = error as? NWError {
+            lastError = String(format: L("Port %d is in use by another program. The service starts once it is free."), Int(port))
+        } else {
+            lastError = String(format: L("Cannot listen on port %d: %@"), Int(port), error.localizedDescription)
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.isOn else { return }
+            self.open()
+        }
+        retryWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + retryDelay, execute: work)
+        retryDelay = min(retryDelay * 2, 10)
+    }
+
+    private func close() {
+        listenGen += 1
+        readyPorts = []
+        retryWork?.cancel(); retryWork = nil
         stopStats()
         maintenanceTimer?.cancel(); maintenanceTimer = nil
         udp?.stop(); udp = nil
@@ -189,11 +267,9 @@ final class LANServer: ObservableObject {
             self.infoByConn = [:]
             for c in toClose { c.cancel() }
         }
-        DispatchQueue.main.async {
-            self.clientCount = 0
-            self.clientList = []
-            self.isRunning = false
-        }
+        clientCount = 0
+        clientList = []
+        isRunning = false
     }
 
     /// 换一张配对码（面板上的「重置配对码」）。**在主线程调用。**
@@ -201,19 +277,15 @@ final class LANServer: ObservableObject {
     /// 旧码立即作废：连着的平板会被踢下线，安卓「历史设备」里那条也要重扫码才能再连
     /// ——这正是这颗按钮存在的意义（token 现在是持久的，不重置就永远是同一个）。
     ///
-    /// 两处细节都踩过：
-    /// - 鉴权用的 [authToken] 只在服务 queue 上碰，所以写它要 `queue.async`（排在 `stop()`
+    /// 🔴 鉴权用的 [authToken] 只在服务 queue 上碰，所以写它要 `queue.async`（排在 `stop()`
     ///   那个关连接的块后面，FIFO 保证新连接一定看到新码）；面板那份 [token] 在主线程写。
-    /// - `stop()` 把 `isRunning` 置回 false 是 `DispatchQueue.main.async` 的，此刻仍是 true
-    ///   → 紧接着调 `start()` 会被开头的 `guard !isRunning` 挡掉，服务就再也起不来。
-    ///   所以重启也得排到主线程队列的后面去。
     func resetToken() {
         let fresh = Pairing.resetToken()
-        let wasRunning = isRunning
-        if wasRunning { stop() }
+        let wasOn = isOn
+        if wasOn { stop() }
         queue.async { self.authToken = fresh }
         token = fresh
-        if wasRunning { DispatchQueue.main.async { self.start() } }
+        if wasOn { start() }
     }
 
     // MARK: - 页面推送（由 `AppModel.push` 在主线程调用）
@@ -242,8 +314,9 @@ final class LANServer: ObservableObject {
     private func startHTTP() throws {
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
-        let listener = try NWListener(using: params, on: NWEndpoint.Port(rawValue: httpPort)!)
+        let listener = try makeListener(params, port: httpPort)
         listener.newConnectionHandler = { [weak self] conn in self?.serveHTTP(conn) }
+        listener.stateUpdateHandler = watch(httpPort)
         advertise(on: listener)
         listener.start(queue: queue)
         httpListener = listener
@@ -411,8 +484,9 @@ final class LANServer: ObservableObject {
         let ws = NWProtocolWebSocket.Options()
         ws.autoReplyPing = true
         params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
-        let listener = try NWListener(using: params, on: NWEndpoint.Port(rawValue: wsPort)!)
+        let listener = try makeListener(params, port: wsPort)
         listener.newConnectionHandler = { [weak self] conn in self?.acceptWS(conn) }
+        listener.stateUpdateHandler = watch(wsPort)
         listener.start(queue: queue)
         wsListener = listener
     }
@@ -443,7 +517,8 @@ final class LANServer: ObservableObject {
         udp.onGap = { [weak self] session, seqs in
             self?.pendingNacks[session, default: []].formUnion(seqs)
         }
-        try udp.start(port: udpPort)
+        udp.onState = watch(udpPort)
+        do { try udp.start(port: udpPort) } catch { throw PortError(port: udpPort, error: error) }
         self.udp = udp
 
         let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -771,10 +846,6 @@ final class LANServer: ObservableObject {
     private func endpointString(_ conn: NWConnection) -> String {
         if case let .hostPort(host, _) = conn.endpoint { return "\(host)" }
         return "\(conn.endpoint)"
-    }
-
-    private func setRunning(_ v: Bool) {
-        DispatchQueue.main.async { self.isRunning = v }
     }
 
     // MARK: - 入站速率 stats（主线程 1s 采样）

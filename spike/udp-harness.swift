@@ -25,9 +25,11 @@ struct UDPHarness {
             emit(line)
         }
         server.start()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))   // isRunning 是异步回主线程设的
+        // 三个端口都就绪才算起来（异步报到主线程）
+        let end = Date().addingTimeInterval(3)
+        while !server.isRunning, server.lastError == nil, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
         guard server.isRunning else {   // 端口被占等：别让 node 端接着发包（发出去就可能落到别的程序上）
-            emit("FAILED LANServer 没起来（端口 18770~18772 被占？）")
+            emit("FAILED LANServer 没起来（端口 18770~18772 被占？）\(server.lastError ?? "")")
             exit(1)
         }
         emit("READY ws=\(server.wsPort) udp=\(server.udpPort) token=\(server.token)")

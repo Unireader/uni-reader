@@ -394,7 +394,7 @@ struct SettingsView: View {
             Section {
                 Toggle(L("Start tablet service on launch"), isOn: $autoStartServer)
                     .onChange(of: autoStartServer) { _, on in
-                        if on, !app.server.isRunning { app.server.start() }   // 打开即启，立即生效
+                        if on { app.server.start() }   // 打开即启，立即生效
                     }
             } header: {
                 Text(L("Tablet Service"))

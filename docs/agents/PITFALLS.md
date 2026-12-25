@@ -284,6 +284,10 @@ GLASS 浮层外壳、CURSOR 光标区域、STORE 工作区库、TEST 测试里�
 
 ## 平板上行 / 画板（主线程积压）
 
+- **`NWListener` 占不到端口不抛错**（2026-12-25 用户遇到）：构造和 `start` 都成功，失败只从 `stateUpdateHandler` 报 `.failed(EADDRINUSE)`；别的程序哪怕只占了
+  `127.0.0.1` 上的同一个端口也一样。原来 `LANServer.start()` 走完就当开起来了，8771 被另一个本地服务占着时面板照样显示「运行中」、手机一直连不上。
+  现在三个端口都 `.ready` 才算 `isRunning`；占不到就全放掉、`lastError` 写明哪个端口、1~10 秒退避重试（`MCPServer` 早就是这样）。新开监听器都要接 `stateUpdateHandler`。
+
 - `P-PAD-01` 🔴 **改笔迹编辑（框选移动 / 缩放 / 删除、擦除、粘贴）只改 `UniCore` 那一份**（清理方案 T7，2026-12-10）：原来四条路径各写一遍
   （Mac 阅读区 `ReaderView+Lasso`、草稿纸视图 `ScratchPadNSView`、平板页内 `AppModel.applyLassoMove`、平板纸上 `AppModel+Scratch`），
   改一份漏一份就是「平板上还有这个 bug」（2026-08-30 平板框选移动把笔迹压扁，只修了 Mac 本机那条）。现在屏幕几何在 `LassoGeometry`、

@@ -25,6 +25,9 @@ final class UDPTransport {
     /// REL 缺口回调：(session, 缺失 seq 列表)——LANServer 节流后经 WS 发 nack。在 queue 上调用。
     var onGap: ((UInt32, [UInt32]) -> Void)?
 
+    /// 监听器的状态（开没开起来），在 queue 上调用。`start` 之前设。
+    var onState: ((NWListener.State) -> Void)?
+
     private let queue: DispatchQueue
     private var listener: NWListener?
     private var flows: [NWConnection] = []
@@ -40,6 +43,7 @@ final class UDPTransport {
         params.allowLocalEndpointReuse = true
         let listener = try NWListener(using: params, on: NWEndpoint.Port(rawValue: port)!)
         listener.newConnectionHandler = { [weak self] conn in self?.accept(conn) }
+        listener.stateUpdateHandler = onState
         listener.start(queue: queue)
         self.listener = listener
     }

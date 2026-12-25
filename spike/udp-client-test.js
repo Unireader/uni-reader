@@ -34,7 +34,7 @@ function buildHarness() {
   const MOD = "/tmp/udp-harness-mod";
   require("fs").mkdirSync(MOD, { recursive: true });
   const m = spawnSync("swiftc", ["-parse-as-library", "-wmo", "-emit-module", "-emit-object", "-module-name", "UniCore",
-    "Packages/UniReaderKit/Sources/UniCore/LAN/UDPReorder.swift", "Packages/UniReaderKit/Sources/UniCore/Support/DiagLog.swift",
+    "Packages/UniReaderKit/Sources/UniCore/LAN/UDPReorder.swift", "Packages/UniReaderKit/Sources/UniCore/Support/DiagLog.swift", "Packages/UniReaderKit/Sources/UniCore/Support/L.swift", "Packages/UniReaderKit/Sources/UniCore/Pad/PadPairing.swift",
     // LANServer 的页宽阶梯取自 PageWidthPolicy.ladder（清理方案第 78 项），它所在的文件还用到 RenderKey
     "Packages/UniReaderKit/Sources/UniCore/Reader/PageSlotRules.swift", "Packages/UniReaderKit/Sources/UniCore/Reader/RenderKey.swift",
     "-emit-module-path", MOD + "/UniCore.swiftmodule", "-o", MOD + "/UniCore.o"], { stdio: "inherit" });

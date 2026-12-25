@@ -251,7 +251,7 @@ final class ServerPanelController: StackPanelController {
 
     private let startStop = NSButton(title: "", target: nil, action: nil)
     private let dot = NSView()
-    private let stateLabel = NSTextField(labelWithString: "")
+    private let stateLabel = NSTextField(wrappingLabelWithString: "")
     private let running = NSStackView()
     private let hostPicker = NSPopUpButton(frame: .zero, pullsDown: false)
     private var shownAddresses: [NetInfo.Address] = []
@@ -287,6 +287,8 @@ final class ServerPanelController: StackPanelController {
         dot.widthAnchor.constraint(equalToConstant: 10).isActive = true
         dot.heightAnchor.constraint(equalToConstant: 10).isActive = true
         stateLabel.textColor = .labelColor
+        stateLabel.isSelectable = false
+        stateLabel.preferredMaxLayoutWidth = width - inset * 2 - 24   // 端口被占的说明要折行
         stack.addArrangedSubview(row([dot, stateLabel, spacer()]))
 
         addPairingSection()
@@ -369,10 +371,10 @@ final class ServerPanelController: StackPanelController {
     private func queueRefresh() { refresher.request() }
 
     private func refresh() {
-        let on = server.isRunning
-        startStop.title = on ? L("Stop") : L("Start")
-        dot.layer?.backgroundColor = (on ? NSColor.systemGreen : NSColor.systemGray).cgColor   // 状态灯：开绿、关灰（系统色，不是标签次要色）
-        stateLabel.stringValue = on ? L("Server running") : L("Server stopped")
+        let on = server.isRunning, waiting = server.isOn && server.lastError != nil
+        startStop.title = server.isOn ? L("Stop") : L("Start")
+        dot.layer?.backgroundColor = (on ? NSColor.systemGreen : waiting ? .systemOrange : .systemGray).cgColor   // 状态灯：开绿、关灰（系统色，不是标签次要色）
+        stateLabel.stringValue = on ? L("Server running") : server.lastError ?? L("Server stopped")
         running.isHidden = !on
         if on {
             let net = NetWatch.shared
@@ -437,7 +439,7 @@ final class ServerPanelController: StackPanelController {
         copy.contentTintColor = copied ? .systemGreen : .labelColor
     }
 
-    @objc private func toggleServer() { if server.isRunning { server.stop() } else { server.start() } }
+    @objc private func toggleServer() { if server.isOn { server.stop() } else { server.start() } }
     @objc private func resetToken() { server.resetToken() }
 
     /// 临时换二维码用的 IP（选回第一个 = 回到跟着系统优先的那个走）。

@@ -10,6 +10,7 @@
 "Stop" = "Stop";
 "Server running" = "Server running";
 "Server stopped" = "Server stopped";
+"Port %d is in use by another program. The service starts once it is free." = "Port %d is in use by another program. The service starts once it is free.";
 "Scan the QR code with the UniReader app on your tablet:" = "Scan the QR code with the UniReader app on your tablet:";
 "Copy URL" = "Copy URL";
 "Address in the QR code" = "Address in the QR code";

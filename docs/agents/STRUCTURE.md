@@ -145,7 +145,7 @@
 - `Sources/Server/` — 平板的局域网服务（契约 `PROTOCOL.md`）：`LANServer`（HTTP 取页图等资源 + WebSocket 实时消息，平板连上先验 token；按需取的图由 `App/PadRenderService` 在服务队列上出）、`WireCodec`（二进制线格式编解码，与安卓 `WireCodec.kt`、测试用 `spike/wire.js` 逐字节一致）、`Pairing`（持久配对 token、配对码指纹、二维码）、`PageRenderer`（给平板的页图出图与编码，默认 JPEG）、`UDPTransport`（UDP RT 上行，纯逻辑 `UniCore/LAN/UDPReorder`，`PROTOCOL.md §6`）、
   `NetInfo` / `NetWatch`（本机全部 IPv4 + 网络变化自动重扫，平板二维码与 MCP 的地址 / `Origin` 放行表共用，`MCP-PLAN.md §23`）。平板相关的 App 一侧：`App/AppModel+PadInput`（上行输入）、`+PadPush`（推当前页、布局与视口）、`+RadialMenu`（环形选笔盘与长按，Mac 端判）、`App/PageDiskCache`（平板页图磁盘缓存）。
   🔴 改协议先改 `PROTOCOL.md`，三端字节级一致；平板笔迹以 Mac 为真源（Mac 全量回传、平板只即时画当前这一笔）；MCP 与它不共用端口和队列。
-  测试：界面测试 `WireCodecTests`、`LANQueryTests`、`PairingFingerprintTests`、`PadRenderServiceTests`、`PageDiskCacheTests`，`UniCoreTests/UDPReorderTests`，`spike/udp-client-test.js`、`spike/wire-cross-test.js`；自测 `ink`、`padMirror`、`padRequests`、`padExercise`。
+  测试：界面测试 `WireCodecTests`、`LANQueryTests`、`LANServerPortTests`（端口被占）、`PairingFingerprintTests`、`PadRenderServiceTests`、`PageDiskCacheTests`，`UniCoreTests/UDPReorderTests`，`spike/udp-client-test.js`、`spike/wire-cross-test.js`；自测 `ink`、`padMirror`、`padRequests`、`padExercise`。
 
 ### MCP、Agent 与深链
 
