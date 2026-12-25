@@ -43,7 +43,8 @@ final class MarkdownNoteViewController: UIViewController {
         editor.engine.propertiesCollapsed = true   // 开头的属性栏先收着，点三角展开
         editor.resolveEmbed = { [weak self] name in self?.embedded(name) }
         editor.onTextChange = { [weak self] _ in self?.autosave.touch() }
-        editor.onPasteImageMarkdown = { [weak self] image in self?.store(image) }
+        editor.onPasteImageMarkdown = { [weak self] image in self?.store(image) }   // 拖进来的图也走这里
+        editor.usesFindBar = true   // 系统的查找栏，带替换；外接键盘的 ⌘F / ⌘G 也归它
         if readOnly {
             editor.engine.setEditable(false)
             navigationItem.subtitle = L("Server mirror · read-only")
@@ -157,7 +158,7 @@ final class MarkdownNoteViewController: UIViewController {
     // MARK: 菜单
 
     private func menu() -> [UIMenuElement] {
-        var out: [UIMenuElement] = []
+        var out: [UIMenuElement] = [UIAction(title: L("Find…"), image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in self?.editor.showFindBar() }]
         if editor.text.contains("||") || editor.text.contains("[!hide]") {
             out.append(UIAction(title: L("Show All Hidden Content"), image: UIImage(systemName: "eye")) { [weak self] _ in self?.editor.showAllHidden(true) })
             out.append(UIAction(title: L("Hide All Hidden Content"), image: UIImage(systemName: "eye.slash")) { [weak self] _ in self?.editor.showAllHidden(false) })

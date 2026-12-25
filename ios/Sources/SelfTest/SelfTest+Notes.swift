@@ -81,6 +81,22 @@ extension SelfTest {
         check(disk().hasSuffix("还没存"), "离开前立刻补存")
         await pause(0.4)
         shot("9c-笔记编辑")
+        check(!e.spellCheck, "拼写检查关着（用户定）")
+        // 页内查找：系统的查找栏，找到的那处选中
+        e.select(NSRange(location: 0, length: 0))
+        e.showFindBar()
+        check(await wait { e.findInteraction?.isFindNavigatorVisible == true }, "查找栏打开")
+        await pause(0.4)
+        e.findInteraction?.searchText = "手机上写的"   // 只换栏里的字；用户打字时才会自己搜，这里替它搜
+        let find = e.findInteraction?.activeFindSession
+        find?.performSearch(query: "手机上写的", options: nil)
+        check(await wait { find?.resultCount == 1 }, "查到一处", "\(find?.resultCount ?? -1) 处")
+        if e.selectedText != "手机上写的" { find?.highlightNextResult(in: .forward) }
+        check(await wait { e.selectedText == "手机上写的" }, "查到的那处选中", e.selectedText)
+        await pause(0.4)
+        shot("9e-笔记查找")
+        e.findInteraction?.dismissFindNavigator()
+        check(await wait { e.findInteraction?.isFindNavigatorVisible == false }, "查找栏收起")
         _ = e.resignFirstResponder()
 
         // 点 [[样书#page=12]]：打开那本书、停在第 12 页，返回还是这篇笔记

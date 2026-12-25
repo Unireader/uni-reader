@@ -66,8 +66,8 @@
 
 ## 6. 已知缺口
 
-- **Markdown**：编辑与只读都用引擎 v0.53.0 的 iOS 视图，接法在 `NoteText`，外观与链接、图片的找法和 Mac 同一份（`MarkdownLook`、`WorkspaceWikiIndex+Engine`）；存盘与外部改动的规矩同 Mac 的 `MarkdownDocView`。
-  还没接的：查找栏、输入 `[[` 时的候选、挪目录、SVG 图片（要给 `MDImageLoader.decodeSVG`，眼下是占位框）、```grapher / ```anim（显示成代码）、习题链接。
+- **Markdown**：编辑与只读都用引擎 v0.54.0 的 iOS 视图，接法在 `NoteText`，外观与链接、图片的找法和 Mac 同一份（`MarkdownLook`、`WorkspaceWikiIndex+Engine`）；存盘与外部改动的规矩同 Mac 的 `MarkdownDocView`。
+  还没接的：输入 `[[` 时的候选、挪目录、SVG 图片（要给 `MDImageLoader.decodeSVG`，眼下是占位框）、```grapher / ```anim（显示成代码）、习题链接。
   删掉的笔记挪进笔记目录下的 `.trash`（iOS 没有系统废纸篓可用），在书库「更多」›「最近删除」里放回（本机删的不记得原来在哪一层，放回最外层）。
   没试过：第三方输入法、外接键盘、iPad。
 - **习题**：判题、筛选、草稿都在共用的 `ExerciseDeck`，哪些东西什么时候露出来同 Mac 的 `ExercisePracticeView`。没做的：iPad 上文章和题目并排、自己框原题区域、设置章节 / 移到分组 / 解除关联、清除做题记录、

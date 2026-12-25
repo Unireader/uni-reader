@@ -93,12 +93,10 @@ enum MarkdownLook {
             MathPopover.show(click, in: v)
             return true
         }
-        // 拼写检查一律关掉（2026-12-17 用户定「默认关闭，我用不上」）：引擎 v0.51.0 在主线程逐段调系统拼写检查，
-        // 折叠 / 滚动后整段卡住转彩虹圈；v0.51.1 已改成后台查，但仍按用户的决定关着（PITFALLS P-MD-08）
-        v.spellCheck = false
-#else
-        v.spellCheckingType = .no
 #endif
+        // 拼写检查一律关掉（2026-12-17 用户定「默认关闭，我用不上」）：引擎 v0.51.0 在主线程逐段调系统拼写检查，
+        // 折叠 / 滚动后整段卡住转彩虹圈；v0.51.1 已改成后台查，但仍按用户的决定关着（PITFALLS P-MD-08）。iOS 从 v0.54.0 起也有，同样关
+        v.spellCheck = false
     }
 
     @MainActor static func track(_ v: MarkdownStaticView) {
