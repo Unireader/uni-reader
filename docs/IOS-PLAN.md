@@ -99,6 +99,7 @@
 
 ## 8. 踩过的坑
 
+- **平板上内容左右要贴安全区**：26 的书库栏浮在内容上面，贴 `view.leadingAnchor` 的界面左边一截会被它盖住（笔记、画板、习题都中过，2026-12-25 示例工作区那边看截图发现）；iPadOS 17 的虚拟机里两栏是分开的，看不出来。自测 `besideLibrary` 查，新加的内容界面照着加一条。
 - **重排钉回用的位置要跟着跳转走**：`ReaderView.refit` 用 `lastEmitted` 钉回，跟随途中不上报、它也就不更新，从目录 / 搜索 / 回顾点跳过去后不碰屏幕直接旋转，会回到跳转前（2026-12-25 自测抓到）。`followStep` 里一起记。
 - 🔴 **没有 `DocTabModel` 的会话要自己给 `inkLayers`**：笔迹按可见图层过滤，图层是空的就一笔不画，而数据、落库、同步全都正常（2026-12-25 输入板，看截图才发现）。写自测时核对「画出来了」（`PageLayerGroup.ink` 有笔迹、有位图），别只核对数据。
 - 🔴 **手机上（分栏收起）别在同一拍里既换掉正显示的内容、又退回书库**：两栏共用一条导航栈，系统抛 `Layout requested for visible navigation bar`（2026-12-24 真机自测抓到，Catalyst 是并排的、跑不出来）。先 `show(.primary)`，书库露面后再换（`WorkspaceSplitController.boardGone`）。

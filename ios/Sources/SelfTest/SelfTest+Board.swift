@@ -41,6 +41,7 @@ extension SelfTest {
         check(await wait { c.imagesLayer.hasImage(s.boardImages[0].image) && items().count == 3 }, "图显示出来并落库", "\(items().count) 条")
         await pause(0.4)
         shot("11a-画板")
+        besideLibrary(c, "画板")
         c.tool = .read
 
         // 到底接着往上拉：加一页，一次手势只加一页

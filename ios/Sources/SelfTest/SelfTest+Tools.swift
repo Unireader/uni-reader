@@ -6,6 +6,14 @@ import UniStore
 
 /// 选字手柄、框选、图层。都在样书第 10 页上做；做完页面上的笔迹数和做之前一样（后面的「重开后都在」要数）。
 extension SelfTest {
+    /// 平板上书库和内容并排，26 的书库栏是浮在内容上面的：内容要从它右边开始，不然左边一截被盖住。手机上（一层层推入）不用查。
+    func besideLibrary(_ v: UIView, _ what: String) {
+        guard let split = v.window?.rootViewController as? UISplitViewController, !split.isCollapsed, split.displayMode != .secondaryOnly,
+              let library = split.viewController(for: .primary)?.view else { return }
+        let edge = library.convert(library.bounds, to: nil).maxX, left = v.convert(v.bounds, to: nil).minX
+        check(edge > 100 && left >= edge - 0.5, "\(what)没被书库盖住", "书库到 \(edge)，内容从 \(left) 起")
+    }
+
     /// 拖选区两端的手柄。
     func handles(_ r: ReaderView) async {
         let h = r.overlay.selectionHandles

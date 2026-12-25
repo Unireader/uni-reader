@@ -34,7 +34,8 @@ class ScratchPadViewController: UIViewController, PHPickerViewControllerDelegate
         view.addSubview(canvas)
         NSLayoutConstraint.activate([
             canvas.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), canvas.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            canvas.leadingAnchor.constraint(equalTo: view.leadingAnchor), canvas.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            // 左右贴安全区：平板上书库栏浮在内容上面，贴屏幕边的话左边一截被它盖住
+            canvas.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), canvas.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
         ])
         canvas.onToolChange = { [weak self] in self?.updateItems() }
         ink.surface = canvas

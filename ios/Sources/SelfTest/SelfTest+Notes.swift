@@ -48,6 +48,7 @@ extension SelfTest {
         check(e.text == Self.noteText && !vc.hasUnsaved, "显示的就是文件里的原文，打开不算改过")
         await pause(0.5)
         shot("9a-笔记")
+        besideLibrary(e, "笔记")
 
         // 外面改了文件（同步拉来的也走这里）
         let more = Self.noteText + "\n\n末尾加一段。"

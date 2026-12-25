@@ -38,6 +38,7 @@ extension SelfTest {
         let outside = column.subviews.filter { !$0.isHidden && ($0.convert($0.bounds, to: vc.view).minX < 0 || $0.convert($0.bounds, to: vc.view).maxX > vc.view.bounds.width + 0.5) }
         check(outside.isEmpty && column.bounds.width > 200, "整列都在屏幕里", "\(outside.map { "\(type(of: $0)) \($0.convert($0.bounds, to: vc.view))" })")
         shot("12a-选择题")
+        besideLibrary(column, "习题")
         vc.retry()
         check(deck.answer(for: now()) == nil && vc.explanation.isHidden && vc.options.count == 4, "再做一次：解析又藏起来")
         vc.toggle("A")
