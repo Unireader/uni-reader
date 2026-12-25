@@ -1,3 +1,4 @@
+import Combine
 import UIKit
 import UniCore
 import UniStore
@@ -62,6 +63,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
     private let library: LibraryViewController
     private let detail = UINavigationController()
     private var closed = false
+    private var pageWatch: AnyCancellable?
 
     init(workspace: WorkspaceManager, router: AppRouter) {
         self.workspace = workspace
@@ -117,6 +119,9 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         } else {
             closeScreens()   // 换书：上一本先结清落库，再装下一本（`setViewControllers` 随后把它换掉）
             r = ReaderViewController(workspace: workspace, documentId: documentId)
+            // 平板上书库和书并排：翻页后书库里那一行的页码跟着变
+            pageWatch = r.session.$currentPageIndex.removeDuplicates().debounce(for: .seconds(0.2), scheduler: DispatchQueue.main)
+                .sink { [weak self] _ in self?.library.refreshRow(documentId) }
             detail.setViewControllers((fromLink ? detail.viewControllers.filter { !($0 is any DocScreen) && !Self.isPlaceholder($0) } : []) + [r], animated: false)
         }
         if page != nil || note != nil { r.reveal(page: page, note: note, frac: frac) }

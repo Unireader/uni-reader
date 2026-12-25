@@ -69,7 +69,7 @@
 - **Markdown**：编辑与只读都用引擎 v0.54.0 的 iOS 视图，接法在 `NoteText`，外观与链接、图片的找法和 Mac 同一份（`MarkdownLook`、`WorkspaceWikiIndex+Engine`）；存盘与外部改动的规矩同 Mac 的 `MarkdownDocView`。
   还没接的：输入 `[[` 时的候选、挪目录、SVG 图片（要给 `MDImageLoader.decodeSVG`，眼下是占位框）、```grapher / ```anim（显示成代码）、习题链接。
   删掉的笔记挪进笔记目录下的 `.trash`（iOS 没有系统废纸篓可用），在书库「更多」›「最近删除」里放回（本机删的不记得原来在哪一层，放回最外层）。
-  没试过：第三方输入法、外接键盘、iPad。
+  没试过：第三方输入法、外接键盘。
 - **习题**：判题、筛选、草稿都在共用的 `ExerciseDeck`，哪些东西什么时候露出来同 Mac 的 `ExercisePracticeView`。没做的：iPad 上文章和题目并排、自己框原题区域、设置章节 / 移到分组 / 解除关联、清除做题记录、
   列表里多选批量操作、让 Agent 批改（iOS 上没有 Agent）；链接里的 `redo=` 不认，按「错题才重来」处理。
 - **日程**：没有「请 Agent 排计划」（iOS 上没有 Agent），没有到点提醒。
@@ -77,14 +77,17 @@
   填空题与主观题只能看题（Mac 不收平板的作答，草稿纸能用）；批注的卡片不展开在页上，点图钉看。
   Pencil 落笔不等；手指落笔先等 0.12 秒或挪开一小段再发，第二根手指在这之前落下就当滚动。
 - **Grapher 图形块**：渲染框架只有 macOS 目标，要给 `grapher-ng` 加 iOS 目标。
-- Apple Pencil 的压感用的是系统当场给的估计值，没有接事后修正；压感曲线（幂 0.6）是估的，要有 iPad 才能调。Pencil 双击 / 挤压、悬停都没接。
+- Apple Pencil 的压感用的是系统当场给的估计值，没有接事后修正；压感曲线（幂 0.6）是估的，手感要有真 iPad 才能调（2026-12-25 在 iPadOS 17 虚拟机里试过手写笔：每秒 240 个点全收到、压感连续、手掌蹭到不断笔，见 §7）。Pencil 双击 / 挤压、悬停都没接。
 - 库里已有的 OCR 文字能搜能选，iOS 上还不能新识别。
 
 ## 7. 运行与测试
 
 - 只编译：`bash ios/build.sh`。装到接着的设备：`--install`；装好并在设备上跑自测：`--test`（报告与截图拷回 `build/dev/ios/device-test/`；后面加 `read` / `rest` 只跑一份）。
 - **签名**：公司团队 T8F5T6HKG8（用户 2026-12-24 定「先用这个」），App ID 与 iPhone 12 已登记。换新设备 / 描述文件过期时用一次 `--register`（会改开发者账号，先问用户）。
-- **模拟器**：本机没装 iOS 模拟器运行时，用户执行 `xcodebuild -downloadPlatform iOS`。iPad 的排版在有 iPad 之前只能靠它看。
+- **模拟器**：本机没装 iOS 模拟器运行时，用户执行 `xcodebuild -downloadPlatform iOS`。iPad 的排版在有 iPad 之前靠它或下面的虚拟机看。
+- **iPadOS 虚拟机**（用户自己的 `UniXNU-qemu` 工程，iPadOS 17.7，2026-12-25 起）：`install-app.py` 能把 App 装进去。我们最低要 26，装的是另编的 17 版（新接口用替身顶上，没有玻璃与副标题，
+  不进仓库，本机在 `build/dev/ios/vm17/`：`build.sh` 编，`vm.sh install` / `vm.sh selftest [read|rest|pencil]`）。`pencil` 这份（`SelfTest+Pencil`）是 App 出题、虚拟机的手写笔工具替人画，走真的系统触摸。
+  看得了 iPad 排版、手写笔、手掌误触；看不了 26 的外观、手感与真机性能。🔴 虚拟机由另一个会话维护，用之前先问它。
 - **自测**：`bash ios/selftest.sh`（连编译约 1 分钟）。分两份同时跑：`read` = 阅读与标注，`rest` = 笔记 / 画板 / 习题 / 连服务器，各用各的家目录与报告；真机上一份顺着跑完。同一份 UIKit 代码以 Mac Catalyst 方式直接在 Mac 上跑，另起包名、临时家目录、不抢前台：建工作区 → 导入 → 出图 → 跳页 / 滚动 / 缩放 →
   选字高亮 / 批注 → 写 / 擦 / 撤销 → 改宽度 → 夜间 → 合上重开，逐项核对界面状态与库里的数据并截图（`ios/Sources/SelfTest/`，只在 Debug 包里；真机上用 `ios/build.sh --test`）。
   另起一台只听本机的临时服务器（端口 18792，跑完就关），测连服务器：下载工作区、PDF 自动下、开着时收别的设备的改动且页面不动、本机改动推上去、断网照写、连上补传

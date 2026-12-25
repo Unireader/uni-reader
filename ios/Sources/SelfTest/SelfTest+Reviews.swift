@@ -20,6 +20,10 @@ extension SelfTest {
         }
         s.jump(page: 3, frac: 0, kind: .list)
         _ = await wait { s.currentPageIndex == 3 && !r.follower.isActive }
+        if let split = vc.splitViewController, !split.isCollapsed,
+           let library = (split.viewController(for: .primary) as? UINavigationController)?.viewControllers.first as? LibraryViewController {
+            check(await wait(3) { library.selfTestDetail(doc) == "4 / 30" }, "书库和书并排：翻页后书库里的页码跟着变", library.selfTestDetail(doc) ?? "没有这一行")
+        }
         ReviewMark.lastTag = ""
         r.onAddReview(3, 0.4)
         let filled = await fill("极限")

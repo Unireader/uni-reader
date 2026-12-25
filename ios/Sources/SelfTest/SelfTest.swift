@@ -11,7 +11,7 @@ import UniStore
 final class SelfTest {
     let router: AppRouter
     private let window: UIWindow
-    private let out: URL
+    let out: URL
     private var lines: [String] = []
     private var failed = 0
     private let began = Date()
@@ -41,7 +41,7 @@ final class SelfTest {
         }
         Task {
             // `UNIREADER_SELFTEST_PART`：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器；不给 = 这两份都跑。
-            // pad = 输入板，要另一头有 Mac 端（`ios/selftest.sh pad`）。
+            // pad = 输入板，要另一头有 Mac 端（`ios/selftest.sh pad`）。pencil = 经系统触摸写字，要另一头替人画（`SelfTest+Pencil`）。
             // 互不依赖、各用各的工作区，Mac 上分两份同时跑
             let part = ProcessInfo.processInfo.environment["UNIREADER_SELFTEST_PART"]
             do {
@@ -50,6 +50,8 @@ final class SelfTest {
                 Self.removeLeftovers()
                 if part == "pad" {
                     try await pad()
+                } else if part == "pencil" {
+                    try await pencil()
                 } else {
                     if part != "rest" { try await reading() }
                     if part != "read" { try await writingThings(); try await serverSync() }

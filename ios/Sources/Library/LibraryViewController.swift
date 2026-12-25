@@ -239,6 +239,20 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
 
     private func refreshRows() { reload(animated: false) }
 
+    /// 只重填看得见的那一行（不重给快照：带层级的段会跟着收起来）。
+    func refreshRow(_ id: String) {
+        guard let ip = data.indexPath(for: id), let cell = collectionView.cellForItem(at: ip) as? UICollectionViewListCell else { return }
+        fill(cell, id)
+    }
+
+#if DEBUG
+    /// 自测：某本书那一行的小字。
+    func selfTestDetail(_ id: String) -> String? {
+        data.indexPath(for: id).flatMap { collectionView.cellForItem(at: $0) as? UICollectionViewListCell }
+            .flatMap { ($0.contentConfiguration as? UIListContentConfiguration)?.secondaryText }
+    }
+#endif
+
     private func fill(_ cell: UICollectionViewListCell, _ id: String) {
         if let ref = noteRef(id) {
             var c = UIListContentConfiguration.cell()
@@ -300,7 +314,9 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         c.text = d.title
         c.textProperties.numberOfLines = 2
         c.image = UIImage(systemName: "doc.text")
-        c.secondaryText = d.pageCount > 0 ? "\(min(d.readPage + 1, d.pageCount)) / \(d.pageCount)" : nil
+        // 开着的那本看眼下在哪页：库里的进度存了也不重发文档列表
+        let page = workspace.readers.tabs.first { $0.docID == id && !$0.closed && $0.session.hasPages }?.session.currentPageIndex ?? d.readPage
+        c.secondaryText = d.pageCount > 0 ? "\(min(page + 1, d.pageCount)) / \(d.pageCount)" : nil
         c.secondaryTextProperties.color = .label
         cell.contentConfiguration = c
         var acc: [UICellAccessory] = []
