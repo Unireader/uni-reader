@@ -79,21 +79,32 @@ import Testing
     }
 
     /// 跟到位后只通知一次，通知时抑制已经解除（阅读区据此补「当前页」）；中途复位的不通知。
+    /// 每一步的时刻自己给，不按真实时间跑：和别的测试抢主线程时，半秒里可能一步都轮不到（2026-12-25 GitHub 上就这样没过）。
     @MainActor @Test func settledOnceAfterSuppressionEnds() async throws {
         let f = ScrollFollower()
         f.pageCount = 10
         var calls: [Bool] = []
         f.onSettled = { [unowned f] in calls.append(f.isSuppressing) }
-        func run(_ seconds: Double) async throws {
-            let end = CACurrentMediaTime() + seconds
-            while CACurrentMediaTime() < end { _ = f.step(now: CACurrentMediaTime()); try await Task.sleep(for: .milliseconds(8)) }
+        func steps(_ n: Int) {
+            let t0 = CACurrentMediaTime()
+            for i in 1...n where f.isActive { _ = f.step(now: t0 + Double(i) / 120) }
+        }
+        /// 比「停下后 0.1 秒通知」晚的一刻：该来的都来过了。
+        func later() async {
+            await withCheckedContinuation { c in DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { c.resume() } }
         }
         f.apply(ScrollAnchor(page: 5, frac: 0.5, seq: 1, origin: "pad"))
-        try await run(0.5)
-        #expect(calls == [false])
+        steps(240)
+        #expect(!f.isActive, "跟到位就停")
+        #expect(f.isSuppressing && calls.isEmpty, "停下的当下还没通知")
+        await later()
+        #expect(calls == [false], "通知一次，那时抑制已经解除")
+
         f.apply(ScrollAnchor(page: 2, frac: 0, seq: 2, origin: "pad"))
+        steps(5)
+        #expect(f.isActive, "还在跟")
         f.reset()
-        try await run(0.4)
-        #expect(calls.count == 1)
+        await later()
+        #expect(calls.count == 1, "中途复位的不通知")
     }
 }
