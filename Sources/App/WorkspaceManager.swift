@@ -133,11 +133,14 @@ final class WorkspaceManager: ObservableObject {
         _ = try LibraryStore(workspaceFolder: url)
     }
 
-    /// 首次无工作区时的默认：应用支持目录下的 DefaultWorkspace.unrd（包）。
+    /// App 自己存东西的地方：应用支持目录下的 `UniReader/`。
+    static func supportFolder() -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("UniReader", isDirectory: true)
+    }
+
+    /// 没有「上次使用的工作区」时的默认：`supportFolder()` 里的 DefaultWorkspace.unrd（包）。
     static func defaultFolder() -> URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("UniReader", isDirectory: true)
-            .appendingPathComponent("DefaultWorkspace.\(packageExtension)", isDirectory: true)
+        let base = supportFolder().appendingPathComponent("DefaultWorkspace.\(packageExtension)", isDirectory: true)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         return base
     }

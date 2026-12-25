@@ -54,7 +54,7 @@ final class SelfTest {
                     try await pencil()
                 } else {
                     if part != "rest" { try await reading() }
-                    if part != "read" { try await writingThings(); try await serverSync() }
+                    if part != "read" { try await writingThings(); try await starter(); try await serverSync() }
                 }
             } catch { check(false, "中断：\(error)") }
             log(failed == 0 ? "结论：PASS" : "结论：FAIL（\(failed) 项）")

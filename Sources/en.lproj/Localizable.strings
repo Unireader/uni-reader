@@ -1823,3 +1823,6 @@
 "Please turn this handwriting into LaTeX." = "Please turn this handwriting into LaTeX.";
 "Handwritten Formulas" = "Handwritten Formulas";
 "An OpenAI-compatible chat model that accepts images. Select handwriting with the lasso, then right-click › Recognize as Formula." = "An OpenAI-compatible chat model that accepts images. Select handwriting with the lasso, then right-click › Recognize as Formula.";
+"Sample Workspace" = "Sample Workspace";
+"File" = "File";
+"Window" = "Window";

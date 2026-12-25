@@ -193,10 +193,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 启动时：上次退出时开着哪几个工作区的窗口，就原样开回来（各自的标签由 `TabsModel.restoreTabs` 恢复）；
-    /// 退出前全关掉了 → 只显示启动页。还没有这条记录（老版本升级上来的第一次）→ 照旧开上次的工作区。
+    /// 退出前全关掉了 → 只显示启动页。还没有这条记录：第一次打开 App → 装好示例工作区并打开它；老版本升级上来的第一次 → 照旧开上次的工作区。
     /// 服务器工作区经 `route` 先同步再开窗。
     private func restoreWindowsAtLaunch() {
         guard let saved = UserDefaults.standard.array(forKey: Self.openWindowsKey) as? [String] else {
+            WorkspaceRegistry.shared.installStarterOnFirstLaunch()
             openLastWorkspace()
             return
         }

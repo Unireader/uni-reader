@@ -82,6 +82,7 @@ struct SelfTestCase {
         .init(key: "convertToImported", title: "引用目录「转为导入」（引用那段没了、Notes/ 下多出同名目录、标签跟过去、刚打的字还在、原目录还在）", run: NoteSourceCases.convertToImported),
         .init(key: "renameRelinks", title: "侧栏改名联动改链接（#小节与别名不动；开着那篇没存的字还在、只在编辑区里的链接也换；标签跟过去）", run: NoteRenameCases.renameRelinks),
         .init(key: "inkPagingJump", title: "笔迹按页装载（跳远再跳回那页不缺不重；擦一笔滚远滚回再撤销，库里与擦之前一致）", run: InkPagingCases.inkPagingJump),
+        .init(key: "starter", title: "第一次打开 App 时的示例工作区（两个标签按预设开出来、停在使用指南；书页标注 / 笔记 / 画板都在）", run: StarterCases.starter),
         .init(key: "webDocData", title: "网页课件的数据（页面存的数据进库、重开读得回；改名 / 换首页 / 重新导入数据还在；Agent 改课件标签当场刷新、Agent 写的数据页面读得到）", run: WebDocCases.webDocData),
         .init(key: "mcpImports", title: "Agent 从本机文件批量导入（笔记目录 / 长文文件 / 引用目录 / 题库文件 / 整套资料清单；默认不覆盖、重跑不重复）", run: MCPImportCases.imports),
         .init(key: "mcpNoteMoves", title: "Agent 给笔记改名 / 挪地方时开着的界面（字不丢、编辑区不关；只改大小写；挪进引用目录；挪目录顺序还在）", run: MCPNoteMoveCases.noteMoves),

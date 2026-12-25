@@ -62,6 +62,10 @@ targets:
     platform: macOS
     sources:
       - path: Sources
+      # 示例工作区（docs/STARTER-WORKSPACE.md）：整个目录原样放进 App 包的 Resources/Starter/
+      - path: starter/seed/mac/Starter
+        type: folder
+        buildPhase: resources
     scheme:
       testTargets:
         - UniReaderTests

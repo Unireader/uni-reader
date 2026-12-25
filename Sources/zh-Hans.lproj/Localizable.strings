@@ -1825,3 +1825,6 @@
 "Please turn this handwriting into LaTeX." = "请把这段手写内容转成 LaTeX。";
 "Handwritten Formulas" = "手写公式识别";
 "An OpenAI-compatible chat model that accepts images. Select handwriting with the lasso, then right-click › Recognize as Formula." = "填一个 OpenAI 兼容、能看图的对话模型。用框选选中笔迹后，右键 ›「识别为公式」。";
+"Sample Workspace" = "示例工作区";
+"File" = "文件";
+"Window" = "窗口";

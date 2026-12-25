@@ -265,6 +265,26 @@ final class WorkspaceRegistry: ObservableObject {
         return WorkspaceManager.defaultFolder()
     }
 
+    /// 第一次打开 App（没用过任何工作区）：装好示例工作区、设成「上次使用的」，随后照常开窗（`docs/STARTER-WORKSPACE.md`）。
+    /// 用过又删掉的不再装：那时已经有「上次使用的工作区」这条记录了。装不成就算了，照旧开空的默认工作区。
+    func installStarterOnFirstLaunch() {
+        guard UserDefaults.standard.string(forKey: lastKey) == nil, recents.isEmpty, let seed = StarterWorkspace.seed() else { return }
+        do {
+            UserDefaults.standard.set(Self.key(try Self.installStarter(seed, in: WorkspaceManager.supportFolder()).folder), forKey: lastKey)
+        } catch {
+            DiagLog.ws("示例工作区没装成，照旧开默认工作区：\(error)")
+        }
+    }
+
+    /// 装一份示例工作区，并写好它第一次打开时开哪两个标签：使用指南在前，清单那篇笔记在后。
+    static func installStarter(_ seed: URL, in dir: URL) throws -> StarterWorkspace.Installed {
+        let name = L("Sample Workspace")
+        let got = try StarterWorkspace.install(seed: seed, to: dir.appendingPathComponent("\(name).\(WorkspaceManager.packageExtension)", isDirectory: true), name: name)
+        let guide = TabContent.pdf(documentID: got.documentId)
+        TabsModel.presetTabs([guide, .markdown(got.note)], active: guide, folder: got.folder)
+        return got
+    }
+
     // MARK: - 打开工作区的唯一路由
 
     /// **打开某个工作区 = 开一个属于它的窗口**（已有窗口则激活它），而不是把某个窗口换过去。

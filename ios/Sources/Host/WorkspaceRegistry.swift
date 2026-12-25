@@ -84,6 +84,26 @@ final class WorkspaceRegistry: ObservableObject {
         recents = out.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    private static let starterCheckedKey = "iosStarterChecked"
+
+    /// 第一次打开 App：装好示例工作区（`docs/STARTER-WORKSPACE.md`）。只在头一回启动时看一次：
+    /// 那时已经有工作区的（从旧版更新上来的）、以后把示例删掉的，都不再装。
+    func installStarterOnFirstLaunch(defaults: UserDefaults = .standard) -> StarterWorkspace.Installed? {
+        guard !defaults.bool(forKey: Self.starterCheckedKey) else { return nil }
+        defaults.set(true, forKey: Self.starterCheckedKey)
+        guard recents.isEmpty, let seed = StarterWorkspace.seed() else { return nil }
+        let name = L("Sample Workspace")
+        let dest = Self.documentsRoot.appendingPathComponent("\(name).\(WorkspaceManager.packageExtension)", isDirectory: true)
+        do {
+            let got = try StarterWorkspace.install(seed: seed, to: dest, name: name)
+            reload()
+            return got
+        } catch {
+            DiagLog.ws("示例工作区没装成：\(error)")
+            return nil
+        }
+    }
+
     // 共用代码在改名 / 删除 / 离线副本变化时会来改「最近列表」；这里的列表是扫出来的，重扫即可。
     func replaceRecent(old: URL, new: URL) {
         if let e = byPath.removeValue(forKey: Self.key(old)) { byPath[Self.key(new)] = e }

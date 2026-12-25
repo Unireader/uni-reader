@@ -19,7 +19,7 @@ UniReader.xcodeproj/
 reference
 
 
-android
+/android
 
 # 笔迹绘制对比工具（spike/ink-cross/）的产物。唯一真源是 spike/ink-cross/vectors.json（run.sh 拷一份给 gradle 用）。
 spike/ink-cross/out/

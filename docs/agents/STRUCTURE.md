@@ -19,7 +19,7 @@
 | `UniCore` | App 的纯逻辑（不碰界面）：笔迹 / 批注 / 画板 / 草稿纸模型、习题、日程、Markdown 链接与笔记树、搜索索引、MCP 协议层与工具目录、Agent 的文字规则、侧栏的树、标签内容、诊断日志、本地化 `L()` 等，按主题分目录 | `UniStore`、`UniSync`（`SearchIndex` 用 `SyncWire.VecEntry`） | 只 macOS |
 | `UniAnim` | Markdown 笔记里 ```anim 分步演示块的解析 / 套件 / 执行 / 布局（画图的 `AnimPainter`、编辑区视图 `AnimBlockView` 留在 App） | 无（要 CoreText） | 只 macOS |
 
-另有两个开发用的可执行目标（不是产品）：`Tools/ServerClientE2E`（App 侧客户端对真服务器的端到端，`spike/server-client-test.sh` 起服务器后跑它）、`Tools/AndroidServerInterop`（Mac ↔ 安卓经服务器互通，`spike/android-server-e2e.sh` 用）；测试公共件 `Tests/UniTestSupport`。
+另有三个开发用的可执行目标（不是产品）：`Tools/StarterSeed`（生成随 App 发的示例工作区，`starter/build.py` 用）、`Tools/ServerClientE2E`（App 侧客户端对真服务器的端到端，`spike/server-client-test.sh` 起服务器后跑它）、`Tools/AndroidServerInterop`（Mac ↔ 安卓经服务器互通，`spike/android-server-e2e.sh` 用）；测试公共件 `Tests/UniTestSupport`。
 
 **谁依赖谁**：
 - App（`project.yml` 的本地包 `UniReaderKit`）依赖全部五个库，用到的文件各自 `import`。
@@ -452,6 +452,7 @@
 | `Packages/UniReaderKit/Sources/UniCore/Support/PendingEvent.swift` | 一次性的请求（「展开这条笔记的气泡」「日程去这一天」）：发的时候接收方在就当场送到，不在（视图还没建）就先存着，接收方建好接上时送一次。 | — | `UniCoreTests/PendingEventTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Support/PersistedList.swift` | 「内存为准、增量落库」里确认写进库的样子。 | — | `UniCoreTests/PersistedListTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Support/SnapshotDiff.swift` | 当前列表和上次落库时的快照比，得出要写的（新加的 / 变了的）和要删的（快照里有、现在没了）。 | — | — |
+| `Packages/UniReaderKit/Sources/UniCore/Support/StarterWorkspace.swift` | 随 App 发的示例工作区：找到界面语言那一份、拷出来、给新的身份（Mac / iOS 共用；第一次打开时装，见 `App/WorkspaceRegistry.installStarterOnFirstLaunch`）。 | STARTER-WORKSPACE.md | `UniCoreTests/StarterWorkspaceTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Support/Throttle.swift` | 节流：两次动作之间至少隔 [interval]。 | — | `UniCoreTests/ThrottleTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Support/VolumeScope.swift` | 「这个路径在不在那个卷上」。 | — | `UniCoreTests/VolumeScopeTests` |
 
@@ -843,6 +844,7 @@
 | `Sources/SelfTest/Cases/SidebarClickCases.swift` | 侧栏 ⌘ 单击只选这一行、另开独立标签（合成鼠标事件投进事件队列）。 | NATIVE-TABS-PLAN.md §10 | 自测 `commandClick`、`keyboardOpen` |
 | `Sources/SelfTest/Cases/SidebarDragCases.swift` | 侧栏拖拽排序：书库分组换位置 / 多选 / 跨组放不下、笔记目录只在笔记间换、画板、习题顶层（假拖放信息喂侧栏自己的 validateDrop / acceptDrop）。 | SIDEBAR-DRAG-PLAN.md | 自测 `sidebarDrag` |
 | `Sources/SelfTest/Cases/SidebarExerciseCases.swift` | 侧栏习题行：行尾已做 / 共与悬停、错题本只有题数；滚下去后导题停在原处。 | EXERCISE-PLAN.md §16 | 自测 `exerciseRows` |
+| `Sources/SelfTest/Cases/StarterCases.swift` | 示例工作区：从 App 包里装一份、按预设开出两个标签，标注 / 笔记 / 画板都在。 | STARTER-WORKSPACE.md | — |
 | `Sources/SelfTest/Cases/TabCases.swift` | 别的标签上的用例：画板、草稿纸页面底图、Markdown 笔记、MCP「现在开着什么」、标签换内容。 | SELFTEST.md | — |
 | `Sources/SelfTest/Cases/TabChromeCases.swift` | 标签之间的界面状态：切标签侧栏 / Inspector 跟着上一个摆、平板跟过去；三个标签「管理备份」只弹一张表。 | NATIVE-TABS-PLAN.md §10.5.1 | 自测 `tabChrome`、`closeFrontTab`、`snipMenu`、`menuValidation`、`backgroundTabRealize` |
 | `Sources/SelfTest/Cases/TOCReviewCases.swift` | 自建目录：加项 / 改名 / 升降级 / 删除放回，开着的那篇跟着变；切 PDF 自带目录再切回；回顾点。 | TOC-REVIEW-PLAN.md §5.1 | 自测 `customTOC`、`reviews` |

@@ -17,7 +17,8 @@ import PackageDescription
 //             `AnimBlockView` 留在 App）。安卓 `shared/anim/` 是它的对照实现，跨端向量 `spike/anim-vectors.txt`（`AnimVectorsTests`）
 //
 // 开发用工具（不是产品）：`Tools/ServerClientE2E`（App 侧客户端对真服务器的端到端，`spike/server-client-test.sh` 起服务器后跑它）、
-// `Tools/AndroidServerInterop`（Mac ↔ 安卓经服务器互通，`spike/android-server-e2e.sh` 用）。
+// `Tools/AndroidServerInterop`（Mac ↔ 安卓经服务器互通，`spike/android-server-e2e.sh` 用）、
+// `Tools/StarterSeed`（生成随 App 发的示例工作区，`starter/build.py` 用）。
 //
 // 只给 App / 服务器真正要用的东西加 `public`；测试用 `@testable import`。`scripts/check-public.py`（lint 的 `public-unused`）按名字查外面用不到的 public；
 // 编译器要求必须 public、名字却不在外面出现的（协议要求的实现等），在那一行末尾写 `// public：原因`。
@@ -54,6 +55,8 @@ let package = Package(
                           path: "Tools/ServerClientE2E"),
         .executableTarget(name: "AndroidServerInterop", dependencies: ["UniStore", "UniSync", "UniSyncClient"],
                           path: "Tools/AndroidServerInterop"),
+        // 随 App 发的示例工作区：写库、量文字在页面上的位置（`starter/build.py` 调它，`docs/STARTER-WORKSPACE.md`）
+        .executableTarget(name: "StarterSeed", dependencies: ["UniCore", "UniStore"], path: "Tools/StarterSeed"),
         // 只给测试用的公共件（仓库路径等），不是产品
         .target(name: "UniTestSupport", path: "Tests/UniTestSupport"),
         .testTarget(name: "UniStoreTests", dependencies: ["UniStore", "UniCore", "UniTestSupport"]),   // UniCore：离线副本报告的文字在那里（MirrorReport，P0-23）

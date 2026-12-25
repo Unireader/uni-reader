@@ -27,6 +27,10 @@ targets:
     platform: iOS
     sources:
       - path: Sources
+      # 示例工作区（docs/STARTER-WORKSPACE.md）：整个目录原样放进 App 包的 Starter/
+      - path: ../starter/seed/ios/Starter
+        type: folder
+        buildPhase: resources
       # 界面文字两端共用一份（键是英文原文），iOS 新增的文字也加在那里
       - path: ../Sources/en.lproj/Localizable.strings
         group: Shared/Strings

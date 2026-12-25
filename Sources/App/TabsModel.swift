@@ -389,6 +389,12 @@ final class TabsModel {
                                   forKey: "tabs:" + folder.standardizedFileURL.path)
     }
 
+    /// 还没打开过的工作区：先写好它第一次打开时开哪几个标签（示例工作区用，`WorkspaceRegistry.installStarterOnFirstLaunch`）。
+    static func presetTabs(_ items: [TabContent], active: TabContent, folder: URL) {
+        UserDefaults.standard.set(["version": 2, "items": items.map(\.storageKey), "active": active.storageKey],
+                                  forKey: "tabs:" + folder.standardizedFileURL.path)
+    }
+
     /// 存这个工作区的打开集：**整个工作区的标签**（全部阅读窗口，按系统标签组顺序），活动项 = 本组选中的那个。
     /// 退出过程中不写（逐扇结清时列表会越存越短，`NATIVE-TABS-PLAN.md §4`）；退出前由 `AppDelegate` 先存一次。
     func persist() {

@@ -20,12 +20,22 @@ final class AppRouter {
 
     func start() {
         let last = UserDefaults.standard.string(forKey: Self.lastKey)
-        if let r = WorkspaceRegistry.shared.recents.first(where: { $0.id == last }) {
-            showLauncher()
+        let starter = Self.isSelfTest ? nil : WorkspaceRegistry.shared.installStarterOnFirstLaunch()
+        showLauncher()
+        if let starter {
+            Task { await open(starter: starter) }
+        } else if let r = WorkspaceRegistry.shared.recents.first(where: { $0.id == last }) {
             Task { await open(URL(fileURLWithPath: r.sourcePath)) }
-        } else {
-            showLauncher()
         }
+    }
+
+    /// 自测每次都是全新的家目录，要的是空首页；「第一次打开」由用例自己走一遍（`SelfTest+Starter`）。
+    private static var isSelfTest: Bool { ProcessInfo.processInfo.environment["UNIREADER_SELFTEST"] != nil }
+
+    /// 头一回打开：iPad 上书库和书并排，直接把使用指南打开；手机上停在书库，书和笔记都列在那里。
+    func open(starter: StarterWorkspace.Installed) async {
+        await open(starter.folder)
+        if UIDevice.current.userInterfaceIdiom != .phone { current?.open(documentId: starter.documentId) }
     }
 
     /// 退到后台：没落库的、没存盘的先写下去，随后才看有没有要推给服务器的。
