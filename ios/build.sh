@@ -41,7 +41,7 @@ case "${1:-}" in
         T=$(mktemp)
         xcrun devicectl list devices --json-output "$T" > /dev/null
         ID=$(python3 -c 'import json,sys
-d=[x for x in json.load(open(sys.argv[1]))["result"]["devices"] if x.get("connectionProperties",{}).get("pairingState")=="paired" and x.get("hardwareProperties",{}).get("platform") in ("iOS","iPadOS")]
+d=[x for x in json.load(open(sys.argv[1]))["result"]["devices"] if x.get("connectionProperties",{}).get("pairingState")=="paired" and x.get("hardwareProperties",{}).get("platform") in ("iOS","iPadOS") and x["hardwareProperties"].get("reality")!="simulated"]
 print(d[0]["hardwareProperties"]["udid"] if len(d)==1 else "")' "$T")
         rm -f "$T"
         [ -n "$ID" ] || { echo "要恰好接着一台配对过的 iPhone / iPad"; exit 1; }
@@ -62,6 +62,7 @@ print(d[0]["hardwareProperties"]["udid"] if len(d)==1 else "")' "$T")
             cat "$D/device-test/report.txt"; echo
             [ -f "$D/device-test/exception.txt" ] && grep -E '：' "$D/device-test/exception.txt" | head -5
             xcrun devicectl device process launch --device "$ID" $BID > /dev/null 2>&1 || true
+            grep -q '结论：' "$D/device-test/report.txt" || { echo "没跑完：App 中途退出或超时（全文 $D/device-test.log）"; grep -E 'Fatal error|terminated due to' "$D/device-test.log" || true; }
             grep -q '结论：PASS' "$D/device-test/report.txt"
         else
             xcrun devicectl device process launch --device "$ID" $BID > /dev/null

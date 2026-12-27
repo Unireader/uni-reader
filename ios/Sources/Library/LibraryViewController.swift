@@ -240,15 +240,17 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     private func refreshRows() { reload(animated: false) }
 
     /// 只重填看得见的那一行（不重给快照：带层级的段会跟着收起来）。
+    /// 窄屏上直接打开一本书时书库还没露过面（`data` 要到 `viewDidLoad` 才有）：不用管，露面时现填。
     func refreshRow(_ id: String) {
-        guard let ip = data.indexPath(for: id), let cell = collectionView.cellForItem(at: ip) as? UICollectionViewListCell else { return }
+        guard isViewLoaded, let ip = data.indexPath(for: id), let cell = collectionView.cellForItem(at: ip) as? UICollectionViewListCell else { return }
         fill(cell, id)
     }
 
 #if DEBUG
     /// 自测：某本书那一行的小字。
     func selfTestDetail(_ id: String) -> String? {
-        data.indexPath(for: id).flatMap { collectionView.cellForItem(at: $0) as? UICollectionViewListCell }
+        guard isViewLoaded else { return nil }
+        return data.indexPath(for: id).flatMap { collectionView.cellForItem(at: $0) as? UICollectionViewListCell }
             .flatMap { ($0.contentConfiguration as? UIListContentConfiguration)?.secondaryText }
     }
 #endif
