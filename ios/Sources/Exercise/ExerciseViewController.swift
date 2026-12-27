@@ -26,6 +26,12 @@ final class ExerciseViewController: UIViewController {
     var originalFor = ""
     /// 收起来的文章。
     private var foldedPassages: Set<String> = []
+    /// 文章在左、题目在右（够宽时）；否则文章在题目上面，能折叠。
+    private(set) var sideBySide = false
+    let passageColumn = PassageColumn()
+    private let divider = UIView()
+    private var passageFor = ""
+    private var stacked: [NSLayoutConstraint] = [], split: [NSLayoutConstraint] = []
 
     // 从上到下
     let metaLabel = ExerciseViewController.label(.footnote)
@@ -34,7 +40,7 @@ final class ExerciseViewController: UIViewController {
     let originalView = UIImageView()
     private var originalRatio: NSLayoutConstraint?
     private(set) lazy var stemView = makeText()
-    private let optionStack = ExerciseViewController.column(8)
+    let optionStack = ExerciseViewController.column(8)
     private(set) var options: [ExerciseOptionView] = []
     private let blankStack = ExerciseViewController.column(10)
     private(set) var blanks: [UITextField] = []
@@ -137,7 +143,7 @@ final class ExerciseViewController: UIViewController {
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: view.topAnchor), scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
             // 左右贴安全区：平板上书库栏浮在内容上面，贴屏幕边的话左边一截被它盖住
-            scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 12),
             stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -28),
             stack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
@@ -146,6 +152,48 @@ final class ExerciseViewController: UIViewController {
             stack.widthAnchor.constraint(lessThanOrEqualToConstant: 760),
         ])
         setContentScrollView(scroll)
+        layoutPassageColumn()
+    }
+
+    private func layoutPassageColumn() {
+        let safe = view.safeAreaLayoutGuide
+        divider.backgroundColor = .separator
+        divider.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(passageColumn)
+        view.addSubview(divider)
+        passageColumn.isHidden = true
+        divider.isHidden = true
+        stacked = [scroll.leadingAnchor.constraint(equalTo: safe.leadingAnchor)]
+        split = [
+            passageColumn.topAnchor.constraint(equalTo: view.topAnchor), passageColumn.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            passageColumn.leadingAnchor.constraint(equalTo: safe.leadingAnchor), passageColumn.widthAnchor.constraint(equalTo: safe.widthAnchor, multiplier: 0.5),
+            divider.leadingAnchor.constraint(equalTo: passageColumn.trailingAnchor), divider.widthAnchor.constraint(equalToConstant: 0.5),
+            divider.topAnchor.constraint(equalTo: safe.topAnchor), divider.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: divider.trailingAnchor),
+        ]
+        NSLayoutConstraint.activate(stacked)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        if let e = deck.current, arrangePassage(e) { refreshPassage(e) }
+    }
+
+    /// 该并排还是叠着：看这道题有没有文章、眼下有多宽。换了版面返回 true。
+    @discardableResult
+    private func arrangePassage(_ e: Exercise) -> Bool {
+        let want = e.payload.passage != nil && e.passageKey != nil && view.safeAreaLayoutGuide.layoutFrame.width >= PassageColumn.minWidth
+        guard want != sideBySide else { return false }
+        sideBySide = want
+        if want { passageColumn.take([passageButton, passageView]) } else {
+            stack.insertArrangedSubview(passageButton, at: 1)
+            stack.insertArrangedSubview(passageView, at: 2)
+        }
+        passageColumn.isHidden = !want
+        divider.isHidden = !want
+        NSLayoutConstraint.deactivate(want ? stacked : split)
+        NSLayoutConstraint.activate(want ? split : stacked)
+        return true
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -167,6 +215,8 @@ final class ExerciseViewController: UIViewController {
         guard let e = deck.current else { showEmpty(); return }
         contentUnavailableConfiguration = nil
         scroll.isHidden = false
+        passageColumn.isHidden = !sideBySide
+        divider.isHidden = !sideBySide
         if e.id != shownId {
             pendingAutoNext = nil
             picked = []
@@ -189,6 +239,8 @@ final class ExerciseViewController: UIViewController {
         shownId = ""
         shownContent = nil
         scroll.isHidden = true
+        passageColumn.isHidden = true
+        divider.isHidden = true
         navigationController?.setToolbarHidden(true, animated: false)
         navigationItem.subtitle = nil
         starItem.isHidden = true
@@ -337,6 +389,7 @@ final class ExerciseViewController: UIViewController {
     // MARK: 文章（阅读理解 / 完形填空）
 
     private func refreshPassage(_ e: Exercise) {
+        arrangePassage(e)
         guard let p = e.payload.passage, let key = e.passageKey else {
             passageButton.isHidden = true
             passageView.isHidden = true
@@ -351,13 +404,19 @@ final class ExerciseViewController: UIViewController {
         }
         let text = p.displayText(filled: filled).trimmedEnd
         if passageView.markdown != text { passageView.markdown = text }
-        let folded = foldedPassages.contains(key)
+        if passageFor != key {
+            passageFor = key
+            passageColumn.toTop()
+        }
+        let folded = !sideBySide && foldedPassages.contains(key)
+        passageButton.isUserInteractionEnabled = !sideBySide   // 并排时只是标题，不用折叠
         passageButton.isHidden = false
         passageButton.configuration?.title = (p.title ?? "").isEmpty ? L("Passage") : p.title
-        passageButton.configuration?.image = UIImage(systemName: folded ? "chevron.right" : "chevron.down")
+        passageButton.configuration?.image = sideBySide ? nil : UIImage(systemName: folded ? "chevron.right" : "chevron.down")
         passageButton.configuration?.imagePadding = 6
+        passageButton.configuration?.baseForegroundColor = sideBySide ? .label : nil
         passageButton.configuration?.contentInsets.leading = 0
-        passageButton.accessibilityValue = folded ? L("Collapse") : L("Expand")
+        passageButton.accessibilityValue = sideBySide ? nil : folded ? L("Collapse") : L("Expand")
         passageView.isHidden = folded
     }
 

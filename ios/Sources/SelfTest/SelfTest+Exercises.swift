@@ -124,6 +124,20 @@ extension SelfTest {
         check(vc.passageView.markdown.contains("because"), "做过的空填上选的词")
         vc.goBlank("2")
         check(vc.deck.index == 5, "点空号跳到那一空的题")
+        // 并排：窄屏叠着，宽了左右各一栏（把界面当场摆成那么宽来看）
+        let frame = vc.view.frame
+        for (w, side) in [(CGFloat(1000), true), (CGFloat(500), false)] {
+            vc.view.frame.size.width = w + vc.view.safeAreaInsets.left + vc.view.safeAreaInsets.right
+            vc.view.setNeedsLayout()
+            vc.view.layoutIfNeeded()
+            check(vc.sideBySide == side, side ? "够宽：文章和题目左右并排" : "窄了：文章叠在题目上面", "宽 \(vc.view.safeAreaLayoutGuide.layoutFrame.width)")
+            let a = vc.passageView.convert(vc.passageView.bounds, to: vc.view), b = vc.optionStack.convert(vc.optionStack.bounds, to: vc.view)
+            check(side ? a.maxX <= b.minX && a.width > 300 : a.maxY <= b.minY && a.width > 300, side ? "两栏不重叠" : "上下不重叠", "文章 \(a)，选项 \(b)")
+            check(!vc.passageView.isHidden && vc.passageView.window != nil, "文章看得见")
+            if side { shot("12g-文章并排") }
+        }
+        vc.view.frame = frame
+        vc.view.layoutIfNeeded()
     }
 
     /// 题目草稿纸：写了落库、不进画板列表，再开还在。
