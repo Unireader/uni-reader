@@ -42,9 +42,21 @@ enum NoteText {
         scroll.backgroundColor = .systemBackground
         scroll.alwaysBounceVertical = true
         scroll.keyboardDismissMode = .interactive
-        v.inputAccessoryView = MarkdownKeyboardBar(editor: v)
+        let bar = MarkdownKeyboardBar(editor: v)
+        v.inputAccessoryView = bar
+        // 光标处露出 `**`、`#` 这些记号，只在真的在写的时候；光看时是排好版的样子
+        v.engine.setEditable(true, revealMarkers: false)
+        bar.onFocus = { [weak v] on in if let v { revealMarkers(v, on) } }
         v.setText(text)
         return (v, scroll)
+    }
+
+    /// 引擎没有「开始 / 结束输入」的通知：键盘上方那一排露面 / 收走时切，打字和挪光标时再核对一次（`NoteLinkList`；
+    /// 没有屏幕键盘时那一排不一定出来）。
+    static func revealMarkers(_ v: MarkdownEditorView, _ on: Bool) {
+        guard v.engine.isEditable, v.engine.revealMarkers != on, v.engine.markedRange == nil else { return }
+        v.engine.setEditable(true, revealMarkers: on)
+        v.refresh()
     }
 
     private static func follow(_ link: MDEngine.Link, in workspace: WorkspaceManager, open: (LinkTarget) -> Void) -> Bool {
@@ -73,4 +85,35 @@ enum NoteText {
         let page = l.page.map { $0 - 1 }
         return l.noteId.map { .annotation(documentId: doc, id: $0.uuidString, page: page) } ?? .document(id: doc, page: page)
     }
+}
+
+/// 排好版的正文点一下就去改（题目笔记、日程的说明）。点在链接上照样打开链接；正文里有要点的东西（遮住的字、待办框）时不接，
+/// 免得点它们也弹出编辑——旁边的按钮还在。
+@MainActor
+final class TapToEdit: UITapGestureRecognizer, UIGestureRecognizerDelegate {
+    private let edit: () -> Void
+
+    static func install(on v: MarkdownStaticView, _ edit: @escaping () -> Void) {
+        v.addGestureRecognizer(TapToEdit(edit))
+    }
+
+    private init(_ edit: @escaping () -> Void) {
+        self.edit = edit
+        super.init(target: nil, action: nil)
+        delegate = self
+        addTarget(self, action: #selector(fired))
+    }
+
+    @objc private func fired() { edit() }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        (view as? MarkdownStaticView).map { Self.accepts($0, at: touch.location(in: $0)) } ?? false
+    }
+
+    static func accepts(_ v: MarkdownStaticView, at p: CGPoint) -> Bool {
+        let t = v.markdown
+        return v.engine.link(at: p) == nil && !t.contains("||") && !t.contains("[!hide]") && !t.contains("- [")
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }

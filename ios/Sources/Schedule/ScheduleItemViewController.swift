@@ -49,6 +49,7 @@ final class ScheduleItemViewController: UIViewController, UITextViewDelegate {
         view.backgroundColor = .systemBackground
         navigationItem.largeTitleDisplayMode = .never
         detailView = NoteText.makeView(workspace, compact: true) { [weak self] t in (self?.splitViewController as? WorkspaceSplitController)?.open(t) }
+        TapToEdit.install(on: detailView) { [weak self] in self?.editDetail() }
         setUpControls()
         layoutForm()
         if isNew {

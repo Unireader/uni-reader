@@ -76,6 +76,7 @@ final class NoteLinkList: UIView, UITableViewDataSource, UITableViewDelegate {
     }
 
     private func update(typed: Bool) {
+        if let editor, editor.isFirstResponder { NoteText.revealMarkers(editor, true) }
         guard typed || typing != nil, let editor else { return }
         // 拼音还没选字：列表先留着原样，选完字再按新的字找
         guard editor.engine.markedRange == nil else { return }

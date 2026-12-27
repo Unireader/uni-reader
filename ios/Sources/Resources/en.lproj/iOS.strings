@@ -85,3 +85,8 @@
 "The service must accept connections from your local network." = "The service must accept connections from your local network.";
 "OCR Failed" = "OCR Failed";
 "Questions" = "Questions";
+"Restore" = "Restore";
+"Export…" = "Export…";
+"Everything written since then goes back to how it was. The current library is kept as a restore point." = "Everything written since then goes back to how it was. The current library is kept as a restore point.";
+"Backups hold your notes, handwriting and exercises, not the PDF files." = "Backups hold your notes, handwriting and exercises, not the PDF files.";
+"The restore didn’t finish (%@). Your library was not changed." = "The restore didn’t finish (%@). Your library was not changed.";

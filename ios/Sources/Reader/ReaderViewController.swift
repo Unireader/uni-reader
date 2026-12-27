@@ -262,8 +262,8 @@ final class ReaderViewController: UIViewController, DocScreen {
     private func showSearch() { presentPanel(SearchViewController(session: session)) }
 
     func showNote(_ id: UUID) {
-        guard session.textNotes.contains(where: { $0.id == id }) else { return }
-        presentPanel(NoteViewController(id: id, session: session, workspace: workspace) { [weak self] t in
+        guard let n = session.textNotes.first(where: { $0.id == id }) else { return }
+        presentPanel(NoteEditorViewController(target: .edit(n), session: session, workspace: workspace) { [weak self] t in
             (self?.splitViewController as? WorkspaceSplitController)?.open(t)
         })
     }

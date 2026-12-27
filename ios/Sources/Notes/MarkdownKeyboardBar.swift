@@ -7,6 +7,13 @@ final class MarkdownKeyboardBar: UIToolbar {
     private weak var editor: MarkdownEditorView?
     /// 点了「链接」、光标已经在 `[[` 和 `]]` 中间：候选列表接着弹（`NoteLinkList`）。
     var onLinkInserted: () -> Void = {}
+    /// 开始 / 结束输入：这一排跟着键盘出来、收走。
+    var onFocus: (Bool) -> Void = { _ in }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        onFocus(window != nil)
+    }
 
     init(editor: MarkdownEditorView) {
         self.editor = editor

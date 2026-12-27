@@ -444,8 +444,8 @@ final class PadViewController: UIViewController {
     }
 
     private func showNote(_ id: UUID) {
-        guard let s = session, s.textNotes.contains(where: { $0.id == id }) else { return }
-        present(panel: NoteViewController(id: id, session: s, workspace: nil) { _ in })
+        guard let s = session, let n = s.textNotes.first(where: { $0.id == id }) else { return }
+        present(panel: NoteEditorViewController(target: .edit(n), session: s, workspace: nil))
     }
 
     // MARK: 习题

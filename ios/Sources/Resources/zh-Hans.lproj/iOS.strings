@@ -85,3 +85,8 @@
 "The service must accept connections from your local network." = "这个服务要允许局域网里的设备连接。";
 "OCR Failed" = "OCR 没成功";
 "Questions" = "题目";
+"Restore" = "还原";
+"Export…" = "导出…";
+"Everything written since then goes back to how it was. The current library is kept as a restore point." = "那之后写的都会退回到当时的样子。眼下这份会留成一个还原点。";
+"Backups hold your notes, handwriting and exercises, not the PDF files." = "备份里有笔记、批注、手写和习题，不含 PDF 文件。";
+"The restore didn’t finish (%@). Your library was not changed." = "还原没有完成（%@）。资料库没有改动。";

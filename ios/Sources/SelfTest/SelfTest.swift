@@ -40,7 +40,7 @@ final class SelfTest {
             return e
         }
         Task {
-            // `UNIREADER_SELFTEST_PART`：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器，find = 网页 / 文字识别 / 书库搜索；不给 = 都跑。
+            // `UNIREADER_SELFTEST_PART`：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器，find = 网页 / 文字识别 / 书库搜索 / 备份；不给 = 都跑。
             // pad = 输入板，要另一头有 Mac 端（`ios/selftest.sh pad`）。pencil = 经系统触摸写字，要另一头替人画（`SelfTest+Pencil`）。
             // 互不依赖、各用各的工作区，Mac 上分三份同时跑
             let part = ProcessInfo.processInfo.environment["UNIREADER_SELFTEST_PART"]
@@ -124,7 +124,7 @@ final class SelfTest {
         await pause(0.3)
     }
 
-    /// 网页、文字识别、书库搜索：各用一个有一本书的工作区就够。
+    /// 网页、文字识别、书库搜索、备份：各用一个有一本书的工作区就够。
     private func finding() async throws {
         let folder = WorkspaceRegistry.documentsRoot.appendingPathComponent("自测-" + UUID().uuidString.prefix(8) + ".unrd", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -135,6 +135,7 @@ final class SelfTest {
         try await webPages(split, doc: doc)
         try await ocr(split)
         try await librarySearch(split, doc: doc)
+        try await backups(split, doc: doc)
         router.showLauncher()
         await pause(0.3)
     }

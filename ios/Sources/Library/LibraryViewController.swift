@@ -18,6 +18,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     /// 点了搜索结果里的一处（单道题 / 目录项 / 正文）。
     var onOpenHit: (QuickOpenItem.Target) -> Void = { _ in }
     var onLeave: () -> Void = {}
+    var onRestore: (BackupService.Item) -> Void = { _ in }
     var onAppear: () -> Void = {}
 
     private var data: UICollectionViewDiffableDataSource<String, String>!
@@ -91,11 +92,16 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
             ]),
             UIAction(title: L("Import Web Page Folder…"), image: UIImage(systemName: "globe")) { [weak self] _ in self?.importWeb() },
         ]))
+        let backups = UIAction(title: L("Backups"), image: UIImage(systemName: "clock.arrow.circlepath")) { [weak self] _ in
+            guard let self else { return }
+            let vc = BackupsViewController(workspace: self.workspace) { [weak self] in self?.onRestore($0) }
+            self.present(UINavigationController(rootViewController: vc), animated: true)
+        }
         let trash = UIAction(title: L("Recently Deleted"), image: UIImage(systemName: "trash")) { [weak self] _ in
             guard let self else { return }
             self.present(UINavigationController(rootViewController: TrashViewController(workspace: self.workspace)), animated: true)
         }
-        navigationItem.rightBarButtonItems = [add, UIBarButtonItem(title: L("More"), image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [trash]))]
+        navigationItem.rightBarButtonItems = [add, UIBarButtonItem(title: L("More"), image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: [trash, backups]))]
 
         workspace.$documents.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
         workspace.$boards.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)

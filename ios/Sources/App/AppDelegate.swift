@@ -65,14 +65,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillEnterForeground(_ scene: UIScene) { NightMode.followSystemIfAsked() }
 
-    /// 退到后台：向系统要一点时间，把没推出去的改动送上服务器（没送完也不丢，下次打开接着送）。
+    /// 退到后台：向系统要一点时间，把没推出去的改动送上服务器（没送完也不丢，下次打开接着送），再给开着的工作区做一份备份
+    /// （30 分钟内做过就跳过）——手机上 App 常在后台被系统收掉，等不到 Mac 那样的定时和退出。
     func sceneDidEnterBackground(_ scene: UIScene) {
         router?.settle()
-        guard ServerSyncCoordinator.shared.hasPendingWork, background == .invalid else { return }
+        let sync = ServerSyncCoordinator.shared.hasPendingWork, open = WorkspaceRegistry.shared.openManagers
+        guard sync || !open.isEmpty, background == .invalid else { return }
         let app = UIApplication.shared
         background = app.beginBackgroundTask { [weak self] in self?.endBackground() }
         Task {
-            await ServerSyncCoordinator.shared.waitForQuit(timeout: 20)
+            if sync { await ServerSyncCoordinator.shared.waitForQuit(timeout: 20) }
+            for m in open {
+                await withCheckedContinuation { done in BackupService.shared.runInBackground(m, force: false) { _ in done.resume() } }
+            }
             endBackground()
         }
     }

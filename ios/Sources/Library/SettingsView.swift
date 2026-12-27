@@ -11,6 +11,8 @@ struct SettingsView: View {
     @State private var eraserRadius = InkPrefs.eraserRadius
     @AppStorage(PaddleOCR.engineKey) private var ocrEngine = OCRBackend.off
     @AppStorage(LocalOCR.addressKey) private var ocrAddress = ""
+    @AppStorage(BackupService.enabledKey) private var backupEnabled = BackupService.enabledDefault
+    @AppStorage(BackupService.intervalKey) private var backupHours = BackupService.intervalDefault
     @State private var ocrKey = PaddleOCR.apiKey()
     @State private var ocrStatus: String?
     @State private var ocrChecking = false
@@ -37,6 +39,16 @@ struct SettingsView: View {
                     .onChange(of: eraserRadius) { _, r in InkPrefs.eraserRadius = r }
                 }
                 ocrSection
+                Section(L("Backups")) {
+                    Toggle(L("Back up the library automatically"), isOn: $backupEnabled)
+                        .onChange(of: backupEnabled) { _, _ in BackupService.shared.restartTimer() }
+                    if backupEnabled {
+                        Picker(L("Backup frequency"), selection: $backupHours) {
+                            ForEach(BackupService.intervalChoices, id: \.self) { Text(BackupService.intervalTitle($0)).tag($0) }
+                        }
+                        .onChange(of: backupHours) { _, _ in BackupService.shared.restartTimer() }
+                    }
+                }
                 Section { Text(version) }
             }
             .navigationTitle(L("Settings"))

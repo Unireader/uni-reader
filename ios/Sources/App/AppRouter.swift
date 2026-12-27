@@ -87,6 +87,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         library.onOpenWeb = { [weak self] id in self?.open(web: id) }
         library.onOpenSchedule = { [weak self] in self?.openSchedule() }
         library.onOpenExercises = { [weak self] scope in self?.open(exercises: scope, push: false) }
+        library.onRestore = { [weak self] i in self?.restore(i) }
         library.onOpenHit = { [weak self] t in self?.open(hit: t) }
         // 手机上返回书库 = 合上这本书 / 这篇画板（平板上书库和书并排，不合）
         library.onAppear = { [weak self] in if let self, self.isCollapsed, self.screens.contains(where: \.hasAppeared) { self.showPlaceholder() } }
@@ -232,6 +233,26 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
     private func settleExercises() {
         ExerciseDraftStore.flushAll()
         for h in ExerciseScratchHost.open(in: workspace) { h.flush() }
+    }
+
+    /// 还原到一份备份：先结清、关掉开着的东西，换了库再把工作区重新打开（Mac 上是退出 App，iOS 的 App 不能自己退）。
+    /// 换之前就失败的，原库没动、连接还开着，留在原地；换的那一下失败的，原库也没动，但连接已经关了，一样要重开。
+    func restore(_ item: BackupService.Item) {
+        guard let folder = workspace.folder, let router else { return }
+        settle()
+        closeScreens()
+        detail.setViewControllers([Self.placeholder()], animated: false)
+        var failed: Error?
+        do { try BackupService.shared.restore(item, into: workspace) } catch { failed = error }
+        if let failed, workspace.store != nil { return Alerts.report(failed, in: self) }
+        Task {
+            router.showLauncher()
+            await router.open(folder)
+            guard let failed, let vc = router.current else { return }
+            if case BackupService.RestoreError.swapFailed(_, let reason) = failed {
+                Alerts.tell(String(format: L("The restore didn’t finish (%@). Your library was not changed."), reason), in: vc)
+            } else { Alerts.report(failed, in: vc) }
+        }
     }
 
     /// 开着的画板被删了。

@@ -113,6 +113,8 @@ final class ExerciseViewController: UIViewController {
         judgeRow.spacing = 10
         judgeRow.distribution = .fillEqually
         for (v, field) in [(stemView, ExerciseMark.stem), (passageView, ExerciseMark.passage)] { addMarkMenu(to: v, field: field) }
+        TapToEdit.install(on: note.body) { [weak self] in self?.writeNote() }
+        TapToEdit.install(on: draftView) { [weak self] in self?.writeAnswer() }
         for v in [metaLabel, passageButton, passageView, originalView, stemView, optionStack, blankStack, draftView, writeButton, submitButton,
                   resultRow, remarks, judgeRow, flipButton, feedback, mine, reference, explanation, note, noteButton, retryButton, mistakeButton] as [UIView] {
             stack.addArrangedSubview(v)

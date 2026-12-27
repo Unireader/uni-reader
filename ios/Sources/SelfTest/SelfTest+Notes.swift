@@ -137,45 +137,55 @@ extension SelfTest {
               "删除：进了 .trash，开着的界面不会把它存回来")
     }
 
-    /// 点图钉 → 排好版的批注 → 编辑 → 存。
+    /// 点图钉 → 弹出来就能写 → 收起就存。
     func annotation(_ vc: ReaderViewController) async {
         let s = vc.session
         guard let n = s.textNotes.first else { check(false, "有一条批注"); return }
         let md = "**定义**：当 $x \\to 0$ 时…\n\n- 第一条\n- 第二条，见 [[样书#page=3]]"
         s.inkEdit("Note", kind: .note) { s.textNotes[0].text = md }
         vc.showNote(n.id)
-        func top() -> UIViewController? { (vc.presentedViewController as? UINavigationController)?.topViewController }
-        check(await wait { (top() as? NoteViewController)?.viewIfLoaded?.window != nil }, "点图钉：弹出批注")
+        func panel() -> NoteEditorViewController? { (vc.presentedViewController as? UINavigationController)?.topViewController as? NoteEditorViewController }
+        check(await wait { panel()?.viewIfLoaded?.window != nil }, "点图钉：弹出批注")
         await pause(0.4)
         shot("9b-批注")
-        guard let note = top() as? NoteViewController else { return }
-        check(note.body.markdown == md && note.body.bounds.height > 40, "批注正文排好版", "高 \(note.body.bounds.height)")
+        guard let p = panel(), let e = p.editor else { return }
+        check(e.text == md && e.engine.isEditable && !e.isFirstResponder, "弹出来就能改，没点文字前不弹键盘")
         s.inkEdit("Note", kind: .note) { s.textNotes[0].text = md + "\n\n别处改的" }
-        check(await wait { note.body.markdown.hasSuffix("别处改的") }, "批注在别处改了，面板跟着换")
-        // 编辑：可见即所得的编辑区，存了退回这一页
-        let edited = md + "\n\n编辑过的"
-        vc.presentedViewController.flatMap { $0 as? UINavigationController }?.pushViewController(NoteEditorViewController(target: .edit(s.textNotes[0]), session: s, workspace: vc.workspace), animated: false)
-        check(await wait { (top() as? NoteEditorViewController)?.editor?.isFirstResponder == true }, "编辑批注：光标在末尾等着写")
-        await pause(0.6)
+        check(await wait { e.text.hasSuffix("别处改的") }, "批注在别处改了，面板跟着换")
+        // 接着写，收起就存；一次打开算一步撤销
+        check(!e.engine.revealMarkers, "没在写的时候不露出记号")
+        _ = e.becomeFirstResponder()
+        e.select(NSRange(location: (e.text as NSString).length, length: 0))
+        check(await wait { e.engine.revealMarkers }, "点进去写：光标处露出记号")
+        e.insertText("\n\n编辑过的")
+        await pause(0.4)
         shot("9d-批注编辑")
-        if let ed = top() as? NoteEditorViewController {
-            ed.editor.select(NSRange(location: 0, length: (ed.editor.text as NSString).length))
-            ed.editor.insertText(edited)
-            ed.save()
-        }
-        check(await wait { s.textNotes[0].text == edited && top() === note && note.body.markdown == edited }, "存了：批注改了，退回显示它的那一页", s.textNotes[0].text)
+        let edited = md + "\n\n别处改的\n\n编辑过的"
+        vc.dismiss(animated: false)
+        check(await wait { s.textNotes[0].text == edited && vc.presentedViewController == nil }, "收起：写的字存下了", s.textNotes[0].text)
+        vc.reader?.undoStep(redo: false)
+        check(s.textNotes[0].text == md + "\n\n别处改的", "撤销：退回打开前的样子", s.textNotes[0].text)
+        vc.reader?.undoStep(redo: true)
+        // 没改过就收起：不多记一步
+        let stamp = s.textNotes[0].updatedAt
+        vc.showNote(n.id)
+        _ = await wait { panel()?.viewIfLoaded?.window != nil }
         await pause(0.4)
         // 点批注里的书页链接：面板收起、跳到第 3 页
-        let b = note.body.bounds
+        guard let e2 = panel()?.editor else { return }
+        let b = e2.bounds
         var hit = false
         search: for y in stride(from: 2, to: b.height, by: 5) {
-            for x in stride(from: 2, to: b.width, by: 8) where note.body.engine.link(at: CGPoint(x: x, y: y)) != nil {
-                hit = note.body.tap(at: CGPoint(x: x, y: y))
-                break search
+            for x in stride(from: 2, to: b.width, by: 8) {
+                if let l = e2.engine.link(at: CGPoint(x: x, y: y)) {
+                    hit = e2.onLinkClick?(l) ?? false
+                    break search
+                }
             }
         }
         check(hit, "找得到批注里的链接")
         check(await wait { vc.presentedViewController == nil && s.currentPageIndex == 2 }, "点批注里的书页链接：面板收起、跳到第 3 页", "第 \(s.currentPageIndex) 页（0 起）")
+        check(s.textNotes[0].updatedAt == stamp, "只看没改：不算改过")
         s.jump(page: 9, frac: 0, kind: .list)
         _ = await wait { s.currentPageIndex == 9 && vc.reader?.follower.isActive == false }
         await pause(0.3)
