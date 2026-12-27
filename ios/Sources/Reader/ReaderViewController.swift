@@ -45,6 +45,11 @@ final class ReaderViewController: UIViewController, DocScreen {
             guard let self, case .pdfDownloaded(let id) = e, id == self.documentId, self.session.pdf == nil else { return }
             self.docTab.reload()
         }.store(in: &bag)
+        // 后台文字识别的进度（排队、跑完一页、出错）写在标题下面
+        workspace.ocrJobs.changes.receive(on: DispatchQueue.main).sink { [weak self] hash in
+            guard let self, hash == self.session.contentHash else { return }
+            self.navigationItem.subtitle = OCRMenu.status(of: self.session)
+        }.store(in: &bag)
         let sync = ServerSyncCoordinator.shared
         sync.$downloads.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.setNeedsUpdateContentUnavailableConfiguration() }.store(in: &bag)
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
@@ -192,6 +197,7 @@ final class ReaderViewController: UIViewController, DocScreen {
             UIMenu(title: L("Scratchpads"), image: UIImage(systemName: "square.and.pencil"), children: pads + [new]),
             UIAction(title: L("Add Bookmark"), image: UIImage(systemName: "bookmark")) { [weak self] _ in self?.addBookmark(page: here.page, frac: here.frac) },
             UIAction(title: L("Reviews"), image: UIImage(systemName: "arrow.trianglehead.clockwise")) { [weak self] _ in self?.showReviews() },
+            OCRMenu.submenu(session: s, documentId: documentId, in: workspace, from: self),
             UIAction(title: L("Go to Page…"), image: UIImage(systemName: "arrow.right.to.line")) { [weak self] _ in self?.askPage() },
             UIAction(title: L("Night Mode"), image: UIImage(systemName: "moon"), state: NightMode.isOn ? .on : .off) { _ in NightMode.toggle() },
         ]

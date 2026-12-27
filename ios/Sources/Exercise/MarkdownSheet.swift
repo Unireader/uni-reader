@@ -6,6 +6,7 @@ import UniCore
 /// 停手 0.8 秒、收起、退到后台都会把写着的交出去（`onChange`），点右上角才算写完（`onDone`）。
 final class MarkdownSheet: UIViewController {
     private(set) var editor: MarkdownEditorView!
+    private var links: NoteLinkList!
     private let workspace: WorkspaceManager
     private let initial: String
     private let hint: String
@@ -57,10 +58,13 @@ final class MarkdownSheet: UIViewController {
         editor.onTextChange = { [weak self] _ in
             self?.autosave.touch()
             self?.refreshDone()
+            self?.links?.textChanged()
         }
+        editor.onSelectionChange = { [weak self] in self?.links?.selectionChanged() }
         scroll.frame = view.bounds
         scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(scroll)
+        links = NoteLinkList(workspace: workspace, ownKey: "", editor: editor, in: view)
         setContentScrollView(scroll)
         navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: doneTitle, primaryAction: UIAction { [weak self] _ in self?.finish() })

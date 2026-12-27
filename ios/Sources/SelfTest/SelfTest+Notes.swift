@@ -98,6 +98,7 @@ extension SelfTest {
         shot("9e-笔记查找")
         e.findInteraction?.dismissFindNavigator()
         check(await wait { e.findInteraction?.isFindNavigatorVisible == false }, "查找栏收起")
+        await linkList(vc)
         _ = e.resignFirstResponder()
 
         // 点 [[样书#page=12]]：打开那本书、停在第 12 页，返回还是这篇笔记

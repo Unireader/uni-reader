@@ -23,7 +23,12 @@ enum LocalOCR {
 
     /// 服务地址（UserDefaults 键；空 = 用默认）。装服务时改过 `OCR_HOST` / `OCR_PORT` 就填这里。
     static let addressKey = "ocrLocalAddress"
+#if os(macOS)
     static let defaultAddress = "http://127.0.0.1:8766"
+#else
+    /// iOS 上没有「本机」服务，用的是局域网里 Mac 上的那个：没填地址 = 没配好。
+    static let defaultAddress = ""
+#endif
 
     /// 归一化用户填的地址：去空白、空则用默认、没写 scheme 补 `http://`、去掉末尾斜杠。
     static func normalizedAddress(_ raw: String) -> String {

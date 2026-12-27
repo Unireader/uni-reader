@@ -9,6 +9,11 @@ struct SettingsView: View {
     @State private var finger = InkPrefs.fingerDraws
     @State private var eraserMode = InkPrefs.eraserMode
     @State private var eraserRadius = InkPrefs.eraserRadius
+    @AppStorage(PaddleOCR.engineKey) private var ocrEngine = OCRBackend.off
+    @AppStorage(LocalOCR.addressKey) private var ocrAddress = ""
+    @State private var ocrKey = PaddleOCR.apiKey()
+    @State private var ocrStatus: String?
+    @State private var ocrChecking = false
 
     var body: some View {
         NavigationStack {
@@ -31,10 +36,53 @@ struct SettingsView: View {
                     }
                     .onChange(of: eraserRadius) { _, r in InkPrefs.eraserRadius = r }
                 }
+                ocrSection
                 Section { Text(version) }
             }
             .navigationTitle(L("Settings"))
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Done")) { dismiss() } } }
+        }
+    }
+
+    /// 文字识别用哪个引擎（同 Mac 的设置）。
+    private var ocrSection: some View {
+        Section {
+            Picker(L("OCR Engine"), selection: $ocrEngine) {
+                Text(L("Off")).tag(OCRBackend.off)
+                Text(L("Paddle OCR (API)")).tag(OCRBackend.paddle)
+                Text(L("OCR Service on Your Mac")).tag(OCRBackend.local)
+            }
+            if ocrEngine == .paddle {
+                SecureField(L("Paddle API Key"), text: $ocrKey).onChange(of: ocrKey) { _, k in PaddleOCR.setApiKey(k) }
+            }
+            if ocrEngine == .local {
+                TextField(L("Service Address"), text: $ocrAddress, prompt: Text(verbatim: "http://192.168.1.20:8766"))
+                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onChange(of: ocrAddress) { _, _ in ocrStatus = nil }
+                HStack {
+                    Text(ocrChecking ? L("Checking…") : ocrStatus ?? L("Not checked yet"))
+                    Spacer()
+                    Button(L("Check Now"), action: checkOCR).disabled(ocrChecking)
+                }
+            }
+        } header: {
+            Text(L("Text Recognition (OCR)"))
+        } footer: {
+            if ocrEngine == .paddle { Text(L("Page images are sent to Paddle’s servers to be recognized.")) }
+            if ocrEngine == .local { Text(L("The service must accept connections from your local network.")) }
+        }
+    }
+
+    private func checkOCR() {
+        ocrChecking = true
+        Task {
+            switch await LocalOCR.checkHealth() {
+            case .badAddress: ocrStatus = L("Bad address")
+            case .offline: ocrStatus = L("Service not running")
+            case .online(true): ocrStatus = L("Running · model loaded")
+            case .online(false): ocrStatus = L("Running · model unloaded")
+            }
+            ocrChecking = false
         }
     }
 

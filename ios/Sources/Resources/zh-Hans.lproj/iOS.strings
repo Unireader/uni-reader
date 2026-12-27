@@ -79,3 +79,8 @@
 "Importing…" = "正在导入…";
 "No review points yet." = "还没有回顾点。";
 "Filter" = "筛选";
+"Set Up OCR…" = "设置 OCR…";
+"OCR Service on Your Mac" = "Mac 上的 OCR 服务";
+"Page images are sent to Paddle’s servers to be recognized." = "页面图片会发到 Paddle 的服务器识别。";
+"The service must accept connections from your local network." = "这个服务要允许局域网里的设备连接。";
+"OCR Failed" = "OCR 没成功";

@@ -13,6 +13,7 @@ final class MarkdownNoteViewController: UIViewController {
     let workspace: WorkspaceManager
     private(set) var editor: MarkdownEditorView!
     private var scroll: UIScrollView!
+    private(set) var links: NoteLinkList!
     /// 已经落盘的那一版。
     private var savedText = ""
     private lazy var autosave = AutosaveScheduler(delay: 0.8) { [weak self] in self?.save() }
@@ -42,7 +43,11 @@ final class MarkdownNoteViewController: UIViewController {
         }
         editor.engine.propertiesCollapsed = true   // 开头的属性栏先收着，点三角展开
         editor.resolveEmbed = { [weak self] name in self?.embedded(name) }
-        editor.onTextChange = { [weak self] _ in self?.autosave.touch() }
+        editor.onTextChange = { [weak self] _ in
+            self?.autosave.touch()
+            self?.links?.textChanged()
+        }
+        editor.onSelectionChange = { [weak self] in self?.links?.selectionChanged() }
         editor.onPasteImageMarkdown = { [weak self] image in self?.store(image) }   // 拖进来的图也走这里
         editor.usesFindBar = true   // 系统的查找栏，带替换；外接键盘的 ⌘F / ⌘G 也归它
         if readOnly {
@@ -56,6 +61,7 @@ final class MarkdownNoteViewController: UIViewController {
             // 左右贴安全区：平板上书库栏浮在内容上面，贴屏幕边的话左边一截被它盖住
             scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
         ])
+        links = NoteLinkList(workspace: workspace, ownKey: ref.key, editor: editor, in: view)
         setContentScrollView(scroll)
         editor.refresh()
         showMissing(text == nil)
@@ -75,6 +81,7 @@ final class MarkdownNoteViewController: UIViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        links.close()
         flush()
     }
 
@@ -142,6 +149,7 @@ final class MarkdownNoteViewController: UIViewController {
     func moved(to new: NoteRef) {
         ref = new
         title = new.title
+        links.candidates.ownKey = new.key
     }
 
     private func embedded(_ name: String) -> String? {

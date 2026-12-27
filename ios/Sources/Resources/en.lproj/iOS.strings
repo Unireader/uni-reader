@@ -79,3 +79,8 @@
 "Importing…" = "Importing…";
 "No review points yet." = "No review points yet.";
 "Filter" = "Filter";
+"Set Up OCR…" = "Set Up OCR…";
+"OCR Service on Your Mac" = "OCR Service on Your Mac";
+"Page images are sent to Paddle’s servers to be recognized." = "Page images are sent to Paddle’s servers to be recognized.";
+"The service must accept connections from your local network." = "The service must accept connections from your local network.";
+"OCR Failed" = "OCR Failed";

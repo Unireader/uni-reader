@@ -423,6 +423,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
                 out.append(UIAction(title: L("Download from Server"), image: UIImage(systemName: "icloud.and.arrow.down")) { [weak self] _ in self?.download(id) })
             }
         }
+        if workspace.hasLocalFileCached(id) { out += OCRMenu.actions(documentId: id, in: workspace, from: self) }
         out.append(UIAction(title: L("Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.askDelete(d) })
         return out
     }

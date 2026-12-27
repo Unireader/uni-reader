@@ -16,9 +16,9 @@
 - 解析次序：带 `#page=` 的先当书找、找不到再当笔记；不带的**先当笔记**（同名笔记优先，老链接不变）、再当书、再查 frontmatter 别名（§2；`NoteIndex.target(for:)`，类型 `LinkTarget` 在 `Packages/UniReaderKit/Sources/UniCore/Markdown/KnowledgeLinks.swift`）。
 - `[[书名#page=3|第三页]]` 按竖线前面认（引擎递的就是它）；别名表只登记笔记 frontmatter 的 `aliases:`、只指向笔记（2026-12-06，清理方案第 59 项）。
 - 书页链接在笔记编辑区（整页笔记、批注 / 图片说明编辑框）和批注气泡里只显示 `p.152`、悬停「书名 · 第 N 页」，只改显示不改正文；断链仍显示原文（末节；2026-12-02 换引擎后由 `WorkspaceWikiIndex.wikiInfo(for:)` 返回 `MDWikiInfo(display:tooltip:)`，引擎排版时来问）。Agent 回复 / 习题 / 日程的只读视图（`StaticMarkdownView`）不接这一层，照原文显示。
-- 「光标在不在一条 `[[…]]` 里」2026-12-02 起由 `NoteLinkCompleter` 自己按光标前的源码认（`typing()`），列表开着时 ↑↓ / 回车 / Esc 由编辑区的 `keyInterceptor` 先交给它（§3；原来的 `isWikiLinkActive` 绑定随旧引擎没了）。
+- 「光标在不在一条 `[[…]]` 里」2026-12-02 起由 `NoteLinkCompleter` 自己按光标前的源码认（`NoteLinkCandidates.typing`），列表开着时 ↑↓ / 回车 / Esc 由编辑区的 `keyInterceptor` 先交给它（§3；原来的 `isWikiLinkActive` 绑定随旧引擎没了）。
 
-**输入 `[[` 的选择框**（`Sources/Window/Markdown/NoteLinkCompleter.swift`）：整页笔记、笔记小窗、批注编辑框、图片笔记说明框都接了；候选三层：名字对得上的（笔记 / 书 / 正在看的那一页排最前）、按正文搜出的（≥2 字，停手 0.15 秒，走 `SEARCH-PLAN.md` 索引：书页 / 批注 / 笔记段落）、书名带 `[ ] |` 的改写成 `[书名](unireader://…)`（§3）。
+**输入 `[[` 的选择框**（`Sources/Window/Markdown/NoteLinkCompleter.swift`；列哪些、写什么在 `NoteLinkCandidates`，iOS 共用）：整页笔记、笔记小窗、批注编辑框、图片笔记说明框都接了；候选三层：名字对得上的（笔记 / 书 / 正在看的那一页排最前）、按正文搜出的（≥2 字，停手 0.15 秒，走 `SEARCH-PLAN.md` 索引：书页 / 批注 / 笔记段落）、书名带 `[ ] |` 的改写成 `[书名](unireader://…)`（§3）。
 
 **存与读**：链接原样记在搜索索引库的 `edge` 表（`Packages/UniReaderKit/Sources/UniCore/Search/SearchIndex.swift`，表结构版本现为 4），读时才按此刻笔记清单与书单解析；`KnowledgeGraph.load`（`Sources/Search/KnowledgeGraph.swift`）只对笔记 / 批注对账（`refreshLinks`），与全量建索引各跑各的；笔记 / 批注一写进索引就发 `.searchIndexLinksChanged`（§4）。
 

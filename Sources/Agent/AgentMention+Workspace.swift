@@ -192,6 +192,7 @@ extension AgentMention {
                 + "(exercise_id \(e.id)); to take the user to it, open_exercises (exercise_id \(e.id)).")
     }
 
+#if os(macOS)   // iOS 上没有 Agent 输入框；这个文件 iOS 只为 `[[` 候选用到 `note`
     /// PDF 页上的一条文字笔记（§25，阅读区图钉 / 气泡卡片右键）。名字 =「书名 · 第 94 页 · 批注「开头几个字」」：
     /// 同一页几条也分得开（开头取选中的原文；点批注没有原文，取正文的纯文字）；
     /// 位置 = 打开到这条笔记并展开气泡的 `unireader://open?note=` 链接（同右键「复制链接」）。
@@ -224,6 +225,7 @@ extension AgentMention {
         let t = s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         return t.count > limit ? String(t.prefix(limit)) + "…" : t
     }
+#endif
 
     /// 工作区本身的 `unireader://` 链接（没有文件位置可给时的 uri）。
     private static func workspaceLink(_ ws: WorkspaceManager) -> DeepLink { ws.deepLink() }

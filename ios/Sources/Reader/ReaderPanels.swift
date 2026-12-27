@@ -254,6 +254,7 @@ final class NoteEditorViewController: UIViewController {
     private let workspace: WorkspaceManager?
     private let quote = UILabel()
     private(set) var editor: MarkdownEditorView!
+    private var links: NoteLinkList?
 
     init(target: NoteEditorTarget, session: DocSession, workspace: WorkspaceManager?) {
         self.target = target
@@ -290,6 +291,11 @@ final class NoteEditorViewController: UIViewController {
             stack.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -8),
         ])
+        if let workspace {
+            links = NoteLinkList(workspace: workspace, ownKey: "", editor: editor, in: view)
+            editor.onTextChange = { [weak self] _ in self?.links?.textChanged() }
+            editor.onSelectionChange = { [weak self] in self?.links?.selectionChanged() }
+        }
         if let n = target.editedNote {
             setToolbarItems([.flexibleSpace(), UIBarButtonItem(title: L("Delete"), image: UIImage(systemName: "trash"), primaryAction: UIAction { [weak self] _ in
                 guard let self else { return }
