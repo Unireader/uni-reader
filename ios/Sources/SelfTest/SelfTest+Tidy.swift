@@ -45,11 +45,49 @@ extension SelfTest {
         try await batch(split, doc: doc)
     }
 
+    /// 框原题区域：拖角、挪动、接一页、存下来。
+    private func region(_ vc: ExerciseViewController) async throws {
+        guard let e = vc.deck.items.first(where: { $0.page != nil && $0.documentId != nil }) else { throw Stop(description: "没有带页码的题") }
+        vc.go(vc.deck.items.firstIndex { $0.id == e.id } ?? 0)
+        vc.setRegion(e)
+        func picker() -> ExerciseRegionViewController? { (vc.presentedViewController as? UINavigationController)?.topViewController as? ExerciseRegionViewController }
+        check(await wait { (picker()?.canvases.first?.bounds.width ?? 0) > 0 && picker()?.viewIfLoaded?.window != nil }, "打开框选原题")
+        guard let p = picker() else { return }
+        let c = p.canvases[0], w = c.bounds.width, h = c.bounds.height
+        c.region = CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.2)
+        check(!c.grab(at: CGPoint(x: w * 0.9, y: h * 0.8)), "按在框外：留给滚动")
+        check(c.grab(at: CGPoint(x: w * 0.6, y: h * 0.4)), "按在右下角")
+        c.drag(by: CGPoint(x: w * 0.2, y: h * 0.1))
+        _ = c.grab(at: CGPoint(x: w * 0.5, y: h * 0.35))
+        c.drag(by: CGPoint(x: -w * 0.1, y: 0))
+        c.onChange()
+        let r = p.draft.result.region
+        check(zip(r, [0.1, 0.2, 0.6, 0.3]).allSatisfy { abs($0 - $1) < 0.001 }, "拖角改大小、拖中间挪动", "\(r)")
+        await pause(0.5)
+        shot("28-框选原题")
+        p.setPages(2)
+        check(await wait { p.canvases[1].image != nil }, "接上的一页出图")
+        await pause(0.5)
+        shot("28b-框选两页")
+        p.toggleSkip(0)
+        p.toggleSkip(1)
+        check(p.navigationItem.rightBarButtonItem?.isEnabled == false, "两页都不显示：不能存")
+        p.toggleSkip(0)
+        p.save()
+        check(await wait { vc.workspace.exercise(id: e.id)?.payload.nextRegions?.count == 1 }, "存下来")
+        let saved = vc.workspace.exercise(id: e.id)?.payload
+        check(saved?.region == [0.1, 0.2, 0.6, 0.3] && saved?.skipPages == [1], "框与不显示的页", "\(saved?.region ?? []) \(saved?.skipPages ?? [])")
+        check(await wait { vc.presentedViewController == nil && vc.originalView.image != nil && !vc.originalView.isHidden }, "关掉后原题图跟着显示")
+        await pause(0.4)
+        shot("28c-框好的原题")
+    }
+
     private func batch(_ split: WorkspaceSplitController, doc: String) async throws {
         let ws = split.workspace
         split.open(exercises: .document(doc), push: false)
         _ = await wait { (split.detailTop as? ExerciseViewController)?.view.window != nil }
         guard let vc = split.detailTop as? ExerciseViewController else { throw Stop(description: "习题没打开") }
+        try await region(vc)
         vc.showList()
         func list() -> ExerciseListViewController? { (vc.presentedViewController as? UINavigationController)?.topViewController as? ExerciseListViewController }
         check(await wait { list()?.viewIfLoaded?.window != nil }, "打开题目列表")

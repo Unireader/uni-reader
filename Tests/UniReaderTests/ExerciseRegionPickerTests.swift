@@ -1,4 +1,5 @@
 import AppKit
+import UniCore
 import XCTest
 @testable import UniReader
 
@@ -73,8 +74,7 @@ final class ExerciseRegionPickerTests: XCTestCase {
         let temp = TestWorkspaces()
         defer { temp.cleanUp() }
         let ws = try temp.make()
-        let p = ExerciseRegionSheet(documentId: "d", firstPage: 0, maxPages: 1, workspace: ws, first: page(),
-                                    region: [0.2, 0.2, 0.4, 0.3], next: nil, skip: nil) { _, _, _ in }
+        let p = ExerciseRegionSheet(documentId: "d", firstPage: 0, draft: ExerciseRegionDraft(maxPages: 1, region: [0.2, 0.2, 0.4, 0.3], next: nil, skip: nil), workspace: ws, first: page()) { _, _, _ in }
         p.show(on: win)
         defer { if let s = win.attachedSheet { win.endSheet(s, returnCode: .cancel) } }
         let sv = p.selfTestScroll, c = p.selfTestCanvas(0)
@@ -118,8 +118,7 @@ final class ExerciseRegionPickerTests: XCTestCase {
         var got: ([Double]?, [[Double]]?, [Int]?)?
         func open(region: [Double]?, next: [[Double]]? = nil, skip: [Int]? = nil) -> ExerciseRegionSheet {
             got = nil
-            let p = ExerciseRegionSheet(documentId: "d", firstPage: 4, maxPages: 2, workspace: ws, first: page(),
-                                         region: region, next: next, skip: skip) { got = ($0, $1, $2) }
+            let p = ExerciseRegionSheet(documentId: "d", firstPage: 4, draft: ExerciseRegionDraft(maxPages: 2, region: region, next: next, skip: skip), workspace: ws, first: page()) { got = ($0, $1, $2) }
             p.show(on: win)
             return p
         }

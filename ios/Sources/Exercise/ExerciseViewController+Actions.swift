@@ -252,6 +252,16 @@ extension ExerciseViewController {
         refreshState()
     }
 
+    /// 框好之后把原题图打开，当场看得到框的结果。
+    func setRegion(_ e: Exercise) {
+        ExerciseRegionViewController.present(e, workspace: workspace, from: self) { [weak self] region, next, skip in
+            guard let self else { return }
+            if region != nil { self.originalShown[e.id] = true }
+            self.report { try self.deck.setRegion(id: e.id, region, next: next, skip: skip) }
+            self.refreshState()
+        }
+    }
+
     // MARK: 别的界面
 
     func openScratch() {
@@ -277,6 +287,7 @@ extension ExerciseViewController {
             one.append(UIAction(title: L("Original"), image: UIImage(systemName: "photo"), state: (originalShown[e.id] ?? e.payload.figure) ? .on : .off) { [weak self] _ in
                 self?.toggleOriginal(e)
             })
+            one.append(UIAction(title: L("Set Question Area…"), image: UIImage(systemName: "crop")) { [weak self] _ in self?.setRegion(e) })
             one.append(UIAction(title: L("Open Page"), image: UIImage(systemName: "book")) { [weak self] _ in
                 guard let d = e.documentId else { return }
                 (self?.splitViewController as? WorkspaceSplitController)?.open(documentId: d, page: e.firstPage, fromLink: true)

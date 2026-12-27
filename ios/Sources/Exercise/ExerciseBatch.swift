@@ -22,6 +22,14 @@ struct ExerciseBatch {
         if docs.count == 1, let d = docs.first, !d.isEmpty {
             edit.append(UIAction(title: L("Set Chapter…"), image: UIImage(systemName: "list.bullet.indent")) { _ in askChapter(d) })
         }
+        if items.count == 1, let e = items.first, e.documentId != nil, e.page != nil {
+            edit.append(UIAction(title: L("Set Question Area…"), image: UIImage(systemName: "crop")) { _ in
+                guard let host else { return }
+                ExerciseRegionViewController.present(e, workspace: workspace, from: host) { region, next, skip in
+                    run { try deck.setRegion(id: e.id, region, next: next, skip: skip) }
+                }
+            })
+        }
         if items.allSatisfy({ $0.documentId == nil }) { edit.append(groupMenu()) } else {
             edit.append(UIAction(title: L("Unlink from PDF…"), image: UIImage(systemName: "link.badge.plus")) { _ in askDetach() })
         }

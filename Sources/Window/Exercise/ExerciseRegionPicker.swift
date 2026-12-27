@@ -35,10 +35,8 @@ enum ExerciseRegionPicker {
             guard let window, let ws, window.attachedSheet == nil else { return }
             guard let img else { missing(); return }
             let pageCount = ws.document(id: docId)?.pageCount ?? 0
-            let maxPages = max(1, min(1 + ExerciseRegion.maxNextPages, pageCount - page))
-            ExerciseRegionSheet(documentId: docId, firstPage: page, maxPages: maxPages, workspace: ws,
-                                first: img, region: e.payload.region, next: e.payload.nextRegions,
-                                skip: e.payload.skipPages, done: done)
+            let draft = ExerciseRegionDraft(page: page, pageCount: pageCount, region: e.payload.region, next: e.payload.nextRegions, skip: e.payload.skipPages)
+            ExerciseRegionSheet(documentId: docId, firstPage: page, draft: draft, workspace: ws, first: img, done: done)
                 .show(on: window)
         }
     }
@@ -50,19 +48,16 @@ final class ExerciseRegionSheet: NSObject {
     private let documentId: String
     /// 起始页，0 起。
     private let firstPage: Int
-    /// 最多能选几页（起始页 + 后面至多 `ExerciseRegion.maxNextPages` 页，不越过最后一页）。
-    private let maxPages: Int
+    private var maxPages: Int { draft.maxPages }
     private weak var workspace: WorkspaceManager?
     private let done: ([Double]?, [[Double]]?, [Int]?) -> Void
 
-    /// 每页的框（归一化）与页图，下标 0 = 起始页；长度 = `maxPages`。没显示出来的页的框也留着，页数改回来还在。
-    private var boxes: [CGRect?]
+    /// 选了几页、每页的框、哪几页不显示、能不能存（与 iOS 共用的规则）。
+    private var draft: ExerciseRegionDraft
+    private var shown: Int { draft.shown }
+    /// 每页的页图，下标 0 = 起始页；长度 = `maxPages`。
     private var images: [NSImage?]
-    /// 每页「不显示这一页」（§30）。
-    private var skipped: [Bool]
     private var requested: Set<Int> = []
-    /// 现在显示几页。
-    private var shown: Int
 
     private let canvases: [ExerciseRegionCanvas]
     /// 选了几页时每页上面一行：「第 N 页」+「不显示这一页」。
@@ -79,24 +74,15 @@ final class ExerciseRegionSheet: NSObject {
     private static let headerHeight: CGFloat = 28
     private static let zoomRange: ClosedRange<CGFloat> = 1...8
 
-    init(documentId: String, firstPage: Int, maxPages: Int, workspace: WorkspaceManager, first: NSImage,
-         region: [Double]?, next: [[Double]]?, skip: [Int]?, done: @escaping ([Double]?, [[Double]]?, [Int]?) -> Void) {
+    init(documentId: String, firstPage: Int, draft: ExerciseRegionDraft, workspace: WorkspaceManager, first: NSImage,
+         done: @escaping ([Double]?, [[Double]]?, [Int]?) -> Void) {
+        let maxPages = draft.maxPages
         self.documentId = documentId
         self.firstPage = firstPage
-        self.maxPages = maxPages
+        self.draft = draft
         self.workspace = workspace
         self.done = done
-        func rect(_ r: [Double]) -> CGRect? { r.count == 4 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : nil }
-        var b = [CGRect?](repeating: nil, count: maxPages)
-        b[0] = region.flatMap(rect)
-        let nx = region == nil ? [] : (next ?? [])
-        for (k, r) in nx.prefix(maxPages - 1).enumerated() { b[k + 1] = rect(r) }
-        boxes = b
         images = [first] + [NSImage?](repeating: nil, count: maxPages - 1)
-        shown = 1 + nx.prefix(maxPages - 1).count
-        var sk = [Bool](repeating: false, count: maxPages)
-        if region != nil { for k in skip ?? [] where sk.indices.contains(k) && k < shown { sk[k] = true } }
-        skipped = sk
         canvases = (0..<maxPages).map { _ in ExerciseRegionCanvas(frame: .zero) }
         var hs: [NSView] = [], cbs: [NSButton] = []
         for i in 0..<maxPages {
@@ -108,7 +94,7 @@ final class ExerciseRegionSheet: NSObject {
             h.addSubview(l)
             let cb = NSButton(checkboxWithTitle: L("Don’t show this page"), target: nil, action: nil)
             cb.tag = i
-            cb.state = sk[i] ? .on : .off
+            cb.state = draft.skipped[i] ? .on : .off
             cb.sizeToFit()
             h.addSubview(cb)
             hs.append(h)
@@ -156,12 +142,12 @@ final class ExerciseRegionSheet: NSObject {
     private func setUpCanvases() {
         for (i, c) in canvases.enumerated() {
             c.image = images[i]
-            c.region = boxes[i]
-            c.excluded = skipped[i]
+            c.region = draft.boxes[i]
+            c.excluded = draft.skipped[i]
             c.toolTip = L("Arrow keys move the box; Option + arrow keys resize it")
             c.onChange = { [weak self, weak c] in
                 guard let self, let c else { return }
-                self.boxes[i] = c.region
+                self.draft.boxes[i] = c.region
                 self.updateSave()
             }
             doc.addSubview(c)
@@ -242,13 +228,9 @@ final class ExerciseRegionSheet: NSObject {
     private func finish(_ resp: NSApplication.ModalResponse) {
         switch resp {
         case .alertFirstButtonReturn:
-            guard canSave else { return }
-            // 不显示的页没框过 → 存整页当占位（数据上每页都得有一个合格的框；老版本不认 skip_pages 时也照样显示得出）
-            let all = (0..<shown).map { boxes[$0] ?? CGRect(x: 0, y: 0, width: 1, height: 1) }
-            func arr(_ r: CGRect) -> [Double] { [r.minX, r.minY, r.width, r.height] }
-            let next = all.dropFirst().map(arr)
-            let skip = shown > 1 ? (0..<shown).filter { skipped[$0] } : []
-            done(arr(all[0]), next.isEmpty ? nil : Array(next), skip.isEmpty ? nil : skip)
+            guard draft.canSave else { return }
+            let r = draft.result
+            done(r.region, r.next, r.skip)
         case .alertThirdButtonReturn:
             done(nil, nil, nil)
         default:
@@ -256,37 +238,24 @@ final class ExerciseRegionSheet: NSObject {
         }
     }
 
-    /// 至少留一页显示；显示的每一页都框好了才能存（只选一页时「不显示」不算数）。
-    private var canSave: Bool {
-        let on = (0..<shown).filter { shown == 1 || !skipped[$0] }
-        return !on.isEmpty && on.allSatisfy { boxes[$0] != nil }
-    }
-
     private func updateSave() {
-        saveButton?.isEnabled = canSave
+        saveButton?.isEnabled = draft.canSave
     }
 
     @objc private func skipToggled(_ sender: NSButton) {
         let i = sender.tag
-        guard skipped.indices.contains(i) else { return }
-        skipped[i] = sender.state == .on
-        canvases[i].excluded = skipped[i]
+        guard draft.skipped.indices.contains(i) else { return }
+        draft.skipped[i] = sender.state == .on
+        canvases[i].excluded = draft.skipped[i]
         updateSave()
     }
 
     @objc private func pagesChanged() {
         let n = min(max(1, popup.indexOfSelectedItem + 1), maxPages)
         guard n != shown else { return }
-        if n > shown {
-            // 新接上的页先放一个页顶的框，左右跟上一页的框对齐：题目接着往下印，多数时候只要拖底边
-            for i in shown..<n where boxes[i] == nil {
-                let prev = boxes[i - 1] ?? CGRect(x: 0.05, y: 0, width: 0.9, height: 0)
-                boxes[i] = CGRect(x: prev.minX, y: 0.03, width: prev.width, height: 0.3)
-                canvases[i].region = boxes[i]
-            }
-        }
         let grew = n > shown
-        shown = n
+        draft.setShown(n)
+        for i in 0..<n where canvases[i].region != draft.boxes[i] { canvases[i].region = draft.boxes[i] }
         layoutPages()
         loadMissingImages()
         updateSave()

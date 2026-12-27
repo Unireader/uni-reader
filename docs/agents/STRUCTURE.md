@@ -287,6 +287,7 @@
 | `Packages/UniReaderKit/Sources/UniCore/Exercise/ExerciseDeck.swift` | 一个习题标签练的那一组题 + 练到哪了（`EXERCISE-PLAN.md §4.2`）。 | EXERCISE-PLAN.md §4.2 | `UniCoreTests/ExerciseDeckTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Exercise/ExerciseDraftStore.swift` | 填空 / 主观题还没交的作答草稿存在本机小文件里（一个工作区一份、按题 id 记；不进库、不同步）。 | EXERCISE-PLAN.md §35 | `UniCoreTests/ExerciseDraftStoreTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Exercise/ExerciseGroupNode.swift` | 侧栏 / 平板抽屉的分组。 | EXERCISE-PLAN.md | `UniCoreTests/ExerciseTests` |
+| `Packages/UniReaderKit/Sources/UniCore/Exercise/ExerciseRegionDraft.swift` | 框原题区域的规则：选几页、每页的框、哪几页不显示、能不能存；手指拖框的几何。Mac 与 iOS 共用。 | EXERCISE-PLAN.md §25 | `UniCoreTests/ExerciseRegionDraftTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Exercise/ExerciseImport.swift` | 导入 / 改题的校验、规整与去重（MCP `import_exercises` / `update_exercises`）。 | EXERCISE-PLAN.md | `UniCoreTests/ExerciseTests`、自测 `mcpImport` |
 | `Packages/UniReaderKit/Sources/UniCore/Exercise/ExerciseModel.swift` | 习题模型（`EXERCISE-PLAN.md`）：题型、payload 编解码、文章与高亮、原题框、`Exercise` 本身（判题、作答回看、续做位置）。 | EXERCISE-PLAN.md | `UniCoreTests/ExerciseTests`、`UniCoreTests/ExercisePayloadEncodingTests` |
 | `Packages/UniReaderKit/Sources/UniCore/Exercise/ExercisePatch.swift` | MCP `update_exercises` 的一条与它的合并规则。 | EXERCISE-PLAN.md | `UniCoreTests/ExercisePatchTests` |
