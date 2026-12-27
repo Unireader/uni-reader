@@ -90,3 +90,14 @@
 "Everything written since then goes back to how it was. The current library is kept as a restore point." = "那之后写的都会退回到当时的样子。眼下这份会留成一个还原点。";
 "Backups hold annotations, handwriting, exercises and schedules, not PDF or Markdown files." = "备份里有批注、手写、习题和日程，不含 PDF 和 Markdown 笔记文件。";
 "The restore didn’t finish (%@). Your library was not changed." = "还原没有完成（%@）。资料库没有改动。";
+"Move to Folder" = "移到目录";
+"Move to Folder…" = "移到目录…";
+"New Folder Here…" = "在这里新建目录…";
+"Rename Folder…" = "给目录改名…";
+"A folder with that name already exists there." = "那里已经有同名的目录。";
+"Select" = "选择";
+"Deselect All" = "取消全选";
+"Actions" = "操作";
+"Your answers and notes stay; the page number and original image are dropped. This can’t be undone." = "作答和笔记都留着，页码和原题图会去掉。不能撤销。";
+"You can put it back from Recently Deleted." = "可以在「最近删除」里放回。";
+"%d questions selected" = "已选 %d 道";

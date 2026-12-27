@@ -261,7 +261,7 @@ extension ExerciseViewController {
     }
 
     func showList() {
-        let nav = UINavigationController(rootViewController: ExerciseListViewController(deck: deck) { [weak self] i in self?.go(i) })
+        let nav = UINavigationController(rootViewController: ExerciseListViewController(deck: deck, workspace: workspace) { [weak self] i in self?.go(i) })
         nav.sheetPresentationController?.detents = [.medium(), .large()]
         nav.sheetPresentationController?.prefersGrabberVisible = true
         present(nav, animated: true)

@@ -1,14 +1,25 @@
+import Combine
 import MarkdownEngineNative
 import UIKit
 import UniCore
 
 /// 这一组里的全部题：题号、题干开头、做得怎么样；点一行回到练习页那一道。
+/// 自己的题组还能长按一行、或「选择」几行一起整理（`ExerciseBatch`）；输入板上 Mac 的那一组只能看。
 final class ExerciseListViewController: UITableViewController {
-    private let items: [Exercise], index: Int
+    private var items: [Exercise], index: Int
     private let answer: (Exercise) -> ExerciseDeck.Answer?
     private let pick: (Int) -> Void
+    private var deck: ExerciseDeck?
+    private var workspace: WorkspaceManager?
+    /// 选着的（按题记，不按行：整理过后行会变）。
+    private(set) var chosen = Set<String>()
+    private var bag = Set<AnyCancellable>()
 
-    convenience init(deck: ExerciseDeck, pick: @escaping (Int) -> Void) { self.init(items: deck.items, index: deck.index, answer: deck.answer(for:), pick: pick) }
+    convenience init(deck: ExerciseDeck, workspace: WorkspaceManager, pick: @escaping (Int) -> Void) {
+        self.init(items: deck.items, index: deck.index, answer: deck.answer(for:), pick: pick)
+        self.deck = deck
+        self.workspace = workspace
+    }
 
     init(items: [Exercise], index: Int, answer: @escaping (Exercise) -> ExerciseDeck.Answer?, pick: @escaping (Int) -> Void) {
         self.items = items
@@ -16,7 +27,6 @@ final class ExerciseListViewController: UITableViewController {
         self.answer = answer
         self.pick = pick
         super.init(style: .plain)
-        title = String(format: L("%d questions"), items.count)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) 不支持") }
@@ -25,7 +35,81 @@ final class ExerciseListViewController: UITableViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground   // 半屏面板默认半透明，底下的题会透上来
         tableView.register(ExerciseListCell.self, forCellReuseIdentifier: "row")
-        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        tableView.allowsMultipleSelectionDuringEditing = true
+        if let deck {
+            // 整理完（别处改了也一样）：列表跟着题组变，选着的留着
+            deck.changes.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.reload() }.store(in: &bag)
+        }
+        refreshBars()
+    }
+
+    private func reload() {
+        guard let deck else { return }
+        if deck.items.isEmpty { dismiss(animated: true); return }
+        items = deck.items
+        index = deck.index
+        chosen.formIntersection(items.map(\.id))
+        tableView.reloadData()
+        for (i, e) in items.enumerated() where isEditing && chosen.contains(e.id) { tableView.selectRow(at: IndexPath(row: i, section: 0), animated: false, scrollPosition: .none) }
+        refreshBars()
+    }
+
+    // MARK: 选几道一起整理
+
+    override func setEditing(_ editing: Bool, animated: Bool) {
+        super.setEditing(editing, animated: animated)
+        if !editing { chosen = [] }
+        tableView.reloadData()   // 左边多出勾选的圈，题干的宽度变了
+        refreshBars()
+    }
+
+    func setChosen(_ ids: Set<String>) {
+        chosen = ids
+        reload()
+    }
+
+    private func batch(_ list: [Exercise]) -> ExerciseBatch? {
+        guard let deck, let workspace else { return nil }
+        return ExerciseBatch(items: list, deck: deck, workspace: workspace, host: self)
+    }
+
+    /// 选着的那几道的菜单。
+    func batchMenu() -> [UIMenuElement] { batch(items.filter { chosen.contains($0.id) })?.menu() ?? [] }
+
+    private func refreshBars() {
+        title = isEditing ? String(format: L("%d questions selected"), chosen.count) : String(format: L("%d questions"), items.count)
+        guard isEditing else {
+            navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+            navigationItem.rightBarButtonItem = deck == nil ? nil : UIBarButtonItem(title: L("Select"), primaryAction: UIAction { [weak self] _ in self?.setEditing(true, animated: true) })
+            navigationController?.setToolbarHidden(true, animated: true)
+            return
+        }
+        let all = chosen.count == items.count
+        navigationItem.leftBarButtonItem = UIBarButtonItem(title: all ? L("Deselect All") : L("Select All"), primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            self.setChosen(all ? [] : Set(self.items.map(\.id)))
+        })
+        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.setEditing(false, animated: true) })
+        let more = UIBarButtonItem(title: L("Actions"), image: UIImage(systemName: "ellipsis"),
+                                   menu: UIMenu(children: [UIDeferredMenuElement.uncached { [weak self] done in done(self?.batchMenu() ?? []) }]))
+        let delete = UIBarButtonItem(title: L("Delete"), image: UIImage(systemName: "trash"), primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            self.batch(self.items.filter { self.chosen.contains($0.id) })?.askDelete()
+        })
+        for b in [more, delete] { b.isEnabled = !chosen.isEmpty }
+        setToolbarItems([delete, .flexibleSpace(), more], animated: false)
+        navigationController?.setToolbarHidden(false, animated: true)
+    }
+
+    override func tableView(_ t: UITableView, contextMenuConfigurationForRowAt ip: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        guard !isEditing, let b = batch([items[ip.row]]) else { return nil }
+        return UIContextMenuConfiguration(actionProvider: { _ in UIMenu(children: b.menu()) })
+    }
+
+    override func tableView(_ t: UITableView, didDeselectRowAt ip: IndexPath) {
+        guard isEditing else { return }
+        chosen.remove(items[ip.row].id)
+        refreshBars()
     }
 
     private var placed = false
@@ -42,13 +126,18 @@ final class ExerciseListViewController: UITableViewController {
         let c = t.dequeueReusableCell(withIdentifier: "row", for: ip) as! ExerciseListCell, e = items[ip.row]
         let answer = answer(e)
         // 行自己量高时正文还没有宽度：先告诉它大约多宽（减去图标、间距、收藏的星）
-        c.stem.preferredMaxLayoutWidth = max(80, t.layoutMarginsGuide.layoutFrame.width - 44 - (e.starred ? 32 : 0))
+        c.stem.preferredMaxLayoutWidth = max(80, t.layoutMarginsGuide.layoutFrame.width - 44 - (e.starred ? 32 : 0) - (isEditing ? 40 : 0))
         c.show(stem: e.payload.stem.trimmedEnd, detail: [e.numberLabel, answer?.listText(for: e) ?? L("Not done yet")].compactMap { $0 }.joined(separator: " · "),
                answered: answer != nil, correct: answer?.correct, starred: e.starred, current: ip.row == index)
         return c
     }
 
     override func tableView(_ t: UITableView, didSelectRowAt ip: IndexPath) {
+        if isEditing {
+            chosen.insert(items[ip.row].id)
+            refreshBars()
+            return
+        }
         dismiss(animated: true)
         pick(ip.row)
     }

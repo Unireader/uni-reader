@@ -417,12 +417,32 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
                         if let self, !name.isEmpty { MarkdownDocView.rename(ref, to: name, in: self.workspace, from: self) }
                     }
                 },
+                UIAction(title: L("Move to Folder…"), image: UIImage(systemName: "folder")) { [weak self] _ in
+                    guard let self else { return }
+                    NoteFolderPicker(workspace: self.workspace, source: ref.sourceID, current: ref.folder) { [weak self] to in
+                        if let self { MarkdownDocView.move(ref, to: to, in: self.workspace, from: self) }
+                    }.present(from: self)
+                },
                 UIAction(title: L("Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.askDelete(ref) },
             ]
         }
         if id.hasPrefix(Self.dirPrefix + NoteRoot.workspaceID + ":") {
             let folder = String(id.dropFirst((Self.dirPrefix + NoteRoot.workspaceID + ":").count))
-            return [UIAction(title: L("New Note Here"), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.newNote(in: folder) }]
+            let name = (folder as NSString).lastPathComponent, up = (folder as NSString).deletingLastPathComponent
+            return [
+                UIAction(title: L("New Note Here"), image: UIImage(systemName: "square.and.pencil")) { [weak self] _ in self?.newNote(in: folder) },
+                UIAction(title: L("Rename Folder…"), image: UIImage(systemName: "pencil")) { [weak self] _ in
+                    Alerts.ask(L("Rename Folder"), text: name, ok: L("Rename"), in: self) { new in
+                        if let self, !new.isEmpty { MarkdownDocView.moveFolder(folder, source: NoteRoot.workspaceID, name: new, in: self.workspace, from: self) }
+                    }
+                },
+                UIAction(title: L("Move to Folder…"), image: UIImage(systemName: "folder")) { [weak self] _ in
+                    guard let self else { return }
+                    NoteFolderPicker(workspace: self.workspace, source: NoteRoot.workspaceID, current: up, moving: folder) { [weak self] to in
+                        if let self { MarkdownDocView.moveFolder(folder, source: NoteRoot.workspaceID, parent: to, in: self.workspace, from: self) }
+                    }.present(from: self)
+                },
+            ]
         }
         if let b = board(id) {
             return [

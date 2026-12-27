@@ -72,11 +72,11 @@
 - **Markdown**：编辑与只读都用引擎 v0.54.0 的 iOS 视图，接法在 `NoteText`，外观与链接、图片的找法和 Mac 同一份（`MarkdownLook`、`WorkspaceWikiIndex+Engine`）；存盘与外部改动的规矩同 Mac 的 `MarkdownDocView`。
   输入 `[[` 弹候选（笔记、批注、习题的笔记都有；`NoteLinkList`，列哪些同 Mac：`NoteLinkCandidates`）。
   SVG 图用系统网页视图在后台画成位图（`SVGPictures`，iOS 没有公开的读取接口）；```anim 能播放（`AnimBlockView`，播放逻辑与绘制同 Mac：`AnimPlayer` / `AnimPainter`，没有折叠的标题栏）；
-  链到习题的地方显示做没做（`ExerciseLinkMarks`，同 Mac）。还没接的：挪目录、```grapher（显示成代码，见下）。
+  链到习题的地方显示做没做（`ExerciseLinkMarks`，同 Mac）。长按笔记 / 目录能挪目录、改目录名（`NoteFolderPicker`，`MarkdownDocView.move` / `moveFolder`）。还没接的：```grapher（显示成代码，见下）。
   删掉的笔记挪进笔记目录下的 `.trash`（iOS 没有系统废纸篓可用），在书库「更多」›「最近删除」里放回（本机删的不记得原来在哪一层，放回最外层）。
   没试过：第三方输入法、外接键盘。
-- **习题**：判题、筛选、草稿都在共用的 `ExerciseDeck`，哪些东西什么时候露出来同 Mac 的 `ExercisePracticeView`。文章和题目够宽时左右并排（`PassageColumn`，720 点起）。没做的：自己框原题区域、设置章节 / 移到分组 / 解除关联、清除做题记录、
-  列表里多选批量操作、让 Agent 批改（iOS 上没有 Agent）；链接里的 `redo=` 不认，按「错题才重来」处理。
+- **习题**：判题、筛选、草稿都在共用的 `ExerciseDeck`，哪些东西什么时候露出来同 Mac 的 `ExercisePracticeView`。文章和题目够宽时左右并排（`PassageColumn`，720 点起）。题目列表里长按一道、或「选择」几道一起收藏 / 加去标签 /
+  设章节 / 分组 / 解除关联 / 清做题记录 / 复制 / 删除（`ExerciseBatch`）。没做的：自己框原题区域、让 Agent 批改（iOS 上没有 Agent）；链接里的 `redo=` 不认，按「错题才重来」处理。
 - **日程**：没有「请 Agent 排计划」（iOS 上没有 Agent），没有到点提醒。
 - **输入板**没接的：图层、调笔（笔由 Mac 给，在 Mac 上改）、书写锁定、直线笔、Pencil 悬停、橡皮和翻页模式下的长按选笔盘；画板上的图只能看；笔记只读、双链不跳；
   填空题与主观题只能看题（Mac 不收平板的作答，草稿纸能用）；批注的卡片不展开在页上，点图钉看。
@@ -94,7 +94,7 @@
 - **iPadOS 虚拟机**（用户自己的 `UniXNU-qemu` 工程，iPadOS 17.7，2026-12-25 起）：`install-app.py` 能把 App 装进去。我们最低要 26，装的是另编的 17 版（新接口用替身顶上，没有玻璃与副标题，
   不进仓库，本机在 `build/dev/ios/vm17/`：`build.sh` 编，`vm.sh install` / `vm.sh selftest [read|rest|find|pencil]`）。`pencil` 这份（`SelfTest+Pencil`）是 App 出题、虚拟机的手写笔工具替人画，走真的系统触摸。
   看得了 iPad 排版、手写笔、手掌误触；看不了 26 的外观、手感与真机性能。🔴 虚拟机由另一个会话维护，用之前先问它。
-- **自测**：`bash ios/selftest.sh`（连编译约 1 分钟）。分三份同时跑：`read` = 阅读与标注，`rest` = 笔记 / 画板 / 习题 / 连服务器，`find` = 网页 / 文字识别 / 书库搜索 / 笔记里的演示与 SVG / 备份，各用各的家目录与报告；真机上一份顺着跑完。同一份 UIKit 代码以 Mac Catalyst 方式直接在 Mac 上跑，另起包名、临时家目录、不抢前台：建工作区 → 导入 → 出图 → 跳页 / 滚动 / 缩放 →
+- **自测**：`bash ios/selftest.sh`（连编译约 1 分钟）。分三份同时跑：`read` = 阅读与标注，`rest` = 笔记 / 画板 / 习题 / 连服务器，`find` = 网页 / 文字识别 / 书库搜索 / 笔记里的演示与 SVG / 整理（换目录、几道题一起改） / 备份，各用各的家目录与报告；真机上一份顺着跑完。同一份 UIKit 代码以 Mac Catalyst 方式直接在 Mac 上跑，另起包名、临时家目录、不抢前台：建工作区 → 导入 → 出图 → 跳页 / 滚动 / 缩放 →
   选字高亮 / 批注 → 写 / 擦 / 撤销 → 改宽度 → 夜间 → 合上重开，逐项核对界面状态与库里的数据并截图（`ios/Sources/SelfTest/`，只在 Debug 包里；真机上用 `ios/build.sh --test`）。
   另起一台只听本机的临时服务器（端口 18792，跑完就关），测连服务器：下载工作区、PDF 自动下、开着时收别的设备的改动且页面不动、本机改动推上去、断网照写、连上补传
   （`SelfTest+Server.swift`，「另一台设备」是同一工作区的另一份副本；真机上没有临时服务器，这几项跳过）。
