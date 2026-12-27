@@ -40,21 +40,26 @@ final class SelfTest {
             return e
         }
         Task {
-            // `UNIREADER_SELFTEST_PART`：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器；不给 = 这两份都跑。
+            // `UNIREADER_SELFTEST_PART`：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器，find = 网页 / 文字识别 / 书库搜索；不给 = 都跑。
             // pad = 输入板，要另一头有 Mac 端（`ios/selftest.sh pad`）。pencil = 经系统触摸写字，要另一头替人画（`SelfTest+Pencil`）。
-            // 互不依赖、各用各的工作区，Mac 上分两份同时跑
+            // 互不依赖、各用各的工作区，Mac 上分三份同时跑
             let part = ProcessInfo.processInfo.environment["UNIREADER_SELFTEST_PART"]
             do {
                 await pause(0.5)
                 InkClipboard.board = .withUniqueName()   // 不碰用户的剪贴板
+                let index = FileManager.default.temporaryDirectory.appendingPathComponent("selftest-index-" + (part ?? "all"), isDirectory: true)
+                try? FileManager.default.removeItem(at: index)
+                SearchIndex.testRoot = index   // 搜索索引也不写进用户的
                 Self.removeLeftovers()
                 if part == "pad" {
                     try await pad()
                 } else if part == "pencil" {
                     try await pencil()
                 } else {
-                    if part != "rest" { try await reading() }
-                    if part != "read" { try await writingThings(); try await starter(); try await serverSync() }
+                    let all = !["read", "rest", "find"].contains(part)
+                    if all || part == "read" { try await reading() }
+                    if all || part == "rest" { try await writingThings(); try await starter(); try await serverSync() }
+                    if all || part == "find" { try await finding() }
                 }
             } catch { check(false, "中断：\(error)") }
             log(failed == 0 ? "结论：PASS" : "结论：FAIL（\(failed) 项）")
@@ -115,8 +120,21 @@ final class SelfTest {
         try await boards(split)
         try await exercises(split)
         try await schedule(split)
+        router.showLauncher()
+        await pause(0.3)
+    }
+
+    /// 网页、文字识别、书库搜索：各用一个有一本书的工作区就够。
+    private func finding() async throws {
+        let folder = WorkspaceRegistry.documentsRoot.appendingPathComponent("自测-" + UUID().uuidString.prefix(8) + ".unrd", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try WorkspaceManager.createWorkspace(at: folder)
+        await router.open(folder)
+        guard let split = router.current else { throw Stop(description: "工作区没打开") }
+        let doc = try await importSample(into: split.workspace)
         try await webPages(split, doc: doc)
         try await ocr(split)
+        try await librarySearch(split, doc: doc)
         router.showLauncher()
         await pause(0.3)
     }
@@ -188,7 +206,11 @@ final class SelfTest {
     }
 
     func importSample(into ws: WorkspaceManager) async throws -> String {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("样书.pdf")
+        // 临时目录是几份自测共用的：各放各的子目录
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("selftest-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("样书.pdf")
         let page = CGRect(x: 0, y: 0, width: 595, height: 842)
         try UIGraphicsPDFRenderer(bounds: page).writePDF(to: url) { c in
             for i in 1...30 {

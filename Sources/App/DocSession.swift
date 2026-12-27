@@ -501,6 +501,8 @@ final class DocSession: ObservableObject, Identifiable {
     /// 搜索框清空 / 换文档 / OCR 状态重置就丢——内存和文件句柄只在搜索期间占着。
     var searchCorpus: TextSearch.Corpus?
     var searchToken: TextSearch.Token?
+    /// 这一轮搜索先停在这一页上的（0 起）：从全工作区搜索的正文命中来。搜完就清掉。
+    var searchStartPage: Int?
     // MARK: OCR（T3，PP-OCRv6：云端 Paddle API 或本机 OCR 服务，二选一，见 `OCRBackend`）
     // ——逐页按需 + 手动全量；结果=准确文本层，选择/复制/搜索改用它。
     // 数据流：可见页 → 查 ocr_page 缓存(命中即用) → miss 则渲页图上传引擎 → 回填缓存 → ocrRuns 刷新。

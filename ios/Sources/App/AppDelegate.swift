@@ -29,12 +29,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     /// 服务器工作区的缓存可以重新下载：不进 iCloud 备份（几个 GB 的 PDF 会把用户的备份空间占满）。
     /// 🔴 本机工作区（`Documents/`）照常备份——那是唯一的一份。
     private static func prepareFolders() {
-        var url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("UniReader/Servers", isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        var v = URLResourceValues()
-        v.isExcludedFromBackup = true
-        try? url.setResourceValues(v)
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("UniReader", isDirectory: true)
+        for name in ["Servers", "SearchIndex"] {   // 搜索索引也能重建
+            var url = root.appendingPathComponent(name, isDirectory: true), v = URLResourceValues()
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            v.isExcludedFromBackup = true
+            try? url.setResourceValues(v)
+        }
     }
 }
 

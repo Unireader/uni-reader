@@ -67,7 +67,7 @@ extension SelfTest {
         await links(split, vc: vc, doc: doc, ids: ids)
     }
 
-    private func importSamples(_ ws: WorkspaceManager, doc: String) throws -> [String] {
+    func importSamples(_ ws: WorkspaceManager, doc: String) throws -> [String] {
         func option(_ k: String, _ t: String) -> ExerciseOption { ExerciseOption(key: k, text: t) }
         var cloze = ExercisePayload(stem: "", options: [option("A", "however"), option("B", "because")], answer: ["B"])
         cloze.passage = try JSONDecoder().decode(ExercisePassage.self, from: Data(#"{"id":"p1","type":"cloze","title":"Text 1","text":"He stayed {{1}} it rained. She left {{2}} noon."}"#.utf8))

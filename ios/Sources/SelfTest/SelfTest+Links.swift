@@ -43,6 +43,16 @@ extension SelfTest {
         links.pick(0)
         check(e.text.hasSuffix("[[样书#page=12]]"), "点一下：写成书页链接", String(e.text.suffix(20)))
 
+        // 名字对不上、正文里有：走搜索索引（第一次用时在后台建，边建边找得到）
+        e.insertText(" [[")
+        for _ in 0..<10 where !links.items.contains(where: { $0.id.hasPrefix("sec:") }) {
+            e.insertText("变化率")
+            if await wait(1, { links.items.contains { $0.id.hasPrefix("sec:") } }) { break }
+            for _ in 0..<3 { e.deleteBackward() }
+        }
+        check(links.items.contains { $0.id.hasPrefix("sec:") && $0.name.hasPrefix("导数") }, "按正文也找得到笔记", names())
+        links.close()
+
         // Esc 收起后同一条里不再弹，另起一条又弹；挪走光标就收
         e.insertText("\n[[")
         _ = await wait { !links.isHidden }

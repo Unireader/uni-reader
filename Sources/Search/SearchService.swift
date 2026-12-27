@@ -25,6 +25,7 @@ enum SearchService {
         Task { _ = await index.refresh(sources, budget: 0, embedder: embedder) }
     }
 
+#if os(macOS)   // iOS 上没有这几样（设置页的预热 / 重建 / 状态）
     // MARK: 设置页 / 语义搜索开关 / 工作区登记用
 
     /// 开着的各工作区：要进索引的来源与它们的索引。
@@ -63,4 +64,5 @@ enum SearchService {
         if let err = e.lastError ?? p.lastError { s += "\n" + String(format: L("Last error: %@"), err) }
         return s
     }
+#endif
 }

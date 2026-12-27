@@ -19,7 +19,7 @@ if ! xcodebuild -project ios/UniReader.xcodeproj -scheme UniReader -configuratio
 fi
 OUT=$(mktemp -d /tmp/unireader-ios-selftest.XXXXXX)
 APP="$ROOT/$D/Build/Products/Debug-maccatalyst/UniReader.app"
-# 分两份同时跑（互不依赖，各有各的家目录与报告）：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器
+# 分三份同时跑（互不依赖，各有各的家目录与报告）：read = 阅读与标注，rest = 笔记 / 画板 / 习题 / 连服务器，find = 网页 / 文字识别 / 书库搜索
 run_part() {
     local part=$1 dir="$OUT/$1"
     shift
@@ -77,6 +77,7 @@ else
     echo "临时服务器编不出来（$OUT/server-build.log），连服务器的用例跳过"
 fi
 run_part read & R=$!
+run_part find & F=$!
 run_part rest ${ENVS[@]+"${ENVS[@]}"} & S=$!
-wait $R $S
-report read rest
+wait $R $S $F
+report read rest find

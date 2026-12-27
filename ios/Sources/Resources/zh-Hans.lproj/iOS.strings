@@ -84,3 +84,4 @@
 "Page images are sent to Paddle’s servers to be recognized." = "页面图片会发到 Paddle 的服务器识别。";
 "The service must accept connections from your local network." = "这个服务要允许局域网里的设备连接。";
 "OCR Failed" = "OCR 没成功";
+"Questions" = "题目";

@@ -13,7 +13,11 @@ final class DocReader {
 
     private struct Entry { let doc: PDFDocument; var lastUsed: CFAbsoluteTime }
     private var docs: [String: Entry] = [:]          // path → 文档（只在 queue 上碰）
+#if os(macOS)
     private let maxDocs = 4
+#else
+    private let maxDocs = 1                          // 手机内存紧：建索引是一本一本来的
+#endif
 
     /// OCR 文本层缓存：内容 hash + 引擎 → (各页行, 水印指纹, 读进来时库里的版本戳)。读一本书的全部 OCR 页要几 MB，别每次调用都读。
     ///
@@ -220,6 +224,7 @@ final class DocReader {
         s.split(whereSeparator: { $0.isNewline || $0 == " " || $0 == "\t" }).joined(separator: " ")
     }
 
+#if os(macOS)   // 出图只给 Agent 用；iOS 上这个文件只为建搜索索引读文字
     // MARK: - 页图（批 2）
 
     struct Rendered {
@@ -265,6 +270,7 @@ final class DocReader {
 
     /// 裁一块时整页最多渲多宽（像素）：一块很小时别为了放大把整页渲成几亿像素。
     static let regionMaxPagePixels: CGFloat = 4800
+#endif
 
     private static func label(of page: PDFPage?, index: Int) -> String? {
         guard let l = page?.label?.trimmingCharacters(in: .whitespaces), !l.isEmpty, l != String(index + 1) else { return nil }

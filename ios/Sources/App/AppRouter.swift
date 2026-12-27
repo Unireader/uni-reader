@@ -87,6 +87,7 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         library.onOpenWeb = { [weak self] id in self?.open(web: id) }
         library.onOpenSchedule = { [weak self] in self?.openSchedule() }
         library.onOpenExercises = { [weak self] scope in self?.open(exercises: scope, push: false) }
+        library.onOpenHit = { [weak self] t in self?.open(hit: t) }
         // 手机上返回书库 = 合上这本书 / 这篇画板（平板上书库和书并排，不合）
         library.onAppear = { [weak self] in if let self, self.isCollapsed, self.screens.contains(where: \.hasAppeared) { self.showPlaceholder() } }
         delegate = self
@@ -136,6 +137,26 @@ final class WorkspaceSplitController: UISplitViewController, UISplitViewControll
         }
         if page != nil || note != nil { r.reveal(page: page, note: note, frac: frac) }
         showDetail()
+    }
+
+    /// 搜索结果里的一处：到那一页 / 那一行，把搜的词也标出来（同 Mac 快速打开）。
+    func open(hit: QuickOpenItem.Target) {
+        switch hit {
+        case .document(let id): open(documentId: id)
+        case .markdown(let ref): open(note: ref, push: false)
+        case .board(let id): open(board: id)
+        case .web(let id): open(web: id)
+        case .exercises(let scope): open(exercises: scope, push: false)
+        case .exercise(let id, let scope): open(exercises: scope, at: id, push: false)
+        case .toc(let id, let page, let frac, _): open(documentId: id, page: page, frac: frac)
+        case .annotation(let id, let page, let note): open(documentId: id, page: page, note: UUID(uuidString: note))
+        case .page(let id, let page, let term):
+            open(documentId: id, page: page)
+            reader?.find(term, startingAt: page)
+        case .notePlace(let ref, let line, let term):
+            open(note: ref, push: false)
+            (detail.topViewController as? MarkdownNoteViewController)?.reveal(line: line, term: term)
+        }
     }
 
     /// - push: 从链接打开：叠在眼下这一页上面，返回还能回去；从书库打开则换掉。

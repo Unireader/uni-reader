@@ -271,6 +271,8 @@ final class ReaderViewController: UIViewController, DocScreen {
     // MARK: 从链接打开：到哪一页 / 哪条批注
 
     private var pending: (page: Int?, note: UUID?, frac: Double)?
+    /// 到了那一页之后要找的词。
+    private var pendingTerm: (term: String, page: Int)?
 
     /// 阅读区还没落位就先记着，落位后再去。
     func reveal(page: Int?, note: UUID?, frac: Double = 0) {
@@ -278,7 +280,20 @@ final class ReaderViewController: UIViewController, DocScreen {
         if reader?.didSetup == true { revealPending() }
     }
 
+    /// 从全工作区搜索来：阅读区落位后找这个词，停在 `page` 上的第一处。
+    func find(_ term: String, startingAt page: Int) {
+        pendingTerm = (term, page)
+        if reader?.didSetup == true { findPending() }
+    }
+
+    private func findPending() {
+        guard let t = pendingTerm else { return }
+        pendingTerm = nil
+        session.find(t.term, startingAt: t.page)
+    }
+
     private func revealPending() {
+        defer { findPending() }
         guard let p = pending else { return }
         pending = nil
         let s = session

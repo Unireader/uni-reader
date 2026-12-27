@@ -171,6 +171,16 @@ targets:
         group: Shared/Window
       - path: ../Sources/Agent/AgentMention+Workspace.swift
         group: Shared/Agent
+      - path: ../Sources/Search/SearchService.swift
+        group: Shared/Search
+      - path: ../Sources/Search/SearchSources.swift
+        group: Shared/Search
+      - path: ../Sources/App/DocReader.swift
+        group: Shared/App
+      - path: ../Sources/App/QuickOpenItem.swift
+        group: Shared/App
+      - path: ../Sources/Window/QuickOpen/QuickOpenTOCCache.swift
+        group: Shared/Window
       - path: ../Sources/Server/PageRenderer.swift
         group: Shared/Server
       - path: ../Sources/Reader/InkRenderCG.swift

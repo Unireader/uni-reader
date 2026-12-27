@@ -13,8 +13,7 @@ final class MirrorMonitor {
     func mirrorDropped() {}
 }
 
-/// 语义搜索的索引（Mac 用 MLX 算向量）：第一版没有，块向量也就不往服务器传。
-@MainActor
-enum SearchService {
-    static func index(for ws: WorkspaceManager, refreshInBackground: Bool = false) -> SearchIndex? { nil }
+/// 语义搜索（Mac 用 MLX 在本机算向量）：第一版没有，全工作区搜索只按字找；块向量也就不往服务器传。
+enum SemanticSearchSettings {
+    static func current() -> EmbeddingProvider? { nil }
 }

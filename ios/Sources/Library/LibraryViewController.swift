@@ -15,12 +15,18 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     var onOpenWeb: (String) -> Void = { _ in }
     var onOpenSchedule: () -> Void = {}
     var onOpenExercises: (ExerciseScope) -> Void = { _ in }
+    /// 点了搜索结果里的一处（单道题 / 目录项 / 正文）。
+    var onOpenHit: (QuickOpenItem.Target) -> Void = { _ in }
     var onLeave: () -> Void = {}
     var onAppear: () -> Void = {}
 
     private var data: UICollectionViewDiffableDataSource<String, String>!
     private var bag = Set<AnyCancellable>()
     private var query = ""
+    /// 搜索时名字以外的几段（题、目录、正文）。
+    private(set) lazy var search = LibrarySearch(workspace: workspace)
+    /// 眼下列着的搜索结果（行标识 → 结果）。
+    private var hitRows: [String: QuickOpenItem] = [:]
     /// 眼下列着的各组题（行标识 → 名字与题数）。
     private var exerciseRows: [String: ExerciseGroupNode] = [:]
     /// 展开着的笔记目录、习题的书和章节。
@@ -53,6 +59,8 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
                 h.text = L("Web Pages")
             } else if g == Self.exercisesSection {
                 h.text = L("Exercises")
+            } else if g.hasPrefix(Self.hitPrefix) {
+                h.text = self?.search.groups.first { $0.id == g }?.title
             } else if g.hasPrefix(Self.notesPrefix) {
                 let root = self?.workspace.noteTrees.first { Self.notesPrefix + $0.source.id == g }?.source
                 h.text = root?.kind == .reference ? root?.name : L("Notes")
@@ -66,10 +74,11 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         data.sectionSnapshotHandlers.willCollapseItem = { [weak self] in self?.expanded.remove($0) }
         data.supplementaryViewProvider = { cv, _, ip in cv.dequeueConfiguredReusableSupplementary(using: header, for: ip) }
 
-        let search = UISearchController(searchResultsController: nil)
-        search.searchResultsUpdater = self
-        search.obscuresBackgroundDuringPresentation = false
-        navigationItem.searchController = search
+        let bar = UISearchController(searchResultsController: nil)
+        bar.searchResultsUpdater = self
+        bar.obscuresBackgroundDuringPresentation = false
+        navigationItem.searchController = bar
+        search.onChange = { [weak self] in self?.reload(animated: false) }
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: L("Workspaces"), image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.onLeave() })
         let add = UIBarButtonItem(title: L("Add"), image: UIImage(systemName: "plus"), menu: UIMenu(children: [
             UIAction(title: L("Import PDF"), image: UIImage(systemName: "doc.badge.plus")) { [weak self] _ in self?.importPDF() },
@@ -114,12 +123,14 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
 
     func updateSearchResults(for c: UISearchController) {
         query = c.searchBar.text?.trimmingCharacters(in: .whitespaces) ?? ""
+        if c.isActive || !query.isEmpty { search.begin() } else { search.end() }
+        search.search(query)
         reload()
     }
 
     private static let notesPrefix = "notes:", notePrefix = "note:", dirPrefix = "dir:"
     private static let boardsSection = "boards:", boardPrefix = "board:"
-    private static let exercisesSection = "exercises:", webSection = "webs:"
+    private static let exercisesSection = "exercises:", webSection = "webs:", hitPrefix = "hits:"
     /// 日程：最上面单独一行（段与行用同一个标识）。
     private static let schedule = "schedule:"
 
@@ -222,10 +233,19 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
         let trees = (workspace.noteTrees.map { (id: Self.notesPrefix + $0.source.id, rows: noteSection($0)) }
             + [(id: Self.exercisesSection, rows: exerciseSection())]).filter { !$0.rows.items.isEmpty }
         snap.appendSections(trees.map(\.id))
+        // 搜索时：题、目录、正文放在名字对得上的后面
+        hitRows = [:]
+        for g in query.isEmpty ? [] : search.groups {
+            snap.appendSections([g.id])
+            for (i, x) in g.items.enumerated() { hitRows["\(g.id)#\(i)"] = x }
+            let ids = g.items.indices.map { "\(g.id)#\($0)" }
+            snap.appendItems(ids, toSection: g.id)
+            snap.reconfigureItems(ids.filter(old.contains))
+        }
         data.apply(snap, animatingDifferences: animated && !old.isEmpty && trees.isEmpty)
         for n in trees { data.apply(n.rows, to: n.id, animatingDifferences: false) }
         var empty: UIContentUnavailableConfiguration?
-        if docs.isEmpty, trees.isEmpty, boards.isEmpty, webs.isEmpty {
+        if docs.isEmpty, trees.isEmpty, boards.isEmpty, webs.isEmpty, hitRows.isEmpty {
             if query.isEmpty {
                 empty = .empty()
                 empty?.image = UIImage(systemName: "books.vertical")
@@ -256,6 +276,17 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
 #endif
 
     private func fill(_ cell: UICollectionViewListCell, _ id: String) {
+        if let x = hitRows[id] {
+            var c = UIListContentConfiguration.subtitleCell()
+            c.text = x.title
+            c.textProperties.numberOfLines = 2
+            c.secondaryAttributedText = LibrarySearch.detail(x)
+            c.secondaryTextProperties.numberOfLines = 3
+            c.image = UIImage(systemName: x.symbol)
+            cell.contentConfiguration = c
+            cell.accessories = []
+            return
+        }
         if let ref = noteRef(id) {
             var c = UIListContentConfiguration.cell()
             c.text = workspace.note(ref: ref)?.title ?? ref.title
@@ -363,7 +394,7 @@ final class LibraryViewController: UICollectionViewController, UIDocumentPickerD
     override func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
         guard let id = data.itemIdentifier(for: ip) else { return }
         if traitCollection.horizontalSizeClass == .compact { cv.deselectItem(at: ip, animated: true) }
-        if id == Self.schedule { onOpenSchedule() } else if let ref = noteRef(id) { onOpenNote(ref) } else if let b = board(id) { onOpenBoard(b.id) } else if let w = webDoc(id) { onOpenWeb(w.id) } else if let n = exerciseRows[id] { onOpenExercises(n.scope) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
+        if let x = hitRows[id] { onOpenHit(x.target) } else if id == Self.schedule { onOpenSchedule() } else if let ref = noteRef(id) { onOpenNote(ref) } else if let b = board(id) { onOpenBoard(b.id) } else if let w = webDoc(id) { onOpenWeb(w.id) } else if let n = exerciseRows[id] { onOpenExercises(n.scope) } else if !id.hasPrefix(Self.dirPrefix) { onOpen(id) }
     }
 
     override func collectionView(_ cv: UICollectionView, contextMenuConfigurationForItemsAt ips: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {

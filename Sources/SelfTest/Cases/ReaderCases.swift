@@ -177,6 +177,13 @@ enum ReaderCases {
         x.check(s.searchMatches.contains { $0.page == 12 }, "搜到第 13 页（\(s.searchMatches.count) 处，\(x.ms(since: t0))）")
         x.check(c[.anchorEmit] >= 1, "跳到了命中处（发锚点 \(c[.anchorEmit]) 次，至少 1 次）")
         x.check(c[.anchorOffMain] == 0, "锚点都在主线程发（后台线程上 \(c[.anchorOffMain]) 次，应为 0）")
+        // ⌘P 点正文命中：词要停在命中的那一页上，不是离它最近的上一页末行
+        s.clearSearch()
+        s.jump(page: 13, frac: 0, kind: .search)
+        s.find("lazy", startingAt: 13)
+        _ = await x.wait(10) { !s.searchMatches.isEmpty && !s.isSearching }
+        let at = s.currentMatchIndex.map { s.searchMatches[$0].page }
+        x.check(at == 13, "从正文命中打开：停在第 14 页上的第一处（在第 \((at ?? -2) + 1) 页）")
     }
 
     /// ⌘F 查找栏（2026-12-13 用户定换成系统查找栏的样子，工具栏搜索框去掉）：⌘F 那条路打开、挂在阅读区滚动视图的查找栏位上、

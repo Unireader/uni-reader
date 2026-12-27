@@ -210,8 +210,10 @@ extension QuickOpenItem {
 
     /// 正文命中（搜索索引 `SearchIndex.keyword` 的结果）→ 一行；书 / 笔记已经不在的跳过。
     /// `term` = 打开后填进查找框的那个词（输入里最长的一段）。
-    static func content(_ h: SearchIndex.Hit, in ws: WorkspaceManager, terms: [String], term: String) -> QuickOpenItem? {
-        let snippet = oneLine(SearchText.snippet(h.body, terms: terms, radius: 40))
+    /// `marks` = 摘要里括住命中那个词的记号。
+    static func content(_ h: SearchIndex.Hit, in ws: WorkspaceManager, terms: [String], term: String,
+                        marks: (open: String, close: String) = ("[", "]")) -> QuickOpenItem? {
+        let snippet = oneLine(SearchText.snippet(h.body, terms: terms, radius: 40, marks: marks))
         switch h.kind {
         case "pdf":
             guard let d = ws.document(id: h.owner), let p = h.page else { return nil }

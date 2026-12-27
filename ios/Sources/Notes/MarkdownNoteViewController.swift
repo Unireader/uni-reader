@@ -49,6 +49,10 @@ final class MarkdownNoteViewController: UIViewController {
         }
         editor.onSelectionChange = { [weak self] in self?.links?.selectionChanged() }
         editor.onPasteImageMarkdown = { [weak self] image in self?.store(image) }   // 拖进来的图也走这里
+        editor.onLayout = { [weak self] in
+            guard self?.pendingPlace != nil else { return }
+            DispatchQueue.main.async { if let self, let p = self.pendingPlace { self.reveal(line: p.line, term: p.term) } }   // 等这一轮排版收尾
+        }
         editor.usesFindBar = true   // 系统的查找栏，带替换；外接键盘的 ⌘F / ⌘G 也归它
         if readOnly {
             editor.engine.setEditable(false)
@@ -144,6 +148,26 @@ final class MarkdownNoteViewController: UIViewController {
         let maxY = max(-scroll.adjustedContentInset.top, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
         scroll.contentOffset.y = min(y, maxY)
     }
+
+    /// 从全工作区搜索来：滚到第 `line` 行（1 起），选中那之后的第一个 `term`。不弹键盘。
+    func reveal(line: Int, term: String) {
+        loadViewIfNeeded()
+        // 刚打开的还没排版（宽度没定）：排好了再滚
+        guard editor.bounds.width > 0, editor.window != nil else {
+            pendingPlace = (line, term)
+            return
+        }
+        pendingPlace = nil
+        let s = editor.text as NSString
+        var at = 0
+        for _ in 1..<max(1, line) where at < s.length { at = NSMaxRange(s.lineRange(for: NSRange(location: at, length: 0))) }
+        let hit = s.range(of: term, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], range: NSRange(location: at, length: s.length - at))
+        editor.select(hit.location == NSNotFound ? NSRange(location: at, length: 0) : hit, scrollToVisible: false)
+        editor.scrollTo(position: hit.location == NSNotFound ? at : hit.location)
+    }
+
+    /// 等排好版再去的地方。🔴 别等 `viewDidAppear`：手机上它来的时候编辑区宽度还是 0（2026-12-27 真机自测查出），要等 `onLayout`。
+    private var pendingPlace: (line: Int, term: String)?
 
     /// 这篇改了名：原地换到新位置，光标、撤销都留着。
     func moved(to new: NoteRef) {

@@ -123,8 +123,8 @@ public enum SearchText {
 
     // MARK: - 摘要与打分
 
-    /// 命中处前后各 `radius` 个字的摘要（原文，换行压成空格），命中的词用 `[` `]` 括起来；没找到就取开头。
-    public static func snippet(_ body: String, terms: [String], radius: Int = 60) -> String {
+    /// 命中处前后各 `radius` 个字的摘要（原文，换行压成空格），命中的词用 `marks`（默认 `[` `]`）括起来；没找到就取开头。
+    public static func snippet(_ body: String, terms: [String], radius: Int = 60, marks: (open: String, close: String) = ("[", "]")) -> String {
         let chars = Array(body)
         let (norm, map) = normalizeWithMap(body)
         var hit: (start: Int, end: Int)?   // 原文字符下标，含首不含尾
@@ -142,7 +142,7 @@ public enum SearchText {
             return clean(head) + (chars.count > head.count ? "…" : "")
         }
         let a = max(0, hit.start - radius), b = min(chars.count, hit.end + radius)
-        return (a > 0 ? "…" : "") + clean(chars[a..<hit.start]) + "[" + clean(chars[hit.start..<hit.end]) + "]"
+        return (a > 0 ? "…" : "") + clean(chars[a..<hit.start]) + marks.open + clean(chars[hit.start..<hit.end]) + marks.close
             + clean(chars[hit.end..<b]) + (b < chars.count ? "…" : "")
     }
 

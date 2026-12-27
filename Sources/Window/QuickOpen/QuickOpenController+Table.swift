@@ -89,13 +89,10 @@ extension QuickOpenController {
         case .toc(let id, let page, let frac, let label):
             c.tabs.open(id).session.jump(page: page, frac: frac, kind: .toc, label: label)
         case .page(let id, let page, let term):
-            // 同 Spotlight 打开 PDF 时带上搜索词：先跳到这一页，再把词填进查找——查找会停到离当前位置最近的那一处（就在这一页）
+            // 同 Spotlight 打开 PDF 时带上搜索词：先跳到这一页，再把词填进查找，停在这一页上的第一处
             let s = c.tabs.open(id).session
             s.jump(page: page, frac: 0, kind: .search, label: term, origin: "search")
-            if !term.isEmpty {
-                s.searchQuery = term
-                s.scheduleSearch()
-            }
+            s.find(term, startingAt: page)
         case .notePlace(let ref, let line, let term):
             c.tabs.openMarkdown(ref)
             MarkdownDocView.reveal(ref, in: c.workspace, line: line, highlight: term)

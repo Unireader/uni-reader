@@ -19,6 +19,15 @@ extension DocSession {
         }
     }
 
+    /// 从全工作区搜索的正文命中来：在书里找 `term`，停在 `page` 上的第一处。
+    /// 光跳到那一页再搜不行——「最近的一处」可能是上一页的最后一行（2026-12-27 iOS 自测查出，Mac 也是）。
+    func find(_ term: String, startingAt page: Int) {
+        guard !term.isEmpty else { return }
+        searchStartPage = page
+        searchQuery = term
+        scheduleSearch()
+    }
+
     private func performSearch(_ query: String) async {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         searchToken?.cancel()
@@ -48,7 +57,9 @@ extension DocSession {
         isSearching = false
         // 新一轮搜索的首个跳转目标不是文档里排最前的那个，是离当前阅读位置最近的那个
         // （用户 2026-09-17 拍板：正在看第 300 页时搜索，不该先跳回第 1 页）。
-        if matches.isEmpty { currentMatchIndex = nil } else { jumpToMatch(nearestMatchIndex(in: matches)) }
+        let start = searchStartPage.flatMap { p in matches.firstIndex { $0.page == p } }
+        searchStartPage = nil
+        if matches.isEmpty { currentMatchIndex = nil } else { jumpToMatch(start ?? nearestMatchIndex(in: matches)) }
     }
 
     /// `matches` 里离当前阅读位置（`currentMark`）最近的下标，按文档纵向距离（page+frac）算，
