@@ -82,7 +82,7 @@ final class BackupsViewController: UITableViewController {
     override func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { items.count }
 
     override func tableView(_ t: UITableView, titleForFooterInSection s: Int) -> String? {
-        items.isEmpty ? nil : L("Backups hold your notes, handwriting and exercises, not the PDF files.")
+        items.isEmpty ? nil : L("Backups hold annotations, handwriting, exercises and schedules, not PDF or Markdown files.")
     }
 
     override func tableView(_ t: UITableView, cellForRowAt ip: IndexPath) -> UITableViewCell {
