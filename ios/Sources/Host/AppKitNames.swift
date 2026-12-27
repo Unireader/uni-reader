@@ -13,6 +13,8 @@ extension UIColor {
 }
 
 extension UIColor {
+    static var labelColor: UIColor { .label }
+    static var secondaryLabelColor: UIColor { .secondaryLabel }
     /// 强调色（选区铺色用）。
     static var controlAccentColor: UIColor { .tintColor }
     /// 页与页之间的底色。

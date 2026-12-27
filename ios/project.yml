@@ -171,6 +171,16 @@ targets:
         group: Shared/Window
       - path: ../Sources/Agent/AgentMention+Workspace.swift
         group: Shared/Agent
+      - path: ../Sources/Anim/AnimPainter.swift
+        group: Shared/Anim
+      - path: ../Sources/Anim/AnimPlayer.swift
+        group: Shared/Anim
+      - path: ../Sources/Markdown/AnimBlocks.swift
+        group: Shared/Markdown
+      - path: ../Sources/Markdown/SnapshotCache.swift
+        group: Shared/Markdown
+      - path: ../Sources/Window/Exercise/ExerciseLinkMarks.swift
+        group: Shared/Window
       - path: ../Sources/Search/SearchService.swift
         group: Shared/Search
       - path: ../Sources/Search/SearchSources.swift
@@ -264,6 +274,8 @@ targets:
         product: UniSyncClient
       - package: UniReaderKit
         product: UniCore
+      - package: UniReaderKit
+        product: UniAnim
       - package: MarkdownEngineNative
         product: MarkdownEngineNative
     settings:

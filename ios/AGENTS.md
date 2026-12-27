@@ -33,7 +33,7 @@ bash ios/selftest.sh pad      # 输入板对着真的 Mac 端跑；动了 ios/So
 | `Sources/App/` | `AppDelegate`（含场景）、`AppRouter`（首页 ↔ 工作区）、`Alerts` |
 | `Sources/Host/` | 共用代码要的宿主类与替身、AppKit 名字的对照、写字偏好 `InkPrefs` |
 | `Sources/Scratch/` | 草稿纸与画板：`ScratchPadView`（触摸、惯性、页图；图层与框选同 Mac）、两者的界面 |
-| `Sources/Notes/` | Markdown 的只读与编辑视图（`NoteText`）、一篇笔记的界面（自动保存）、键盘上方的按钮、打 `[[` 的候选列表 `NoteLinkList`；`MarkdownDocView` 是共用代码问「哪篇有没存的字」的入口 |
+| `Sources/Notes/` | Markdown 的只读与编辑视图（`NoteText`）、一篇笔记的界面（自动保存）、键盘上方的按钮、打 `[[` 的候选列表 `NoteLinkList`、演示块 `AnimBlockView`、SVG 图 `SVGPictures`；`MarkdownDocView` 是共用代码问「哪篇有没存的字」的入口 |
 | `Sources/Exercise/` | 习题：做题界面（显示 / 操作两个文件）、题目列表、写作答与笔记的编辑面板、题目草稿纸 |
 | `Sources/Schedule/` | 日程：月历与列表、一件事的编辑页 |
 | `Sources/Pad/` | 输入板：连 Mac（`PadLink`）、远端页图（`PadPages`）、落笔、框选与回推对账（`PadInk`）、下发消息翻成共用模型（`PadWire`）、习题、笔记、选笔盘、主界面与菜单、配对与扫码 |

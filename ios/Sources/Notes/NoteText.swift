@@ -15,6 +15,7 @@ enum NoteText {
         let v = MarkdownStaticView(baseSize: Float(fontSize))
         if compact { MarkdownLook.applyCompact(v.engine) }
         v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: baseURL, wiki: workspace?.wiki)
+        equip(v, workspace, live: false)
         v.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
         v.onLinkClick = { [weak workspace] link in workspace.map { follow(link, in: $0, open: open) } ?? false }
         MarkdownLook.track(v)
@@ -30,6 +31,7 @@ enum NoteText {
         let v = MarkdownEditorView(engine: MDEngine(dark: false, baseSize: Float(fontSize)))
         if compact { MarkdownLook.applyCompact(v.engine) }
         v.images = NoteMarkdownLinks.noteImages(engine: v.engine, baseURL: baseURL, wiki: workspace?.wiki)
+        equip(v, workspace, live: true)
         v.resolveWiki = { [weak workspace] t in workspace?.wiki.wikiInfo(for: t) ?? MDWikiInfo() }
         v.onLinkClick = { [weak workspace] link in workspace.map { follow(link, in: $0, open: open) } ?? false }
         MarkdownLook.track(v)
@@ -49,6 +51,13 @@ enum NoteText {
         bar.onFocus = { [weak v] on in if let v { revealMarkers(v, on) } }
         v.setText(text)
         return (v, scroll)
+    }
+
+    /// SVG 图、```anim 演示、链到习题的地方显示做没做（同 Mac）。`live`：编辑区，演示能播放。
+    private static func equip(_ v: MDTextSurface, _ workspace: WorkspaceManager?, live: Bool) {
+        if let l = v.images { SVGPictures.attach(to: l) { [weak v] in v?.refresh() } }
+        v.customBlocks = AnimBlockProvider.install(engine: v.engine, live: live)
+        v.resolveLink = { [weak workspace] raw in workspace.flatMap { ExerciseLinkMarks.linkInfo(raw, workspace: $0) } }
     }
 
     /// 引擎没有「开始 / 结束输入」的通知：键盘上方那一排露面 / 收走时切，打字和挪光标时再核对一次（`NoteLinkList`；

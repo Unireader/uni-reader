@@ -553,6 +553,7 @@
 |---|---|---|---|
 | `Sources/Anim/AnimBlockView.swift` | 编辑区里盖在 ```anim 静态图上的实时视图（`ANIM-BLOCK-PLAN.md §1`）：画布 + 底下一行控制条（上一步 / 播放 / 下一步 / 进度 / 步号 / 编辑文字）。 | ANIM-BLOCK-PLAN.md §1 | — |
 | `Sources/Anim/AnimPainter.swift` | 分步演示的绘制：两帧之间按物件 id 配对插值（位置、大小、颜色、线的进度），只在一边有的淡入 / 淡出（线是「长出来」）。 | ANIM-BLOCK-PLAN.md §2 | `UniReaderTests/SampleSheetsTests` |
+| `Sources/Anim/AnimPlayer.swift` | ```anim 块的播放：走到第几步、补间、自动播放（Mac 与 iOS 的 `AnimBlockView` 共用）。 | ANIM-BLOCK-PLAN.md §1 | — |
 
 ### `Sources/App/`
 

@@ -5,24 +5,17 @@ import UniAnim
 /// 编辑区里盖在 ```anim 静态图上的实时视图（`ANIM-BLOCK-PLAN.md §1`）：画布 + 底下一行控制条（上一步 / 播放 / 下一步 / 进度 / 步号 / 编辑文字）。
 ///
 /// 尺寸与静态图完全一样（`AnimBlockMetrics`），盖上去看不出接缝。点画布 = 下一步（按住 ⌥ = 上一步），点过之后 ← → 空格可用；
-/// 滚轮交还给笔记。步与步之间补间（`AnimPainter.transition`），拖进度条直接跳、不补间。
+/// 滚轮交还给笔记。步与步之间补间（`AnimPainter.transition`），拖进度条直接跳、不补间。走步与播放在 `AnimPlayer`。
 @MainActor
 final class AnimBlockView: NSView {
     var onEditSource: (() -> Void)? {
         didSet { editButton.isHidden = onEditSource == nil }
     }
 
-    private let run: AnimRun
-    private var metrics: AnimBlockMetrics?
+    /// 播放状态与每一步的画面（与 iOS 共用）。
+    private let player: AnimPlayer
     private var palette: AnimPalette
-    private var frames: [Int: AnimFrame] = [:]
-
-    private(set) var step = 0
-    /// 正在补间：从 `fromStep` 到 `step`，开始时刻。
-    private var fromStep: Int?
-    private var transitionStart: CFTimeInterval = 0
-    private var playing = false
-    private var holdUntil: CFTimeInterval = 0
+    var step: Int { player.step }
     private var link: CADisplayLink?
 
     private let canvas = AnimCanvasView()
@@ -34,17 +27,19 @@ final class AnimBlockView: NSView {
     private let stepLabel = NSTextField(labelWithString: "")
     private let editButton = NSButton()
 
-    /// 自动播放时每一步停多久（秒，不含补间）。
-    static let hold: Double = 1.4
+    static var hold: Double { AnimPlayer.hold }
 
     init(source: String) {
-        self.run = AnimEngine.run(source)
+        player = AnimPlayer(source: source)
         self.palette = AnimPalette(dark: false)
         super.init(frame: NSRect(x: 0, y: 0, width: 480, height: 240))
         palette = AnimPalette(dark: isDark)
         canvas.owner = self
         addSubview(canvas)
         buildControls()
+        player.onRedraw = { [weak self] in self?.canvas.needsDisplay = true }
+        player.onState = { [weak self] in self?.refreshControls() }
+        player.onTicking = { [weak self] on in if on { self?.startLink() } else { self?.stopLink() } }
         refreshControls()
     }
 
@@ -66,92 +61,34 @@ final class AnimBlockView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { stopLink(); playing = false }
+        if window == nil { player.leave() }
     }
 
     override func layout() {
         super.layout()
         let width = bounds.width
-        if metrics?.layout.width != width {
-            metrics = width > 0 ? AnimBlockMetrics(run: run, width: width) : nil
-            frames.removeAll()
-        }
-        let canvasHeight = metrics?.canvasHeight ?? max(bounds.height - AnimBlockMetrics.controlsHeight, 0)
+        player.setWidth(width)
+        let canvasHeight = player.metrics?.canvasHeight ?? max(bounds.height - AnimBlockMetrics.controlsHeight, 0)
         canvas.frame = NSRect(x: 0, y: 0, width: width, height: canvasHeight)
         controls.frame = NSRect(x: 0, y: canvasHeight, width: width, height: AnimBlockMetrics.controlsHeight)
     }
 
     // MARK: 画
 
-    fileprivate func drawCanvas() {
-        guard let metrics else { return }
-        let target = frame(at: step)
-        if let from = fromStep {
-            let t = AnimPainter.ease((CACurrentMediaTime() - transitionStart) / AnimPainter.transition)
-            AnimPainter.draw(frame(at: from), target, t: t, palette: palette)
-        } else {
-            AnimPainter.draw(target, nil, t: 0, palette: palette)
-        }
-        metrics.drawErrors(palette: palette)
-    }
-
-    private func frame(at k: Int) -> AnimFrame {
-        if let f = frames[k] { return f }
-        guard let metrics else { return AnimFrame(size: .zero, items: []) }
-        let f = metrics.layout.frame(step: k)
-        frames[k] = f
-        return f
-    }
+    fileprivate func drawCanvas() { player.draw(palette: palette) }
 
     // MARK: 走步
 
-    private var lastStep: Int { max(run.stepCount - 1, 0) }
+    func go(to k: Int, animated: Bool) { player.go(to: k, animated: animated) }
 
-    func go(to k: Int, animated: Bool) {
-        let target = min(max(k, 0), lastStep)
-        guard target != step || fromStep != nil else { return }
-        if animated && target != step {
-            // 补间途中又走一步：从「现在显示的目标」接着走（不回头补完）
-            fromStep = step
-            transitionStart = CACurrentMediaTime()
-            startLink()
-        } else {
-            fromStep = nil
-        }
-        step = target
-        refreshControls()
-        canvas.needsDisplay = true
-    }
-
-    @objc private func prevTapped() { stopPlayback(); go(to: step - 1, animated: true) }
-    @objc private func nextTapped() { stopPlayback(); go(to: step + 1, animated: true) }
-
-    @objc private func playTapped() {
-        if playing {
-            stopPlayback()
-            return
-        }
-        playing = true
-        if step >= lastStep { go(to: 0, animated: false) }
-        holdUntil = CACurrentMediaTime() + 0.25
-        startLink()
-        refreshControls()
-    }
-
-    @objc private func sliderMoved() {
-        stopPlayback()
-        go(to: Int(slider.doubleValue.rounded()), animated: false)
-    }
+    @objc private func prevTapped() { player.walk(by: -1) }
+    @objc private func nextTapped() { player.walk(by: 1) }
+    @objc private func playTapped() { player.togglePlay() }
+    @objc private func sliderMoved() { player.scrub(to: Int(slider.doubleValue.rounded())) }
 
     @objc private func editTapped() {
-        stopPlayback()
+        player.pause()
         onEditSource?()
-    }
-
-    private func stopPlayback() {
-        guard playing else { return }
-        playing = false
-        refreshControls()
     }
 
     // MARK: 逐帧
@@ -170,30 +107,7 @@ final class AnimBlockView: NSView {
 
     @objc private func tick() { advance(now: CACurrentMediaTime()) }
 
-    /// 逐帧那一拍：补间走完就开始停留计时；播放中停够了走下一步，最后一步停下。时刻由调用方给（界面测试用假时钟驱动：
-    /// 测试窗口压在最后面、被完全挡住时系统不给显示刷新回调）。
-    func advance(now: CFTimeInterval) {
-        if fromStep != nil {
-            canvas.needsDisplay = true
-            if now - transitionStart >= AnimPainter.transition {
-                fromStep = nil
-                holdUntil = now + Self.hold
-            }
-            return
-        }
-        if playing {
-            if now >= holdUntil {
-                if step >= lastStep {
-                    playing = false
-                    refreshControls()
-                } else {
-                    go(to: step + 1, animated: true)
-                }
-            }
-            return
-        }
-        stopLink()
-    }
+    func advance(now: CFTimeInterval) { player.advance(now: now) }
 
     // MARK: 鼠标与键盘
 
@@ -201,8 +115,7 @@ final class AnimBlockView: NSView {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
         guard canvas.frame.contains(p) else { return }
-        stopPlayback()
-        go(to: event.modifierFlags.contains(.option) ? step - 1 : step + 1, animated: true)
+        player.walk(by: event.modifierFlags.contains(.option) ? -1 : 1)
     }
 
     override func keyDown(with event: NSEvent) {
@@ -255,7 +168,7 @@ final class AnimBlockView: NSView {
     }
 
     private func refreshControls() {
-        let last = lastStep
+        let last = player.lastStep, playing = player.playing
         slider.maxValue = Double(max(last, 1))
         slider.numberOfTickMarks = last >= 1 && last <= 30 ? last + 1 : 0
         slider.allowsTickMarkValuesOnly = slider.numberOfTickMarks > 0

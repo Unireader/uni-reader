@@ -1,9 +1,38 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit   // iOS 版也编这个文件（docs/IOS-PLAN.md §3）
+#endif
 import UniCore
 import UniAnim
 
 // 分步演示的绘制：两帧之间按物件 id 配对插值（位置、大小、颜色、线的进度），只在一边有的淡入 / 淡出（线是「长出来」）。
 // 静态图、MCP 出图、实时视图都走这里，于是画面一致（`ANIM-BLOCK-PLAN.md §2`）。坐标翻转（原点左上）。
+
+/// 正在画的（翻转的）上下文：Mac 上是 `NSGraphicsContext.current`，iOS 上是 UIKit 的当前上下文。
+enum AnimContext {
+    static var current: CGContext? {
+#if os(macOS)
+        NSGraphicsContext.current?.cgContext
+#else
+        UIGraphicsGetCurrentContext()
+#endif
+    }
+
+    /// 把 `ctx` 当成当前上下文跑 `body`（`ctx` 已经翻转好）。
+    static func with(_ ctx: CGContext, _ body: () -> Void) {
+#if os(macOS)
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        body()
+        NSGraphicsContext.current = previous
+#else
+        UIGraphicsPushContext(ctx)
+        body()
+        UIGraphicsPopContext()
+#endif
+    }
+}
 
 /// 颜色表：按深浅色把角色映射成 sRGB 颜色（系统动态色在指定外观下取值）。
 struct AnimPalette {
@@ -12,15 +41,20 @@ struct AnimPalette {
 
     init(dark: Bool) {
         self.dark = dark
-        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
         var out: [String: CGColor] = [:]
-        appearance.performAsCurrentDrawingAppearance {
+        Self.inAppearance(dark: dark) {
+#if os(macOS)
             func put(_ key: String, _ c: NSColor) { out[key] = (c.usingColorSpace(.sRGB) ?? c).cgColor }
+            let paper = NSColor.textBackgroundColor
+#else
+            func put(_ key: String, _ c: NSColor) { out[key] = c.cgColor }
+            let paper = NSColor.systemBackground
+#endif
             let label = NSColor.labelColor
             put("ink", label)
             put("secondary", NSColor.secondaryLabelColor)
             put("grid", label.withAlphaComponent(0.32))
-            put("background", NSColor.textBackgroundColor)
+            put("background", paper)
             // 红黑树结点：深色模式下黑结点用深灰，才和背景分得开
             put("nodeRed", NSColor.systemRed)
             put("nodeBlack", dark ? NSColor(white: 0.32, alpha: 1) : NSColor(white: 0.13, alpha: 1))
@@ -47,6 +81,14 @@ struct AnimPalette {
         colors = out
     }
 
+    private static func inAppearance(dark: Bool, _ body: () -> Void) {
+#if os(macOS)
+        NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance(body)
+#else
+        UITraitCollection(userInterfaceStyle: dark ? .dark : .light).performAsCurrent(body)
+#endif
+    }
+
     func color(_ role: AnimRole) -> CGColor {
         let key: String
         switch role {
@@ -69,9 +111,9 @@ enum AnimPainter {
     /// 补间时长（秒）。
     static let transition: Double = 0.45
 
-    /// 画 `from` → `to` 的第 `t`（0…1，已缓动）时刻；`to == nil` 就是只画 `from`。调用前 `NSGraphicsContext.current` 须是翻转的。
+    /// 画 `from` → `to` 的第 `t`（0…1，已缓动）时刻；`to == nil` 就是只画 `from`。调用前当前上下文（`AnimContext.current`）须是翻转的。
     static func draw(_ from: AnimFrame, _ to: AnimFrame?, t: CGFloat, palette: AnimPalette) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        guard let ctx = AnimContext.current else { return }
         guard let to, t > 0 else {
             for item in from.items { draw(item.shape, alpha: item.alpha, palette: palette, ctx: ctx) }
             return
@@ -231,16 +273,24 @@ enum AnimPainter {
         let font = AnimMetrics.font(size, bold: bold) as NSFont
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: NSColor(cgColor: color)?.withAlphaComponent((NSColor(cgColor: color)?.alphaComponent ?? 1) * alpha) ?? NSColor.labelColor,
+            .foregroundColor: Self.systemColor(color.copy(alpha: color.alpha * alpha) ?? color),
             .paragraphStyle: paragraph,
         ]
         let text = NSAttributedString(string: s, attributes: attrs)
-        let bounds = text.boundingRect(with: CGSize(width: frame.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        let bounds = text.boundingRect(with: CGSize(width: frame.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
         let h = ceil(bounds.height)
         // 一行的字在框里竖直居中；多行的（说明）从顶上排
         let y = h <= frame.height && (align == .center || backdrop || frame.height <= 20) ? frame.minY + (frame.height - h) / 2 : frame.minY
-        text.draw(with: CGRect(x: frame.minX, y: y, width: frame.width, height: max(h, frame.height)), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        text.draw(with: CGRect(x: frame.minX, y: y, width: frame.width, height: max(h, frame.height)), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
         _ = ctx
+    }
+
+    private static func systemColor(_ c: CGColor) -> NSColor {
+#if os(macOS)
+        NSColor(cgColor: c) ?? .labelColor
+#else
+        NSColor(cgColor: c)
+#endif
     }
 
     private static func drawLine(_ pts: [CGPoint], color: CGColor, width: CGFloat, dashed: Bool, arrow: Bool, progress: CGFloat, alpha: CGFloat, ctx: CGContext) {
@@ -312,7 +362,11 @@ private extension AnimShape {
 
 /// 一块演示的完整尺寸：画布（布局）+ 错误行 + 控制条。静态图和实时视图按同一份算，叠上去严丝合缝。
 struct AnimBlockMetrics {
+#if os(macOS)
     static let controlsHeight: CGFloat = 32
+#else
+    static let controlsHeight: CGFloat = 44   // 手指点得到
+#endif
     static let maxErrorLines = 4
 
     let layout: AnimLayout
@@ -336,7 +390,7 @@ struct AnimBlockMetrics {
         guard !errorLines.isEmpty else { return }
         let rect = CGRect(x: AnimMetrics.pad, y: layout.height, width: layout.width - 2 * AnimMetrics.pad, height: errorHeight)
         AnimPainter.draw(.text(errorLines.joined(separator: "\n"), frame: rect, size: AnimMetrics.small, bold: false, role: .text(.wrong),
-                               align: .left, backdrop: false), alpha: 1, palette: palette, ctx: NSGraphicsContext.current!.cgContext)
+                               align: .left, backdrop: false), alpha: 1, palette: palette, ctx: AnimContext.current!)
     }
 }
 
@@ -355,7 +409,7 @@ enum AnimSnapshot {
                 let text = "▶  \(step) / \(max(run.stepCount - 1, 0))"
                 let r = CGRect(x: AnimMetrics.pad, y: metrics.canvasHeight, width: width - 2 * AnimMetrics.pad, height: AnimBlockMetrics.controlsHeight)
                 AnimPainter.draw(.text(text, frame: r, size: AnimMetrics.body, bold: false, role: .secondary, align: .left, backdrop: false),
-                                 alpha: 1, palette: palette, ctx: NSGraphicsContext.current!.cgContext)
+                                 alpha: 1, palette: palette, ctx: AnimContext.current!)
             }
         }
     }
@@ -372,7 +426,7 @@ enum AnimSnapshot {
                           height: CGFloat(rows) * (cellH + 18) + CGFloat(rows - 1) * gap)
         let palette = AnimPalette(dark: dark)
         return render(size: size, scale: scale, background: palette.color(.background)) {
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+            guard let ctx = AnimContext.current else { return }
             for k in 0..<steps {
                 let col = k % columns, row = k / columns
                 let origin = CGPoint(x: CGFloat(col) * (cellW + gap), y: CGFloat(row) * (cellH + 18 + gap))
@@ -389,7 +443,7 @@ enum AnimSnapshot {
         }
     }
 
-    /// 在翻转的位图上下文里画（`body` 里 `NSGraphicsContext.current` 已设好）。
+    /// 在翻转的位图上下文里画（`body` 里当前上下文已设好）。
     static func render(size: CGSize, scale: CGFloat, background: CGColor?, body: () -> Void) -> CGImage? {
         let pw = Int((size.width * scale).rounded()), ph = Int((size.height * scale).rounded())
         guard pw > 0, ph > 0, pw * ph <= 40_000_000,
@@ -402,10 +456,7 @@ enum AnimSnapshot {
         }
         ctx.translateBy(x: 0, y: CGFloat(ph))
         ctx.scaleBy(x: scale, y: -scale)
-        let previous = NSGraphicsContext.current
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
-        body()
-        NSGraphicsContext.current = previous
+        AnimContext.with(ctx, body)
         return ctx.makeImage()
     }
 }

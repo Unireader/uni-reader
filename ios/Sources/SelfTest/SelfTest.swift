@@ -135,6 +135,7 @@ final class SelfTest {
         try await webPages(split, doc: doc)
         try await ocr(split)
         try await librarySearch(split, doc: doc)
+        try await noteBlocks(split, doc: doc)
         try await backups(split, doc: doc)
         router.showLauncher()
         await pause(0.3)

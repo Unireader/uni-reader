@@ -45,6 +45,9 @@ final class NoteLinkList: UIView, UITableViewDataSource, UITableViewDelegate {
         table.register(UITableViewCell.self, forCellReuseIdentifier: "row")
         glass.contentView.addSubview(table)
         host.addSubview(self)
+        // 做完一道题 / 判了对错：正文里链到它的地方跟着变
+        workspace.events.filter { $0 == .exerciseAttemptRecorded || $0 == .exercisesChanged }.receive(on: DispatchQueue.main)
+            .sink { [weak editor] _ in editor?.reloadLinks() }.store(in: &bag)
         candidates.onSearched = { [weak self] in self?.refresh() }
         editor.keyInterceptor = { [weak self] k in self?.intercept(k) ?? false }
         (editor.inputAccessoryView as? MarkdownKeyboardBar)?.onLinkInserted = { [weak self] in self?.textChanged() }
