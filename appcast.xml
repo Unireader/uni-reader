@@ -9,6 +9,64 @@
     <language>en</language>
     <!-- BEGIN-ITEMS (release.sh inserts new entries here, newest first) -->
     <item>
+      <title>v0.3.49</title>
+      <pubDate>Mon, 28 Dec 2026 06:48:32 +0000</pubDate>
+      <sparkle:version>92</sparkle:version>
+      <sparkle:shortVersionString>0.3.49</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description xml:lang="zh"><![CDATA[
+<h3>中文</h3>
+<h4>Agent</h4>
+<ul>
+<li>内置 Agent 面板新增 <strong>Antigravity</strong>（<code>agy acp</code>）预设，支持模式选择、模型与思考强度切换、工具调用输出展示与会话回放。</li>
+<li>「设置 › Agent」新增按 Agent 分别保存的「代理」设置，填写后自动为对应 Agent 注入代理环境变量（本机 MCP 始终直连不走代理），修改后新建对话生效。</li>
+</ul>
+<h4>手写公式识别</h4>
+<ul>
+<li>用框选选中手写笔迹后，右键「识别为公式…」可将手写式子识别为 LaTeX（先在「设置 › Agent › 手写公式识别」填写一个能看图的模型），也可以右键让 Agent 识别公式；识别结果可编辑并「插入为文字笔记」。</li>
+</ul>
+<h4>平板协作</h4>
+<ul>
+<li>平板连着 Mac 使用时，Mac 上手动调整过的笔记卡片（位置、大小）和拖过的图钉，平板上现在也在同一位置（平板需安装 2026-12-24 之后的版本）。</li>
+<li>平板连着 Mac 切换文档时不再先闪到第 1 页再跳回来；在平板上滑动翻页后，Mac 的页码与目录高亮会同步更新。</li>
+<li>在 Mac 上重置配对码后，仍使用旧配对码的平板会立即提示重新配对；局域网服务端口被占用时会说明具体端口号，端口空出后自动恢复启动。</li>
+</ul>
+<h4>入门与细节修复</h4>
+<ul>
+<li>首次打开 App 时自带「示例工作区」：包含一本可自由书写的使用指南 PDF、几篇笔记与一张画板（已有工作区不受影响）。</li>
+<li>修复中文界面菜单栏里「文件」和「窗口」显示成英文的问题。</li>
+<li>Inspector「今天」页的中文计数改为「做完 N 件，共 M 件」。</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.49">在 GitHub 查看完整更新 →</a></p>
+      ]]></description>
+      <description xml:lang="en"><![CDATA[
+<h3>English</h3>
+<h4>Agent</h4>
+<ul>
+<li>Added the <strong>Antigravity</strong> (<code>agy acp</code>) preset to the Agent panel, with mode selection, model and thinking-level switching, tool output display, and session replay.</li>
+<li>Added a per-agent <strong>Proxy</strong> setting in Settings › Agent (sets <code>HTTP_PROXY</code> / <code>HTTPS_PROXY</code> / <code>ALL_PROXY</code> for that agent while keeping local MCP traffic direct); changes apply to new chats.</li>
+</ul>
+<h4>Handwritten formulas</h4>
+<ul>
+<li>Select handwritten math with the lasso and right-click › <strong>Recognize as Formula…</strong> to turn it into LaTeX (configure a vision model under Settings › Agent › Handwritten Formulas), or ask the Agent to recognize it. You can edit the result and choose <strong>Insert as Note</strong>.</li>
+</ul>
+<h4>Tablet companion</h4>
+<ul>
+<li>When using a tablet connected to your Mac, note cards you moved or resized and pins you dragged on Mac now appear in the same position on the tablet (requires the tablet app from 2026-12-24 or later).</li>
+<li>Switching documents while connected to a tablet no longer flashes page 1 first; scrolling on the tablet now updates the page number and table-of-contents highlight on Mac.</li>
+<li>Resetting the pairing code on Mac now prompts tablets using the old code to pair again immediately; if the local service port is busy, the port number is shown and the service starts automatically once the port is free.</li>
+</ul>
+<h4>Onboarding &amp; fixes</h4>
+<ul>
+<li>First launch now includes a <strong>Sample Workspace</strong> with a user guide PDF you can write on, sample notes, and a whiteboard (existing setups are untouched).</li>
+<li>Fixed the File and Window menu titles appearing in English when using the Chinese interface.</li>
+<li>Fixed the Chinese count label on the Inspector Today tab.</li>
+</ul>
+<p><a href="https://github.com/Unireader/uni-reader/releases/tag/v0.3.49">View full release on GitHub →</a></p>
+      ]]></description>
+      <enclosure url="https://github.com/Unireader/uni-reader/releases/download/v0.3.49/UniReader-0.3.49.zip" length="44193723" type="application/octet-stream" sparkle:edSignature="r/1SBisHvzhsccTkB0ZQ9bMH8OEEOOOD3Nfdl7YpEung9ie7yJhX4EWUoR3doieAhz4zJnofLrr/e5xo8fSQCA==" />
+    </item>
+    <item>
       <title>v0.3.48</title>
       <pubDate>Mon, 21 Dec 2026 03:43:10 +0000</pubDate>
       <sparkle:version>91</sparkle:version>
