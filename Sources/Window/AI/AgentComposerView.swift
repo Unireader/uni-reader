@@ -261,11 +261,13 @@ final class AgentComposerView: NSView, NSTextViewDelegate {
     }
 
     private func refreshConfigMenu() {
-        let selects = chat.configs.filter { if case .select = $0.kind { return true } else { return false } }
+        // 左侧已有独立的模式菜单时，不再在右侧配置菜单里重复列 mode（agy / Qwen / Claude 同时报 modes 与 configOptions.mode）
+        let visible = chat.modes.isEmpty ? chat.configs : chat.configs.filter { $0.id != "mode" }
+        let selects = visible.filter { if case .select = $0.kind { return true } else { return false } }
         let model = selects.first { $0.id == "model" } ?? selects.first
         guard let model, case .select(let current, let options) = model.kind else { configMenu.isHidden = true; return }
         configMenu.isHidden = false
-        let key = chat.configs.map { item in
+        let key = visible.map { item in
             switch item.kind {
             case .select(let cur, let opts): return "\(item.id)=\(cur)/\(opts.count)"
             case .toggle(let on): return "\(item.id)=\(on)"
@@ -275,7 +277,7 @@ final class AgentComposerView: NSView, NSTextViewDelegate {
         configKey = key
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: options.first { $0.value == current }?.name ?? current, action: nil, keyEquivalent: ""))
-        for item in chat.configs {
+        for item in visible {
             switch item.kind {
             case .select(let cur, let opts):
                 let header = NSMenuItem(title: item.name, action: nil, keyEquivalent: "")
@@ -602,5 +604,7 @@ final class ComposerTextView: NSTextView {
 extension AgentComposerView {
     /// 界面测试：输入框本身（打字用 `insertText`，同用户敲字走的路）。
     var selfTestTextView: NSTextView { textView }
+    var selfTestModeMenu: NSMenu? { modeMenu.menu }
+    var selfTestConfigMenu: NSMenu? { configMenu.menu }
 }
 #endif

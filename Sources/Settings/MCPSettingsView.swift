@@ -94,7 +94,7 @@ struct MCPSettingsView: View {
             Text(L("Agent Panel"))
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L("The Agent panel talks to a local agent over the Agent Client Protocol (ACP) and hands it this MCP service automatically. Install and sign in to the agent in Terminal yourself (Kimi: “kimi login”; Qwen Code: “qwen” then sign in). Changes apply to new chats."))
+                Text(L("The Agent panel talks to a local agent over the Agent Client Protocol (ACP) and hands it this MCP service automatically. Install and sign in to the agent in Terminal yourself (Kimi: “kimi login”; Qwen Code: “qwen” then sign in; Antigravity: “agy login”). Changes apply to new chats."))
                 Text(L("With background loading on, each reading window starts the agent as soon as it has a workspace, so the Agent page is ready when you open it. The agent keeps running even if you never open the page."))
             }
         }

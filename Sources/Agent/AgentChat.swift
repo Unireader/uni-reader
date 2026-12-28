@@ -660,6 +660,10 @@ final class AgentChat: ObservableObject {
         configs = opts.map { o in
             switch o.kind {
             case .select(let s):
+                if (o.id.value == "mode" || o.category == "mode"),
+                   modes.contains(where: { $0.id == s.currentValue.value }) {
+                    currentMode = s.currentValue.value
+                }
                 let all: [SessionConfigSelectOption]
                 switch s.options {
                 case .ungrouped(let list): all = list

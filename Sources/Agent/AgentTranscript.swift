@@ -163,6 +163,18 @@ enum AgentTranscript {
         }.joined(separator: "\n").prefix(maxOutput).description
     }
 
+    /// 有的 Agent（如 `agy acp`）把工具结果只放在 `rawOutput`、不填 `content`；`content` 为空时从这里取。
+    static func rawOutputText(_ raw: AnyCodable?) -> String {
+        guard let raw, !(raw.value is NSNull) else { return "" }
+        if let s = raw.value as? String {
+            return String(AgentToolText.clean(s).prefix(maxOutput))
+        }
+        guard let data = try? JSONEncoder().encode(raw),
+              let s = String(data: data, encoding: .utf8),
+              s != "{}", s != "null" else { return "" }
+        return String(AgentToolText.clean(s).prefix(maxOutput))
+    }
+
     /// 应用一条更新。返回 true = 条目有变化（调用方据此决定要不要发 objectWillChange）。
     @discardableResult
     static func apply(_ update: SessionUpdate, to items: inout [AgentItem]) -> Bool {
@@ -242,8 +254,10 @@ enum AgentTranscript {
 
     /// 新的工具调用；同一 id 再来一次（回放）→ 覆盖。
     private static func applyToolCall(_ tc: ToolCallUpdate, to items: inout [AgentItem]) -> Bool {
+        let out = outputText(tc.content)
         let call = AgentToolCall(callId: tc.toolCallId, title: prettyTitle(tc.title ?? tc.toolCallId),
-                                 kind: tc.kind?.rawValue, status: tc.status, output: outputText(tc.content),
+                                 kind: tc.kind?.rawValue, status: tc.status,
+                                 output: out.isEmpty ? rawOutputText(tc.rawOutput) : out,
                                  argsReady: tc.rawInput != nil || !isUnderway(tc.status))
         if let i = toolIndex(tc.toolCallId, in: items) {
             items[i].kind = .tool(call)          // 同一 id 再来一次（回放）→ 覆盖
@@ -260,9 +274,10 @@ enum AgentTranscript {
     private static func applyToolCallUpdate(_ u: ToolCallUpdateDetails, to items: inout [AgentItem]) -> Bool {
         guard let i = toolIndex(u.toolCallId, in: items), case .tool(var call) = items[i].kind else {
             // 没见过开头就来了更新：当成新的一条
+            let out = outputText(u.content ?? [])
             items.append(AgentItem(kind: .tool(AgentToolCall(
                 callId: u.toolCallId, title: prettyTitle(u.title ?? u.toolCallId), kind: u.kind?.rawValue,
-                status: u.status, output: outputText(u.content ?? []),
+                status: u.status, output: out.isEmpty ? rawOutputText(u.rawOutput) : out,
                 argsReady: u.rawInput != nil || !isUnderway(u.status)))))
             return true
         }
@@ -270,7 +285,13 @@ enum AgentTranscript {
         if u.rawInput != nil || !isUnderway(call.status) { call.argsReady = true }
         if let t = u.title { call.title = prettyTitle(t) }
         if let k = u.kind { call.kind = k.rawValue }
-        if let c = u.content { call.output = outputText(c) }
+        if let c = u.content {
+            let out = outputText(c)
+            call.output = out.isEmpty ? rawOutputText(u.rawOutput) : out
+        } else if let r = u.rawOutput {
+            let out = rawOutputText(r)
+            if !out.isEmpty { call.output = out }
+        }
         // 什么都没变就别写回去：写一次 = 面板刷新一次（有的 Agent 同一条更新会重复推）
         guard items[i].kind != .tool(call) else { return false }
         items[i].kind = .tool(call)

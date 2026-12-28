@@ -11,11 +11,11 @@
 **形态与入口**
 - **只住在 Inspector 的「Agent」页**（2026-09-19 起，`APPKIT-REWRITE-PLAN.md §9.2`）。独立窗口 `AgentWindowController`、内置并排面板 `AgentInlineLayer`、气泡、窗口吸附都已删；§3 的结构图与 §5 的 A4 等写它们的地方是历史（§0）。入口：「AI」菜单 › Agent Panel，快捷键默认 ⌘⇧K（`ShortcutAction.agentPanel`）；总开关 `agentEnabled`。
 - 界面代码在 `Sources/Window/AI/`：`AgentChatsView`（多段对话外壳，顶上 `NSSegmentedControl` 标签条）、`AgentChatNSView`（一段对话：记录 + 输入区 + 上下文占用）、`AgentRowView` / `AgentUserMessageView` / `StaticMarkdownView`（`Sources/Markdown/`，包着引擎包的只读视图 `MarkdownStaticView`，一条回复一个）、`AgentToolOutputView`（工具调用展开，§20；里面的可选中文字是 `AgentMarkdownBlocksView.swift` 里仅剩的 `AgentSelectableTextView`——§19 的按段显示 2026-12-02 已随旧引擎去掉，文件名还没改）、`AgentPlanView`、`AgentQueueView`（消息排队，§10）、`AgentMentionPopup`（`@` 选文件，§8）、`AgentImageViewer`；两个管理窗 `Window/Sheets/AgentContextsSheet.swift`、`AgentMemoriesSheet.swift`（§12、§21）。
-- 逻辑在 `Sources/Agent/`：`AgentConfig`（启动命令 + 预设 Kimi `kimi acp` / Qwen Code `qwen --acp` / Claude Code `claude-agent-acp`，设置项 `agentCommand` 等）、`AgentConnection`（一个「工作目录 + 启动配置」一个进程，按 sessionId 分发通知）、`AgentChat`（一段对话）、`AgentTranscript`（把 `session/update` 碎片拼成条目，回放时剔隐藏块）、`AgentPanelModel`（App 级：进程池、对话表、`maxParallel = 6`、预加载 `agentPreloadAtLaunch`）、`AgentSentContext`、`AgentContextText` / `AgentMemoryText`（隐藏块文本）、`AgentMention`、`AgentCommand`（`/` 命令与压缩）、`AgentUsage`、`AgentPaste`、`AgentToolText`。
+- 逻辑在 `Sources/Agent/`：`AgentConfig`（启动命令 + 预设 Kimi `kimi acp` / Qwen Code `qwen --acp` / Claude Code `claude-agent-acp` / Antigravity `agy acp`，设置项 `agentCommand` 等）、`AgentConnection`（一个「工作目录 + 启动配置」一个进程，按 sessionId 分发通知）、`AgentChat`（一段对话）、`AgentTranscript`（把 `session/update` 碎片拼成条目，回放时剔隐藏块）、`AgentPanelModel`（App 级：进程池、对话表、`maxParallel = 6`、预加载 `agentPreloadAtLaunch`）、`AgentSentContext`、`AgentContextText` / `AgentMemoryText`（隐藏块文本）、`AgentMention`、`AgentCommand`（`/` 命令与压缩）、`AgentUsage`、`AgentPaste`、`AgentToolText`。
 
 **协议与进程**
 - SDK = 自家 fork `Unireader/swift-acp`，`project.yml` 钉 `exactVersion: 0.1.0-unireader.2`，只取 `ACP` + `ACPModel`（§2）。不声明 `fs` / `terminal` 客户端能力；不做 `ACPRegistry`、不做 MCP-over-ACP（§6）。
-- 已接的 Agent：Kimi（A1 起，§4）、Qwen Code、Claude Code 适配器（§4.0、§4.0.1；D2「不引入 Node」改为 App 不带 Node、用户自装适配器可选接）。Qwen / Claude 的权限卡片、MCP 调用、会话回放原文写「待用户实测」，状态不改。清单已登记在 `MANUAL-CHECKS.md` M-039。
+- 已接的 Agent：Kimi（A1 起，§4）、Qwen Code、Claude Code 适配器（§4.0、§4.0.1；D2「不引入 Node」改为 App 不带 Node、用户自装适配器可选接）、Antigravity（`agy acp`，§4.0.2）。Qwen / Claude / Antigravity 在真 App 里的端到端实测登记在 `MANUAL-CHECKS.md` M-039。
 - 工作目录 = 工作区 `.unrd` 包所在目录（D3）。设置里换 Agent 要点「新对话」才生效（§4.1）。
 - 对话原文不存 Agent 侧以外的地方，唯一例外见下面数据（D4 已被 §12、§21、§22 逐步扩充）。
 - 启动 MCP 时带 `x-unireader-agent` 请求头；「跟随 Agent」关着时，内置 Agent 调的**导航级**工具一律不动界面、回一句 `AgentFollow.declined`（§3.4）：`goto`、`open_document`、`open_markdown`、`open_board`、`open_exercises`、`open_schedule`、`open_web_page`、`open_workspace`（统一拦在 `MCPCatalog` 的分发处，`tier == .navigate`）；`open_document` 带 `path` 的导入照做、只是不显示，`create_markdown` / `create_web_page` 的 `open` 只建不开。MCP 服务没开不自动开（§3.3）。
@@ -197,6 +197,15 @@ MCP 服务没开 → 不带，面板顶部提示「开启并重新连接」（**
 - 模式六档：`auto`（默认）/ `default` / `acceptEdits` / `plan` / `dontAsk` / `bypassPermissions`；`acceptEdits`、`bypassPermissions` 复用 Qwen 那两条文案，`dontAsk` 新增。
 - 设置页预设多一项「Claude Code」= 命令 `claude-agent-acp`、参数留空（按登录 shell 的 PATH 找，nvm 装的也找得到）。
 - 未实测：权限卡片、MCP 工具调用、会话回放——待用户实测。清单已登记在 `MANUAL-CHECKS.md` M-039。
+
+## 4.0.2 Antigravity 支持（2026-12-28，`agy` 1.6.4，`agy acp`）
+
+实测握手：`loadSession` / `list` / `resume` / `fork` / `close`，`mcpCapabilities.http`，图片 / 音频 / 嵌入上下文；`authMethods` 为 Google 账号 / Gemini API key / Enterprise（用户自行在终端跑 `agy login`）。
+`session/new` 同时给 `modes` 与 `configOptions`（`model`、`thought_level`、`mode`）；`session/list` 带标题与时间；`session/load` 按块回放用户文字与 `<unireader-context>`；流式带 `available_commands_update` / `session_info_update` / `usage_update`。
+- 模式四档：`default`（默认）/ `accept-edits` / `auto` / `plan`；`accept-edits` 在 `AgentMenus.modeInfo` 里复用「Approve Edits」文案。左侧已有模式菜单时，右侧配置菜单不再重复列出 `mode`（只留模型与思考强度），且 `config_option_update` 带 `mode` 时同步 `currentMode`。
+- 工具输出：`agy acp` 把工具结果只放在 `tool_call_update.rawOutput`（不填 `content`）；`AgentTranscript` 在 `content` 为空时兜底读 `rawOutput` 并经 `AgentToolText.clean` 排版。
+- MCP：探针实测 `agy` 先试探新版 `server/discover`（收到 400 后自动回退 `initialize` 2025-11-25）、带 `x-unireader-agent: 1`，权限请求用字符串 JSON-RPC `id`（`swift-acp` 原生支持），`tools/list` 与 `tools/call` 均正常。
+- 设置页预设新增「Antigravity」= 命令 `agy`、参数 `acp`。真 App 端到端实测登记在 `MANUAL-CHECKS.md` M-039。
 
 ## 4.1 踩过的坑
 

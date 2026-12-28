@@ -1,5 +1,6 @@
 import ACPModel
 import AppKit
+import UniCore
 import XCTest
 @testable import UniReader
 
@@ -160,5 +161,134 @@ while True:
         _ = spin(until: { back.selfTestShownItemIDs.count == chat.items.count }, timeout: 3)
         XCTAssertEqual(back.selfTestShownItemIDs, front.selfTestShownItemIDs, "切过去：条目与眼前那份一样")
         XCTAssertFalse(back.selfTestRefreshSkipped)
+    }
+
+    /// 模拟 `agy acp` 实测线格式（`ACP-AGENT-PLAN.md §4.0.2`）：
+    /// - 预设 `.agy`（`agy` / `acp` / `"Antigravity"`）与 `accept-edits` 模式文案；
+    /// - `session/new` 同时给 `modes` 与 `configOptions`（`model` / `thought_level` / `mode`）→ 配置菜单不重复列 `mode`；
+    /// - `session/request_permission` 用字符串 JSON-RPC `id`；
+    /// - `tool_call_update` 只把结果放在 `rawOutput`（无 `content`）→ 卡片能看到排好版的输出。
+    static let agyLikeScript = #"""
+#!/usr/bin/python3
+import json, sys
+
+def send(o):
+    sys.stdout.write(json.dumps(o, ensure_ascii=False) + "\n"); sys.stdout.flush()
+
+def update(sid, u):
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+
+def read():
+    line = sys.stdin.readline()
+    if not line:
+        sys.exit(0)
+    return json.loads(line)
+
+modes = [
+    {"id": "default", "name": "Default", "description": "Ask first."},
+    {"id": "accept-edits", "name": "Accept edits", "description": "Approve edits."},
+    {"id": "auto", "name": "Auto", "description": "Approve safe actions."},
+    {"id": "plan", "name": "Plan", "description": "Plan only."},
+]
+def configs(model="gemini-4-neon", level="high", mode="default"):
+    return [
+        {"id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": model,
+         "options": [{"value": "gemini-4-neon", "name": "Gemini Neon"}, {"value": "gemini-helium", "name": "Gemini Helium"}]},
+        {"id": "thought_level", "name": "Thinking Level", "category": "thought_level", "type": "select", "currentValue": level,
+         "options": [{"value": "low", "name": "Low"}, {"value": "high", "name": "High"}]},
+        {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": mode,
+         "options": [{"value": m["id"], "name": m["name"]} for m in modes]},
+    ]
+
+cur_model, cur_level, cur_mode = "gemini-4-neon", "high", "default"
+while True:
+    m = read()
+    if "method" not in m or m.get("id") is None:
+        continue
+    method, mid, p = m["method"], m["id"], m.get("params") or {}
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": mid, "result": {
+            "protocolVersion": 1,
+            "agentCapabilities": {"loadSession": True, "promptCapabilities": {"image": True}, "mcpCapabilities": {"http": True}, "sessionCapabilities": {"list": {}}},
+            "agentInfo": {"name": "Antigravity ACP Server", "version": "1.6.4"}, "authMethods": []}})
+    elif method == "session/new":
+        send({"jsonrpc": "2.0", "id": mid, "result": {
+            "sessionId": "agy-1", "modes": {"currentModeId": cur_mode, "availableModes": modes},
+            "configOptions": configs(cur_model, cur_level, cur_mode)}})
+    elif method == "session/set_mode":
+        cur_mode = p.get("modeId", cur_mode)
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+    elif method == "session/set_config_option":
+        cid, val = p.get("configId"), p.get("value")
+        if cid == "model": cur_model = val
+        elif cid == "thought_level": cur_level = val
+        elif cid == "mode": cur_mode = val
+        send({"jsonrpc": "2.0", "id": mid, "result": {"configOptions": configs(cur_model, cur_level, cur_mode)}})
+    elif method == "session/prompt":
+        sid = p["sessionId"]
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "MCP Tool probe_ping", "kind": "execute",
+                     "status": "in_progress", "rawInput": {"ToolName": "probe_ping"}})
+        send({"jsonrpc": "2.0", "id": "1", "method": "session/request_permission", "params": {
+            "sessionId": sid,
+            "toolCall": {"toolCallId": "c1", "title": "MCP Tool probe_ping", "kind": "execute", "status": "pending", "rawInput": {"ToolName": "probe_ping"}},
+            "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}, {"optionId": "deny", "name": "Deny", "kind": "reject_once"}]}})
+        while True:
+            r = read()
+            if r.get("id") == "1" and "method" not in r:
+                break
+        update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "completed", "kind": "execute",
+                     "title": "MCP Tool probe_ping", "rawOutput": "{\"reply\":\"pong\",\"num\":42}"})
+        update(sid, {"sessionUpdate": "usage_update", "used": 1024, "size": 1048576})
+        update(sid, {"sessionUpdate": "session_info_update", "title": "Ping test"})
+        update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Done: 42"}})
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+    else:
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+"""#
+
+    func testAgyPresetModesRawOutputAndConfigMenu() throws {
+        // 预设与模式文案
+        XCTAssertEqual(AgentConfig.Preset.agy.command, "agy")
+        XCTAssertEqual(AgentConfig.Preset.agy.arguments, "acp")
+        XCTAssertEqual(AgentConfig.Preset.agy.title, "Antigravity")
+        XCTAssertEqual(AgentConfig.preset(command: "agy", arguments: "acp"), .agy)
+        XCTAssertEqual(AgentConfig.Launch(command: "agy", arguments: ["acp"]).displayName, "Agy")
+        let accept = AgentMenus.modeInfo(ModeInfo(id: "accept-edits", name: "Accept edits", description: nil))
+        XCTAssertEqual(accept.name, L("Approve Edits"))
+        XCTAssertEqual(accept.icon, "pencil.line")
+
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fake-agy-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let exe = dir.appendingPathComponent("fake-agy.py")
+        try Self.agyLikeScript.write(to: exe, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: exe.path)
+        let chat = AgentChat(cwd: dir, launch: AgentConfig.Launch(command: exe.path, arguments: []))
+        defer { chat.teardown() }
+
+        let composer = AgentComposerView(chat: chat)
+        chat.start()
+        XCTAssertTrue(spin { chat.sessionId == "agy-1" && chat.phase == .idle }, "agy 握手、建会话（phase = \(chat.phase)）")
+        composer.refresh()
+        let configTitles = composer.selfTestConfigMenu?.items.map(\.title) ?? []
+        XCTAssertTrue(configTitles.contains("Model") && configTitles.contains("Thinking Level"), "配置菜单含模型与思考强度（\(configTitles)）")
+        XCTAssertFalse(configTitles.contains("Mode"), "左侧已有模式菜单时配置菜单不重复列 Mode（\(configTitles)）")
+        let modeTitles = composer.selfTestModeMenu?.items.map(\.title) ?? []
+        XCTAssertTrue(modeTitles.contains(L("Approve Edits")), "accept-edits 映射到「Approve Edits」（\(modeTitles)）")
+
+        // 字符串权限请求 id + rawOutput 兜底输出
+        chat.send("ping")
+        XCTAssertTrue(spin { !chat.permissions.isEmpty }, "字符串 id 的权限请求也能出卡")
+        chat.answer(try XCTUnwrap(chat.permissions.first), optionId: "allow")
+        XCTAssertTrue(spin { chat.phase == .idle && chat.title == "Ping test" }, "答完并收到标题与用量")
+        let tool = chat.items.compactMap { if case .tool(let t) = $0.kind, t.callId == "c1" { return t } else { return nil } }.first
+        XCTAssertEqual(tool?.status, .completed)
+        XCTAssertTrue(tool?.output.contains("\"reply\" : \"pong\"") == true && tool?.output.contains("\"num\" : 42") == true,
+                      "只有 rawOutput 没有 content 时，工具卡片也能展示排版后的结果（\(tool?.output ?? "-")）")
+        XCTAssertEqual(chat.usage?.used, 1024)
+
+        // config_option_update 改 mode 时同步 currentMode
+        chat.setConfig("mode", value: "accept-edits")
+        XCTAssertTrue(spin { chat.currentMode == "accept-edits" }, "配置项里的 mode 变更同步到 currentMode")
     }
 }
