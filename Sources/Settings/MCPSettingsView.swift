@@ -23,6 +23,8 @@ struct MCPSettingsView: View {
     @ObservedObject private var agentPanel = AgentPanelModel.shared
     @AppStorage(AgentConfig.commandKey) private var agentCommand = ""
     @AppStorage(AgentConfig.argumentsKey) private var agentArguments = AgentConfig.defaultArguments
+    /// 当前选中 Agent 对应的代理（按 Agent 分别存于 `AgentConfig.proxiesKey`）。
+    @State private var agentProxy = ""
     /// 命令解析出来的绝对路径（按登录 shell 的 PATH 找；nil = 没找到）。
     @State private var agentResolved: String?
 
@@ -76,6 +78,20 @@ struct MCPSettingsView: View {
             })
     }
 
+    /// 代理设置按当前 Agent（预设或自定义）分别保存。
+    private var agentProxySlot: String {
+        AgentConfig.proxySlot(command: agentCommand, arguments: agentArguments)
+    }
+
+    private var agentProxyBinding: Binding<String> {
+        Binding(
+            get: { agentProxy },
+            set: { value in
+                agentProxy = value
+                AgentConfig.setProxy(value, forSlot: agentProxySlot)
+            })
+    }
+
     /// Agent 面板启动哪条命令（`ACP-AGENT-PLAN.md`）。首批只接 Kimi（`kimi acp`）。
     private var agentSection: some View {
         Section {
@@ -85,6 +101,7 @@ struct MCPSettingsView: View {
             }
             TextField(L("Command"), text: $agentCommand, prompt: Text(AgentConfig.defaultCommand))
             TextField(L("Arguments"), text: $agentArguments, prompt: Text(AgentConfig.defaultArguments))
+            TextField(L("Proxy"), text: agentProxyBinding, prompt: Text("http://127.0.0.1:7890"))
             LabeledContent(L("Resolved")) {
                 Text(agentResolved ?? L("Not found")).textSelection(.enabled)
             }
@@ -94,10 +111,12 @@ struct MCPSettingsView: View {
             Text(L("Agent Panel"))
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
-                Text(L("The Agent panel talks to a local agent over the Agent Client Protocol (ACP) and hands it this MCP service automatically. Install and sign in to the agent in Terminal yourself (Kimi: “kimi login”; Qwen Code: “qwen” then sign in; Antigravity: “agy login”). Changes apply to new chats."))
+                Text(L("The Agent panel talks to a local agent over the Agent Client Protocol (ACP) and hands it this MCP service automatically. Install and sign in to the agent in Terminal yourself (Kimi: “kimi login”; Qwen Code: “qwen” then sign in; Antigravity: “agy login”). Proxy is saved per agent and sets HTTP_PROXY / HTTPS_PROXY / ALL_PROXY (loopback MCP traffic always bypasses it). Changes apply to new chats."))
                 Text(L("With background loading on, each reading window starts the agent as soon as it has a workspace, so the Agent page is ready when you open it. The agent keeps running even if you never open the page."))
             }
         }
+        .onAppear { agentProxy = AgentConfig.rawProxy(forSlot: agentProxySlot) }
+        .onChange(of: agentProxySlot) { _, slot in agentProxy = AgentConfig.rawProxy(forSlot: slot) }
         .task(id: agentCommand) {
             agentResolved = try? await AgentConfig.resolveExecutable(AgentConfig.command)
         }

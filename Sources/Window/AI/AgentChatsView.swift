@@ -268,8 +268,10 @@ final class AgentChatsView: NSView {
 
     /// 可选的 Agent：预设列表；设置里自填的命令不在预设里时也列出来。显示名取命令名（Kimi / Qwen / Claude-agent-acp / Agy）。
     private static func choices() -> [AgentConfig.Launch] {
-        var out = AgentConfig.Preset.allCases.map {
-            AgentConfig.Launch(command: $0.command, arguments: $0.arguments.split(whereSeparator: \.isWhitespace).map(String.init))
+        var out = AgentConfig.Preset.allCases.map { p in
+            let args = p.arguments.split(whereSeparator: \.isWhitespace).map(String.init)
+            return AgentConfig.Launch(command: p.command, arguments: args,
+                                      proxy: AgentConfig.proxy(forCommand: p.command, arguments: args))
         }
         let cur = AgentConfig.current
         if !out.contains(cur) { out.insert(cur, at: 0) }

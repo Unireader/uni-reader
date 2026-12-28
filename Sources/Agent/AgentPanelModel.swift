@@ -292,7 +292,7 @@ final class AgentPanelModel: ObservableObject {
     /// 还在旧进程上聊的对话不受影响，旧进程没人用了照常由 `releaseIdleConnections` 关掉。
     func connection(for cwd: URL, launch pinned: AgentConfig.Launch? = nil) -> AgentConnection {
         let launch = pinned ?? AgentConfig.current
-        let key = ([cwd.standardizedFileURL.path, launch.command] + launch.arguments).joined(separator: "\u{1}")
+        let key = ([cwd.standardizedFileURL.path, launch.command, launch.proxy] + launch.arguments).joined(separator: "\u{1}")
         if let c = connections[key], !c.isDead { return c }
         let c = AgentConnection(cwd: cwd, launch: launch)
         c.onExit = { [weak self, weak c] in

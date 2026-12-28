@@ -65,9 +65,11 @@ final class AgentConnection {
 
     private func launch() async throws -> InitializeResponse {
         let exe = try await AgentConfig.resolveExecutable(launch.command)
-        agentLog("启动 \(exe) \(launch.arguments.joined(separator: " ")) · cwd=\(cwd.path)")
+        let shellEnv = await ShellEnvironment.loadUserShellEnvironmentAsync()
+        let env = AgentConfig.proxyEnvironment(launch.proxy, shellEnv: shellEnv)
+        agentLog("启动 \(exe) \(launch.arguments.joined(separator: " ")) · cwd=\(cwd.path)\(env == nil ? "" : " · proxy=on")")
         await client.setDelegate(delegate)
-        try await client.launch(agentPath: exe, arguments: launch.arguments, workingDirectory: cwd.path)
+        try await client.launch(agentPath: exe, arguments: launch.arguments, workingDirectory: cwd.path, environment: env)
         pgid = await client.processGroupIdentifier()
         startPump()
         let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"

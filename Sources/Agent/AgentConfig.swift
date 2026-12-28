@@ -11,6 +11,9 @@ import UniCore
 enum AgentConfig {
     static let commandKey = "agentCommand"
     static let argumentsKey = "agentArguments"
+    /// 按 Agent 分别保存的代理表（键 = `Preset.rawValue` 或 `"custom"`）。
+    static let proxiesKey = "agentProxies"
+    private static let legacyProxyKey = "agentProxy"
 
     static let defaultCommand = "kimi"
     static let defaultArguments = "acp"
@@ -47,11 +50,88 @@ enum AgentConfig {
         return s.split(whereSeparator: \.isWhitespace).map(String.init)
     }
 
-    /// 一次启动用的「命令 + 参数」。进程按它启动、池子按它认：设置里换了 Agent，正在跑的进程和设置对不上，
-    /// 点「新对话」才换到按新设置起的进程上（用户 2026-10-13 定），还在旧进程上的对话照旧聊。
+    static func proxySlot(command: String, arguments: String) -> String {
+        preset(command: command, arguments: arguments)?.rawValue ?? "custom"
+    }
+
+    static func proxySlot(command: String, arguments: [String]) -> String {
+        proxySlot(command: command, arguments: arguments.joined(separator: " "))
+    }
+
+    /// 兼容旧版全局 `agentProxy`：首次读写按 Agent 的代理表时迁到当前 Agent 名下并删掉旧键。
+    private static func migrateLegacyProxyIfNeeded(defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: proxiesKey) == nil,
+              let old = defaults.string(forKey: legacyProxyKey) else { return }
+        let trimmed = old.trimmingCharacters(in: .whitespacesAndNewlines)
+        defaults.removeObject(forKey: legacyProxyKey)
+        guard !trimmed.isEmpty else { return }
+        let cmd = defaults.string(forKey: commandKey)?.trimmingCharacters(in: .whitespaces) ?? ""
+        let args = defaults.string(forKey: argumentsKey) ?? defaultArguments
+        let slot = proxySlot(command: cmd.isEmpty ? defaultCommand : cmd, arguments: args)
+        defaults.set([slot: trimmed], forKey: proxiesKey)
+    }
+
+    static func rawProxy(forSlot slot: String, defaults: UserDefaults = .standard) -> String {
+        migrateLegacyProxyIfNeeded(defaults: defaults)
+        let map = defaults.dictionary(forKey: proxiesKey) as? [String: String] ?? [:]
+        return map[slot] ?? ""
+    }
+
+    static func setProxy(_ value: String, forSlot slot: String, defaults: UserDefaults = .standard) {
+        migrateLegacyProxyIfNeeded(defaults: defaults)
+        var map = defaults.dictionary(forKey: proxiesKey) as? [String: String] ?? [:]
+        if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            map.removeValue(forKey: slot)
+        } else {
+            map[slot] = value
+        }
+        defaults.set(map, forKey: proxiesKey)
+    }
+
+    /// 当前选中的 Agent 的代理地址（空 = 不覆盖，沿用登录 shell 环境）。没写协议时默认补 `http://`。
+    static var proxy: String {
+        proxy(forCommand: command, arguments: arguments)
+    }
+
+    static func proxy(forCommand command: String, arguments: [String], defaults: UserDefaults = .standard) -> String {
+        normalizedProxy(rawProxy(forSlot: proxySlot(command: command, arguments: arguments), defaults: defaults))
+    }
+
+    static func normalizedProxy(_ raw: String) -> String {
+        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.count >= 2, (s.hasPrefix("\"") && s.hasSuffix("\"")) || (s.hasPrefix("'") && s.hasSuffix("'")) {
+            s = String(s.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard !s.isEmpty else { return "" }
+        return s.contains("://") ? s : "http://" + s
+    }
+
+    /// 传给 Agent 子进程的代理环境变量；没填代理时返回 nil（沿用登录 shell 环境）。
+    /// 自动把本机回环地址并进 `NO_PROXY` / `no_proxy`，避免本地 MCP（`127.0.0.1`）绕到代理上。
+    static func proxyEnvironment(_ raw: String, shellEnv: [String: String] = [:]) -> [String: String]? {
+        let p = normalizedProxy(raw)
+        guard !p.isEmpty else { return nil }
+        var noProxy = (shellEnv["NO_PROXY"] ?? shellEnv["no_proxy"] ?? "")
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        for host in ["127.0.0.1", "localhost", "::1"] where !noProxy.contains(host) {
+            noProxy.append(host)
+        }
+        let bypass = noProxy.joined(separator: ",")
+        return [
+            "HTTP_PROXY": p, "HTTPS_PROXY": p, "ALL_PROXY": p,
+            "http_proxy": p, "https_proxy": p, "all_proxy": p,
+            "NO_PROXY": bypass, "no_proxy": bypass,
+        ]
+    }
+
+    /// 一次启动用的「命令 + 参数 + 代理」。进程按它启动、池子按它认：设置里换了 Agent 或改了代理，
+    /// 正在跑的进程和设置对不上，点「新对话」才换到按新设置起的进程上（用户 2026-10-13 定），还在旧进程上的对话照旧聊。
     struct Launch: Equatable {
         var command: String
         var arguments: [String]
+        var proxy: String = ""
 
         /// 面板上显示的 Agent 名字：取命令的文件名（`kimi` → Kimi）。
         var displayName: String {
@@ -61,7 +141,7 @@ enum AgentConfig {
     }
 
     /// 设置里现在选的。
-    static var current: Launch { Launch(command: command, arguments: arguments) }
+    static var current: Launch { Launch(command: command, arguments: arguments, proxy: proxy) }
 
     /// 设置里现在选的那个 Agent 的名字（还没连上时用；连上了以 `AgentChat.agentName` 为准）。
     static var displayName: String { current.displayName }

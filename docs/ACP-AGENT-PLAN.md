@@ -206,6 +206,7 @@ MCP 服务没开 → 不带，面板顶部提示「开启并重新连接」（**
 - 工具输出：`agy acp` 把工具结果只放在 `tool_call_update.rawOutput`（不填 `content`）；`AgentTranscript` 在 `content` 为空时兜底读 `rawOutput` 并经 `AgentToolText.clean` 排版。
 - MCP：探针实测 `agy` 先试探新版 `server/discover`（收到 400 后自动回退 `initialize` 2025-11-25）、带 `x-unireader-agent: 1`，权限请求用字符串 JSON-RPC `id`（`swift-acp` 原生支持），`tools/list` 与 `tools/call` 均正常。
 - 设置页预设新增「Antigravity」= 命令 `agy`、参数 `acp`。真 App 端到端实测登记在 `MANUAL-CHECKS.md` M-039。
+- 代理设置（`agentProxies`，2026-12-28）：设置页 › Agent 新增「代理」框，按 Agent 分别保存（键 = `Preset.rawValue` 或 `"custom"`；留空 = 沿用登录 shell 环境；填地址如 `http://127.0.0.1:1087` 或 `127.0.0.1:1087` 时自动给该 Agent 子进程注入 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` 及小写版本，并把 `127.0.0.1,localhost,::1` 并入 `NO_PROXY` / `no_proxy` 避免本地 MCP 走代理）。`AgentConfig.Launch` 与进程池键均含 `proxy`，修改后点「新对话」生效，并行对话「＋」各自取对应 Agent 的代理。
 
 ## 4.1 踩过的坑
 

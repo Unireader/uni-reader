@@ -291,4 +291,85 @@ while True:
         chat.setConfig("mode", value: "accept-edits")
         XCTAssertTrue(spin { chat.currentMode == "accept-edits" }, "配置项里的 mode 变更同步到 currentMode")
     }
+
+    /// 代理设置按 Agent 分别保存（`AgentConfig.proxiesKey`），并自动迁移旧全局键 `agentProxy`。
+    func testProxySavedPerAgentAndMigratesLegacyKey() throws {
+        let suite = "AgentProxyPerAgentTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        // 模拟旧全局 agentProxy，在当前选中的是 agy 时只迁到 agy 名下，不污染 kimi / custom
+        defaults.set("agy", forKey: AgentConfig.commandKey)
+        defaults.set("acp", forKey: AgentConfig.argumentsKey)
+        defaults.set("127.0.0.1:1087", forKey: "agentProxy")
+        XCTAssertEqual(AgentConfig.proxy(forCommand: "agy", arguments: ["acp"], defaults: defaults), "http://127.0.0.1:1087")
+        XCTAssertEqual(AgentConfig.proxy(forCommand: "kimi", arguments: ["acp"], defaults: defaults), "")
+        XCTAssertNil(defaults.string(forKey: "agentProxy"), "迁移后移除旧全局键")
+
+        // 各 Agent 各自读写互不影响
+        AgentConfig.setProxy("http://127.0.0.1:7890", forSlot: "claude", defaults: defaults)
+        AgentConfig.setProxy("socks5://127.0.0.1:1080", forSlot: "custom", defaults: defaults)
+        XCTAssertEqual(AgentConfig.proxy(forCommand: "agy", arguments: ["acp"], defaults: defaults), "http://127.0.0.1:1087")
+        XCTAssertEqual(AgentConfig.proxy(forCommand: "claude-agent-acp", arguments: [], defaults: defaults), "http://127.0.0.1:7890")
+        XCTAssertEqual(AgentConfig.proxy(forCommand: "/usr/local/bin/my-agent", arguments: ["--acp"], defaults: defaults), "socks5://127.0.0.1:1080")
+        XCTAssertEqual(AgentConfig.proxy(forCommand: "kimi", arguments: ["acp"], defaults: defaults), "")
+        AgentConfig.setProxy("", forSlot: "claude", defaults: defaults)
+        XCTAssertEqual(AgentConfig.proxy(forCommand: "claude-agent-acp", arguments: [], defaults: defaults), "")
+        XCTAssertEqual(AgentConfig.proxy(forCommand: "agy", arguments: ["acp"], defaults: defaults), "http://127.0.0.1:1087")
+    }
+
+    /// 代理设置（`AgentConfig.proxiesKey`）：规范化、合并 `NO_PROXY`、以及真正传进 ACP 子进程环境。
+    func testProxyEnvironmentPassedToSubprocess() throws {
+        XCTAssertEqual(AgentConfig.normalizedProxy("  "), "")
+        XCTAssertEqual(AgentConfig.normalizedProxy("127.0.0.1:1087"), "http://127.0.0.1:1087")
+        XCTAssertEqual(AgentConfig.normalizedProxy("\"http://127.0.0.1:1087\""), "http://127.0.0.1:1087")
+        XCTAssertEqual(AgentConfig.normalizedProxy("socks5://127.0.0.1:1080"), "socks5://127.0.0.1:1080")
+        XCTAssertNil(AgentConfig.proxyEnvironment(""))
+        let env = try XCTUnwrap(AgentConfig.proxyEnvironment("127.0.0.1:1087", shellEnv: ["NO_PROXY": "corp.local,localhost"]))
+        XCTAssertEqual(env["HTTP_PROXY"], "http://127.0.0.1:1087")
+        XCTAssertEqual(env["HTTPS_PROXY"], "http://127.0.0.1:1087")
+        XCTAssertEqual(env["ALL_PROXY"], "http://127.0.0.1:1087")
+        XCTAssertEqual(env["https_proxy"], "http://127.0.0.1:1087")
+        XCTAssertEqual(env["NO_PROXY"], "corp.local,localhost,127.0.0.1,::1")
+
+        let script = #"""
+#!/usr/bin/python3
+import json, os, sys
+def send(o): sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
+while True:
+    line = sys.stdin.readline()
+    if not line: sys.exit(0)
+    m = json.loads(line)
+    if "method" not in m or m.get("id") is None: continue
+    method, mid, p = m["method"], m["id"], m.get("params") or {}
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {}, "authMethods": []}})
+    elif method == "session/new":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "env-1"}})
+    elif method == "session/prompt":
+        summary = "HTTP=%s|HTTPS=%s|ALL=%s|NO=%s" % (
+            os.environ.get("HTTP_PROXY", ""), os.environ.get("HTTPS_PROXY", ""),
+            os.environ.get("ALL_PROXY", ""), os.environ.get("NO_PROXY", ""))
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {
+            "sessionId": p["sessionId"], "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": summary}}}})
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+    else:
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+"""#
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("fake-proxy-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let exe = dir.appendingPathComponent("fake-env.py")
+        try script.write(to: exe, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: exe.path)
+        let chat = AgentChat(cwd: dir, launch: AgentConfig.Launch(command: exe.path, arguments: [], proxy: "127.0.0.1:1087"))
+        defer { chat.teardown() }
+        chat.start()
+        XCTAssertTrue(spin { chat.sessionId == "env-1" && chat.phase == .idle }, "带代理的子进程握手建会话")
+        chat.send("check env")
+        XCTAssertTrue(spin { chat.phase == .idle && chat.items.contains { if case .agent = $0.kind { return true } else { return false } } }, "拿到子进程环境回显")
+        let reply = chat.items.compactMap { if case .agent(let s) = $0.kind { return s } else { return nil } }.joined()
+        XCTAssertTrue(reply.contains("HTTP=http://127.0.0.1:1087|HTTPS=http://127.0.0.1:1087|ALL=http://127.0.0.1:1087|"), "子进程收到代理环境变量（\(reply)）")
+        XCTAssertTrue(reply.contains("127.0.0.1") && reply.contains("localhost"), "子进程收到 NO_PROXY 回环豁免（\(reply)）")
+    }
 }
